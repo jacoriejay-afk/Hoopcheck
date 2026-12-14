@@ -44,7 +44,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
     try{const a=document.createElement("a");a.href=href;a.download="hoopcheck-export-"+id+"-after-"+cursor+".json";a.click();}
     finally{setTimeout(()=>URL.revokeObjectURL(href),1000);}
     setAfter(value.next_after);
-    setMessage(value.next_after===null?"All available pages downloaded. This is not a complete legal data export.":"Page downloaded. Continue for the next page.");
+    setMessage(value.next_after===null?"Last available page sent to your browser. Check Downloads to confirm it saved. This is not a complete legal data export.":"Page sent to your browser. Check Downloads before continuing.");
    }else{
     const value=result.value;
     setJob(value);key.current=value.id;
@@ -72,7 +72,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
     await verify();
     const href=URL.createObjectURL(new Blob(parts,{type:"application/octet-stream"}));parts.length=0;
     try{const a=document.createElement("a");a.href=href;a.download="hoopcheck-original-"+item.id+".bin";a.click();}finally{setTimeout(()=>URL.revokeObjectURL(href),1000);}
-    setMessage("Approved original downloaded.");
+    setMessage("Approved original sent to your browser. Check Downloads to confirm it saved.");
    }else{
     const value=await loadExportMedia(window.location.origin,token,id,next?media?.next_after??null:null,c.signal);
     await verify();setMedia(value);
@@ -92,7 +92,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
     <h3>Original media</h3><p>Only individually approved files are available. Other files may require review.</p>
     <button className="btn" disabled={busy} onClick={()=>void mediaAction()}>Refresh approved originals</button>
     {transfer!==null&&<><p role="status">Downloading approved original · {transfer}%</p><button className="btn" onClick={()=>current.current?.abort()}>Cancel download</button></>}
-    {media&&<><p role="status">{media.state==="pending_inventory"?"Inventory not prepared":media.pending_count+" pending · "+media.denied_count+" not approved"}</p>
+    {media&&<><p role="status">{media.state==="pending_inventory"?"Inventory not prepared":media.state==="review_required"?"The media inventory exceeded the reviewed limit. Request a privacy review for your media.":media.pending_count+" pending · "+media.denied_count+" not approved"}</p>
      {media.items.map(item=><button key={item.id} className="btn" disabled={busy} onClick={()=>void mediaAction(item)}>Download original {item.id.slice(0,8)} ({Math.ceil(item.bytes/1024)} KB)</button>)}
      {media.next_after&&<button className="btn" disabled={busy} onClick={()=>void mediaAction(undefined,true)}>Next media page</button>}
     </>}

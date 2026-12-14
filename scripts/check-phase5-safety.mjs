@@ -43,21 +43,40 @@ for (const marker of ['reportReel=', 'user_blocks', 'hideCreator', 'blockCreator
 assert.match(viewer, /supabase\.from\("user_blocks"\)\.insert\(/, "Web Reels blocking must use production INSERT-only RLS");
 assert.doesNotMatch(viewer, /supabase\.from\("user_blocks"\)\.upsert\(/, "Do not require a forbidden UPDATE privilege");
 assert.ok(viewer.includes('error.code !== "23505"') &&
-  viewer.includes('.eq("blocker_id", viewerId).eq("blocked_id", authorId).maybeSingle()'),
+  /\.eq\("blocker_id", viewerId\)\.eq\("blocked_id", authorId\)\.setHeader\("Authorization",\s*bearer\)\.maybeSingle\(\)/.test(viewer),
   "Duplicate Reel blocks must be verified through owner-scoped SELECT before success");
-assert.match(viewer, /<ScopedReelsViewer key=\{userId \?\? "signed-out"\} owner=\{userId\}/);
-assert.match(viewer, /\.is\("expires_at", null\)\s*\.or\("post_kind.is.null,post_kind.neq.story"\)/);
-assert.match(viewer, /\.setHeader\("Authorization", bearer\)/);
-assert.match(viewer, /if \(await verifiedBearer\(id\) !== bearer \|\| !mounted.current\) return;/);
-assert.match(viewer, /blockResult\.data\.length > 500/);
+assert.match(viewer, /<ScopedReelsViewer\s+key=\{\(userId\s*\?\?\s*"signed-out"\)\s*\+\s*":"\s*\+\s*\(requested\s*\?\?\s*"catalog"\)\}\s+owner=\{userId\}\s+requested=\{requested\}/,
+  "Reels must remount for any owner or requested post change; a deep link never carries prior playback state");
+assert.match(viewer, /const posts=catalog\.posts\.filter\(post=>!hiddenPosts\.has\(post\.id\)&&!muted\.has\(post\.authorId\)\);[\s\S]*?setReels\(\[\.\.\.linkedReelOrder\(posts,requested\)\]\)/,
+  "A deep link may reorder only verified and locally visible catalog rows");
+// Eligibility and complete block/archival verification now belong to the
+// owner-authenticated signed catalog endpoint, not a raw browser video query.
+const signedCatalog=read("app/api/hoopreels/catalog/route.ts");
+assert.match(viewer,/fetch\(requested \? "\/api\/hoopreels\/catalog\?post="\+encodeURIComponent\(requested\) : "\/api\/hoopreels\/catalog",\{headers:\{Authorization:bearer/,
+  "Both exact and browse Reel requests must use the authenticated catalog endpoint");
+assert.match(viewer,/parseNativeReelCatalog\(data,now,requested\)/,
+  "Reject unrelated signed posts on an exact Reel link");
+assert.match(viewer,/if\(await verifiedBearer\(id\)!==bearer\|\|!active\(\)\)return;/);
+assert.match(viewer,/if \(await verifiedBearer\(viewerId\) !== bearer\) return;/);
+assert.match(signedCatalog,/\.is\("expires_at", null\)\s*\.or\("post_kind.is.null,post_kind.neq.story"\)/);
+assert.match(signedCatalog,/\.eq\("blocker_id", account.user.id\)\.limit\(501\)/);
+assert.match(signedCatalog,/blocks\.data\.length > 500/);
+assert.match(signedCatalog,/!blocked\.has\(post.author_id\) && !archived\.has\(post.id\)/);
+assert.match(signedCatalog,/\(await readVisiblePosts\(\)\)\.filter/);
 const gate = read("app/reels/page.tsx");
 assert.ok(gate.includes('NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"'), "Do not bypass public Reels release gate");
+assert.match(gate,/const requested=requestedReelId\(Array\.isArray\(post\)\?post:post\?\[post\]:\[\]\)/,
+  "Verify exactly one canonical Reel ID before passing it into navigation or playback");
+assert.match(gate,/if \(process\.env\.NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"\) \{[\s\S]*?href=\{requested\?"\/feed#post-"\+requested:"\/feed"\}[\s\S]*?\n  \}\s*return <ReelsViewer requested=\{requested\} \/>/,
+  "Held viewer may offer validated HoopFeed recovery, never mount a player until release is enabled");
 
 const games = read("app/live-games/page.tsx");
 for (const marker of [
   "getGameAvailability", "countryFocus", "leagueFocus",
-  "discoveryShortcuts", "presenceCounts[b.game.id]",
-  "formatViewerLocalTime", "status.toLowerCase() === \"live\""
-]) assert.ok(games.includes(marker), "Missing live integrity: " + marker);
+  "discoveryShortcuts", "fixtureScheduleState", "formatViewerLocalTime", "scheduleRefreshMs"
+]) assert.ok(games.includes(marker), "Missing schedule integrity: " + marker);
+assert.doesNotMatch(games,/home_score|away_score|presenceCounts|last_score_at/,"Schedule-only cards must not request scores or presence");
+const gameRooms=read("app/fan-live/page.tsx");
+assert.match(gameRooms,/chatEnabled&&presenceCount!==null\?/,"Room presence comes from real observations for eligible viewers");
 assert.ok(read("app/admin/directory/page.tsx").includes("/admin/safety-center"));
 console.log("Phase 5 safety, privacy, Reels and Live Games invariants passed.");

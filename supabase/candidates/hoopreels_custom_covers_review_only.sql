@@ -6,27 +6,27 @@ ALTER TABLE hoopcheck_reel_submission_private.requests ADD COLUMN cover_ms integ
  CHECK(cover_ms IS NULL OR cover_ms BETWEEN 0 AND 59999);
 -- Atomic submission and cover preference: the existing caller-bound execute
 -- performs all session/MFA/age/membership/source/consent/rate checks and locks.
-CREATE FUNCTION hoopcheck_reel_submission_private.submit_with_cover(p_post uuid,p_cover_ms integer)
+CREATE FUNCTION hoopcheck_reel_submission_private.submit_with_cover(p_post uuid,p_cover_ms integer,p_consent boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE receipt jsonb; caller uuid:=auth.uid();
 BEGIN
  IF caller IS NULL OR p_cover_ms IS NULL OR p_cover_ms NOT BETWEEN 0 AND 59999
  THEN RAISE EXCEPTION 'Invalid Reel cover' USING ERRCODE='22023'; END IF;
- receipt:=hoopcheck_reel_submission_private.execute('submit',p_post,true);
+ receipt:=hoopcheck_reel_submission_private.execute('submit',p_post,p_consent);
  IF receipt IS DISTINCT FROM jsonb_build_object('post_id',p_post,'state','pending_review') THEN RAISE EXCEPTION 'Submission not confirmed';END IF;
  UPDATE hoopcheck_reel_submission_private.requests SET cover_ms=p_cover_ms
  WHERE post_id=p_post AND owner_id=caller AND state='pending_review' AND cover_ms IS NULL;
  IF NOT FOUND THEN RAISE EXCEPTION 'Cover not recorded';END IF;
  RETURN receipt;
 END $f$;
-REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.submit_with_cover(uuid,integer) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.submit_with_cover(uuid,integer) TO authenticated;
-CREATE FUNCTION public.submit_reel_with_cover(p_post uuid,p_cover_ms integer)
+REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.submit_with_cover(uuid,integer,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.submit_with_cover(uuid,integer,boolean) TO authenticated;
+CREATE FUNCTION public.submit_reel_with_cover(p_post uuid,p_cover_ms integer,p_consent boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
- SELECT hoopcheck_reel_submission_private.submit_with_cover(p_post,p_cover_ms)
+ SELECT hoopcheck_reel_submission_private.submit_with_cover(p_post,p_cover_ms,p_consent)
 $f$;
-REVOKE ALL ON FUNCTION public.submit_reel_with_cover(uuid,integer) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.submit_reel_with_cover(uuid,integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.submit_reel_with_cover(uuid,integer,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.submit_reel_with_cover(uuid,integer,boolean) TO authenticated;
 CREATE FUNCTION hoopcheck_reel_submission_private.catalog_with_covers()
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE result jsonb;

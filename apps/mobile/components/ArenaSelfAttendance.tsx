@@ -1,3 +1,4 @@
+import {BrandMoment} from "./BrandMoment";
 import {firstPartyJsonFetch} from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {Text,View,Platform} from "react-native";
@@ -10,10 +11,10 @@ import {useEntryTheme} from "../src/theme";
 import {useActiveScreen} from "../src/native/useActiveScreen";
 import {useNativeAccount} from "../src/native/useNativeAccount";
 import {supabase} from "../src/lib/supabase";
-import {nativeArenaSelfEnabled,readArenaSelfHistory,submitArenaSelf,type SelfAttendance} from "../src/native/arenaSelfCheckIn";
+import {nativeArenaSelfEnabled,readArenaSelfHistory,readArenaSelfStatus,submitArenaSelf,type SelfAttendance} from "../src/native/arenaSelfCheckIn";
 import {awaitAbortable} from "../src/native/awaitAbortable";
-type State={scope:string;consent:boolean;recorded:boolean;uncertain:boolean;message:string;history:SelfAttendance[]|null};
-const empty=(scope:string):State=>({scope,consent:false,recorded:false,uncertain:false,message:"",history:null});
+type State={scope:string;consent:boolean;checked:boolean;recorded:boolean;submitted:boolean;uncertain:boolean;message:string;history:SelfAttendance[]|null};
+const empty=(scope:string):State=>({scope,consent:false,checked:false,recorded:false,submitted:false,uncertain:false,message:"",history:null});
 export function ArenaSelfAttendance({owner,gameId,historyOnly=false}:{owner:string;gameId:string;historyOnly?:boolean}){
  const t=useEntryTheme(),active=useActiveScreen(),{account}=useNativeAccount();
  const allowed=nativeArenaSelfEnabled&&active&&(Platform.OS==="ios"||Platform.OS==="android")&&account?.user.id===owner&&account.features.canUseLiveGameHub&&(account.user.accountType==="player"||account.user.accountType==="fan");
@@ -28,8 +29,8 @@ export function ArenaSelfAttendance({owner,gameId,historyOnly=false}:{owner:stri
   return()=>{generation.current++;request.current?.abort();request.current=null;data.subscription.unsubscribe();};
  },[scope,allowed]);
  const value=state.scope===scope?state:empty(scope);
- async function run(action:"history"|"submit"){
-  if(!allowed||request.current||(action==="submit"&&(historyOnly||!value.consent||value.recorded||value.uncertain)))return;
+ async function run(action:"history"|"status"|"submit"){
+  if(!allowed||request.current||(action==="status"&&historyOnly)||(action==="submit"&&(historyOnly||!value.checked||!value.consent||value.recorded||value.uncertain)))return;
   const controller=new AbortController(),epoch=generation.current,timer=setTimeout(()=>controller.abort(),15000);
   request.current=controller;setBusy(true);
   const current=()=>generation.current===epoch&&request.current===controller;
@@ -44,13 +45,17 @@ export function ArenaSelfAttendance({owner,gameId,historyOnly=false}:{owner:stri
     const history=await readArenaSelfHistory(token,controller.signal,firstPartyJsonFetch);
     await same();
     const found=history.some(item=>item.gameId===gameId.toLowerCase());
-    setState(old=>({...old,scope,history,recorded:old.recorded||found,uncertain:found?false:old.uncertain,consent:false,message:found?"Self-reported attendance recorded.":old.uncertain?"No matching record in the latest 50. Submission remains unconfirmed.":"Latest self-reported attendance loaded."}));
+    setState(old=>({...old,scope,history,checked:old.checked||found,recorded:old.recorded||found,submitted:false,uncertain:found?false:old.uncertain,consent:false,message:found?"Self-reported attendance recorded.":old.uncertain?"Check this game directly to confirm your submission.":"Latest self-reported attendance loaded."}));
+   }else if(action==="status"){
+    const status=await readArenaSelfStatus(gameId,token,controller.signal,firstPartyJsonFetch);
+    await same();
+    setState(old=>({...old,scope,checked:true,recorded:status==="self_reported",submitted:false,uncertain:false,consent:false,message:status==="self_reported"?"Self-reported attendance recorded.":"No attendance recorded for this game."}));
    }else{
     attempted=true;await submitArenaSelf(gameId,value.consent,token,controller.signal,firstPartyJsonFetch);await same();
-    setState(old=>({...old,scope,recorded:true,uncertain:false,consent:false,message:"Self-reported attendance recorded — unverified."}));
+    setState(old=>({...old,scope,recorded:true,submitted:true,uncertain:false,consent:false,message:"Self-reported attendance recorded — unverified."}));
    }
   }catch{
-   if(current())setState(old=>({...old,scope,consent:false,history:null,uncertain:old.uncertain||attempted,message:attempted?"Check-in not confirmed. Review your attendance history before retrying.":"Attendance history unavailable."}));
+   if(current())setState(old=>({...old,scope,consent:false,history:null,uncertain:old.uncertain||attempted,message:attempted?"Check-in not confirmed. Check this game before retrying.":action==="status"?"Could not confirm attendance for this game. Try again.":"Attendance history unavailable."}));
   }finally{clearTimeout(timer);if(current()){request.current=null;setBusy(false);}}
  }
  async function share(record:SelfAttendance){
@@ -73,9 +78,11 @@ export function ArenaSelfAttendance({owner,gameId,historyOnly=false}:{owner:stri
  return <View style={{gap:8,padding:12,borderWidth:1,borderColor:t.border,borderRadius:12}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>{historyOnly?"My attendance · Private":"Self Check-in · Unverified"}</Text>
   <Text style={{color:t.muted}}>Record your own game attendance privately. No venue approval or GPS required. This never earns verified attendance badges or rewards.</Text>
+  {value.submitted?<BrandMoment kind="confirmed" size={40} />:null}
   {value.recorded?<Text style={{color:t.foreground,fontWeight:"700"}}>Attendance recorded · Unverified</Text>:null}
   {value.message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{value.message}</Text>:null}
-  {!historyOnly&&!value.recorded&&!value.uncertain?<><Button secondary disabled={busy} onPress={()=>setState(old=>({...old,scope,consent:!value.consent}))}>{value.consent?"Consent confirmed — tap to revoke":"I confirm I attended this game"}</Button>
+  {!historyOnly&&!value.recorded&&(!value.checked||value.uncertain)?<Button secondary disabled={busy} onPress={()=>void run("status")}>{busy?"Checking…":"Check attendance for this game"}</Button>:null}
+  {!historyOnly&&value.checked&&!value.recorded&&!value.uncertain?<><Button secondary disabled={busy} onPress={()=>setState(old=>({...old,scope,consent:!value.consent}))}>{value.consent?"Consent confirmed — tap to revoke":"I confirm I attended this game"}</Button>
    <Button disabled={busy||!value.consent} onPress={()=>void run("submit")}>{busy?"Working…":"Record my attendance"}</Button></>:null}
   <Button secondary disabled={busy} onPress={()=>void run("history")}>View latest attendance history</Button>
   <Button secondary disabled={busy} onPress={()=>router.push("/account/privacy-center")}>Attendance privacy requests</Button>

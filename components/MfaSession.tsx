@@ -1,4 +1,5 @@
 "use client";
+import { normalizeMfaEntry } from "../lib/auth/normalize-mfa-entry";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuthState } from "./AuthProvider";
 import { supabase } from "../lib/supabase";
@@ -58,6 +59,6 @@ function Challenge({ state, retry }: { state: MfaState; retry: () => void }) {
     finally { if (active.current) setBusy(false); }
   }
   return <><h1 id="mfa-gate-title">Verify your authenticator</h1><p>Enter a current code to finish signing in. You can use a registered backup authenticator if your primary device is unavailable.</p>
-    {factors.length ? <form onSubmit={event => void verify(event)}><label htmlFor="mfa-factor">Authenticator</label><select id="mfa-factor" value={selected} disabled={busy} onChange={event => { setSelected(event.target.value); setCode(""); }}>{factors.map(factor => <option key={factor.id} value={factor.id}>{factor.name}</option>)}</select><label htmlFor="mfa-code">Six-digit authenticator code</label><input id="mfa-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} disabled={busy} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /><button className="btn" disabled={busy || code.length !== 6}>{busy ? "Verifying…" : "Verify and continue"}</button></form> : <p>This verification method is unavailable here. Use a registered backup authenticator or contact HoopCheck support. Password reset does not bypass two-factor protection.</p>}
+    {factors.length ? <form onSubmit={event => void verify(event)}><label htmlFor="mfa-factor">Authenticator</label><select id="mfa-factor" value={selected} disabled={busy} onChange={event => { setSelected(event.target.value); setCode(""); }}>{factors.map(factor => <option key={factor.id} value={factor.id}>{factor.name}</option>)}</select><label htmlFor="mfa-code">Six-digit authenticator code</label><input id="mfa-code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} disabled={busy} onChange={event => setCode(normalizeMfaEntry(event.target.value))} /><button className="btn" disabled={busy || code.length !== 6}>{busy ? "Verifying…" : "Verify and continue"}</button></form> : <p>This verification method is unavailable here. Use a registered backup authenticator or contact HoopCheck support. Password reset does not bypass two-factor protection.</p>}
     {error ? <p role="alert">{error}</p> : null}<SignOut /></>;
 }

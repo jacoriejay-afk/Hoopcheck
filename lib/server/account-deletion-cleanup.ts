@@ -17,7 +17,7 @@ type Guards = {
   assertReadyForAuthDeletion: (lease: Lease) => Promise<void>;
 };
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const userBuckets = new Set(["fan-group-images","feed-images","feed-videos","hoopfeed-private-images","hoopfeed-private-videos","player-verification-documents","profile-avatars","profile-claim-proofs","profile-private-covers"]);
+const userBuckets = new Set(["fan-group-images","feed-images","feed-videos","hoopfeed-private-images","hoopfeed-private-videos","hoopchat-attachments","hoopchat-group-private","player-verification-documents","profile-avatars","profile-claim-proofs","profile-private-covers"]);
 function validLease(l: Lease) {
   if(typeof l.requestId!=="string"||!uuid.test(l.requestId)||typeof l.ownerId!=="string"||!uuid.test(l.ownerId)||typeof l.fence!=="string"||!uuid.test(l.fence)||typeof l.policyVersion!=="string"||!l.policyVersion.trim()||l.policyVersion.length>100)throw Error("Invalid deletion lease.");
 }
@@ -29,6 +29,7 @@ function validObject(o: ObjectRecord, owner: string) {
   return !!o&&typeof o.id==="string"&&uuid.test(o.id)&&o.ownerId===owner&&userBuckets.has(o.bucket)&&
     (o.version===null||(typeof o.version==="string"&&o.version.length>0&&o.version.length<=1024))&&
     typeof o.path==="string"&&o.path.length>0&&o.path.length<=1024&&
+    (o.bucket!=="hoopchat-group-private"||o.path.startsWith(owner+"/"))&&
     !o.path.startsWith("/")&&!o.path.includes("\\")&&!/[\x00-\x1f\x7f]/.test(o.path)&&
     o.path.split("/").every(p=>p!==""&&p!=="."&&p!=="..");
 }
@@ -101,11 +102,18 @@ export async function removeApprovedAuthIdentity(admin: SupabaseClient,lease: Le
     const removed=await admin.auth.admin.deleteUser(lease.ownerId,false);
     if(removed.error&&!isMissingUser(removed.error))throw Error("Auth removal not confirmed.");
   }
+  await assertApprovedAuthIdentityAbsent(admin,lease,guards);
+  return {confirmed:true as const,receipt:"auth_absence_verified"};
+}
+
+// Verification does not depend on an active session or a surviving Auth row.
+// A merely empty/failed lookup is not the supported not-found acknowledgement.
+export async function assertApprovedAuthIdentityAbsent(admin:Pick<SupabaseClient,"auth">,lease:Lease,guards:Pick<Guards,"assertLease">){
+  lease=immutableLease(lease);
   await guards.assertLease(lease);
   const after=await admin.auth.admin.getUserById(lease.ownerId);
   if(!isMissingUser(after.error))throw Error("Auth identity absence not confirmed.");
   await guards.assertLease(lease);
-  return {confirmed:true as const,receipt:"auth_absence_verified"};
 }
 
 // Use supported Auth Admin endpoints. Never mint, retrieve, persist, or log

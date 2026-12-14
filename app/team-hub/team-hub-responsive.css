@@ -1,0 +1,28 @@
+.hc-followed-team-heading,
+.hc-followed-team-schedule-heading,
+.hc-followed-team-fixture {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.hc-followed-team-heading > :first-child { flex-shrink: 0; }
+.hc-followed-team-identity,
+.hc-followed-team-fixture > div:first-child {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.hc-followed-team-heading a,
+.hc-followed-team-schedule-heading a,
+.hc-followed-team-fixture-status {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.hc-followed-team-fixture {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}

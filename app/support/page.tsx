@@ -124,6 +124,12 @@ export default function SupportPage() {
       setPriority("high");
       setDescription("When did you notice the issue?\nWhat unexpected activity did you observe?\nWhich recovery steps have you already tried?\nDo not include passwords, authenticator codes, recovery keys or payment details.\n");
     }
+    if (new URLSearchParams(window.location.search).get("childSafety") === "1") {
+      setSubject("Child safety concern");
+      setCategory("security");
+      setPriority("high");
+      setDescription("Content link or account identifier (if known):\nBrief description of the concern:\nDo not attach or reproduce suspected child sexual abuse material.\n");
+    }
     if (new URLSearchParams(window.location.search).get("scamAlert") === "1") {
       setSubject("Report a suspicious basketball offer");
       setCategory("security");

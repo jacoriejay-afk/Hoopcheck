@@ -1,0 +1,657 @@
+{
+  "version": 1,
+  "verified_on": "2026-12-13",
+  "status": "review_only_not_imported",
+  "notes": [
+    "Competition membership evidence; not proof of missing database records.",
+    "Preserve sponsor aliases, gender, and separate reserve sides. Review existing canonical identity and country before any insert.",
+    "WABA entries are from the August 2026 announcement; verify current status and do not replace domestic league affiliations.",
+    "No production writes, migrations, or logo and player data imports authorized."
+  ],
+  "entries": [
+    {
+      "source_name": "Alba Fehérvár",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Atomerőmű SE",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "DEAC",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Délút-SZTE-Szedeák",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Duna Aszfalt-DTKH Kecskemét",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Egis Körmend",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Endo Plus Service-Honvéd",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Falco-Vulcano Energia KC Szombathely",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Kometa-KVGY Kaposvári KK",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "NHSZ-Szolnoki Olajbányász",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "NKA Universitas Pécs",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "OSE Lions",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "PHOENIX Fóti Tigrisek",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sopron KC",
+      "source_country": "Hungary",
+      "gender": "mens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "BKG-PRIMA Szigetszentmiklós",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Csata TKK",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "DVTK HUNTHERM",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "ELTE BEAC Újbuda",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "ETO Basket",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "KSC Szekszárd",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "NKA Universitas Pécs",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sopron Basket",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "TFSE",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Vasas Akadémia",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "VBW CEKK Cegléd",
+      "source_country": "Hungary",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "NB I/A",
+      "source_url": "https://hunbasket.hu/csapatok",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "1KS Ślęza Wrocław",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Artego Bydgoszcz",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Contimax MOSIR Bochnia",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Enea AZS Politechnika Poznań",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Energa Toruń",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Isands JTEC Wichoś Jelenia Góra",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Lotto AZS UMCS Lublin",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Lotto MKS Pruszków",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "MB Zagłębie Sosnowiec",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "PGE Wisła Kraków",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Pro-Network Enea AJP Gorzów Wlkp.",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "SKK Polonia Warszawa",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Widzew Łódź",
+      "source_country": "Poland",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Basket Liga Kobiet",
+      "source_url": "https://www.basketligakobiet.pl/druzyny.html",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "ACS Sepsi Sic Sfantu Gheorghe",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "FCC Baschet UAV Arad",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CS Rapid Bucuresti",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSM CSU Targoviste",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CS Oxigen Bucuresti",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CS Universitatea Cluj-Napoca",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSJ Teleorman Alexandria",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sportul Studentesc Bucuresti",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CS Agronomia Bucuresti",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSU Politehnica Timisoara",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga Națională de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-nationala-de-baschet-feminin?sectiune=clasament&sezon=50109",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "ACS Hoya KSE Targu Secuiesc",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSU Oradea",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSU UVT Timisoara",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CS alPHa Prahova Ploiesti",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSM CSU Alba Iulia",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSU ASE Bucuresti",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSM Corona Brasov",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CS Rapid Bucuresti 2",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Reserve side; do not conflate with senior club."
+    },
+    {
+      "source_name": "CS Politehnica Iasi",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "CSU Brasov",
+      "source_country": "Romania",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "Liga 1 de Baschet Feminin",
+      "source_url": "https://www.romania.basketball/campionat-feminin/liga-i-feminin?sectiune=clasament",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Partizani",
+      "source_country": "Albania",
+      "city": "Tirana",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Montana 2003",
+      "source_country": "Bulgaria",
+      "city": "Montana",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Beroe",
+      "source_country": "Bulgaria",
+      "city": "Stara Zagora",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Rilski Sportist",
+      "source_country": "Bulgaria",
+      "city": "Samokov",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Studio Zagreb",
+      "source_country": "Croatia",
+      "city": "Zagreb",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Tresnjevka 2009",
+      "source_country": "Croatia",
+      "city": "Zagreb",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Sibenik",
+      "source_country": "Croatia",
+      "city": "Sibenik",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Brod na Savi",
+      "source_country": "Croatia",
+      "city": "Slavonski Brod",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Buducnost Bemax",
+      "source_country": "Montenegro",
+      "city": "Podgorica",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Partizan 1953",
+      "source_country": "Serbia",
+      "city": "Belgrade",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    },
+    {
+      "source_name": "Cinkarna Celje",
+      "source_country": "Slovenia",
+      "city": "Celje",
+      "gender": "womens",
+      "season": "2026-27",
+      "competition": "WABA 1",
+      "source_url": "https://waba-league.com/waba-unveils-11-teams-from-6-countries-for-the-2026-27-season/",
+      "identity_status": "pending_reconciliation",
+      "identity_note": "Regional affiliation only; retain domestic competition and verify current participation."
+    }
+  ]
+}

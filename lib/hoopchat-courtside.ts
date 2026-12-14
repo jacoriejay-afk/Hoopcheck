@@ -8,7 +8,7 @@ export type ChatAppearance = {
   layout:"courtside"|"classic"; density:"comfortable"|"compact";
   scale:"normal"|"large"; accent:"orange"|"blue"|"purple";
 };
-export type ThreadPreferences = {pinned:string[];muted:string[];seen:Record<string,string>};
+export type ThreadPreferences = {pinned:string[];muted:string[];archived:string[];seen:Record<string,string>};
 export const DEFAULT_APPEARANCE:ChatAppearance={
   layout:"courtside",density:"comfortable",scale:"normal",accent:"orange"
 };
@@ -33,7 +33,7 @@ export function parseAppearance(raw:string|null):ChatAppearance{
   }catch{return {...DEFAULT_APPEARANCE};}
 }
 export function parseThreadPreferences(raw:string|null):ThreadPreferences{
-  const empty:ThreadPreferences={pinned:[],muted:[],seen:{}};
+  const empty:ThreadPreferences={pinned:[],muted:[],archived:[],seen:{}};
   if(!raw)return empty;
   try{
     const o=JSON.parse(raw);
@@ -43,7 +43,7 @@ export function parseThreadPreferences(raw:string|null):ThreadPreferences{
     if(o.seen&&typeof o.seen==="object") for(const [id,value] of Object.entries(o.seen)){
       if(/^[a-f\d-]{36}$/i.test(id)&&typeof value==="string"&&!Number.isNaN(Date.parse(value)))seen[id]=value;
     }
-    return {pinned:ids(o.pinned),muted:ids(o.muted),seen};
+    return {pinned:ids(o.pinned),muted:ids(o.muted),archived:ids(o.archived),seen};
   }catch{return empty;}
 }
 export function lastByThread(messages:ChatMessage[]){

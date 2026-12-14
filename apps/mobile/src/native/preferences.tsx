@@ -1,4 +1,4 @@
-import { setThemePreference } from "./themePreference";
+import { setGlassPreference, setThemePreference } from "./themePreference";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from "react";
 import { readWithDeadline } from "./readDeadline";
@@ -30,6 +30,7 @@ export function DevicePreferences({ children }: { children: ReactNode }) {
     return () => { generation.current++; writer.current = null; };
   }, [retryRestore]);
   useEffect(() => { if (ready) setThemePreference(preferences.theme); }, [ready, preferences.theme]);
+  useEffect(() => { if (ready) setGlassPreference(preferences.glass ?? "system"); }, [ready, preferences.glass]);
   async function update(value: Partial<Preferences>) {
     if (!writer.current) throw new Error("Device preferences are not ready");
     const currentWriter = writer.current;

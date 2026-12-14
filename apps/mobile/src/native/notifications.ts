@@ -1,3 +1,4 @@
+import {PRIVATE_GROUP_NOTICE,PRIVATE_GROUP_NOTICE_TYPE,privateGroupNoticeUrl} from "../../../../lib/hoopgroups/private-group-notice-route.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {parseChatThread} from "./hoopChatLink.ts";
 export { matchesAlertFilter as noticeMatches, matchesAlertSearch as noticeSearchMatches } from "../../../../lib/alerts/list.ts";
@@ -40,7 +41,9 @@ export async function readNotifications(client: SupabaseClient, userId: string, 
   const result = await query;
   requireAlertScope(userId,scope);
   if (result.error) throw new Error("Alerts could not load. Try again.");
-  return (result.data ?? []) as Notice[];
+  return ((result.data ?? []) as Notice[]).map(notice=>notice.target_type===PRIVATE_GROUP_NOTICE||notice.notification_type===PRIVATE_GROUP_NOTICE_TYPE
+    ? {...notice,title:"New private group activity",body:"Open HoopChat to view it."}
+    : notice);
 }
 export async function readUnreadNotificationCount(client: SupabaseClient, scope: AlertSession): Promise<number> {
   requireAlertScope(scope.uid, scope);
@@ -77,7 +80,7 @@ export function appendNotificationPage<T extends {id:string}>(previous: readonly
   });
   return { rows: [...previous, ...additions], hasMore: older.length === NOTIFICATION_PAGE_SIZE && additions.length > 0 && additions[additions.length - 1].id === older[older.length - 1].id };
 }
-export function notificationPath(notice: Pick<Notice, "target_type" | "target_id">, platform: "native" | "web" = "native") {
+export function notificationPath(notice: Pick<Notice, "target_type" | "target_id">, platform: "native" | "web" = "native", privateGroupEnabled=false) {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(notice.target_id)) return null;
   switch (notice.target_type) {
     case "team": return `/teams/${notice.target_id}`;
@@ -93,6 +96,7 @@ export function notificationPath(notice: Pick<Notice, "target_type" | "target_id
       return id ? (platform === "web" ? `/fan-live/room/${id}` : `/fan-live?gameId=${id}`) : null;
     }
     case "conversation": {const id=parseChatThread(notice.target_id);return id?`/messages?thread=${id}`:null;}
+    case PRIVATE_GROUP_NOTICE: return privateGroupEnabled?privateGroupNoticeUrl(notice.target_id):null;
     case "group_invite": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?invitation=${id}`:null;}
     case "group_discussion": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?channel=${id}`:null;}
     default: return null;

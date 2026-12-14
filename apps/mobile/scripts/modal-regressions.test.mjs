@@ -20,6 +20,8 @@ function load(name, state, overrides = {}) {
   const exports = {};
   const stubs = {
     './BrandLogo': { BrandLogo: () => null },
+    './BrandLockup': { BrandLockup: () => null },
+    './OrangeIdentityHeader': { orangeIdentity: { header: '#F54B0B', lightBackground: '#FCF6EF', headerInk: '#FFFFFF' } },
     './AppOpening': { AppOpening: () => null },
     './HoopCheckLoading': { HoopCheckLoading: 'HoopCheckLoading' },
     'react-native': { Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', Image: 'Image', ScrollView: 'ScrollView', Switch: 'Switch', useColorScheme: () => 'dark', AppState: { addEventListener: () => ({ remove() {} }) } },

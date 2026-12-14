@@ -24,10 +24,10 @@ test("foreign/test/ambiguous media never receives destructive request",async()=>
  }
 });
 test("waiting upload may be cancelled only after matching ownership and receipt",async()=>{
- const u={...upload,status:"waiting",asset_id:null},responses=[json(u),json({...u,status:"cancelled"})],calls=[];
+ const u={...upload,status:"waiting",asset_id:null},responses=[json(u),json({...u,status:"cancelled"}),json({...u,status:"cancelled"})],calls=[];
  const p=createReelCleanupProvider({env,fetcher:async(url,opts)=>{calls.push([url,opts.method]);return responses.shift();}});
  assert.equal(await p.remove({...j,asset_id:null}),true);
- assert.deepEqual(calls.map(x=>x[1]),["GET","PUT"]);assert.match(calls[1][0],/\/cancel$/);
+ assert.deepEqual(calls.map(x=>x[1]),["GET","PUT","GET"]);assert.match(calls[1][0],/\/cancel$/);
 });
 test("claim is consumed before external work; failed removal never confirms or retries",async()=>{
  for(const success of [true,false]){
@@ -36,4 +36,43 @@ test("claim is consumed before external work; failed removal never confirms or r
   if(success)assert.equal(await runReelCleanup({client,postId,provider:p}),"confirmed");else await assert.rejects(runReelCleanup({client,postId,provider:p}));
   assert.equal(calls.length,success?2:1);if(success)assert.equal(calls[1][1].p_fence,fence);
  }
+});
+
+test("provider permission removed after the bound asset read prevents the destructive call",async()=>{
+ const env={HOOPREELS_PROVIDER_CLEANUP_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",MUX_TOKEN_ID:"fixture",MUX_TOKEN_SECRET:"fixture"};
+ const post_id="11111111-1111-4111-8111-111111111111",upload_id="upload_fixture",asset_id="asset_fixture";
+ const methods=[];
+ const p=createReelCleanupProvider({env,fetcher:async(url,{method})=>{
+  methods.push(method);
+  const data=url.includes("/uploads/")?{id:upload_id,status:"asset_created",asset_id,new_asset_settings:{passthrough:"hc-reel:"+post_id}}:{id:asset_id,passthrough:"hc-reel:"+post_id};
+  if(url.includes("/assets/"))env.HOOPREELS_PROVIDER_CLEANUP_ENABLED="false";
+  return new Response(JSON.stringify({data}),{headers:{"Content-Type":"application/json"}});
+ }});
+ await assert.rejects(p.remove({post_id,upload_id,asset_id}),/reconciliation/);
+ assert.deepEqual(methods,["GET","GET"]);
+});
+
+test("no provider cleanup receipt is written after the scheduler loses its scope",async()=>{
+ const postId="11111111-1111-4111-8111-111111111111",calls=[];
+ let allowed=true;
+ const client={rpc:async name=>{calls.push(name);return {data:{post_id:postId,fence:"11111111-1111-4111-8111-222222222222",upload_id:"upload_fixture",asset_id:null,reason:"withdrawn"}};}};
+ await assert.rejects(runReelCleanup({client,postId,provider:{remove:async()=>{allowed=false;return true;}},assertCurrent:async()=>{if(!allowed)throw Error("scope ended");}}),/scope ended/);
+ assert.deepEqual(calls,["claim_reel_provider_cleanup"]);
+});
+
+
+test("a lost delete receipt recovers only through the exact individually bound upload",async()=>{
+ const responses=[json(upload),new Response(null,{status:404})],calls=[];
+ const provider=createReelCleanupProvider({env,fetcher:async(url,options)=>{calls.push([url,options.method]);return responses.shift();}});
+ assert.equal(await provider.remove(j),true);
+ assert.deepEqual(calls.map(x=>x[1]),["GET","GET"]);
+ const bad=createReelCleanupProvider({env,fetcher:async url=>url.includes("/uploads/")?new Response(null,{status:404}):assert.fail("unbound asset read")});
+ await assert.rejects(bad.remove(j),/reconciliation/);
+});
+
+test("a cancellation response alone does not prove upload removal",async()=>{
+ const u={...upload,status:"waiting",asset_id:null};
+ const responses=[json(u),json({...u,status:"cancelled"}),json({...u,status:"asset_created",asset_id:j.asset_id})];
+ const provider=createReelCleanupProvider({env,fetcher:async()=>responses.shift()});
+ await assert.rejects(provider.remove({...j,asset_id:null}),/reconciliation/);
 });

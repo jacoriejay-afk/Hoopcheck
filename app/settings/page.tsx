@@ -1,5 +1,7 @@
 "use client";
 
+import { settingsAlertText } from "../../lib/mobile-copy/settings-alert-copy";
+import { alertDirection,localizedAlerts } from "../../lib/alerts/localized-copy";
 import { readOwnProfile } from "../../lib/read-own-profile";
 
 import { useEffect, useState } from "react";
@@ -15,6 +17,8 @@ import { normalizeThemePreference } from "../../lib/theme-preference";
 export default function SettingsPage() {
   const { t, language, saveAccountLanguage,languageSaving } = useLanguage();
   const { theme, setTheme } = useTheme();
+  const local=(key:Parameters<typeof settingsAlertText>[1])=>settingsAlertText(language,key);
+  const labels=localizedAlerts(language);
   const [notifications, setNotifications] = useState(true);
   const [owner,setOwner]=useState("");
   const [languageMessage,setLanguageMessage]=useState("");
@@ -87,21 +91,21 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="settings-page hc-settings-page">
+    <main className="settings-page hc-settings-page" dir={alertDirection(language)}>
       <section className="settings-shell">
         <div className="eyebrow">{t("controlCenter")}</div>
         <h1>{t("settings")}</h1>
         <p className="muted">{t("settingsIntro")}</p>
-        <nav className="hc-settings-shortcuts hc-settings-organized-nav" aria-label="Account and settings sections">
-          <Link href="/account#account-settings">Profile & account</Link>
+        <nav className="hc-settings-shortcuts hc-settings-organized-nav" aria-label={t("settings")}>
+          <Link href="/account#account-settings">{local("profileAccount")}</Link>
           {isPlayer&&<Link href="/profile#career-passport">Career history</Link>}
-          {isPlayer&&<Link href="/account#team-review-checklist">Team reviews</Link>}
-          <Link href="/membership">Membership</Link>
-          <Link href="/account/security">Security</Link>
-          <Link href="/privacy-center">Privacy</Link>
-          <Link href="/notifications">Alerts</Link>
-          <Link href="/notifications?tab=messages">Messages</Link>
-          <Link href="/support">Help</Link>
+          {isPlayer&&<Link href="/account#team-review-checklist">{labels.reviews}</Link>}
+          <Link href="/membership">{t("membership")}</Link>
+          <Link href="/account/security">{t("security")}</Link>
+          <Link href="/privacy-center">{t("privacy")}</Link>
+          <Link href="/notifications">{t("notifications")}</Link>
+          <Link href="/notifications?tab=messages">{labels.messages}</Link>
+          <Link href="/support">{local("support")}</Link>
         </nav>
         <div className="settings-grid">
           <section className="settings-card">
@@ -134,7 +138,7 @@ export default function SettingsPage() {
             <h2>{t("basketballAlerts")}</h2>
             <p className="muted">{t("followTeamsForAlerts")}</p>
             <button type="button" className={"toggle " + (notifications ? "on" : "")} onClick={() => void save(theme, !notifications)} aria-pressed={notifications}>
-              <span />{notifications ? "Notifications enabled" : "Notifications disabled"}
+              <span />{local(notifications?"notificationsOn":"notificationsOff")}
             </button>
             <Link href="/search" className="btn dark">{t("findSomethingToFollow")}</Link>
           </section>
@@ -143,10 +147,10 @@ export default function SettingsPage() {
             <h2>Your HoopCheck workspace</h2>
             <p className="muted">Keep profile editing, career history and reviews separate from app preferences.</p>
             <div className="hc-settings-workspace-links">
-              <Link href="/account">Edit profile</Link>
+              <Link href="/account">{t("editProfile")}</Link>
               {isPlayer&&<Link href="/profile#career-passport">Career Passport</Link>}
-              {isPlayer&&<Link href="/account#team-review-checklist">Review a team</Link>}
-              <Link href="/account/security">Security settings</Link>
+              {isPlayer&&<Link href="/account#team-review-checklist">{t("writeReview")}</Link>}
+              <Link href="/account/security">{t("security")}</Link>
             </div>
           </section>
           <BlockedAccountsSettings />

@@ -22,6 +22,10 @@ case "$status" in
   500) echo '::error::Live-score sync failed server-side. Inspect production function logs.'; exit 1 ;;
   *) echo "::error::Unexpected live-score endpoint HTTP status: $status"; exit 1 ;;
 esac
+if [ -z "$requested" ] && jq -es 'length == 1 and (.[0] | type == "object" and keys == ["ok","remindersOnly"] and .ok == true and .remindersOnly == true)' "$body" >/dev/null 2>&1; then
+  echo '::notice::Reminder check completed; no schedule provider request or score refresh.'
+  exit 0
+fi
 if ! jq -es '
   def count_ok: type == "number" and . >= 0 and . <= 9007199254740991 and floor == .;
   def calendar_date: type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") and (. as $v | try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d") == $v) catch false);

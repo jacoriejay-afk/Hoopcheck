@@ -15,6 +15,7 @@ test('navigating away closes the real Passport sheet and invalidates an in-fligh
  const owner='11111111-1111-4111-8111-111111111111';
  const theme={spacing:{xs:4,sm:8,md:12,lg:16,xl:24},radius:{hero:20},type:{caption:{},title:{},body:{}},entityHero:{}};
  const exports={};const stubs={
+  './CourtsideHeroLight':{CourtsideHeroLight:'CourtsideHeroLight'},
   'expo-router':{useFocusEffect:callback=>React.useEffect(()=>{blur=callback();return blur;},[callback])},
   'react-native':{Platform:{OS:'ios'},AppState:{currentState:'active',addEventListener:()=>({remove(){}})},Text:'Text',View:'View'},
   'react-native-reanimated':{__esModule:true,default:{View:'AnimatedView'},FadeIn:{duration:ms=>`fade-${ms}`}},

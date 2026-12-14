@@ -16,22 +16,25 @@ test("startup reuses branded loader while keeping recovery and authentication", 
   for (const marker of ["MfaChallenge", "retryStartup?.()", "retryRestore()", "security.retry()", "normalSignIn()", "lockScreenRequired("]) assert.ok(lock.includes(marker));
 });
 test("related routes select the proper navigation destination", () => {
-  const tab = read("../components/TabBar.tsx");
-  for (const marker of ["feed-welcome|hoopgroups", "settings|membership|connections|about", 'path === "/fan-live" ? 0', "account ? 4", "keyboardVisible", "useSafeAreaInsets"]) assert.ok(tab.includes(marker));
+  const tab=read("../components/TabBar.tsx"),routes=read("../src/native/mainDock.ts");
+  assert.match(tab,/mainDockSelection\(path\)/); assert.match(tab,/useSafeAreaInsets/);
+  assert.match(routes,/feed-welcome\|hoopgroups/); assert.match(routes,/settings\|appearance\|connections\|membership/);
 });
 
 test("motion is bounded and icon previews use the original asset", () => {
   const loader = read("../components/HoopCheckLoading.tsx"), tab = read("../components/TabBar.tsx"), ui = read("../components/AlternateIcons.tsx"), plugin = read("../plugins/withAlternateIcons.cjs");
   assert.ok(loader.includes("<BrandLogo />") && read("../components/BrandLogo.tsx").includes("animated = false") && loader.includes("!reduced && foreground"));
   assert.ok(loader.includes("cancelAnimation(phase)"));
-  assert.doesNotMatch(tab, /withSpring|withTiming|AnimatedTabIcon/);
+  assert.doesNotMatch(tab, /withSpring|AnimatedTabIcon/);
+  assert.match(tab,/!reduced\?\{transform/);
+  assert.match(read("../src/motion/config.ts"),/tabSettle: 170/);
   assert.ok(ui.includes('require("../assets/app-icon.png")'));
   assert.ok(ui.includes("reduced ? undefined : FadeIn.duration(motion.fade)"));
   assert.ok(plugin.includes('JSON.stringify(Object.keys(icons).join(" "))'));
 });
 
 test("onboarding uses the existing reduced-motion-aware brand reveal", () => {
-  const onboarding=read("../components/Onboarding.tsx"); assert.ok(onboarding.includes("<BrandLogo />") && onboarding.includes("<Reveal key={step}>")); assert.match(read("../components/Motion.tsx"),/entering=\{reduced \? undefined : FadeIn/);
+  const onboarding=read("../components/Onboarding.tsx"); assert.ok(onboarding.includes('<BrandLockup size={46} ink="#FFFFFF" monochrome />') && onboarding.includes("<Reveal key={step}>")); assert.match(read("../components/Motion.tsx"),/entering=\{reduced \? undefined : FadeIn/);
   assert.ok(read("../components/BrandLockup.tsx").includes("animated && !reduced"));
 });
 
@@ -39,7 +42,9 @@ test("membership reveal is limited to the status card, never purchase controls",
   const membership = read("../app/membership.tsx");
   assert.equal((membership.match(/<Reveal>/g) || []).length, 1);
   const reveal = membership.slice(membership.indexOf("<Reveal>"), membership.indexOf("</Reveal>"));
-  assert.ok(reveal.includes("Membership status"));
+  assert.match(reveal,/membershipAccessText\(language,"status"\)/);
+  assert.match(reveal,/membershipAccessText\(language,"free"\)/);
+  assert.match(reveal,/accessibilityRole="header"/);
   assert.ok(!reveal.includes("<Button"));
   assert.ok(!reveal.includes("store.purchase"));
 });

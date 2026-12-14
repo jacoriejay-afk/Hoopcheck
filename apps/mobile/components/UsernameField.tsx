@@ -94,7 +94,7 @@ const UsernameField = forwardRef<UsernameFieldHandle, Props>(function UsernameFi
         autoComplete="username"
         accessibilityLabel={nativeText(language,"username")}
         editable={!disabled}
-        style={[styles.input, (state === "invalid" || state === "taken" || state === "error") && styles.inputError]}
+        style={[styles.input, { writingDirection:"ltr",textAlign:"left" }, (state === "invalid" || state === "taken" || state === "error") && styles.inputError]}
         placeholder="yourname"
         placeholderTextColor={theme.muted}
       />

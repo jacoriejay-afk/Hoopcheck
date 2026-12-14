@@ -76,21 +76,14 @@ async function verify(browser,theme,role='fan',moderator=false){
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(`${base}/team-hub/groups`);await page.getByText('Fixture Club Group',{exact:true}).waitFor();
-  // Check the actual selected label, not just the tab's outer hit target.
-  await page.evaluate(() => document.fonts.ready);
-  const feedTab=page.getByRole('tab',{name:'HoopFeed',exact:true});
-  // React Native Web may expose selected state differently; measure the label itself.
+  // Approved icon-only dock: test accessible name, selection, and touch target.
+  await page.evaluate(()=>document.fonts.ready);
+  const feedTab=page.getByTestId('orange-dock-home');
   await feedTab.waitFor({state:'visible'});
-  const feedLabel=feedTab.getByTestId('tab-label-hoopfeed');
-  await feedLabel.waitFor({state:'visible'});
-  assert.equal(await feedLabel.textContent(),'HoopFeed');
-  await page.waitForFunction(() => {
-   const el=document.querySelector('[data-testid="tab-label-hoopfeed"]');
-   if(!el)return false;
-   const range=document.createRange();range.selectNodeContents(el);
-   const lines=new Set([...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>Math.round(r.top)));
-   return lines.size===1 && el.scrollWidth<=el.clientWidth+1;
-  });
+  assert.equal(await feedTab.getAttribute('aria-label'),'Home');
+  assert.equal(await feedTab.getAttribute('aria-selected'),'true');
+  const bounds=await feedTab.boundingBox();assert.ok(bounds&&bounds.width>=44&&bounds.height>=44);
+  assert.equal(await feedTab.getByTestId('tab-label-hoopfeed').count(),0);
   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/groups-directory-${theme}.png`,fullPage:true});
   await page.getByRole('textbox',{name:'Search club groups',exact:true}).fill('Fixture');await page.getByText('Fixture Club Group',{exact:true}).click();
   await page.getByRole('heading',{name:'Fixture Club Group',exact:true}).waitFor();
@@ -110,7 +103,7 @@ async function verify(browser,theme,role='fan',moderator=false){
   const composer=page.getByRole('textbox',{name:'Club group post',exact:true});await composer.fill('Fixture group draft stays');await page.getByRole('button',{name:'Post to club group',exact:true}).click();await page.getByText('Fixture group moderation declined.',{exact:true}).waitFor();assert.equal(await composer.inputValue(),'Fixture group draft stays');
   await page.getByRole('button',{name:'Post to club group',exact:true}).click();await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Club group post"]')?.value==='');await page.getByText('Fixture group draft stays',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Comments',exact:true}).first().click();await page.getByText('Fixture group comment',{exact:true}).waitFor();
-  const comment=page.getByRole('textbox',{name:'Club group comment',exact:true});await comment.fill('Fixture fan reply');await page.getByRole('button',{name:'Comments',exact:true}).first().click();await page.getByRole('button',{name:'Comments',exact:true}).first().click();await comment.waitFor();assert.equal(await comment.inputValue(),'Fixture fan reply');await page.getByRole('button',{name:'Send comment',exact:true}).click();await page.getByText('Fixture fan reply',{exact:true}).waitFor();
+  const comment=page.getByRole('textbox',{name:'Club group comment',exact:true});await comment.fill('Fixture fan reply');await page.getByRole('button',{name:'Hide comments',exact:true,expanded:true}).first().click();await page.getByRole('button',{name:'Comments',exact:true}).first().click();await comment.waitFor();assert.equal(await comment.inputValue(),'Fixture fan reply');await page.getByRole('button',{name:'Send comment',exact:true}).click();await page.getByText('Fixture fan reply',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Report post',exact:true}).first().click();await page.getByRole('textbox',{name:'Group post report reason',exact:true}).fill('Fixture report context');await page.getByRole('button',{name:'Send group report',exact:true}).click();await page.getByText('Report sent to HoopCheck moderators.',{exact:true}).waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/club-group-${theme}.png`,fullPage:true});
   await page.getByRole('button',{name:'Leave club group',exact:true}).click();await page.getByRole('button',{name:'Join club group',exact:true}).waitFor();assert.equal(await page.getByText('Fixture private club conversation',{exact:true}).count(),0);assert.equal(await page.getByText('Fixture fan reply',{exact:true}).count(),0);

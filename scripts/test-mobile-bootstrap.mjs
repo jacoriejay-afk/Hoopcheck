@@ -16,6 +16,7 @@ function fixture(options = {}) {
   const db = {
     auth: { getUser: async token => { calls.push(['getUser', token]); return { data: { user }, error: options.authError ?? (options.invalid ? new Error('Rejected token') : null) }; } },
     from(table) { const chain = { select(columns) { calls.push(['select',table,columns]); return chain; }, eq(key,value) { calls.push(['eq',table,key,value]); return chain; }, async maybeSingle() {
+      if (table === "profiles" && options.profileGate) await options.profileGate();
       return { data: table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.postgrestError ?? (options.queryError ? new Error('private database error') : null) };
     } }; return chain; },
     rpc: async name => { calls.push(['rpc',name]); return { data: options.role ?? null, error: options.roleError ? new Error('Role unavailable') : null }; },
@@ -24,7 +25,11 @@ function fixture(options = {}) {
     if (name === 'next/server') return { NextResponse: { json: (body, init) => Response.json(body, init) } };
     if (name === '@supabase/supabase-js') return { createClient: (...args) => { calls.push(['client',...args]); return db; } };
     if (name === '../../../../lib/membership-tier') return membership;
-    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async () => options.workspaces || { owner: false, ambassador: false } };
+    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async () => {
+      calls.push(["workspace"]);
+      if (options.workspaceGate) await options.workspaceGate();
+      return options.workspaces || { owner: false, ambassador: false };
+    } };
     throw new Error(`Unexpected import ${name}`);
   });
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fixture.supabase.co';
@@ -42,7 +47,7 @@ test('anonymous and malformed auth cannot start database reads', async () => {
 test('invalid bearer is verified by Auth and cannot query membership', async () => {
   const f = fixture({invalid:true});
   assert.equal((await f.get('Bearer fixture-token')).status,401);
-  assert.equal(f.calls.some(c=>c[0]==='select'),false);
+  assert.equal(f.calls.some(c=>c[0]==='select'||c[0]==='workspace'),false);
 });
 test('scoped reads use verified identity and never service credentials or metadata roles', async () => {
   const f = fixture(); const response = await f.get('Bearer fixture-token'); const data = await response.json();
@@ -143,4 +148,38 @@ test("a verified token expiring before PostgREST preserves bounded refresh recov
   }
   const revoked=await fixture({authError:{code:"session_not_found",status:401}}).get(bearer(now-1));
   assert.equal((await revoked.json()).code,"AUTH_INVALID");
+});
+
+
+test("account and workspace checks overlap after bearer verification, without dropping grants", async () => {
+  let finishProfile;
+  const profileGate = new Promise(resolve => { finishProfile = resolve; });
+  let finishWorkspace;
+  const workspaceGate = new Promise(resolve => { finishWorkspace = resolve; });
+  const f = fixture({ profileGate: () => profileGate, workspaceGate: () => workspaceGate, workspaces: { owner: true, ambassador: false } });
+  const result = f.get("Bearer fixture");
+  let returned = false;
+  void result.then(() => { returned = true; });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    const started = f.calls.filter(([name]) => name !== "client");
+    assert.equal(started[0]?.[0], "getUser");
+    assert.ok(started.some(([name]) => name === "workspace"), "workspace must start while profile is still pending");
+    assert.ok(started.some(([name, table]) => name === "select" && table === "profiles"), "profile must start while workspace is still pending");
+    assert.equal(returned, false);
+  } finally {
+    finishProfile(); finishWorkspace();
+  }
+  const response = await result;
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).workspaces, { owner: true, ambassador: false });
+});
+
+test("profile failure does not wait for workspace lookup, and a workspace failure denies only workspace grants", async () => {
+  const response = await fixture({ queryError: true, workspaceGate: () => new Promise(() => {}) }).get("Bearer fixture");
+  assert.equal(response.status, 503);
+  const f = fixture({ workspaceGate: () => Promise.reject(Error("test transport failed")) });
+  const healthy = await f.get("Bearer fixture");
+  assert.equal(healthy.status, 200);
+  assert.deepEqual((await healthy.json()).workspaces, { owner: false, ambassador: false });
 });

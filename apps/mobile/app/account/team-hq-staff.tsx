@@ -2,6 +2,9 @@ import {useEffect,useRef,useState} from "react";
 import {Alert,ScrollView,Text,View} from "react-native";
 import {useRouter} from "expo-router";
 import {Button,GlassCard,Input} from "../../src/primitives";
+import {CourtWorkspaceIntro} from "../../components/CourtWorkspaceIntro";
+import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
+import {nativeDirection} from "../../src/native/languageCopy";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
@@ -20,6 +23,8 @@ export default function TeamHQStaffScreen(){
 }
 function StaffContent({owner}:{owner:string}){
  const t=useEntryTheme(),active=useActiveScreen();
+ const {language}=useNativeLanguage();
+ const direction=nativeDirection(language);
  const [clubs,setClubs]=useState<Club[]>([]),[club,setClub]=useState(""),[data,setData]=useState<StaffData>(EMPTY);
  const [rosterOnly,setRosterOnly]=useState(false);
  const [openings,setOpenings]=useState<Opening[]|null>(null);
@@ -59,14 +64,15 @@ function StaffContent({owner}:{owner:string}){
  }
  const scope=clubs.find(x=>staffClubKey(x)===club);
  const copy={...t.type.body,color:t.foreground};
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
- <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Club staff</Text>
- <Text style={{...t.type.body,color:t.muted}}>{SCOPED?"Verified staff invitations for eligible men’s and women’s clubs.":"Verified staff invitations for eligible men's clubs."} Staff administration requires an approved owner claim.</Text>
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{width:"100%",maxWidth:720,alignSelf:"center",direction,padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.md}} keyboardShouldPersistTaps="handled">
+ <CourtWorkspaceIntro icon="shield-checkmark-outline" title="Club access" description={SCOPED?"Verified staff invitations for eligible men’s and women’s clubs. Staff administration requires an approved owner claim.":"Verified staff invitations for eligible men’s clubs. Staff administration requires an approved owner claim."}/>
  {active?<><GlassCard style={{gap:t.spacing.md}}>
+ <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Approved clubs</Text>
  <Button disabled={busy} onPress={()=>void run({action:"list_clubs"})}>Load approved clubs</Button>
  {SCOPED&&process.env.EXPO_PUBLIC_TEAM_HQ_ROSTER_ACCEPTED==="true"&&<Button secondary disabled={busy} onPress={()=>void run({action:"roster_clubs"})}>Load clubs I manage openings for</Button>}
  {clubs.map(x=><Button key={staffClubKey(x)} secondary disabled={busy} onPress={()=>{clearRoster();selected.current=staffClubKey(x);setClub(selected.current);setData(EMPTY);setCreated("");setEmail("");setMessage("");}}>{(staffClubKey(x)===club?"Selected: ":"")+(x.directory==="women"?"Women’s club: ":"Men’s club: ")+x.clubId}</Button>)}
- {scope?<>{!rosterOnly&&<Button secondary disabled={busy} onPress={()=>void run({action:"list_staff",...scope})}>Refresh staff list</Button>}
+ </GlassCard>
+ {scope?<GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{rosterOnly?"Recruiting workspace":"Staff workspace"}</Text>{!rosterOnly&&<Button secondary disabled={busy} onPress={()=>void run({action:"list_staff",...scope})}>Refresh staff list</Button>}
  {SCOPED&&scope&&process.env.EXPO_PUBLIC_TEAM_HQ_ROSTER_ACCEPTED==="true"&&<View style={{gap:t.spacing.md}}>
  <Text accessibilityRole="header" style={copy}>Roster openings</Text>
  <Button secondary disabled={busy} onPress={()=>void run({action:"roster_list",...scope})}>Refresh openings</Button>
@@ -85,7 +91,7 @@ function StaffContent({owner}:{owner:string}){
  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Current staff</Text>
  {data.staff.map(s=><View key={s.userId} style={{gap:t.spacing.sm}}><Text style={copy}>{s.userId} · {new Date(s.acceptedAt).toLocaleDateString()}</Text><Button secondary disabled={busy} onPress={()=>Alert.alert("Revoke staff access?","This removes the staff grant.",[{text:"Cancel",style:"cancel"},{text:"Revoke",style:"destructive",onPress:()=>void run({action:"revoke",...scope,userId:s.userId})}])}>Revoke</Button></View>)}
  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Pending invitations</Text>
- {data.invitations.map(i=><Text selectable key={i.invitationId} style={copy}>{i.email} · {new Date(i.expiresAt).toLocaleDateString()} · {i.invitationId}</Text>)}</>}</>:null}
- </GlassCard><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Accept an invitation</Text><Input accessibilityLabel="Invitation ID" autoCapitalize="none" autoCorrect={false} maxLength={36} editable={!busy} value={invite} onChangeText={setInvite}/><Button disabled={busy||!invite.trim()} onPress={()=>void run({action:"accept",invitationId:invite.trim()})}>Accept verified invitation</Button></GlassCard></>:null}
+ {data.invitations.map(i=><Text selectable key={i.invitationId} style={copy}>{i.email} · {new Date(i.expiresAt).toLocaleDateString()} · {i.invitationId}</Text>)}</>}</GlassCard>:null}
+ <GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Accept an invitation</Text><Input accessibilityLabel="Invitation ID" autoCapitalize="none" autoCorrect={false} maxLength={36} editable={!busy} value={invite} onChangeText={setInvite}/><Button disabled={busy||!invite.trim()} onPress={()=>void run({action:"accept",invitationId:invite.trim()})}>Accept verified invitation</Button></GlassCard></>:null}
  {busy?<Text accessibilityLiveRegion="polite" style={copy}>Checking staff authorization…</Text>:null}{message?<Text accessibilityLiveRegion="polite" style={copy}>{message}</Text>:null}</ScrollView>;
 }

@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const loadCopy=p=>{
+ const exports={};
+ const output=ts.transpileModule(read(p),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ new Function("exports",output)(exports);
+ return exports;
+};
+const {privacySettingsText}=loadCopy("lib/mobile-copy/privacy-settings-copy.ts");
+const {nativeLanguageCopy}=loadCopy("apps/mobile/src/native/languageCopy.ts");
 const code=ts.transpileModule(read("apps/mobile/src/native/accountExport.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 const {validateExportResponse,requestDurableExport}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const id="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222";
@@ -12,6 +20,23 @@ const page={...base,rows:[{ordinal:1,section:"profile",data:{name:"fixture"},int
 test("shared parser projects allowed envelope and rows without claiming complete fulfillment",()=>{
  const result=validateExportResponse(page,"download",id,0,now);
  assert.deepEqual(result,{kind:"page",value:{...base,rows:[{ordinal:1,section:"profile",data:{name:"fixture"}}],next_after:null}});
+});
+test("approved v4 attachment-metadata scope is readable but remains a partial export",async()=>{
+ const scope="owned-records-v4-chat-attachments";
+ const job={...base,scope,state:"ready"};
+ const receipt={owned_dm_count:1,owned_group_count:0,original_media_included:false,account_wide_complete:false};
+ const rows=[
+  {ordinal:1,section:"chat_attachment_scope_receipt",data:receipt},
+  {ordinal:2,section:"sent_dm_attachment_metadata",data:{message_id:other,kind:"file",mime:"application/pdf",bytes:120,state:"approved",message_created_at:"2026-12-14T00:00:00Z"}},
+ ];
+ const snapshot={...page,scope,row_count:rows.length,rows};
+ assert.deepEqual(validateExportResponse(job,"status",id,0,now),{kind:"job",value:job});
+ assert.equal(validateExportResponse(job,"request",id,0,now).value.scope,scope);
+ const result=await requestDurableExport("https://fixture.invalid","fixture","download",id,0,new AbortController().signal,async()=>Response.json(snapshot));
+ assert.deepEqual(result,{kind:"page",value:{...base,scope,row_count:rows.length,rows,next_after:null}});
+ assert.throws(()=>validateExportResponse({...snapshot,complete:true},"download",id,0,now));
+ assert.throws(()=>validateExportResponse({...snapshot,id:other},"download",id,0,now));
+ assert.throws(()=>validateExportResponse({...snapshot,scope:"owned-records-v5"},"download",id,0,now));
 });
 test("invalid context, scope, IDs, cursor, expiry, rows, completeness and state reject",()=>{
  for(const [value,action,job,after,clock] of [[page,"download",id,-1,now],[page,"download",id,0.5,now],[page,"download","bad",0,now],[page,"download",id,0,NaN],[{...page,id:other},"download",id,0,now],[{...page,complete:true},"download",id,0,now],[{...page,scope:"all"},"download",id,0,now],[{...page,expires_at:"bad"},"download",id,0,now],[{...page,expires_at:new Date(now).toISOString()},"download",id,0,now],[{...page,next_after:1},"download",id,0,now],[{...page,rows:[{...page.rows[0],ordinal:2}]},"download",id,0,now],[{...base,state:"unknown"},"status",id,0,now],[{...base,state:"ready"},"status",id,1,now]])assert.throws(()=>validateExportResponse(value,action,job,after,clock));
@@ -40,5 +65,38 @@ test("worker remains disabled and manual export intake is not represented as ful
  const env=read(".env.example");
  for(const k of ["ACCOUNT_EXPORT_FULFILLMENT_ENABLED","ACCOUNT_EXPORT_WORKER_ENABLED","NEXT_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED","EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED","PRIVACY_HISTORY_EXPORT_ENABLED"])assert.ok(env.split("\n").includes(k+"=false"));
  assert.ok(read("app/privacy-center/page.tsx").includes("A submitted request is not a completed export."));
- assert.ok(read("apps/mobile/app/account/privacy-center.tsx").includes("A submitted export request is not a completed export."));
+ const manual=read("apps/mobile/app/account/privacy-center.tsx");
+ assert.match(manual,/type==="export"\?<Text[^>]*>\{copy\("exportReview"\)\}<\/Text>:null/);
+ assert.match(manual,/\{durableExportEnabled\?<AccountExportJobs\b/);
+ assert.match(manual,/supabase\.from\("privacy_requests"\)\.insert\(payload\)\.setHeader\("Authorization", "Bearer "\+token\)/);
+});
+test("native manual intake clearly distinguishes a request from fulfillment in all supported locales",()=>{
+ const expected={
+  en:["does not complete your export","only selected records"],
+  es:["no completa la exportación","solo incluyen algunos registros"],
+  fr:["ne termine pas l’exportation","qu’une partie des données"],
+  de:["nicht abgeschlossen","nur ausgewählte Datensätze"],
+  tr:["dışa aktarmayı tamamlamaz","yalnızca seçili kayıtları"],
+  pt:["não conclui a exportação","apenas alguns registos"],
+  it:["non completa l’esportazione","solo alcuni dati"],
+  el:["δεν ολοκληρώνει την εξαγωγή","μόνο επιλεγμένα αρχεία"],
+  ar:["لا يُكمل التصدير","سجلات محددة فقط"],
+  ru:["не завершает экспорт","только отдельные записи"],
+  az:["ixracı tamamlamır","yalnız seçilmiş qeydlər"],
+  pl:["nie kończy eksportu","tylko wybrane dane"],
+  zh:["不代表已完成导出","仅包含部分记录"],
+  ja:["エクスポートは完了しません","一部の記録のみ"],
+  sr:["не завршава извоз","само одабране записе"],
+  fi:["ei viimeistele tietojen vientiä","vain osan tiedoista"],
+  he:["לא משלימה את הייצוא","רשומות נבחרות בלבד"],
+  lt:["eksportas neužbaigiamas","tik pasirinkti įrašai"],
+  uk:["не завершує експорт","лише вибрані записи"],
+ };
+ assert.deepEqual(Object.keys(expected).sort(),Object.keys(nativeLanguageCopy).sort());
+ for(const [locale,[incomplete,selected]] of Object.entries(expected)){
+  const warning=privacySettingsText(locale,"exportReview");
+  assert.ok(warning.includes(incomplete),locale+" must explain incomplete fulfillment");
+  assert.ok(warning.includes(selected),locale+" must explain selected-record coverage");
+  if(locale!=="en")assert.notEqual(warning,privacySettingsText("en","exportReview"));
+ }
 });

@@ -1,0 +1,813 @@
+{
+  "version": 1,
+  "status": "candidate_reconciliation_pending_isolated_rehearsal",
+  "checked_on": "2026-12-13",
+  "source_commit": "a750da8125eebac72cf673a359885f428f41ef9c",
+  "source_blob": "2b614e54917e3d0619a588cfb5d281999a4daeee",
+  "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+  "license_source": "https://www.bleague.jp/news_detail/id=541287",
+  "summary": {
+    "total": 55,
+    "new_candidates": 49,
+    "preserved_existing": 6,
+    "divisions": {
+      "B.LEAGUE Premier": {
+        "total": 26,
+        "new_candidates": 20,
+        "preserve_existing": 6
+      },
+      "B.LEAGUE One": {
+        "total": 25,
+        "new_candidates": 25,
+        "preserve_existing": 0
+      },
+      "B.LEAGUE Next": {
+        "total": 4,
+        "new_candidates": 4,
+        "preserve_existing": 0
+      }
+    }
+  },
+  "notes": [
+    "All 55 staged names mapped against six Japanese men team records returned by a read-only query. Exact accent-folded matching including Wolga aliases; absence of exact match is not absolute identity clearance.",
+    "2026-27 only. Do not apply future 2027-28 license changes to this season.",
+    "Six existing records retain their IDs, existing league links, reviews and claims. Domestic membership assignment for these six requires separate review without overwriting international affiliation.",
+    "Rehearsal requires three active 2026-27 division records; previous league package rolls back independently, so a combined isolated transaction or pre-seeded test leagues is required.",
+    "No production changes; no acceptance execution."
+  ],
+  "entries": [
+    {
+      "name": "Levanga Hokkaido",
+      "original_name": "Levanga Hokkaido",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Levanga Hokkaido"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Sendai 89ers",
+      "original_name": "Sendai 89ers",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Sendai 89ers"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Akita Northern Happinets",
+      "original_name": "Akita Northern Happinets",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Akita Northern Happinets"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Ibaraki Robots",
+      "original_name": "Ibaraki Robots",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Ibaraki Robots"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Utsunomiya Brex",
+      "original_name": "Utsunomiya Brex",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Utsunomiya Brex"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [
+        {
+          "id": "9d3af88f-50a7-44b4-880d-fd552158fa97",
+          "name": "Utsunomiya Brex",
+          "country": "Japan",
+          "league_id": "f2e73d29-a28e-45a2-833b-5cf56073600b",
+          "league_name": "Asia Champions League",
+          "active": true
+        }
+      ],
+      "status": "preserve_existing_id"
+    },
+    {
+      "name": "Gunma Crane Thunders",
+      "original_name": "Gunma Crane Thunders",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Gunma Crane Thunders"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Altiri Chiba",
+      "original_name": "Altiri Chiba",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Altiri Chiba"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Chiba Jets",
+      "original_name": "Chiba Jets",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Chiba Jets"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [
+        {
+          "id": "7921f812-9383-4920-b3e3-319336aafe00",
+          "name": "Chiba Jets",
+          "country": "Japan",
+          "league_id": "a90719e8-36de-41c8-97d6-281e5958d328",
+          "league_name": "Japan B.LEAGUE",
+          "active": true
+        }
+      ],
+      "status": "preserve_existing_id"
+    },
+    {
+      "name": "Alvark Tokyo",
+      "original_name": "Alvark Tokyo",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Alvark Tokyo"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [
+        {
+          "id": "5d585394-ec34-453d-b530-e42697d438ad",
+          "name": "Alvark Tokyo",
+          "country": "Japan",
+          "league_id": "a90719e8-36de-41c8-97d6-281e5958d328",
+          "league_name": "Japan B.LEAGUE · East Asia Super League",
+          "active": true
+        }
+      ],
+      "status": "preserve_existing_id"
+    },
+    {
+      "name": "Tokyo Sunrockers",
+      "original_name": "Tokyo Sunrockers",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Tokyo Sunrockers"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Kawasaki Brave Thunders",
+      "original_name": "Kawasaki Brave Thunders",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Kawasaki Brave Thunders"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Yokohama B-Corsairs",
+      "original_name": "Yokohama B-Corsairs",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Yokohama B-Corsairs"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Toyama Grouses",
+      "original_name": "Toyama Grouses",
+      "division": "B.LEAGUE Premier",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Toyama Grouses"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Shinshu Brave Warriors",
+      "original_name": "Shinshu Brave Warriors",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Shinshu Brave Warriors"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "San-en NeoPhoenix",
+      "original_name": "San-en NeoPhoenix",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "San-en NeoPhoenix"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [
+        {
+          "id": "d380ab0c-6521-4d70-b30a-c4203093cb89",
+          "name": "San-en NeoPhoenix",
+          "country": "Japan",
+          "league_id": null,
+          "league_name": "B.League",
+          "active": true
+        }
+      ],
+      "status": "preserve_existing_id"
+    },
+    {
+      "name": "SeaHorses Mikawa",
+      "original_name": "SeaHorses Mikawa",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "SeaHorses Mikawa"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Nagoya Diamond Dolphins",
+      "original_name": "Nagoya Diamond Dolphins",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Nagoya Diamond Dolphins"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Shiga Lakes",
+      "original_name": "Shiga Lakes",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Shiga Lakes"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Kyoto Hannaryz",
+      "original_name": "Kyoto Hannaryz",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Kyoto Hannaryz"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Osaka Evessa",
+      "original_name": "Osaka Evessa",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Osaka Evessa"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Kobe Storks",
+      "original_name": "Kobe Storks",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Kobe Storks"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Shimane Susanoo Magic",
+      "original_name": "Shimane Susanoo Magic",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Shimane Susanoo Magic"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Hiroshima Dragonflies",
+      "original_name": "Hiroshima Dragonflies",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Hiroshima Dragonflies"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Saga Ballooners",
+      "original_name": "Saga Ballooners",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Saga Ballooners"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Nagasaki Velca",
+      "original_name": "Nagasaki Velca",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Nagasaki Velca"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [
+        {
+          "id": "3b84eb5b-da95-462b-8a34-c7592ec385ba",
+          "name": "Nagasaki Velca",
+          "country": "Japan",
+          "league_id": "a90719e8-36de-41c8-97d6-281e5958d328",
+          "league_name": "Japan B.LEAGUE · East Asia Super League",
+          "active": true
+        }
+      ],
+      "status": "preserve_existing_id"
+    },
+    {
+      "name": "Ryukyu Golden Kings",
+      "original_name": "Ryukyu Golden Kings",
+      "division": "B.LEAGUE Premier",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Ryukyu Golden Kings"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [
+        {
+          "id": "b7452cb7-55f5-459d-8031-3a3810e300f7",
+          "name": "Ryukyu Golden Kings",
+          "country": "Japan",
+          "league_id": "a90719e8-36de-41c8-97d6-281e5958d328",
+          "league_name": "Japan B.LEAGUE · East Asia Super League",
+          "active": true
+        }
+      ],
+      "status": "preserve_existing_id"
+    },
+    {
+      "name": "Aomori Wat's",
+      "original_name": "Aomori Wat's",
+      "division": "B.LEAGUE One",
+      "group": "North",
+      "season": "2026-27",
+      "aliases": [
+        "Aomori Wat's"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Iwate Big Bulls",
+      "original_name": "Iwate Big Bulls",
+      "division": "B.LEAGUE One",
+      "group": "North",
+      "season": "2026-27",
+      "aliases": [
+        "Iwate Big Bulls"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Yamagata Wyverns",
+      "original_name": "Yamagata Wyverns",
+      "division": "B.LEAGUE One",
+      "group": "North",
+      "season": "2026-27",
+      "aliases": [
+        "Yamagata Wyverns"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Fukushima Firebonds",
+      "original_name": "Fukushima Firebonds",
+      "division": "B.LEAGUE One",
+      "group": "North",
+      "season": "2026-27",
+      "aliases": [
+        "Fukushima Firebonds"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Koshigaya Alphas",
+      "original_name": "Koshigaya Alphas",
+      "division": "B.LEAGUE One",
+      "group": "North",
+      "season": "2026-27",
+      "aliases": [
+        "Koshigaya Alphas"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Saitama Broncos",
+      "original_name": "Saitama Broncos",
+      "division": "B.LEAGUE One",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Saitama Broncos"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Tokyo United Basketball Club",
+      "original_name": "Tokyo United Basketball Club",
+      "division": "B.LEAGUE One",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Tokyo United Basketball Club"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Earthfriends Tokyo Z",
+      "original_name": "Earthfriends Tokyo Z",
+      "division": "B.LEAGUE One",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Earthfriends Tokyo Z"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Tachikawa Dice",
+      "original_name": "Tachikawa Dice",
+      "division": "B.LEAGUE One",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Tachikawa Dice"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Tokyo Hachioji Bee Trains",
+      "original_name": "Tokyo Hachioji Bee Trains",
+      "division": "B.LEAGUE One",
+      "group": "East",
+      "season": "2026-27",
+      "aliases": [
+        "Tokyo Hachioji Bee Trains"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Yokohama Excellence",
+      "original_name": "Yokohama Excellence",
+      "division": "B.LEAGUE One",
+      "group": "Central",
+      "season": "2026-27",
+      "aliases": [
+        "Yokohama Excellence"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Niigata Albirex BB",
+      "original_name": "Niigata Albirex BB",
+      "division": "B.LEAGUE One",
+      "group": "Central",
+      "season": "2026-27",
+      "aliases": [
+        "Niigata Albirex BB"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Kanazawa Samuraiz",
+      "original_name": "Kanazawa Samuraiz",
+      "division": "B.LEAGUE One",
+      "group": "Central",
+      "season": "2026-27",
+      "aliases": [
+        "Kanazawa Samuraiz"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Fukui Blowinds",
+      "original_name": "Fukui Blowinds",
+      "division": "B.LEAGUE One",
+      "group": "Central",
+      "season": "2026-27",
+      "aliases": [
+        "Fukui Blowinds"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Gifu Swoops",
+      "original_name": "Gifu Swoops",
+      "division": "B.LEAGUE One",
+      "group": "Central",
+      "season": "2026-27",
+      "aliases": [
+        "Gifu Swoops"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Veltex Shizuoka",
+      "original_name": "Veltex Shizuoka",
+      "division": "B.LEAGUE One",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Veltex Shizuoka"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Fighting Eagles Nagoya",
+      "original_name": "Fighting Eagles Nagoya",
+      "division": "B.LEAGUE One",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Fighting Eagles Nagoya"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Bambitious Nara",
+      "original_name": "Bambitious Nara",
+      "division": "B.LEAGUE One",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Bambitious Nara"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "TryHoop Okayama",
+      "original_name": "TryHoop Okayama",
+      "division": "B.LEAGUE One",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "TryHoop Okayama"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Tokushima Gambarous",
+      "original_name": "Tokushima Gambarous",
+      "division": "B.LEAGUE One",
+      "group": "West",
+      "season": "2026-27",
+      "aliases": [
+        "Tokushima Gambarous"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Kagawa Five Arrows",
+      "original_name": "Kagawa Five Arrows",
+      "division": "B.LEAGUE One",
+      "group": "South",
+      "season": "2026-27",
+      "aliases": [
+        "Kagawa Five Arrows"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Ehime Orange Vikings",
+      "original_name": "Ehime Orange Vikings",
+      "division": "B.LEAGUE One",
+      "group": "South",
+      "season": "2026-27",
+      "aliases": [
+        "Ehime Orange Vikings"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Rizing Zephyr Fukuoka",
+      "original_name": "Rizing Zephyr Fukuoka",
+      "division": "B.LEAGUE One",
+      "group": "South",
+      "season": "2026-27",
+      "aliases": [
+        "Rizing Zephyr Fukuoka"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Kumamoto Volters",
+      "original_name": "Kumamoto Volters",
+      "division": "B.LEAGUE One",
+      "group": "South",
+      "season": "2026-27",
+      "aliases": [
+        "Kumamoto Volters"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Kagoshima Rebnise",
+      "original_name": "Kagoshima Rebnise",
+      "division": "B.LEAGUE One",
+      "group": "South",
+      "season": "2026-27",
+      "aliases": [
+        "Kagoshima Rebnise"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Shinagawa City Basketball Club",
+      "original_name": "Shinagawa City Basketball Club",
+      "division": "B.LEAGUE Next",
+      "group": null,
+      "season": "2026-27",
+      "aliases": [
+        "Shinagawa City Basketball Club"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Wolga Shonan",
+      "original_name": "Volga Shonan",
+      "division": "B.LEAGUE Next",
+      "group": null,
+      "season": "2026-27",
+      "aliases": [
+        "Volga Shonan",
+        "Wolga Shonan",
+        "Shonan United BC",
+        "Shonan United"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "supporting_source_url": "https://www.bleague.jp/en/club_detail/?TeamID=2728&tab=1",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Veertien Mie",
+      "original_name": "Veertien Mie",
+      "division": "B.LEAGUE Next",
+      "group": null,
+      "season": "2026-27",
+      "aliases": [
+        "Veertien Mie"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    },
+    {
+      "name": "Yamaguchi Patsfive",
+      "original_name": "Yamaguchi Patsfive",
+      "division": "B.LEAGUE Next",
+      "group": null,
+      "season": "2026-27",
+      "aliases": [
+        "Yamaguchi Patsfive"
+      ],
+      "source_url": "https://www.bleague.jp/en/new-bleague/club/",
+      "matches": [],
+      "status": "new_candidate_pending_rehearsal"
+    }
+  ]
+}

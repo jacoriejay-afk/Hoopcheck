@@ -1,8 +1,19 @@
 "use client";
+import {useLanguage} from "./LanguageProvider";
+import {chatControls} from "../lib/mobile-copy/chat-controls-copy";
+import {navigationDrawerText} from "../lib/navigation-drawer-copy";
+import {nativeFeatureText} from "../apps/mobile/src/native/featureCopy";
+import {groupAccessText} from "../lib/mobile-copy/group-access-copy";
+import {composerText} from "../lib/mobile-copy/feed-composer-copy";
 import PlayerReferencePanel from "./PlayerReferencePanel";
+import {privateGroupNoticeEvent} from "../lib/hoopgroups/private-group-notice-route";
+import {privateWebGroupNotificationsEnabled} from "../lib/hoopgroups/private-group-web-flags";
+import {PrivateGroupChatWeb,privateWebGroupsEnabled} from "./PrivateGroupChatWeb";
+import {isAcceptedGroupContact} from "../lib/hoopgroups/private-chat";
 import HoopChatSafety from "./HoopChatSafety";
+import {HoopChatWebMedia} from "./HoopChatWebMedia";
 
-import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent,type UIEvent} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState,Fragment,type FormEvent,type UIEvent} from "react";
 import Link from "next/link";
 import {supabase} from "../lib/supabase";
 import {createChatRefreshCoordinator} from "../apps/mobile/src/native/hoopChatRefresh";
@@ -21,8 +32,9 @@ const durableDelivery=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_DURABLE_DELIVERY_EN
 const structuredReplies=process.env.NEXT_PUBLIC_HOOPCHECK_STRUCTURED_REPLIES_ENABLED==="true";
 const serverInboxEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED==="true";
 const syncReadMarkers=serverInboxEnabled||process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_READ_SYNC_ENABLED==="true";
+const chatAttachmentsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_ATTACHMENTS_ENABLED==="true";
 const typingEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_TYPING_ENABLED==="true";
-import {createTypingController,parseTypingPayload,buildTypingPayload,TYPING_EVENT,type TypingController} from "../apps/mobile/src/native/hoopChatTyping";
+import {createTypingController,createPeerTypingIndicator,privateChatTypingTopic,buildTypingPayload,TYPING_EVENT,type TypingController} from "../apps/mobile/src/native/hoopChatTyping";
 import {
   DEFAULT_APPEARANCE,STARTERS,lastByThread,parseAppearance,parseThreadPreferences,
   sortThreads,unreadCount,advanceSeenMarker,beginHistoryRequest,finishHistoryRequest,cancelHistoryRequest,type HistoryRequest,
@@ -30,14 +42,15 @@ import {
 } from "../lib/hoopchat-courtside";
 import "./HoopChatCourtside.css";
 
-type InboxFilter="all"|"unread"|"requests"|"pinned";
+type InboxFilter="all"|"unread"|"requests"|"pinned"|"archived";
 type HistoryPage={scope:string;rows:ChatMessage[];hasMore:boolean};
-const emptyPrefs=():ThreadPreferences=>({pinned:[],muted:[],seen:{}});
+const emptyPrefs=():ThreadPreferences=>({pinned:[],muted:[],archived:[],seen:{}});
 const appearanceKey=(id:string)=>"hc-courtside-appearance-v1:"+id;
 const threadsKey=(id:string)=>"hc-courtside-threads-v1:"+id;
 const safeStorageGet=(key:string)=>{try{return window.localStorage.getItem(key);}catch{return null;}};
 const safeStorageSet=(key:string,value:string)=>{try{window.localStorage.setItem(key,value);}catch{/* private browsing */}};
-const formatTime=(date:string)=>new Date(date).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+const formatDate=(date:string,language:string,options:Intl.DateTimeFormatOptions)=>new Date(date).toLocaleString(language,options);
+const dayOptions:Intl.DateTimeFormatOptions={month:"short",day:"numeric",year:"numeric"};
 const initials=(name:string)=>name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase()||"HC";
 
 import {parseChatThread,readLinkedChatThread} from "../apps/mobile/src/native/hoopChatLink";
@@ -46,7 +59,23 @@ import {readChatInbox,chatInboxBatches,CHAT_INBOX_MAX_PAGES} from "../apps/mobil
 import {readServerInbox,readAllUnread,type InboxCursor} from "../apps/mobile/src/native/hoopChatServerInbox";
 
 export default function HoopChatCourtside(){
+  const {language}=useLanguage(),copy=chatControls(language);
+  const ft=(label:string)=>nativeFeatureText(language,label);
   const [userId,setUserId]=useState("");
+  const [privateGroupsOpen,setPrivateGroupsOpen]=useState(false);
+  const [privateNotice,setPrivateNotice]=useState<string|null>(null);
+  useEffect(()=>{
+    if(!userId){setPrivateGroupsOpen(false);setPrivateNotice(null);return;}
+    if(!privateWebGroupNotificationsEnabled)return;
+    const readNotice=()=>{
+      const query=new URLSearchParams(window.location.search);
+      const events=query.getAll("groupNotice");
+      const event=events.length===1?privateGroupNoticeEvent(events[0],query.get("thread")??undefined,query.get("conversation")??undefined):null;
+      setPrivateNotice(event);if(event)setPrivateGroupsOpen(true);
+    };
+    readNotice();window.addEventListener("popstate",readNotice);
+    return ()=>window.removeEventListener("popstate",readNotice);
+  },[userId]);
   const [sessionRevision,setSessionRevision]=useState(0);
   const [requests,setRequests]=useState<ChatRequest[]>([]);
   const inboxPages=useRef(1);
@@ -64,7 +93,7 @@ export default function HoopChatCourtside(){
   const [drafts,setDrafts]=useState<Record<string,string>>({});
   const [peerTyping,setPeerTyping]=useState(false);
   const typingRef=useRef<TypingController|null>(null);
-  const typingChannelRef=useRef<{send:(message:{type:"broadcast";event:string;payload:unknown})=>Promise<unknown>}|null>(null);
+  const typingChannelRef=useRef<{scope:string;send:(message:{type:"broadcast";event:string;payload:unknown})=>Promise<unknown>}|null>(null);
   const [replyTarget,setReplyTarget]=useState<ReplyTarget|null>(null);
   const [forwardSelection,setForwardSelection]=useState<ForwardSelection|null>(null);
   const [loading,setLoading]=useState(true);
@@ -166,9 +195,11 @@ export default function HoopChatCourtside(){
         setRequests(rows);setMessages(historyPages.flatMap(result=>(result.data||[]) as ChatMessage[]));
         setContacts(Object.fromEntries(profilePages.flatMap(result=>(result.data||[]) as ChatContact[]).map(c=>[c.id,c])));
         setSelectedId(current=>{
-          if(fromUrl)return rows.some(r=>r.id===fromUrl)?fromUrl:null;
+          // A refresh started before Back/Archive must not reopen the old thread.
+          const currentLink=parseChatThread(new URLSearchParams(window.location.search).get("thread"));
+          if(currentLink&&rows.some(r=>r.id===currentLink))return currentLink;
           if(current&&rows.some(r=>r.id===current))return current;
-          return rows[0]?.id||null;
+          return null;
         });
         setError("");
       },undefined,request);
@@ -190,7 +221,7 @@ export default function HoopChatCourtside(){
     setUserId("");setRequests([]);setMessages([]);setContacts({});
     setServerUnread(null);
     setSelectedId(null);setDrafts({});setReplyTarget(null);setForwardSelection(null);setError("");setFeedback("");setLoading(true);setSending(false);
-    setPrefs(emptyPrefs());setPrefsOwner("");setAtLatest(true);
+    setPrefs(emptyPrefs());setPrefsOwner("");setAtLatest(true);setFilter("all");setSettingsOpen(false);
     void load();
     return ()=>{
       accountGeneration.current+=1;loadSequence.current+=1;
@@ -218,7 +249,9 @@ export default function HoopChatCourtside(){
   },[userId]);
   // Do not reconnect the socket whenever the 25-second inbox refresh recreates requests[].
   // Only the selected conversation, account, or its accepted status should change this subscription.
-  const selectedStatus=requests.find(r=>r.id===selectedId)?.status;
+  const selectedRequest=requests.find(r=>r.id===selectedId);
+  const selectedStatus=selectedRequest?.status;
+  const selectedPeer=selectedRequest?.requester_id===userId?selectedRequest.player_id:selectedRequest?.requester_id;
   const historyScope=userId&&selectedId&&selectedStatus==="accepted"?userId+":"+selectedId:"";
   const loadHistory=useCallback(async(viewer:string,thread:string,older?:ChatMessage,refresh=false)=>{
     const scope=viewer+":"+thread;
@@ -243,7 +276,7 @@ export default function HoopChatCourtside(){
         const blocked=await supabase.from("user_blocks").select("blocked_id")
           .eq("blocker_id",viewer).eq("blocked_id",peer).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
         if(blocked.error||blocked.data)throw new Error("Conversation unavailable. Check your blocked accounts.");
-        return readConversationPage(supabase,thread,signal,older,header,structuredReplies);
+        return readConversationPage(supabase,thread,signal,older,header,structuredReplies,chatAttachmentsEnabled);
       },undefined,request.controller);
       if(!valid())return;
       setHistoryPage(previous=>{
@@ -285,24 +318,34 @@ export default function HoopChatCourtside(){
     const channel=selectedId&&selectedStatus==="accepted"?supabase.channel("courtside-thread-"+userId+"-"+selectedId)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:"request_id=eq."+selectedId},()=>queue.request())
       .subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();}):null;
-    let typingChannel:ReturnType<typeof supabase.channel>|null=null;
-    if(typingEnabled&&selectedId&&selectedStatus==="accepted"){
-      const controller=createTypingController(userId);typingRef.current=controller;
-      typingChannel=supabase.channel("native-hoopchat:"+selectedId)
-        .on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
-          const payload=parseTypingPayload(message?.payload);
-          if(!payload)return;
-          controller.noteRemote(payload,Date.now());
-          setPeerTyping(controller.typingPeers(Date.now()).length>0);
-        });
-      typingChannel.subscribe();
-      typingChannelRef.current=typingChannel as unknown as typeof typingChannelRef.current;
-    }
-    const visible=()=>{if(document.visibilityState==="visible")queue.request();else queue.suspend();};
+    const topic=typingEnabled&&historyScope&&selectedId&&selectedPeer?privateChatTypingTopic(selectedId):null;
+    const indicator=topic&&selectedPeer?createPeerTypingIndicator(selectedPeer,setPeerTyping):null;
+    const sender=topic?createTypingController(userId):null;
+    const typingChannel=topic?supabase.channel(topic,{config:{private:true}})
+      .on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
+        if(active()&&typingChannelRef.current?.scope===historyScope)indicator?.receive(message?.payload);
+      }):null;
+    if(typingChannel&&sender)typingChannel.subscribe(status=>{
+      if(!alive)return;
+      if(status==="SUBSCRIBED"){
+        typingRef.current=sender;
+        typingChannelRef.current={scope:historyScope,send:message=>typingChannel.send(message)};
+      }else{
+        if(typingChannelRef.current?.scope===historyScope){typingChannelRef.current=null;typingRef.current=null;}
+        indicator?.clear();
+      }
+    });
+    const visible=()=>{if(document.visibilityState==="visible")queue.request();else{queue.suspend();indicator?.clear();}};
     const timer=window.setInterval(queue.request,25000);
     window.addEventListener("focus",queue.request);window.addEventListener("online",queue.request);document.addEventListener("visibilitychange",visible);
-    return()=>{alive=false;queue.dispose();window.clearInterval(timer);window.removeEventListener("focus",queue.request);window.removeEventListener("online",queue.request);document.removeEventListener("visibilitychange",visible);typingChannelRef.current=null;typingRef.current=null;setPeerTyping(false);if(channel)void supabase.removeChannel(channel);if(typingChannel)void supabase.removeChannel(typingChannel);};
-  },[load,loadHistory,historyScope,selectedId,selectedStatus,userId]);
+    return()=>{
+      alive=false;queue.dispose();window.clearInterval(timer);window.removeEventListener("focus",queue.request);
+      window.removeEventListener("online",queue.request);document.removeEventListener("visibilitychange",visible);indicator?.clear();
+      if(typingChannelRef.current?.scope===historyScope){typingChannelRef.current=null;typingRef.current=null;}
+      if(channel)void supabase.removeChannel(channel);
+      if(typingChannel)void supabase.removeChannel(typingChannel);
+    };
+  },[load,loadHistory,historyScope,selectedId,selectedStatus,selectedPeer,userId]);
 
   const latest=useMemo(()=>lastByThread(messages),[messages]);
   const ordered=useMemo(()=>sortThreads(requests,latest,prefs.pinned),[requests,latest,prefs.pinned]);
@@ -321,11 +364,12 @@ export default function HoopChatCourtside(){
   const numberUnread=(r:ChatRequest)=>syncedCounts?(syncedCounts.get(r.id)??0):unreadCount(r,messages,userId,prefs.seen[r.id]);
   const filtered=ordered.filter(r=>{
     const unread=numberUnread(r);
+    if(prefs.archived.includes(r.id)!==(filter==="archived"))return false;
     if(filter==="requests"&&r.status!=="pending")return false;
     if(filter==="pinned"&&!prefs.pinned.includes(r.id))return false;
     if(filter==="unread"&&(!unread||prefs.muted.includes(r.id)))return false;
     const q=search.trim().toLocaleLowerCase();
-    return serverInboxEnabled||!q||[peerName(r),contacts[peerId(r)]?.username||"",r.message||""].some(v=>v.toLocaleLowerCase().includes(q));
+    return serverInboxEnabled||!q||[peerName(r),contacts[peerId(r)]?.username||"",r.message||"",latest.get(r.id)?.body||""].some(v=>v.toLocaleLowerCase().includes(q));
   });
   const selected=requests.find(r=>r.id===selectedId)||null;
   const renderGeneration=accountGeneration.current;
@@ -359,7 +403,7 @@ export default function HoopChatCourtside(){
     followingLatest.current=element.scrollHeight-element.scrollTop-element.clientHeight<100;
     setAtLatest(followingLatest.current);
   }
-  const totalUnread=requests.reduce((n,r)=>n+(prefs.muted.includes(r.id)?0:numberUnread(r)),0);
+  const totalUnread=requests.reduce((n,r)=>n+(prefs.muted.includes(r.id)||prefs.archived.includes(r.id)?0:numberUnread(r)),0);
   const currentDraft=selectedId?drafts[selectedId]||"":"";
 
   function updateAppearance<K extends keyof ChatAppearance>(key:K,value:ChatAppearance[K]){
@@ -371,6 +415,26 @@ export default function HoopChatCourtside(){
     if(!userId||prefsOwner!==userId||userIdRef.current!==userId)return;
     setPrefs(next);
     if(userId)safeStorageSet(threadsKey(userId),JSON.stringify(next));
+  }
+  function returnToInbox(){
+    activeHistoryScope.current="";cancelHistoryRequest(historyRequest);
+    setSettingsOpen(false);setFeedback("");setSelectedId(null);setReplyTarget(null);setForwardSelection(null);
+    const url=new URL(window.location.href);url.searchParams.delete("thread");window.history.replaceState(null,"",url.pathname+url.search+url.hash);
+    window.requestAnimationFrame(()=>document.querySelector<HTMLElement>(".hc-courtside-filters [aria-pressed=true]")?.focus({preventScroll:true}));
+  }
+  function toggleArchived(id:string){
+    if(prefs.archived.includes(id)){
+      savePrefs({...prefs,archived:prefs.archived.filter(thread=>thread!==id)});
+      setFeedback("Restored to your inbox on this device.");
+      return;
+    }
+    savePrefs({...prefs,archived:[...prefs.archived,id]});
+    returnToInbox();setFilter("archived");
+  }
+  function jumpToLatest(){
+    const pane=historyRef.current;
+    if(!pane)return;
+    pane.scrollTop=pane.scrollHeight;followingLatest.current=true;setAtLatest(true);
   }
   function togglePinned(id:string){
     savePrefs({...prefs,pinned:prefs.pinned.includes(id)?prefs.pinned.filter(x=>x!==id):[...prefs.pinned,id]});
@@ -453,9 +517,10 @@ export default function HoopChatCourtside(){
     void load();
   }
   function noteTyping(value:string){
-    if(!typingEnabled||!value.trim())return;
+    if(!typingEnabled||!historyScope||userIdRef.current!==userId||document.visibilityState!=="visible")return;
+    if(!value.trim()){typingRef.current?.noteStopped();return;}
     const controller=typingRef.current,channel=typingChannelRef.current;
-    if(controller&&channel&&controller.noteKeystrokeNow()){
+    if(controller&&channel?.scope===historyScope&&controller.noteKeystrokeNow()){
       void channel.send({type:"broadcast",event:TYPING_EVENT,payload:buildTypingPayload(userId)}).catch(()=>undefined);
     }
   }
@@ -562,38 +627,46 @@ export default function HoopChatCourtside(){
   if(loading)return <section className="hc-courtside-loading" role="status">Opening your Courtside inbox…</section>;
   if(!userId)return <section className="hc-courtside-empty"><h2>Courtside is for members</h2><p>Sign in to see accepted contacts and requests.</p><Link className="btn" href="/login?returnTo=%2Fmessages">Sign in to messages</Link></section>;
 
+  const settingsPanel=settingsOpen&&<div className="hc-courtside-settings" aria-label="Personalize Courtside">
+      <div><strong>Bubble style</strong><div>{(["courtside","classic"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.layout===v} onClick={()=>updateAppearance("layout",v)}>{v==="courtside"?"Courtside cards":"Clean lines"}</button>)}</div></div>
+      <div><strong>{copy.spacing}</strong><div>{(["comfortable","compact"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.density===v} onClick={()=>updateAppearance("density",v)}>{v==="comfortable"?copy.comfortable:copy.compact}</button>)}</div></div>
+      <div><strong>{copy.size}</strong><div>{(["normal","large"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.scale===v} onClick={()=>updateAppearance("scale",v)}>{v==="normal"?copy.normal:copy.large}</button>)}</div></div>
+      <div><strong>Accent</strong><div>{(["orange","blue","purple"] as const).map(v=><button className={"hc-courtside-color is-"+v} type="button" key={v} aria-label={v} aria-pressed={appearance.accent===v} onClick={()=>updateAppearance("accent",v)}/>)}</div></div>
+      <p>{syncedCounts?"Mark read to sync your read marker across devices. Preferences and pinned threads stay on this device. Counts include conversations loaded in this inbox.":"Preferences, pinned threads, and unread markers stay on this device. Counts include only loaded inbox items, not all account messages. Your message content is never saved in appearance settings."}</p>
+    </div>;
+  if(privateWebGroupsEnabled&&privateGroupsOpen){
+    const accepted=Array.from(new Map(requests.filter(row=>isAcceptedGroupContact(userId,peerId(row),row)).map(row=>[peerId(row),{id:peerId(row),name:peerName(row)}])).values());
+    return <div className="hc-private-group-shell"><button type="button" onClick={()=>{const url=new URL(window.location.href);url.searchParams.delete("groupNotice");window.history.replaceState(null,"",url.pathname+url.search+url.hash);setPrivateNotice(null);setPrivateGroupsOpen(false);}}>Back to HoopChat</button>
+      <PrivateGroupChatWeb key={userId+":"+(privateNotice??"group-inbox")} owner={userId} contacts={accepted} noticeEvent={privateNotice}/></div>;
+  }
   return <section className={["hc-courtside","hc-courtside--"+appearance.layout,
     "hc-courtside--"+appearance.density,"hc-courtside--"+appearance.scale,
-    "hc-courtside--"+appearance.accent].join(" ")} aria-label="HoopChat Courtside messaging">
-    <div className="hc-courtside-top hc-remodel-chat-banner">
+    "hc-courtside--"+appearance.accent,selected?"hc-courtside--thread-open":""].join(" ")} aria-label="HoopChat Courtside messaging">
+    <div className="hc-courtside-top">
       <div><p className="eyebrow">HOOPCHAT · COURTSIDE</p><h2 className="hc-owner-community-title"><span className="hc-owner-community-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 7h24v15H15l-7 6v-6H4Z"/><path d="M10 14h12M10 17h8"/></svg></span>HoopChat<span>.</span></h2>
-        <p>Private messages and requests. Contacts must accept before chatting.</p></div>
+        <p>Private conversations across basketball.</p></div>
       <div className="hc-courtside-top-actions">
         {totalUnread>0&&<span className="hc-courtside-unread" aria-label={(syncedCounts&&totalUnread>99?"99+":totalUnread)+" unread items in loaded inbox"+(syncedCounts?" across devices":" on this device")}>{syncedCounts&&totalUnread>99?"99+":totalUnread} new in loaded inbox</span>}
         <button type="button" onClick={()=>void load()} disabled={syncing||sending}>{syncing?"Syncing…":"Refresh"}</button>
-        <button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}>Customize <span aria-hidden="true">⚙</span></button>
+        {!selected&&<button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}>{copy.customize} <span aria-hidden="true">⚙</span></button>}
       </div>
     </div>
-    {settingsOpen&&<div className="hc-courtside-settings" aria-label="Personalize Courtside">
-      <div><strong>Bubble style</strong><div>{(["courtside","classic"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.layout===v} onClick={()=>updateAppearance("layout",v)}>{v==="courtside"?"Courtside cards":"Clean lines"}</button>)}</div></div>
-      <div><strong>Message spacing</strong><div>{(["comfortable","compact"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.density===v} onClick={()=>updateAppearance("density",v)}>{v==="comfortable"?"Comfort":"Compact"}</button>)}</div></div>
-      <div><strong>Text size</strong><div>{(["normal","large"] as const).map(v=><button type="button" key={v} aria-pressed={appearance.scale===v} onClick={()=>updateAppearance("scale",v)}>{v==="normal"?"Standard":"Large"}</button>)}</div></div>
-      <div><strong>Accent</strong><div>{(["orange","blue","purple"] as const).map(v=><button className={"hc-courtside-color is-"+v} type="button" key={v} aria-label={v} aria-pressed={appearance.accent===v} onClick={()=>updateAppearance("accent",v)}/>)}</div></div>
-      <p>{syncedCounts?"Mark read to sync your read marker across devices. Preferences and pinned threads stay on this device. Counts include conversations loaded in this inbox.":"Preferences, pinned threads, and unread markers stay on this device. Counts include only loaded inbox items, not all account messages. Your message content is never saved in appearance settings."}</p>
-    </div>}
+    {!selected&&settingsPanel}
     {error&&<p className="hc-courtside-alert" role="alert">{error}</p>}
+    {!selected&&feedback&&<p className="hc-courtside-feedback" role="status">{feedback}</p>}
     <div className="hc-courtside-shell">
       <aside className="hc-courtside-rail" aria-label="Conversation directory">
+        {privateWebGroupsEnabled?<button type="button" onClick={()=>setPrivateGroupsOpen(true)}>Open private group chats</button>:null}
         <div className="hc-remodel-inbox-label"><strong>Inbox</strong><span>Conversations &amp; requests</span></div>
         <div className="hc-courtside-rail-search">
           <label htmlFor="hc-courtside-search">Find a conversation</label>
           <input id="hc-courtside-search" type="search" value={search} onChange={event=>setSearch(event.target.value)}
-            maxLength={80} placeholder={serverInboxEnabled?"Search all conversations":"Search names or requests"}/>
+            maxLength={80} placeholder={serverInboxEnabled?"Search all conversations":"Search names, usernames or previews"}/>
           {serverInboxEnabled&&<div><button type="button" disabled={syncing||sending} onClick={()=>navigateInbox("search")}>Search all</button><button type="button" disabled={syncing||sending} onClick={()=>navigateInbox("first")}>Clear search</button></div>}
         </div>
         <div className="hc-courtside-filters" role="group" aria-label="Filter conversations">
-          {(["all","unread","requests","pinned"] as const).map(v=><button key={v} type="button"
-            aria-pressed={filter===v} onClick={()=>setFilter(v)}>{v==="all"?"All":v==="unread"?"Unread":v==="requests"?"Requests":"Pinned"}</button>)}
+          {(["all","unread","requests","pinned","archived"] as const).map(v=><button key={v} type="button"
+            aria-pressed={filter===v} onClick={()=>setFilter(v)}>{v==="all"?"All":v==="unread"?"Unread":v==="requests"?"Requests":v==="pinned"?"Pinned":"Archived"}</button>)}
         </div>
         <nav className="hc-courtside-thread-list" aria-label="Conversations">
           {filtered.length?filtered.map(row=>{
@@ -603,10 +676,10 @@ export default function HoopChatCourtside(){
               aria-current={row.id===selectedId?"true":undefined} onClick={()=>choose(row.id)}>
               <span className="hc-courtside-avatar" aria-hidden="true">{initials(peer)}</span>
               <span className="hc-courtside-thread-copy"><strong>{peer}</strong>
-                <small>{row.status==="accepted"?"Connected":row.status==="pending"?(row.player_id===userId?"Incoming request":"Awaiting reply"):"Request "+row.status}</small>
-                <span>{last?.body||row.message||"Start your conversation"}</span>
+                {row.status!=="accepted"&&<small>{row.status==="pending"?(row.player_id===userId?"Incoming request":"Awaiting reply"):"Request "+row.status}</small>}
+                <span dir="auto">{drafts[row.id]?.trim()?"Draft: "+drafts[row.id]:last?.body||row.message||"Start your conversation"}</span>
               </span>
-              <span className="hc-courtside-thread-indicators">{prefs.pinned.includes(row.id)&&<span title="Pinned">★</span>}
+              <span className="hc-courtside-thread-indicators"><time dateTime={last?.created_at||row.created_at}>{formatDate(last?.created_at||row.created_at,language,{month:"short",day:"numeric"})}</time>{prefs.pinned.includes(row.id)&&<span title="Pinned">★</span>}
                 {prefs.muted.includes(row.id)&&<span title="Muted on this device">◌</span>}
                 {unread>0&&<strong aria-label={(unread>99?"99+":unread)+" unread items in loaded inbox"+(syncedCounts?" across devices":" on this device")}>{unread>99?"99+":unread}</strong>}</span>
             </button>;
@@ -619,18 +692,23 @@ export default function HoopChatCourtside(){
       </aside>
       <div className="hc-courtside-stage">
         {selected?<><header className="hc-courtside-stage-header">
-          <div className="hc-courtside-identity"><span className="hc-courtside-avatar" aria-hidden="true">{initials(peerName(selected))}</span>
-            <span><strong>{peerName(selected)}</strong><small>{selected.status==="accepted"?"Accepted contact · private HoopChat":"Contact request"}</small></span></div>
+          <div className="hc-courtside-identity"><button type="button" className="hc-courtside-back" aria-label={navigationDrawerText(language,"backInbox")} onClick={returnToInbox}><svg className="hc-back-direction" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m15 5-7 7 7 7"/></svg></button><span className="hc-courtside-avatar" aria-hidden="true">{initials(peerName(selected))}</span>
+            <span><strong>{peerName(selected)}</strong><small>{selected.status==="accepted"?"Private HoopChat":"Contact request"}</small></span></div>
+          <details className="hc-courtside-options" key={selected.id}><summary aria-label="Conversation options"><span aria-hidden="true">•••</span></summary>
+          <div className="hc-courtside-options-sheet">
           <div className="hc-courtside-thread-actions">
-            {selected.status==="accepted"&&<button type="button" disabled={!selectedHistory||prefsOwner!==userId||(syncReadMarkers&&sending)} onClick={()=>void markRead(selected.id)}>Mark read</button>}
+            {selected.status==="accepted"&&<button type="button" disabled={!selectedHistory||prefsOwner!==userId||(syncReadMarkers&&sending)} onClick={()=>void markRead(selected.id)}>{ft("Mark as read")}</button>}
             <button type="button" aria-pressed={prefs.pinned.includes(selected.id)} onClick={()=>togglePinned(selected.id)}>
               {prefs.pinned.includes(selected.id)?"Unpin":"Pin"} <span aria-hidden="true">★</span></button>
             <button type="button" aria-pressed={prefs.muted.includes(selected.id)} onClick={()=>toggleMuted(selected.id)}>
               {prefs.muted.includes(selected.id)?"Unmute":"Mute"}</button>
+            <button type="button" onClick={()=>toggleArchived(selected.id)}>{prefs.archived.includes(selected.id)?"Restore to inbox":"Archive on this device"}</button>
+            <button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}>{copy.customize}</button>
             <Link href={peerHref(selected)}>Profile</Link>
           </div>
-        </header>
         <HoopChatSafety key={userId+":"+selected.id+":"+sessionRevision} uid={userId} requestId={selected.id} peerId={peerId(selected)} disabled={sending} isCurrent={()=>userIdRef.current===userId&&accountGeneration.current===renderGeneration} onBlocked={()=>hideBlockedPeer(peerId(selected))}/>
+        </div></details></header>
+        {settingsPanel}
         <div ref={historyRef} onScroll={onHistoryScroll} className="hc-courtside-history" role="log" aria-label={"Messages with "+peerName(selected)}>
           <div className="hc-courtside-center-note">🏀 THE COURTSIDE THREAD <span>·</span> Only accepted contacts can read this conversation.</div>
           {selected.message&&<div className="hc-courtside-introduction"><small>CONNECTION INTRODUCTION</small><p>{selected.message}</p></div>}
@@ -641,10 +719,17 @@ export default function HoopChatCourtside(){
             onClick={()=>void loadHistory(userId,selected.id,selectedHistory.rows.at(-1))}>
             {historyBusy===historyScope?"Loading older messages…":"Load older messages"}
           </button>:historyScope&&historyBusy===historyScope?<p role="status">Loading messages…</p>:null}
-          {activeMessages.map(m=><article className={"hc-courtside-message"+(m.sender_id===userId?" is-mine":"")} key={m.id}>
-            <span className="hc-courtside-message-sender">{m.sender_id===userId?"You":peerName(selected)}</span>
+          {activeMessages.map((m,index)=>{
+            const prior=activeMessages[index-1];
+            const day=formatDate(m.created_at,language,dayOptions);
+            const newDay=!prior||formatDate(prior.created_at,language,dayOptions)!==day;
+            const grouped=!newDay&&prior.sender_id===m.sender_id&&Date.parse(m.created_at)-Date.parse(prior.created_at)<5*60*1000;
+            return <Fragment key={m.id}>{newDay&&<div className="hc-courtside-day">{day}</div>}<article className={"hc-courtside-message"+(m.sender_id===userId?" is-mine":"")+(grouped?" is-grouped":"")}>
+            <span className={"hc-courtside-message-sender"+(grouped?" hc-courtside-visually-hidden":"")}>{m.sender_id===userId?"You":peerName(selected)}</span>
             {structuredReplies&&m.reply_to_id?<small>{activeMessages.some(row=>row.id===m.reply_to_id)?"Reply to a message in this conversation":"Reply to an earlier message"}</small>:null}
-            <p>{m.body}</p><time dateTime={m.created_at}>{formatTime(m.created_at)}</time>
+            {m.body?<p dir="auto">{m.body}</p>:null}
+            {chatAttachmentsEnabled?<HoopChatWebMedia thread={selected.id} row={m} userId={userId}/>:null}
+            <time dateTime={m.created_at}>{formatDate(m.created_at,language,{hour:"numeric",minute:"2-digit"})}</time>
             <button type="button" className="hc-courtside-quote" disabled={sending} aria-label={"Quote message from "+(m.sender_id===userId?"you":peerName(selected))} onClick={()=>{
               if(!selectedHistory||selected.status!=="accepted"||m.request_id!==selected.id||!selectedHistory.rows.some(row=>row.id===m.id))return;
               const next=quoteConversationMessage(selected.id,m,currentDraft);
@@ -653,31 +738,33 @@ export default function HoopChatCourtside(){
               if(structuredReplies)setReplyTarget(makeReplyTarget(historyScope,selected.id,m,selectedHistory.rows));
               document.getElementById("hc-courtside-compose")?.focus();
             }}>Quote reply</button>
-            {m.sender_id===userId&&!m.reply_to_id&&!m.body.trimStart().startsWith(">")&&<button type="button" disabled={sending} className="hc-courtside-quote" onClick={()=>{if(selectedHistory&&selected.status==="accepted"&&selectedHistory.rows.some(row=>row.id===m.id))setForwardSelection({scope:historyScope,sourceId:selected.id,messageId:m.id});}}>Forward my text</button>}</article>)}
+            {m.sender_id===userId&&!m.reply_to_id&&!m.body.trimStart().startsWith(">")&&<button type="button" disabled={sending} className="hc-courtside-quote" onClick={()=>{if(selectedHistory&&selected.status==="accepted"&&selectedHistory.rows.some(row=>row.id===m.id))setForwardSelection({scope:historyScope,sourceId:selected.id,messageId:m.id});}}>Forward my text</button>}</article></Fragment>;
+          })}
           {selectedHistory&&!activeMessages.length&&<div className="hc-courtside-no-messages">
             <strong>Your court is ready.</strong><p>Start with a basketball conversation, not a cold DM.</p></div>}
         </div>
+        {!atLatest&&activeMessages.length>0&&<button type="button" className="hc-courtside-latest" onClick={jumpToLatest}>Jump to latest</button>}
         {forwardSelection?.scope===historyScope&&selected&&selectedHistory?<section aria-label="Choose forward recipient" className="hc-courtside-bottom"><p>Choose an accepted contact. Only your own plain text is copied into an editable draft; no message is sent automatically. Review the text before sharing.</p><button type="button" disabled={sending} onClick={()=>setForwardSelection(null)}>Cancel</button>{forwardDestinations(requests,userId,selected.id).map(row=><button type="button" key={row.id} disabled={sending} onClick={()=>void forwardTo(row.id)}>{peerName(row)}</button>)}</section>:null}
         {feedback&&<p className="hc-courtside-feedback" role="status">{feedback}</p>}
         {selected.status==="accepted"?<div className="hc-courtside-bottom">
           {process.env.NEXT_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED==="true"&&userId?<PlayerReferencePanel key={userId+":"+selected.id} userId={userId} connectionId={selected.id}/>:null}
-          <div className="hc-courtside-starters"><span>PLAYBOOK</span>
+          <details className="hc-courtside-playbook"><summary>Playbook</summary><div className="hc-courtside-starters">
             {STARTERS.map(starter=><button type="button" key={starter.key} onClick={()=>applyStarter(starter.message)}
-              title="Insert a suggestion into your draft; nothing sends automatically">{starter.emoji} {starter.label}</button>)}</div>
-          {durableDelivery?<button type="button" disabled={sending} onClick={()=>void checkDelivery()}>Check previous delivery</button>:null}
+              title="Insert a suggestion into your draft; nothing sends automatically">{starter.emoji} {starter.label}</button>)}</div></details>
+          {durableDelivery?<button type="button" disabled={sending} onClick={()=>void checkDelivery()}>{copy.delivery}</button>:null}
           <form className="hc-courtside-compose" onSubmit={event=>void send(event)}>
-            {structuredReplies&&replyTarget?.scope===historyScope?<div><span>{replyId?"Reply linked to a message":"Reply target unavailable"}</span><button type="button" disabled={sending} onClick={()=>setReplyTarget(null)}>Remove reply link</button></div>:null}
+            {structuredReplies&&replyTarget?.scope===historyScope?<div><span>{replyId?"Reply linked to a message":"Reply target unavailable"}</span><button type="button" disabled={sending} onClick={()=>setReplyTarget(null)}>{copy.removeReply}</button></div>:null}
             {typingEnabled&&peerTyping?<p aria-live="polite">{peerName(selected)} is typing…</p>:null}
             <label htmlFor="hc-courtside-compose">Message {peerName(selected)}</label>
-            <textarea id="hc-courtside-compose" value={currentDraft} maxLength={2000} rows={3}
-              placeholder="Talk hoops, share an opportunity, reconnect…" onChange={event=>setDraft(event.target.value)}/>
+            <textarea id="hc-courtside-compose" value={currentDraft} maxLength={2000} rows={2}
+              dir="auto" placeholder="Message…" onChange={event=>setDraft(event.target.value)}/>
             <div><span>{currentDraft.length}/2000 · Only you and this contact can read your messages</span>
-              <button type="submit" className="btn" disabled={sending||!currentDraft.trim()}>{sending?"Sending…":"Send message"}</button></div>
+              <button type="submit" className="btn" disabled={sending||!currentDraft.trim()}>{sending?copy.sending:composerText(language,"send")}</button></div>
           </form>
         </div>:selected.status==="pending"&&selected.player_id===userId?<div className="hc-courtside-request-actions">
           <p>This member wants to connect. Only accept if you want to open private messaging.</p>
-          <div><button type="button" className="btn" disabled={sending} onClick={()=>void respond("accepted")}>Accept connection</button>
-            <button type="button" disabled={sending} onClick={()=>void respond("rejected")}>Decline</button></div>
+          <div><button type="button" className="btn" disabled={sending} onClick={()=>void respond("accepted")}>{copy.accept}</button>
+            <button type="button" disabled={sending} onClick={()=>void respond("rejected")}>{groupAccessText(language,"Decline")}</button></div>
         </div>:<div className="hc-courtside-request-actions"><p>{selected.status==="pending"?
           "Awaiting the player's approval. Messaging is locked until they accept.":"This request was declined; messaging is unavailable."}</p></div>}
         </>:<div className="hc-courtside-no-selection"><span>🏀</span><strong>Pick your next conversation.</strong><p>Every great connection starts somewhere on the court.</p></div>}

@@ -8,7 +8,7 @@ import { supabase } from "../lib/supabase";
 import { useNetwork } from "./network";
 import { readChatPushPreference, syncChatPushDevice } from "./chatPush";
 import { withAlertDeadline } from "./notifications";
-import { createChatPushReceipts, reconcileChatPush } from "./chatPushLifecycle";
+import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, isGenericChatPush, reconcileChatPush } from "./chatPushLifecycle";
 
 const accepted = process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
   process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true";
@@ -61,7 +61,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
     const ownerId = owner;
     const controller = new AbortController();
     const scope = controller.signal;
-    const received = createChatPushReceipts(), tapped = createChatPushReceipts();
+    const received = createChatPushReceipts();
     function bounded<T>(task: (signal: AbortSignal) => Promise<T>) {
       return withAlertDeadline(async timeout => {
         const local = new AbortController();
@@ -77,7 +77,6 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       });
     }
     let dispose = () => {};
-    let tail = Promise.resolve();
     let mounted = true;
     const suspend = () => {
       controller.abort();
@@ -94,8 +93,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       if (!projectId || !projectPattern.test(projectId)) return;
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
-      const sync = (prompt = false) => {
-        tail = tail.catch(() => {}).then(() => bounded(async signal => {
+      const sync = createChatPushRefreshQueue(prompt => bounded(async signal => {
           if (signal.aborted || !isForeground()) return;
           await reconcileChatPush({
             preference: s => readChatPushPreference(supabase, ownerId, null, s),
@@ -122,37 +120,49 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
               if (!s.aborted) await syncChatPushDevice(supabase, ownerId, id, token ? { platform, token } : null, s);
             },
           }, prompt, signal);
-        })).catch(() => {});
-      };
+        }),scope);
 
-      const receive = async (notice: import("expo-notifications").Notification, navigate: boolean) => {
-        if (scope.aborted || !(navigate ? tapped : received)(notice.request.identifier, notice.request.content.data)) return;
+      const checkPreference=()=>bounded(signal => readChatPushPreference(supabase, ownerId, null, signal));
+      const receive = async (notice: import("expo-notifications").Notification) => {
+        if (scope.aborted || !received(notice.request.identifier, notice.request.content.data)) return;
         try {
-          const permitted = await bounded(signal => readChatPushPreference(supabase, ownerId, null, signal));
-          if (!permitted || scope.aborted) return;
-          if (navigate) router.push({ pathname: "/notifications", params: { tab: "chat" } });
-          else subscribers.forEach(refresh => refresh(ownerId));
+          const permitted = await checkPreference();
+          if (permitted && !scope.aborted && isForeground()) subscribers.forEach(refresh => refresh(ownerId));
         } catch { /* Revalidate from the inbox when network or identity is unavailable. */ }
       };
-
+      const tap=createChatPushTapHandler({
+        check:checkPreference,
+        navigate:()=>{router.push({pathname:"/notifications",params:{tab:"chat"}});},
+        async acknowledge(id){
+          // Do not consume another feature's OS response, or a newer push that
+          // arrived while the caller's preference was being verified.
+          const latest=notifications.getLastNotificationResponse?.();
+          if(latest?.actionIdentifier===notifications.DEFAULT_ACTION_IDENTIFIER&&
+             latest.notification.request.identifier===id&&isGenericChatPush(id,latest.notification.request.content.data)){
+            await notifications.clearLastNotificationResponseAsync();
+          }
+        },
+      },scope);
       const response = (reply: import("expo-notifications").NotificationResponse) => {
-        void notifications.clearLastNotificationResponseAsync().catch(() => {});
-        if (reply.actionIdentifier === notifications.DEFAULT_ACTION_IDENTIFIER) void receive(reply.notification, true);
+        if (reply.actionIdentifier === notifications.DEFAULT_ACTION_IDENTIFIER){
+          void tap(reply.notification.request.identifier,reply.notification.request.content.data);
+        }
+      };
+      const replay=()=>{
+        const last=notifications.getLastNotificationResponse?.();
+        if(last&&!scope.aborted)response(last);
       };
       refreshRegistration = sync;
-      const changes = AppState.addEventListener("change", state => { if (state === "active") sync(); });
+      const changes = AppState.addEventListener("change", state => { if (state === "active") {sync();replay();} });
       const token = notifications.addPushTokenListener(() => sync());
-      const foreground = notifications.addNotificationReceivedListener(notice => { if (isForeground()) void receive(notice, false); });
+      const foreground = notifications.addNotificationReceivedListener(notice => { if (isForeground()) void receive(notice); });
       const taps = notifications.addNotificationResponseReceivedListener(response);
       dispose = () => {
         if (refreshRegistration === sync) refreshRegistration = null;
         changes.remove(); token.remove(); foreground.remove(); taps.remove();
       };
       sync();
-      if (notifications.getLastNotificationResponse) {
-        const last = notifications.getLastNotificationResponse();
-        if (last && !scope.aborted) response(last);
-      }
+      replay();
     }).catch(() => {});
     return () => {
       mounted = false;

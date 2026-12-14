@@ -32,3 +32,14 @@ test("account deletion does not promise subscription cancellation or completed d
   assert.match(terms,/a request alone does not mean deletion has completed/);
   assert.doesNotMatch(terms,/Active HoopCheck subscriptions are canceled as part of the deletion process/);
 });
+
+test("public launch draft discloses all billing providers without enabling purchases",()=>{
+ const terms=read("../../../app/terms/page.tsx");
+ const privacy=read("../../../app/privacy/page.tsx");
+ assert.match(terms,/Standard U\.S\. monthly reference pricing is \$4\.99 for Pro and \$9\.99 for Premium/);
+ assert.match(terms,/actual price, currency, billing interval and applicable taxes/);
+ assert.match(terms,/play\.google\.com\/store\/account\/subscriptions/);
+ assert.match(terms,/Google Play refund process/);
+ assert.match(privacy,/where Google Play billing is enabled/);
+ assert.match(privacy,/managed separately through their respective stores/);
+});

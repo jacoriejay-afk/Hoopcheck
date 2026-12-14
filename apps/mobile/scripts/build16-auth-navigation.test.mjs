@@ -61,7 +61,7 @@ test("bundled legal wording matches the website", () => {
   for (const [key, policy] of Object.entries(legalDocuments)) {
     const source = readFileSync(new URL("../../../app/" + key + "/page.tsx", import.meta.url), "utf8");
     const card = source.split('<div className="legal-card">')[1].split('<div className="legal-footer">')[0];
-    const content = [...card.matchAll(/<(h2|p|li)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g)].map(m => ({ kind: m[1], text: m[2].replace(/\s+/g, " ").trim() }));
+    const content = [...card.matchAll(/<(h2|p|li)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g)].map(m => ({ kind: m[1], text: m[2].replace('<Link href="/child-safety">Child Safety Standards and reporting instructions</Link>', "Child Safety Standards and reporting instructions").replace(/\s+/g, " ").trim() }));
     assert.deepEqual(policy.content, content);
   }
 });
@@ -86,3 +86,5 @@ test("recovery update is denied for a different user or session and signs out on
   assert.equal(updates, 1);
   assert.equal(signouts, 1);
 });
+
+test("native community policy includes child safety and a fixed canonical reporting destination",()=>{const page=readFileSync(new URL("../../../app/community-guidelines/page.tsx",import.meta.url),"utf8");assert.ok(page.includes('<Link href="/child-safety">Child Safety Standards and reporting instructions</Link>'));assert.ok(legalDocuments["community-guidelines"].content.some(x=>x.text==="20. Child Safety"));const screen=readFileSync(new URL("../app/legal.tsx",import.meta.url),"utf8");assert.ok(screen.includes('Linking.openURL("https://hoopcheck.online/child-safety")'));});

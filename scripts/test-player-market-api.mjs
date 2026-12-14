@@ -104,13 +104,15 @@ test("accepted database gate preserves all four web/native entry point guards an
  assert.ok(deny>=0&&deny<api.indexOf("const token=request.headers"));
  assert.match(gate,/export const PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean=true;/);
  assert.match(read("lib/player-market-release.ts"),/export \* from "\.\/player-market\/player-market-release"/);
- for(const path of ["app/player-market/page.tsx","apps/mobile/app/player-market.tsx"]){
-  const s=read(path);
-  assert.match(s,/if\(!PLAYER_MARKET_NAVIGATION_ACCEPTED\)return/);
-  assert.ok(s.indexOf("if(!PLAYER_MARKET_NAVIGATION_ACCEPTED)")<s.indexOf("return <MarketAccount/>"));
-  assert.match(s,/Player Market is not available yet\./);
+ const web=read("app/player-market/page.tsx");
+ const native=read("apps/mobile/app/player-market.tsx");
+ for(const [source,pattern] of [
+  [web,/if\(!PLAYER_MARKET_NAVIGATION_ACCEPTED\)return[^\n]+Player Market is not available yet\./],
+  [native,/if\(!PLAYER_MARKET_NAVIGATION_ACCEPTED\|\|availability==="held"\)return[^\n]+Player Market is not available yet/],
+ ]){
+  const guard=source.search(pattern), account=source.indexOf("return <MarketAccount/>");
+  assert.ok(guard>=0&&account>guard,"Unavailable market must not mount the account panel");
  }
- for(const path of ["app/players/page.tsx","apps/mobile/app/players.tsx"]){
-  assert.match(read(path),/\{PLAYER_MARKET_NAVIGATION_ACCEPTED&&</);
- }
+ assert.match(read("app/players/page.tsx"),/\{PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Link/);
+ assert.match(read("apps/mobile/app/players.tsx"),/\{PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability\(\)==="ready"&&<Button/);
 });

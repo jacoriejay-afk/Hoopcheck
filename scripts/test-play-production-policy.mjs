@@ -88,6 +88,7 @@ test("H2 classifier: every rule failure is held_review and performs NO fulfillme
     [{ ...baseInput, product: proMonthly }, "pair_not_in_replacement_matrix"],
     [{ ...baseInput, oldState: "invalid" }, "predecessor_failed_verification"],
     [{ ...baseInput, oldState: "unavailable" }, "predecessor_verification_unavailable"],
+    [{ ...baseInput, oldState: "not_checked" }, "predecessor_verification_unavailable"],
   ];
   for (const [input, reason] of heldCases) {
     const r = await replacementModule.classifyPlayReplacement(deps, input);
@@ -100,7 +101,7 @@ test("H2 classifier: every rule failure is held_review and performs NO fulfillme
   assert.equal(fulfillCalls, 0); // held paths never write
   // Exactly the three cases that reach rule 1 performed a claim lookup;
   // the link/self/pair-shape failures short-circuit before any read.
-  assert.equal(lookupCalls, 3);
+  assert.equal(lookupCalls, 4);
 });
 
 test("H2 classifier: fork is rejected_replay; claim conflicts and unavailability are held_review", async () => {
@@ -319,6 +320,21 @@ test("H1 gate: intent-bound sync requires the verified token region to equal the
   assert.equal(absentFixture.fake.grants.size, 0);
 });
 
+test("intent region must still match every production verification before fulfillment",async()=>{
+ let reads=0;
+ const {runtime,fake}=policyFixture({provider:{
+  verify:async()=>({state:"pending_ack",product:proMonthly,expiresAt,regionCode:++reads===1?"US":"DE"}),
+  acknowledge:async()=>assert.fail("A changed region must not be acknowledged"),
+ }});
+ const issued=await runtime.intent(req("https://hoopcheck.online/api/mobile/play/runtime/issue",{productId:"hoopcheck.pro",basePlanId:"monthly",priceMicros:"4990000",currency:"USD"}),"issue");
+ assert.equal(issued.status,200);
+ const {intentId}=await issued.json();
+ const result=await runtime.sync(syncReq(),"hoopcheck.pro",oldToken,intentId);
+ assert.equal(result.outcome,"verification_unavailable");
+ assert.equal(fake.claims.size,0);
+ assert.equal(fake.grants.size,0);
+});
+
 test("H1 fallback: storefrontCountry hint reaches the catalog resolver; malformed hints and consume-side hints are rejected", async () => {
   let seenHint;
   const { runtime } = policyFixture({ catalog: async (s, hint) => { seenHint = hint; return hint?.storefrontCountry === "DE" ? [{ productId: "hoopcheck.pro", basePlanId: "monthly", priceMicros: "4990000", currency: "EUR", region: "DE", environment: "production", expiresAt: now + 30000 }] : []; } });
@@ -391,4 +407,51 @@ test("H2 sync: concurrent supersession attempts on one predecessor produce exact
   assert.deepEqual([a.outcome, b.outcome].sort(), ["held", "production_fulfillment_confirmed"]);
   assert.equal(fake.supersessions.size, 1);
   assert.equal([...fake.grants.values()].filter(g => !g.superseded && g.productId === "hoopcheck.premium").length, 1);
+});
+
+test("a linked replacement confirms only after the linked ACK and matching readback",async()=>{
+ for(const fault of ["none","provider-still-pending","changed-link-after-ack","changed-expiry-before-ack"]){
+  let acked=false,acks=0,linkedReads=0;
+  const original={state:"pending_ack",product:premiumMonthly,expiresAt:expiresAt2,regionCode:"US",previousFingerprint:fp(oldToken),previousToken:oldToken};
+  const {runtime,fake}=policyFixture({provider:{
+   verifyLinked:async()=>{linkedReads++;
+    if(fault==="changed-expiry-before-ack"&&linkedReads===2)return {...original,expiresAt};
+    if(acked&&fault==="changed-link-after-ack")return {...original,state:"eligible_for_reconciliation",previousFingerprint:fp(thirdToken)};
+    return {...original,state:acked&&fault!=="provider-still-pending"?"eligible_for_reconciliation":"pending_ack"};
+   },
+   acknowledge:async()=>{throw Error("linked tokens must not call the plain provider ACK");},
+   acknowledgeLinked:async(o,t,binding,fingerprint,current)=>{
+    acks++;assert.equal(o,owner);assert.equal(t,newToken);
+    assert.equal(binding.previousFingerprint,fingerprint(oldToken));
+    assert.equal(binding.expiresAt,expiresAt2);
+    assert.equal(await current(),true);
+    acked=true;return true;
+   },
+  }});
+  assert.equal((await runtime.sync(syncReq(),"hoopcheck.pro",oldToken)).outcome,"production_fulfillment_confirmed");
+  const receiptCalls=fake.rpcCalls.filter(n=>n==="play_reconcile_production_purchase").length;
+  const result=await runtime.sync(syncReq(),"hoopcheck.premium",newToken);
+  assert.equal(result.outcome,fault==="none"?"production_fulfillment_confirmed":"pending_reconciliation",fault);
+  assert.equal(acks,fault==="changed-expiry-before-ack"?0:1,fault);
+  assert.equal(fake.rpcCalls.filter(n=>n==="play_reconcile_production_purchase").length-receiptCalls,fault==="none"?1:0,fault);
+ }
+});
+
+test("a newer linked subscription can be the verified predecessor for the next plan change",async()=>{
+ const {runtime,fake}=policyFixture({linkedDecisions:{
+  [thirdToken]:{state:"eligible_for_reconciliation",product:proMonthly,expiresAt:expiresAt2,regionCode:"US",previousFingerprint:fp(newToken),previousToken:newToken},
+ }});
+ assert.equal((await runtime.sync(syncReq(),"hoopcheck.pro",oldToken)).outcome,"production_fulfillment_confirmed");
+ assert.equal((await runtime.sync(syncReq(),"hoopcheck.premium",newToken)).outcome,"production_fulfillment_confirmed");
+ assert.equal((await runtime.sync(syncReq(),"hoopcheck.pro",thirdToken)).outcome,"production_fulfillment_confirmed");
+ assert.equal(fake.supersessions.get(fp(newToken)),fp(thirdToken));
+});
+
+test("unrecognized intake intent cannot borrow the known account region",async()=>{
+ const {runtime,fake}=policyFixture();
+ assert.equal((await runtime.sync(syncReq(),"hoopcheck.pro",oldToken)).outcome,"production_fulfillment_confirmed");
+ const before=fake.rpcCalls.length;
+ const result=await runtime.sync(syncReq(),"hoopcheck.premium",newToken,"ffffffff-ffff-4fff-8fff-ffffffffffff");
+ assert.equal(result.outcome,"held");
+ assert.equal(fake.rpcCalls.slice(before).includes("play_fulfill_production_replacement"),false);
 });

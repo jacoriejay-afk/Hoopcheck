@@ -99,7 +99,12 @@ export function createStoreKitClient(deps: {
     for (const value of values) {
       current(captured);
       try { if (await sync(value, captured)) restored++; else foreign++; }
-      catch (error) { current(captured); failed++; if (values.length === 1) throw error; break; }
+      catch (error) {
+        // Each transaction has its own owner proof and acknowledgement.
+        // A malformed or temporarily unavailable item must not starve the
+        // rest of the same restore batch. Account/session changes still stop it.
+        current(captured); failed++; if (values.length === 1) throw error;
+      }
     }
     return { restored, foreign, failed };
   }

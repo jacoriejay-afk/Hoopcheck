@@ -1,3 +1,6 @@
+import { accountStatusText, type AccountStatusKey } from "../../../../lib/mobile-copy/account-status-copy";
+import { nativeDirection, nativeText } from "../../src/native/languageCopy";
+import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { pendingSignup } from "../../src/native/socialSignup";
 import { takeDestination } from "../../src/native/pendingDestination";
 import { recordFreshSignIn } from "../../src/native/lockPolicy";
@@ -11,11 +14,12 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase, supabaseConfigurationError } from "../../src/lib/supabase";
 
 export default function AuthCallback() {
+  const { language } = useNativeLanguage();
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
   const { code, error_description, error: oauthError } = useLocalSearchParams<{ code?: string; error_description?: string; error?: string }>();
-  const [message, setMessage] = useState("Completing Google sign-in…");
+  const [message, setMessage] = useState<AccountStatusKey>("googleWorking");
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -37,7 +41,7 @@ export default function AuthCallback() {
         if (active) router.replace((profile.data && !profile.data.username?.trim() ? "/choose-username" : takeDestination() ?? "/dashboard") as "/dashboard");
       } catch {
         if (active) {
-          setMessage("Could not complete Google sign-in. Please try again.");
+          setMessage(oauthError === "access_denied" ? "googleDenied" : "googleFailed");
           setFailed(true);
         }
       }
@@ -47,7 +51,7 @@ export default function AuthCallback() {
   }, [code, error_description, oauthError, router]);
 
   return <SafeAreaView style={styles.container}>
-    {!failed ? <HoopCheckLoading label={message} /> : <View style={styles.errorCard}><BrandLogo /><Text accessibilityRole="header" style={styles.title}>Sign-in unavailable</Text><Text accessibilityRole="alert" style={styles.message}>{message}</Text><Pressable accessibilityRole="button" onPress={() => router.replace("/sign-in")} style={styles.retry}><Text style={styles.retryText}>Return to sign in</Text></Pressable></View>}
+    {!failed ? <HoopCheckLoading label={accountStatusText(language, message)} /> : <View style={[styles.errorCard, { direction: nativeDirection(language) }]}><BrandLogo /><Text accessibilityRole="header" style={styles.title}>{accountStatusText(language, "signInUnavailable")}</Text><Text accessibilityRole="alert" style={styles.message}>{accountStatusText(language, message)}</Text><Pressable accessibilityRole="button" onPress={() => router.replace("/sign-in")} style={styles.retry}><Text style={styles.retryText}>{nativeText(language, "signIn")}</Text></Pressable></View>}
   </SafeAreaView>;
 }
 

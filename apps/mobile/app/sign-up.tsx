@@ -1,3 +1,5 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
+import { GlassSurface } from "../components/GlassSurface";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
 import { LanguagePicker, type AppLanguage } from "../components/LanguagePicker";
@@ -8,7 +10,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { useDevicePreferences } from "../src/native/preferences";
 import { Input, Button } from "../src/primitives";
-import { BrandLogo } from "../components/BrandLogo";
+import { BrandLockup } from "../components/BrandLockup";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -230,34 +232,34 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[styles.container,{direction:rtl?"rtl":"ltr"}]} keyboardShouldPersistTaps="handled">
-          <View style={{alignItems:"center",marginBottom:18}}><BrandLogo /></View>
-          <Text style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>{socialIdentity ? t("finishTitle") : t("createTitle")}</Text>
+          <GlassSurface solid style={{alignItems:"center",paddingVertical:12,marginBottom:18,borderRadius:24,borderWidth:0,backgroundColor:orangeIdentity.header}}><BrandLockup size={48} ink="#FFFFFF" monochrome /></GlassSurface>
+          <Text accessibilityRole="header" style={[styles.title,{fontFamily:theme.type.ui.fontFamily,fontWeight:"700"}]}>{socialIdentity ? t("finishTitle") : t("createTitle")}</Text>
           <Text style={styles.subtitle}>{t("subtitle")}</Text>
 
           <LanguagePicker value={language} onChange={setLanguage} disabled={busy} />
           <Text style={styles.label}>{t("accountType")}</Text>
-          <View style={styles.choices}>
+          <View accessibilityRole="radiogroup" accessibilityLabel={t("accountType")} style={styles.choices}>
             {ACCOUNT_TYPES.map((item) => (
-              <Pressable key={item.value} accessibilityRole="radio" accessibilityState={{ selected: accountType === item.value }} onPress={() => setAccountType(item.value)} style={[styles.choice, accountType === item.value && styles.choiceSelected]}>
+              <Pressable key={item.value} accessibilityRole="radio" aria-checked={accountType === item.value} accessibilityState={{ checked: accountType === item.value }} onPress={() => setAccountType(item.value)} style={[styles.choice, accountType === item.value && styles.choiceSelected]}>
                 <Text style={[styles.choiceText, accountType === item.value && styles.choiceTextSelected]}>{t(item.value)}</Text>
               </Pressable>
             ))}
           </View>
 
           <Text style={styles.label}>{t("firstName")}</Text>
-          <Input placeholderTextColor={theme.muted} value={firstName} onChangeText={setFirstName} autoComplete="given-name" style={styles.input} placeholder={t("firstName")} />
+          <Input placeholderTextColor={theme.muted} value={firstName} onChangeText={setFirstName} autoComplete="given-name" style={[styles.input,{textAlign:rtl?"right":"left"}]} accessibilityLabel={t("firstName")} placeholder={t("firstName")} />
           <Text style={styles.label}>{t("lastName")}</Text>
-          <Input placeholderTextColor={theme.muted} value={lastName} onChangeText={setLastName} autoComplete="family-name" style={styles.input} placeholder={t("lastName")} />
-          {socialIdentity ? <><Text style={styles.label}>{t("username")}</Text><Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="yourname" style={styles.input} /><Text style={styles.hint}>{t("usernameRule")}</Text></> : <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={busy} language={language} />}
-          <Text style={styles.label}>{t("birthdate")} (YYYY-MM-DD)</Text>
-          <Input placeholderTextColor={theme.muted} value={birthdate} onChangeText={setBirthdate} keyboardType="numbers-and-punctuation" placeholder="1990-04-23" style={styles.input} maxLength={10} />
+          <Input placeholderTextColor={theme.muted} value={lastName} onChangeText={setLastName} autoComplete="family-name" style={[styles.input,{textAlign:rtl?"right":"left"}]} accessibilityLabel={t("lastName")} placeholder={t("lastName")} />
+          {socialIdentity ? <><Text style={styles.label}>{t("username")}</Text><Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="yourname" accessibilityLabel={t("username")} style={[styles.input,styles.machineInput]} /><Text style={styles.hint}>{t("usernameRule")}</Text></> : <UsernameField ref={usernameFieldRef} value={username} onChange={setUsername} disabled={busy} language={language} />}
+          <Text style={styles.label}>{t("birthdate")} {"\u2066YYYY-MM-DD\u2069"}</Text>
+          <Input placeholderTextColor={theme.muted} value={birthdate} onChangeText={setBirthdate} keyboardType="numbers-and-punctuation" placeholder="1990-04-23" accessibilityLabel={t("birthdate")} style={[styles.input,styles.machineInput]} maxLength={10} />
           <Text style={styles.hint}>Your birthdate is used to enforce HoopCheck’s 18+ account requirement.</Text>
           <Text style={styles.label}>{t("gender")}</Text>
-          <View style={styles.genderChoices}>
+          <View accessibilityRole="radiogroup" accessibilityLabel={t("gender")} style={styles.genderChoices}>
             {[
               ["male", t("male")], ["female", t("female")], ["non_binary", t("non_binary")], ["prefer_not_to_say", t("prefer_not_to_say")],
             ].map(([value, label]) => (
-              <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: gender === value }} onPress={() => setGender(value)} style={[styles.choice, gender === value && styles.choiceSelected]}>
+              <Pressable key={value} accessibilityRole="radio" aria-checked={gender === value} accessibilityState={{ checked: gender === value }} onPress={() => setGender(value)} style={[styles.choice, gender === value && styles.choiceSelected]}>
                 <Text style={[styles.choiceText, gender === value && styles.choiceTextSelected]}>{label}</Text>
               </Pressable>
             ))}
@@ -265,9 +267,9 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           {accountType === "player" ? (
             <>
               <Text style={styles.label}>{t("position")}</Text>
-              <View style={styles.choices}>
+              <View accessibilityRole="radiogroup" accessibilityLabel={t("position")} style={styles.choices}>
                 {[["PG", "Point guard"], ["SG", "Shooting guard"], ["SF", "Small forward"], ["PF", "Power forward"], ["C", "Center"]].map(([value, label]) => (
-                  <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: position === value }} onPress={() => setPosition(value)} style={[styles.choice, position === value && styles.choiceSelected]}>
+                  <Pressable key={value} accessibilityRole="radio" aria-checked={position === value} accessibilityState={{ checked: position === value }} onPress={() => setPosition(value)} style={[styles.choice, position === value && styles.choiceSelected]}>
                     <Text style={[styles.choiceText, position === value && styles.choiceTextSelected]}>{label}</Text>
                   </Pressable>
                 ))}
@@ -277,14 +279,14 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           {nativeCareerClaimsEnabled && accountType === "player" ? <Text style={styles.hint}>After creating your account, add your past teams and seasons privately. You can also do this later from Account. Claims require independent verification.</Text> : null}
           {!socialIdentity ? <>
           <Text style={styles.label}>{t("email")}</Text>
-          <Input placeholderTextColor={theme.muted} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" style={styles.input} placeholder="you@example.com" />
+          <Input placeholderTextColor={theme.muted} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" style={[styles.input,styles.machineInput]} accessibilityLabel={t("email")} placeholder="you@example.com" />
           <Text style={styles.label}>{t("password")}</Text>
-          <Input placeholderTextColor={theme.muted} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" style={styles.input} placeholder="At least 6 characters" />
+          <Input placeholderTextColor={theme.muted} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" style={[styles.input,{textAlign:rtl?"right":"left"}]} accessibilityLabel={t("password")} placeholder="At least 6 characters" />
           <Text style={styles.label}>{t("confirmPassword")}</Text>
-          <Input placeholderTextColor={theme.muted} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoComplete="new-password" style={styles.input} placeholder="Enter password again" />
+          <Input placeholderTextColor={theme.muted} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoComplete="new-password" style={[styles.input,{textAlign:rtl?"right":"left"}]} accessibilityLabel={t("confirmPassword")} placeholder="Enter password again" />
           </> : null}
 
-          <Pressable onPress={() => setAccepted(!accepted)} accessibilityRole="checkbox" accessibilityState={{ checked: accepted }} style={styles.consent}>
+          <Pressable onPress={() => setAccepted(!accepted)} accessibilityRole="checkbox" aria-checked={accepted} accessibilityState={{ checked: accepted }} style={styles.consent}>
             <View style={[styles.checkbox, accepted && styles.checkboxChecked]}><Text style={styles.checkmark}>{accepted ? "✓" : ""}</Text></View>
             <Text style={styles.consentText}>{t("consent")}</Text>
           </Pressable>
@@ -304,23 +306,24 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.background }, flex: { flex: 1 },
+  safe: { flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }, flex: { flex: 1 },
   container: { padding: 20, paddingBottom: 36, width: "100%", maxWidth: 640, alignSelf: "center" },
   title: { fontSize: 28, fontWeight: "800", color: theme.foreground },
   subtitle: { color: theme.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 18 },
   label: { color: theme.foreground, fontWeight: "700", marginTop: 15, marginBottom: 7 },
   input: { minHeight: 48, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.control, backgroundColor: theme.input, paddingHorizontal: 13, color: theme.foreground, fontSize: 16 },
+  machineInput: { writingDirection:"ltr",textAlign:"left" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   genderChoices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  choice: { borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.pill, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.surface },
+  choice: { minHeight:44,maxWidth:"100%",justifyContent:"center",borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.pill, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.surface },
   choiceSelected: { borderColor: theme.button, backgroundColor: theme.accentSurface },
   choiceText: { color: theme.foreground, fontWeight: "600" }, choiceTextSelected: { color: theme.foreground },
   hint: { color: theme.muted, fontSize: 12, lineHeight: 17, marginTop: 5 },
-  consent: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 20 },
-  checkbox: { width: 22, height: 22, borderWidth: 1, borderColor: theme.border, borderRadius: 5, alignItems: "center", justifyContent: "center" },
+  consent: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 20, minHeight:44,paddingVertical:4 },
+  checkbox: { width: 22, height: 22, flexShrink:0, borderWidth: 1, borderColor: theme.border, borderRadius: 5, alignItems: "center", justifyContent: "center" },
   checkboxChecked: { backgroundColor: theme.surface, borderColor: theme.border },
   checkmark: { color: theme.foreground, fontWeight: "800" },
-  consentText: { flex: 1, color: theme.foreground, fontSize: 13, lineHeight: 19 },
+  consentText: { flex: 1, minWidth:0, color: theme.foreground, fontSize: 13, lineHeight: 19 },
   legalLinks: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 10, alignItems: "center" },
   link: { color: theme.accentText, fontWeight: "700", textDecorationLine: "underline", fontSize: 14 },
   error: { color: theme.foreground, backgroundColor: theme.surface, padding: 12, borderRadius: 8, marginTop: 14, lineHeight: 20 },

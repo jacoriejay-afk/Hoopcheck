@@ -1,5 +1,7 @@
 "use client";
 
+import {directoryCountryLabel,directoryDiscoveryText} from "../../lib/mobile-copy/directory-discovery-copy";
+import {countryFlag as flagForDirectoryCountry} from "../../lib/countryFlag";
 import {
   useEffect,
   useState,
@@ -41,7 +43,8 @@ type Team = {
 type TrustSummary = { score: number | null; reviewCount: number | null; verifiedReviewCount: number | null; explanation: string | null; averageRating: number | null; tier?: "free" | "pro" | "premium" | "player" | "member"; locked?: boolean };
 
 export default function TeamsPage() {
-  const { t } = useLanguage();
+  const { t,language,formatNumber } = useLanguage();
+  const countryLabel=(value:string)=>directoryCountryLabel(language,value,flagForDirectoryCountry(value));
   const [teams, setTeams] =
     useState<Team[]>([]);
   const [trustScores, setTrustScores] = useState<Record<string, TrustSummary>>({});
@@ -85,14 +88,32 @@ export default function TeamsPage() {
 
   useEffect(() => {
     let active = true;
-    void withTimeout<any>(Promise.all([
-      supabase.from("leagues").select("id,name,country,level").eq("active", true).order("name").limit(300),
-      supabase.from("teams").select("country").eq("active", true).not("country", "is", null).limit(2000),
-    ]), 2500, [{data:[],error:new Error("timeout")},{data:[],error:new Error("timeout")}])
-      .then(([leagueResult, countryResult]) => {
+    // Fetch complete gender-scoped facets, in stable pages below the API row cap.
+    async function readAllFacets(table: "leagues" | "teams", fields: string) {
+      const pageSize = 500;
+      const rows: any[] = [];
+      for (let offset = 0; active && offset < 10000; offset += pageSize) {
+        const result = await withTimeout<any>(supabase.from(table).select(fields)
+          .eq("active", true).eq("basketball_type", "mens")
+          .order("id").range(offset, offset + pageSize - 1), 8000);
+        if (!active) return [];
+        if (!result || result.error || !Array.isArray(result.data) || result.data.length > pageSize) {
+          throw new Error("Could not load complete team directory filters");
+        }
+        rows.push(...result.data);
+        if (result.data.length < pageSize) return rows;
+      }
+      if (!active) return [];
+      throw new Error("Team directory filters exceeded their safe paging limit");
+    }
+    void Promise.all([
+      readAllFacets("leagues", "id,name,country,level"),
+      readAllFacets("teams", "id,country"),
+    ])
+      .then(([leagueRows, countryRows]) => {
         if (!active) return;
-        setLeagueOptions(leagueResult.data || []);
-        setDirectoryCountries(Array.from(new Set(((countryResult.data || []) as Array<{country:string|null}>).map((row) => row.country).filter(Boolean) as string[])).sort());
+        setLeagueOptions(leagueRows.sort((a, b) => a.name.localeCompare(b.name)));
+        setDirectoryCountries(Array.from(new Set(countryRows.map((row) => row.country).filter((country): country is string => typeof country === "string" && country.trim().length > 0))).sort());
       })
       .catch((error) => {
         console.error("Could not load team directory filters:", error);
@@ -300,7 +321,7 @@ export default function TeamsPage() {
             </select>
             <select value={country} onChange={(e) => { setCountry(e.target.value); setPage(0); }} aria-label={t("filterTeamsByCountry")}>
               <option value="">{t("allCountriesFilter")}</option>
-              {countries.filter((item) => countryInContinent(item, continent)).map((item) => <option key={item} value={item}>{item}</option>)}
+              {countries.filter((item) => countryInContinent(item, continent)).sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language)).map((item) => <option key={item} value={item}>{countryLabel(item)}</option>)}
             </select>
             <select value={league} onChange={(e) => { setLeague(e.target.value); setPage(0); }} aria-label={t("filterTeamsByLeague")}>
               <option value="">{t("allLeagues")}</option>
@@ -316,7 +337,7 @@ export default function TeamsPage() {
 
 
       <div id="team-results" className="hc-directory-summary" aria-live="polite">
-        <span>{loading ? t("searchingTeams") : `${totalCount.toLocaleString()} ${totalCount === 1 ? t("teamCountSingular") : t("teamCountPlural")}`}</span>
+        <span>{loading ? t("searchingTeams") : directoryDiscoveryText(language,"count",formatNumber(totalCount))}</span>
         {(query.trim() || country || continent || league || division) && (
           <button type="button" className="hc-directory-reset" onClick={() => { setQuery(""); setCountry(""); setContinent(""); setLeague(""); setDivision(""); setPage(0); }}>
             {t("clearFilters")}

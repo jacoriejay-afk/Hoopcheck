@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { Reveal } from "./Motion";
 import { ArenaIcon, type ArenaIconName } from "./ArenaIcon";
@@ -10,13 +10,6 @@ import {
   courtChoices, defaultCourtActions, normalizeCourtActions, toggleCourtAction,
   type CourtActionId, type CourtFeatures,
 } from "../src/native/myCourtActions";
-
-const colors = {
-  orange: { dark: "#FFAD76", light: "#B94E17" },
-  blue: { dark: "#87C7FF", light: "#1768A2" },
-  green: { dark: "#84DCB8", light: "#1B7950" },
-  violet: { dark: "#CEB0FF", light: "#7146B6" },
-};
 
 const actionIcons: Record<CourtActionId, ArenaIconName> = { teams:"teams", live:"live", clubgroups:"groups", chat:"chat", feed:"feed", players:"account", leagues:"leagues", hoopgroups:"groups", verification:"verification", "pre-sign":"pre-sign" };
 
@@ -28,6 +21,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
   userId: string; role: string; feedEnabled: boolean;
 }) {
   const theme = useEntryTheme();
+  const {fontScale} = useWindowDimensions();
   const router = useRouter();
   const features = useMemo<CourtFeatures>(() => ({
     feed: feedEnabled,
@@ -75,10 +69,10 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
 
   return <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 9 }}>
-      <View style={{ width: 3, height: 19, borderRadius: 3, backgroundColor: theme.accent }} />
+      <View pointerEvents="none" style={{width:4,height:21,borderRadius:2,backgroundColor:theme.accent,transform:[{skewX:"-15deg"}]}}/>
       <Text accessibilityRole="header" accessibilityLabel="MY COURT" style={{
-        flex: 1, minWidth: 0, fontFamily: theme.type.ui.fontFamily, fontSize: 21, fontWeight:"700", letterSpacing:-.5,
-        lineHeight: 27, color: theme.foreground,
+        flex: 1, minWidth: 0, fontFamily: theme.type.display.fontFamily, fontSize: 21,
+        lineHeight: 26, color: theme.foreground,
       }}>My Court</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={editing ? "Finish customizing My Court" : "Customize My Court"}
         accessibilityState={{ disabled: !ready }}
@@ -86,20 +80,18 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 9, justifyContent: "center",
           borderRadius: 12, opacity: pressed ? .72 : ready ? 1 : .5, flexDirection: "row", alignItems: "center", gap: 5 })}>
         <Ionicons name={editing ? "checkmark" : "options-outline"} size={18} color={theme.accent} />
-        <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Customize"}</Text>
+        <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Edit"}</Text>
       </Pressable>
     </View>
-    <View style={{flexDirection:"row",gap:8,alignItems:"stretch",paddingVertical:2}}>
-      {cards.map(action=>{
-        const accent=colors[action.tone][theme.dark?"dark":"light"];
-        return <Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>action.id==="chat"?router.push({pathname:"/notifications",params:{tab:"chat"}}):router.push(action.href)}
-          style={({pressed})=>({flex:1,minWidth:0,minHeight:77,alignItems:"center",justifyContent:"flex-start",gap:6,paddingVertical:4,opacity:pressed?.65:1})}>
-          <View style={{width:48,maxWidth:"100%",height:48,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:theme.elevatedSurface,borderWidth:1,borderColor:theme.border}}>
-            <ArenaIcon name={actionIcons[action.id]} size={25} color={accent}/>
-          </View>
-          <Text style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:12,lineHeight:16,textAlign:"center",fontWeight:"600"}}>{action.label}</Text>
-        </Pressable>
-      })}
+    <View style={{flexDirection:"row",flexWrap:"wrap",columnGap:10,rowGap:3,paddingVertical:2}}>
+      {cards.map((action,index)=><Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>router.push(action.href)}
+        style={({pressed})=>({flexBasis:fontScale>1.25?"100%":"47%",flexGrow:1,minWidth:0,minHeight:52,
+          flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:8,paddingVertical:6,
+          borderStartWidth:3,borderStartColor:index===0?theme.accent:theme.border,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,
+          backgroundColor:pressed?theme.accentSurface:"transparent"})}>
+        <ArenaIcon name={actionIcons[action.id]} size={22} color={theme.accentText}/>
+        <Text style={{flex:1,minWidth:0,color:theme.foreground,...theme.type.button,fontSize:13}}>{action.label}</Text>
+      </Pressable>)}
     </View>
     {editing ? <Reveal><View style={{ gap: 8, paddingTop: 4 }}>
       <Text style={{ color: theme.muted, fontSize: 12 }}>

@@ -5,6 +5,9 @@ on:
       - 'supabase/candidates/hoopfeed_publication_receipts_review_only.sql'
       - 'supabase/tests/hoopfeed_publication_receipts_isolated.sql'
       - '.github/workflows/hoopfeed-publication-receipts-fixture.yml'
+      - 'apps/mobile/src/native/publicationReceipt*.ts'
+      - 'apps/mobile/scripts/feed-publication*.test.mjs'
+      - 'app/feed/page.tsx'
 permissions:
   contents: read
 jobs:
@@ -25,6 +28,11 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test receipt client contracts
+        run: node --experimental-strip-types --test apps/mobile/scripts/feed-publication-receipt.test.mjs apps/mobile/scripts/feed-publication-recovery.test.mjs
       - name: Run isolated synthetic fixture only
         env:
           PGPASSWORD: fixture

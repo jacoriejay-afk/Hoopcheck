@@ -28,3 +28,9 @@ test("privacy center routes natively without retaining sensitive URL fields",()=
   assert.match(source,/inFlight\.current\|\|offline\|\|uncertain/);
   assert.doesNotMatch(source,/AsyncStorage|admin_notes|service_role/);
 });
+
+test("public review link preselects deletion only, without forwarding credentials or other hints",()=>{
+ assert.equal(nativeDestination("https://hoopcheck.online/privacy-center?request=deletion&token=private&owner=untrusted"),"/account/privacy-center?request=deletion");
+ assert.equal(nativeDestination("/privacy-center?request=deletion&request=update"),"/account/privacy-center");
+ assert.equal(nativeDestination("/account/privacy-center?request=delete-now"),"/account/privacy-center");
+});

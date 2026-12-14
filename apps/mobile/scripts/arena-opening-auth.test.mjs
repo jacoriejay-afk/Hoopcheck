@@ -18,7 +18,8 @@ test("native cold open decorates the existing startup gate without delaying read
   assert.match(lock, /<AppOpening ready=\{!bootstrapping \|\| Boolean\(recoveryMessage\)\} disabled=\{!openingEligible\}/);
   assert.match(root, /openingEligible=\{pathname === "\/" \|\| pathname === "\/dashboard"\}/);
   assert.match(root, /onLayout=\{hideNativeSplash\}/);
-  assert.match(root, /setTimeout\(hideNativeSplash, motion\.splashDeadline\)/);
+  assert.match(root, /startSplashHandoff\(Platform.OS !== "web"/);
+  assert.match(root, /motion\.splashDeadline/);
   assert.match(root, /createSessionBootstrap/);
   assert.match(root, /SplashScreen\.hideAsync/);
   for (const map of ["../vercel.json", "../../../vercel.json"]) {
@@ -40,8 +41,8 @@ test("login animation preserves Google OAuth, reset, destination and account-sec
   assert.match(login, /accessibilityLabel=\{t\("password"\)\}/);
   assert.match(login, /accessibilityLabel=\{t\("continueGoogle"\)\}/);
   assert.match(login, /disabled=\{busy\}/);
-  const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: reduced \? "none" : entryRoutes\.has\(route\.name\) \? "fade"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
-  assert.match(login, /<BrandLogo\s*\/>/);
+  const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: reduced \|\| peerRoutes\.has\(route\.name\) \? "none" : entryRoutes\.has\(route\.name\) \? "fade" : "slide_from_right"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
+  assert.match(login, /<BrandLockup[^>]*ink=\{orangeIdentity\.headerInk\} monochrome\s*\/>/);
 });
 
 test("full sign-up and recovery contracts remain intact under new branding", () => {
@@ -59,5 +60,5 @@ test("full sign-up and recovery contracts remain intact under new branding", () 
   const guarded=read("../../../lib/auth/auth-intents.ts");
   assert.match(guarded, /hoopcheck\.recovery-password/);
   assert.match(guarded, /originalUpdate\(\{ password \}\)/);
-  for(const src of [signup,recover,reset]) assert.match(src,/<BrandLogo\s*\/>/);
+  assert.match(signup,/<BrandLockup[^>]*monochrome\s*\/>/); for(const src of [recover,reset]) assert.match(src,/<BrandLogo\s*\/>/);
 });

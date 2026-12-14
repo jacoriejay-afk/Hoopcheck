@@ -1,25 +1,32 @@
+import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
+import { CourtPress } from "../components/CourtPress";
+import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
+import { BrandHeading } from "../components/BrandHeading";
+import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
+import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { AlertBell } from "../components/AlertBell";
 import { GlassSurface } from "../components/GlassSurface";
-import { BrandLogo } from "../components/BrandLogo";
-import { Input, Chip, SectionHeader } from "../src/primitives";
+import { BrandLockup } from "../components/BrandLockup";
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
+import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
-import { Platform, Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useFocusEffect, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
-const menuEntering = FadeInUp.duration(motion.menuReveal).easing(motion.easeOut)
-  .withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
+const menuEntering = Platform.OS === "web" ? FadeIn.duration(motion.menuReveal) : FadeInUp.duration(motion.menuReveal).easing(motion.easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 
 const accountLinks = [
   { path: "/about", label: "About HoopCheck" },
@@ -36,17 +43,29 @@ export default function DashboardScreen() {
   const ft=(label:string)=>nativeFeatureText(language,label);
   const router = useRouter();
   const theme = useEntryTheme();
-  const { width } = useWindowDimensions();
+  const {height}=useWindowDimensions(),insets=useSafeAreaInsets();
+  const direction=nativeDirection(language);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [supportExpanded, setSupportExpanded] = useState(false);
+  const [refreshVersion,setRefreshVersion]=useState(0);
+  const [refreshing,setRefreshing]=useState(false);
+  const finishRefresh=useCallback(()=>setRefreshing(false),[]);
   const reduced = useMotionSetting();
   const closeSearch = useCallback(() => { setSearchOpen(false); Keyboard.dismiss(); }, []);
   useFocusEffect(useCallback(() => () => { closeSearch(); setMenuOpen(false); }, [closeSearch]));
+  useFocusEffect(useCallback(()=>{
+    if(!menuOpen&&!searchOpen)return;
+    const back=BackHandler.addEventListener("hardwareBackPress",()=>{
+      if(searchOpen)closeSearch();else setMenuOpen(false);
+      return true;
+    });
+    return ()=>back.remove();
+  },[closeSearch,menuOpen,searchOpen]));
   const submitSearch = () => { closeSearch(); router.push({ pathname: "/search", params: { q: search } }); };
   const [busy, setBusy] = useState(false);
-  const { account: currentAccount } = useNativeAccount();
+  const { account: currentAccount, retry: retryAccount } = useNativeAccount();
   // Display the verified profile role, not editable auth metadata.
   const accountType = currentAccount?.user.accountType.replaceAll("_", " ") || "";
 
@@ -86,69 +105,80 @@ export default function DashboardScreen() {
   const panel = { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: theme.cardRadius };
 
   return (
-    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: theme.background }]}>
-      {/* Keep the glass controls in their own safe-area row, outside the scrolling viewport. */}
-      <View style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
-          <GlassSurface navigation style={{borderRadius:theme.radius.card,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
-            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
+    <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
+      {/* Keep navigation in a separate safe-area row. */}
+      <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
+          <GlassSurface navigation branded fixedBackdrop court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
+            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
                 style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:16 }} />
               <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
-              flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-              <View style={{ flex:1, minWidth:0 }}>{width < 360 ? <BrandLogo compact /> : <BrandLogo />}</View>
-              <Pressable accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{ setMenuOpen(false); setSearchOpen(true); }} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="search-outline" size={23} color={theme.foreground}/></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Open account menu"
+              flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:8}}>
+              <View style={{ flex:1, minWidth:0 }}><BrandLockup size={30} ink="#FFFFFF" monochrome /></View>
+              <AlertBell onOpen={()=>setMenuOpen(false)} />
+              <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
                   borderWidth:menuOpen?1:0,borderColor:theme.accent,
                   backgroundColor:menuOpen?theme.accentSurface:"transparent",
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
-                <Ionicons name={menuOpen?"close":"menu"} size={25} color={theme.dark?"#FFFFFF":theme.foreground} />
-              </Pressable>
+                <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen?theme.accent:"#FFFFFF"} />
+              </CourtPress>
             </Animated.View>}
           </GlassSurface>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
-            style={{ alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6 }}>
-            <GlassSurface style={{
-              padding:6,borderRadius:theme.radius.card,borderColor:theme.glassBorder,
-              shadowColor:"#000",shadowOpacity:.3,shadowRadius:14,shadowOffset:{width:0,height:8},
-            }}>
+            style={{ alignSelf: "flex-end", direction, width: 260, maxWidth: "100%", marginTop: 6 }}>
+            <GlassSurface navigation branded style={{padding:6,borderRadius:theme.radius.card}}>
+              <ScrollView testID="home-account-menu" style={{maxHeight:Math.max(96,height-insets.top-insets.bottom-132)}} keyboardShouldPersistTaps="handled">
               {([
+                {label:"Appearance",path:"/appearance",icon:"contrast-outline"},
+                {label:"Search",path:"/search",icon:"search-outline"},
                 {label:"My account",path:"/account",icon:"person-circle-outline"},
                 {label:"HoopChat",path:"/messages",icon:"chatbubbles-outline"},
                 {label:"HoopGroups",path:"/hoopgroups",icon:"people-outline"},
                 {label:"Settings",path:"/settings",icon:"settings-outline"},
                 {label:"About HoopCheck",path:"/about",icon:"help-circle-outline"},
               ] as const).map(item=><Pressable key={item.path} accessibilityRole="menuitem"
-                accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="HoopChat") router.push({pathname:"/notifications",params:{tab:"chat"}}); else router.push(item.path);}}
+                accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="Search") { setSearchOpen(true); } else router.push(item.path);}}
                 style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:48,
                   paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
                 <Text style={{flex:1,minWidth:0,color:theme.foreground,fontWeight:"700",fontSize:15}}>{ft(item.label)}</Text>
               </Pressable>)}
+              </ScrollView>
             </GlassSurface>
           </Animated.View> : null}
-      </View>
-      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
-        <View style={styles.content}>
-          <HomeCourtside />
-          <RoleHub />
-          {currentAccount ? <View style={{gap:5}}>
-            <SectionHeader>HoopGroups</SectionHeader>
+      </SafeAreaView>
+      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
+        <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
+          <View style={{ paddingHorizontal: 13, gap: 10 }}>
+            <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier} : undefined} />
+            {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
+          </View>
+          <View style={styles.members}>
+          <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
+          <View style={{gap:8}}>
+            <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
+            <ReferenceCategories grid />
+          </View>
+          {currentAccount ? <>
+          <Pressable accessibilityRole="button" accessibilityLabel="Account tools & support" accessibilityState={{expanded:supportExpanded}} onPress={()=>setSupportExpanded(open=>!open)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Account tools &amp; support</Text><Ionicons name={supportExpanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>
+          {supportExpanded ? <RoleHub /> : null}
+          </> : null}
+          {currentAccount && groupsEnabled ? <View>
             <Pressable accessibilityRole="link" testID="home-hoopgroups" accessibilityLabel="Open HoopGroups communities" onPress={()=>router.push("/hoopgroups")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
               <Ionicons name="people-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/>
-              <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Your basketball communities</Text><Text style={{color:theme.muted,fontSize:12}}>{groupsEnabled?"Browse groups and channels":"Group creation and channels are preparing for launch."}</Text></View>
+              <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"600",fontSize:14}}>HoopGroups</Text><Text style={{color:theme.muted,fontSize:12}}>{ft("Browse HoopGroups")}</Text></View>
               <Ionicons name="chevron-forward" size={17} color={theme.muted}/>
             </Pressable>
           </View>:null}
-          <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball directories" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
+          {supportExpanded ? <Pressable accessibilityRole="link" accessibilityLabel="Explore basketball directories" onPress={()=>router.push("/search")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
             <Ionicons name="compass-outline" size={theme.courtside.navigation.iconSize} color={theme.accent}/><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Explore basketball</Text><Text style={{color:theme.muted,fontSize:12}}>Teams, players, leagues and more</Text></View><Ionicons name="chevron-forward" size={17} color={theme.muted}/>
-          </Pressable>
+          </Pressable> : null}
 
-          <Pressable accessibilityRole="button" accessibilityLabel="Account and support" accessibilityState={{expanded:supportExpanded}} onPress={()=>setSupportExpanded(open=>!open)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Account &amp; support</Text><Ionicons name={supportExpanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>
           {supportExpanded ? <><View style={[styles.account, panel]}>
             {identityLabel ? (
               <View style={styles.identity}>
@@ -172,6 +202,7 @@ export default function DashboardScreen() {
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
             <Text style={[styles.rowLabel, { color: theme.accent }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
           </Pressable></>:null}
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -180,10 +211,12 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 16, paddingTop: 3, paddingBottom: 4 },
+  pinnedHeader: { flexShrink: 0, width: "100%", alignSelf: "center", paddingHorizontal: 12, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
-  scroll: { flexGrow: 1, padding: 16, paddingTop: 8, paddingBottom: 100 },
-  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 20 },
+  // The in-flow tab bar already owns the bottom safe area on Home.
+  scroll: { flexGrow: 1, paddingBottom: 24 },
+  members: { gap: 16, paddingHorizontal: 13, paddingTop: 6 },
+  content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 13 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },
   directory: { minHeight: 70, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, padding: 12 },

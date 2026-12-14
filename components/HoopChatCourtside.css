@@ -229,3 +229,87 @@
 @media (prefers-reduced-motion: reduce) {
   .hc-courtside .hc-courtside-thread { transition: none; }
 }
+
+/* One workspace: navigation and compose stay distinct from the transcript. */
+.hc-courtside { margin-block-start: 18px; }
+.hc-courtside .hc-courtside-top { margin-block: 0 14px; }
+.hc-courtside .hc-owner-community-title { color: var(--hc-foreground); font-family: var(--font-display), var(--font-sans), sans-serif; font-weight: 400; }
+.hc-courtside .hc-owner-community-icon { color: var(--courtside-accent); }
+.hc-courtside-rail { border-right: 0; border-inline-end: 1px solid var(--hc-card-border,var(--border)); }
+.hc-courtside .hc-courtside-thread { text-align: start; border-left: 0; border-inline-start: 3px solid transparent; }
+.hc-courtside .hc-courtside-thread.is-active { border-inline-start-color: var(--courtside-accent); }
+.hc-courtside-thread-indicators time { width: 100%; text-align: end; white-space: nowrap; font-size: 11px; color: var(--hc-foreground-muted); }
+.hc-courtside-stage-header,.hc-courtside-bottom {
+  background: color-mix(in srgb, var(--hc-card-surface,var(--surface)) 92%, var(--courtside-accent) 8%);
+}
+.hc-courtside-message.is-mine:not(.hc-courtside--classic *) { background: var(--courtside-accent); color: var(--courtside-accent-ink); }
+.hc-courtside-message.is-grouped { margin-block-start: -4px; }
+.hc-courtside-day { text-align: center; color: var(--hc-foreground-muted); font-size: 12px; font-weight: 700; padding-block: 6px; }
+.hc-courtside-latest,.hc-courtside-back,.hc-courtside-rail > button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 12px;
+  color: var(--hc-foreground); background: var(--hc-card-surface,var(--surface)); border: 1px solid var(--hc-card-border,var(--border)); cursor: pointer;
+}
+.hc-courtside-back { display: none; min-width: 44px; }
+.hc-courtside-latest { align-self: center; padding-inline: 12px; margin: 6px; }
+.hc-courtside-rail > button { margin: 4px 12px; }
+.hc-courtside-rail > small { padding: 10px 14px; color: var(--hc-foreground-muted); }
+.hc-courtside-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[dir=rtl] .hc-courtside-back svg { transform: scaleX(-1); }
+@media(max-width:700px){
+  .hc-courtside .hc-courtside-thread-list { flex-direction: column; max-height: min(60dvh,600px); overflow: auto; scroll-snap-type: none; }
+  .hc-courtside .hc-courtside-thread { flex: 0 0 auto; border-right: 0; border-block-end: 1px solid var(--hc-card-border,var(--border)); }
+  .hc-courtside:not(.hc-courtside--thread-open) .hc-courtside-stage,
+  .hc-courtside--thread-open .hc-courtside-rail,
+  .hc-courtside--thread-open .hc-courtside-top { display: none; }
+  .hc-courtside-back { display: inline-flex; }
+  .hc-courtside .hc-courtside-history { max-height: min(48dvh,520px); }
+}
+@media(forced-colors:active){
+  .hc-courtside-message.is-mine:not(.hc-courtside--classic *) { background: Canvas; color: CanvasText; }
+}
+
+.hc-courtside-options { position: relative; margin-inline-start: auto; }
+.hc-courtside-options summary,.hc-courtside-playbook summary {
+  display: flex; align-items: center; justify-content: center; cursor: pointer; list-style: none; min-height: 44px; min-width: 44px;
+  border-radius: 12px; color: var(--hc-foreground);
+}
+.hc-courtside-options summary::-webkit-details-marker,.hc-courtside-playbook summary::-webkit-details-marker { display: none; }
+.hc-courtside-options :is(summary,.hc-courtside-back):focus-visible,.hc-courtside-playbook summary:focus-visible { outline: 3px solid var(--courtside-accent); outline-offset: 2px; }
+.hc-courtside-options-sheet {
+  position: absolute; z-index: 2; inset-inline-end: 0; inset-block-start: 100%; width: min(310px,calc(100vw - 48px));
+  background: var(--hc-card-surface,var(--surface)); color: var(--hc-foreground); border: 1px solid var(--hc-card-border,var(--border)); border-radius: 14px;
+  box-shadow: 0 10px 28px #0004; padding: 10px;
+}
+.hc-courtside-options-sheet .hc-courtside-compose { padding: 8px 0 0; }
+.hc-courtside-options-sheet .hc-courtside-thread-actions { justify-content: start; }
+.hc-courtside-playbook summary { width: max-content; padding-inline: 12px; font-size: 12px; font-weight: 800; }
+.hc-courtside-stage .hc-courtside-settings { margin: 0; border-radius: 0; }
+@media(max-width:700px){
+ html body:has(.hc-courtside-page .hc-courtside--thread-open) nav.hc-unified-tabbar {display:none!important;}
+ .hc-courtside-page:has(.hc-courtside--thread-open) .hc-courtside-footer {display:none;}
+ .hc-courtside .hc-courtside-stage-header { flex-wrap: nowrap; }
+ .hc-courtside .hc-courtside-stage .hc-courtside-compose { gap: 5px; }
+ .hc-courtside .hc-courtside-stage .hc-courtside-compose textarea { min-height: 46px; }
+}
+
+.hc-courtside-attachment{display:grid;gap:6px;max-width:100%;padding-block:4px}
+.hc-courtside-attachment img{display:block;max-width:100%;max-height:320px;object-fit:contain;border-radius:10px}
+.hc-courtside-attachment audio{max-width:100%}
+.hc-courtside-attachment button,.hc-courtside-attachment a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+
+.hc-private-group-shell,.hc-private-group-chat,.hc-private-group-stack{display:grid;gap:.75rem;min-width:0}
+.hc-private-group-shell{max-width:50rem;margin-inline:auto}
+.hc-private-group-chat{padding:1rem;border:1px solid var(--border,#646468);border-radius:1rem}
+.hc-private-group-card,.hc-private-group-chat form{display:grid;gap:.65rem;padding:.75rem;border:1px solid var(--border,#646468);border-radius:.75rem}
+.hc-private-group-chat label{display:grid;gap:.35rem;font-weight:700}
+.hc-private-group-chat input,.hc-private-group-chat textarea,.hc-private-group-chat button,.hc-private-group-shell>button{min-height:44px;max-width:100%;border:1px solid var(--border,#646468);border-radius:.65rem;padding:.55rem .7rem;color:inherit;background:transparent}
+.hc-private-group-chat input,.hc-private-group-chat textarea{font:inherit;width:100%}
+.hc-private-group-chat button,.hc-private-group-shell>button{cursor:pointer;text-align:start;font-weight:700}
+.hc-private-group-chat button:disabled{opacity:.55;cursor:default}
+.hc-private-group-transcript{display:grid;gap:.55rem;min-width:0}
+.hc-private-group-transcript article{max-width:94%;border:1px solid var(--border,#646468);padding:.65rem;border-radius:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.hc-private-group-transcript article[data-mine=true]{justify-self:end;border-inline-start:3px solid #d76630}
+.hc-private-group-transcript article p{margin:.28rem 0 0}
+.hc-private-group-reactions{display:flex;flex-wrap:wrap;gap:.25rem}
+.hc-private-group-reactions button[aria-pressed=true]{border-color:#e77846}
+.hc-private-group-transcript blockquote{margin:.35rem 0;padding-inline-start:.5rem;border-inline-start:2px solid #d76630;opacity:.85;font-size:.9em}

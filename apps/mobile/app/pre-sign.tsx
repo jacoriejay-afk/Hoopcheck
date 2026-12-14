@@ -1,3 +1,4 @@
+import { GlassSurface } from "../components/GlassSurface";
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -62,12 +63,13 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.background }}
-      contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding:theme.spacing.lg,paddingBottom:32,gap:theme.spacing.md }}
     >
       <Text style={{ color: theme.muted, ...theme.type.body }}>Research the club and the offer before you commit.</Text>
       {!ready&&!storageError?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>Loading saved checklist…</Text>:null}
       {storageError?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{storageError}</Text><Button secondary disabled={busy} onPress={()=>{setStorageError("");setRevision(value=>value+1);}}>Reload checklist</Button></>:null}
-      <Text accessibilityLiveRegion="polite" style={{ color: theme.accent, fontWeight: "700" }}>
+      <GlassSurface navigation branded style={{padding:14,gap:10,borderRadius:20}}><Text accessibilityLiveRegion="polite" style={{ color: theme.accentText, fontWeight: "700" }}>
         {reviewed.length} of {preSignChecks.length} reviewed
       </Text>
       <View aria-hidden testID="pre-sign-progress" style={{
@@ -79,7 +81,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
           borderRadius: 3,
           transformOrigin: "left center",
         }, fillStyle]} />
-      </View>
+      </View></GlassSurface>
       {team?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>{team.directory==="women"?"Women’s":"Men’s"} club research</Text><Text style={{color:theme.muted}}>Research the selected club using its available profile, roster and review information. Existing account permissions apply; missing information is not verification.</Text><Button secondary onPress={()=>router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}})}>Open selected club</Button><Button secondary onPress={()=>router.replace("/pre-sign")}>General checklist</Button></GlassCard>:null}
       {preSignChecks.map(check => {
         const checked = reviewed.includes(check.id);
@@ -91,7 +93,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
             <Text style={{ color: theme.muted, ...theme.type.body }}>{check.detail}</Text>
             {check.id==="pay"&&team?.directory==="men"&&owner?<PreSignPayHistory key={owner+team.id} teamId={team.id} owner={owner}/>:null}
             <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {setLinkError("");if(research.kind==="web")void Linking.openURL(research.url).catch(()=>setLinkError("The website could not open. Try again or browse the club in HoopCheck."));else router.push(research.destination);}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
-              <Text style={{color:theme.accent,fontWeight:"700"}}>{label}</Text><Ionicons name="arrow-forward" size={16} color={theme.accent}/>
+              <Text style={{color:theme.accentText,fontWeight:"700",flex:1,minWidth:0}}>{label}</Text><Ionicons accessible={false} name="arrow-forward" size={16} color={theme.accent}/>
             </Pressable>
             <Pressable
               accessibilityRole="checkbox"
@@ -104,8 +106,8 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
                 opacity: pressed ? 0.7 : 1,
               })}
             >
-              <Ionicons name={checked ? "checkbox" : "square-outline"} size={24} color={theme.accent} />
-              <Text style={{ color: theme.foreground }}>{checked ? "Reviewed" : "Mark reviewed"}</Text>
+              <Ionicons accessible={false} name={checked ? "checkbox" : "square-outline"} size={24} color={theme.accent} />
+              <Text style={{ color: theme.foreground, flexShrink:1 }}>{checked ? "Reviewed" : "Mark reviewed"}</Text>
             </Pressable>
           </GlassCard>
         );

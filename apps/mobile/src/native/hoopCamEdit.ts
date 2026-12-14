@@ -24,17 +24,24 @@ export function hoopCamSpotlightAt(points:HoopCamPoint[],fraction:number):HoopCa
  return {x:p[i].x+(p[i+1].x-p[i].x)*f,y:p[i].y+(p[i+1].y-p[i].y)*f};
 }
 export const HOOPCAM_TEXT_SIZES=[24,32,40] as const;
-export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number]};
+export const HOOPCAM_TEXT_ROTATIONS=[0,45,90,135,180,225,270,315] as const;
+export type HoopCamTextRotation=typeof HOOPCAM_TEXT_ROTATIONS[number];
+export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number];rotation?:number};
+export function rotateHoopCamText(value:number=0,step:1|-1):HoopCamTextRotation{return HOOPCAM_TEXT_ROTATIONS[(Math.round((((value%360)+360)%360)/45)+step+8)%8];}
 export function clampHoopCamTextPoint(x:number,y:number):HoopCamPoint{
  if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid text position");
  return {x:Math.max(250,Math.min(750,Math.round(x))),y:Math.max(200,Math.min(800,Math.round(y)))};
 }
+// Single-line bounded UTF-16 contract shared with both native exporters. Keep ZWJ, combining marks and variation selectors intact.
+export function validHoopCamOverlayText(text:string,maxUnits:number){return typeof text==="string"&&text.length<=maxUnits&&!/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]/u.test(text);}
+export function cleanHoopCamOverlayText(text:string,unicode:boolean){return unicode?text.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]/gu,""):text.replace(/[^\x20-\x7e]/g,"");}
+export function legacyHoopCamOverlayText(text:string){return !/[^\x20-\x7e]/.test(text);}
 export function validateHoopCamFloatingText(value:HoopCamFloatingText):HoopCamFloatingText{
- if(!value||typeof value.text!=="string"||!value.text.trim()||value.text.length>24||/[^\x20-\x7e]/.test(value.text)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size))throw Error("Invalid movable text");
- return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size};
+ if(!value||typeof value.text!=="string"||!value.text.trim()||!validHoopCamOverlayText(value.text,24)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size)||(value.rotation!==undefined&&(!Number.isInteger(value.rotation)||!((value.rotation>=-180&&value.rotation<=180)||[225,270,315].includes(value.rotation)))))throw Error("Invalid movable text");
+ return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size,...(value.rotation?{rotation:value.rotation}:{})};
 }
 export function encodeHoopCamFloatingText(value:HoopCamFloatingText):string[]{
- const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size)];
+ const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size),...(t.rotation?[String(t.rotation)]:[])];
 }
 export function validateHoopCamDrawing(value:HoopCamStroke[]):HoopCamStroke[]{
  if(!Array.isArray(value)||value.length>HOOPCAM_MAX_STROKES)throw Error("Invalid HoopCam drawing");
@@ -59,14 +66,22 @@ export function validateHoopCamTrim(trim:HoopCamTrim):HoopCamTrim{
  if(!trim||!Number.isSafeInteger(trim.startMs)||!Number.isSafeInteger(trim.endMs)||trim.startMs<0||trim.endMs>60000||trim.endMs-trim.startMs<500)throw Error("Select a clip of at least 0.5 seconds within the recording.");
  return {startMs:trim.startMs,endMs:trim.endMs};
 }
+function normalizeHoopCamDigits(value:string):string {
+ return value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<=0x0669?0x0660:c.charCodeAt(0)<=0x06f9?0x06f0:0xff10)));
+}
+// Accept decimal input from common localized keyboards; never accept grouping, signs or exponents.
+function normalizeTrimInput(value:string):string {
+ return normalizeHoopCamDigits(value).replace(/[,\u066b\uff0e]/g,".");
+}
 export function parseHoopCamTrim(start:string,end:string):HoopCamTrim|undefined{
- if(start.trim()===""&&end.trim()==="")return undefined;
- if(!/^\d{1,2}(\.\d{1,3})?$/.test(start.trim())||!/^\d{1,2}(\.\d{1,3})?$/.test(end.trim()))throw Error("Enter start and end times in seconds.");
- return validateHoopCamTrim({startMs:Math.round(Number(start)*1000),endMs:Math.round(Number(end)*1000)});
+ const a=normalizeTrimInput(start),b=normalizeTrimInput(end);
+ if(a===""&&b==="")return undefined;
+ if(!/^\d{1,2}(\.\d{1,3})?$/.test(a)||!/^\d{1,2}(\.\d{1,3})?$/.test(b))throw Error("Enter start and end times in seconds.");
+ return validateHoopCamTrim({startMs:Math.round(Number(a)*1000),endMs:Math.round(Number(b)*1000)});
 }
 export function hoopCamTitle(preset:HoopCamPreset){return HOOPCAM_PRESETS.find(p=>p.id===preset)?.title??"";}
 export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
- if(!value||!HOOPCAM_PRESETS.some(p=>p.id===value.preset)||typeof value.caption!=="string"||value.caption.length>40||/[^\x20-\x7e]/.test(value.caption))throw Error("Invalid HoopCam title");
+ if(!value||!HOOPCAM_PRESETS.some(p=>p.id===value.preset)||typeof value.caption!=="string"||!validHoopCamOverlayText(value.caption,40))throw Error("Invalid HoopCam title");
  if(value.filter!==undefined&&!HOOPCAM_FILTERS.some(f=>f.id===value.filter))throw Error("Invalid HoopCam filter");
  if(value.speed!==undefined&&!HOOPCAM_SPEEDS.some(s=>s===value.speed))throw Error("Invalid HoopCam speed");
  const trim=value.trim===undefined?undefined:validateHoopCamTrim(value.trim);
@@ -77,14 +92,20 @@ export function validateHoopCamEdit(value:HoopCamEdit):HoopCamEdit{
 
 export function formatHoopCamScore(home:string,away:string,homeScore:string,awayScore:string,period:string):string{
  const team=(value:string)=>{const v=value.trim().toUpperCase();if(!/^[A-Z0-9]{1,5}$/.test(v))throw Error("Enter team abbreviations of 1–5 letters or numbers.");return v;};
- const score=(value:string)=>{if(!/^\d{1,3}$/.test(value.trim()))throw Error("Enter scores from 0 to 999.");return Number(value.trim());};
+ const score=(value:string)=>{const digits=normalizeHoopCamDigits(value);if(!/^\d{1,3}$/.test(digits))throw Error("Enter scores from 0 to 999.");return Number(digits);};
  const p=period.trim().toUpperCase();
  if(!["","Q1","Q2","Q3","Q4","H1","H2","OT","FINAL"].includes(p))throw Error("Choose a valid period.");
  return team(home)+" "+score(homeScore)+" - "+score(awayScore)+" "+team(away)+(p?" | "+p:"");
 }
 export function formatHoopCamStats(points:string,rebounds:string,assists:string,steals:string,blocks:string):string{
  const values=[[points,"PTS"],[rebounds,"REB"],[assists,"AST"],[steals,"STL"],[blocks,"BLK"]];
- const parts=values.filter(([v])=>v.trim()!=="").map(([v,label])=>{if(!/^\d{1,3}$/.test(v.trim()))throw Error("Enter stats from 0 to 999.");return Number(v.trim())+" "+label;});
+ const parts=values.filter(([v])=>v.trim()!=="").map(([v,label])=>{const digits=normalizeHoopCamDigits(v);if(!/^\d{1,3}$/.test(digits))throw Error("Enter stats from 0 to 999.");return Number(digits)+" "+label;});
  if(!parts.length)throw Error("Enter at least one statistic.");
  return parts.join(" ");
 }
+
+// Preview coordinates use the same 720 × 1280 canvas as the native renderers.
+export const HOOPCAM_CANVAS={width:720,height:1280} as const;
+export const HOOPCAM_PREVIEW_TINTS:Record<HoopCamFilter,string>={original:"transparent",golden:"rgba(255,175,80,0.141176)",arena:"rgba(80,139,255,0.117647)",court:"rgba(255,87,51,0.101961)",night:"rgba(36,44,80,0.188235)"};
+export function hoopCamStickerFrame(position:HoopCamSticker["position"]){return {x:192,y:({upper:260,middle:598,lower:936} as const)[position],width:336,height:84};}
+export function hoopCamTextFrame(value:HoopCamFloatingText){const v=validateHoopCamFloatingText(value);return {x:v.x*720/1000-180,y:v.y*1280/1000-40,width:360,height:80,fontSize:legacyHoopCamOverlayText(v.text)?Math.min(v.size,332/Math.max(1,v.text.length)):v.size,rotation:v.rotation??0};}

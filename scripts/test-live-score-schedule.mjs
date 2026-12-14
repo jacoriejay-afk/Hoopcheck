@@ -1,3 +1,5 @@
+import {sendPregameReminders} from "./test-game-pregame-reminders.mjs";
+import "./test-schedule-directory-batches.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -64,7 +66,7 @@ test("cron uses one existing authenticated, bounded provider request per invocat
   assert.match(handler, /AbortSignal\.timeout\(12000\)/);
   assert.match(handler, /cache: "no-store"/);
   assert.equal((handler.match(/await fetch\(/g) || []).length, 1, "Never expand provider calls per invocation");
-  assert.match(handler, /upsert\(rows, \{ onConflict: "provider_source,provider_game_id" \}\)/);
+  assert.match(handler, /upsert\(scheduleTick\?rows\.map\(fixtureFields\):rows, \{ onConflict: "provider_source,provider_game_id" \}\)/);
   assert.match(workflow, /cron: "7,22,37,52 \* \* \* \*"/);
   assert.match(workflow, /LIVE_SCORES_CRON_SECRET/);
   assert.match(workflow, /timeout-minutes: 1/);
@@ -161,22 +163,48 @@ test("provider sync requires approved coverage and never links an inactive or cr
     ],
     fan_live_game_reminders: [],
   };
-  const writes = [];
-  let fetches = 0;
+  const writes = [], notifications=new Map();
+  let markFails=false,marks=0;
+  let fetches = 0, partialPayload;
   let mappingPageCap = 1, mappingCountDelta = 0, emptyMappingPage = false;
+  const dueGame={id:"fresh-game",scheduled_at:new Date(Date.now()+20*60_000).toISOString(),status:"scheduled",opponent_name:"Opponent",started_at:null,ends_at:null};
   const db = { from(table) {
+    let marking=false;
     return {
-      select() { return this; }, or() { return this; }, order() { return this; }, is() { return this; },
-      eq(key, value) { assert.equal(table, "fan_live_team_provider_map"); assert.equal(key, "active"); assert.equal(value, true); return this; },
+      select() { return this; }, or() { return this; }, order() { return this; },
+      is(){return this;}, in(){return this;}, gt(){return this;}, lte(){return this;},
+      eq(key, value) {
+        if(table==="fan_live_team_provider_map"){assert.equal(key,"active");assert.equal(value,true);}
+        return this;
+      },
+      update(){marking=true;return this;},
       range: async (start, end) => {
         const active = data[table].filter(row => row.active);
         const count = active.length + mappingCountDelta;
         const page = emptyMappingPage && start > 0 ? [] : active.slice(start, Math.min(end + 1, start + mappingPageCap));
         return { data: page, error: null, count };
       },
-      limit: async () => ({ data: data[table], error: null }),
+      limit(){return this;},
       insert: async () => { throw Error("Provider sync cannot create mappings"); },
-      upsert: async rows => { writes.push(...rows); return { error: null }; },
+      upsert(rows,options) {
+        if(table==="notifications"){
+          assert.deepEqual(options,{onConflict:"id",ignoreDuplicates:true});
+          for(const row of rows)if(!notifications.has(row.id))notifications.set(row.id,row);
+          return this;
+        }
+        writes.push(...rows);
+        return Promise.resolve({error:null});
+      },
+      async abortSignal() {
+        if(table==="user_preferences")return {data:[{user_id:"owner",notifications_enabled:true}],error:null};
+        if(table==="notifications")return {data:[...notifications.values()],error:null};
+        if(table==="fan_live_games")return {data:[dueGame],error:null};
+        if(marking){
+          if(markFails)return {data:null,error:{code:"fixture-lost-mark"}};
+          marks++;return {data:[{id:data.fan_live_game_reminders[0].id}],error:null};
+        }
+        return {data:data[table].map(row=>({...row,fixture:dueGame})),error:null};
+      },
     };
   } };
   const syncFixture = { exports: {} };
@@ -187,15 +215,16 @@ test("provider sync requires approved coverage and never links an inactive or cr
     fixture(4, 10, { id: 103, name: "Conflicted" }, "POST"),
     fixture(5, 10, { id: 104, name: "Conflicted" }, "ABD"),
   ];
-  new Function("require", "exports", "process", "fetch", code)(name => {
+  new Function("require", "exports", "process", "fetch", "console", code)(name => {
     if (name === "next/server") return { NextResponse: Response };
     if (name === "@supabase/supabase-js") return { createClient: () => db };
+    if(name.endsWith("/pregame-reminders"))return {sendPregameReminders};
     if (name.endsWith("game-availability")) return { GAME_CHAT_OPEN_EARLY_MINUTES: 60 };
     if (name.endsWith("live-score-schedule")) return { selectFixtureSyncDay, selectReconciliationDay };
     if (name.endsWith("live-score-history")) return historyExports;
     if (name.endsWith("hoopdata-provider-fetch")) return {};
     return loadFixtureHelper(name);
-  }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json({ response: games }); });
+  }, syncFixture.exports, { env: config }, async () => { fetches++; return Response.json(partialPayload ?? { results: games.length, response: games }); },{error(){}});
   const request = new Request("https://fixture.example", { headers: { Authorization: "Bearer fixture-secret" } });
   assert.equal((await syncFixture.exports.GET(request)).status, 503);
   config.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS = "0xa";
@@ -207,6 +236,20 @@ test("provider sync requires approved coverage and never links an inactive or cr
   assert.equal((await syncFixture.exports.GET(recover("2026-02-30"))).status,400);
   assert.equal((await syncFixture.exports.GET(recover(recoveryDate))).status,503);
   assert.equal(fetches,0,"Recovery must not spend an unreserved provider request");
+  for (const payload of [
+    {response: games},
+    {results: games.length + 1, response: games},
+    {results: games.length, response: games, paging: {current:1,total:2}},
+    {results: 0, response: [], paging: null},
+  ]) {
+    partialPayload = payload;
+    assert.equal((await syncFixture.exports.GET(request)).status,502);
+    assert.equal(writes.length,0,"A partial date snapshot must not write scores");
+  }
+  partialPayload = {results:0,response:[]};
+  assert.equal((await syncFixture.exports.GET(request)).status,200,"A complete empty date is valid");
+  assert.equal(writes.length,0);
+  partialPayload = undefined;
   const response = await syncFixture.exports.GET(request);
   assert.equal(response.status, 200);
   const receipt = await response.json();
@@ -238,6 +281,19 @@ test("provider sync requires approved coverage and never links an inactive or cr
   data.fan_live_team_provider_map.push({ team_id: "ambiguous", provider_team_id: 100, active: true });
   assert.equal((await syncFixture.exports.GET(request)).status, 500);
   assert.equal(writes.length, 4);
+  data.fan_live_team_provider_map.pop();
+  data.fan_live_game_reminders.push({id:"old-reminder-row",game_id:"fresh-game",user_id:"owner"});
+  markFails=true;
+  assert.equal((await syncFixture.exports.GET(request)).status,500);
+  assert.equal(notifications.size,1);
+  assert.equal(marks,0);
+  // A retry after the reminder acknowledgement was lost cannot notify the
+  // same user about the same game twice, even if the reminder row was recreated.
+  data.fan_live_game_reminders[0].id="recreated-reminder-row";
+  markFails=false;
+  assert.equal((await syncFixture.exports.GET(request)).status,200);
+  assert.equal(notifications.size,1);
+  assert.equal(marks,1);
 });
 
 test("server rejects incomplete, cancelled and expired matchups consistently for both prediction reads and writes", async()=>{
@@ -323,14 +379,6 @@ test("predictions reject malformed bearer, MFA-required and revoked sessions bef
 });
 
 
-test("game reminders retain pending state when notification preference verification fails",()=>{
- const source=readFileSync(new URL("../app/api/cron/live-basketball/route.ts",import.meta.url),"utf8");
- const block=source.slice(source.indexOf("const { data: preferences, error: preferenceError }"),source.indexOf("const { error: markReminderError }"));
- assert.match(block,/if \(preferenceError \|\| \(preferences && typeof preferences\.notifications_enabled !== "boolean"\)\) \{\s*continue;/);
- assert.ok(block.indexOf("continue;")<block.indexOf('db.from("notifications").insert('));
- assert.match(block,/if \(preferences\?\.notifications_enabled !== false\)/);
-});
- 
 import "./test-live-score-sync-receipt.mjs";
 
 import "./test-live-score-history.mjs";

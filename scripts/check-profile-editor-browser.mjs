@@ -125,7 +125,7 @@ try {
   assert.ok(header.height>0,'HoopFeed app bar is visible');assert.ok(composer.y>header.y,'Composer follows the HoopFeed app bar');
   assert.equal(await page.locator('header.site-header-global a[aria-label="HoopFeed™"] .hc-header-feed-artwork use[href="/hoopfeed-header-lettering.svg#hoopfeed-artwork"]').count(),1,'Exactly one branded HoopFeed top-bar logo');
   assert.equal(await page.locator('.hc-hoopfeed-brand-header').count(),0,'No duplicate HoopFeed page banner');
-  assert.equal(await page.getByRole('button',{name:'Go back',exact:true}).count(),0,'HoopFeed has no global back control');
+  assert.equal(await page.locator('button.global-back-button').count(),0,'HoopFeed has no global back control');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'No horizontal overflow');
   await page.goto(`${baseURL}/profile`);
   await page.locator('.hc-social-profile[data-profile-cover="violet"]').waitFor();

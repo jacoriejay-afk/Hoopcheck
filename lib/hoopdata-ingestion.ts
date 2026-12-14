@@ -25,6 +25,27 @@ export function providerTipoff(timestamp: unknown, date: unknown): string | null
   const parsed = new Date(date);
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
 }
+/** Only confirmed instants inside the requested Asia/Baku provider day. */
+export function primaryScheduleTipoff(status:string,timestamp:unknown,date:unknown,requestedDay:string):string|null {
+  if(status==="TBD")return null;
+  const fromTimestamp=providerTipoff(timestamp,null);
+  let fromDate:string|null=null;
+  if(date!==undefined&&date!==null){
+    if(typeof date!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(date))return null;
+    const wallDate=date.slice(0,10),wall=Date.parse(wallDate);
+    if(!Number.isFinite(wall)||new Date(wall).toISOString().slice(0,10)!==wallDate)return null;
+    fromDate=providerTipoff(null,date);
+    if(!fromDate)return null;
+  }
+  if(fromTimestamp&&fromDate&&fromTimestamp!==fromDate)return null;
+  const tip=fromTimestamp??fromDate;
+  if(!tip)return null;
+  // Format the instant in the provider-requested timezone, not the worker timezone.
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Baku",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(tip));
+  const get=(field:string)=>parts.find(part=>part.type===field)?.value;
+  return `${get("year")}-${get("month")}-${get("day")}`===requestedDay?tip:null;
+}
+
 /** Snapshot receipt is not a provider event timestamp. Use honest freshness labels. */
 export function scoreSnapshotFreshness(updatedAt: unknown, now: Date): "fresh" | "delayed" | "unknown" {
   if (typeof updatedAt !== "string" || !Number.isFinite(now.getTime())) return "unknown";

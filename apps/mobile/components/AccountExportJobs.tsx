@@ -127,7 +127,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     <Text style={{color:t.muted}}>Only individually approved files are available.</Text>
     <Button secondary disabled={offline||busy} onPress={()=>void mediaAction()}>Refresh approved originals</Button>
     {transfer!==null?<><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Downloading approved original · {transfer}%</Text><Button secondary onPress={()=>current.current?.abort()}>Cancel download</Button></>:null}
-    {media?<><Text style={{color:t.muted}}>{media.state==="pending_inventory"?"Inventory not prepared":media.pending_count+" pending · "+media.denied_count+" not approved"}</Text>
+    {media?<><Text style={{color:t.muted}}>{media.state==="pending_inventory"?"Inventory not prepared":media.state==="review_required"?"The media inventory exceeded the reviewed limit. Request a privacy review for your media.":media.pending_count+" pending · "+media.denied_count+" not approved"}</Text>
     {media.items.map(item=><Button key={item.id} disabled={offline||busy||Platform.OS==="web"} onPress={()=>void mediaAction(item)}>Save original {item.id.slice(0,8)} ({Math.ceil(item.bytes/1024)} KB)</Button>)}
     {media.next_after?<Button secondary disabled={offline||busy} onPress={()=>void mediaAction(undefined,true)}>Next media page</Button>:null}</>:null}
    </View>:null}

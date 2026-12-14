@@ -9,6 +9,7 @@ config.watchFolders = [
   ...(config.watchFolders || []),
   path.resolve(__dirname, "../../lib/alerts"),
   path.resolve(__dirname, "../../lib/auth"),
+  path.resolve(__dirname, "../../lib/mobile-copy"),
   path.resolve(__dirname, "../../lib/billing"),
   path.resolve(__dirname, "../../lib/pre-sign"),
   path.resolve(__dirname, "../../lib/player-market"),
@@ -18,5 +19,6 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/team-hq"),
   path.resolve(__dirname, "../../lib/career"),
   path.resolve(__dirname, "../../lib/directory"),
+  path.resolve(__dirname, "../../lib/game-schedule"),
 ];
 module.exports = config;

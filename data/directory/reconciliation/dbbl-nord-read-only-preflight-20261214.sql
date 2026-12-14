@@ -1,0 +1,32 @@
+-- READ ONLY. No inserts or updates. Recheck reviewed candidates on the current database.
+-- Results are advisory; no-match is not proof of identity. Never auto-activate.
+with candidates(ref,country,gender,name,season,league_country,league_name,league_id,league_table,evidence,aliases) as (values
+('1:343','Germany','womens','Talents BonnRhöndorf','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['talents bonnrhondorf','bonn rhondorf']::text[]),
+('1:344','Germany','womens','WINGS Leverkusen','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['leverkusen','wings leverkusen','wings basketball']::text[]),
+('1:345','Germany','womens','BG74 Veilchen Ladies Göttingen','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['gottingen','bg74 veilchen ladies gottingen','bg 74 gottingen','veilchen ladies']::text[]),
+('1:346','Germany','womens','VfL VIACTIV-AstroLadies Bochum','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['bochum','vfl viactiv astroladies bochum','astroladies bochum','vfl bochum']::text[]),
+('1:348','Germany','womens','ChemCats Chemnitz','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['chemnitz','chemcats chemnitz','chemcats']::text[]),
+('1:349','Germany','womens','New Basket Oberhausen','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['oberhausen','new basket oberhausen','new baskets oberhausen','new basket 92 oberhausen']::text[]),
+('1:350','Germany','womens','TuS Lichterfelde','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['lichterfelde','tus lichterfelde','tusli']::text[]),
+('1:351','Germany','womens','BG 89 AVIDES Hurricanes','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['rotenburg','bg 89 avides hurricanes','avides hurricanes','rotenburg scheeßel']::text[]),
+('1:352','Germany','womens','Eimsbütteler Turnverband','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['eimsbutteler tv','eimsbutteler turnverband','etv hamburg','etv hamburg basketball']::text[]),
+('1:353','Germany','womens','UBC Münster','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['ubc munster','ubc muenster']::text[]),
+('1:354','Germany','womens','SCALA Hamburg','2026-27','Germany','2. DBBL','','womens_leagues','https://toyota-dbbl.de/2-bundesliga/2-bundesliga-nord/teams/',ARRAY['scala longhorns hamburg','scala hamburg','scala longhorns']::text[])
+), teams_all as (
+ select id,name,country,basketball_type as gender from public.teams
+ union all select id,name,country,'womens' from public.womens_teams
+), leagues_all as (
+ select id,name,country,basketball_type as gender,season,active,'leagues' as tbl from public.leagues
+ union all select id,name,country,'womens',null,active,'womens_leagues' from public.womens_leagues
+), name_conflicts as (
+ select c.ref,count(distinct t.id) as conflicts
+ from candidates c join teams_all t on c.gender=t.gender and case trim(regexp_replace(regexp_replace(lower(normalize(c.country, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')) when 'chinese taipei' then 'taiwan' when 'czechia' then 'czech republic' when 'turkiye' then 'turkey' else trim(regexp_replace(regexp_replace(lower(normalize(c.country, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')) end=case trim(regexp_replace(regexp_replace(lower(normalize(t.country, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')) when 'chinese taipei' then 'taiwan' when 'czechia' then 'czech republic' when 'turkiye' then 'turkey' else trim(regexp_replace(regexp_replace(lower(normalize(t.country, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')) end
+ where exists(select 1 from unnest(c.aliases) as a(k) where trim(regexp_replace(regexp_replace(lower(normalize(t.name, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g'))=a.k or (least(length(trim(regexp_replace(regexp_replace(lower(normalize(t.name, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g'))),length(a.k))>=6 and (strpos(' '||trim(regexp_replace(regexp_replace(lower(normalize(t.name, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g'))||' ',' '||a.k||' ')>0 or strpos(' '||a.k||' ',' '||trim(regexp_replace(regexp_replace(lower(normalize(t.name, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g'))||' ')>0))) group by c.ref
+), league_matches as (
+ select c.ref,count(distinct l.id) as matches
+ from candidates c join leagues_all l on l.gender=c.gender and l.tbl=c.league_table and case trim(regexp_replace(regexp_replace(lower(normalize(l.country, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')) when 'chinese taipei' then 'taiwan' when 'czechia' then 'czech republic' when 'turkiye' then 'turkey' else trim(regexp_replace(regexp_replace(lower(normalize(l.country, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')) end=case trim(regexp_replace(regexp_replace(lower(normalize(c.league_country, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')) when 'chinese taipei' then 'taiwan' when 'czechia' then 'czech republic' when 'turkiye' then 'turkey' else trim(regexp_replace(regexp_replace(lower(normalize(c.league_country, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')) end and l.active is true and (l.tbl='womens_leagues' or l.season=c.season)
+ and ((c.league_id<>'' and l.id::text=c.league_id) or (c.league_id='' and trim(regexp_replace(regexp_replace(lower(normalize(l.name, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g'))=trim(regexp_replace(regexp_replace(lower(normalize(c.league_name, NFKD)), '[̀-ͯ]', '', 'g'), '[^[:alnum:]]+', ' ', 'g')))) group by c.ref
+)
+select c.ref,c.name,c.country,c.gender,c.evidence,coalesce(n.conflicts,0) as name_conflicts,coalesce(l.matches,0) as league_matches,
+ case when coalesce(n.conflicts,0)>0 then 'hold_identity_conflict' when coalesce(l.matches,0)<>1 then 'hold_league_missing_or_ambiguous' else 'eligible_for_isolated_rehearsal_review' end as preflight_result
+from candidates c left join name_conflicts n using(ref) left join league_matches l using(ref) order by c.ref;

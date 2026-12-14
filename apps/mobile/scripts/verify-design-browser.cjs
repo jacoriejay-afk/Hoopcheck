@@ -5,13 +5,14 @@ const fs = require('node:fs');
 const base = process.env.NATIVE_TEST_URL || 'http://127.0.0.1:8092';
 if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw new Error('Local fixture only');
 const output=process.env.DESIGN_SCREENSHOTS || '/tmp/hoopcheck-native-ui';
+const noticeFixture=Array.from({length:102},(_,i)=>({id:`00000000-0000-4000-8000-${String(i+1).padStart(12,"0")}`,target_type:"team",target_id:"22222222-2222-4222-8222-222222222222",notification_type:"team_update",title:`Fixture alert ${i+1}`,body:"Fixture alert body",read_at:"2026-01-02T00:00:00Z",created_at:new Date(Date.UTC(2026,0,1,0,0,-i)).toISOString()}));
 const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-222222222222';
 (async()=>{
  fs.mkdirSync(output,{recursive:true});
  const png=await require('sharp')({create:{width:180,height:80,channels:3,background:'#FF5A1F'}}).png().toBuffer();
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',args:['--no-sandbox']});
  try {for(const theme of ['light','dark']) {
-  const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});const errors=[];let fail=true;let rpcCalls=0;
+  const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});const errors=[];let fail=true;let rpcCalls=0;let useLargeInbox=false;let alertsOlder=0;
   const user={id:uid,aud:'authenticated',role:'authenticated',email:'fixture@example.test',user_metadata:{account_type:'fan'}};
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin===new URL(base).origin)return route.continue();
@@ -20,6 +21,14 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
    if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){assert.equal(route.request().method(),'GET');assert.match(route.request().headers().authorization||'',/^Bearer /);assert.equal(url.searchParams.get('targetType'),'team');assert.equal(url.searchParams.get('targetId'),team);return json({entries:[]});}
    if(url.hostname==='fixture.supabase.co') {
     if(url.pathname==='/auth/v1/user')return json(user);
+    if(url.pathname==='/rest/v1/notifications'&&useLargeInbox) {
+     assert.equal(url.searchParams.get('user_id'),`eq.${uid}`);
+     assert.match(route.request().headers().authorization||'',/^Bearer /);
+     if(route.request().method()==='HEAD')return route.fulfill({status:200,headers:{'content-range':'*/0'}});
+     const before=url.searchParams.get('or');
+     if(before){assert.ok(before.includes(noticeFixture[99].id));alertsOlder++;return json(noticeFixture.slice(100));}
+     return json(noticeFixture.slice(0,100));
+    }
     if(url.pathname==='/rest/v1/rpc/get_own_profile'){
      assert.equal(route.request().method(),'POST');assert.deepEqual(JSON.parse(route.request().postData()||'{}'),{});
      const bearer=route.request().headers().authorization||'';assert.match(bearer,/^Bearer /);
@@ -46,6 +55,18 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.goto(base);await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.getByRole('button',{name:'Create an account',exact:true}).waitFor();
   await page.getByRole('img',{name:'HoopCheck™',exact:true}).waitFor();
+  const guestBanner=page.getByTestId('home-welcome-banner');
+  await guestBanner.getByRole('heading',{name:/welcome to hoopcheck/i}).waitFor();
+  const guestPane=guestBanner.getByTestId('guest-welcome-glass');
+  assert.equal(await guestBanner.locator('img').count(),0,'The guest Welcome banner no longer uses background artwork');
+  await page.waitForFunction(() => {
+    const pane=document.querySelector('[data-testid="guest-welcome-glass"]');
+    return pane && getComputedStyle(pane).backgroundColor==='rgba(0, 0, 0, 0)';
+  });
+  await guestPane.getByRole('heading',{name:/welcome to hoopcheck/i}).waitFor();
+  assert.equal(await guestBanner.getByRole('link').count(),0,'Guests never see a member-only action');
+  assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Guest Home omits the old promo');
+
   await require("./compact-layout.cjs").capture(page, {path:`${output}/welcome-arena-${theme}.png`,fullPage:true});
   await page.getByRole('link',{name:'About HoopCheck™ →',exact:true}).click();await page.getByText('Our mission',{exact:true}).waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`${output}/about-${theme}.png`,fullPage:true});
@@ -65,40 +86,77 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   // conditions in RN Web. This cannot establish UIKit touch delivery on iPhone.
   await page.evaluate(()=>localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:false})));
   await page.goto(base+'/dashboard');await page.getByRole('button',{name:'Skip',exact:true}).click();
-  await page.getByRole('link',{name:'Explore basketball directories',exact:true}).filter({visible:true}).waitFor();
-  await page.getByRole('button',{name:'Account and support',exact:true}).click();
+  await page.getByRole('link',{name:'Explore directory',exact:true}).filter({visible:true}).waitFor();
+  const memberBanner=page.getByTestId('home-welcome-banner').filter({visible:true});
+  await memberBanner.getByRole('heading',{name:/design member/i}).waitFor();
+  await memberBanner.getByText(/welcome back/i).waitFor();
+  await memberBanner.getByRole('link',{name:'Account & membership',exact:true}).waitFor();
+  assert.equal(await memberBanner.count(),1,'Home renders a single member greeting');
+  assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Member Home omits the old promo');
+  assert.ok((await memberBanner.boundingBox()).y < (await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).filter({visible:true}).boundingBox()).y,'Welcome back sits above search');
+
+  await page.getByRole('button',{name:'Account tools & support',exact:true}).click();
   await page.getByText('Sign out',{exact:true}).scrollIntoViewIfNeeded();
-  await page.getByRole('link',{name:'Explore basketball directories',exact:true}).click();
+  await page.getByRole('link',{name:'Explore directory',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/search');
   await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).fill('');
   await page.getByTestId('directory-teams').filter({visible:true}).click();
   await page.waitForURL(url=>url.pathname==='/teams');
-  await page.getByRole('tab',{name:'Home',exact:true}).click();
-  await page.getByRole('link',{name:'Explore basketball directories',exact:true}).filter({visible:true}).waitFor();
+  await page.getByTestId('orange-dock-home').click();
+  await page.getByRole('link',{name:'Explore directory',exact:true}).filter({visible:true}).waitFor();
   await page.getByRole('heading',{name:'My Teams',exact:true}).waitFor();
   await page.evaluate(()=>document.fonts.ready);
   await require("./compact-layout.cjs").capture(page, {path:`${output}/dashboard-${theme}.png`,fullPage:true});
   console.log(`PASS ${theme}: fresh/restored-auth onboarding dismissal, dashboard scroll and directory/tab input`);
   await page.goto(base+'/account');
-  await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();
+  await page.getByTestId('account-open-settings').waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`${output}/account-${theme}.png`,fullPage:true});
+  await page.getByTestId('account-open-settings').click();
+  await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();
+  await require("./compact-layout.cjs").capture(page, {path:`${output}/settings-${theme}.png`,fullPage:true});
+  await page.getByRole('button',{name:'Manage membership',exact:true}).click();
+  await page.waitForURL(url=>url.pathname==='/membership');
+  await page.getByTestId('native-page-header').getByRole('heading',{name:'Membership',exact:true}).waitFor();
+  await require("./compact-layout.cjs").capture(page, {path:`${output}/membership-${theme}.png`,fullPage:true});
+  await page.goto(base+'/account');
   assert.equal(await page.getByRole('button',{name:'Owner HQ',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Ambassador HQ',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Community',exact:true}).click();
   await page.getByRole('button',{name:'HoopChat',exact:true}).click();
-  await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='chat');
-  await page.getByRole('tab',{name:'Activity',exact:true}).click();
+  await page.waitForURL(url=>url.pathname==='/messages');
+  await page.getByTestId('orange-header-alerts').filter({visible:true}).click();
   await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='activity');
-  await page.getByText('No notifications yet.',{exact:true}).waitFor();
+  await page.getByText('No notifications yet',{exact:true}).waitFor();
+  await require('./compact-layout.cjs').capture(page,{path:`${output}/notifications-${theme}.png`,fullPage:true});
   await page.getByRole('button',{name:'Trust & pay',exact:true}).click();
-  await page.getByText('No alerts in this category.',{exact:true}).waitFor();
+  await page.getByText('No alerts in this category',{exact:true}).waitFor();
   const alertSearch=page.getByRole('textbox',{name:'Search loaded alerts',exact:true});
   await alertSearch.fill('no matching alert');
-  await page.getByText('No loaded alerts match your search.',{exact:true}).waitFor();
+  await page.getByText('No matching alerts',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Clear filters',exact:true}).click();
-  await page.getByText('No notifications yet.',{exact:true}).waitFor();
+  await page.getByText('No notifications yet',{exact:true}).waitFor();
   assert.equal(await alertSearch.inputValue(),'');
+  if(theme==='dark'){
+    useLargeInbox=true;
+    await page.goto(base+'/notifications?tab=activity');
+    await page.getByText('Fixture alert 1',{exact:true}).waitFor();
+    assert.equal(alertsOlder,0,'No background inbox history reads at entry');
+    const last=await page.getByText('Fixture alert 1',{exact:true}).evaluateHandle(el=>{
+      let container=el.parentElement;
+      while(container&&(!/auto|scroll/.test(getComputedStyle(container).overflowY)||container.scrollHeight<=container.clientHeight)){container=container.parentElement;}
+      return container;
+    });
+    assert.ok(await last.evaluate(el=>el!=null),'Virtualized inbox keeps a single scrolling viewport');
+    await last.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await page.getByText('Fixture alert 99',{exact:true}).waitFor();
+    await last.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await page.getByText('Fixture alert 102',{exact:true}).waitFor();
+    assert.equal(alertsOlder,1,'Only one scoped older-page request is made for the cursor');
+    assert.ok(await page.getByText('Fixture alert 1',{exact:true}).count()===0,'Distant offscreen alert is not kept in the row pool');
+  }
   await page.goto(base+'/account');
   fail=true; // Home now reads the same follow contract; inject this failure at the intended screen.
+  await page.getByRole('button',{name:'Community',exact:true}).click();
   await page.getByRole('button',{name:'HoopConnections',exact:true}).click();
   await page.getByText('Connections could not be loaded. Please try again.',{exact:true}).waitFor();
   fail=false; // Retain failure through focus/auth revalidation until the explicit retry.
@@ -112,7 +170,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await require("./compact-layout.cjs").capture(page, {path:`${output}/team-artwork-${theme}.png`,fullPage:true});
   await page.goto(base+'/womens/'+team);await page.getByRole('img',{name:'Design Women initials badge',exact:true}).waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`${output}/team-artwork-fallback-${theme}.png`,fullPage:true});
-  await page.setViewportSize({width:320,height:740});await page.goto(base+'/dashboard');await page.getByRole('link',{name:'Explore basketball directories',exact:true}).filter({visible:true}).waitFor();
+  await page.setViewportSize({width:320,height:740});await page.goto(base+'/dashboard');await page.getByRole('link',{name:'Explore directory',exact:true}).filter({visible:true}).waitFor();
   await page.getByRole('heading',{name:'My Teams',exact:true}).filter({visible:true}).waitFor();
   const court=page.getByRole('heading',{name:'MY COURT',exact:true}).locator('..').locator('..');
   await court.getByRole('heading',{name:'MY COURT',exact:true}).filter({visible:true}).waitFor();
@@ -125,15 +183,15 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   assert.equal(await court.getByRole('checkbox',{name:'Find players',exact:true}).count(),0,'Fans cannot customize a shortcut to an unauthorized player directory');
   await court.getByRole('button',{name:'Finish customizing My Court',exact:true}).click();
   await court.getByRole('link',{name:'HoopChat',exact:true}).click();
-  await page.waitForURL(url=>url.pathname==='/notifications'&&url.searchParams.get('tab')==='chat');
-  await page.getByRole('tab',{name:'Home',exact:true}).click();
-  await page.getByRole('link',{name:'Explore basketball directories',exact:true}).click();
+  await page.waitForURL(url=>url.pathname==='/messages');
+  await page.getByTestId('orange-dock-home').click();
+  await page.getByRole('link',{name:'Explore directory',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/search');
-  await page.getByRole('heading',{name:'Basketball directories',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Community & games',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Professional network & safety',exact:true}).waitFor();
   assert.equal(await page.getByTestId('directory-players').count(),0,'Fan discovery excludes inaccessible player directory');
-  await page.getByRole('tab',{name:'Home',exact:true}).click();
+  await page.getByTestId('orange-dock-home').click();
   await page.getByRole('heading',{name:'MY COURT',exact:true}).waitFor();
   const menu=page.getByRole('button',{name:'Open account menu',exact:true});
   const settings=page.getByRole('menuitem',{name:'Settings',exact:true});

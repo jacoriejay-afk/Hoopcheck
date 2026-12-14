@@ -26,8 +26,11 @@ function readablePosts(client: SupabaseClient, now: Date, creatorSearch = false)
   return client.from("feed_posts").select("id,shared_post_id,is_pinned,author_id,body,image_url,image_urls,video_url,post_kind,post_location,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
 }
 /** Fixed caller identity across multi-query reads; never return partial private state. */
-async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(header:string,signal:AbortSignal)=>Promise<T>):Promise<T>{
+async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(header:string,signal:AbortSignal)=>Promise<T>,cancel?:AbortSignal):Promise<T>{
   const controller=new AbortController();
+  const abort=()=>controller.abort();
+  if(cancel?.aborted) abort();
+  cancel?.addEventListener("abort",abort,{once:true});
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{
     return await Promise.race([
@@ -43,7 +46,7 @@ async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(
       })(),
       new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("HoopFeed did not finish loading"));},12000);}),
     ]);
-  }finally{clearTimeout(timer);}
+  }finally{clearTimeout(timer);cancel?.removeEventListener("abort",abort);}
 }
 export async function readSharedFeedPost(client: SupabaseClient, userId: string, postId: string, now = new Date()): Promise<FeedPost | null> {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid shared post");
@@ -75,6 +78,26 @@ export async function readFeedPage(client: SupabaseClient, userId: string, curso
   const posts = page.filter(row => !archived.has(row.id) && (!row.expires_at || (Number.isFinite(Date.parse(row.expires_at)) && Date.parse(row.expires_at) > now.getTime()))).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles }));
   return { posts, next: rows.length > FEED_PAGE_SIZE ? { id: page[page.length - 1].id, created_at: page[page.length - 1].created_at } : null };
   });
+}
+
+/** Foreground freshness hint. Only identity, ordering and expiry metadata leave the query. */
+export async function readFeedArrival(client:SupabaseClient,userId:string,now=new Date(),cancel?:AbortSignal) {
+  if (!uuid.test(userId)) throw Error("Invalid feed request");
+  return withFeedReadSession(client,userId,async (header,signal)=>{
+    const result=await client.from("feed_posts").select("id,author_id,created_at,expires_at").eq("status","approved")
+      .neq("post_kind","story").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`)
+      .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(FEED_PAGE_SIZE)
+      .setHeader("Authorization",header).abortSignal(signal);
+    if(result.error || !Array.isArray(result.data) || result.data.length>FEED_PAGE_SIZE) throw Error("Feed unavailable");
+    const rows=result.data;
+    if(rows.some(row=>!row || !validCursor(row) || !uuid.test(row.author_id) || (row.expires_at!==null&&typeof row.expires_at!=="string"))) throw Error("Invalid feed response");
+    if(!rows.length) return [];
+    const archives=await client.from("feed_post_archives").select("post_id").eq("user_id",userId).in("post_id",rows.map(row=>row.id))
+      .setHeader("Authorization",header).abortSignal(signal);
+    if(archives.error || !Array.isArray(archives.data) || archives.data.some(row=>!uuid.test(row.post_id))) throw Error("Saved feed preferences unavailable");
+    const archived=new Set(archives.data.map(row=>row.post_id));
+    return rows.filter(row=>!archived.has(row.id)&&(row.expires_at===null||Date.parse(row.expires_at)>now.getTime()));
+  },cancel);
 }
 
 /** Search all RLS-visible posts with stable keyset paging and a fixed viewer token. */
@@ -258,18 +281,28 @@ export async function publishFeedPoll(origin: string, token: string, question: s
   requirePublicationAck(publicationId,result);
 }
 export async function authorizedFeedMedia(origin: string, projectOrigin: string, token: string, postId: string, reference: string, signal?: AbortSignal, request: NativeJsonFetch = fetch) {
+  return (await readAuthorizedFeedMedia(origin,projectOrigin,token,postId,reference,signal,request,false)).uri;
+}
+export async function authorizedFeedMediaGrant(origin:string,projectOrigin:string,token:string,postId:string,reference:string,signal?:AbortSignal,request:NativeJsonFetch=fetch){
+  return readAuthorizedFeedMedia(origin,projectOrigin,token,postId,reference,signal,request,true);
+}
+async function readAuthorizedFeedMedia(origin:string,projectOrigin:string,token:string,postId:string,reference:string,signal:AbortSignal|undefined,request:NativeJsonFetch,strictExpiry:boolean){
   const target = apiUrl(origin, "/api/hoopfeed/media");
   const project = new URL(projectOrigin);
   if (project.protocol !== "https:" || project.username || project.password || project.search || project.hash || project.pathname !== "/") throw new Error("Invalid storage origin");
   if (!validFeedToken(token) || signal?.aborted || !uuid.test(postId) || !reference || reference.length > 2048) throw new Error("Invalid media request");
   const run = async (activeSignal: AbortSignal) => {
+  const requestedAt=Date.now();
   const response = await awaitAbortable(()=>request(target, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ post_id: postId, media_url: reference }), cache: "no-store", redirect: "error", signal: activeSignal }), activeSignal, "Media access could not be verified");
   if (activeSignal.aborted || response.redirected || !response.ok) throw new Error("Media access could not be verified");
   const result = await awaitAbortable(()=>response.json(), activeSignal, "Media access could not be verified");
   if (activeSignal.aborted || typeof result?.url !== "string") throw new Error("Media access could not be verified");
   const url = new URL(result.url);
   if (url.protocol !== "https:" || url.origin !== project.origin || !url.pathname.startsWith("/storage/v1/object/sign/") || url.username || url.password) throw new Error("Invalid signed media URL");
-  return url.toString();
+  const seconds=result.expires_in;
+  const expiresAt=typeof seconds==="number"&&Number.isSafeInteger(seconds)&&seconds>=1&&seconds<=60?requestedAt+seconds*1000:null;
+  if(strictExpiry&&(!expiresAt||expiresAt<=Date.now()))throw Error("Media access could not be verified");
+  return {uri:url.toString(),expiresAt};
   };
   return signal ? run(signal) : withFeedMutationDeadline(run);
 }

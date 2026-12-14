@@ -1,3 +1,6 @@
+import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../src/native/languageCopy";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { supabase } from "../src/lib/supabase";
@@ -13,11 +16,13 @@ export function BlockedAccounts() {
   return account && active ? <BlockList key={account.user.id} uid={account.user.id}/> : null;
 }
 function BlockList({uid}:{uid:string}) {
+  const { language } = useNativeLanguage();
+  const label = (key: DevicePrivacyKey) => devicePrivacyText(language, key);
   const t=useEntryTheme();
   const [expanded,setExpanded]=useState(false);
   const [revision,setRevision]=useState(0);
   const [rows,setRows]=useState<{id:string;name:string}[]|null>(null);
-  const [error,setError]=useState("");
+  const [error,setError]=useState<DevicePrivacyKey | "">("");
   const [confirm,setConfirm]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
@@ -45,9 +50,9 @@ function BlockList({uid}:{uid:string}) {
           if(!profiles.error)for(const p of profiles.data??[])if(typeof p.display_name==="string"&&p.display_name.trim())names.set(p.id,p.display_name.slice(0,200));
         }
         await bearer();
-        if(live&&!ctrl.signal.aborted)setRows(ids.map(id=>({id,name:names.get(id)||"Unavailable profile · "+id.slice(0,8)})));
-        else if(live)setError("Blocked accounts could not load. Try again.");
-      }catch{if(live)setError("Blocked accounts could not load. Try again.");}
+        if(live&&!ctrl.signal.aborted)setRows(ids.map(id=>({id,name:names.get(id) || ""})));
+        else if(live)setError("loadBlockedError");
+      }catch{if(live)setError("loadBlockedError");}
       finally{clearTimeout(deadline);}
     }
     void load();return()=>{live=false;clearTimeout(deadline);ctrl.abort();};
@@ -63,13 +68,13 @@ function BlockList({uid}:{uid:string}) {
       if(result.error||result.data?.length!==1||result.data[0].blocked_id!==id)throw Error("Unblock not confirmed.");
       await bearer();
       if(alive.current){setRows(current=>current?.filter(row=>row.id!==id)??null);setConfirm(null);}
-    }catch{if(alive.current){setError("Unblock could not be confirmed. Refresh before retrying.");setRows(null);setConfirm(null);}}
+    }catch{if(alive.current){setError("unblockError");setRows(null);setConfirm(null);}}
     finally{clearTimeout(deadline);lock.current=false;if(alive.current)setBusy(false);}
   }
-  return <View style={{gap:8}}>
-    <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>{setExpanded(v=>!v);setConfirm(null);}} style={{minHeight:48,justifyContent:"center",borderBottomWidth:1,borderColor:t.border}}><Text style={{color:t.foreground,fontWeight:"700"}}>Blocked accounts {expanded?"−":"+"}</Text></Pressable>
-    {expanded?<><Text style={{color:t.muted}}>Unblocking allows the member to interact where your other privacy settings permit.</Text>
-    {error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{error}</Text>:!rows?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Loading blocked accounts…</Text>:rows.length===0?<Text style={{color:t.muted}}>No blocked accounts.</Text>:rows.map(row=><View key={row.id} style={{gap:5,paddingVertical:6,borderBottomWidth:1,borderColor:t.border}}><Text style={{color:t.foreground}}>{row.name}</Text>{confirm===row.id?<><Text style={{color:t.muted}}>Unblock this account?</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>void unblock(row.id)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent,fontWeight:"700"}}>Confirm unblock</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setConfirm(null)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.foreground}}>Cancel</Text></Pressable></>:<Pressable accessibilityRole="button" accessibilityLabel={"Unblock "+row.name} disabled={busy} onPress={()=>setConfirm(row.id)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent}}>Unblock</Text></Pressable>}</View>)}
-    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setConfirm(null);setRevision(v=>v+1);}} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent}}>Refresh blocked accounts</Text></Pressable></>:null}
+  return <View style={{gap:8, direction:nativeDirection(language)}}>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>{setExpanded(v=>!v);setConfirm(null);}} style={{minHeight:48,justifyContent:"center",borderBottomWidth:1,borderColor:t.border}}><Text style={{color:t.foreground,fontWeight:"700"}}>{label("blockedAccounts")} {expanded?"−":"+"}</Text></Pressable>
+    {expanded?<><Text style={{color:t.muted}}>{label("unblockHint")}</Text>
+    {error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{label(error)}</Text>:!rows?<Text accessibilityRole="progressbar" style={{color:t.muted}}>{label("loadingBlocked")}</Text>:rows.length===0?<Text style={{color:t.muted}}>{label("noBlocked")}</Text>:rows.map(row=><View key={row.id} style={{gap:5,paddingVertical:6,borderBottomWidth:1,borderColor:t.border}}><Text style={{color:t.foreground}}>{row.name || label("unavailableProfile") + " · " + row.id.slice(0, 8)}</Text>{confirm===row.id?<><Text style={{color:t.muted}}>{label("unblockPrompt")}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>void unblock(row.id)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent,fontWeight:"700"}}>{label("confirmUnblock")}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setConfirm(null)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.foreground}}>{label("cancel")}</Text></Pressable></>:<Pressable accessibilityRole="button" accessibilityLabel={label("unblock") + " " + (row.name || label("unavailableProfile") + " · " + row.id.slice(0, 8))} disabled={busy} onPress={()=>setConfirm(row.id)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent}}>{label("unblock")}</Text></Pressable>}</View>)}
+    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setConfirm(null);setRevision(v=>v+1);}} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accent}}>{label("refreshBlocked")}</Text></Pressable></>:null}
   </View>;
 }

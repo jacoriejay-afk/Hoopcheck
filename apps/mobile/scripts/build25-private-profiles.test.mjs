@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import test from "node:test";
+const cfg=readFileSync(new URL("../app.config.js",import.meta.url),"utf8");
+const profiles=JSON.parse(readFileSync(new URL("../eas.json",import.meta.url),"utf8")).build;
+const db="https://aaaaaaaaaaaaaaaaaaaa.supabase.co", api="https://hoopcheck-preview.example";
+const preview={HOOPCHECK_PRIVATE_BUILD:"true",EXPO_PUBLIC_SUPABASE_URL:db+"/",EXPO_PUBLIC_HOOPCHECK_API_URL:api,
+ HOOPCHECK_APPROVED_PREVIEW_SUPABASE_ORIGIN:db,HOOPCHECK_APPROVED_PREVIEW_API_ORIGIN:api};
+function load(env){
+ const sandbox={process:{env},module:{exports:{}},URL};
+ runInNewContext(cfg,sandbox);
+ return sandbox.module.exports({config:{plugins:[]}});
+}
+test("private iOS and Android profiles use preview, never auto-submission or production OTA",()=>{
+ const ios=profiles["build25-private-ios"],android=profiles["build25-private-android"];
+ assert.equal(ios.distribution,"store");assert.equal(android.distribution,"internal");assert.equal(android.android.buildType,"apk");
+ for(const entry of [ios,android]){
+  assert.equal(entry.environment,"preview");assert.equal(entry.channel,"build25-private");assert.equal(entry.env.HOOPCHECK_PRIVATE_BUILD,"true");
+  assert.equal(entry.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED,"true");
+  assert.equal(entry.env.EXPO_PUBLIC_HOOPCHECK_FEED_PUBLICATION_RECEIPTS_ENABLED,"false");
+  assert.equal(entry.env.EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED,"false");
+  assert.equal(entry.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED,"false");
+  assert.equal(entry.env.EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED,"false");
+ }
+});
+test("private build metadata is inert without a matching isolated backend",()=>{
+ assert.ok(load(preview).plugins.length);
+ assert.ok(load({EAS_BUILD_PROFILE:"production"}).plugins.length);
+ for(const env of [
+  {EAS_BUILD_PROFILE:"build25-private-ios"}, {EAS_BUILD_PROFILE:"build25-private-android",...preview,EXPO_PUBLIC_HOOPCHECK_API_URL:undefined},
+  {...preview,EXPO_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co",HOOPCHECK_APPROVED_PREVIEW_SUPABASE_ORIGIN:"https://ucbdceaieyenljcwlhnj.supabase.co"},
+  {...preview,EXPO_PUBLIC_HOOPCHECK_API_URL:"https://hoopcheck.online",HOOPCHECK_APPROVED_PREVIEW_API_ORIGIN:"https://hoopcheck.online"},
+  {...preview,EXPO_PUBLIC_HOOPCHECK_API_URL:"https://www.hoopcheck.online",HOOPCHECK_APPROVED_PREVIEW_API_ORIGIN:"https://www.hoopcheck.online"},
+  {...preview,EXPO_PUBLIC_HOOPCHECK_API_URL:api+"/not-an-origin"},
+  {...preview,HOOPCHECK_APPROVED_PREVIEW_SUPABASE_ORIGIN:"https://bbbbbbbbbbbbbbbbbbbb.supabase.co"},
+ ])assert.throws(()=>load(env),/approved isolated/);
+});

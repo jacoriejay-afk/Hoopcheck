@@ -6,14 +6,15 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 test("native Liquid Glass requires runtime capability and respects Reduce Transparency", () => {
   const glass = read("../components/GlassSurface.tsx");
   const tabs = read("../components/TabBar.tsx");
-  for (const src of [glass, tabs]) {
+  assert.match(tabs, /<GlassSurface navigation branded/);
+  for (const src of [glass]) {
     assert.match(src, /isGlassEffectAPIAvailable\(\)/);
     assert.match(src, /isLiquidGlassAvailable\(\)/);
     assert.match(src, /isReduceTransparencyEnabled\(\)/);
     assert.match(src, /BlurView/);
   }
-  assert.match(glass, /const opaque = solid \|\| !navigation \|\| \(Platform\.OS === "ios" && reduceTransparency\)/);
-  assert.match(tabs, /if \(keyboardVisible\) return null/);
+  assert.match(glass, /glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, chromeCanSample\)/);
+  assert.match(tabs, /if\(hidden\|\|keyboard\|\|hideMainDock\(path\)\)return null/);
   assert.match(tabs, /accessibilityRole="tablist"/);
   assert.match(tabs, /testID=\{/);
 });
@@ -45,7 +46,7 @@ test("all five requested screens use the shared design language", () => {
   const player = read("../app/players/[id].tsx");
   assert.match(home, /ArenaHeading/);
   assert.match(home, /LinearGradient/);
-  assert.match(groups, /CourtsideBanner/);
+  assert.match(groups, /<GroupMasthead/);
   assert.doesNotMatch(live, /CourtsideBanner/);
   assert.doesNotMatch(live, /GAME CENTER/, "Use the shared Live Games header");
   assert.doesNotMatch(feed, /CourtsideBanner/, "Build 11 uses compact feed tabs instead of a hero");
@@ -54,8 +55,9 @@ test("all five requested screens use the shared design language", () => {
   assert.match(banner, /HoopCheckDisplay/);
   assert.doesNotMatch(player, /LinearGradient/);
   assert.match(player, /fontFamily: "HoopCheckDisplay"[^\n]*color: theme.foreground/);
-  assert.match(player, /hero: \{backgroundColor: theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:theme.radius.hero/);
-  assert.match(player, /accessibilityRole="header" style=\{\{\.\.\.theme\.type\.title,color:theme\.foreground\}\}>\{name\}/);
+  assert.match(player, /hero: \{backgroundColor: theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border/);
+  assert.match(player, /<CourtsideHeroLight/);
+  assert.match(player, /<BrandHeading accessibilityRole="header" size="page" tone="#FFF6EE" accessibilityLabel=\{name\}>\{name\}/);
   assert.match(player, /backgroundColor:theme\.entityHero\.background/);
   assert.match(player, /ProfileAvatar/);
 });
@@ -66,6 +68,6 @@ test("shared page titles and entity names keep full text at compact widths", () 
   assert.doesNotMatch(header, /numberOfLines=|adjustsFontSizeToFit/);
   assert.match(header, /accessibilityLabel=\{localizedTitle\}/);
   assert.match(header, /minWidth: 0/);
-  assert.match(entity, /<Text accessibilityRole="header" style=\{\{ \.\.\.theme\.type\.title, color: theme\.foreground \}\}>\{name\}/);
+  assert.match(entity, /<BrandHeading accessibilityRole="header" size="hero"[^>]*>\{name\}/);
   assert.match(entity, /<ShareSheet title=\{name\} path=\{path\}/);
 });

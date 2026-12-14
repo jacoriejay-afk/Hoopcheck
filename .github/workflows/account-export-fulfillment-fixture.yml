@@ -11,6 +11,19 @@ on:
       - 'app/api/account/export-media/route.ts'
       - 'scripts/test-account-export-media.mjs'
       - 'scripts/run-account-export-worker.mjs'
+      - 'lib/server/account-export-worker-guard.mjs'
+      - 'scripts/test-account-export-worker-guard.mjs'
+      - 'supabase/candidates/appstore_deletion_storage_catalog*_review_only.sql'
+      - 'supabase/tests/appstore_deletion_storage_catalog_isolated.sql'
+      - 'lib/server/account-deletion-storage-catalog.ts'
+      - 'scripts/test-account-deletion-storage-catalog.mjs'
+      - 'lib/server/account-deletion-public-launch.ts'
+      - 'supabase/candidates/appstore_deletion_owner_residuals_review_only.sql'
+      - 'supabase/tests/appstore_deletion_owner_residuals_isolated.sql'
+      - 'supabase/candidates/appstore_deletion_shared_groups_review_only.sql'
+      - 'supabase/tests/appstore_deletion_shared_groups_isolated.sql'
+      - 'supabase/candidates/appstore_deletion_provider_absence*_review_only.sql'
+      - 'supabase/tests/appstore_deletion_provider_absence_isolated.sql'
       - 'supabase/candidates/appstore_deletion_export_cleanup_review_only.sql'
       - 'supabase/tests/account_export_deletion_cleanup_isolated.sql'
       - 'lib/server/account-deletion-export-review.ts'
@@ -51,7 +64,32 @@ jobs:
           docker cp supabase/candidates/appstore_deletion_export_cleanup_review_only.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/candidates/"
           docker cp supabase/tests/account_export_deletion_cleanup_isolated.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/tests/"
           docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_export_fixture -f /tmp/export-fixture/tests/account_export_deletion_cleanup_isolated.sql
+          docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_deletion_storage_fixture
+          for candidate in supabase/candidates/appstore_deletion_storage_catalog*_review_only.sql; do
+            docker cp "$candidate" "$FIXTURE_CONTAINER:/tmp/export-fixture/candidates/"
+          done
+          docker cp supabase/tests/appstore_deletion_storage_catalog_isolated.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_deletion_storage_fixture -f /tmp/export-fixture/tests/appstore_deletion_storage_catalog_isolated.sql
+      - name: Verify owner residual erasure before and after Auth deletion
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_deletion_owner_residual_fixture
+          docker cp supabase/candidates/appstore_deletion_owner_residuals_review_only.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/candidates/"
+          docker cp supabase/tests/appstore_deletion_owner_residuals_isolated.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_deletion_owner_residual_fixture -f /tmp/export-fixture/tests/appstore_deletion_owner_residuals_isolated.sql
+          docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_deletion_shared_groups_fixture
+          docker cp supabase/candidates/appstore_deletion_shared_groups_review_only.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/candidates/"
+          docker cp supabase/tests/appstore_deletion_shared_groups_isolated.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_deletion_shared_groups_fixture -f /tmp/export-fixture/tests/appstore_deletion_shared_groups_isolated.sql
+          docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_provider_absence_fixture
+          for candidate in supabase/candidates/appstore_deletion_provider_absence*_review_only.sql; do
+            docker cp "$candidate" "$FIXTURE_CONTAINER:/tmp/export-fixture/candidates/"
+          done
+          docker cp supabase/tests/appstore_deletion_provider_absence_isolated.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_provider_absence_fixture -f /tmp/export-fixture/tests/appstore_deletion_provider_absence_isolated.sql
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --experimental-strip-types --test scripts/test-account-export-media.mjs scripts/test-account-deletion-export-review.mjs
+      - run: node --experimental-strip-types --test scripts/test-account-export-media.mjs scripts/test-account-deletion-export-review.mjs scripts/test-account-export-worker-guard.mjs scripts/test-account-deletion-public-launch.mjs scripts/test-account-deletion-storage-catalog.mjs

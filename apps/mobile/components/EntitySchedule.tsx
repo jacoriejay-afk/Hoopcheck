@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Platform, Pressable, Text, View } from "react-native";
+import { Alert, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import { fixtureCalendarFile } from "../src/native/fixtureCalendar";
@@ -26,6 +26,8 @@ export function EntitySchedule({ scope, side, refresh = 0 }: {
   scope: ScheduleScope; side: "mens" | "womens"; refresh?: number;
 }) {
   const theme = useEntryTheme(), router = useRouter(), { account, loading } = useNativeAccount();
+  const {width,fontScale}=useWindowDimensions();
+  const stacked=width<370||fontScale>=1.4;
   const { offline, revision } = useNetwork();
   const active = useActiveScreen();
   const uid = account?.user.id;
@@ -94,12 +96,11 @@ export function EntitySchedule({ scope, side, refresh = 0 }: {
           onPress={() => router.push({ pathname: "/fan-live", params: { gameId: game.id, side } })}
           style={{ minHeight: 62, borderBottomWidth: 1, borderColor: theme.border, paddingVertical: 5, gap: 4 }}>
           <Text style={muted}>{new Date(game.scheduled_at!).toLocaleString([], { month: "short", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" })}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <DirectoryCrest name={home?.name || "Home team"} logoUrl={home?.logo_url} size={24} />
-            <Text numberOfLines={2} style={{ color: theme.foreground, flex: 1, fontSize: 13 }}>{home?.name || "Home team"}</Text>
-            <Text style={{ color: theme.accent, fontFamily: "HoopCheckDisplay", fontSize: 16 }}>VS</Text>
-            <DirectoryCrest name={away?.name || game.opponent_name} logoUrl={away?.logo_url} size={24} />
-            <Text numberOfLines={2} style={{ color: theme.foreground, flex: 1, fontSize: 13 }}>{away?.name || game.opponent_name}</Text>
+          <View style={{flexDirection:stacked?"column":"row",alignItems:stacked?"stretch":"center",gap:6}}>
+            {[{name:home?.name || "Home team",url:home?.logo_url},{name:away?.name || game.opponent_name,url:away?.logo_url}].map((team,index)=><View key={index} style={{flexDirection:"row",alignItems:"center",gap:6,...(!stacked?{flex:1}:{minHeight:30}),minWidth:0}}>
+              <DirectoryCrest name={team.name} logoUrl={team.url} size={24} />
+              <Text style={{color:theme.foreground,flex:1,minWidth:0,...theme.type.body}}>{team.name}</Text>
+            </View>)}
           </View>
         </Pressable>
         {calendarExportEnabled && (Platform.OS === "ios" || Platform.OS === "android") && calendarInput.home && calendarInput.away && calendarInput.scheduledAt ? <Pressable accessibilityRole="button" accessibilityLabel="Export game to calendar" onPress={() => Alert.alert("Export game to calendar", "This shares a calendar file with the scheduled tip-off only. Your calendar will not automatically update if the schedule changes.",[{text:"Cancel",style:"cancel"},{text:"Export",onPress:()=>void exportCalendar(calendarInput)}])} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent}}>Export to calendar</Text></Pressable> : null}</View>;

@@ -106,6 +106,31 @@ test("reconcile-on-purchase: sync confirms through the claim path exactly once; 
   assert.equal(fake.receipts.size, 1);
 });
 
+test("plain runtime passes the exact receipt and checks current owner and durable confirmation before acknowledgment",async()=>{
+ for(const fault of ["session-ended","receipt-revoked"]){
+  let live=true,ackChecks=0;
+  const f=fixture({
+   authorize:async()=>live?{owner,sessionId,role:"player"}:null,
+   provider:{
+    acknowledge:async(o,t,receipt,current)=>{
+     assert.equal(o,owner);assert.equal(t,token);
+     assert.deepEqual(receipt,{productId:"hoopcheck.pro",basePlanId:"monthly",expiresAt,regionCode:null});
+     assert.equal(await current(),true);
+     if(fault==="session-ended")live=false;
+     else f.fake.receipts.clear();
+     ackChecks++;
+     assert.equal(await current(),false);
+     return false;
+    },
+   },
+  });
+  const result=await f.runtime.sync(req(),"hoopcheck.pro",token,null);
+  assert.equal(ackChecks,1);
+  if(fault==="session-ended")assert.equal(result,null);
+  else assert.equal(result.outcome,"pending_acknowledgment");
+ }
+});
+
 test("claim conflicts: a foreign owner replaying the token gets ownership_conflict and no grant", async () => {
   const { runtime, fake } = fixture();
   assert.equal((await runtime.sync(req(), "hoopcheck.pro", token, null)).outcome, "production_fulfillment_confirmed");

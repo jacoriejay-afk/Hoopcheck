@@ -66,3 +66,74 @@ test("voice session enforces permission, limits and single-recording state", asy
   assert.equal(stops, 0);
   await assert.rejects(session.finishRecording(), /No voice recording/);
 });
+
+function deliveryFake(insert, lookup) {
+  const filters = [];
+  function query(result) {
+    return {
+      then: (resolve, reject) => Promise.resolve().then(result).then(resolve, reject),
+      eq: (field, value) => { filters.push([field, value]); return query(result); },
+      setHeader: (name, value) => { assert.equal(name, "Authorization"); assert.equal(value, "Bearer fixture"); return query(result); },
+      abortSignal: () => query(result),
+      maybeSingle: () => query(result),
+    };
+  }
+  return {
+    filters,
+    from(table) {
+      assert.equal(table, "player_contact_messages");
+      return { insert: row => query(() => insert(row)), select: () => query(lookup) };
+    },
+  };
+}
+
+test("attachment reconnect verifies an exact sender-scoped receipt and never deletes bytes", async () => {
+  process.env.EXPO_PUBLIC_HOOPCHAT_ATTACHMENTS_ENABLED = "true";
+  const { sendAttachmentMessage } = await import("../src/native/hoopChatAttachments.ts?delivery");
+  const prepared = () => prepareAttachmentMessage({
+    requestId, senderId, descriptor: { mime: "image/jpeg", sizeBytes: 4096 },
+    caption: "Game film", createId: () => messageId,
+  });
+  let uploads = 0, removals = 0, existing = null, inserts = 0, online = false;
+  const io = { upload: async () => { uploads++; }, remove: async () => { removals++; } };
+  const client = deliveryFake(row => {
+    inserts++;
+    if (existing) return { error: { code: "23505" } };
+    existing = row;
+    throw Error("Connection lost after commit");
+  }, () => {
+    if (!online) throw Error("Offline");
+    return { data: existing, error: null };
+  });
+  const signal = new AbortController().signal;
+  const message = prepared();
+  await assert.rejects(() => sendAttachmentMessage(client, message, io, signal, "Bearer fixture"), /retry the same attachment/i);
+  online = true;
+  await sendAttachmentMessage(client, message, io, signal, "Bearer fixture");
+  assert.equal(inserts, 2);
+  assert.equal(uploads, 1);
+  assert.equal(removals, 0);
+  assert.deepEqual(client.filters.slice(-3), [["id", messageId], ["request_id", requestId], ["sender_id", senderId]]);
+  const collision = { upload: async () => { throw Error("Object already exists"); }, remove: io.remove };
+  await sendAttachmentMessage(client, prepared(), collision, signal, "Bearer fixture");
+  assert.equal(inserts, 2, "a storage collision cannot cause a fresh insert");
+  existing = { ...existing, attachment_size_bytes: 1 };
+  await assert.rejects(() => sendAttachmentMessage(client, prepared(), collision, signal, "Bearer fixture"), /retry the same attachment/i);
+  assert.equal(removals, 0, "a mismatch also cannot remove a committed object");
+});
+
+test("abort before insert retains the confirmed private upload for the same retry", async () => {
+  const { sendAttachmentMessage } = await import("../src/native/hoopChatAttachments.ts?delivery");
+  const aborter = new AbortController();
+  let uploads = 0, writes = 0;
+  const client = deliveryFake(() => { writes++; return { error: null }; }, () => assert.fail("Unexpected receipt check"));
+  const io = { upload: async () => { uploads++; aborter.abort(); }, remove: async () => assert.fail("Must not delete private object") };
+  const message = prepareAttachmentMessage({
+    requestId, senderId, descriptor: { mime: "application/pdf", sizeBytes: 3 }, createId: () => messageId,
+  });
+  await assert.rejects(() => sendAttachmentMessage(client, message, io, aborter.signal, "Bearer fixture"), /retry the same attachment/i);
+  assert.equal(writes, 0);
+  await sendAttachmentMessage(client, message, io, new AbortController().signal, "Bearer fixture");
+  assert.equal(uploads, 1);
+  assert.equal(writes, 1);
+});

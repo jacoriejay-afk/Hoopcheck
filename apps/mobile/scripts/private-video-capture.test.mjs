@@ -25,7 +25,9 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.match(screen,/prepareCameraVideo\(capture\.video\.uri\)/);
  assert.match(screen,/discardCameraFile\(previous\)/);
  assert.match(screen,/onAuthStateChange/);
- assert.match(screen,/state==="background"/);
+ assert.match(screen,/if\(state!=="background"\)return;/);
+ assert.match(screen,/if\(purpose!=="highlight"\)\{clear\(\);return;\}/);
+ assert.match(screen,/generation\.current\+\+;uploadAbort\.current\?\.abort\(\);captureEpoch\.current\.invalidate\(\);setOpen\(null\)/);
  // Explicit, gated verification staging is the sole network exception.
  const start=screen.indexOf(" async function submit(){"),end=screen.indexOf(" function accept(",start);
  assert.ok(start>=0&&end>start);
@@ -38,7 +40,8 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.match(submit,/await sameSession\(\);\s+discard\(\)/);
  assert.match(submit,/attempted.current=true;setUploadAttempted\(true\)/);
  assert.match(screen,/disabled=\{busy\|\|!consent\|\|uploadAttempted\}/);
- assert.match(camera,/videoOnly\?"video":"picture"/);
+ assert.match(camera,/verification\|\|videoOnly\?"video":photoOnly\?"picture":null/);
+ assert.match(camera,/mode,setMode\] = useState<CameraMode>\(fixedMode\?\?"picture"\)/);
  assert.match(camera,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
 });
 
@@ -90,6 +93,7 @@ test("private submission bounds non-cooperative native operations while preservi
  assert.match(submit,/await operation\(\(\)=>supabase\.from\("player_verification_requests"\)/);
  assert.match(submit,/await operation\(\(\)=>supabase\.storage\.from\(verificationStagingBucket\)/);
  assert.match(submit,/attempted\.current=true;setUploadAttempted\(true\)/);
- assert.match(submit,/Do not retry immediately/);
+ assert.match(submit,/attempted\.current\?feedback\("uploadUnconfirmed"\)/);
+ assert.match(read("../../../lib/mobile-copy/social-feedback-copy.ts"),/The upload couldn’t be confirmed\. Do not retry immediately\./);
  assert.match(submit,/finally\{[\s\S]*?lock\.current=false/);
 });

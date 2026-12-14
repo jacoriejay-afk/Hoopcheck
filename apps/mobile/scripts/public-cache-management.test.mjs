@@ -31,8 +31,9 @@ test('failed storage removal is surfaced to the caller', async () => {
 test('native settings uses only scoped cache removal and waits for confirmation', () => {
   const source = readFileSync(new URL('../app/settings.tsx', import.meta.url), 'utf8');
   assert.match(source, /if \(clearingCache\.current\) return/);
-  assert.match(source, /await clearPublicCache\(\);\s*setCacheMessage\("Cached directory data cleared/);
-  assert.match(source, /Could not clear cached directory data/);
+  assert.match(source, /await clearPublicCache\(\);\s*setCacheMessage\("cacheCleared"\)/);
+  assert.match(source, /catch[^{]*\{\s*setCacheMessage\("clearCacheError"\)/);
+  assert.match(source, /devicePrivacyText\(language, cacheMessage\)/);
   assert.match(source, /disabled=\{cacheBusy\}/);
   assert.doesNotMatch(source, /AsyncStorage\.clear\(/);
 });

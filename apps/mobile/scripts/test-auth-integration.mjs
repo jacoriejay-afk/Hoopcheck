@@ -17,20 +17,31 @@ function compile(path, imports, globals = {}) {
 function recoveryModule() {
   return compile("../../lib/auth/password-recovery.ts", name => { throw new Error(`Unexpected recovery dependency ${name}`); });
 }
-function nativeLinks() {
-  return compile("src/native/deepLinks.ts", name => {
-    if (name === "./dataCorrection.ts") return compile("src/native/dataCorrection.ts", () => { throw new Error("Unexpected correction dependency"); });
-    if (name === "./supportTopic.ts") return compile("src/native/supportTopic.ts", () => { throw new Error("Unexpected support dependency"); });
-    if (name === "./dataCorrection.ts") return compile("src/native/dataCorrection.ts", name => { throw new Error(`Unexpected correction dependency ${name}`); });
-    if (name === "./hoopChatLink.ts") return compile("src/native/hoopChatLink.ts", () => { throw new Error("Unexpected HoopChat link dependency"); });
-    if (name.endsWith("/pre-sign/checks.ts")) return compile("../../lib/pre-sign/checks.ts", dependency=>{throw new Error(`Unexpected Pre-Sign dependency ${dependency}`);});
-    if (name.endsWith("/password-recovery.ts")) return recoveryModule();
-    throw new Error(`Unexpected link dependency ${name}`);
+function linkDependency(name) {
+  const local = {
+    "./dataCorrection.ts": "src/native/dataCorrection.ts",
+    "./supportTopic.ts": "src/native/supportTopic.ts",
+    "./hoopChatLink.ts": "src/native/hoopChatLink.ts",
+    "../../../../lib/hoopgroups/private-group-notice-route.ts": "../../lib/hoopgroups/private-group-notice-route.ts",
+    "../../../../lib/pre-sign/checks.ts": "../../lib/pre-sign/checks.ts",
+  };
+  if (Object.hasOwn(local,name)) return compile(local[name], dependency => { throw new Error(`Unexpected ${name} dependency ${dependency}`); });
+  if (name === "../../../../lib/hoopreels/share-link.ts") return compile("../../lib/hoopreels/share-link.ts", dependency => {
+    if (dependency === "./video-source.ts") return compile("../../lib/hoopreels/video-source.ts", child => { throw new Error(`Unexpected Reel video source dependency ${child}`); });
+    throw new Error(`Unexpected Reel share dependency ${dependency}`);
   });
+  if (name === "../../../../lib/auth/password-recovery.ts") return recoveryModule();
+  throw new Error(`Unexpected link dependency ${name}`);
 }
-const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
-  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [] };
+function nativeLinks() {
+  return compile("src/native/deepLinks.ts", linkDependency);
+}
+function destinationFixture() {
+  return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
+}
+const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
+function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
+  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   let slot = 0;
   const router = { push: p => calls.push.push(p), replace: p => calls.replace.push(p) };
@@ -38,7 +49,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
   Stack.Screen = "Screen";
   const imports = name => {
     if (name === "react") return { useRef: value => ({ current: value }), useState: initial => [state[slot++] ?? initial, () => {}], useEffect: f => effects.push(f) };
-    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: "ios", select: options => options.ios }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
+    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
     if (name === "expo-font") return { useFonts: () => [fontsLoaded, null] };
@@ -46,15 +57,29 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name === "react-native-safe-area-context") return { SafeAreaView: "SafeAreaView", SafeAreaProvider: "SafeAreaProvider" };
     if (name.endsWith("/NativeLanguageProvider")) return {NativeLanguageProvider:"NativeLanguageProvider",useNativeLanguage:()=>({language:"en",guestLanguage:"en",setGuestLanguage:()=>{}})};
     if (name.endsWith("/LanguagePicker")) return {LanguagePicker:"LanguagePicker"};
+    if (name.endsWith("/mobile-copy/account-status-copy")) return compile("../../lib/mobile-copy/account-status-copy.ts", dependency => { throw Error("Unexpected account status dependency " + dependency); });
     if (name.endsWith("/languageCopy")) return compile("src/native/languageCopy.ts",dependency=>{throw Error("Unexpected language dependency "+dependency);});
     if (name.endsWith("/HoopCheckLoading")) return {HoopCheckLoading:"HoopCheckLoading"};
     if (name.endsWith("/theme")) return { useEntryTheme: () => theme };
     if (name === "expo-linear-gradient") return { LinearGradient: "LinearGradient" };
+    if (name.endsWith("/ReferenceCourt")) return compile("components/ReferenceCourt.tsx", imports);
+    if (name.endsWith("/featureCopy")) return { nativeFeatureText: (_, label) => label };
+    if (name.endsWith("/native/playerProfiles")) return { canBrowsePlayers: () => false };
+    if (name.endsWith("/HomeWelcomeBanner")) return {HomeWelcomeBanner:"HomeWelcomeBanner"};
+    if (name.endsWith("/editorialType")) return { EditorialFontReady:{Provider:"EditorialFontReadyProvider"}, useEditorialType:()=>()=>({}) };
+    if (name.endsWith("/BrandHeading")) return { BrandHeading: "BrandHeading", BrandFontReady: {Provider:"BrandFontReadyProvider"} };
     if (name.endsWith("/BrandLogo")) return { BrandLogo: "BrandLogo" };
+    if (name.endsWith("/BrandLockup")) return { BrandLockup: "BrandLockup" };
+    if (name.endsWith("/OrangeIdentityHeader")) return { OrangeIdentityHeader: "OrangeIdentityHeader", orangeIdentity: { header: "#F54B0B", lightBackground: "#FCF6EF", headerInk: "#FFFFFF", subnav: "#AD3106", controlBackground: "#862408" } };
+    if (name === "react-native-svg") return { __esModule:true, default:"Svg", Path:"Path" };
+    if (name.endsWith("/native/courtChrome")) return {courtChrome:{ink:"#FFFFFF"}};
+    if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
+    if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
     if (name.endsWith("/ArenaBrand")) return { ArenaBrand: "ArenaBrand" };
     if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
     if (name.endsWith("/AppleSignIn")) return { __esModule: true, default: "AppleSignIn" };
     if (name.endsWith("/AppOpening")) return { AppOpening: "AppOpening" };
+    if (name.endsWith("/CourtCardPress")) return { CourtCardPress: "Pressable" };
     if (name === "@expo/vector-icons") return { Ionicons: "Ionicons" };
     if (name === "react-native-reanimated") return { __esModule: true, default: { View: "AnimatedView" },
       useSharedValue: initial => ({ get: () => initial, set() {} }),
@@ -64,22 +89,37 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/primitives")) return { GlassCard: "GlassCard", Input: "Input", Button: "Button", SectionHeader: "SectionHeader" };
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
+    if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
     if (name.endsWith("/auth/password-recovery")) return recoveryModule();
+    if (name.endsWith("/native/startupSplash")) return compile("src/native/startupSplash.ts", require);
     if (name.endsWith("/native/sessionBootstrap")) return { createSessionBootstrap: () => ({ retry() {}, dispose() {} }) };
     if (name.endsWith("/native/lockPolicy")) return { recordFreshSignIn: () => { calls.freshSignIns++; } };
-    if (name.endsWith("/native/pendingDestination")) return { takeDestination: () => pendingDestination, rememberDestination: value => calls.remembered.push(value) };
+    if (name.endsWith("/native/pendingDestination")) {
+      // Use the actual persistence boundary, where the root's raw intent hints
+      // are validated. Keep seeded callback destinations isolated per screen.
+      const store = destinationFixture();
+      return { takeDestination: () => pendingDestination ?? store.takeDestination(), rememberDestination: value => {
+        store.rememberDestination(value);
+        const safe = store.takeDestination();
+        if (safe) { calls.remembered.push(safe); store.rememberDestination(safe); }
+      } };
+    }
     if (name.endsWith("/native/careerClaims")) return { nativeCareerClaimsEnabled: careerEnabled };
     if (name.endsWith("/native/careerSignup")) return compile("src/native/careerSignup.ts", require);
     if (name.endsWith("/native/socialSignup")) return compile("src/native/socialSignup.ts", require);
     if (name === "@react-native-async-storage/async-storage") return { __esModule: true, default: { getItem: async key => careerStorage.get(key) ?? null, setItem: async (key, value) => { careerStorage.set(key, value); }, removeItem: async key => { careerStorage.delete(key); } } };
     if (name === "react-native-gesture-handler") return { GestureHandlerRootView: "GestureHandlerRootView" };
     if (name === "@gorhom/bottom-sheet") return { BottomSheetModalProvider: "BottomSheetModalProvider" };
-    if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => {}, setOptions: () => {}, hideAsync: async () => {} };
+    if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => { calls.splashHold++; }, setOptions: () => {}, hideAsync: async () => { calls.splashHide++; } };
     if (name.endsWith("/native/storekit")) return { StoreKitProvider: "StoreKitProvider" };
     if (name.endsWith("/native/mfa")) return { MfaSessionProvider: "MfaSessionProvider" };
     if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences" };
     if (name.endsWith("/native/drafts")) return { NativeDraftProvider: "NativeDraftProvider" };
-    if (name.endsWith("/native/useNativeAccount")) return { NativeAccountProvider: "NativeAccountProvider" };
+    if (name.endsWith("/native/HomeCourtCache")) return { HomeCourtCacheProvider: "HomeCourtCacheProvider" };
+    if (name.endsWith("/native/NativeAlertsBadge")) return { NativeAlertsBadgeProvider: "NativeAlertsBadgeProvider" };
+    if (name.endsWith("/OrangeIdentityHeader")) return { OrangeIdentityHeader: "OrangeIdentityHeader" };
+    if (name.endsWith("/editorialType")) return { EditorialFontReady: "EditorialFontReady" };
+    if (name.endsWith("/native/useNativeAccount")) return { NativeAccountProvider: "NativeAccountProvider", useNativeAccount: () => ({ account: null }) };
     if (name.endsWith("/native/network")) return { NetworkProvider: "NetworkProvider" };
       if (name.endsWith("/nativeChatPush")) return { NativeChatPush: () => null };
     if (name.endsWith("/motion/Provider")) return { MotionProvider: "MotionProvider", useMotionSetting: () => true };
@@ -91,14 +131,14 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/NativePageHeader")) return { NativePageHeader: "NativePageHeader" };
     if (name.endsWith("/TabBar")) return { TabBar: "TabBar" };
     if (name.endsWith("/supportTopic")) return { supportTopic: value => value === "scam" ? value : null };
-    if (/\.(png|ttf)$/.test(name)) return 1;
+    if (/\.(png|ttf|webp)$/.test(name)) return 1;
     return require(name);
   };
   const Component = compile(path, imports).default;
   const tree = Component();
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
-    const children = node.type?.name === "RootLayout" ? node.type(node.props) : node.props?.children;
+    const children = ["RootLayout", "ExploreDirectoryLink", "ReferenceCategories", "ReferenceSearchField"].includes(node.type?.name) ? node.type(node.props) : node.props?.children;
     return [node, ...[children].flat(Infinity).flatMap(nodes)];
   }
   return { calls, effects, nodes: nodes(tree) };
@@ -107,32 +147,36 @@ const profile = username => ({ from: () => ({ select: () => ({ eq: () => ({ mayb
 
 test("themed welcome buttons navigate explicitly to sign-in and sign-up", () => {
   const f = screen("app/index.tsx");
-  const buttons = f.nodes.filter(n => n.type === "Button" && ["Sign in", "Create an account"].includes(n.props.accessibilityLabel));
+  const buttons = f.nodes.filter(n => n.type === "Button" && ["Sign in", "Create an account"].includes(n.props.children));
   assert.equal(buttons.length, 2);
-  buttons.find(b => b.props.accessibilityLabel === "Sign in").props.onPress();
-  buttons.find(b => b.props.accessibilityLabel === "Create an account").props.onPress();
+  buttons.find(b => b.props.children === "Sign in").props.onPress();
+  buttons.find(b => b.props.children === "Create an account").props.onPress();
   assert.deepEqual(f.calls.push, ["/sign-in", "/sign-up"]);
   assert.ok(f.nodes.some(n => n.props.accessibilityRole === "header"));
 });
 
-test("welcome adapts search and account actions to narrow screens and large text without changing destinations", () => {
-  for (const [width, fontScale, expected] of [[393, 1, "row"], [320, 1, "column"], [393, 1.6, "column"], [768, 1, "row"]]) {
+test("welcome keeps usable search and account actions on small screens and at large text sizes", () => {
+  for (const [width, fontScale, expected] of [[393, 1, "row"], [320, 1, "row"], [393, 1.6, "column"], [768, 1, "row"]]) {
     const f = screen("app/index.tsx", { width, fontScale, state: ["  basketball  "] });
-    const search = f.nodes.find(n => n.type === "Input");
-    const searchRow = f.nodes.find(n => n.type === "View" && [n.props.children].flat().includes(search));
-    const accountRow = f.nodes.find(n => n.type === "View" && [n.props.children].flat().some(child => child?.props?.accessibilityLabel === "Create an account"));
-    assert.equal(searchRow.props.style.flexDirection, expected);
+    const search = f.nodes.find(n => n.type === "TextInput" && n.props.accessibilityLabel === "Search basketball directory");
+    const searchButton = f.nodes.find(n => n.type === "Pressable" && n.props.accessibilityLabel === "Search");
+    const accountRow = f.nodes.find(n => n.type === "View" && [n.props.children].flat().some(child => child?.type === "Button" && child.props.children === "Create an account"));
     assert.equal(accountRow.props.style.flexDirection, expected);
+    assert.ok(search.props.style.minHeight >= 44);
+    assert.ok(searchButton.props.style({ pressed: false }).height >= 44);
     search.props.onSubmitEditing();
-    f.nodes.find(n => n.type === "Button" && n.props.accessibilityLabel === "Search").props.onPress();
+    searchButton.props.onPress();
     assert.deepEqual(f.calls.push, [
       { pathname: "/search", params: { q: "basketball" } },
       { pathname: "/search", params: { q: "basketball" } },
     ]);
-    const shortcuts = f.nodes.filter(n => n.type === "Pressable" && n.props.accessibilityRole === "button");
+    const appearance = f.nodes.find(n => n.props.testID === "welcome-appearance");
+    assert.ok(appearance.props.style.minHeight >= 44);
+    appearance.props.onPress();
+    const shortcuts = f.nodes.filter(n => n.type === "Pressable" && [n.props.children].flat().some(child => child?.type === "Text" && ["Game Schedule", "Pre-sign check"].includes(child.props.children)));
     assert.equal(shortcuts.length, 2);
     shortcuts.forEach(n => n.props.onPress());
-    assert.deepEqual(f.calls.push.slice(2), ["/fan-live", "/pre-sign"]);
+    assert.deepEqual(f.calls.push.slice(2), ["/appearance", "/fan-live", "/pre-sign"]);
     assert.ok(shortcuts.every(n => n.props.style({ pressed: false }).minHeight >= 44));
   }
 });
@@ -208,6 +252,24 @@ test("native recovery requests an HTTPS browser fallback and gives generic resen
   assert.equal(f.calls.alerts[1][0], "Please wait");
 });
 
+test("the actual entry lays out before fonts and hands off without opening the auth gate", async () => {
+  for (const platform of ["ios", "android", "web"]) {
+    const f = screen("app/_layout.tsx", { platform, fontsLoaded: false,
+      segments: ["account"], pathname: "/account", state: [{ ready: false, userId: null, error: null }] });
+    const root = f.nodes.find(node => node.type === "GestureHandlerRootView");
+    const lock = f.nodes.find(node => node.type === "AppLock");
+    assert.ok(root, "root stays mounted before font load");
+    assert.equal(lock.props.authReady, false);
+    assert.equal(f.calls.splashHold, platform === "web" ? 0 : 1);
+    assert.equal(f.calls.splashHide, 0);
+    root.props.onLayout();
+    assert.equal(f.calls.splashHide, platform === "web" ? 0 : 1);
+    f.effects.at(-1)();
+    assert.deepEqual(f.calls.replace, [], "an unresolved session does not navigate");
+    await Promise.resolve();
+  }
+});
+
 test("layout does not interrupt callback exchange, but retains protected-route redirects", () => {
   for (const [segments, signedIn, expected] of [
     [["auth", "callback"], true, []], [["auth", "callback"], false, []],
@@ -218,6 +280,23 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, expected);
   }
+});
+
+test("native Arena chrome keeps a legible status bar and respects real Back history", () => {
+  const f=screen("app/_layout.tsx", {
+    state:[{ready:true,userId:"user",error:null}], segments:["womens","[id]"], pathname:"/womens/club-123",
+  });
+  assert.equal(f.nodes.find(node=>node.type==="StatusBar").props.style,"light");
+  const stack=f.nodes.find(node=>typeof node.props?.screenOptions==="function");
+  const route={name:"womens/[id]"};
+  const header=stack.props.screenOptions({route}).header;
+  let historyBack=0;
+  const navigation={goBack:()=>historyBack++},options={title:"Team profile"};
+  header({navigation,options,route,back:{title:"Directory"}}).props.onBack();
+  assert.equal(historyBack,1);
+  assert.deepEqual(f.calls.replace,[]);
+  header({navigation,options,route,back:undefined}).props.onBack();
+  assert.deepEqual(f.calls.replace,["/womens"]);
 });
 
 test("callback exchanges its code and selects the correct authenticated destination", async () => {
@@ -303,7 +382,12 @@ test("protected native links preserve bounded post/search destinations without r
   const id = "11111111-1111-4111-8111-111111111111";
   for (const [segments, pathname, params, expected] of [
     [["feed"], "/feed", { post: id, code: "secret" }, `/feed?post=${id}`],
-    [["feed"], "/feed", { post: "bad" }, "/feed"],
+    [["feed"], "/feed", { post: "bad", comments: "1" }, "/feed"],
+    [["feed"], "/feed", { post: [id,id], comments: "1", token: "secret" }, "/feed"],
+    [["feed"], "/feed", { post: id, comments: ["1","1"], token: "secret" }, `/feed?post=${id}`],
+    [["feed"], "/feed", { post: id, comments: "1", token: "secret" }, `/feed?post=${id}&comments=1`],
+    [["reels"], "/reels", { post: id, token: "secret" }, `/reels?post=${id}`],
+    [["reels"], "/reels", { post: [id,id], code: "secret" }, "/reels"],
     [["fan-live"], "/fan-live", { gameId: id, code: "secret" }, `/fan-live?gameId=${id}`],
     [["search"], "/search", { q: "x".repeat(200), token: "secret" }, "/search?q=" + "x".repeat(100)],
   ]) {

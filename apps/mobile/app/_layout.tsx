@@ -1,3 +1,5 @@
+import { HomeCourtCacheProvider } from "../src/native/HomeCourtCache";
+import { NativeAlertsBadgeProvider } from "../src/native/NativeAlertsBadge";
 import "react-native-gesture-handler";
 import { StoreKitProvider } from "../src/native/storekit";
 import { NativeDraftProvider } from "../src/native/drafts";
@@ -11,13 +13,19 @@ import { rememberDestination, takeDestination } from "../src/native/pendingDesti
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
+import { Platform } from "react-native";
+import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
 import { NativeChatPush } from "../src/native/nativeChatPush";
 import { NetworkProvider } from "../src/native/network";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
 import { AppLock } from "../components/AppLock";
+import { EditorialFontReady } from "../src/editorialType";
+import { BrandFontReady } from "../components/BrandHeading";
+import {nativeStatusBarStyle,secondaryBack,secondaryTitle} from "../src/native/secondaryChrome";
 import { NativePageHeader } from "../components/NativePageHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
@@ -30,26 +38,27 @@ import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-c
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
-void SplashScreen.preventAutoHideAsync().catch(() => {});
-let nativeSplashHidden = false;
-const splashDeadline = setTimeout(hideNativeSplash, motion.splashDeadline);
-
-function hideNativeSplash() {
-  if (nativeSplashHidden) return;
-  nativeSplashHidden = true;
-  clearTimeout(splashDeadline);
-  void SplashScreen.hideAsync().catch(() => {});
-}
+const hideNativeSplash = startSplashHandoff(Platform.OS !== "web", {
+  hold: SplashScreen.preventAutoHideAsync,
+  hide: SplashScreen.hideAsync,
+}, motion.splashDeadline);
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the bundled font from a literal asset reference.
 const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") };
 
+// Expo loads these companions independently; neither font request delays screen mount.
+const editorialFonts = {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCBarlow: require("../assets/type/Barlow-Regular.ttf"),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCBarlowSemi: require("../assets/type/Barlow-SemiBold.ttf"),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCBarlowCondensed: require("../assets/type/BarlowCondensed-Bold.ttf"),
+};
+
 // Peer destinations switch directly. Use the native stack animation for drill-in screens.
 const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable", "choose-username", "auth/callback"]);
-const detailRoutes = new Set([
-  "players/[id]", "coaches/[id]", "teams/[id]", "leagues/[id]", "womens/[id]",
-  "womens/leagues/[id]", "team-hub/groups/[teamId]", "hoopgroups/[slug]", "account/edit",
-]);
+const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "search", "notifications", "messages", "account"]);
 
 function RootLayout() {
   const router = useRouter();
@@ -61,7 +70,7 @@ function RootLayout() {
   const sessionReady = session.ready;
   const signedIn = Boolean(session.userId);
   const pathname = usePathname();
-  const routeParams = useGlobalSearchParams<{ post?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
+  const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(
@@ -90,7 +99,7 @@ function RootLayout() {
     }
     // Static public policy documents are readable during signup; private account screens remain restricted.
     if (pathname === "/account/policies") return;
-    if (["about", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
+    if (["about", "appearance", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
     const onPasswordRecovery = currentRoute === "reset-password";
     // Let the OAuth callback exchange its PKCE code and choose the destination.
     const onAuthCallback = currentRoute === "auth";
@@ -101,13 +110,20 @@ function RootLayout() {
     }
     if (!signedIn && (inAppArea || designProtected)) {
       const query = new URLSearchParams();
-      if (currentRoute === "feed" && typeof routeParams.post === "string" && /^[0-9a-f-]{36}$/i.test(routeParams.post)) query.set("post", routeParams.post);
+      const intentFields = currentRoute === "feed" || currentRoute === "fan-feed" ? ["post","comments"] as const
+        : currentRoute === "reels" ? ["post"] as const
+        : pathname === "/account/privacy-center" ? ["request"] as const : [];
+      for (const field of intentFields) {
+        const value = routeParams[field];
+        if (typeof value === "string") query.append(field, value);
+        else if (Array.isArray(value)) for (const item of value) query.append(field, item);
+      }
       if (currentRoute === "fan-live" && typeof routeParams.gameId === "string" && /^[0-9a-f-]{36}$/i.test(routeParams.gameId)) query.set("gameId", routeParams.gameId);
       if (currentRoute === "fan-live" && (routeParams.side === "mens" || routeParams.side === "womens")) query.set("side",routeParams.side);
       // Preserve only destination hints; the pending-destination parser validates UUIDs,
       // rejects ambiguous selectors, and never retains auth credentials.
       if (currentRoute === "messages" || pathname === "/hoopgroups") {
-        const fields = currentRoute === "messages" ? ["conversation", "thread"] as const : ["invitation", "channel", "group"] as const;
+        const fields = currentRoute === "messages" ? ["conversation", "thread", "groupNotice"] as const : ["invitation", "channel", "group"] as const;
         for (const field of fields) {
           const value = routeParams[field];
           if (typeof value === "string") query.append(field, value);
@@ -123,19 +139,26 @@ function RootLayout() {
       const suffix = query.toString();
       rememberDestination(pathname + (suffix ? `?${suffix}` : "")); router.replace("/sign-in");
     }
-  }, [sessionReady, signedIn, session.pendingSocialSignup, segments, router, pathname, routeParams.post, routeParams.q, routeParams.gameId, routeParams.side, routeParams.group, routeParams.conversation, routeParams.thread, routeParams.invitation, routeParams.channel, routeParams.tab, routeParams.topic, routeParams.social, routeParams.kind, routeParams.reportReel]);
+  }, [sessionReady, signedIn, session.pendingSocialSignup, segments, router, pathname, routeParams.post, routeParams.comments, routeParams.request, routeParams.groupNotice, routeParams.q, routeParams.gameId, routeParams.side, routeParams.group, routeParams.conversation, routeParams.thread, routeParams.invitation, routeParams.channel, routeParams.tab, routeParams.topic, routeParams.social, routeParams.kind, routeParams.reportReel]);
 
   // Mount the navigator and hand off from the native splash at first layout.
   // Font loading and secure session restoration run independently.
   return (
-    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider>
+    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
-      <StatusBar style={theme.dark ? "light" : "dark"} />
+      <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: reduced ? "none" : entryRoutes.has(route.name) ? "fade" : detailRoutes.has(route.name) ? "slide_from_right" : "none",
-          animationDuration: reduced ? 0 : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
-          header: ({ navigation, options, route, back }) => <NativePageHeader title={options.title || route.name} onBack={back ? () => navigation.goBack() : undefined} />,
+          animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "fade" : "slide_from_right",
+          gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
+          animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
+          header: ({ navigation, options, route, back }) => {
+            const fallback=back?null:secondaryBack(route.name,signedIn);
+            const onBack=back?()=>navigation.goBack():fallback?()=>router.replace(fallback):undefined;
+            return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
+              <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"}
+                onArena={route.name==="teams/[id]"||route.name==="womens/[id]"} onBack={onBack}/>;
+          },
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.accentText,
@@ -146,11 +169,12 @@ function RootLayout() {
       >
         <Stack.Screen name="connections" options={{ title: "Connections" }} />
         <Stack.Screen name="about" options={{ title: "About HoopCheck" }} />
+        <Stack.Screen name="appearance" options={{ title: "Appearance" }} />
         <Stack.Screen name="team-hub/groups/index" options={{ title: "HoopGroups" }} />
         <Stack.Screen name="team-hub/groups/[teamId]" options={{ title: "Club group" }} />
-        <Stack.Screen name="fan-live" options={{ title: "Live Games" }} />
+        <Stack.Screen name="fan-live" options={{ title: "Game Schedule" }} />
         <Stack.Screen name="notifications" options={{ title: "Alerts", headerShown: false }} />
-        <Stack.Screen name="messages" options={{ title: "HoopChat" }} />
+        <Stack.Screen name="messages" options={{ title: "HoopChat", headerShown: false }} />
         <Stack.Screen name="feed-welcome" options={{ title: "HoopFeed Welcome" }} />
         <Stack.Screen name="hoopgroups" options={{ title: "HoopGroups Communities" }} />
         <Stack.Screen name="hoopgroups/[slug]" options={{ title: "HoopGroup" }} />
@@ -159,7 +183,7 @@ function RootLayout() {
         <Stack.Screen name="reels" options={{ headerShown: false }} />
         <Stack.Screen name="account" options={{ headerShown: false }} />
         <Stack.Screen name="membership" options={{ title: "Membership" }} />
-        <Stack.Screen name="account/edit" options={{ title: "Edit profile" }} />
+        <Stack.Screen name="account/edit" options={{ title: "Edit profile", headerShown: false }} />
         <Stack.Screen name="account/delete" options={{ title: "Delete account" }} />
         <Stack.Screen name="account/security" options={{ title: "Account security" }} />
         <Stack.Screen name="account/verification" options={{ title: "Verification Center" }} />
@@ -194,23 +218,24 @@ function RootLayout() {
         <Stack.Screen name="womens/leagues/[id]" options={{ title: "League profile" }} />
         <Stack.Screen name="womens/[id]" options={{ title: "Team profile" }} />
         <Stack.Screen name="search" options={{ title: "Search & Explore" }} />
-        <Stack.Screen name="teams" options={{ title: "Teams" }} />
+        <Stack.Screen name="teams" options={{ title: "Men’s teams" }} />
         <Stack.Screen name="teams/[id]" options={{ title: "Team profile" }} />
         <Stack.Screen name="teams/[id]/review" options={{ title: "Write a review" }} />
         <Stack.Screen name="leagues" options={{ title: "Leagues" }} />
         <Stack.Screen name="leagues/[id]" options={{ title: "League profile" }} />
       </Stack>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
-      {signedIn && !session.pendingSocialSignup ? <TabBar /> : null}<AppLock authReady={sessionReady} openingEligible={pathname === "/" || pathname === "/dashboard"} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
-    </BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
+      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} openingEligible={pathname === "/" || pathname === "/dashboard"} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+    </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
 
   );
 }
 
 function AppRoot() {
-  useFonts(launchFonts);
-  return <MotionProvider><RootLayout /></MotionProvider>;
+  const [fontReady] = useFonts(launchFonts);
+  const [editorialReady] = useFonts(editorialFonts);
+  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady}><MotionProvider><RootLayout /></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
 }
 
 export default Sentry.wrap(AppRoot);

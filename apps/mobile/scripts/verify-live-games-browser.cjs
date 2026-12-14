@@ -15,7 +15,7 @@ async function verify(browser,theme,role='fan',paid=true){
  const tip=new Date(Date.now()+30*60000).toISOString();
  const games=[{id:id(1),team_id:id(10),opponent_team_id:id(11),opponent_name:'Away Men'}, {id:id(2),team_id:id(12),opponent_team_id:id(13),opponent_name:'Away Women'}].map(g=>({...g,status:'scheduled',scheduled_at:tip,home_score:null,away_score:null,ends_at:null,started_at:null,league_name:'Fixture League',country:'France',period_label:null}));
  if(paid)games.push({...games[0],id:id(3),team_id:id(14),status:'final',scheduled_at:new Date(Date.now()-3600000).toISOString(),period_label:'Q1',home_score:15,away_score:12});
- let side='mens',muted=false,blocked=false,declined=false,myPick=null;
+ let side='mens',muted=false,blocked=false,declined=false,myPick=null,homeEmpty=false,fixtureUnavailable=false;
  const chat=[{id:id(5),user_id:other,body:'Fixture room message',created_at:new Date().toISOString()}];
  await context.routeWebSocket('**/*',socket=>socket.close()); // No real realtime connection; verify polling/reload fallback.
  await context.route('**/*',async route=>{
@@ -36,7 +36,13 @@ async function verify(browser,theme,role='fan',paid=true){
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user);
    if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(request.method(),'POST');assert.equal(request.headers().authorization,'Bearer '+token);assert.deepEqual(request.postDataJSON()||{},{});return json({id:uid,account_type:role,display_name:'Fixture Member',preferred_language:'en',preferred_basketball_side:side});}
+   if(url.pathname==='/rest/v1/rpc/get_public_follow_list' && homeEmpty){
+    assert.equal(method,'POST');assert.equal(JSON.parse(body).p_user_id,uid);return json([]);
+   }
    const table=url.pathname.split('/').pop();
+   if(table==='feed_posts' && homeEmpty){
+    assert.equal(paid,true);assert.equal(method,'GET');assert.equal(request.headers().authorization,'Bearer '+token);return json([]);
+   }
    if(table==='profiles'){
     if(url.searchParams.get('select')==='preferred_basketball_side'){
      assert.equal(url.searchParams.get('id'),`eq.${uid}`);if(method==='PATCH')side=JSON.parse(body).preferred_basketball_side;
@@ -46,13 +52,14 @@ async function verify(browser,theme,role='fan',paid=true){
    }
    if(table==='fan_live_games'){
     assert.equal(paid,true);
+    if(fixtureUnavailable)return json({message:'Fixture unavailable'},503);
     const exact=url.searchParams.get('id')?.slice(3);
     if(exact){
      assert.equal(request.headers().authorization,'Bearer '+token);
      assert.equal(url.searchParams.has('scheduled_at'),false);
      return json(games.filter(game=>game.id===exact));
     }
-    return json(games);
+    return json(homeEmpty ? [] : games);
    }
    if(table==='fan_live_chat_presence'){assert.equal(paid,true);return json([{game_id:id(1)}]);}
    if(table==='teams'){
@@ -87,27 +94,45 @@ async function verify(browser,theme,role='fan',paid=true){
  },{token,user,expires});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  try{
+  if(paid&&role==='fan'){
+   fixtureUnavailable=true;
+   await page.goto(`${base}/fan-live`);
+   const unavailable=page.getByText('The game schedule could not load. That does not mean there are no games.',{exact:true});
+   await unavailable.waitFor();
+   assert.equal(await page.getByText(/No upcoming games in the current schedule/).count(),0);
+   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/live-unavailable-${theme}.png`,fullPage:true});
+   fixtureUnavailable=false;
+   await page.getByRole('button',{name:'Try again',exact:true}).click();
+   await page.getByText('Home Men',{exact:true}).waitFor();
+   await page.goto(`${base}/player-market`);
+   await page.getByText('Player Market is not available yet',{exact:true}).waitFor();
+   assert.equal(await page.getByText('No verified opportunities found.',{exact:true}).count(),0);
+   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/market-held-${theme}.png`,fullPage:true});
+   if(process.env.VERIFY_LIVE_STATUS_ONLY === '1') return;
+   homeEmpty=true;
+   await page.goto(`${base}/dashboard`);
+   const browse=page.getByRole('link',{name:'Browse schedule',exact:true});
+   await browse.waitFor();
+   await page.getByText('No upcoming games right now.',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).count(),1);
+   assert.equal(await page.getByTestId('directory-men’s basketball').count(),0);
+   const nav=await page.getByTestId('native-tab-bar').boundingBox();
+   const scroll=await page.getByTestId('dashboard-scroll').boundingBox();
+   assert.ok(nav&&scroll&&scroll.y+scroll.height<=nav.y+1,'Home scroll content must not be covered by the tab bar');
+   await browse.click();
+   await page.waitForURL(url=>url.pathname==='/fan-live');
+   await page.getByTestId("native-page-header").getByRole("heading",{name:"Game Schedule"}).waitFor();
+   homeEmpty=false;
+  }
   await page.goto(`${base}/fan-live`);
-  if(!canUseGames&&role!=='player'){await page.getByText('Live Games chat is available to eligible Pro and Premium members. Free players retain game predictions.',{exact:true}).waitFor();assert.ok(!calls.some(c=>/fan_live_games|fan_live_chat|game-predictions/.test(c.path)));console.log(`PASS ${role} ${paid?'paid':'free'}: game/chat permission gate`);return;}
+  if(!canUseGames&&role!=='player'){await page.getByText('Game chat is available to eligible Pro and Premium members. Free players retain game predictions.',{exact:true}).waitFor();assert.ok(!calls.some(c=>/fan_live_games|fan_live_chat|game-predictions/.test(c.path)));console.log(`PASS ${role} ${paid?'paid':'free'}: game/chat permission gate`);return;}
   await page.getByText('Home Men',{exact:true}).waitFor();
   if(paid){
-   const current=page.getByRole('tab',{name:/^Live & upcoming/});
-   const delayed=page.getByRole('tab',{name:/^Needs update/});
-   const results=page.getByRole('tab',{name:/^Results/});
-   assert.equal(await page.getByText('RESULT PENDING',{exact:true}).count(),0,'Unconfirmed results must not appear in live/upcoming');
-   await page.getByText(/fixtures need a provider update/).waitFor();
-   await delayed.click();
-   await page.getByText('RESULT PENDING',{exact:true}).waitFor();
-   await page.getByText(/Last reported score · Provider status not verified/).waitFor();
-   assert.equal(await page.getByText('FINAL',{exact:true}).count(),0);
-   assert.equal(await page.getByText('Home Men',{exact:true}).count(),0,'Upcoming fixture must not appear among delayed results');
-   await results.click();
-   await page.getByText('No reported results match your selection.',{exact:true}).waitFor();
-   assert.equal(await page.getByText('RESULT PENDING',{exact:true}).count(),0,'Unconfirmed result must not appear among reported results');
-   assert.equal(await page.getByText('FINAL',{exact:true}).count(),0);
-   await current.click();
-   await page.getByText('Home Men',{exact:true}).waitFor();
-   assert.equal(await page.getByText('RESULT PENDING',{exact:true}).count(),0);
+   await page.getByTestId("scheduled-game-card").first().waitFor();
+   assert.equal(await page.getByText("RESULT PENDING",{exact:true}).count(),0);
+   assert.equal(await page.getByText("FINAL",{exact:true}).count(),0);
+   assert.equal(await page.getByText("15 : 12",{exact:true}).count(),0,"Historical score is not part of the schedule");
+   assert.equal(await page.getByRole("tab",{name:/^Results/}).count(),0);
   }
   if(paid&&role==='fan'){
    await page.getByRole('tab',{name:'Women',exact:true}).click();await page.getByText('Away Women',{exact:true}).waitFor();assert.equal(await page.getByText('Home Men',{exact:true}).count(),0);
@@ -138,4 +163,4 @@ async function verify(browser,theme,role='fan',paid=true){
   console.log(`PASS ${theme} ${role} ${paid?'pro':'free'}: game listing, role gates, side preference, predictions${paid?', chat draft/error/send/report/mute/restore/block':''}`);
  }catch(error){console.log('Fixture failure:',page.url());console.log(await page.locator('body').innerText());console.log('ERRORS',errors);throw error;}finally{await context.close();}
 }
-(async()=>{fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{for(const theme of ['light','dark'])await verify(browser,theme);await verify(browser,'light','player',false);await verify(browser,'dark','fan',false);await verify(browser,'light','coach',true);}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{for(const theme of ['light','dark'])await verify(browser,theme);if(process.env.VERIFY_LIVE_STATUS_ONLY !== '1'){await verify(browser,'light','player',false);await verify(browser,'dark','fan',false);await verify(browser,'light','coach',true);}}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

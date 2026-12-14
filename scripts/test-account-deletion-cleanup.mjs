@@ -125,3 +125,12 @@ test("scheduled revocation is independently disabled and requires positive readb
   await assert.rejects(blockAndRevokeApprovedSessions(g.admin,lease,g.guards,undefined,{allowReviewedCatalogRevocation:true}),/sessions or login block not verified/);
  }finally{if(prior===undefined)delete process.env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED;else process.env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED=prior;}
 });
+
+test("private group media removal requires matching owner path and API readback",async()=>{
+ const f=fixture(), group={...object,bucket:"hoopchat-group-private"};
+ f.change(group);
+ await assert.rejects(removeApprovedAccountMedia(f.admin,lease,{...plan,objects:[{...group,path:lease.requestId+"/other.jpg"}]},f.guards),/Unapproved/);
+ assert.deepEqual(f.calls,[]);
+ assert.equal((await removeApprovedAccountMedia(f.admin,lease,{...plan,objects:[group]},f.guards)).confirmed,true);
+ assert.deepEqual(f.calls,[["remove",group.bucket,[group.path]]]);
+});

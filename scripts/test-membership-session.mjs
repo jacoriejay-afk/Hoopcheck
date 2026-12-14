@@ -49,7 +49,9 @@ test("checkout polling waits for verification before scheduling another read and
   const end = page.indexOf("[loadSubscription, searchParams, authRevision]", start);
   assert.ok(start >= 0 && end > start);
   const poll = page.slice(start, end);
-  assert.match(poll, /await loadSubscription\(\);\s*if \(stopped\) return;/);
+  assert.match(poll, /const verifiedStripeAccess=await loadSubscription\(\);\s*if \(stopped\) return;/);
+  assert.match(poll, /if\(verifiedStripeAccess\)\{[\s\S]*?setMessage\("Your current Stripe membership access is verified below\."\);\s*return;/);
+  assert.match(page, /effective\.data\?\.provider==="stripe" && getActiveMembershipTier\(effective\.data\)!=="free"/);
   assert.match(poll, /if \(attempt >= 6\)/);
   assert.match(poll, /timer = setTimeout/);
   assert.match(poll, /stopped = true; clearTimeout\(timer\)/);

@@ -1,3 +1,5 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
+import { GlassSurface } from "../components/GlassSurface";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { nativeText,nativeDirection,type NativeLanguageKey } from "../src/native/languageCopy";
@@ -9,8 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { takeDestination } from "../src/native/pendingDestination";
 import { Input, Button } from "../src/primitives";
-import { BrandLogo } from "../components/BrandLogo";
-import { LinearGradient } from "expo-linear-gradient";
+import { BrandLockup } from "../components/BrandLockup";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useRef, useState } from "react";
@@ -81,19 +82,13 @@ export default function SignInScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <LinearGradient colors={[theme.background, theme.elevatedSurface, theme.accentSurface]} start={{ x:0, y:0 }}
-        end={{ x:1, y:1 }} style={StyleSheet.absoluteFill}/>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
-          <View style={styles.brand}>
-            <BrandLogo />
-          </View>
+          <GlassSurface solid style={[styles.brand,{backgroundColor:orangeIdentity.header,borderWidth:0}]}>
+            <BrandLockup size={48} ink={orangeIdentity.headerInk} monochrome />
+          </GlassSurface>
           <View style={styles.container}>
-            <LinearGradient colors={[theme.elevatedSurface, theme.background]}
-              start={{x:0,y:0}} end={{x:1,y:1}}
-              style={[StyleSheet.absoluteFill, {borderRadius:theme.radius.hero}]}/>
-            <View style={styles.edge} pointerEvents="none"/>
             <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
             <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
             <LanguagePicker value={language} onChange={setGuestLanguage} disabled={busy}/>
@@ -102,7 +97,7 @@ export default function SignInScreen() {
               <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>
               <Input autoCapitalize="none" autoComplete="email" keyboardType="email-address"
                 value={email} onChangeText={setEmail} placeholder="you@example.com"
-                placeholderTextColor={theme.muted} style={styles.input} accessibilityLabel={t("email")}/>
+                placeholderTextColor={theme.muted} style={[styles.input,{writingDirection:"ltr",textAlign:"left"}]} accessibilityLabel={t("email")}/>
             </View>
             <View style={styles.passwordHeader}>
               <Text style={styles.label}>{t("password")}</Text>
@@ -113,7 +108,7 @@ export default function SignInScreen() {
               <Input value={password} onChangeText={setPassword}
                 placeholder={t("password")} placeholderTextColor={theme.muted}
                 secureTextEntry={!showPassword} autoComplete="password"
-                style={styles.input} accessibilityLabel={t("password")}/>
+                style={[styles.input,{textAlign:nativeDirection(language)==="rtl"?"right":"left"}]} accessibilityLabel={t("password")}/>
               <Pressable accessibilityRole="button"
                 accessibilityLabel={showPassword ? t("hidePassword") : t("showPassword")}
                 onPress={() => setShowPassword(v => !v)}
@@ -148,21 +143,19 @@ export default function SignInScreen() {
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safeArea: { flex:1, backgroundColor:theme.background }, flex:{flex:1},
-  scroll: { flexGrow:1, justifyContent:"center", paddingHorizontal:16, paddingTop:18, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
-  brand: { alignItems:"center", marginTop:12, marginBottom:18, gap:10 },
-  container: { borderRadius:theme.radius.hero, borderWidth:1, borderColor:theme.border,
-    paddingHorizontal:17, paddingVertical:20, overflow:"hidden" },
-  edge: { position:"absolute",left:19,right:19,top:0,height:3,borderRadius:4,backgroundColor:theme.accent },
-  title: { color:theme.foreground, fontSize:28, lineHeight:34, fontWeight:"400", fontFamily:theme.type.display.fontFamily },
+  safeArea: { flex:1, backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground }, flex:{flex:1},
+  scroll: { flexGrow:1, justifyContent:"flex-start", paddingHorizontal:24, paddingTop:24, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
+  brand: { alignItems:"center", marginTop:4, marginBottom:18, paddingVertical:12,gap:10,borderRadius:24 },
+  container: { paddingVertical:12 },
+  title: { color:theme.foreground, fontSize:28, lineHeight:34, fontWeight:"700", fontFamily:theme.type.ui.fontFamily },
   subtitle: { color:theme.muted, fontSize:13, lineHeight:19, marginTop:3, marginBottom:10 },
-  label: { color:theme.foreground, fontSize:13, fontWeight:"700", marginBottom:7, marginTop:13 },
+  label: { color:theme.foreground, fontSize:13, fontWeight:"600", marginBottom:7, marginTop:13 },
   field: { minHeight:50, borderWidth:1, borderColor:theme.border,
-    borderRadius:theme.radius.control, backgroundColor:theme.input, paddingLeft:13, paddingRight:4,
+    borderRadius:theme.radius.control, backgroundColor:theme.input, paddingStart:13, paddingEnd:4,
     flexDirection:"row", alignItems:"center", gap:8 },
   input: { flex:1, minWidth:0, borderWidth:0, minHeight:48, paddingHorizontal:0,
     backgroundColor:"transparent", color:theme.foreground, fontSize:15 },
-  passwordHeader: { flexDirection:"row", alignItems:"center", justifyContent:"space-between" },
+  passwordHeader: { flexDirection:"row",flexWrap:"wrap",gap:8,alignItems:"center",justifyContent:"space-between" },
   eye: { width:44, height:48, justifyContent:"center", alignItems:"center" },
   link: { color:theme.accentText, fontWeight:"700", fontSize:14, textDecorationLine:"underline" },
   button: { minHeight:52, borderRadius:theme.radius.control, backgroundColor:theme.button,
@@ -174,8 +167,8 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   dividerText:{color:theme.muted,fontSize:11,fontWeight:"700",letterSpacing:1.2},
   googleButton:{minHeight:52,marginTop:6,borderRadius:theme.radius.control,backgroundColor:theme.surface,
     borderColor:theme.border,flexDirection:"row",gap:11},
-  googleText:{color:theme.foreground,fontWeight:"700",fontSize:14},
+  googleText:{color:theme.foreground,fontWeight:"700",fontSize:14,flexShrink:1,textAlign:"center"},
   signupPrompt:{color:theme.muted,textAlign:"center",marginTop:20,fontSize:13},
-  linkTarget:{minHeight:44,justifyContent:"center",paddingHorizontal:4},
+  linkTarget:{minHeight:44,maxWidth:"100%",justifyContent:"center",paddingHorizontal:4},
   backLink:{color:theme.accentText,textAlign:"center",fontWeight:"700",fontSize:14,textDecorationLine:"underline"},
 });

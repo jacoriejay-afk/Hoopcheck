@@ -11,7 +11,7 @@ async function verify(browser,theme,kind){
  const session={user,access_token:token,refresh_token:'fixture',expires_at:exp,expires_in:3600,token_type:'bearer'};
  let effective=kind==='apple'||kind==='both'?source('apple','premium'):kind==='manual'?source('manual'):kind==='both-stripe'?source('stripe','premium'):kind==='fan-existing'?source('stripe'):null;
  let billing=kind==='both'||kind==='both-stripe'||kind==='fan-existing'?{...source('stripe',kind==='both-stripe'?'premium':'pro'),stripe_customer_id:'cus_fixture',stripe_subscription_id:'sub_fixture'}:null;
- const calls=[],errors=[];await context.routeWebSocket('**/*',socket=>socket.close());
+ const calls=[],errors=[];let membershipReads=0;await context.routeWebSocket('**/*',socket=>socket.close());
  await context.addCookies([{name:'sb-ci-auth-token',value:'base64-'+Buffer.from(JSON.stringify(session)).toString('base64url'),url:base},{name:'hoopcheck-theme',value:theme,url:base}]);
  await context.addInitScript(({session,theme})=>{localStorage.setItem('sb-ci-auth-token',JSON.stringify(session));localStorage.setItem('hoopcheck-theme',theme);localStorage.setItem('hoopcheck-language','en');},{session,theme});
  await context.route('**/*',async route=>{
@@ -27,7 +27,7 @@ async function verify(browser,theme,kind){
    return json([]);
   }
   if(url.origin!==new URL(base).origin)throw Error('Unexpected external request '+url.origin+url.pathname);
-  if(url.pathname==='/api/membership'){assert.equal(req.headers().authorization,'Bearer '+token);return kind==='unavailable'?json({error:'Fixture membership outage'},503):json({owner,subscription:effective});}
+  if(url.pathname==='/api/membership'){membershipReads++;assert.equal(req.headers().authorization,'Bearer '+token);return kind==='unavailable'?json({error:'Fixture membership outage'},503):json({owner,subscription:effective});}
   if(url.pathname.startsWith('/api/stripe/')){
    assert.equal(req.headers().authorization,'Bearer '+token);calls.push({path:url.pathname,body:req.postDataJSON()});
    if(url.pathname==='/api/stripe/cancel-subscription'){billing={...billing,cancel_at_period_end:true};if(effective?.provider==='stripe')effective={...effective,cancel_at_period_end:true};return json({current_period_end:billing.current_period_end});}
@@ -46,7 +46,22 @@ async function verify(browser,theme,kind){
    const pro=page.getByRole('button',{name:/^Get Pro — Monthly$/i}),premium=page.getByRole('button',{name:/^Get Premium — Monthly$/i});
    if(role==='player')await pro.waitFor();else await page.getByRole('heading',{name:/^Premium for coaches and team managers\.$/i}).waitFor();
    await premium.waitFor();assert.equal(await pro.count(),role==='player'?1:0);assert.equal(await premium.isDisabled(),false);
-   await (role==='player'?pro:premium).click();await page.getByRole('alert').filter({hasText:'Synthetic checkout is disabled'}).waitFor();assert.equal(calls.length,1);assert.equal(calls[0].body.plan,role==='player'?'pro':'premium');assert.equal(await premium.isDisabled(),true,'failed checkout requires refresh before retry');
+   const checkout=role==='player'?pro:premium, refresh=page.getByRole('button',{name:/^Refresh membership$/i});
+   const alert=page.getByRole('alert').filter({hasText:'Billing could not be confirmed. Refresh your membership before trying again.'});
+   await checkout.click();
+   await alert.waitFor();
+   assert.deepEqual(calls,[{path:'/api/stripe/webhook/create-checkout',body:{plan:role==='player'?'pro':'premium',interval:'month'}}]);
+   assert.equal(await page.getByText('Synthetic checkout is disabled; no charge made.',{exact:true}).count(),0,'never surface raw provider errors');
+   assert.equal(new URL(page.url()).pathname,'/membership','unconfirmed checkout must not navigate');
+   assert.ok(await premium.isDisabled(),'failed checkout requires refresh before retry');
+   if(role==='player')assert.ok(await pro.isDisabled());
+   const beforeRefresh=membershipReads;
+   await refresh.click();
+   await alert.waitFor({state:'hidden'});
+   await page.waitForFunction(()=>Array.from(document.querySelectorAll('.plan-button')).some(button=>!button.disabled));
+   assert.ok(membershipReads>beforeRefresh,'refresh re-verifies server-backed membership');
+   assert.equal(calls.length,1,'refresh does not retry checkout');
+   assert.equal(await checkout.isEnabled(),true,'verified refresh restores eligible checkout control');
   }
   if(kind==='apple'||kind==='both'||kind==='both-stripe'){
    await page.getByRole('heading',{name:/^HoopCheck Premium$/i}).waitFor();assert.equal(await page.getByRole('button',{name:/^Get (Pro|Premium)/i}).count(),0);assert.equal(await page.getByRole('link',{name:/^Manage Apple subscription$/i}).getAttribute('href'),'https://apps.apple.com/account/subscriptions');
@@ -57,7 +72,7 @@ async function verify(browser,theme,kind){
    if(kind==='both'){assert.equal(effective.provider,'apple');assert.equal(effective.cancel_at_period_end,false);await page.getByRole('heading',{name:/^HoopCheck Premium$/i}).waitFor();assert.equal(await page.getByText('Renewal is cancelled. Access continues until the verified period ends.',{exact:true}).count(),0);}
   }
   if(kind==='manual'){await page.getByText(/Your existing membership is active and has no linked Stripe subscription\./i).waitFor();assert.equal(await page.getByRole('link',{name:/^Contact billing support$/i}).getAttribute('href'),'/support?membershipCancellation=1');assert.equal(await page.getByRole('button',{name:/^Cancel Membership$/i}).count(),0);assert.equal(await page.getByRole('link',{name:/^Manage Apple subscription$/i}).count(),0);}
-  if(kind==='unavailable'){await page.getByRole('alert').filter({hasText:"couldn't verify your membership"}).waitFor();for(const button of await page.getByRole('button',{name:/^Get (Pro|Premium)/i}).all())assert.equal(await button.isDisabled(),true);assert.equal(calls.length,0);}
+  if(kind==='unavailable'){await page.getByRole('alert').filter({hasText:"Membership could not be verified. Refresh before making changes."}).waitFor();for(const button of await page.getByRole('button',{name:/^Get (Pro|Premium)/i}).all())assert.equal(await button.isDisabled(),true);assert.equal(calls.length,0);}
   assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'membership has no horizontal overflow');
  }catch(error){console.error("FIXTURE_FAILURE",kind,theme,page.url(),await page.locator("button").evaluateAll(nodes=>nodes.map(v=>({text:v.innerText,label:v.getAttribute("aria-label"),disabled:v.disabled}))),await page.locator("body").ariaSnapshot(),errors);throw error;}finally{await context.close();}
 }

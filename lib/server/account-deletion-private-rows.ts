@@ -46,3 +46,16 @@ export async function removeApprovedPrivateRows(admin:SupabaseClient,input:Lease
  }
  return {confirmed:true as const,receipt:"approved_private_rows_absent"};
 }
+
+export async function checkDurablePrivateRowsStep(
+ admin:Pick<SupabaseClient,"rpc">,lease:Readonly<Lease>,stage:"erase"|"verify",assertCurrent:()=>Promise<void>
+){
+ if(!uuid.test(lease.requestId)||!uuid.test(lease.ownerId)||!uuid.test(lease.fence)||typeof lease.policyVersion!=="string"||
+   !lease.policyVersion.trim()||lease.policyVersion.length>100)throw Error("Private deletion scope invalid.");
+ const args=Object.freeze({p_request:lease.requestId,p_owner:lease.ownerId,p_fence:lease.fence,p_policy:lease.policyVersion});
+ await assertCurrent();
+ const proof=await admin.rpc(stage==="erase"?"erase_approved_deletion_private_rows":"verify_approved_deletion_private_rows_absent",args);
+ if(proof.error||proof.data!==true)throw Error("Private rows or Apple receipt erasure not confirmed.");
+ await assertCurrent();
+ return {confirmed:true as const,receipt:"approved_private_rows_absent"};
+}

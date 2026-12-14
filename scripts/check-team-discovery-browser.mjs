@@ -95,11 +95,11 @@ try {
           assert.equal(await page.locator(selector).first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', selector + ' leaves the page visible outside the rounded controls');
         }
         await page.goto(`${baseURL}/search?q=Paginated&type=mens-teams`);
-        await page.getByText('12 results on this page').waitFor();
+        await page.locator('.result-count').filter({hasText: /^12 results · Page 1$/}).waitFor();
         const borders = await page.locator('.hc-directory-compact-row').evaluateAll(rows =>
           rows.map(row => getComputedStyle(row).borderTopColor));
         assert.ok(new Set(borders).size > 1, 'Team cards cycle through different loader palette colors');
-        await page.getByRole('button', { name: 'Next', exact: true }).click();
+        await page.getByRole('button', { name: 'Next results', exact: true }).click();
         await page.getByText('Page Two QA').waitFor();
         assert.equal(new URL(page.url()).searchParams.get('page'), '2');
         await page.getByRole('button', { name: 'Previous', exact: true }).click();

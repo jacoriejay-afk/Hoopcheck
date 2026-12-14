@@ -30,7 +30,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "Subscription records may include plan, subscription status, billing period, Apple App Store transaction or subscription identifiers or Stripe customer or subscription identifiers, and transaction-related information. HoopCheck does not intentionally store complete payment-card numbers in its application database."
+        "text": "Subscription records may include plan, subscription status, billing period, Apple App Store transaction or subscription identifiers, Stripe customer or subscription identifiers, or Google Play purchase and subscription identifiers where Google Play billing is enabled, and transaction-related information. HoopCheck does not intentionally store complete payment-card numbers in its application database."
       },
       {
         "kind": "h2",
@@ -118,7 +118,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "HoopCheck uses Stripe for applicable web billing and Apple for applicable iOS in-app purchases. These providers may process payment, billing, fraud-prevention and account information necessary for their services. HoopCheck may receive transaction identifiers, subscription status and related information to verify access, manage subscriptions, process renewals and restore eligible purchases. Apple and Stripe have their own privacy policies."
+        "text": "HoopCheck uses Stripe for applicable web billing and Apple for applicable iOS in-app purchases. Where Android purchases are enabled through Google Play, Google processes the applicable payment and subscription transactions. These providers may process payment, billing, fraud-prevention and account information necessary for their services. HoopCheck may receive transaction identifiers, subscription status and related information to verify access, manage subscriptions, process renewals and restore eligible purchases. Apple, Google and Stripe have their own privacy policies."
       },
       {
         "kind": "h2",
@@ -174,7 +174,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "You can request account deletion through available account controls or the Privacy Request Center. A recorded request does not mean deletion is complete. When deletion is completed, personal information and user-uploaded files are removed or de-identified as appropriate, subject to applicable law and lawful retention. Apple subscriptions are managed separately through Apple."
+        "text": "You can request account deletion through available account controls or the Privacy Request Center. A recorded request does not mean deletion is complete. When deletion is completed, personal information and user-uploaded files are removed or de-identified as appropriate, subject to applicable law and lawful retention. Apple and Google Play subscriptions are managed separately through their respective stores."
       },
       {
         "kind": "p",
@@ -268,7 +268,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "Subscription records may include plan, subscription status, billing period, Apple App Store transaction or subscription identifiers or Stripe customer or subscription identifiers, and transaction-related information. HoopCheck does not intentionally store complete payment-card numbers in its application database."
+        "text": "Subscription records may include plan, subscription status, billing period, Apple App Store transaction or subscription identifiers, Stripe customer or subscription identifiers, or Google Play purchase and subscription identifiers where Google Play billing is enabled, and transaction-related information. HoopCheck does not intentionally store complete payment-card numbers in its application database."
       },
       {
         "kind": "h2",
@@ -356,7 +356,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "HoopCheck uses Stripe for applicable web billing and Apple for applicable iOS in-app purchases. These providers may process payment, billing, fraud-prevention and account information necessary for their services. HoopCheck may receive transaction identifiers, subscription status and related information to verify access, manage subscriptions, process renewals and restore eligible purchases. Apple and Stripe have their own privacy policies."
+        "text": "HoopCheck uses Stripe for applicable web billing and Apple for applicable iOS in-app purchases. Where Android purchases are enabled through Google Play, Google processes the applicable payment and subscription transactions. These providers may process payment, billing, fraud-prevention and account information necessary for their services. HoopCheck may receive transaction identifiers, subscription status and related information to verify access, manage subscriptions, process renewals and restore eligible purchases. Apple, Google and Stripe have their own privacy policies."
       },
       {
         "kind": "h2",
@@ -412,7 +412,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "You can request account deletion through available account controls or the Privacy Request Center. A recorded request does not mean deletion is complete. When deletion is completed, personal information and user-uploaded files are removed or de-identified as appropriate, subject to applicable law and lawful retention. Apple subscriptions are managed separately through Apple."
+        "text": "You can request account deletion through available account controls or the Privacy Request Center. A recorded request does not mean deletion is complete. When deletion is completed, personal information and user-uploaded files are removed or de-identified as appropriate, subject to applicable law and lawful retention. Apple and Google Play subscriptions are managed separately through their respective stores."
       },
       {
         "kind": "p",
@@ -594,19 +594,19 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "Current subscription pricing is $4.99/month for Pro and $9.99/month for Premium. Discounted 6-month and annual prices are displayed before checkout. A discounted term is charged as one upfront payment for the selected term."
+        "text": "Standard U.S. monthly reference pricing is $4.99 for Pro and $9.99 for Premium. The actual price, currency, billing interval and applicable taxes are disclosed at checkout before you confirm a purchase. Discounted 6-month and annual prices are displayed before checkout. A discounted term is charged as one upfront payment for the selected term."
       },
       {
         "kind": "p",
-        "text": "Subscriptions renew automatically until canceled. For web subscriptions billed through Stripe, use the HoopCheck membership controls or Stripe customer portal. For subscriptions purchased through the Apple App Store, manage or cancel the subscription in your Apple Account subscription settings (apps.apple.com/account/subscriptions/). Cancellation normally stops the next renewal while preserving paid access through the current paid period, subject to the applicable provider terms."
+        "text": "Subscriptions renew automatically until canceled. For web subscriptions billed through Stripe, use the HoopCheck membership controls or Stripe customer portal. For subscriptions purchased through the Apple App Store, manage or cancel the subscription in your Apple Account subscription settings (apps.apple.com/account/subscriptions/). Where Google Play subscriptions are available, manage or cancel them in Google Play subscriptions (play.google.com/store/account/subscriptions). Cancellation normally stops the next renewal while preserving paid access through the current paid period, subject to the applicable provider terms."
       },
       {
         "kind": "p",
-        "text": "Refund eligibility depends on applicable law and the billing provider. For Apple App Store purchases, refunds are governed by Apple's applicable terms and refund process; request a refund through Apple (reportaproblem.apple.com). For Stripe-billed purchases or other account billing concerns, contact HoopCheck Support promptly."
+        "text": "Refund eligibility depends on applicable law and the billing provider. For Apple App Store purchases, refunds are governed by Apple's applicable terms and refund process; request a refund through Apple (reportaproblem.apple.com). For Google Play purchases, follow the applicable Google Play refund process or contact HoopCheck Support as appropriate. For Stripe-billed purchases or other account billing concerns, contact HoopCheck Support promptly."
       },
       {
         "kind": "p",
-        "text": "Payments are processed by Stripe, Apple, or another displayed payment provider. HoopCheck does not intentionally store complete payment-card numbers in its application database."
+        "text": "Payments are processed by Stripe, Apple, Google Play where enabled, or another displayed payment provider. HoopCheck does not intentionally store complete payment-card numbers in its application database."
       },
       {
         "kind": "h2",
@@ -614,7 +614,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "You may request account deletion through the available HoopCheck account controls or the Privacy Request Center. Account deletion and subscription cancellation are separate actions. Deleting your HoopCheck account does not automatically cancel subscriptions or stop renewal charges. Manage or cancel a Stripe-billed subscription through its billing controls, and an Apple App Store subscription through your Apple Account subscription settings. Cancellation is not a condition for submitting an account deletion request. HoopCheck will communicate the status and completion of the deletion process; a request alone does not mean deletion has completed."
+        "text": "You may request account deletion through the available HoopCheck account controls or the Privacy Request Center. Account deletion and subscription cancellation are separate actions. Deleting your HoopCheck account does not automatically cancel subscriptions or stop renewal charges. Manage or cancel a Stripe-billed subscription through its billing controls, an Apple App Store subscription through your Apple Account subscription settings, or a Google Play subscription through Google Play subscriptions. Cancellation is not a condition for submitting an account deletion request. HoopCheck will communicate the status and completion of the deletion process; a request alone does not mean deletion has completed."
       },
       {
         "kind": "p",
@@ -812,19 +812,19 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "Current subscription pricing is $4.99/month for Pro and $9.99/month for Premium. Discounted 6-month and annual prices are displayed before checkout. A discounted term is charged as one upfront payment for the selected term."
+        "text": "Standard U.S. monthly reference pricing is $4.99 for Pro and $9.99 for Premium. The actual price, currency, billing interval and applicable taxes are disclosed at checkout before you confirm a purchase. Discounted 6-month and annual prices are displayed before checkout. A discounted term is charged as one upfront payment for the selected term."
       },
       {
         "kind": "p",
-        "text": "Subscriptions renew automatically until canceled. For web subscriptions billed through Stripe, use the HoopCheck membership controls or Stripe customer portal. For subscriptions purchased through the Apple App Store, manage or cancel the subscription in your Apple Account subscription settings (apps.apple.com/account/subscriptions/). Cancellation normally stops the next renewal while preserving paid access through the current paid period, subject to the applicable provider terms."
+        "text": "Subscriptions renew automatically until canceled. For web subscriptions billed through Stripe, use the HoopCheck membership controls or Stripe customer portal. For subscriptions purchased through the Apple App Store, manage or cancel the subscription in your Apple Account subscription settings (apps.apple.com/account/subscriptions/). Where Google Play subscriptions are available, manage or cancel them in Google Play subscriptions (play.google.com/store/account/subscriptions). Cancellation normally stops the next renewal while preserving paid access through the current paid period, subject to the applicable provider terms."
       },
       {
         "kind": "p",
-        "text": "Refund eligibility depends on applicable law and the billing provider. For Apple App Store purchases, refunds are governed by Apple's applicable terms and refund process; request a refund through Apple (reportaproblem.apple.com). For Stripe-billed purchases or other account billing concerns, contact HoopCheck Support promptly."
+        "text": "Refund eligibility depends on applicable law and the billing provider. For Apple App Store purchases, refunds are governed by Apple's applicable terms and refund process; request a refund through Apple (reportaproblem.apple.com). For Google Play purchases, follow the applicable Google Play refund process or contact HoopCheck Support as appropriate. For Stripe-billed purchases or other account billing concerns, contact HoopCheck Support promptly."
       },
       {
         "kind": "p",
-        "text": "Payments are processed by Stripe, Apple, or another displayed payment provider. HoopCheck does not intentionally store complete payment-card numbers in its application database."
+        "text": "Payments are processed by Stripe, Apple, Google Play where enabled, or another displayed payment provider. HoopCheck does not intentionally store complete payment-card numbers in its application database."
       },
       {
         "kind": "h2",
@@ -832,7 +832,7 @@ export const legalDocuments = {
       },
       {
         "kind": "p",
-        "text": "You may request account deletion through the available HoopCheck account controls or the Privacy Request Center. Account deletion and subscription cancellation are separate actions. Deleting your HoopCheck account does not automatically cancel subscriptions or stop renewal charges. Manage or cancel a Stripe-billed subscription through its billing controls, and an Apple App Store subscription through your Apple Account subscription settings. Cancellation is not a condition for submitting an account deletion request. HoopCheck will communicate the status and completion of the deletion process; a request alone does not mean deletion has completed."
+        "text": "You may request account deletion through the available HoopCheck account controls or the Privacy Request Center. Account deletion and subscription cancellation are separate actions. Deleting your HoopCheck account does not automatically cancel subscriptions or stop renewal charges. Manage or cancel a Stripe-billed subscription through its billing controls, an Apple App Store subscription through your Apple Account subscription settings, or a Google Play subscription through Google Play subscriptions. Cancellation is not a condition for submitting an account deletion request. HoopCheck will communicate the status and completion of the deletion process; a request alone does not mean deletion has completed."
       },
       {
         "kind": "p",
@@ -1129,7 +1129,15 @@ export const legalDocuments = {
       },
       {
         "kind": "h2",
-        "text": "20. Changes to These Guidelines"
+        "text": "20. Child Safety"
+      },
+      {
+        "kind": "p",
+        "text": "HoopCheck prohibits child sexual abuse and exploitation (CSAE), including child sexual abuse material (CSAM), grooming and sexual exploitation of minors. Read our Child Safety Standards and reporting instructions."
+      },
+      {
+        "kind": "h2",
+        "text": "21. Changes to These Guidelines"
       },
       {
         "kind": "p",

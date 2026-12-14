@@ -1,8 +1,14 @@
+import { launchStateText } from "./launchStateCopy.ts";
 import { nativeNavigationText } from "./navigationCopy.ts";
 import type { NativeLanguage } from "./languageCopy";
 // Existing web directory translations plus native feature action copy. User content is never translated here.
 export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
   "en": {
+    "Game center": "Game center",
+    "All games": "All games",
+    "Browse results": "Browse results",
+    "No live or upcoming games right now.": "No live or upcoming games right now.",
+    "Loading your court…": "Loading your court…",
     "All": "All",
     "Men’s teams": "Men’s teams",
     "Women’s teams": "Women’s teams",
@@ -151,6 +157,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Current period ends"
   },
   "es": {
+    "Game center": "Centro de partidos",
+    "All games": "Todos los partidos",
+    "Browse results": "Ver resultados",
+    "No live or upcoming games right now.": "Ahora mismo no hay partidos en directo ni próximos.",
+    "Loading your court…": "Cargando tu cancha…",
     "All": "Todo",
     "Men’s teams": "Equipos masculinos",
     "Women’s teams": "Equipos femeninos",
@@ -299,6 +310,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "El período actual termina"
   },
   "fr": {
+    "Game center": "Centre des matchs",
+    "All games": "Tous les matchs",
+    "Browse results": "Voir les résultats",
+    "No live or upcoming games right now.": "Aucun match en direct ou à venir pour le moment.",
+    "Loading your court…": "Chargement de votre espace…",
     "All": "Tout",
     "Men’s teams": "Équipes masculines",
     "Women’s teams": "Équipes féminines",
@@ -447,6 +463,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Fin de la période actuelle"
   },
   "de": {
+    "Game center": "Spielcenter",
+    "All games": "Alle Spiele",
+    "Browse results": "Ergebnisse ansehen",
+    "No live or upcoming games right now.": "Derzeit gibt es keine laufenden oder bevorstehenden Spiele.",
+    "Loading your court…": "Dein Bereich wird geladen…",
     "All": "Alle",
     "Men’s teams": "Männerteams",
     "Women’s teams": "Frauenteams",
@@ -595,6 +616,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Aktueller Zeitraum endet"
   },
   "tr": {
+    "Game center": "Maç merkezi",
+    "All games": "Tüm maçlar",
+    "Browse results": "Sonuçları gör",
+    "No live or upcoming games right now.": "Şu anda canlı veya yaklaşan maç yok.",
+    "Loading your court…": "Sahan yükleniyor…",
     "All": "Tümü",
     "Men’s teams": "Erkek takımları",
     "Women’s teams": "Kadın takımları",
@@ -743,6 +769,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Mevcut dönem sona erer"
   },
   "pt": {
+    "Game center": "Central de jogos",
+    "All games": "Todos os jogos",
+    "Browse results": "Ver resultados",
+    "No live or upcoming games right now.": "Não há jogos ao vivo ou agendados no momento.",
+    "Loading your court…": "Carregando sua quadra…",
     "All": "Todos",
     "Men’s teams": "Equipas masculinas",
     "Women’s teams": "Equipas femininas",
@@ -891,6 +922,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "O período atual termina"
   },
   "it": {
+    "Game center": "Centro partite",
+    "All games": "Tutte le partite",
+    "Browse results": "Vedi i risultati",
+    "No live or upcoming games right now.": "Al momento non ci sono partite in diretta o in programma.",
+    "Loading your court…": "Caricamento del tuo spazio…",
     "All": "Tutti",
     "Men’s teams": "Squadre maschili",
     "Women’s teams": "Squadre femminili",
@@ -1039,6 +1075,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Il periodo attuale termina"
   },
   "el": {
+    "Game center": "Κέντρο αγώνων",
+    "All games": "Όλοι οι αγώνες",
+    "Browse results": "Δες τα αποτελέσματα",
+    "No live or upcoming games right now.": "Δεν υπάρχουν ζωντανοί ή προσεχείς αγώνες αυτή τη στιγμή.",
+    "Loading your court…": "Φόρτωση του χώρου σου…",
     "All": "Όλα",
     "Men’s teams": "Ανδρικές ομάδες",
     "Women’s teams": "Γυναικείες ομάδες",
@@ -1187,6 +1228,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Η τρέχουσα περίοδος λήγει"
   },
   "ar": {
+    "Game center": "مركز المباريات",
+    "All games": "جميع المباريات",
+    "Browse results": "عرض النتائج",
+    "No live or upcoming games right now.": "لا توجد مباريات مباشرة أو قادمة الآن.",
+    "Loading your court…": "جارٍ تحميل مساحتك…",
     "All": "الكل",
     "Men’s teams": "فرق الرجال",
     "Women’s teams": "فرق النساء",
@@ -1335,6 +1381,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "تنتهي الفترة الحالية"
   },
   "ru": {
+    "Game center": "Матч-центр",
+    "All games": "Все матчи",
+    "Browse results": "Смотреть результаты",
+    "No live or upcoming games right now.": "Сейчас нет текущих или предстоящих матчей.",
+    "Loading your court…": "Загружаем вашу площадку…",
     "All": "Все",
     "Men’s teams": "Мужские команды",
     "Women’s teams": "Женские команды",
@@ -1483,6 +1534,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Текущий период заканчивается"
   },
   "az": {
+    "Game center": "Oyun mərkəzi",
+    "All games": "Bütün oyunlar",
+    "Browse results": "Nəticələrə bax",
+    "No live or upcoming games right now.": "Hazırda canlı və ya qarşıdakı oyun yoxdur.",
+    "Loading your court…": "Meydançanız yüklənir…",
     "All": "Hamısı",
     "Men’s teams": "Kişi komandaları",
     "Women’s teams": "Qadın komandaları",
@@ -1631,6 +1687,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Cari dövr bitir"
   },
   "pl": {
+    "Game center": "Centrum meczów",
+    "All games": "Wszystkie mecze",
+    "Browse results": "Zobacz wyniki",
+    "No live or upcoming games right now.": "Obecnie nie ma trwających ani nadchodzących meczów.",
+    "Loading your court…": "Ładowanie Twojego panelu…",
     "All": "Wszystko",
     "Men’s teams": "Drużyny męskie",
     "Women’s teams": "Drużyny kobiece",
@@ -1779,6 +1840,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Bieżący okres kończy się"
   },
   "zh": {
+    "Game center": "赛事中心",
+    "All games": "全部比赛",
+    "Browse results": "查看赛果",
+    "No live or upcoming games right now.": "目前没有正在进行或即将开始的比赛。",
+    "Loading your court…": "正在加载你的个人主页…",
     "All": "全部",
     "Men’s teams": "男子球队",
     "Women’s teams": "女子球队",
@@ -1927,6 +1993,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "当前周期结束"
   },
   "ja": {
+    "Game center": "試合センター",
+    "All games": "すべての試合",
+    "Browse results": "結果を見る",
+    "No live or upcoming games right now.": "現在、開催中または開催予定の試合はありません。",
+    "Loading your court…": "マイコートを読み込み中…",
     "All": "すべて",
     "Men’s teams": "男子チーム",
     "Women’s teams": "女子チーム",
@@ -2075,6 +2146,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "現在の期間の終了"
   },
   "sr": {
+    "Game center": "Centar za utakmice",
+    "All games": "Sve utakmice",
+    "Browse results": "Pogledaj rezultate",
+    "No live or upcoming games right now.": "Trenutno nema utakmica uživo ni predstojećih utakmica.",
+    "Loading your court…": "Učitavanje tvog terena…",
     "All": "Sve",
     "Men’s teams": "Muški timovi",
     "Women’s teams": "Ženski timovi",
@@ -2223,6 +2299,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Tekući period se završava"
   },
   "fi": {
+    "Game center": "Ottelukeskus",
+    "All games": "Kaikki ottelut",
+    "Browse results": "Katso tulokset",
+    "No live or upcoming games right now.": "Tällä hetkellä ei ole käynnissä olevia tai tulevia otteluita.",
+    "Loading your court…": "Ladataan omaa näkymääsi…",
     "All": "Kaikki",
     "Men’s teams": "Miesten joukkueet",
     "Women’s teams": "Naisten joukkueet",
@@ -2371,6 +2452,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Nykyinen jakso päättyy"
   },
   "he": {
+    "Game center": "מרכז המשחקים",
+    "All games": "כל המשחקים",
+    "Browse results": "צפייה בתוצאות",
+    "No live or upcoming games right now.": "אין כרגע משחקים חיים או משחקים קרובים.",
+    "Loading your court…": "המרחב שלך נטען…",
     "All": "הכול",
     "Men’s teams": "קבוצות גברים",
     "Women’s teams": "קבוצות נשים",
@@ -2519,6 +2605,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "התקופה הנוכחית מסתיימת"
   },
   "lt": {
+    "Game center": "Rungtynių centras",
+    "All games": "Visos rungtynės",
+    "Browse results": "Peržiūrėti rezultatus",
+    "No live or upcoming games right now.": "Šiuo metu nėra vykstančių ar artėjančių rungtynių.",
+    "Loading your court…": "Įkeliama jūsų erdvė…",
     "All": "Visi",
     "Men’s teams": "Vyrų komandos",
     "Women’s teams": "Moterų komandos",
@@ -2667,6 +2758,11 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
     "Current period ends": "Dabartinis laikotarpis baigiasi"
   },
   "uk": {
+    "Game center": "Центр матчів",
+    "All games": "Усі матчі",
+    "Browse results": "Переглянути результати",
+    "No live or upcoming games right now.": "Зараз немає поточних або майбутніх матчів.",
+    "Loading your court…": "Завантажуємо ваш майданчик…",
     "All": "Усі",
     "Men’s teams": "Чоловічі команди",
     "Women’s teams": "Жіночі команди",
@@ -2816,5 +2912,5 @@ export const featureCopy:Record<NativeLanguage,Record<string,string>> = {
   }
 };
 export function nativeFeatureText(language:NativeLanguage,label:string):string {
- const row=featureCopy[language];return row&&Object.prototype.hasOwnProperty.call(row,label)?row[label]:nativeNavigationText(language,label);
+ const row=featureCopy[language];return row&&Object.prototype.hasOwnProperty.call(row,label)?row[label]:(launchStateText(language,label)??nativeNavigationText(language,label));
 }

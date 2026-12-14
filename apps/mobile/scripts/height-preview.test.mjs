@@ -7,6 +7,7 @@ test('explicit metric and imperial heights convert without changing input',()=>{
  assert.equal(heightPreview('6 ft 4 in','metric'),'193 cm');
  assert.equal(heightPreview("6'4\"",'metric'),'193 cm');
  assert.equal(heightPreview('6′4″','imperial'),'6 ft 4 in');
+ assert.equal(heightPreview('6’6','metric'),'198.1 cm');
  assert.equal(heightPreview('182.87 cm','imperial'),'6 ft 0 in');
 });
 test('ambiguous, missing and invalid heights remain unavailable',()=>{

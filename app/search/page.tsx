@@ -1,5 +1,9 @@
 "use client";
 
+import {directoryCountryLabel,directoryDiscoveryText} from "../../lib/mobile-copy/directory-discovery-copy";
+import {countryFlag} from "../../lib/countryFlag";
+import {nativeFeatureText} from "../../apps/mobile/src/native/featureCopy";
+import {searchSurfaceText,type SearchSurfaceKey} from "../../lib/mobile-copy/search-surface-copy";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import FanBasketballSideSwitch from "../../components/FanBasketballSideSwitch";
 import Link from "next/link";
@@ -7,6 +11,7 @@ import IntelligenceGuide from "../../components/IntelligenceGuide";
 import {useSearchHistory,SearchHistory} from "../../components/SearchHistory";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+import { directoryNameFilter } from "../../lib/directory/name-search";
 import PlayerContactButton from "../../components/PlayerContactButton";
 import FollowButton from "../../components/FollowButton";
 import { VerifiedBadge } from "../../components/HoopCheckUI";
@@ -52,7 +57,7 @@ type Player = {
 };
 
 function SearchContent() {
-  const { language, t } = useLanguage();
+  const { language, t,formatNumber } = useLanguage();
   const searchParams = useSearchParams();
   const router = useRouter();
   const query = searchParams.get("q")?.trim() || "";
@@ -100,7 +105,7 @@ function SearchContent() {
   const [womensLeagues, setWomensLeagues] = useState<League[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<SearchSurfaceKey | "">("");
   const [searchInput, setSearchInput] = useState(query);
   const typeFilter = (initialType === "players" && !isFanAccount) || initialType === "coaches"
     || initialType === "mens-teams" || initialType === "womens-teams" || initialType === "leagues" || initialType === "womens-leagues" ? initialType : "all";
@@ -135,7 +140,7 @@ function SearchContent() {
     const signal = controller.signal;
     const deadline = window.setTimeout(() => {
       controller.abort();
-      if (active) { setError("Search timed out. Try again."); setLoading(false); }
+      if (active) { setError("timeout"); setLoading(false); }
     }, 15000);
 
     async function search() {
@@ -162,7 +167,7 @@ function SearchContent() {
         const normalizedQuery = query.replace(/[,%"()\\*]/g, " ").trim();
         const username = /^@[a-z0-9_]{3,20}$/i.test(query) ? query.slice(1).toLowerCase() : null;
         const searchTerm = `%${normalizedQuery.replace(/_/g, " ")}%`;
-        if (normalizedQuery.length < 2 || (query.startsWith("@") && !username)) {
+        if (normalizedQuery.replace(/_/g, " ").trim().length < 2 || (query.startsWith("@") && !username)) {
           setPlayers([]);
           setCoaches([]);
           setTeams([]);
@@ -203,7 +208,7 @@ function SearchContent() {
                 let request = supabase.from("teams").select("id, name, country, city, league_name, logo_url, logo_bg")
                   .eq("basketball_type", "mens")
                   .eq("active", true)
-                  .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm},league_name.ilike.${searchTerm}`)
+                  .or(directoryNameFilter(normalizedQuery, ["name","country","city","league_name"], "mens", countryFilter))
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
                 return request.abortSignal(signal);
@@ -213,7 +218,7 @@ function SearchContent() {
             ? (() => {
                 let request = supabase.from("womens_teams").select("id, name, country, city, league_name, logo_url, logo_bg")
                   .eq("active", true)
-                  .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},city.ilike.${searchTerm},league_name.ilike.${searchTerm}`)
+                  .or(directoryNameFilter(normalizedQuery, ["name","country","city","league_name"], "womens", countryFilter))
                   .order("name").order("id").range(offset, offset + pageSize);
                 if (countryFilter) request = request.eq("country", countryFilter);
                 return request.abortSignal(signal);
@@ -248,7 +253,7 @@ function SearchContent() {
         const failures = [playerResult, coachResult, teamResult, womensTeamResult, leagueResult, womensLeagueResult, usernameResult].filter(result => result.error);
         if (failures.length) {
           console.error("Some search categories failed:", failures.map(result => result.error));
-          setError("Some directories are temporarily unavailable. Available results are shown below; try another category or search again.");
+          setError("partial");
         }
         const playerMatches = (playerResult.error ? [] : playerResult.data ?? []) as Player[];
         const usernameMatch = (usernameResult.error ? null : usernameResult.data) as Player | null;
@@ -263,7 +268,7 @@ function SearchContent() {
         setWomensLeagues(womensLeagueResult.error ? [] : (womensLeagueResult.data ?? []).slice(0, pageSize));
       } catch (err) {
         console.error(err);
-        if (active && !signal.aborted) setError("Something went wrong while searching. Please try again.");
+        if (active && !signal.aborted) setError("error");
       } finally {
         if (active && !signal.aborted) {
           setLoading(false);
@@ -369,7 +374,8 @@ function SearchContent() {
     window.history.pushState(null, "", suffix ? `/search?${suffix}` : "/search");
   }
 
-  const numberFormat = new Intl.NumberFormat(language);
+  const numberFormat = {format:formatNumber};
+  const countryLabel=(value:string)=>directoryCountryLabel(language,value,countryFlag(value));
 
   function rememberQuery() { history.remember(searchInput); }
 
@@ -381,7 +387,7 @@ function SearchContent() {
   }
 
   return (
-    <main className="search-page hc-global-search-page">
+    <main className="search-page hc-global-search-page" dir={language==="ar"||language==="he"?"rtl":"ltr"}>
       <header className="hc-discovery-heading hc-remodel-search-banner"><div><p className="hc-remodel-kicker">HOOPCHECK</p><h1>{t("search")}</h1><p className="hc-remodel-search-description">{t("browseDirectoriesLabel")}</p></div><svg className="hc-remodel-search-art" viewBox="0 0 80 80" fill="none" aria-hidden="true"><circle cx="35" cy="35" r="25"/><path d="m53 53 17 17"/></svg></header>
       {process.env.NEXT_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED === "true" && !query ? <IntelligenceGuide /> : null}
       <div className="hc-live-search">
@@ -433,7 +439,7 @@ function SearchContent() {
               }}
               placeholder={roleReady && !isFanAccount ? t("searchPeoplePlaceholder") : t("searchBasketballWorld")}
             />
-            {searchInput && <button type="button" aria-label="Clear search" onClick={() => {
+            {searchInput && <button type="button" aria-label={nativeFeatureText(language,"Clear search")} onClick={() => {
               setSearchInput("");
               setSelectedSuggestion(-1);
               updateQuery("");
@@ -454,7 +460,7 @@ function SearchContent() {
                 })}
               </div>)}
             </div>
-            <button className="hc-live-search__all" type="button" onClick={showResults}>See all results</button>
+            <button className="hc-live-search__all" type="button" onClick={showResults}>{t("searchResults")}</button>
           </div>}
         </form>
       </div>
@@ -463,14 +469,14 @@ function SearchContent() {
         <div>{directoryLinks.map(link => <Link key={link.href} href={link.href}><span className="hc-directory-tile-label">{link.label}</span>{link.count != null && <small>{numberFormat.format(link.count)}</small>}<span aria-hidden="true">↗︎</span></Link>)}</div>
       </nav>}
       {!query && Boolean(overview?.countries.length) && <section className="hc-search-recent">
-        <h2>{language === "es" ? "Países con más equipos" : "Countries with the most teams"}</h2>
+        <h2>{directoryDiscoveryText(language,"topCountries")}</h2>
         <ul>{overview?.countries.map(({ country, total }) => <li key={country}>
           <Link href={`/search?${new URLSearchParams({ q: country, country })}`}>
-            {country} <small>{numberFormat.format(total)}</small>
+            {countryLabel(country)} <small>{numberFormat.format(total)}</small>
           </Link>
         </li>)}</ul>
       </section>}
-      {!query && userId && <SearchHistory items={history.items} error={history.error} spanish={language==="es"} onRemove={history.remove} onClear={history.clear} onSelect={item=>{
+      {!query && userId && <SearchHistory items={history.items} error={history.error} language={language} onRemove={history.remove} onClear={history.clear} onSelect={item=>{
         setSearchInput(item);setSelectedSuggestion(-1);updateQuery(item);
       }}/>}
       {!query && <FanBasketballSideSwitch />}
@@ -495,7 +501,7 @@ function SearchContent() {
               <div className="eyebrow">{t("searchResults")}</div>
               <h2>{t("resultsFor")} &quot;{query}&quot;</h2>
             </div>
-            {!loading && resultsCurrent && <div className="result-count">{numberFormat.format(totalResults)} {totalResults === 1 ? singleResultLabel[language] : t("resultCount")}{(page > 1 || hasMore) && (language === "es" ? " en esta página" : " on this page")}</div>}
+            {!loading && resultsCurrent && <div className="result-count">{numberFormat.format(totalResults)} {totalResults === 1 ? singleResultLabel[language] : t("resultCount")}{(page > 1 || hasMore) && (" · "+searchSurfaceText(language,"page",formatNumber(page)))}</div>}
           </div>
 
           {(
@@ -508,12 +514,12 @@ function SearchContent() {
                   onClick={() => updateSearchParams({ type: type === "all" ? "" : type, page: "" })}
                   aria-pressed={typeFilter === type}
                 >
-                  {type === "all" ? t("all") : type === "mens-teams" ? t("mensTeams") : type === "womens-teams" ? t("womensTeams") : type === "players" ? t("players") : type === "coaches" ? t("coaches") : type === "womens-leagues" ? (language === "es" ? "Ligas femeninas" : "Women’s leagues") : t("leagues")}
+                  {type === "all" ? t("all") : type === "mens-teams" ? t("mensTeams") : type === "womens-teams" ? t("womensTeams") : type === "players" ? t("players") : type === "coaches" ? t("coaches") : type === "womens-leagues" ? (nativeFeatureText(language,"Women’s leagues")) : t("leagues")}
                 </button>
               ))}
               <select value={countryFilter} onChange={(e) => updateSearchParams({ country: e.target.value, page: "" })} aria-label={t("country")}>
                 <option value="">{t("allCountries")}</option>
-                {countries.map((country) => <option key={country} value={country}>{country}</option>)}
+                {countries.slice().sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language)).map((country) => <option key={country} value={country}>{countryLabel(country)}</option>)}
               </select>
               <button type="button" className="hc-discovery-filter" onClick={() => { setVerifiedOnly(value => !value); updateSearchParams({ page: "" }); }} aria-pressed={verifiedOnly}>
                 {verifiedOnly ? <><VerifiedBadge label={t("verifiedFilterActive")} /> {t("verifiedOnly")}</> : t("verifiedOnly")}
@@ -522,7 +528,7 @@ function SearchContent() {
           )}
 
           {loading && <HoopLoading variant="inline" label={t("searchingHoopCheck")} />}
-          {error && <div className="state-card error"><p>{error}</p></div>}
+          {error && <div className="state-card error" role="alert"><p>{searchSurfaceText(language,error)}</p></div>}
 
           {!loading && resultsCurrent && !error && totalResults === 0 && (
             <div className="state-card">
@@ -597,7 +603,7 @@ function SearchContent() {
               <div className="result-grid">
                 {visibleLeagues.map((league) => (
                   <Link href={`/leagues/${league.id}`} key={league.id} className="result-card">
-                    <div className="result-type">{t("leagues").toUpperCase()}</div>
+                    <div className="result-type">{t("leagues").toUpperCase()} · {t("mensTeams")}</div>
                     <h4>{league.name}</h4>
                     <p>{league.country || t("countryUnavailable")}</p>
                     {league.level && <div className="result-meta">{t("level")}: {league.level}</div>}
@@ -609,11 +615,11 @@ function SearchContent() {
           )}
           {!loading && visibleWomensLeagues.length > 0 && (
             <section className="result-group">
-              <div className="group-heading"><h3>{language === "es" ? "Ligas femeninas" : "Women’s leagues"}</h3></div>
+              <div className="group-heading"><h3>{nativeFeatureText(language,"Women’s leagues")}</h3></div>
               <div className="result-grid">
                 {visibleWomensLeagues.map(league => (
                   <Link href={`/womens/leagues/${league.id}`} key={league.id} className="result-card">
-                    <div className="result-type">{language === "es" ? "LIGAS FEMENINAS" : "WOMEN’S LEAGUES"}</div>
+                    <div className="result-type">{nativeFeatureText(language,"Women’s leagues")}</div>
                     <h4>{league.name}</h4>
                     <p>{league.country || t("countryUnavailable")}</p>
                     {league.level && <div className="result-meta">{t("level")}: {league.level}</div>}
@@ -623,13 +629,13 @@ function SearchContent() {
               </div>
             </section>
           )}
-          {!loading && resultsCurrent && (page > 1 || hasMore) && <nav className="actions" aria-label={language === "es" ? "Páginas de resultados" : "Search result pages"}>
+          {!loading && resultsCurrent && (page > 1 || hasMore) && <nav className="actions" aria-label={t("searchResults")}>
             <button type="button" className="btn dark" disabled={page === 1} onClick={() => updateSearchParams({ page: page > 2 ? String(page - 1) : "" })}>
-              {language === "es" ? "Anterior" : "Previous"}
+              {nativeFeatureText(language,"Previous")}
             </button>
-            <span aria-live="polite">{language === "es" ? "Página" : "Page"} {numberFormat.format(page)}</span>
+            <span aria-live="polite">{searchSurfaceText(language,"page",formatNumber(page))}</span>
             <button type="button" className="btn dark" disabled={!hasMore || page >= 1000} onClick={() => updateSearchParams({ page: String(page + 1) })}>
-              {language === "es" ? "Siguiente" : "Next"}
+              {nativeFeatureText(language,"Next results")}
             </button>
           </nav>}
         </section>

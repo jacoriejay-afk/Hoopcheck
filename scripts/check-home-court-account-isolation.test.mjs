@@ -82,8 +82,9 @@ test("Fan HQ shortcut reaches the personal team dashboard and restores saved leg
   const hub=read("app/team-hub/page.tsx");
   assert.match(hub,/<h1>\{labels.title\}<\/h1>/);
   assert.match(hub,/href=\{directoryHref\}>\{labels.findTeams\}/);
-  assert.match(hub,/getLiveGameStatusPresentation\(game,clock\)/);
-  assert.match(hub,/presentation.showPeriod&&game.period_label/);
+  assert.match(hub,/fixtureScheduleState\(game,clock\.getTime\(\)\)/);
+  assert.match(hub,/fixture.changed\?fixture.label:labels.upNext/);
+  assert.doesNotMatch(hub,/home_score|away_score|period_label|score_updated_at|presenceCounts/, "Fan HQ displays fixtures, not live score or presence data");
   assert.match(hub,/formatPregameCountdown\(game.status,game.scheduled_at,clock\)/);
   assert.match(hub,/signedIn&&!message&&!teams.length/);
   assert.match(hub,/window.clearInterval\(id\);requestSequence.current\+\+/);

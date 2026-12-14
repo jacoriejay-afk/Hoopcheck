@@ -1,0 +1,1274 @@
+{
+  "version": 1,
+  "verified_on": "2026-12-13",
+  "status": "review_only_not_imported",
+  "notes": [
+    "Selected 2026 competition entries, not verified current 2027 membership or proof of a missing database record.",
+    "Use competition affiliation to reconcile ambiguous clubs (especially Illawarra Hawks, Melbourne Tigers, Geelong United). Do not merge distinct senior or development teams by name alone.",
+    "Separate gender identities and preserve existing women's mirror mechanism. Do not overwrite existing profiles, reviews, league links, or logos.",
+    "No player roster data copied. City and canonical club ID must be verified during reconciliation.",
+    "Omitted teams with insufficient gender-specific evidence in reviewed sources. Penrith participation is 2026 only; review later league statement before assigning future membership."
+  ],
+  "entries": [
+    {
+      "source_name": "Ballarat Miners",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Bendigo Braves",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Casey Cavaliers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Dandenong Rangers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Diamond Valley Eagles",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Eltham Wildcats",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Frankston Blues",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Geelong United",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Hobart Chargers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Keilor Thunder",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Kilsyth Cobras",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Knox Raiders",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Melbourne Tigers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Mount Gambier Pioneers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Northern Force",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Nunawading Spectres",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ringwood Hawks",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sandringham Sabres",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Waverley Falcons",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ballarat Miners",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Bendigo Braves",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Casey Cavaliers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Dandenong Rangers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Diamond Valley Eagles",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Eltham Wildcats",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Frankston Blues",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Geelong United",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Hobart Chargers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Keilor Thunder",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Kilsyth Cobras",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Knox Raiders",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Melbourne Tigers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Mount Gambier Pioneers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Northern Force",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Nunawading Spectres",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ringwood Hawks",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sandringham Sabres",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Waverley Falcons",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 South",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-south-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Albury Wodonga Bandits",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Bankstown Bruins",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Central Coast Crusaders",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Hills Hornets",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Hornsby Ku-ring-Gai Spiders",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Illawarra Hawks",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Inner West Bulls",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Maitland Mustangs",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Manly Warringah Sea Eagles",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Newcastle Falcons",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Norths Bears",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Penrith Panthers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sutherland Sharks",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sydney Comets",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Canberra Gunners",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Albury Wodonga Bandits",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Bankstown Bruins",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Central Coast Crusaders",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Hills Hornets",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Hornsby Ku-ring-Gai Spiders",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Illawarra Hawks",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Inner West Bulls",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Maitland Mustangs",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Manly Warringah Sea Eagles",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Newcastle Falcons",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Norths Bears",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Penrith Panthers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sutherland Sharks",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sydney Comets",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Canberra Nationals",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-east-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Centre of Excellence",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 East",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-national-rankings-which-teams-are-in-the-top-20?bcd48a34_page=33",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Cockburn Cougars",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Eastern Suns",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "East Perth Eagles",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Goldfields Giants",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Joondalup Wolves",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Lakeside Lightning",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Mandurah Magic",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Perry Lakes Hawks",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Perth Redbacks",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Rockingham Flames",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "South West Slammers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Warwick Senators",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Willetton Tigers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Geraldton Buccaneers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Cockburn Cougars",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Eastern Suns",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "East Perth Eagles",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Goldfields Giants",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Joondalup Wolves",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Lakeside Lightning",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Mandurah Magic",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Perry Lakes Hawks",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Perth Redbacks",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Rockingham Flames",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "South West Slammers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Warwick Senators",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Willetton Tigers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 West",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-west-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Central Districts Lions",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Eastern Mavericks",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Forestville Eagles",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "North Adelaide Rockets",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Norwood Flames",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "South Adelaide Panthers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Southern Tigers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sturt Sabres",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "West Adelaide Bearcats",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Woodville Warriors",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Central Districts Lions",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Eastern Mavericks",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Forestville Eagles",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "North Adelaide Rockets",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Norwood Flames",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "South Adelaide Panthers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Southern Tigers",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sturt Sabres",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "West Adelaide Bearcats",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Woodville Warriors",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 Central",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-central-roster-tracker",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Brisbane Capitals",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ipswich Force",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Logan Thunder",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "North Gold Coast Seahawks",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Northside Wizards",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Southern Districts Spartans",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "South West Metro Pirates",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sunshine Coast Phoenix",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Cairns Marlins",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Mackay Meteors",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Townsville Heat",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Gold Coast Rollers",
+      "source_country": "Australia",
+      "gender": "mens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-national-rankings-which-teams-are-in-the-top-20?bcd48a34_page=33",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Brisbane Capitals",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Ipswich Force",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Logan Thunder",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "North Gold Coast Seahawks",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Northside Wizards",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Southern Districts Spartans",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "South West Metro Pirates",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Sunshine Coast Phoenix",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Cairns Dolphins",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Mackay Meteorettes",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Townsville Flames",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    },
+    {
+      "source_name": "Rockhampton Cyclones",
+      "source_country": "Australia",
+      "gender": "womens",
+      "season": "2026",
+      "competition": "NBL1 North",
+      "source_url": "https://www.nbl1.com.au/news/2026-nbl1-north-roster-tracker?bcd48a34_page=19",
+      "identity_status": "pending_reconciliation"
+    }
+  ]
+}

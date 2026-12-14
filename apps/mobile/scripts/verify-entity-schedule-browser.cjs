@@ -72,6 +72,7 @@ const matches=[
   console.log("PASS "+theme+" women’s league browse, country filter and canonical profile link");
   for(const [path,name,other,side] of [["/teams/"+men[0].id,"Home Men","Away Men","mens"],["/leagues/"+ml,"Home Men","Away Men","mens"],["/womens/"+women[0].id,"Home Women","Away Women","womens"],["/womens/leagues/"+wl,"Home Women","Away Women","womens"]]){
     await page.goto(base+path);
+    if (path.startsWith("/teams/") || /^\/womens\/[^/]+$/.test(path)) await page.getByRole("tab",{name:"Stats",exact:true}).click();
     const schedule=page.getByTestId("entity-upcoming-games");
     const row=schedule.getByRole("button",{name:name+" versus "+other+", open game",exact:true});
     await row.waitFor();assert.equal(await schedule.getByRole("button",{name:/versus.*open game/}).count(),1);

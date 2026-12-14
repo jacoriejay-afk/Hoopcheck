@@ -49,3 +49,26 @@ test("web camera fallback never imports the native camera package",()=>{
  assert.doesNotMatch(web,/from ["']expo-camera["']/);
  assert.match(web,/return null/);
 });
+
+test("preview timeout and stale native frames cannot reopen the shutter",()=>{
+ const {api}=native();
+ const gate=api.createCameraPreviewGate();
+ assert.ok(api.CAMERA_READY_DEADLINE_MS>=1&&api.CAMERA_READY_DEADLINE_MS<=15000);
+ assert.equal(gate.canCapture(0),false);
+ assert.equal(gate.expire(0),true);
+ assert.equal(gate.ready(0),false);
+ assert.equal(gate.canCapture(0),false);
+ const first=gate.reset();
+ assert.equal(gate.ready(first),true);
+ assert.equal(gate.expire(first),false);
+ assert.equal(gate.canCapture(first),true);
+ const second=gate.reset();
+ assert.equal(gate.canCapture(first),false);
+ assert.equal(gate.ready(first),false);
+ assert.equal(gate.expire(first),false);
+ assert.equal(gate.fail(first),false);
+ assert.equal(gate.ready(second),true);
+ assert.equal(gate.fail(second),true);
+ assert.equal(gate.canCapture(second),false);
+ assert.match(ui,/CAMERA_READY_DEADLINE_MS[\s\S]*cameraCycle\.current\.canCapture\(previewRevision\)/);
+});

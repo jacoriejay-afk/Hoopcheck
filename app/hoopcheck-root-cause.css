@@ -115,7 +115,7 @@ html.theme-dark .hc-dashboard-shell :is(.quick-access-count, .quick-card-count, 
     transform: none !important;
     align-self: start;
   }
-  html .site-header-global .hc-header-nav.is-open {
+  html .site-header-global .hc-header-nav:is(:where(.hc-mobile-menu-disclosure)[open] + *) {
     max-height: calc(100dvh - 76px - env(safe-area-inset-top, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {arenaSelfUrl,submitArenaSelf,readArenaSelfHistory,parseSelfReceipt,parseSelfHistory} from '../src/native/arenaSelfCheckIn.ts';
+import {arenaSelfUrl,submitArenaSelf,readArenaSelfHistory,readArenaSelfStatus,parseSelfReceipt,parseSelfHistory} from '../src/native/arenaSelfCheckIn.ts';
 import {withGamePredictionSession,gamePredictionTransport} from '../src/native/gamePredictionSession.ts';
 const owner='11111111-1111-4111-8111-111111111111',game='22222222-2222-4222-8222-222222222222';
 const origin='https://acceptance.example.test',endpoint=origin+'/api/native2/arena-self-checkin';
@@ -47,4 +47,19 @@ test('prediction transport rejects URL mismatches before JSON and keeps no-store
  const url=origin+'/api/game-predictions?gameId='+game,init={headers:{Authorization:'Bearer fixture'},cache:'no-store',redirect:'error'};
  for(const extra of [{url:''},{url:url+'&bad=1'},{redirected:true}])await assert.rejects(gamePredictionTransport(async()=>response(url,{},extra))(url,init));
  const c=new AbortController();const r=await gamePredictionTransport(async(u,i)=>{assert.equal(i.signal,c.signal);assert.equal(i.cache,'no-store');assert.equal(i.redirect,'error');return response(u,{ok:true});},c.signal)(url,init);assert.deepEqual(await r.json(),{ok:true});
+});
+
+test("exact check-in readback validates no-record and recorded without relying on bounded history",async()=>{
+ for(const status of ["self_reported","not_recorded"]){
+  const request=async(url,init)=>{
+   assert.equal(url,endpoint);
+   assert.deepEqual(JSON.parse(init.body),{action:"status",gameId:game});
+   assert.equal(init.headers.Authorization,"Bearer fixture");
+   return response(url,{mode:"self_reported",gameId:game,status});
+  };
+  assert.equal(await readArenaSelfStatus(game,"fixture",fresh(),request,origin),status);
+ }
+ for(const value of [{...receipt,gameId:owner},{...receipt,status:"verified"},history]){
+  await assert.rejects(readArenaSelfStatus(game,"fixture",fresh(),async url=>response(url,value),origin));
+ }
 });

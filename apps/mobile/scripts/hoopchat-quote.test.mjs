@@ -15,7 +15,7 @@ test("quote replies are explicit text drafts and preserve existing text",()=>{
 });
 test("native quote actions are limited to confirmed selected conversation history and never send",()=>{
   const screen=readFileSync(new URL("../app/messages.tsx",import.meta.url),"utf8");
-  const button=screen.slice(screen.indexOf("Quote message from"),screen.indexOf(">Quote reply</Text>"));
+  const button=screen.slice(screen.indexOf("function replyTo("),screen.indexOf("const refreshControl"));
   assert.match(button,/selected\.status!=="accepted"/);
   assert.match(button,/item\.request_id!==selected\.id/);
   assert.match(button,/currentPage\.rows\.some/);

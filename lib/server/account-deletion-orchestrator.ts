@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 // Review-only orchestration. No production adapter or scheduler is supplied.
 // All effects must use a durable request/step idempotency key and lease fencing.
 // Never infer completion from a timeout, a missing row, or an HTTP 202.
@@ -166,8 +166,15 @@ export function createDeletionWorkerTick(client:Rpc,effects:DeletionEffects,opti
  * The worker may retry after an Apple success and before database ACK:
  * Apple documents that /auth/revoke returns 200 for previously invalidated tokens.
  */
-export async function revokeDeletionAppleAuthorizations(client:Rpc,lease:DeletionLease,revoke:(envelope:string,owner:string,subject:string)=>Promise<void>) {
- const args=bindings(lease);
+export async function revokeDeletionAppleAuthorizations(client:Rpc,lease:DeletionLease,revoke:(envelope:string,owner:string,subject:string)=>Promise<void>,assertAuthorized:()=>Promise<void>=async()=>{}) {
+ const args=Object.freeze(bindings(lease));
+ const owner=lease.ownerId;
+ async function assertLease(){
+  await assertAuthorized();
+  const check=await client.rpc("assert_account_deletion_worker",args);
+  if(check.error||check.data!==true)throw Error("Deletion lease lost.");
+  await assertAuthorized();
+ }
  async function list(){
   const r=await client.rpc("list_account_deletion_apple_revocations",args);
   if(r.error||!Array.isArray(r.data)||r.data.length>32)throw Error("Apple revocation scope not confirmed.");
@@ -175,20 +182,26 @@ export async function revokeDeletionAppleAuthorizations(client:Rpc,lease:Deletio
   for(const row of r.data){
    if(!row||typeof row.apple_subject!=="string"||!row.apple_subject||row.apple_subject.length>255||
       typeof row.envelope!=="string"||row.envelope.length>12000||!/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(row.envelope)||
-      typeof row.envelope_digest!=="string"||!/^[a-f0-9]{64}$/.test(row.envelope_digest)||seen.has(row.apple_subject))throw Error("Invalid Apple revocation scope.");
+      typeof row.envelope_digest!=="string"||!/^[a-f0-9]{64}$/.test(row.envelope_digest)||seen.has(row.apple_subject)||
+      createHash("sha256").update(row.envelope,"utf8").digest("hex")!==row.envelope_digest)throw Error("Invalid Apple revocation scope.");
    seen.add(row.apple_subject);
   }
-  return r.data as {apple_subject:string;envelope:string;envelope_digest:string}[];
+  return Object.freeze(r.data.map(row=>Object.freeze({apple_subject:row.apple_subject as string,envelope:row.envelope as string,envelope_digest:row.envelope_digest as string})));
  }
+ await assertAuthorized();
  const rows=await list();
  for(const row of rows){
-  const check=await client.rpc("assert_account_deletion_worker",args);
-  if(check.error||check.data!==true)throw Error("Deletion lease lost.");
-  await revoke(row.envelope,lease.ownerId,row.apple_subject);
+  await assertLease();
+  await revoke(row.envelope,owner,row.apple_subject);
+  // An external response can arrive after the lease expires. Keep the vault
+  // credential for a fenced retry rather than acknowledging a stale worker.
+  await assertLease();
   const ack=await client.rpc("ack_account_deletion_apple_revocation",{...args,p_subject:row.apple_subject,p_digest:row.envelope_digest});
   if(ack.error||ack.data!==true)throw Error("Apple revocation acknowledgement failed.");
  }
+ await assertLease();
  if((await list()).length!==0)throw Error("Apple authorizations remain.");
+ await assertLease();
  return {confirmed:true as const,receipt:"apple_revocations_verified"};
 }
 
@@ -197,7 +210,7 @@ export async function revokeDeletionAppleAuthorizations(client:Rpc,lease:Deletio
 // verified non-relay contact availability must be approved before rollout.
 type CompletionUser={id:string;email?:string;email_confirmed_at?:string};
 type CompletionConfig={key:Buffer;apiKey:string;from:string};
-export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise<CompletionUser>,config:CompletionConfig,request:typeof fetch=fetch){
+export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise<CompletionUser>,config:CompletionConfig,request:typeof fetch=fetch,assertAuthorized:(lease:DeletionLease)=>Promise<void>=async()=>{}){
  const subject="Your HoopCheck account deletion is complete";
  const body="Your HoopCheck account deletion has been completed. Any independently managed subscription must still be managed with its billing provider. If you have questions, contact HoopCheck support.";
  const emailPattern=/^[^\s@<>(),;:\x00-\x1f\x7f]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/;
@@ -220,14 +233,18 @@ export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise
   return email;
  }
  async function action(l:DeletionLease,name:string,extra:Record<string,unknown>={}){
+  await assertAuthorized(l);
   const r=await client.rpc("account_deletion_completion_action",{...bindings(l),p_action:name,...extra});
+  await assertAuthorized(l);
   if(r.error||!r.data||typeof r.data!=="object"||Array.isArray(r.data))throw Error("Completion state unavailable.");
   return r.data as Record<string,unknown>;
  }
- async function mail(method:"GET"|"POST",path:string, payload?:unknown,key?:string){
+ async function mail(l:DeletionLease,method:"GET"|"POST",path:string, payload?:unknown,key?:string){
+  await assertAuthorized(l);
   const result=await request("https://api.resend.com"+path,{method,headers:{Authorization:"Bearer "+config.apiKey,"Content-Type":"application/json",...(key?{"Idempotency-Key":key}:{})},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000),...(payload?{body:JSON.stringify(payload)}:{})});
   if(!result.ok)throw Error("Completion provider unavailable.");
   const value:unknown=await result.json();
+  await assertAuthorized(l);
   if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Completion provider response invalid.");
   return value as Record<string,unknown>;
  }
@@ -235,6 +252,7 @@ export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise
   capture_completion_contact:async(l:DeletionLease)=>{
    const old=await action(l,"capture_read");
    if(old.envelope){unseal(l,old.envelope);return {confirmed:true as const,receipt:"completion_contact_captured"};}
+   await assertAuthorized(l);
    const user=await readUser(l.ownerId);
    if(user.id!==l.ownerId||!user.email_confirmed_at||!validContact(user.email))throw Error("Verified non-relay completion contact required.");
    if((await action(l,"capture",{p_envelope:seal(l,user.email)})).ok!==true)throw Error("Completion contact not captured.");
@@ -249,13 +267,13 @@ export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise
     // Resend idempotency expires after 24h. Never automatically resend an
     // ambiguous delivery outside a conservative 23h reconciliation window.
     if(!Number.isFinite(start)||start>Date.now()+60000||Date.now()-start>=23*3600000)throw Error("Completion delivery requires reconciliation.");
-    const sent=await mail("POST","/emails",{from:config.from,to:[email],subject,text:body},"deletion-complete/"+l.requestId);
+    const sent=await mail(l,"POST","/emails",{from:config.from,to:[email],subject,text:body},"deletion-complete/"+l.requestId);
     if(typeof sent.id!=="string"||!uuid.test(sent.id))throw Error("Completion acceptance unverified.");
     state=await action(l,"accepted",{p_provider:sent.id});
    }
    const id=state.provider_id;
    if(typeof id!=="string"||!uuid.test(id))throw Error("Completion provider ID invalid.");
-   const delivery=await mail("GET","/emails/"+id);
+   const delivery=await mail(l,"GET","/emails/"+id);
    if(delivery.id!==id||!Array.isArray(delivery.to)||delivery.to.length!==1||delivery.to[0]!==email||delivery.subject!==subject||delivery.last_event!=="delivered")throw Error("Completion delivery not confirmed.");
    if((await action(l,"delivered",{p_provider:id})).delivered!==true)throw Error("Completion delivery not recorded.");
    return {confirmed:true as const,receipt:"completion_email_delivered"};

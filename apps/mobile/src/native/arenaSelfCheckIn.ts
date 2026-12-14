@@ -49,3 +49,12 @@ export async function submitArenaSelf(gameId:string,consent:boolean,token:string
 export async function readArenaSelfHistory(token:string,signal:AbortSignal,request:NativeJsonFetch=fetch,origin=configuredOrigin()){
  return parseSelfHistory(await send({action:"history"},token,signal,request,origin));
 }
+
+/** A paginated history absence is not proof that an exact game was unrecorded. */
+export async function readArenaSelfStatus(gameId:string,token:string,signal:AbortSignal,request:NativeJsonFetch=fetch,origin=configuredOrigin()):Promise<"self_reported"|"not_recorded">{
+ if(!uuid.test(gameId))throw Error("Self check-in unavailable");
+ const exact=gameId.toLowerCase();
+ const row=object(await send({action:"status",gameId:exact},token,signal,request,origin));
+ if(row.mode!=="self_reported"||row.gameId!==exact||(row.status!=="self_reported"&&row.status!=="not_recorded"))throw Error("Self check-in unavailable");
+ return row.status;
+}

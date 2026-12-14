@@ -69,4 +69,45 @@ RESET ROLE;
 DO $$BEGIN
  IF EXISTS(SELECT FROM hoopcheck_export_private.media_items WHERE job_id='55555555-5555-4555-8555-555555555555') OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory WHERE job_id='55555555-5555-4555-8555-555555555555') THEN RAISE EXCEPTION 'cancel did not scrub private locators'; END IF;
 END$$;
+
+-- An over-limit owner must not stall or leak partial inventory into the next scheduled tick.
+UPDATE hoopcheck_export_private.media_policy SET max_objects=1;
+INSERT INTO hoopcheck_export_private.jobs(id,owner_id,scope_version,state,created_at,expires_at) VALUES
+ ('99999999-9999-4999-8999-999999999999','33333333-3333-4333-8333-333333333333','old-scope','ready',now()-interval '4 hours',now()+interval '1 hour');
+INSERT INTO hoopcheck_export_private.jobs(id,owner_id,scope_version,state,created_at,expires_at) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','owned-records-v1','ready',now()-interval '2 hours',now()+interval '1 hour'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','owned-records-v1','ready',now()-interval '1 hour',now()+interval '1 hour');
+SET ROLE service_role;
+SELECT set_config('request.jwt.claims','{"role":"service_role"}',false);
+DO $$BEGIN
+ IF public.prepare_next_account_export_media() IS DISTINCT FROM '{"status":"review_required","discovered_count":0}'::jsonb
+ THEN RAISE EXCEPTION 'oversized inventory was not quarantined'; END IF;
+ IF public.prepare_next_account_export_media() IS DISTINCT FROM '{"status":"prepared","discovered_count":1}'::jsonb
+ THEN RAISE EXCEPTION 'subsequent owner was starved'; END IF;
+ IF public.prepare_next_account_export_media()->>'status'<>'idle'
+ THEN RAISE EXCEPTION 'scheduler retried terminal review marker or stale scope'; END IF;
+ IF public.prepare_account_export_media('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')->>'status'<>'review_required'
+ THEN RAISE EXCEPTION 'explicit inventory result was not idempotent'; END IF;
+END$$;
+RESET ROLE;
+DO $$BEGIN
+ IF EXISTS(SELECT FROM hoopcheck_export_private.media_items WHERE job_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+ THEN RAISE EXCEPTION 'quarantine kept partial raw locators'; END IF;
+END$$;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","session_active":"true","mfa":"true"}',false);
+DO $$DECLARE m jsonb;BEGIN
+ m:=public.account_export_media_manifest('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+ IF m->>'state'<>'review_required' OR m->>'complete'<>'false' OR m->'items'<>'[]'::jsonb
+ OR m->>'next_after' IS NOT NULL OR m->>'pending_count'<>'0' OR m->>'denied_count'<>'0'
+ THEN RAISE EXCEPTION 'blocked manifest exposed inventory or pretended readiness'; END IF;
+END$$;
+SELECT public.account_export_job('cancel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+RESET ROLE;
+DO $$BEGIN
+ IF EXISTS(SELECT FROM hoopcheck_export_private.media_inventory WHERE job_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+ THEN RAISE EXCEPTION 'cancel left the review marker'; END IF;
+END$$;
+DELETE FROM hoopcheck_export_private.jobs WHERE id IN('99999999-9999-4999-8999-999999999999','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+UPDATE hoopcheck_export_private.media_policy SET max_objects=10;
 \echo PASS: original media synthetic ownership, per-object approval, version drift and cancellation

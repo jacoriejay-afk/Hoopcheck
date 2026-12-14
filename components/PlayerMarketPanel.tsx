@@ -5,7 +5,7 @@ type Tab="players"|"jobs"|"applications"|"availability";
 export default function PlayerMarketPanel({transport,canRecruit,canPlay}:{transport:MarketTransport;canRecruit:boolean;canPlay:boolean}){
  const [tab,setTab]=useState<Tab>("jobs"),[position,setPosition]=useState(""),[region,setRegion]=useState("");
  const [players,setPlayers]=useState<MarketPlayer[]>([]),[jobs,setJobs]=useState<MarketJob[]>([]),[applications,setApplications]=useState<MarketApplication[]>([]);
- const [error,setError]=useState(""),[notice,setNotice]=useState(""),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
+ const [error,setError]=useState(""),[notice,setNotice]=useState(""),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [offset,setOffset]=useState(0),[more,setMore]=useState(false),[share,setShare]=useState<string[]>([]);
  const [days,setDays]=useState(30),[regions,setRegions]=useState(""),[from,setFrom]=useState("");
  const mutation=useRef(false),[revision,setRevision]=useState(0);

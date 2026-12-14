@@ -8,7 +8,7 @@ test("detail routes reserve stack header space without duplicating top safe-area
   assert.match(layout, /headerTransparent: false/);
   assert.match(layout, /headerStyle: \{ backgroundColor: theme\.background \}/);
   assert.match(header, /paddingTop: insets\.top/);
-  assert.match(header, /backgroundColor: theme\.background/);
+  assert.match(header, /backgroundColor: onArena \? "#09090B" : theme\.background/);
   for (const route of ["players/[id]", "teams/[id]", "leagues/[id]", "womens/[id]", "womens/leagues/[id]"]) {
     const screen = read("../app/" + route + ".tsx");
     const config = layout.split("\n").find(line => line.includes('name="' + route + '"'));
@@ -16,7 +16,9 @@ test("detail routes reserve stack header space without duplicating top safe-area
     assert.doesNotMatch(config, /headerTransparent:\s*true|headerShown:\s*false/, route);
     assert.doesNotMatch(screen, /insets\.top/, route);
     assert.match(screen, /edges=\{\["left", "right", "bottom"\]\}/, route);
-    assert.match(screen, /paddingTop: 12, paddingBottom: 100/, route);
+    assert.match(screen, /paddingBottom: 100/, route);
+    if (route === "teams/[id]" || route === "womens/[id]") assert.match(screen, /<TeamReferenceHero/, route);
+    else assert.match(screen, /paddingTop: 12, paddingBottom: 100/, route);
   }
   const reviewConfig = layout.split("\n").find(line => line.includes('name="teams/[id]/review"'));
   assert.ok(reviewConfig, "teams/[id]/review");
@@ -24,8 +26,8 @@ test("detail routes reserve stack header space without duplicating top safe-area
 });
 test("team and league identity uses a solid accent-edged section without an outlined hero card", () => {
   const hero = read("../components/EntityHero.tsx");
-  assert.match(hero, /backgroundColor: theme\.surface, borderLeftWidth: 4, borderLeftColor: theme\.button/);
-  assert.doesNotMatch(hero, /borderTopWidth|\bborderWidth:/);
+  assert.match(hero, /testID="league-competition-masthead"[^\n]*borderStartWidth:4/);
+  assert.match(hero, /<DirectoryCrest name=\{name\}/);
   assert.match(hero, /<ShareSheet title=\{name\} path=\{path\}/);
 });
 test("compact score rows preserve provider freshness and unavailable scores", () => {
@@ -36,5 +38,5 @@ test("compact score rows preserve provider freshness and unavailable scores", ()
   assert.match(scoreboard, /providerReceiptLabel\(game\.score_updated_at, nowMs\)/);
   assert.doesNotMatch(games, /<CourtsideBanner/);
   assert.doesNotMatch(games, /<PressableCard/);
-  assert.match(games, /<Scoreboard game=\{item\}/);
+  assert.match(games, /<GameFixtureCard game=\{item\}/);
 });

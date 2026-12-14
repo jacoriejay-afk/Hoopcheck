@@ -118,6 +118,8 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [msg,setMsg]=useState(""); const [refreshing,setRefreshing]=useState(false); const [mediaPickerOpen,setMediaPickerOpen]=useState(false); const [loading,setLoading]=useState(true); const [posting,setPosting]=useState(false); const [now,setNow]=useState(0); const pendingChecksRef = useRef<Set<string>>(new Set()); const textareaRef = useRef<HTMLTextAreaElement|null>(null); const touchStartY = useRef<number|null>(null);
   const publication = useRef<"idle" | "sending" | "unconfirmed">("idle");
   const [publicationUnconfirmed, setPublicationUnconfirmed] = useState(false);
+  const [accessCheckFailed, setAccessCheckFailed] = useState(false);
+  const [feedLoadFailed,setFeedLoadFailed]=useState(false);
   const [attendanceHandoff,setAttendanceHandoff]=useState(false);
   const attendanceImportOwner=useRef<string|null>(null);
   useEffect(()=>{
@@ -210,6 +212,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       supabase.from("feed_post_archives").select("post_id").eq("user_id", currentUser.id),
       supabase.from("follow_relationships").select("target_id").eq("follower_id", currentUser.id).in("target_type", ["player", "fan"]),
     ]);
+    if (archiveResult.error) {
+      setFeedLoadFailed(true);
+      throw archiveResult.error;
+    }
     const archiveIds = new Set((archiveResult.data ?? []).map(row => row.post_id));
     if (!followResult.error) setFollowingIds((followResult.data ?? []).map(row => row.target_id));
     const feedRows: NonNullable<Awaited<ReturnType<typeof readablePosts>>["data"]> = [];
@@ -220,8 +226,8 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       const { data, error } = await query;
       if (error) {
         console.error("HoopFeed posts query failed", error);
-        setMsg("HoopFeed could not load posts. Please refresh and try again.");
-        return;
+        setFeedLoadFailed(true);
+        throw new Error("HoopFeed could not load posts.");
       }
       feedRows.push(...(data ?? []));
       cursor = data?.length === 200 ? data[199] : undefined;
@@ -290,7 +296,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       }
     }
     setChecks(totals); setMine(myChecks); setSavedMap(saved); setVotes(myVotes);
-    setPosts(rows);
+    setPosts(rows);setFeedLoadFailed(false);
     if (linkedPostId && linkedPost && !archiveIds.has(linkedPostId)) {
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`post-${linkedPostId}`)?.scrollIntoView({ block: "start" })));
     }
@@ -332,17 +338,25 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   useEffect(()=>{setNow(Date.now());const timer=window.setInterval(()=>setNow(Date.now()),60000);return()=>window.clearInterval(timer);},[]);
 
   useEffect(()=>{setLinkedPostId(window.location.hash.match(SHARED_POST_HASH)?.[1]?.toLowerCase());(async()=>{const {data:{session}}=await supabase.auth.getSession();const u=session?.user;if((u?.id??null)!==expectedOwner||!u){setLoading(false);return;}setUser(u);
-    const [{data:p},{data:s,error:membershipError}]=await Promise.all([
+    const [{data:p,error:profileError},{data:s,error:membershipError}]=await Promise.all([
       supabase.from("profiles").select("account_type,display_name,avatar_url,selected_team_id,selected_womens_team_id,basketball_type").eq("id",u.id).maybeSingle(),
       getEffectiveMembership(u.id)
     ]);
-    if (membershipError) throw membershipError;
+    if (profileError || membershipError) {
+      setAccessCheckFailed(true);
+      throw profileError ?? membershipError;
+    }
     setProfile(p);setSubscription(s);
-    const {data:roleData}=await supabase.rpc("get_current_user_admin_role");
+    const {data:roleData,error:roleError}=await supabase.rpc("get_current_user_admin_role");
+    if (roleError) {
+      setAccessCheckFailed(true);
+      throw roleError;
+    }
     const resolvedAdminRole=roleData==="admin"||roleData==="moderator"?roleData:null;
     setAdminRole(resolvedAdminRole);
     const memberActive= getHoopCheckEntitlements({ accountType:p?.account_type, subscription:s, isAdmin:resolvedAdminRole==="admin" }).canReadHoopFeed;
     if (p && memberActive) {
+      if(publicationReceiptsEnabled && localStorage.getItem(publicationStorageKey(u.id))){publication.current="unconfirmed";setPublicationUnconfirmed(true);}
       const savedSegment = localStorage.getItem(`hoopfeed-segment:${u.id}`);
       if (SEGMENTS.includes(savedSegment as Segment)) setSegment(savedSegment as Segment);
       if (localStorage.getItem(`hoopfeed-sort:${u.id}`) === "Top") setSort("Top");
@@ -353,7 +367,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     } else setLoading(false);
   })().catch(error => {
     console.error("HoopFeed initialization failed", error);
-    setLoading(false); setReady(true); setMsg("HoopFeed could not load. Please refresh and try again.");
+    setLoading(false); setReady(true); setFeedLoadFailed(true); setMsg("HoopFeed could not load. Please refresh and try again.");
   });},[expectedOwner,identityEnabled]);
 
   useEffect(() => {
@@ -451,21 +465,22 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     setComposerMode("post");
   }
 
-  async function recoverPublication(){
+  async function recoverPublication(cancelMissing=false){
     if(!user||posting||publication.current==="sending")return;
     publication.current="sending";setPosting(true);
     try{
       const {data:{session}}=await supabase.auth.getSession();
       if(!session?.access_token||session.user.id!==user.id)throw Error("Sign in again.");
       const key=publicationStorageKey(user.id),id=localStorage.getItem(key);
-      if(!id){setMsg("No pending publication.");setPublicationUnconfirmed(false);return;}
-      const state=await resolvePublication(window.location.origin,session.access_token,id,true);
+      if(!id){publication.current="idle";setMsg("No pending post.");setPublicationUnconfirmed(false);return;}
+      const state=await resolvePublication(window.location.origin,session.access_token,id,cancelMissing);
       if((await supabase.auth.getSession()).data.session?.user.id!==user.id)throw Error("Your session changed.");
+      if(state==="missing"){publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("No completed post found yet. Check again or cancel the pending request safely.");return;}
       if(localStorage.getItem(key)===id)localStorage.removeItem(key);
-      setPublicationUnconfirmed(false);setMsg(recoveryMessage(state));
-      if(state==="published")await load(user);
-    }catch{setMsg("Publication could not be verified. The pending request was kept.");}
-    finally{publication.current="idle";setPosting(false);}
+      publication.current="idle";setPublicationUnconfirmed(false);setMsg(recoveryMessage(state));
+      if(state==="published"){try{await load(user);}catch{setMsg("Your previous post was published. Refresh to see it.");}}
+    }catch{publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("We couldn't check your post. Your pending request is safe. Try again shortly.");}
+    finally{if(publication.current==="sending")publication.current="idle";setPosting(false);}
   }
   async function post(){
     const pollOptionsClean=pollDraft.map(o=>o.trim()).filter(Boolean);
@@ -529,6 +544,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       if(outcome==="unconfirmed")throw new Error("Publication could not be confirmed.");
       if(outcome==="rejected"){
         definitiveRejection=true;
+        if(publicationId){try{const state=await resolvePublication(window.location.origin,session.access_token,publicationId,true);if(state==="cancelled"||state==="removed"){const key=publicationStorageKey(user.id);if(localStorage.getItem(key)===publicationId)localStorage.removeItem(key);}else{publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("Check your previous post before posting again.");return;}}catch{publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("Post was not accepted. Check its status before retrying.");return;}}
         setMsg(typeof result?.message==="string"?result.message.slice(0,300):"This post could not be published. Your draft is kept.");
         return;
       }
@@ -545,10 +561,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       if(moderationStarted&&!definitiveRejection){
         publication.current="unconfirmed";
         setPublicationUnconfirmed(true);
-        setMsg("Publication could not be confirmed. Review your feed before starting another post. Your draft is kept.");
+        setMsg("We couldn’t confirm your post. Your draft is kept. Check its status before posting again.");
       }else setMsg(error instanceof Error&&error.message==="Your session changed."?error.message:"Posting failed before safety review. Your draft is kept.");
     }finally{
-      if(videoPath&&(!moderationStarted||definitiveRejection)){
+      if(videoPath&&(!moderationStarted||(definitiveRejection&&publication.current!=="unconfirmed"))){
         const cleanup=new AbortController();
         const timer=setTimeout(()=>cleanup.abort(),10000);
         try{
@@ -556,6 +572,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         }catch{/* The private upload remains eligible for server cleanup. */}
         finally{clearTimeout(timer);}
       }
+      if(publicationId && !moderationStarted){const key=publicationStorageKey(user.id);if(localStorage.getItem(key)===publicationId)localStorage.removeItem(key);}
       if(publication.current==="sending")publication.current="idle";
       setPosting(false);
     }
@@ -690,7 +707,12 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
 
   if(loading)return <PageShell><main className="page-shell hc-feed-page"><div className="page-container"><HoopLoading label="Loading HoopFeed..." /><FeedLoadingSkeleton count={3} /></div></main></PageShell>;
   if(!user)return <PageShell><main className="page-shell hc-feed-page"><div className="page-container">{title}<section className="hero-card"><p className="eyebrow">HOOPFEED</p><h2>One community. Every role.</h2><p className="muted">Players, fans, teams, coaches and agents — HoopFeed is where the global basketball community talks. Join to post, comment and Check.</p><div className="actions"><Link href="/signup" className="btn">+ Join Community</Link><Link href={linkedPostId ? `/login?returnTo=${encodeURIComponent(`/feed#post-${linkedPostId}`)}` : "/login"} className="btn dark">Sign In</Link></div></section></div></main></PageShell>;
-  if(!access)return <PageShell><main className="page-shell hc-feed-page"><div className="page-container">{title}<section className="hero-card"><p className="eyebrow">HOOPFEED</p><h2>The global basketball community</h2><p className="muted">An active Pro or Premium membership is required to enter HoopFeed — one feed for players, fans, teams, coaches and agents.</p><div className="actions"><Link href="/membership" className="btn">Upgrade Membership</Link><Link href="/dashboard" className="btn dark">Back to Dashboard</Link></div></section></div></main></PageShell>;
+  if (accessCheckFailed) return <PageShell><main className="page-shell hc-feed-page"><div className="page-container">{title}
+    <section className="hero-card" role="status"><h2>Couldn’t check your HoopFeed access</h2>
+      <button type="button" className="btn" onClick={() => window.location.reload()}>Try again</button>
+    </section>
+  </div></main></PageShell>;
+  if(!access)return <PageShell><main className="page-shell hc-feed-page"><div className="page-container">{title}<section className="hero-card hc25-feed-access"><p className="eyebrow">HOOPFEED</p><h2>The global basketball community</h2><p className="muted">An active Pro or Premium membership is required to enter HoopFeed — one feed for players, fans, teams, coaches and agents.</p><div className="actions"><Link href="/membership" className="btn">View membership</Link><Link href="/dashboard" className="btn dark">Back to Dashboard</Link></div></section></div></main></PageShell>;
 
   return <PageShell><main className="page-shell hc-feed-page" onTouchStart={(event)=>{touchStartY.current=window.scrollY===0?(event.touches[0]?.clientY??null):null;}} onTouchEnd={(event)=>{const start=touchStartY.current;touchStartY.current=null;const end=event.changedTouches[0]?.clientY??0;if(start!==null&&end-start>80&&user&&profile&&!refreshing){void(async()=>{setRefreshing(true);try{await load(user);setNow(Date.now());}catch(error){console.error("HoopFeed refresh failed",error);setMsg("Could not refresh HoopFeed. Please try again.");}finally{setRefreshing(false);}})();}}}><div className="page-container">
     {title}
@@ -757,7 +779,6 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         </div>
       </details>
       {video&&!body.trim()&&<p className="hc-feed-video-caption-hint" role="status">Add a caption to your video before posting so HoopCheck can complete its safety checks.</p>}
-      {publicationReceiptsEnabled&&<button type="button" className="btn dark" disabled={posting} onClick={()=>void recoverPublication()}>Check previous publication / cancel if unfinished</button>}
       {publicationUnconfirmed&&!publicationReceiptsEnabled&&<div className="actions">
         <button type="button" className="btn dark" onClick={()=>{
           void load(user).catch(()=>setMsg("HoopFeed could not refresh. Please try again."));
@@ -773,7 +794,9 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       {previews.length>0&&<div className="hf5-photo-grid" style={{marginTop:12}}>{previews.map((src,i)=><div key={i} className="hf5-photo-grid__item"><img src={src} alt={"Photo "+(i+1)+" preview"} /><button type="button" className="hf5-photo-grid__remove" onClick={()=>removePhoto(i)} aria-label={"Remove photo "+(i+1)}>✕</button></div>)}</div>}{videoPreview&&<div style={{marginTop:12}}><video src={videoPreview} controls playsInline style={{width:"100%",maxHeight:360,borderRadius:16}}/><button type="button" className="btn dark" style={{marginTop:8}} onClick={()=>{setVideo(null);if(videoPreview)URL.revokeObjectURL(videoPreview);setVideoPreview("");setMsg("");}}>Remove video</button><small>Video uploads require a caption for safety review.</small></div>}
       </div>
     </section>
+    {publicationReceiptsEnabled&&publicationUnconfirmed&&<div className="hc-feed-recovery" role="group" aria-label="Pending post"><p>A previous post is pending. Check its status before posting again.</p><div className="actions"><button type="button" className="btn" disabled={posting} onClick={()=>void recoverPublication()}>Check status</button><button type="button" className="btn dark" disabled={posting} onClick={()=>void recoverPublication(true)}>Cancel pending</button></div></div>}
     {msg && <p className="hc-feed-message" role="status">{msg}</p>}
+    {feedLoadFailed&&<div className="hc-feed-recovery" role="status"><p>HoopFeed could not load. Retry to refresh posts.</p><button type="button" className="btn dark" disabled={refreshing} onClick={()=>{setRefreshing(true);void load(user).catch(()=>setFeedLoadFailed(true)).finally(()=>setRefreshing(false));}}>Retry feed</button></div>}
     {refreshing && <p className="hc-feed-pull-loading" role="status">Updating HoopFeed…</p>}
     {segment === "All" && ready && <HoopFeedToday
       poll={posts.find(post => post.post_kind === "poll" && votes[post.id]?.mine == null)}
@@ -790,7 +813,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         targetType={roleKey} targetId={p.author_id} showCount={false} showNotifications={false}
         controlledFollowing={following.has(p.author_id)} onFollowingChange={next => {
           setFollowingIds(current => next ? [...new Set([...current, p.author_id])] : current.filter(id => id !== p.author_id));
-          void load(user);
+          void load(user).catch(()=>setFeedLoadFailed(true));
         }} />}
       </FeedAuthorRow></header>
       {p.topic_tag==="Game Day"&&p.game_day_team&&p.game_day_opponent&&<div className="hc-feed-game-score"><span>{p.game_day_team}</span>{p.game_day_score_for!=null&&p.game_day_score_against!=null?<strong>{p.game_day_score_for} <i>—</i> {p.game_day_score_against}</strong>:<strong className="hc-feed-game-vs">VS</strong>}<span>{p.game_day_opponent}</span></div>}{p.body?.trim()&&<div className="hc-feed-post-body"><p>{socialText(p.body)}</p></div>}{p.post_kind==="poll"&&Array.isArray(p.poll_options)&&p.poll_options.length>0&&(()=>{const v=votes[p.id]||{counts:p.poll_options.map(()=>0),total:0,mine:null};const voted=v.mine!==null;return <div className="hf5-poll" role="group" aria-label="Poll">{p.poll_options.map((opt,oi)=>{const pct=v.total?Math.round((v.counts[oi]||0)/v.total*100):0;return voted?<div key={oi} className={"hf5-poll__result"+(v.mine===oi?" is-mine":"")}><button type="button" className="hf5-poll__bar-button" onClick={()=>void vote(p,oi)} aria-label={"Vote for "+opt}><span className="hf5-poll__fill" style={{width:pct+"%"}} /><span className="hf5-poll__label">{opt}{v.mine===oi?" ✓":""}</span><span className="hf5-poll__pct">{pct}%</span></button></div>:<button key={oi} type="button" className="hf5-poll__option" onClick={()=>void vote(p,oi)}>{opt}</button>;})}<small className="muted">{v.total} {v.total===1?"vote":"votes"}{voted?" · Tap another option to change your vote":""}</small></div>;})()}<FeedMediaArea>{p.image_url||mediaImgs.length?(mediaImgs.length===1?<HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[0]} kind="image" alt="HoopFeed post" className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} />:<div className="hf5-carousel"><HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[carouselPos]} kind="image" alt={"HoopFeed post photo "+(carouselPos+1)+" of "+mediaImgs.length} className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} /><span className="hf5-carousel__count">{carouselPos+1}/{mediaImgs.length}</span>{carouselPos>0&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--prev" aria-label="Previous photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos-1}))}>‹</button>}{carouselPos<mediaImgs.length-1&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--next" aria-label="Next photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos+1}))}>›</button>}<div className="hf5-carousel__dots">{mediaImgs.map((_,di)=><span key={di} className={"hf5-carousel__dot"+(di===carouselPos?" is-active":"")} />)}</div></div>):null}{p.video_url&&<HoopFeedPrivateMedia postId={p.id} reference={p.video_url} kind="video" className="hc-feed-post-image" ariaLabel="HoopFeed video"/>}</FeedMediaArea>
@@ -841,14 +864,14 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
             </button></div>
         </form>
       </HoopFeedCommentsDialog>}
-    </FeedPostCard>}) : segment === "Following" ? <FeedEmptyState>
+    </FeedPostCard>}) : feedLoadFailed ? null : segment === "Following" ? <FeedEmptyState>
       <h2>Follow players to fill this view</h2>
       {world?.suggestions.filter(player => !following.has(player.id)).slice(0, 5).map(player =>
         <div className="hc-feed-suggested-player" key={player.id}><Link href={`/players/${player.id}`}>{player.display_name}</Link>
           <FollowButton targetType="player" targetId={player.id} showCount={false} showNotifications={false}
             controlledFollowing={following.has(player.id)} onFollowingChange={next => {
               setFollowingIds(current => next ? [...new Set([...current, player.id])] : current.filter(id => id !== player.id));
-              void load(user);
+              void load(user).catch(()=>setFeedLoadFailed(true));
             }} />
         </div>)}
     </FeedEmptyState> : segment === "My World" ? <FeedEmptyState>

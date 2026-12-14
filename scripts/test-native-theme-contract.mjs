@@ -9,7 +9,7 @@ const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8"
 const stub = source => "data:text/javascript;base64," + Buffer.from(source).toString("base64");
 const reactStub = stub("export const useSyncExternalStore = (subscribe, getSnapshot) => getSnapshot();");
 const rnStub = stub("export const Platform = { OS: 'ios', select: choices => choices.ios ?? choices.default }; export const useColorScheme = () => 'light';");
-const prefStub = stub("export const getThemePreference = () => 'light'; export const getServerThemePreference = () => 'light'; export const subscribeThemePreference = () => () => {}; export const themeIsDark = () => false;");
+const prefStub = stub("export const getThemePreference = () => 'light'; export const getGlassPreference = () => 'system'; export const getServerGlassPreference = () => 'system'; export const getServerThemePreference = () => 'light'; export const subscribeThemePreference = () => () => {}; export const themeIsDark = () => false;");
 
 let compiled = ts.transpileModule(read("apps/mobile/src/theme.ts"), {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
@@ -70,7 +70,6 @@ assert.doesNotMatch(signIn, /#[0-9A-Fa-f]{6}/, "sign-in.tsx must use theme token
 // closure, screen-by-screen radius review).
 for (const [file, style] of [
   ["apps/mobile/app/coaches.tsx", "card"],
-  ["apps/mobile/components/TeamDirectoryScreen.tsx", "card"],
   ["apps/mobile/components/LeagueDirectoryScreen.tsx", "card"],
   ["apps/mobile/app/teams/[id]/review.tsx", "anonymousRow"],
 ]) {
@@ -78,4 +77,10 @@ for (const [file, style] of [
   assert.match(read(file), pattern, `${file} ${style} must use theme.radius.card (Decision 18)`);
 }
 
+// TeamDirectoryScreen intentionally uses continuous rows, not individually rounded cards.
+assert.match(read("apps/mobile/components/TeamDirectoryScreen.tsx"), /card: \{[^}]*borderBottomWidth: StyleSheet\.hairlineWidth, borderColor: theme\.border/);
+for (const material of ["system", "clear", "tinted", "solid"]) {
+  assert.equal(getEntryTheme(false, false, material).glass.material, material);
+  assert.equal(getEntryTheme(true, true, material).background, midnight.background);
+}
 console.log("PASS: Native theme contract - Decision 18 radius, canonical orange, web-aligned palettes, glass tint tokens.");

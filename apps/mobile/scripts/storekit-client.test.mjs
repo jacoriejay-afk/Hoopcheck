@@ -127,3 +127,16 @@ test('verified disabled catalog accepts a null environment without reading Store
   await assert.rejects(fixture({request:async()=>payload}).client.catalog(),/could not be verified/);
  }
 });
+
+test('restore does not let an uncertain transaction block a later verified one',async()=>{
+ const valid=transaction();
+ const deferredReceipt=transaction({id:'10002',signedJWS:'x'.repeat(40)+'.'+'y'.repeat(40)+'.'+'z'.repeat(80)});
+ const f=fixture({transactions:[deferredReceipt,valid],request:async(path,token,body)=>{
+  assert.equal(path,'/api/mobile/purchases/sync');
+  assert.equal(token,'captured-'+owner);
+  if(body.signedTransaction===deferredReceipt.signedJWS)throw Error('receipt verification unavailable');
+  return {owner,acknowledged:true,transactionId:valid.id};
+ }});
+ assert.deepEqual(await f.client.restore(),{restored:1,foreign:0,failed:1});
+ assert.deepEqual(f.calls.filter(c=>c[0]==='finish'),[['finish',valid.id]]);
+});

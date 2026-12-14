@@ -18,3 +18,13 @@ test("owner-scoped journal and verified receipt",async()=>{
  await assert.rejects(resolvePublication("https://example.invalid","fixture",key,true,async()=>new Response(JSON.stringify({publication_id:key,state:"missing"}),{status:200})));
  await assert.rejects(resolvePublication("https://example.invalid","fixture",key,true,async()=>new Response(JSON.stringify({publication_id:post,state:"published"}),{status:200})));
 });
+
+import {sendJournaledPublication,PublicationRecoveryRequired} from "../src/native/publicationReceiptCore.ts";
+test("interrupted journaled send blocks duplicate until explicit receipt recovery",async()=>{
+ const entries=new Map();const storage={getItem:async k=>entries.get(k)??null,setItem:async(k,v)=>{entries.set(k,v);},removeItem:async k=>{entries.delete(k);}};const journal=publicationStorageKey(owner);let sends=0;
+ await assert.rejects(sendJournaledPublication(storage,journal,()=>key,async id=>{assert.equal(entries.get(journal),id);sends++;throw Error("interrupted");}),PublicationRecoveryRequired);
+ assert.equal(entries.get(journal),key);await assert.rejects(sendJournaledPublication(storage,journal,()=>post,async()=>{sends++;}),PublicationRecoveryRequired);assert.equal(sends,1);
+ const state=await resolvePublication("https://example.invalid","fixture",key,true,async()=>Response.json({publication_id:key,state:"cancelled"}));assert.equal(state,"cancelled");await storage.removeItem(journal);
+ assert.equal(await sendJournaledPublication(storage,journal,()=>post,async id=>{sends++;return id;}),post);assert.equal(entries.has(journal),false);assert.equal(sends,2);
+});
+test("journal write and cleanup errors never report a confirmed new send",async()=>{let sends=0;const storage={getItem:async()=>null,setItem:async()=>{throw Error("disk");},removeItem:async()=>{}};await assert.rejects(sendJournaledPublication(storage,publicationStorageKey(owner),()=>key,async()=>{sends++;}),PublicationRecoveryRequired);assert.equal(sends,0);let saved=null;const broken={getItem:async()=>saved,setItem:async(k,v)=>{saved=v;},removeItem:async()=>{throw Error("disk");}};await assert.rejects(sendJournaledPublication(broken,publicationStorageKey(owner),()=>key,async()=>{sends++;return post;}),PublicationRecoveryRequired);assert.equal(saved,key);assert.equal(sends,1);});

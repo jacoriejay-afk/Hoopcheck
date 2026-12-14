@@ -1,16 +1,27 @@
+import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
+import { useEditorialType } from "../src/editorialType";
+import { useHaptics } from "../src/native/haptics";
+import { MembershipPreview } from "../components/MembershipPreview";
+import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
+import { supabase } from "../src/lib/supabase";
+import type { ReactNode } from "react";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
-import { nativeText } from "../src/native/languageCopy";
+import { nativeNavigationText } from "../src/native/navigationCopy";
+import { settingsAlertText } from "../../../lib/mobile-copy/settings-alert-copy";
+import { nativeText,nativeDirection } from "../src/native/languageCopy";
 import { AccountLanguageSetting } from "../components/AccountLanguageSetting";
 import { PublicSystemLinksSetting } from "../components/PublicSystemLinks";
 import { StaffAccessCheck } from "../components/StaffAccessCheck";
 import { BlockedAccounts } from "../components/BlockedAccounts";
 import { AdminSafetyCenter } from "../components/AdminSafetyCenter";
+import { GlassAppearancePicker } from "../components/glass-appearance-picker";
 import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
 import { clearPublicCache } from "../src/native/cache";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -20,17 +31,40 @@ import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 
 export default function Settings() {
   const theme = useEntryTheme();
+  const type=useEditorialType();
+  const haptic=useHaptics();
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
+  const nav=(label:string)=>nativeNavigationText(language,label);
+  const local=(key:Parameters<typeof settingsAlertText>[1])=>settingsAlertText(language,key);
+  const direction=nativeDirection(language);
+  const {fontScale}=useWindowDimensions();
+  const chevron=direction==="rtl"?"chevron-back":"chevron-forward";
   const router = useRouter();
   const { preferences, update } = useDevicePreferences();
   const { account, loading: accountLoading, error: accountError, retry: retryAccount } = useNativeAccount();
+  const signOutLock=useRef(false);
+  const [signingOut,setSigningOut]=useState(false);
+  const [showBenefits,setShowBenefits]=useState(false);
+  async function signOut(){
+    if(signOutLock.current)return;
+    signOutLock.current=true;setSigningOut(true);setError("");
+    let resumePush:(()=>void)|undefined;
+    try {
+      resumePush=await revokeNativeChatPushBeforeSignOut();
+      const result=await supabase.auth.signOut({scope:"local"});
+      if(result.error)throw result.error;
+      router.replace("/sign-in");
+    } catch {
+      resumePush?.();setError("signOutError");
+    } finally{signOutLock.current=false;setSigningOut(false);}
+  }
   const [themeBusy, setThemeBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<DevicePrivacyKey | "">("");
   const [busy, setBusy] = useState(false);
   const clearingCache = useRef(false);
   const [cacheBusy, setCacheBusy] = useState(false);
-  const [cacheMessage, setCacheMessage] = useState("");
+  const [cacheMessage, setCacheMessage] = useState<DevicePrivacyKey | "">("");
   async function clearCachedDirectoryData() {
     if (clearingCache.current) return;
     clearingCache.current = true;
@@ -38,9 +72,9 @@ export default function Settings() {
     setCacheMessage("");
     try {
       await clearPublicCache();
-      setCacheMessage("Cached directory data cleared. It will be downloaded again as needed.");
+      setCacheMessage("cacheCleared");
     } catch {
-      setCacheMessage("Could not clear cached directory data. Please try again.");
+      setCacheMessage("clearCacheError");
     } finally {
       clearingCache.current = false;
       setCacheBusy(false);
@@ -51,69 +85,103 @@ export default function Settings() {
     setBusy(true); setError("");
     try {
       if (enabled) {
-        if (!await LocalAuthentication.isEnrolledAsync()) { setError("Set up device authentication first. Normal sign-in remains available."); return; }
-        const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Enable HoopCheck app lock", disableDeviceFallback: false });
-        if (!result.success) { setError("App lock was not enabled. You can try again."); return; }
+        if (!await LocalAuthentication.isEnrolledAsync()) { setError("enrollAppLockFirst"); return; }
+        const result = await LocalAuthentication.authenticateAsync({ promptMessage: devicePrivacyText(language, "enableAppLock"), disableDeviceFallback: false });
+        if (!result.success) { setError("appLockCancelled"); return; }
       }
       await update({ appLock: enabled });
-    } catch { setError("Unable to save app lock. Please try again."); }
+    } catch { setError("appLockSaveError"); }
     finally { setBusy(false); }
   }
-  return <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.xl }}>
-    <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{ gap: 8 }}>
-      <Text style={{ color: theme.foreground, ...theme.type.section }}>{nativeText(language,"appearance")}</Text>
-      {(["system", "light", "dark", "midnight"] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value === "system" ? "Use device theme" : `${value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"} theme`} accessibilityState={{ checked: preferences.theme === value, disabled: themeBusy }} aria-checked={preferences.theme === value} aria-disabled={themeBusy} disabled={themeBusy} onPress={() => {
-        setThemeBusy(true); setError("");
-        void update({ theme: value }).catch(() => setError("Couldn’t save appearance. Please try again.")).finally(() => setThemeBusy(false));
-      }} style={{ minHeight: 58, flexDirection:"row", alignItems:"center", gap:12, borderRadius: theme.radius.control, paddingHorizontal: 12, backgroundColor: preferences.theme === value ? theme.accentSurface : theme.surface, borderWidth: 1, borderColor: preferences.theme === value ? theme.accent : theme.border }}>
-        <View accessible={false} style={{width:34,height:26,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#192331":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>{value==="system"?<Ionicons name="contrast-outline" size={18} color={theme.foreground}/>:<View style={{width:14,height:3,backgroundColor:theme.button,borderRadius:2}}/>}</View><Text style={{ color: theme.foreground,flex:1,fontWeight:"600" }}>{value === "system" ? "Use device theme" : value === "midnight" ? "Midnight Black" : value === "light" ? "Light" : "Dark"}{preferences.theme === value ? " ✓" : ""}</Text>
-      </Pressable>)}
+  type Glyph=keyof typeof Ionicons.glyphMap;
+  function row(icon:Glyph,title:string,open:()=>void,detail?:string) {
+    return <Pressable key={title} accessibilityRole="button" accessibilityLabel={title} onPress={()=>{haptic("tab");open();}}
+      style={({pressed})=>({minHeight:49,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,paddingVertical:6,paddingHorizontal:8,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
+      <Ionicons accessible={false} name={icon} size={19} color={theme.accentText}/>
+      <View style={{minWidth:0,flex:1,gap:2}}><Text style={{...type("action",title),color:theme.foreground}}>{title}</Text>{detail?<Text style={{...type("label",detail),color:theme.muted}}>{detail}</Text>:null}</View>
+      <Ionicons accessible={false} name={chevron} size={15} color={theme.muted}/>
+    </Pressable>;
+  }
+  function group(title:string,children:ReactNode){
+    return <View style={{gap:4}}><Text accessibilityRole="header" style={{color:theme.accentText,...type("action",title),paddingHorizontal:8,paddingBottom:2}}>{title}</Text>
+      <View style={{backgroundColor:theme.surface,borderRadius:theme.radius.card,overflow:"hidden"}}>{children}</View></View>;
+  }
+  const tier=account?.tier==="premium"?"Premium":account?.tier==="pro"?"Pro":"Free";
+  return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}} contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
+    {group(ft("Profile"),<>
+      {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
+      {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
+      {row("videocam-outline","Creator Studio",()=>router.push("/account/creator-studio"))}
+      {row("people-outline",nav("Connections"),()=>router.push("/connections"))}
+    </>)}
+    <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{gap:5}}>
+      <Text accessibilityRole="header" style={{color:theme.accentText,...type("action",nativeText(language,"appearance")),paddingHorizontal:8}}>{nativeText(language,"appearance")}</Text>
+      <View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>
+        {(["system","light","dark","midnight"] as const).map(value=>{
+          const selected=preferences.theme===value;
+          const label=value==="system"?local("systemTheme"):value==="midnight"?"Midnight Black":value==="light"?local("lightTheme"):local("darkTheme");
+          return <Pressable key={value} accessibilityRole="radio" accessibilityLabel={language==="en"&&value!=="system"?`${label} theme`:label} accessibilityState={{checked:selected,disabled:themeBusy}} aria-checked={selected} aria-disabled={themeBusy} disabled={themeBusy} onPress={()=>{
+            setThemeBusy(true);setError("");haptic("tab");
+            void update({theme:value}).catch(()=>setError("appearanceSaveError")).finally(()=>setThemeBusy(false));
+          }} style={{flexGrow:1,flexBasis:fontScale>=1.4?"100%":121,minWidth:0,minHeight:48,flexDirection:"row",alignItems:"center",gap:8,borderRadius:theme.radius.control,padding:8,backgroundColor:selected?theme.accentSurface:theme.surface,borderWidth:1,borderColor:selected?theme.accent:theme.border}}>
+            <View accessible={false} style={{width:24,height:20,flexShrink:0,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#171717":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>
+              {value==="system"?<Ionicons name="contrast-outline" size={14} color={theme.foreground}/>:<View style={{width:10,height:3,backgroundColor:theme.button,borderRadius:2}}/>}
+            </View><Text style={{...type("label",label),flex:1,minWidth:0,color:theme.foreground}}>{label}</Text>{selected?<Ionicons accessible={false} name="checkmark" size={14} color={theme.accentText}/>:null}
+          </Pressable>;
+        })}
+      </View>
     </View>
-    {account ? <AccountLanguageSetting key={account.user.id} owner={account.user.id} /> : null}
-    <View style={{gap:8}}>
-      <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>{nativeText(language,"membership")}</Text>
-      {([{title:"Account and profile",path:"/account",open:()=>router.push("/account"),icon:"person-circle-outline"},{title:"Edit profile",path:"/account/edit",open:()=>router.push("/account/edit"),icon:"create-outline"},{title:"Creator Studio",path:"/account/creator-studio",open:()=>router.push("/account/creator-studio"),icon:"videocam-outline"},{title:"Connections",path:"/connections",open:()=>router.push("/connections"),icon:"people-outline"},{title:"Membership & billing",path:"/membership",open:()=>router.push("/membership"),icon:"card-outline"},{title:"Notifications & messages",path:"/notifications",open:()=>router.push("/notifications"),icon:"notifications-outline"},{title:"Account security",path:"/account/security",open:()=>router.push("/account/security"),icon:"lock-closed-outline"},{title:"Help & Support",path:"/account/support",open:()=>router.push("/account/support"),icon:"help-circle-outline"},{title:"Privacy Request Center",path:"/account/privacy-center",open:()=>router.push("/account/privacy-center"),icon:"shield-checkmark-outline"}] as const).map(item=>
-        <Pressable key={item.path} accessibilityRole="button" onPress={item.open}
-          style={({pressed})=>({minHeight:56,flexDirection:"row",alignItems:"center",gap:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,paddingHorizontal:4,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
-          <Ionicons name={item.icon} size={20} color={theme.accent}/>
-          <Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>{item.title}</Text>
-          <Ionicons name="chevron-forward" size={16} color={theme.muted}/>
-        </Pressable>)}
-    </View>
+    <GlassAppearancePicker />
+    {account?<AccountLanguageSetting key={account.user.id} owner={account.user.id}/>:null}
+    {group(local("alertsMessages"),<>
+      {row("notifications-outline",nav("Alerts"),()=>router.push("/notifications"))}
+      {row("chatbubble-outline","HoopChat",()=>router.push("/messages"))}
+    </>)}
+    {group(nativeText(language,"membership"),<>
+      {row("card-outline",ft("Manage membership"),()=>router.push("/membership"),account?`${tier} membership`:undefined)}
+      {row("list-outline",showBenefits?"Hide membership benefits":"See membership benefits",()=>setShowBenefits(value=>!value))}
+      {showBenefits?<View style={{padding:10}}><MembershipPreview/></View>:null}
+    </>)}
+    {group(ft("Privacy & safety"),<>
+      {row("lock-closed-outline",ft("Two-factor authentication"),()=>router.push("/account/security"))}
+      {row("shield-checkmark-outline",ft("Privacy Request Center"),()=>router.push("/account/privacy-center"))}
+      {process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED==="true"?row("trash-outline",ft("Delete account"),()=>router.push("/account/delete")):null}
+    </>)}
+    <BlockedAccounts />
+    {group(local("helpLegal"),<>
+      {row("help-circle-outline",local("support"),()=>router.push("/account/support"))}
+      {row("information-circle-outline","About HoopCheck",()=>router.push("/about"))}
+      {row("document-text-outline",nativeText(language,"privacy"),()=>router.push({pathname:"/account/policies",params:{kind:"privacy"}}))}
+      {row("document-text-outline",nativeText(language,"terms"),()=>router.push({pathname:"/account/policies",params:{kind:"terms"}}))}
+    </>)}
     {account?.workspaces?.owner || account?.workspaces?.ambassador ? <View style={{gap:5}}>
       <Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>Private workspaces</Text>
-      {account.workspaces.owner ? <Pressable testID="settings-owner-hq" accessibilityRole="button" onPress={()=>router.push("/account/owner-hq")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="shield-checkmark-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Owner HQ</Text><Ionicons name="chevron-forward" size={16} color={theme.muted}/></Pressable> : null}
-      {account.workspaces.ambassador ? <Pressable testID="settings-ambassador-hq" accessibilityRole="button" onPress={()=>router.push("/account/ambassador-hq")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="megaphone-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Ambassador HQ</Text><Ionicons name="chevron-forward" size={16} color={theme.muted}/></Pressable> : null}
+      {account.workspaces.owner ? <Pressable testID="settings-owner-hq" accessibilityRole="button" onPress={()=>router.push("/account/owner-hq")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="shield-checkmark-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Owner HQ</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
+      {account.workspaces.ambassador ? <Pressable testID="settings-ambassador-hq" accessibilityRole="button" onPress={()=>router.push("/account/ambassador-hq")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="megaphone-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Ambassador HQ</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
     </View> : null}
-    {!account && !accountLoading && accountError ? <View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{accountError}</Text><Pressable accessibilityRole="button" onPress={retryAccount} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>Retry account verification</Text></Pressable></View> : null}
-    {account && NATIVE2_ENABLED.travelMode ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/travel-mode")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="globe-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Travel Mode</Text><Ionicons name="chevron-forward" size={16} color={theme.muted}/></Pressable> : null}
-    {account?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/highlight-camera")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="videocam-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>HoopCam</Text><Ionicons name="chevron-forward" size={16} color={theme.muted}/></Pressable> : null}
-    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{ft("Privacy & safety")}</Text>
-    <BlockedAccounts />
-    <View style={{gap:5}}>
-      <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>Policies</Text>
-      {(["privacy","terms"] as const).map(kind=><Pressable key={kind} accessibilityRole="button" onPress={()=>router.push({pathname:"/account/policies",params:{kind}})} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="document-text-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>{kind==="privacy"?"Privacy Policy":"Terms of Service"}</Text><Ionicons name="chevron-forward" size={16} color={theme.muted}/></Pressable>)}
-    </View>
+    {!account && !accountLoading && accountError ? <View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{accountError}</Text><Pressable accessibilityRole="button" onPress={retryAccount} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>{devicePrivacyText(language, "retryAccount")}</Text></Pressable></View> : null}
+    {account && NATIVE2_ENABLED.travelMode ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/travel-mode")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="globe-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Travel Mode</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
+    {account?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/highlight-camera")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="videocam-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>HoopCam</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
     <AdminSafetyCenter />
     <StaffAccessCheck />
     <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{nativeText(language,"device")}</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>Haptics</Text><Switch accessibilityLabel="Haptics" value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("Couldn’t save haptics preference."))} /></View>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ color: theme.foreground, fontSize: 17 }}>Face ID / device app lock</Text><Switch accessibilityLabel="Device app lock" disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
-    <Text style={{ color: theme.muted, lineHeight: 22 }}>Lock after five minutes in the background. Device passcode and normal sign-in remain available. Motion follows your device’s Reduce Motion setting.</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ flex:1,minWidth:0,color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "haptics")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "haptics")} value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("hapticsSaveError"))} /></View>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ flex:1,minWidth:0,color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "appLock")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "appLock")} disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
+    <Text style={{ color: theme.muted, lineHeight: 22 }}>{devicePrivacyText(language, "lockDescription")}</Text>
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 21, fontFamily: "HoopCheckDisplay" }}>Storage</Text>
-      <Text style={{ color: theme.muted, lineHeight: 20 }}>Clear downloaded public directory data on this device. Your account, saved posts, drafts and preferences are not deleted. Directory pages may need an internet connection to reload.</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Clear cached directory data" accessibilityState={{ disabled: cacheBusy, busy: cacheBusy }} disabled={cacheBusy} onPress={() => void clearCachedDirectoryData()} style={{ minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, paddingHorizontal: 14, borderRadius: theme.radius.control }}>
-        <Text style={{ color: theme.foreground, fontWeight: "700" }}>{cacheBusy ? "Clearing cached data…" : "Clear cached directory data"}</Text>
+      <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 21, fontFamily: "HoopCheckDisplay" }}>{local("storage")}</Text>
+      <Text style={{ color: theme.muted, lineHeight: 20 }}>{devicePrivacyText(language, "directoryCacheDescription")}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={devicePrivacyText(language, "clearCache")} accessibilityState={{ disabled: cacheBusy, busy: cacheBusy }} disabled={cacheBusy} onPress={() => void clearCachedDirectoryData()} style={{ minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, paddingHorizontal: 14, borderRadius: theme.radius.control }}>
+        <Text style={{ color: theme.foreground, fontWeight: "700" }}>{cacheBusy ? devicePrivacyText(language, "clearingCache") : devicePrivacyText(language, "clearCache")}</Text>
       </Pressable>
-      {cacheMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{cacheMessage}</Text> : null}
+      {cacheMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{devicePrivacyText(language, cacheMessage)}</Text> : null}
     </View>
     <PublicSystemLinksSetting />
-    {process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED === "true" ? <Pressable accessibilityRole="button" accessibilityLabel={ft("Delete account")} onPress={() => router.push("/account/delete")}
-      style={{ minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, paddingHorizontal: 14 }}>
-      <Text style={{ color: theme.foreground, fontWeight: "700" }}>{ft("Delete account")}</Text>
-    </Pressable> : null}
     <AlternateIcons />
-    {error ? <Text accessibilityRole="alert" style={{ color: theme.accent }}>{error}</Text> : null}
+    <Pressable accessibilityRole="button" accessibilityLabel={local("signOutDevice")} accessibilityState={{disabled:signingOut,busy:signingOut}} onPress={()=>void signOut()} disabled={signingOut}
+      style={{minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
+      <Text style={{...type("action",local("signOutDevice")),color:theme.accentText}}>{signingOut?ft("Loading…"):local("signOutDevice")}</Text>
+    </Pressable>
+    {error ? <Text accessibilityRole="alert" style={{ color: theme.accent }}>{devicePrivacyText(language, error)}</Text> : null}
   </ScrollView>;
 }

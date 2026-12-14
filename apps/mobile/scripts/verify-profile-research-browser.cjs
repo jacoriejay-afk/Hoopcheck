@@ -34,8 +34,9 @@ async function verify(browser,theme,role){
    if(table==='user_blocks'){assert.equal(role,'player');assert.equal(req.method(),'GET');assert.equal(req.headers().authorization,'Bearer '+token);assert.equal(url.searchParams.get('blocker_id'),'eq.'+uid);assert.equal(url.searchParams.get('blocked_id'),'eq.'+player);assert.equal(url.searchParams.get('select'),'blocked_id');return json([]);}
    if(table==='profiles'){
     assert.equal(url.searchParams.get('id'),'eq.'+uid,'Account avatar query must stay scoped to the signed-in owner');
-    assert.equal(url.searchParams.get('select'),'username,avatar_url,avatar_moderation_status','Account identity query must not expand private profile fields');
-    return json({username:'research_member',avatar_url:null,avatar_moderation_status:'approved'});
+    assert.equal(req.headers().authorization,'Bearer '+token);
+    assert.equal(url.searchParams.get('select'),'username,avatar_url,avatar_moderation_status,player_verified','Only public identity fields are permitted in the signed owner lookup');
+    return json({username:'research_member',avatar_url:null,avatar_moderation_status:'approved',player_verified:role==='player'});
    }
    if(table==='teams')return json({id:team,name:'Research Club',country:'Spain',city:'Madrid',league_name:'Research League',website:null});
    if(table==='get_public_follow_list'){assert.equal(req.method(),'POST');assert.deepEqual(req.postDataJSON(),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});return json([]);}
@@ -55,17 +56,21 @@ async function verify(browser,theme,role){
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
   await page.goto(base+'/teams/'+team);await page.getByRole('heading',{name:'Research Club',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Stats',exact:true}).click();
   await page.getByText('Trust Index access follows your HoopCheck membership.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Follow',exact:true}).click();await page.getByRole('button',{name:'Following · Unfollow',exact:true}).waitFor();assert.equal(followed,true);
   await page.getByRole('button',{name:'Following · Unfollow',exact:true}).click();await page.getByRole('button',{name:'Follow',exact:true}).waitFor();assert.equal(followed,false);
   if(role==='player'){
+   await page.getByRole('tab',{name:'Roster',exact:true}).click();
    await page.getByText('Visible career player',{exact:true}).scrollIntoViewIfNeeded();await page.getByText('Import guard opening',{exact:true}).waitFor();
    assert.equal(await page.getByText('PRIVATE',{exact:true}).count(),0);assert.equal(await page.getByText('HIDDEN LOCATION',{exact:true}).count(),0);
    await require('./compact-layout.cjs').capture(page,{path:`${output}/roster-${theme}.png`,fullPage:true});
    await page.getByText('Visible career player',{exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
    await page.getByText('Professional player verified',{exact:true}).scrollIntoViewIfNeeded();await require('./compact-layout.cjs').capture(page,{path:`${output}/verification-${theme}.png`,fullPage:true});
   }
-  await page.goto(base+'/account');await page.getByRole('button',{name:'See membership benefits',exact:true}).click();await page.getByRole('heading',{name:'Your membership access',exact:true}).scrollIntoViewIfNeeded();
+  const ownerIdentity=page.waitForResponse(response=>new URL(response.url()).pathname==='/rest/v1/profiles'&&response.request().method()==='GET'&&response.ok());
+  await page.goto(base+'/account');await ownerIdentity;
+  await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'See membership benefits',exact:true}).click();await page.getByRole('heading',{name:'Your membership access',exact:true}).scrollIntoViewIfNeeded();
   assert.equal(await page.getByText('Included',{exact:true}).count(),role==='fan'?1:0);
   if(role==='fan')assert.equal(calls.filter(path=>/player_career_stops|team_roster_spots|get_public_player_profile/.test(path)).length,0);
   await require('./compact-layout.cjs').capture(page,{path:`${output}/membership-${role}-${theme}.png`,fullPage:true});

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { GAME_CHAT_OPEN_EARLY_MINUTES } from "../../../../lib/game-availability";
-import { selectFixtureSyncDay, selectReconciliationDay } from "../../../../lib/live-score-schedule";
+import { sendPregameReminders } from "../../../../lib/game-schedule/pregame-reminders";
+import { selectFixtureSyncDay, selectReconciliationDay, selectScheduleTick, selectScheduleOnlyDay, fixtureFields } from "../../../../lib/live-score-schedule";
 import { selectHistoricalReconciliationDay, historicalFinalPatch } from "../../../../lib/live-score-history";
-import { validatedProviderScore, validateProviderSnapshot, providerTipoff } from "../../../../lib/hoopdata-ingestion";
+import { validatedProviderScore, validateProviderSnapshot, providerTipoff, primaryScheduleTipoff } from "../../../../lib/hoopdata-ingestion";
 import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +31,10 @@ function score(value?: ProviderScore): number | null {
   return validated !== null && validated <= 2147483647 ? validated : null;
 }
 
+function syncDatabase(url:string,key:string) {
+  return createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
+}
+
 export async function GET(request: NextRequest) {
   const secret = process.env.LIVE_SCORES_CRON_SECRET;
   const supplied = request.headers.get("authorization");
@@ -38,27 +42,38 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
-  const apiKey = process.env.API_SPORTS_BASKETBALL_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!apiKey || !supabaseUrl || !serviceRoleKey) {
-    return NextResponse.json({ error: "Live-score sync is not configured." }, { status: 503, headers: { "Cache-Control": "no-store" } });
-  }
-  // An API subscription grants feed access. Only competitions covered by
-  // HoopCheck's documented publication rights may be imported.
-  const approvedLeagueIds = (process.env.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS ?? "")
-    .split(",").map(value => value.trim());
-  if (approvedLeagueIds.some(id => !/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
-    return NextResponse.json({ error: "Approved basketball coverage is not configured." }, { status: 503, headers: { "Cache-Control": "no-store" } });
-  }
-  const approvedLeagues = new Set(approvedLeagueIds.map(Number));
-
+  const params = new URL(request.url).searchParams;
+  // The replacement is opt-in on both sides. A lone primary flag must
+  // not silently suppress the existing reminder path before cutover.
+  const scheduleOnly = process.env.HOOPDATA_PRIMARY_SCHEDULE_ONLY_ENABLED === "true"
+    && process.env.HOOPDATA_INDEPENDENT_REMINDERS_ENABLED === "true";
+  const scheduleRequest = params.get("schedule_only") === "true";
+  if(scheduleOnly !== scheduleRequest) return NextResponse.json({error:"Requested synchronization mode is disabled."},{status:503,headers:{"Cache-Control":"no-store"}});
+  if(scheduleRequest && (params.has("reconcile_date")||params.has("schedule_tick"))) return NextResponse.json({error:"Select exactly one synchronization mode."},{status:400,headers:{"Cache-Control":"no-store"}});
+  const scheduleTick = params.get("schedule_tick") === "1";
+  if (scheduleTick && params.has("reconcile_date"))
+    return NextResponse.json({error:"Schedule tick and recovery cannot be combined."},{status:400,headers:{"Cache-Control":"no-store"}});
+  const apiKey=process.env.API_SPORTS_BASKETBALL_KEY;
+  const supabaseUrl=process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey)
+    return NextResponse.json({error:"Basketball schedule is not configured."},{status:503,headers:{"Cache-Control":"no-store"}});
   try {
-    const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-    // Preserve the existing free-tier provider budget: ONE date per trigger.
-    // A small number of existing 15-minute slots fetch future fixtures
-    // and yesterday's corrected finals; the rest refresh today's scores.
-    const scheduledDay = selectFixtureSyncDay();
+    const db=syncDatabase(supabaseUrl,serviceRoleKey);
+    const tick = scheduleTick ? selectScheduleTick() : null;
+    if (scheduleTick) {
+      await sendPregameReminders(db);
+      if (!tick) return NextResponse.json({ok:true,remindersOnly:true},{headers:{"Cache-Control":"no-store"}});
+    }
+    if (!apiKey)
+      return NextResponse.json({error:"Basketball schedule provider is not configured."},{status:503,headers:{"Cache-Control":"no-store"}});
+    // Import only competitions with documented publication rights.
+    const approvedLeagueIds=(process.env.API_SPORTS_APPROVED_BASKETBALL_LEAGUE_IDS??"").split(",").map(value=>value.trim());
+    if (approvedLeagueIds.some(id=>!/^[1-9][0-9]*$/.test(id)||!Number.isSafeInteger(Number(id))))
+      return NextResponse.json({error:"Approved basketball coverage is not configured."},{status:503,headers:{"Cache-Control":"no-store"}});
+    const approvedLeagues=new Set(approvedLeagueIds.map(Number));
+    const scheduledDay=scheduleOnly?selectScheduleOnlyDay():tick??selectFixtureSyncDay();
+
     const recoveryDates = new URL(request.url).searchParams.getAll("reconcile_date");
     const recentRecovery = recoveryDates.length === 1 ? selectReconciliationDay(recoveryDates[0]) : null;
     const historical = recoveryDates.length === 1 && !recentRecovery
@@ -72,6 +87,7 @@ export async function GET(request: NextRequest) {
     // Activation is explicit and separate from deployment. Never increase the legacy
     // schedule until the durable quota ledger has been rehearsed and approved.
     const quotaGuard = process.env.HOOPDATA_QUOTA_GUARD_ENABLED === "true";
+    if(scheduleOnly && !quotaGuard) return NextResponse.json({error:"Schedule synchronization requires the durable provider quota guard."},{status:503,headers:{"Cache-Control":"no-store"}});
     if (recovery && !quotaGuard) return NextResponse.json({error:"Manual recovery requires the durable provider quota guard."},{status:503,headers:{"Cache-Control":"no-store"}});
     if (quotaGuard) {
       const { data: reserved, error: reservationError } = await db.rpc("hoopdata_reserve_request", { p_pool: "api-sports-basketball" });
@@ -102,10 +118,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Basketball data provider returned an invalid response." }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
 
-    // A historical repair requires a complete provider envelope, not a truncated page.
-    if (historical && (!Number.isSafeInteger(payload.results) || payload.results !== payload.response.length ||
-        (payload.paging !== undefined && (payload.paging?.current !== 1 || payload.paging?.total !== 1)))) {
-      return NextResponse.json({error:"Historical provider response is incomplete."},{status:502,headers:{"Cache-Control":"no-store"}});
+    // The provider's date endpoint reports the number of returned games.
+    // Reject an incomplete page for scheduled sync too: writing that subset as
+    // a successful snapshot masks stale fixtures and can fire reminders while
+    // coverage is unknown. Do not fetch extra pages: quota remains one request.
+    if (!Number.isSafeInteger(payload.results) || payload.results !== payload.response.length ||
+        (payload.paging !== undefined && (payload.paging?.current !== 1 || payload.paging?.total !== 1))) {
+      return NextResponse.json({error:"Basketball provider response is incomplete."},{status:502,headers:{"Cache-Control":"no-store"}});
     }
     if (historical && !stillApproved()) return expiredApproval();
 
@@ -193,7 +212,7 @@ export async function GET(request: NextRequest) {
         if (missingMatchupMappings.length < 20) missingMatchupMappings.push({providerGameId:String(game.id),providerTeamId:Number.isSafeInteger(missingId)&&missingId>0?missingId:null,providerTeamName:opponentName.slice(0,120),leagueId:typeof game.league?.id==="number"?game.league.id:null});
       }
 
-      const startDate = providerTipoff(game.timestamp, game.date);
+      const startDate = scheduleOnly ? primaryScheduleTipoff(statusOf(game),game.timestamp,game.date,fixtureDate) : providerTipoff(game.timestamp, game.date);
       // Do not create an undated fixture or overwrite a known tip-off with bad input.
       if (!startDate) continue;
       const providerLeagueId = game.league?.id;
@@ -223,6 +242,18 @@ export async function GET(request: NextRequest) {
         country: countryOf(game),
         period_label: liveStatuses.has(providerStatus) ? (game.status?.long || providerStatus) : null
       });
+    }
+
+    if(scheduleOnly){
+      const fixtures=rows.filter(row=>row.opponent_team_id && ["scheduled","postponed","cancelled","abandoned"].includes(row.status)).map(row=>({
+        team_id:row.team_id,opponent_team_id:row.opponent_team_id,opponent_name:row.opponent_name,
+        provider_game_id:row.provider_game_id,provider_league_id:row.provider_league_id,status:row.status,
+        scheduled_at:row.scheduled_at,league_name:row.league_name,country:row.country
+      }));
+      const {data,error}=await db.rpc("hoopdata_commit_primary_schedule",{p_rows:fixtures});
+      if(error||!Number.isSafeInteger(data)||data<0||data>fixtures.length)throw Error("Schedule write receipt unavailable");
+      return NextResponse.json({ok:true,scheduleOnly:true,fixtureDate,dayOffset,providerSnapshotReceivedAt:receivedAt,
+       providerGamesForDate:payload.response.length,approvedGamesForDate:games.length,matchedGames:data,scoreWrites:false},{headers:{"Cache-Control":"no-store"}});
     }
 
     // Historical repair is narrower than ordinary synchronization: never insert
@@ -289,7 +320,7 @@ export async function GET(request: NextRequest) {
 
     if (rows.length) {
       const { error: upsertError } = await db.from("fan_live_games")
-        .upsert(rows, { onConflict: "provider_source,provider_game_id" });
+        .upsert(scheduleTick?rows.map(fixtureFields):rows, { onConflict: "provider_source,provider_game_id" });
       if (upsertError) throw upsertError;
     }
 
@@ -300,45 +331,7 @@ export async function GET(request: NextRequest) {
     // NOTE: Prior wrongly finalized rows are displayed as RESULT PENDING if
     // an in-progress period label remains; they need provider reconciliation.
 
-    // Send one in-app reminder when the pregame chat window opens.
-    const { data: pendingReminders, error: reminderReadError } = await db.from("fan_live_game_reminders")
-      .select("id,game_id,user_id").is("notified_at", null).limit(1000);
-    if (reminderReadError) throw reminderReadError;
-    const reminderGameIds = Array.from(new Set((pendingReminders || []).map(reminder => reminder.game_id)));
-    if (reminderGameIds.length) {
-      const { data: reminderGames, error: reminderGamesError } = await db.from("fan_live_games")
-        .select("id,team_id,opponent_name,status,scheduled_at,started_at,ends_at")
-        .in("id", reminderGameIds);
-      if (reminderGamesError) throw reminderGamesError;
-      const byId = new Map((reminderGames || []).map(game => [game.id, game]));
-      const now = Date.now();
-      for (const reminder of pendingReminders || []) {
-        const game = byId.get(reminder.game_id);
-        if (!game || !game.scheduled_at || ["cancelled","canceled","postponed","abandoned","final"].includes(String(game.status).toLowerCase())) continue;
-        const tipoff = Date.parse(game.scheduled_at);
-        const opens = tipoff - GAME_CHAT_OPEN_EARLY_MINUTES * 60 * 1000;
-        const closes = game.ends_at ? Date.parse(game.ends_at) + 60 * 60 * 1000 : tipoff + 4 * 60 * 60 * 1000;
-        if (!Number.isFinite(tipoff) || now < opens || now >= closes) continue;
-        const { data: preferences, error: preferenceError } = await db.from("user_preferences").select("notifications_enabled")
-          .eq("user_id", reminder.user_id).maybeSingle();
-        // A failed preference lookup is not consent. Leave the reminder pending
-        // so the next authorized sync can retry without notifying this account.
-        if (preferenceError || (preferences && typeof preferences.notifications_enabled !== "boolean")) {
-          continue;
-        }
-        if (preferences?.notifications_enabled !== false) {
-          const { error: notificationError } = await db.from("notifications").insert({
-            user_id: reminder.user_id, target_type: "game", target_id: game.id,
-            notification_type: "game_reminder", title: "Game chat is open",
-            body: "Chat is open for " + (game.opponent_name || "your scheduled game") + ". Join the game room now.",
-          });
-          if (notificationError) throw notificationError;
-        }
-        const { error: markReminderError } = await db.from("fan_live_game_reminders")
-          .update({ notified_at: new Date().toISOString() }).eq("id", reminder.id).is("notified_at", null);
-        if (markReminderError) throw markReminderError;
-      }
-    }
+    if(!scheduleTick) await sendPregameReminders(db);
 
     const unmatchedLiveGames = liveGames
       .filter(game => {
@@ -359,6 +352,7 @@ export async function GET(request: NextRequest) {
       fixtureDate,
       dayOffset,
       reconciliation: Boolean(recovery),
+      scheduleOnly: scheduleTick,
       providerSnapshotReceivedAt: receivedAt,
       providerGamesForDate: payload.response.length,
       approvedGamesForDate: games.length,

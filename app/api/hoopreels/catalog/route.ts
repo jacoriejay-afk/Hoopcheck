@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GET as bootstrap } from "../../mobile/bootstrap/route";
 import { muxPilotCatalog } from "../../../../lib/hoopreels/mux-pilot";
+import { requestedReelId } from "../../../../lib/hoopreels/share-link";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,9 @@ export async function GET(request: Request) {
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") || "")?.[1];
   if (!token || token.length > 16384) return reply({ error: "Authentication required." }, 401);
   try {
+    const hints = new URL(request.url).searchParams.getAll("post");
+    const requested = requestedReelId(hints);
+    if (hints.length && !requested) return reply({ error: "Invalid reel link." }, 400);
     const access = await bootstrap(request);
     if (!access.ok) return reply({ error: "Account access could not be verified." }, access.status);
     const account = await access.json();
@@ -56,9 +60,10 @@ export async function GET(request: Request) {
       return r.data.map(e=>({postId:e.postId,assetId:e.assetId,playbackId:e.playbackId,moderationJobId:e.moderationJobId,reviewed:true,...(covers&&e.coverMs!==undefined?{coverMs:e.coverMs}:{})}));
     }
     const manifest=await readManifest();
-    const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(manifest)}, account.user.id);
-    if (!catalog.configured || !catalog.assets.length) return reply({ configured: catalog.configured, posts: [] });
-    const ids = catalog.assets.map(asset => asset.postId);
+    // Validate the entire pilot before narrowing; an exact URL cannot bypass
+    // the cap, review checks or the viewer allowlist. Avoid unrelated Mux reads.
+    const selected = requested ? manifest.filter(entry => entry.postId.toLowerCase() === requested) : manifest;
+    const ids = selected.map(entry => entry.postId);
     async function readVisiblePosts() {
     const [posts, blocks, archives] = await Promise.all([
       scoped.from("feed_posts").select("id,author_id,body,created_at,expires_at,post_kind,status,shared_post_id,club_id,womens_club_id,league_id,womens_league_id,profiles:profiles!feed_posts_author_id_fkey(display_name,username,account_type,avatar_url,avatar_moderation_status)")
@@ -74,8 +79,11 @@ export async function GET(request: Request) {
         new Set(posts.data.map(post=>post.id)).size!==posts.data.length) throw Error("Invalid reel visibility response");
     return posts.data.filter(post => post.status === "approved" && post.shared_post_id === null && post.expires_at === null && post.post_kind !== "story" && !blocked.has(post.author_id) && !archived.has(post.id));
     }
+    const allowed = ids.length ? await readVisiblePosts() : [];
+    const visibleIds = new Set(allowed.map(post => post.id));
+    const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(selected.filter(entry=>visibleIds.has(entry.postId)))}, account.user.id);
+    if (!catalog.configured || !allowed.length) return reply({ configured: catalog.configured, posts: [] });
     const sources = new Map(catalog.assets.map(source => [source.postId, source]));
-    const allowed = await readVisiblePosts();
     const teamIds = [...new Set(allowed.map(post => post.club_id).filter(Boolean))];
     const womenIds = [...new Set(allowed.map(post => post.womens_club_id).filter(Boolean))];
     const [teams, women] = await Promise.all([
@@ -99,7 +107,8 @@ export async function GET(request: Request) {
     // The final visibility read is asynchronous; recheck the session before
     // returning any previously signed playback URL.
     if (!await sessionAllowed()) return reply({ error: "Account access could not be verified." }, 403);
-    const result = latest.filter(post=>stillReviewed.has(post.id)).map(post => {
+    const visibleReviewed = latest.filter(post=>stillReviewed.has(post.id));
+    const result = visibleReviewed.filter(post=>sources.has(post.id)).map(post => {
       const teamId = post.club_id || post.womens_club_id;
       const name = post.club_id ? teamNames.get(post.club_id) : womenNames.get(post.womens_club_id);
       return {
@@ -112,6 +121,10 @@ export async function GET(request: Request) {
         reel_team: teamId && typeof name === "string" && name.trim() ? { id: teamId, name, women: !post.club_id } : null,
       };
     });
+    // Don't turn a provider outage into a misleading empty state, and don't
+    // distinguish failures for posts no longer visible to this viewer.
+    const unavailable = new Set(catalog.unavailablePostIds);
+    if (!result.length && visibleReviewed.some(post=>unavailable.has(post.id))) return reply({ error: "Reel access could not be verified." }, 503);
     return reply({ configured: true, posts: result });
   } catch { return reply({ error: "Reel access could not be verified." }, 503); }
 }

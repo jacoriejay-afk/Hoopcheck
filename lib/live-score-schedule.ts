@@ -47,3 +47,37 @@ export function selectReconciliationDay(value: string, now: Date = new Date()): 
   const offset = (requested - Date.UTC(get("year"),get("month")-1,get("day"))) / 86400000;
   return Number.isInteger(offset) && offset >= -7 && offset <= -1 ? {date:value,dayOffset:offset} : null;
 }
+
+
+/** Existing scheduler stays on for reminders; only eight slots fetch fixtures. */
+export function selectScheduleTick(now: Date = new Date()): FixtureSyncDay | null {
+  if (!Number.isFinite(now.getTime())) throw new Error("Invalid sync time");
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone:"Asia/Baku", year:"numeric",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23",
+  }).formatToParts(now);
+  const get=(key:string)=>Number(parts.find(part=>part.type===key)?.value);
+  const hour=get("hour"), minute=get("minute");
+  // Best effort: a delayed GitHub run outside its window must not add a provider request.
+  if(hour % 3 !== 0 || minute >= 20)return null;
+  const dayOffset=hour/3;
+  return {date:new Date(Date.UTC(get("year"),get("month")-1,get("day")+dayOffset)).toISOString().slice(0,10),dayOffset};
+}
+
+/** Exclude score columns from the upsert, not null values that would erase history. */
+export function fixtureFields<T extends {home_score:unknown; away_score:unknown; score_updated_at:unknown; period_label:unknown}>(row:T) {
+  const {home_score,away_score,score_updated_at,period_label,...fixture}=row;
+  void home_score;void away_score;void score_updated_at;void period_label;
+  return fixture;
+}
+
+/** One date per hourly fixture-only tick. Recheck today and tomorrow twice
+ * daily; rotate the other 28 dates over successive days. No catch-up bursts. */
+export function selectScheduleOnlyDay(now:Date=new Date()):FixtureSyncDay {
+ if(!Number.isFinite(now.getTime()))throw Error("Invalid sync time");
+ const baku=now.getTime()+4*3600000, day=Math.floor(baku/86400000),hour=Math.floor(baku/3600000)%24;
+ const offset=hour===0||hour===12?0:hour===1||hour===13?1:
+   2+((day*20+hour-(hour<12?2:4))%28+28)%28;
+ return {date:new Date((day+offset)*86400000).toISOString().slice(0,10),dayOffset:offset};
+
+}

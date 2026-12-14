@@ -59,4 +59,28 @@ RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
 $f$;
 REVOKE ALL ON FUNCTION public.scrub_approved_deletion_exports(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.scrub_approved_deletion_exports(uuid,uuid,uuid) TO service_role;
+-- A previously issued removal receipt is not a final absence readback.
+CREATE FUNCTION hoopcheck_deletion_private.verify_account_export_erasure(
+ p_request uuid,p_owner uuid,p_fence uuid,p_policy text
+) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $verify$
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' OR p_request IS NULL OR p_owner IS NULL OR p_fence IS NULL OR
+    p_policy IS NULL OR length(p_policy) NOT BETWEEN 1 AND 100 THEN RETURN false; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(p_owner::text,17001));
+ PERFORM pg_advisory_xact_lock(hashtextextended(p_owner::text,771));
+ RETURN coalesce(public.assert_account_deletion_worker(p_request,p_owner,p_fence),false)
+ AND EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state w JOIN public.account_deletion_requests r ON r.id=w.request_id
+  JOIN hoopcheck_deletion_private.frozen_accounts f ON f.request_id=w.request_id AND f.owner_id=p_owner
+  JOIN hoopcheck_deletion_private.export_cleanup_receipts q ON q.request_id=w.request_id AND q.policy_version=w.policy_version
+  WHERE w.request_id=p_request AND r.user_id=p_owner AND w.fence=p_fence AND w.policy_version=p_policy AND w.next_step IN(9,10))
+ AND NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE owner_id=p_owner);
+END $verify$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.verify_account_export_erasure(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.verify_account_export_erasure(uuid,uuid,uuid,text) TO service_role;
+CREATE FUNCTION public.verify_approved_deletion_exports_absent(p_request uuid,p_owner uuid,p_fence uuid,p_policy text)
+RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT hoopcheck_deletion_private.verify_account_export_erasure(p_request,p_owner,p_fence,p_policy)
+$f$;
+REVOKE ALL ON FUNCTION public.verify_approved_deletion_exports_absent(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.verify_approved_deletion_exports_absent(uuid,uuid,uuid,text) TO service_role;
 COMMIT;

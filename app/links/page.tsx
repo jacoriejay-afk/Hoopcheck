@@ -22,7 +22,7 @@ const groups = [
     { href: "/membership", title: "Memberships", detail: "Compare available plans" },
   ] },
   { title: "Around the game", compact: false, links: [
-    { href: "/live-games", title: "Live Games", detail: "Scores and schedules" },
+    { href: "/live-games", title: "Game Schedule", detail: "Upcoming fixtures and tip-off times" },
     { href: "/feed", title: "HoopFeed™", detail: "Member community · sign-in may be required" },
     { href: "/hoopgroups", title: "HoopGroups", detail: "Community spaces · account and availability may vary" },
   ] },

@@ -22,8 +22,9 @@ export async function POST(request:Request){
   const history=row.action==="history"&&Object.keys(row).length===1;
   const eligible=row.action==="eligible"&&Object.keys(row).length===1;
   const gameId=typeof row.gameId==="string"&&uuid.test(row.gameId)?row.gameId.toLowerCase():null;
+  const status=row.action==="status"&&Object.keys(row).length===2&&gameId!==null;
   const submit=row.action==="checkin"&&Object.keys(row).length===3&&row.consent===true&&gameId!==null;
-  if(!history&&!submit&&!eligible)return fail(400);
+  if(!history&&!submit&&!eligible&&!status)return fail(400);
   const auth={persistSession:false,autoRefreshToken:false,detectSessionInUrl:false};
   const scoped=createClient(url,key,{auth,global:{headers:{Authorization:"Bearer "+token}}});
   const identity=await scoped.auth.getUser(token),user=identity.data.user;
@@ -72,6 +73,15 @@ export async function POST(request:Request){
   }
   const admin=createClient(url,service,{auth});
   if(!await native2MediaSessionAllowed(scoped,token,user))return fail(403);
+  if(status){
+   // An exact owner/game readback is authoritative even when the record is
+   // outside the history limit or the fixture is no longer visible.
+   const result=await admin.from("native2_arena_self_checkins").select("game_id")
+     .eq("user_id",user.id).eq("game_id",gameId!).maybeSingle();
+   if(result.error||result.data!==null&&result.data.game_id!==gameId)return fail(503);
+   if(!await native2MediaSessionAllowed(scoped,token,user))return fail(403);
+   return NextResponse.json({mode:"self_reported",gameId,status:result.data===null?"not_recorded":"self_reported"},{headers});
+  }
   if(history){
    const result=await admin.from("native2_arena_self_checkins").select("game_id,recorded_at").eq("user_id",user.id).order("recorded_at",{ascending:false}).order("game_id",{ascending:true}).limit(50);
    if(result.error||!Array.isArray(result.data)||result.data.length>50)return fail(503);

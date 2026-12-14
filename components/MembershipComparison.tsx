@@ -2,6 +2,8 @@
 import { useState, useId } from "react";
 import { BILLING_LABELS, PLAN_PERKS, PLAN_PRICES, getListedPlanFit } from "../lib/plan-comparison";
 import type { BillingTerm, MembershipAudience, PlanTier } from "../lib/plan-comparison";
+import { useLanguage } from "./LanguageProvider";
+import { billingDisclosure,formatUsdReference } from "../lib/billing/regional-display";
 import { isAtLeastTier } from "../lib/membership-tier";
 
 export default function MembershipComparison({ audience, currentTier, billingTerm, onSelect, blockedFeature, premiumOnly = false, purchaseDisabled = false, showPlanFit = false }: {
@@ -9,6 +11,7 @@ export default function MembershipComparison({ audience, currentTier, billingTer
   onSelect?: (tier: "pro" | "premium") => void; blockedFeature?: string;
   premiumOnly?: boolean; purchaseDisabled?: boolean; showPlanFit?: boolean;
 }) {
+  const {language}=useLanguage();
   const perks = blockedFeature ? PLAN_PERKS[audience].filter(p => p.label === blockedFeature) : PLAN_PERKS[audience];
   const [goal, setGoal] = useState("");
   const goalId = useId();
@@ -37,11 +40,12 @@ export default function MembershipComparison({ audience, currentTier, billingTer
       </div>
       <small>Based on your selection only. Account role, verification, product availability and existing access rules still apply. Nothing is purchased or changed here.</small>
     </div>}
+    {audience!=="fan"&&<p className="legal-note">{billingDisclosure(language,"reference")}</p>}
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))",gap:12}}>
       {(["free","pro","premium"] as const).filter(tier => !premiumOnly || tier !== "pro").map(tier => <article key={tier} className={currentTier===tier ? "plan-card hc-membership-plan is-current" : "plan-card hc-membership-plan"} >
         <div className="eyebrow">{premiumOnly ? "COACH & TEAM MANAGER" : audience.toUpperCase()} MEMBERSHIP</div>
         <h3>{tier[0].toUpperCase()+tier.slice(1)} {currentTier===tier && <small aria-label="Your current membership">· CURRENT</small>}</h3>
-        <p className="price"><strong>{tier==="free" ? "Free" : audience==="fan" ? "Not yet priced" : PLAN_PRICES[tier][billingTerm]}</strong> {tier!=="free" && audience!=="fan" && <span>{BILLING_LABELS[billingTerm]}</span>}</p>
+        <p className="price"><strong>{tier==="free" ? "Free" : audience==="fan" ? "Not yet priced" : formatUsdReference(language,PLAN_PRICES[tier][billingTerm])}</strong> {tier!=="free" && audience!=="fan" && <span>{BILLING_LABELS[billingTerm]}</span>}</p>
         {tier === "premium" && <p className="hc-plan-difference" style={{fontWeight:700,fontSize:13}}>{premiumExclusive.length ? "Everything in Pro, plus full team ratings and reviews" : "Includes all listed Pro features. No additional exclusive benefits are currently listed for this audience."}</p>}
         <ul style={{listStyle:"none",padding:0}}>
           {perks.map(perk => { const included=isAtLeastTier(tier,perk.minimum);const newlyIncluded=included&&!isAtLeastTier(currentTier,perk.minimum);

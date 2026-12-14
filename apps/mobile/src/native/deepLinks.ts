@@ -1,3 +1,5 @@
+import { reelSharePath, requestedReelId } from "../../../../lib/hoopreels/share-link.ts";
+import {privateGroupNoticeEvent,privateGroupNoticeUrl} from "../../../../lib/hoopgroups/private-group-notice-route.ts";
 import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
 import {correctionRecordFromQuery,correctionSupportPath} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
@@ -38,7 +40,10 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/owner-hq") return "/account/owner-hq";
     if (url.pathname === "/ambassador-hq") return "/account/ambassador-hq";
     if (parts.length === 3 && parts[0] === "teams" && parts[2] === "review" && safeId.test(parts[1])) return `/teams/${parts[1]}/review`;
-    if (url.pathname === "/privacy-center" || url.pathname === "/account/privacy-center") return "/account/privacy-center";
+    if (url.pathname === "/privacy-center" || url.pathname === "/account/privacy-center") {
+      const request=url.searchParams.getAll("request");
+      return "/account/privacy-center" + (request.length===1&&request[0]==="deletion"?"?request=deletion":"");
+    }
     if (url.pathname === "/support" || url.pathname === "/account/support") {
       const reel = url.searchParams.get("reportReel");
       if (reel && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reel)) return "/account/support?reportReel=" + reel;
@@ -76,6 +81,9 @@ export function nativeDestination(path: string): string {
     if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`;
     if (url.pathname === "/messages") {
       const legacy=url.searchParams.getAll("thread"),canonical=url.searchParams.getAll("conversation");
+      const notices=url.searchParams.getAll("groupNotice");
+      if(notices.length)return notices.length===1&&!legacy.length&&!canonical.length
+        ? privateGroupNoticeUrl(privateGroupNoticeEvent(notices[0]))??"/messages" : "/messages";
       const ids=[...canonical,...legacy];
       const id=ids.length===1?conversationLinkId(ids[0]):null;
       return id?"/messages?"+(canonical.length?"conversation":"thread")+"="+id:"/messages";
@@ -86,7 +94,8 @@ export function nativeDestination(path: string): string {
       const fragment=/^#post-(.+)$/i.exec(url.hash)?.[1];
       const hints=[...posts,...(fragment?[fragment]:[])];
       const post=hints.length===1?conversationLinkId(hints[0]):null;
-      return "/feed" + (post ? `?post=${post}` : "");
+      const comments=url.searchParams.getAll("comments");
+      return "/feed" + (post ? `?post=${post}${comments.length===1&&comments[0]==="1"?"&comments=1":""}` : "");
     }
     if (parts.length === 3 && parts[0] === "fan-live" && parts[1] === "room") {
       const id=conversationLinkId(parts[2]);
@@ -107,7 +116,7 @@ export function nativeDestination(path: string): string {
       return "/notifications" + (tab === "chat" || tab === "requests" || tab === "activity" ? "?tab=" + tab : "");
     }
     if (url.pathname === "/connections") return "/connections";
-    if (url.pathname === "/reels") return "/reels";
+    if (url.pathname === "/reels") return reelSharePath(requestedReelId(url.searchParams.getAll("post"))) ?? "/reels";
     if (parts.length===2&&parts[0]==="hoopgroups") {
       const slug=parseGroupInvite(parts[1]);
       if(["group","invitation","channel"].some(key=>url.searchParams.has(key)))return "/hoopgroups";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import { createChatPushReceipts, reconcileChatPush } from "../src/native/chatPushLifecycle.ts";
+import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, reconcileChatPush } from "../src/native/chatPushLifecycle.ts";
 
 const denied = { granted: false, canAskAgain: true };
 const granted = { granted: true, canAskAgain: true };
@@ -92,4 +92,60 @@ test("failed final consent read or cancellation cannot register a token",async()
     else await assert.rejects(reconcileChatPush(adapter,false,controller.signal),/unavailable/);
     assert.deepEqual(writes,[]);
   }
+});
+
+test("native registration coalesces burst events and only an explicit request can prompt",async()=>{
+ const ticks=()=>new Promise(resolve=>setImmediate(resolve));
+ const controller=new AbortController(),runs=[];
+ let finish;
+ const queue=createChatPushRefreshQueue(async prompt=>{
+  runs.push(prompt);
+  if(runs.length===1)await new Promise(resolve=>{finish=resolve;});
+ },controller.signal);
+ queue();await ticks();
+ for(let i=0;i<50;i++)queue();
+ queue(true);queue();queue();
+ assert.deepEqual(runs,[false]);
+ finish();await ticks();
+ assert.deepEqual(runs,[false,true]);
+ controller.abort();queue(true);await ticks();
+ assert.deepEqual(runs,[false,true]);
+ const source=readFileSync(new URL("../src/native/nativeChatPush.tsx",import.meta.url),"utf8");
+ assert.match(source,/const sync = createChatPushRefreshQueue\(/);
+ assert.doesNotMatch(source,/let tail = Promise.resolve/);
+});
+
+test("an offline cold tap is retryable and acknowledged only after a scoped result",async()=>{
+ const calls=[],controller=new AbortController();
+ let unreachable=true,allowed=true;
+ const tap=createChatPushTapHandler({
+  async check(){calls.push("verify");if(unreachable)throw Error("network unavailable");return allowed;},
+  navigate(){calls.push("inbox");},
+  async acknowledge(id){calls.push("ack:"+id);},
+ },controller.signal);
+ await tap("provider-1",{path:"/account"});
+ await tap("provider-1",{path:"/notifications",message:"unsafe"});
+ assert.deepEqual(calls,[]);
+ await tap("provider-1",{path:"/notifications"});
+ assert.deepEqual(calls,["verify"]);
+ unreachable=false;
+ await Promise.all([tap("provider-1",{path:"/notifications"}),tap("provider-1",{path:"/notifications"})]);
+ await tap("provider-1",{path:"/notifications"});
+ assert.deepEqual(calls,["verify","verify","inbox","ack:provider-1"]);
+ allowed=false;
+ await tap("provider-2",{path:"/notifications"});
+ assert.deepEqual(calls.slice(-2),["verify","ack:provider-2"]);
+ controller.abort();
+ await tap("provider-3",{path:"/notifications"});
+ assert.deepEqual(calls.slice(-2),["verify","ack:provider-2"]);
+});
+test("identity change while verifying a notification cannot route or clear the OS response",async()=>{
+ const controller=new AbortController(),calls=[];
+ const tap=createChatPushTapHandler({
+  async check(){controller.abort();return true;},
+  navigate(){calls.push("inbox");},
+  async acknowledge(){calls.push("clear");},
+ },controller.signal);
+ await tap("provider-1",{path:"/notifications"});
+ assert.deepEqual(calls,[]);
 });

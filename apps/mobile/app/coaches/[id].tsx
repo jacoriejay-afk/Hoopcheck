@@ -1,3 +1,5 @@
+import { BrandHeading } from "../../components/BrandHeading";
+import { Ionicons } from "@expo/vector-icons";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
 import { useEffect, useRef, useState } from "react";
@@ -80,20 +82,21 @@ function CoachDetails({id}:{id:string}){
  },[coach,id,offline,refresh,revision,authRevision]);
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,gap:t.spacing.lg,paddingBottom:100,maxWidth:720,width:"100%",alignSelf:"center"}} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>setRefresh(v=>v+1)}/>}>
   {loading?<Skeleton profile/>:error||!coach?<><Text accessibilityRole="alert" style={{color:t.foreground}}>{error||"Coach unavailable."}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>Try again</Button></>:<>
-   <GlassCard style={{gap:t.spacing.md,borderRadius:t.radius.hero}}>
-    <View style={{minHeight:76,padding:t.spacing.md,borderRadius:t.radius.card,backgroundColor:t.entityHero.background,justifyContent:"center"}}><Text style={{...t.type.caption,color:t.entityHero.ink,fontWeight:"700",letterSpacing:.8}}>COACH PROFILE</Text></View>
-    <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{coach.name}</Text>
-    <Text style={{...t.type.metadata,color:t.muted}}>{[coach.city,coach.country].filter(Boolean).join(", ")||"Location not listed"}</Text>
-   </GlassCard>
+   <View testID="coach-sideline-hero" style={{backgroundColor:"#171311",borderStartWidth:4,borderStartColor:t.accent,overflow:"hidden",minHeight:136,padding:14,gap:9,justifyContent:"center"}}>
+    <View accessible={false} pointerEvents="none" style={{position:"absolute",end:-18,top:-26,width:126,height:126,borderRadius:63,borderWidth:1,borderColor:"#53372C"}}/>
+    <View style={{flexDirection:"row",alignItems:"center",gap:7}}><Ionicons accessible={false} name="school-outline" size={20} color="#FFB588"/><Text style={{...t.type.caption,color:"#FFB588",fontWeight:"800",letterSpacing:1}}>COACH PROFILE</Text></View>
+    <BrandHeading accessibilityRole="header" size="hero" tone="#FFF6EE" accessibilityLabel={coach.name}>{coach.name}</BrandHeading>
+    <Text style={{...t.type.metadata,color:"#F0DCCD"}}>{[coach.city,coach.country].filter(Boolean).join(", ")||"Location not listed"}</Text>
+   </View>
    <NativeWatchButton targetType="coach" targetId={coach.id}/>
    {reviewAccess?.canWrite?<Button onPress={()=>router.push({pathname:"/coaches/[id]/review",params:{id:coach.id,coachName:coach.name}})}>Write a coach review</Button>:null}
    <GlassCard style={{gap:t.spacing.md}}><Text style={{...t.type.section,color:t.foreground}}>Current team</Text>
    {team?<><Text style={{color:t.foreground}}>{team.name}</Text>{team.league_name?<Text style={{color:t.muted}}>{team.league_name}</Text>:null}
    {team.basketball_type==="mens"?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.id}})}>View team</Button>:null}</>:<Text style={{color:t.muted}}>{teamError?"Team details unavailable. Refresh to try again.":coach.current_team_id?"Current team details not listed.":"Current team not listed."}</Text>}
    </GlassCard>
-   <GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Career history</Text>
-   {offline?<Text style={{color:t.muted}}>Reconnect to load coaching history.</Text>:historyError?<Text accessibilityRole="alert" style={{color:t.muted}}>Career history unavailable. Pull to retry.</Text>:history===null?<Skeleton review/>:history.length?history.map(row=><View key={row.id} style={{gap:4,paddingVertical:8}}><Text style={{color:t.foreground,fontWeight:"700"}}>{row.teamName||"Team not listed"}</Text><Text style={{color:t.muted}}>{[row.season,row.role].filter(Boolean).join(" · ")||"Season and role not listed"}</Text>{row.start_date||row.end_date?<Text style={{color:t.muted}}>{row.start_date||"Not listed"} — {row.end_date||"Not listed"}</Text>:null}{row.teamName&&safeId.test(row.team_id)?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:row.team_id}})}>View team</Button>:null}</View>):<Text style={{color:t.muted}}>No historical assignments listed.</Text>}
-   </GlassCard>
+   <View style={{gap:t.spacing.sm,borderTopWidth:2,borderTopColor:t.accent,paddingVertical:9}}><BrandHeading accessibilityRole="header">Career history</BrandHeading>
+   {offline?<Text style={{color:t.muted}}>Reconnect to load coaching history.</Text>:historyError?<Text accessibilityRole="alert" style={{color:t.muted}}>Career history unavailable. Pull to retry.</Text>:history===null?<Skeleton review/>:history.length?history.map(row=><View key={row.id} style={{gap:4,paddingVertical:8,borderBottomWidth:1,borderBottomColor:t.border,paddingStart:6}}><Text style={{color:t.foreground,fontWeight:"700"}}>{row.teamName||"Team not listed"}</Text><Text style={{color:t.muted}}>{[row.season,row.role].filter(Boolean).join(" · ")||"Season and role not listed"}</Text>{row.start_date||row.end_date?<Text style={{color:t.muted}}>{row.start_date||"Not listed"} — {row.end_date||"Not listed"}</Text>:null}{row.teamName&&safeId.test(row.team_id)?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:row.team_id}})}>View team</Button>:null}</View>):<Text style={{color:t.muted}}>No historical assignments listed.</Text>}
+   </View>
    <GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Approved reviews</Text>
    {offline?<Text style={{color:t.muted}}>Reconnect to verify review access. Reviews are not available offline.</Text>:reviewError?<Text accessibilityRole="alert" style={{color:t.muted}}>Review access unavailable. Pull to retry.</Text>:reviewAccess===null?<Skeleton review/>:!reviewAccess.canReadFull?<Text style={{color:t.muted}}>Full reviews require an eligible membership.</Text>:reviewAccess.reviews.length?reviewAccess.reviews.map(review=><View key={review.id} style={{gap:6,paddingVertical:8}}><Text style={{color:t.accent}}>{review.overall_rating==null?"Rating not listed":review.overall_rating+"/5 overall"}</Text>{review.title?<Text style={{color:t.foreground,fontWeight:"700"}}>{review.title}</Text>:null}{review.body?<Text style={{color:t.foreground}}>{review.body}</Text>:null}<Text style={{color:t.muted}}>{new Date(review.created_at).toLocaleDateString()}</Text></View>):<Text style={{color:t.muted}}>No approved reviews available.</Text>}
    </GlassCard>

@@ -44,6 +44,16 @@ export function createPlayProductionRuntime(p:{
   return {...s};
  };
  const accountId=(owner:string)=>p.provider.accountId(owner);
+ const fingerprint=(token:string)=>p.vault.fingerprint(token,"production");
+ async function verifyOwnedClaim(owner:string,token:string,claim:{productId:string;basePlanId:string}){
+  const initial=await p.provider.verify(owner,token);
+  // A previously fulfilled replacement can itself be the next predecessor.
+  const evidence=initial.state==="unsupported"?await p.provider.verifyLinked(owner,token,fingerprint):initial;
+  if(evidence.product?.productId!==claim.productId||evidence.product.basePlanId!==claim.basePlanId)return "invalid";
+  if(evidence.state==="inactive")return "inactive";
+  if(evidence.state==="eligible_for_reconciliation")return "grantable";
+  return "invalid";
+ }
  const intentPorts={enabled:p.enabled,authorize:auth,accountId,quote:async(s:Session,q:Quote)=>{
   const rows=await p.catalog(s,q);
   const matches=rows.filter(v=>v.productId===q.productId&&v.basePlanId===q.basePlanId&&v.priceMicros===q.priceMicros&&v.currency===q.currency);
@@ -56,8 +66,7 @@ export function createPlayProductionRuntime(p:{
     const s=await auth(request);if(!s||!uuid.test(intentId)||!/^[A-Za-z0-9._~-]{16,4096}$/.test(oldToken))return null;
     const fingerprint=(t:string)=>p.vault.fingerprint(t,"production"),fp=fingerprint(oldToken),claim=await p.db.lookup(fp);
     if(!claim||claim.owner!==s.owner)return null;
-    const evidence=await p.provider.verify(s.owner,oldToken);
-    if(evidence.state!=="eligible_for_reconciliation"||evidence.product?.productId!==claim.productId||evidence.product.basePlanId!==claim.basePlanId||!same(s,await auth(request)))return null;
+    if(await verifyOwnedClaim(s.owner,oldToken,claim)!=="grantable"||!same(s,await auth(request)))return null;
     const mode=await p.db.reserveReplacement(s.owner,s.sessionId,intentId,fp,accountId(s.owner));
     return mode&&same(s,await auth(request))?{owner:s.owner,environment:"production",intentId,oldProduct:claim.productId,mode}:null;
    }catch{return null;}
@@ -71,14 +80,14 @@ export function createPlayProductionRuntime(p:{
    * entitlement. Returns the sync outcome string, or null when the
    * session did not survive re-authorization. */
   async syncReplacement(request:Request,s:Session,productId:string,token:string,intentId:string|null):Promise<string|null>{
-   const linked=await p.provider.verifyLinked(s.owner,token,(t:string)=>p.vault.fingerprint(t,"production"));
+   const linked=await p.provider.verifyLinked(s.owner,token,fingerprint);
    if(!linked.previousFingerprint||!linked.previousToken||!linked.product||linked.product.productId!==productId||!canPurchasePlayProduct(s.role,linked.product)||!linked.expiresAt)return "held";
    const product=playProduct(productId,linked.product.basePlanId);
    if(!product||!same(s,await auth(request)))return "held";
    // H1 gate applies to intent-bound replacement purchases too: the
    // verified token's regionCode must equal the intent's bound region.
    if(intentId){
-    const expected=await p.db.intentRegion(intentId,s.owner).catch(()=>null)??await p.db.regionOfRecord(s.owner).catch(()=>null);
+    const expected=await p.db.intentRegion(intentId,s.owner).catch(()=>null);
     if(!linked.regionCode||!expected||linked.regionCode!==expected)return "held";
    }
    // Rule 5 evidence: open the predecessor's sealed claim and verify
@@ -90,8 +99,7 @@ export function createPlayProductionRuntime(p:{
     const claim=await p.db.lookup(linked.previousFingerprint);
     if(claim&&claim.owner===s.owner){
      const oldToken=p.vault.open({version:1,fingerprint:claim.fingerprint,envelope:claim.credentialEnvelope},s.owner,"production");
-     const oldEvidence=await p.provider.verify(s.owner,oldToken).catch(()=>null);
-     oldState=!oldEvidence?"unavailable":oldEvidence.state==="invalid"?"invalid":oldEvidence.state==="inactive"?"inactive":"grantable";
+     oldState=await verifyOwnedClaim(s.owner,oldToken,claim);
     }
    }catch{oldState="unavailable";}
    if(!same(s,await auth(request)))return null;
@@ -101,17 +109,24 @@ export function createPlayProductionRuntime(p:{
    },{owner:s.owner,product,expiresAt:linked.expiresAt,sealed:p.vault.seal(token,s.owner,"production"),previousFingerprint:linked.previousFingerprint,linkAttested:true,oldState});
    if(classification.kind==="rejected_replay")return "held";
    if(classification.kind==="held_review")return "held";
-   // Classified legitimate: confirm the durable receipt, acknowledge
-   // while the provider still shows the purchase pending, then record
-   // the region of record from the verified token (H1 primary source).
+   // Do not let a test, unbound, switched or changed purchase inherit an
+   // acknowledgment or confirmation from the durable successor.
    const receipt=classification.receipt;
-   if(!await p.db.confirm(receipt).catch(()=>false))return "pending_reconciliation";
-   const latest=await p.provider.verifyLinked(s.owner,token,(t:string)=>p.vault.fingerprint(t,"production")).catch(()=>null);
-   if(!latest||latest.state==="pending_ack"){
-    if(!latest)return "pending_reconciliation";
-    if(!await p.provider.acknowledge(s.owner,token,productId).catch(()=>false))return "pending_acknowledgment";
-   }else if(latest.state!=="eligible_for_reconciliation")return "pending_reconciliation";
-   if(linked.regionCode)await p.db.recordRegion(s.owner,linked.regionCode).catch(()=>false);
+   const expected={productId:receipt.productId,basePlanId:receipt.basePlanId,expiresAt:receipt.expiresAt,previousFingerprint:linked.previousFingerprint,regionCode:linked.regionCode};
+   const sameBinding=(v:Awaited<ReturnType<Provider["verifyLinked"]>>|null)=>v?.product?.productId===expected.productId
+    &&v.product.basePlanId===expected.basePlanId&&v.previousFingerprint===expected.previousFingerprint
+    &&v.expiresAt===expected.expiresAt&&v.regionCode===expected.regionCode&&Date.parse(expected.expiresAt)>p.now();
+   const currentReceipt=async()=>same(s,await auth(request))&&await p.db.confirm(receipt).catch(()=>false);
+   if(!await currentReceipt())return "pending_reconciliation";
+   const latest=await p.provider.verifyLinked(s.owner,token,fingerprint).catch(()=>null);
+   if(!sameBinding(latest))return "pending_reconciliation";
+   if(latest?.state==="pending_ack"){
+    if(!await p.provider.acknowledgeLinked(s.owner,token,expected,fingerprint,currentReceipt).catch(()=>false))return "pending_acknowledgment";
+   }else if(latest?.state!=="eligible_for_reconciliation")return "pending_reconciliation";
+   const final=await p.provider.verifyLinked(s.owner,token,fingerprint).catch(()=>null);
+   if(final?.state!=="eligible_for_reconciliation"||!sameBinding(final)||!await currentReceipt()||!await p.db.reconcile(receipt).catch(()=>false))return "pending_reconciliation";
+   if(!same(s,await auth(request)))return "pending_reconciliation";
+   if(final.regionCode)await p.db.recordRegion(s.owner,final.regionCode).catch(()=>false);
    return await same(s,await auth(request))?"production_fulfillment_confirmed":"pending_reconciliation";
   },
   async sync(request:Request,productId:string,token:string,intentId:string|null=null){
@@ -133,19 +148,21 @@ export function createPlayProductionRuntime(p:{
     // region whose catalog produced the accepted quote). Absence or
     // mismatch fails closed — the purchase is held for reconciliation,
     // never granted at the quoted region's price, never auto-refunded.
-    if(intentId){
-     const expected=await p.db.intentRegion(intentId,s.owner).catch(()=>null)??await p.db.regionOfRecord(s.owner).catch(()=>null);
-     if(!first.regionCode||!expected||first.regionCode!==expected)return {owner:s.owner,environment:"production",outcome:"held",membershipGranted:false};
-    }
+    const intentRegion=intentId?await p.db.intentRegion(intentId,s.owner).catch(()=>null):null;
+    if(intentId&&(!intentRegion||first.regionCode!==intentRegion))return {owner:s.owner,environment:"production",outcome:"held",membershipGranted:false};
     const current=async()=>same(s,await auth(request));
     const outcome=await reconcileProductionPurchase({owner:s.owner,role:s.role,productId,basePlanId:product.basePlanId,token},{
      now:p.now,authorize:current,
-     verify:(o,t)=>p.provider.verify(o,t),
+     verify:async(o,t)=>{
+      const verified=await p.provider.verify(o,t);
+      return intentRegion&&verified.regionCode!==intentRegion?{state:"invalid"}:verified;
+     },
      seal:(t,o,scope)=>p.vault.seal(t,o,scope),
      claim:(o,v,sealed)=>p.db.claimBound(o,accountId(o),v,sealed,intentId),
      fulfill:(o,v,sealed,expiresAt)=>p.db.fulfill(o,v,sealed,expiresAt),
      confirmFulfillment:(r:Receipt)=>p.db.confirm(r),
-     acknowledge:(r:Receipt,t)=>p.provider.acknowledge(r.owner,t,r.productId),
+     acknowledge:(r:Receipt,t)=>p.provider.acknowledge(r.owner,t,{productId:r.productId,basePlanId:r.basePlanId,expiresAt:r.expiresAt,regionCode:intentRegion},
+      async()=>await current()&&await p.db.confirm(r).catch(()=>false)&&await current()),
      reconcile:(r:Receipt)=>p.db.reconcile(r),
     });
     // H1: a confirmed fulfillment from a server-verified purchase is

@@ -1,7 +1,7 @@
 /** New provider expansion policy. Pure gate; callers must use trusted reviewed records.
  * This file is not an authorization, legal opinion, or an active production switch.
  */
-export const DATA_PROVIDERS=["api-sports","balldontlie","highlightly","thesportsdb","fiba-gdap","eurobasket","teamkeys","sportsdataverse","sportradar","goalserve","league-direct"] as const;
+export const DATA_PROVIDERS=["api-sports","balldontlie","highlightly","sportapi","sportdb","thesportsdb","fiba-gdap","eurobasket","teamkeys","sportsdataverse","sportradar","goalserve","league-direct"] as const;
 export type DataProvider=typeof DATA_PROVIDERS[number];
 export type DataKind="fixtures"|"scores"|"standings"|"directory"|"player-stats"|"artwork";
 export type DataUse="evaluate"|"cache"|"web-display"|"app-display"|"notifications";

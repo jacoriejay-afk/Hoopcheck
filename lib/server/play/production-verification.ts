@@ -1,7 +1,7 @@
 import "server-only";
 import { createPrivateKey, sign } from "node:crypto";
 import { PLAY_PACKAGE, PLAY_PRODUCTS, playProduct } from "../../billing/play-products";
-import { classifyPlaySubscription, classifyPlayProductionLinkedSubscription, playLifecycle, playPayloadRegionCode } from "../../billing/play-subscription";
+import { classifyPlaySubscription, classifyPlayProductionLinkedSubscription, observeProductionPlayLifecycle, playLifecycle, playPayloadRegionCode } from "../../billing/play-subscription";
 import { playAccountId } from "./verification";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -44,7 +44,7 @@ export function validPlayProduction(env: Env): boolean {
   try {
     const actual = new URL(env.NEXT_PUBLIC_SUPABASE_URL);
     return actual.protocol === "https:" && actual.hostname === PRODUCTION_SUPABASE_HOST &&
-      actual.pathname === "/" && !actual.username && !actual.password && !actual.search && !actual.hash;
+      actual.pathname === "/" && !actual.port && !actual.username && !actual.password && !actual.search && !actual.hash;
   } catch { return false; }
 }
 
@@ -119,6 +119,18 @@ export function createPlayProductionVerificationClient(env: Env = process.env, r
     return readJson(request, API_ORIGIN + "/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/purchases/subscriptionsv2/tokens/" + encodeURIComponent(token), { method: "GET", headers: { Authorization: "Bearer " + auth, Accept: "application/json" } });
   }
 
+  async function postAcknowledgment(token:string,productId:string,current:()=>Promise<boolean>){
+    const bearer=await accessToken();
+    if(!validPlayProduction(env)||!(await current())||!validPlayProduction(env))return false;
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const url = API_ORIGIN + "/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/purchases/subscriptions/" + encodeURIComponent(productId) + "/tokens/" + encodeURIComponent(token) + ":acknowledge";
+      const response = await request(url, { method: "POST", headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" }, body: "{}", redirect: "error", cache: "no-store", signal: controller.signal });
+      await response.body?.cancel();
+      return response.ok && !response.redirected;
+    } catch { return false; } finally { clearTimeout(timer); }
+  }
+
   return {
     /** Production regional catalog evidence for intent issuance: the same
      * Developer API subscriptions read as the test client, classified for
@@ -141,6 +153,12 @@ export function createPlayProductionVerificationClient(env: Env = process.env, r
      * the payload's regionCode (H1: Google's billing country/region at
      * grant time — the fulfillment region gate and the region of record
      * are built from this server-response value only). */
+    async observeLifecycle(owner: string, token: unknown) {
+      if (!validPlayProduction(env)) throw unavailable();
+      const payload=await readSubscription(token);
+      if (!validPlayProduction(env)) throw unavailable();
+      return observeProductionPlayLifecycle(payload,playAccountId(owner,accountKey),clock());
+    },
     async verify(owner: string, token: unknown) {
       if (!validPlayProduction(env)) throw unavailable();
       const payload = await readSubscription(token);
@@ -170,21 +188,39 @@ export function createPlayProductionVerificationClient(env: Env = process.env, r
      * after durable fulfillment is committed and a fresh verify() still
      * shows the purchase pending acknowledgement — see
      * production-fulfillment.ts. Returns true only on a clean 2xx. */
-    async acknowledge(owner: string, token: unknown, productId: string) {
-      if (!validPlayProduction(env)) throw unavailable();
-      if (typeof token !== "string" || !/^[A-Za-z0-9._~-]{16,4096}$/.test(token)) throw unavailable();
-      if (!PLAY_PACKAGE || !playProduct(productId, "monthly") && !playProduct(productId, "six-month") && !playProduct(productId, "annual")) throw unavailable();
-      // Re-verify immediately before acknowledging: provider state can change.
+    async acknowledge(
+      owner: string,
+      token: string,
+      receipt: { productId:string;basePlanId:string;expiresAt:string;regionCode:string|null },
+      current: ()=>Promise<boolean>,
+    ) {
+      if (!validPlayProduction(env) || typeof token !== "string" || !/^[A-Za-z0-9._~-]{16,4096}$/.test(token) ||
+          !playProduct(receipt.productId,receipt.basePlanId) || !(Date.parse(receipt.expiresAt)>clock()) || !await current()) return false;
       const decision = await this.verify(owner, token);
-      if (decision.state !== "pending_ack" || decision.product?.productId !== productId) return false;
-      const bearer = await accessToken();
-      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
-      try {
-        const url = API_ORIGIN + "/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/purchases/subscriptions/" + encodeURIComponent(productId) + "/tokens/" + encodeURIComponent(token) + ":acknowledge";
-        const response = await request(url, { method: "POST", headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" }, body: "{}", redirect: "error", cache: "no-store", signal: controller.signal });
-        await response.body?.cancel();
-        return response.ok && !response.redirected;
-      } catch { return false; } finally { clearTimeout(timer); }
+      if (decision.state !== "pending_ack" || decision.product?.productId !== receipt.productId ||
+          decision.product.basePlanId !== receipt.basePlanId || decision.expiresAt !== receipt.expiresAt ||
+          (receipt.regionCode!==null && decision.regionCode!==receipt.regionCode)) return false;
+      // Credential exchange is asynchronous. Fence again after it and
+      // immediately before the provider write; no acknowledgment on a stale
+      // fulfillment receipt, account session, or expired subscription.
+      return postAcknowledgment(token,receipt.productId,async()=>await current()&&Date.parse(receipt.expiresAt)>clock());
+    },
+    /** Linked tokens may be acknowledged only against a confirmed durable
+     * successor receipt, never by weakening the plain classifier. Re-read
+     * Google evidence immediately before attempting the write. */
+    async acknowledgeLinked(
+      owner: string,
+      token: string,
+      receipt: {productId:string;basePlanId:string;expiresAt:string;previousFingerprint:string;regionCode:string|null},
+      fingerprint: (value:string)=>string,
+      current: ()=>Promise<boolean>,
+    ) {
+      if(!validPlayProduction(env)||!playProduct(receipt.productId,receipt.basePlanId)||! /^[a-f0-9]{64}$/.test(receipt.previousFingerprint)||!await current())return false;
+      const decision=await this.verifyLinked(owner,token,fingerprint);
+      if(decision.state!=="pending_ack"||decision.product?.productId!==receipt.productId||
+         decision.product.basePlanId!==receipt.basePlanId||decision.previousFingerprint!==receipt.previousFingerprint||
+         decision.expiresAt!==receipt.expiresAt||decision.regionCode!==receipt.regionCode||Date.parse(receipt.expiresAt)<=clock())return false;
+      return postAcknowledgment(token,receipt.productId,async()=>Date.parse(receipt.expiresAt)>clock()&&await current());
     },
   };
 }

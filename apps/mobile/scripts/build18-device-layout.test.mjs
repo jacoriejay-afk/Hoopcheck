@@ -9,13 +9,14 @@ test("Build 18: stack headers reserve space and block scrolling content behind t
   assert.match(layout, /headerTransparent: false/);
   assert.doesNotMatch(layout, /headerTransparent: true/);
   assert.match(layout, /headerStyle: \{ backgroundColor: theme\.background \}/);
-  assert.match(header, /backgroundColor: theme\.background/);
+  assert.match(header, /backgroundColor: onArena \? "#09090B" : theme\.background/);
   assert.match(header, /paddingTop: insets\.top/);
   assert.match(header, /<GlassSurface navigation/);
   for (const route of ["teams/[id]", "leagues/[id]", "womens/[id]", "womens/leagues/[id]", "players/[id]"]) {
     const page = read("../app/" + route + ".tsx");
     assert.doesNotMatch(page, /insets\.top/);
-    assert.match(page, /paddingTop: 12/);
+    if (route === "teams/[id]" || route === "womens/[id]") assert.match(page, /<TeamReferenceHero/);
+    else assert.match(page, /paddingTop: 12/);
     assert.match(page, /edges=\{\["left", "right", "bottom"\]\}/);
     assert.match(page, /paddingBottom: 100/);
   }
@@ -31,10 +32,10 @@ test("Build 18: shared directory screens use one stack Back control", () => {
 
 test("Build 18: Home menu and search stay in flow with a dedicated scroll viewport", () => {
   const page = read("../app/dashboard.tsx");
-  assert.match(page, /styles\.pinnedHeader, \{ backgroundColor: theme\.background \}/);
+  assert.match(page, /styles\.pinnedHeader, \{ backgroundColor: theme\.dark\?theme\.background:orangeIdentity\.lightBackground \}/);
   assert.match(page, /pinnedHeader: \{ flexShrink: 0/);
   assert.match(page, /scrollViewport: \{ flex: 1 \}/);
-  assert.match(page, /alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6/);
+  assert.match(page, /alignSelf: "flex-end", direction, width: 260, maxWidth: "100%", marginTop: 6/);
   assert.doesNotMatch(page, /position: "absolute"/);
   assert.match(page, /onScrollBeginDrag=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.match(page, /scrollEnabled=\{!searchOpen\}/);

@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {searchSurfaceText} from "../lib/mobile-copy/search-surface-copy";
 import {normalizeRecentSearches} from "../apps/mobile/src/native/searchHistory";
 type Snapshot={owner:string;items:string[]};
 type Failure={owner:string;message:string};
@@ -32,13 +33,13 @@ export function useSearchHistory(owner:string|null|undefined){
  }
  return {items:owner&&snapshot?.owner===owner?snapshot.items:[],error:owner&&failure?.owner===owner?failure.message:"",remember:(value:string)=>{if(value.trim().length>=2)change(items=>[value,...items]);},remove:(value:string)=>change(items=>items.filter(item=>item!==value)),clear:()=>change(()=>[],true)};
 }
-export function SearchHistory({items,error,spanish,onSelect,onRemove,onClear}:{items:string[];error:string;spanish:boolean;onSelect:(value:string)=>void;onRemove:(value:string)=>void;onClear:()=>void}){
+export function SearchHistory({items,error,language,onSelect,onRemove,onClear}:{items:string[];error:string;language:string;onSelect:(value:string)=>void;onRemove:(value:string)=>void;onClear:()=>void}){
  if(!items.length&&!error)return null;
  return <section className="hc-search-recent">
-  <div className="hc-search-history-heading"><h2>{spanish?"Búsquedas recientes":"Recent searches"}</h2>
-   <button type="button" aria-label={spanish?"Borrar todo el historial de búsqueda":"Clear all search history"} onClick={onClear}>{spanish?"Borrar todo":"Clear all"}</button>
+  <div className="hc-search-history-heading"><h2>{searchSurfaceText(language,"history")}</h2>
+   <button type="button" aria-label={searchSurfaceText(language,"clearHistory")} onClick={onClear}>{searchSurfaceText(language,"clear")}</button>
   </div>
-  {error&&<p role="alert">{error}</p>}
-  <ul>{items.map(item=><li key={item}><button type="button" onClick={()=>onSelect(item)}>{item}</button><button type="button" aria-label={(spanish?"Eliminar ":"Remove ")+item} onClick={()=>onRemove(item)}>×</button></li>)}</ul>
+  {error&&<p role="alert">{searchSurfaceText(language,"historyError")}</p>}
+  <ul>{items.map(item=><li key={item}><button type="button" dir="auto" onClick={()=>onSelect(item)}>{item}</button><button type="button" aria-label={searchSurfaceText(language,"remove",item)} onClick={()=>onRemove(item)}>×</button></li>)}</ul>
  </section>;
 }

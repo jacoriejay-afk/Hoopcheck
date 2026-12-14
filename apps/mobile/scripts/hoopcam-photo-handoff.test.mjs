@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {test} from "node:test";
+const read=name=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
+
+test("the dedicated camera and verification evidence keep different media contracts",()=>{
+  const screen=read("components/PrivateVideoCapture.tsx");
+  assert.match(screen,/<HoopCheckCamera videoOnly=\{purpose==="verification"\}/);
+  assert.match(screen,/capture.kind==="photo"[\s\S]{0,180}captureEpoch.current.matches\(epoch\)/);
+  assert.match(screen,/if\(purpose!=="highlight"\|\|!isCameraCacheFile\(value.uri\)\|\|value.type!=="image\/jpeg"/);
+  assert.match(screen,/canPublish=\{canWriteFeed&&publicationReceiptsEnabled\}/);
+  assert.match(screen,/await waitForPhotoForeground[\s\S]{0,160}await readCurrentOwnerToken\(\)/);
+});
+
+test("HoopCam photos need explicit review and never use the raw-video export path",()=>{
+  const studio=read("components/HoopCamPhotoStudio.tsx");
+  const composer=read("components/MediaPostComposer.tsx");
+  assert.match(studio,/libraryOnly cameraPhoto=\{photo\} caption=\{caption\}/);
+  assert.match(studio,/await token\(\);[\s\S]*Sharing.shareAsync\(current.uri/);
+  assert.match(studio,/cameraPhotoCanPublish=\{canPublish\} cameraPhotoShare=\{share\}/);
+  assert.match(composer,/const activePhoto=photos\[0\]/);
+  assert.match(composer,/await cameraPhotoShare\(activePhoto\)/);
+  assert.match(composer,/if \(!canPublish \|\| working.current/);
+  assert.match(composer,/canPublish&&publicationReceiptsEnabled/);
+  assert.doesNotMatch(studio,/publishMediaPost\(|sendWithPublicationReceipt\(/);
+  assert.match(composer,/useState<Photo\[\]>\(\(\)=>cameraPhoto&&!reelSourceOnly\?\[cameraPhoto\]:\[\]\)/);
+  assert.match(composer,/sendWithPublicationReceipt\(userId/);
+  assert.match(composer,/temporary\)discardCameraFile\(uri\)/);
+});
+
+test("Chat camera output stays as the active caller's JPEG draft pending an explicit send",()=>{
+  const chat=read("app/messages.tsx");
+  const camera=read("components/chat/ChatCameraPhoto.tsx");
+  assert.match(camera,/Platform.OS==="web"\)return null/);
+  assert.match(camera,/<HoopCheckCamera photoOnly/);
+  const body=chat.slice(chat.indexOf("function acceptCameraPhoto"),chat.indexOf("async function sendVoice"));
+  assert.match(body,/selected.status!=="accepted"/);
+  assert.match(body,/await verifyChatPeer\(userId,peer,signal\)/);
+  assert.match(body,/authIdentity.current===userId/);
+  assert.match(body,/preview:photo.uri,attempted:false/);
+  assert.match(body,/!retained\)discardCameraFile\(photo.uri\)/);
+  assert.doesNotMatch(body,/sendAttachmentMessage\(|\.upload\(|\.insert\(/);
+});
+
+test("cancelling a photo retake keeps the existing reviewed photo, caption, and edits mounted",()=>{
+  const screen=read("components/PrivateVideoCapture.tsx");
+  const studio=read("components/HoopCamPhotoStudio.tsx");
+  assert.match(screen,/if\(photo&&purpose==="highlight"\)return <><HoopCamPhotoStudio key=\{photo.uri\}/);
+  assert.match(screen,/openingCamera=\{busy\|\|open!==null\} cameraError=\{message\}/);
+  assert.match(screen,/onExit=\{clear\}[\s\S]*?\/>\{cameraModal\}<\/>/);
+  assert.doesNotMatch(screen,/if\(photo&&open===null/);
+  assert.match(studio,/cameraError\?<Text accessibilityRole="alert"/);
+  assert.match(studio,/disabled=\{busy\|\|openingCamera\} onPress=\{onRetake\}/);
+  assert.match(studio,/pointerEvents=\{openingCamera\?"none":"auto"\}><|pointerEvents=\{openingCamera\?"none":"auto"\} /);
+});

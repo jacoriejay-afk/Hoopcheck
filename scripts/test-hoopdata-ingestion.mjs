@@ -6,7 +6,7 @@ const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8"
 const code = ts.transpileModule(read("lib/hoopdata-ingestion.ts"), {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const { validateProviderSnapshot, validatedProviderScore, providerTipoff, scoreSnapshotFreshness } =
+const { validateProviderSnapshot, validatedProviderScore, providerTipoff, primaryScheduleTipoff, scoreSnapshotFreshness } =
   await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 test("provider duplicates are rejected even when numeric and string IDs differ in representation", () => {
   assert.equal(validateProviderSnapshot([{id:1},{id:"2"}]), true);
@@ -38,21 +38,20 @@ test("ingestion rejects duplicate snapshots before writes and preserves distinct
   const route = read("app/api/cron/live-basketball/route.ts");
   const validation = route.indexOf("validateProviderSnapshot(payload.response)");
   assert.ok(validation > 0 && validation < route.indexOf('.from("fan_live_team_provider_map")'));
-  assert.ok(validation < route.indexOf('.upsert(rows,'));
+  assert.ok(validation < route.indexOf('.upsert(scheduleTick?rows.map(fixtureFields):rows,'));
   assert.ok(route.includes('providerStatus === "POST" || providerStatus === "SUSP" ? "postponed"'));
   assert.ok(route.includes('providerStatus === "ABD" ? "abandoned"'));
   assert.ok(route.includes("if (!startDate) continue"));
-  assert.ok(route.includes('upsert(rows, { onConflict: "provider_source,provider_game_id" })'));
+  assert.ok(route.includes('upsert(scheduleTick?rows.map(fixtureFields):rows, { onConflict: "provider_source,provider_game_id" })'));
   assert.equal((route.match(/await fetch\(/g)||[]).length,1);
 });
-test("live games distinguish source freshness from UI refresh and support legacy schema", () => {
+test("game schedule never requests score freshness or calls a refresh a provider result", () => {
   const hub = read("app/live-games/page.tsx");
-  assert.ok(hub.includes('gameFields + ",score_updated_at"'));
-  assert.ok(hub.includes('result.error?.code === "42703" ? readGames(gameFields) : result'));
-  assert.ok(hub.includes("Score update delayed"));
-  assert.ok(hub.includes("Score freshness unavailable"));
+  assert.doesNotMatch(hub,/score_updated_at|home_score|away_score/);
+  assert.ok(hub.includes("Schedule last checked"));
+  assert.ok(hub.includes("Previously") || hub.includes("previously loaded fixtures"));
+  assert.ok(hub.includes("Past fixtures"));
 });
-
 test("Basketball Data Center uses verified owner access before any privileged reads",()=>{
   const page=read("app/owner-hq/basketball-data/page.tsx");
   assert.ok(page.indexOf('await requireAmbassadorSession("/owner-hq/basketball-data",true)')>0);
@@ -584,4 +583,15 @@ test("Spanish FEB evidence requires exact season and side and preserves ambiguou
  assert.equal(review("c").reviewedRosterLeagueIds.includes("women"),false);
  assert.deepEqual(review("d").reviewedRosterLeagueIds,["women"]);
  assert.deepEqual(review("e").reviewedRosterLeagueIds,[]);
+});
+
+test("schedule-only primary rejects TBD, clock disagreement and outside Baku day",()=>{
+ const instant="2026-12-13T21:30:00.000Z",baku="2026-12-14T01:30:00+04:00",unix=Date.parse(instant)/1000;
+ assert.equal(primaryScheduleTipoff("NS",unix,baku,"2026-12-14"),instant);
+ assert.equal(primaryScheduleTipoff("NS",null,instant,"2026-12-14"),instant);
+ assert.equal(primaryScheduleTipoff("NS",unix+3600,baku,"2026-12-14"),null);
+ assert.equal(primaryScheduleTipoff("NS",unix,baku,"2026-12-13"),null);
+ assert.equal(primaryScheduleTipoff("TBD",unix,baku,"2026-12-14"),null);
+ assert.equal(primaryScheduleTipoff("NS",null,"2026-02-30T01:30:00+04:00","2026-03-02"),null);
+ assert.equal(primaryScheduleTipoff("NS",unix,"2026-12-14T01:30:00","2026-12-14"),null);
 });

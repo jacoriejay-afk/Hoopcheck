@@ -31,7 +31,7 @@ function fixture(owner=lease.ownerId,options={}){
   assert.equal(body.get("token"),token);
   assert.equal(body.get("token_type_hint"),"refresh_token");
   assert.equal(body.get("client_secret").split(".").length,3);
-  return new Response(null,{status:options.fail?503:200});
+  return new Response(null,{status:options.status??(options.fail?503:200)});
  };
  return {rpc,calls,rows:()=>rows,revoke:(encrypted,owner,sub)=>revokeAppleAuthorization(encrypted,owner,sub,key,config,provider)};
 }
@@ -52,4 +52,34 @@ test("actual provider rejection keeps encrypted credential available for retry",
  const f=fixture(lease.ownerId,{fail:true});
  await assert.rejects(revokeDeletionAppleAuthorizations(f.rpc,lease,f.revoke));
  assert.deepEqual(f.calls,["provider"]);assert.equal(f.rows().length,1);
+});
+
+test("non-final successful HTTP status is not an Apple revocation receipt",async()=>{
+ for(const status of [202,204]){
+  const f=fixture(lease.ownerId,{status});
+  await assert.rejects(revokeDeletionAppleAuthorizations(f.rpc,lease,f.revoke),/not confirmed/);
+  assert.deepEqual(f.calls,["provider"]);assert.equal(f.rows().length,1);
+ }
+});
+
+test("revocation pause while digest scope is read prevents sending token to provider",async()=>{
+ const f=fixture();
+ let allowed=true;
+ const wrapped={rpc:async(name,args)=>{
+  const result=await f.rpc.rpc(name,args);
+  if(name==="list_account_deletion_apple_revocations")allowed=false;
+  return result;
+ }};
+ await assert.rejects(revokeDeletionAppleAuthorizations(wrapped,lease,f.revoke,async()=>{if(!allowed)throw Error("Worker paused");}),/Worker paused/);
+ assert.deepEqual(f.calls,[]);
+ assert.equal(f.rows().length,1);
+});
+
+test("revocation pause during provider request keeps credential for fenced reconciliation",async()=>{
+ const f=fixture();
+ let allowed=true;
+ const revoke=async(...args)=>{await f.revoke(...args);allowed=false;};
+ await assert.rejects(revokeDeletionAppleAuthorizations(f.rpc,lease,revoke,async()=>{if(!allowed)throw Error("Worker paused");}),/Worker paused/);
+ assert.deepEqual(f.calls,["provider"]);
+ assert.equal(f.rows().length,1);
 });

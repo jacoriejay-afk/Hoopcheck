@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 const source = readFileSync(new URL("../app/feed.tsx", import.meta.url), "utf8");
 test("blocking is available for other authors even in ordinary HoopFeed", () => {
-  assert.match(source, /\{post\.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Block this HoopCheck account"/);
+  assert.match(source, /\{post\.author_id !== uid && \(reels \|\| \(postMenu\?\.scope===scope && postMenu\.id===post\.id\)\) && <Pressable accessibilityRole="button" accessibilityLabel=\{feedLabel\("blockAccount"\)\}/);
   assert.match(source, /!blocksVerified \|\| !isFeedId\(authorId\) \|\| authorId === uid/);
 });
 test("all feed modes require verified, account-scoped blocking and exclude blocked authors", () => {
@@ -25,7 +25,7 @@ test("comment requests are scoped to account, navigation and latest request",()=
   assert.match(source,/commentEpoch\.current === epoch && commentRequests\.current\.get\(postId\) === requestId/);
   assert.match(source,/if \(!isCurrent\(\)\) return/);
   assert.match(source,/commentRequests\.current\.clear\(\)/);
-  assert.match(source,/if \(commentEpoch\.current !== epoch \|\| viewer\.current\.scope !== scope \|\| !viewer\.current\.canRead\) return/);
+  assert.match(source,/if\(commentEpoch\.current!==epoch\|\|viewer\.current\.scope!==scope\|\|viewer\.current\.uid!==uid\|\|!viewer\.current\.canRead\)return/);
 });
 
 

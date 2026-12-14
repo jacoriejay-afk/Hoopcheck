@@ -1,5 +1,15 @@
 name: Android Highlight unsigned native compilation
 on:
+  push:
+    branches: ["qa/build25-regional-billing-20261213"]
+    paths:
+      - "apps/mobile/modules/hoopcheck-highlight-renderer/**"
+      - "apps/mobile/package.json"
+      - "apps/mobile/package-lock.json"
+      - "apps/mobile/app.config.*"
+      - "apps/mobile/app.json"
+      - "apps/mobile/plugins/**"
+      - ".github/workflows/android-highlight-native.yml"
   pull_request:
     branches: ["integration/build17-development", "qa/hoopcheck-master-acceptance", "main"]
     paths:
@@ -13,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-highlight-${{ github.event.pull_request.number }}
+  group: android-highlight-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 jobs:
   android-highlight-compile:
@@ -31,8 +41,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact candidate source
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test -n "$EXPECTED_SHA" && test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -57,17 +71,41 @@ jobs:
         working-directory: apps/mobile/android
         run: |
           set -euo pipefail
+          refresh=()
           for attempt in 1 2 3; do
             log="$(mktemp)"
-            if ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee "$log"; then
+            if ./gradlew :hoopcheck-highlight-renderer:compileDebugKotlin --no-daemon --stacktrace "${refresh[@]}" 2>&1 | tee "$log"; then
               rm -f "$log"
               exit 0
             fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eq 'Received status code (429|502|503|504) from server' "$log"; then
-              rm -f "$log"
-              exit 1
+            retry=false
+            if grep -Eq 'Could not (find|resolve) com.google.code.gson:gson:2.9.1' "$log"; then
+              # Same three pinned Maven Central coordinates via the Google-hosted mirror.
+              # Install only at runner init, including Foojay's included build.
+              init="$RUNNER_TEMP/hoopcheck-gson-central.init.gradle"
+              cat > "$init" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+            def repositories = settings.pluginManagement.repositories
+            def alternate = repositories.maven {
+              name = "HoopcheckPinnedCentralFallback"
+              url = "https://maven-central.storage-download.googleapis.com/maven2/"
+              content {
+                includeVersion("com.google.code.gson", "gson", "2.9.1")
+                includeVersion("com.google.code.gson", "gson-parent", "2.9.1")
+                includeVersion("org.sonatype.oss", "oss-parent", "9")
+              }
+            }
+            repositories.remove(alternate)
+            repositories.addFirst(alternate)
+          }
+          GRADLE
+              retry=true
+              refresh=(--init-script "$init")
+            elif grep -Eq 'Received status code (429|502|503|504) from server' "$log"; then
+              retry=true
             fi
             rm -f "$log"
+            if [ "$attempt" -eq 3 ] || [ "$retry" != true ]; then exit 1; fi
             sleep "$((attempt * 45))"
           done
           exit 1

@@ -1,6 +1,7 @@
 "use client";
 
 
+import {fixtureScheduleState} from "../../lib/game-schedule";
 import { readOwnProfile } from "../../lib/read-own-profile";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
@@ -19,7 +20,7 @@ import { getPlayerProfileCompletion } from "../../lib/player-profile-completion"
 import TeamLogo from "../../components/TeamLogo";
 import { getGameAvailability } from "../../lib/game-availability";
 import "./home-3.css";
-import RoleQuickLinks, { getRoleExperience } from "../../components/RoleQuickLinks";
+import RoleQuickLinks from "../../components/RoleQuickLinks";
 import HomeCourtSpace from "./HomeCourtSpace";
 import "../../components/role-quick-links.css";
 
@@ -43,7 +44,7 @@ type Profile = {
   account_type: "player"|"coach"|"scout"|"agent"|"fan"|"club_admin"|"manager"|"admin";
 };
 type Team = { id:string; name:string; country:string|null; league_name:string|null };
-type HomeGame = { id:string; team_id:string|null; opponent_team_id:string|null; opponent_name:string|null; league_name:string|null; status:string; scheduled_at:string|null; started_at?:string|null; ends_at?:string|null; home_score:number|null; away_score:number|null };
+type HomeGame = { id:string; team_id:string|null; opponent_team_id:string|null; opponent_name:string|null; league_name:string|null; status:string; scheduled_at:string|null; started_at?:string|null; ends_at?:string|null };
 type FeedPost = { id:string; body:string; created_at:string; expires_at:string; author_id:string; profiles?:{display_name:string|null}[]|null };
 
 const withTimeout = <T,>(promise: PromiseLike<T>, ms = 8000): Promise<T | null> =>
@@ -58,7 +59,7 @@ export default function DashboardPage() {
   const [authenticatedUserId,setAuthenticatedUserId] = useState("");
   const [teams,setTeams] = useState<Team[]>([]);
   const [feedPost,setFeedPost] = useState<FeedPost|null>(null);
-  const [homeGames,setHomeGames] = useState<HomeGame[]>([]);
+  const [homeGames,setHomeGames] = useState<{fixtures:HomeGame[];checkedAt:number}>({fixtures:[],checkedAt:0});
   const [teamTrust,setTeamTrust] = useState<{score:number|null;reviewCount:number|null}|null>(null);
   const [ratedTeams,setRatedTeams] = useState<Array<{team:Team;rating:number;count:number}>>([]);
   const [popularTeams,setPopularTeams] = useState<Array<{team:Team;followers:number}>>([]);
@@ -145,7 +146,7 @@ export default function DashboardPage() {
 
       // Show the dashboard immediately; the remaining panels are best-effort enhancements.
       setLoading(false);
-      setHomeGames([]);
+      setHomeGames({fixtures:[],checkedAt:0});
       setFeedPost(null);
       setTeamTrust(null);
       setRatedTeams([]);
@@ -221,21 +222,17 @@ export default function DashboardPage() {
       // Only display fixtures tied to a followed team. Never label global games "YOUR LEAGUE".
       if (entitlements.canUseLiveGameHub && followedIds.length) {
         const {data:games,error:gamesError} = await supabase.from("fan_live_games")
-          .select("id,team_id,opponent_team_id,opponent_name,league_name,status,scheduled_at,started_at,ends_at,home_score,away_score")
-          .or(`team_id.in.(${followedIds.join(",")}),opponent_team_id.in.(${followedIds.join(",")})`).in("status",["live","in_progress","scheduled"])
+          .select("id,team_id,opponent_team_id,opponent_name,league_name,status,scheduled_at,started_at,ends_at")
+          .or(`team_id.in.(${followedIds.join(",")}),opponent_team_id.in.(${followedIds.join(",")})`).in("status",["scheduled","postponed","cancelled","abandoned"]).gte("scheduled_at",new Date().toISOString()).lte("scheduled_at",new Date(Date.now()+7*86400000).toISOString())
           .order("scheduled_at",{ascending:true}).limit(40);
         if (mounted && !gamesError) {
           const now = Date.now();
           const visibleTeamIdSet = new Set(visibleTeamIds);
           const relevant = ((games || []) as HomeGame[])
             .filter(g => visibleTeamIdSet.has(g.team_id || "") || visibleTeamIdSet.has(g.opponent_team_id || ""))
-            .filter(g => g.status !== "scheduled" || (g.scheduled_at && new Date(g.scheduled_at).getTime() >= now))
-            .sort((a,b) => {
-              const al = a.status === "live" || a.status === "in_progress";
-              const bl = b.status === "live" || b.status === "in_progress";
-              return Number(bl) - Number(al) || new Date(a.scheduled_at || 0).getTime() - new Date(b.scheduled_at || 0).getTime();
-            }).slice(0,6);
-          setHomeGames(relevant);
+            .filter(g=>fixtureScheduleState(g,now).upcoming)
+            .sort((a,b)=>Date.parse(a.scheduled_at||"")-Date.parse(b.scheduled_at||"")).slice(0,6);
+          setHomeGames({fixtures:relevant,checkedAt:now});
         }
       }
       } catch (error) {
@@ -255,27 +252,30 @@ export default function DashboardPage() {
   if(loadError)return <main className="page-shell dashboard-page"><div className="page-container"><div role="alert" className="hc-smooth-inbox-error"><strong>Dashboard unavailable.</strong> {authErrorDetail || "Please try again."} <div style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:16}}><button type="button" onClick={()=>setReloadKey(v=>v+1)}>Retry dashboard</button><Link href="/login?returnTo=/dashboard">Go to login</Link><Link href="/">Back to home</Link></div></div></div></main>;
 
   return (
-    <main className="page-shell hc-home3 hc-courtside-dashboard hc-unified-dashboard">
+    <main className="page-shell hc-home3 hc-courtside-dashboard hc-unified-dashboard hc-build25-dashboard">
       <div className="page-container hc-home3-stack">
-        <Link href="/search" className="hc-home3-search" aria-label="Search basketball directory"><HoopIcon name="search" size={20}/> <span>Search players, coaches, teams, or leagues…</span></Link>
-        <section className="hc-home3-greeting" aria-label="Your global court">
-          <div className="hc-dashboard-court-art" aria-hidden="true"><svg viewBox="0 0 240 240" fill="none"><circle cx="120" cy="120" r="104"/><ellipse cx="120" cy="120" rx="48" ry="104"/><ellipse cx="120" cy="120" rx="104" ry="48"/><path d="M16 120h208M120 16v208"/></svg></div><p className="hc-home3-court-label">YOUR GLOBAL COURT</p>
-          <div className="hc-home3-greeting-line"><h1>Welcome back, {displayName}</h1><span className="hc-home3-tier">{membershipTier.toUpperCase()}</span></div>
-          <p>{getRoleExperience(profile?.account_type).subtitle}</p>
-          {<><div className="hc-home3-completion" role="progressbar" aria-label="Player profile completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completion}><span style={{width:`${completion}%`}}/></div><div className="hc-home3-progress-label"><span>{completion === 100 ? "Profile complete" : `Profile ${completion}% — finish for full visibility`}</span>{completion < 100 && <Link href="/account#edit-profile">Finish</Link>}</div></>}
+        <Link href="/search" className="hc25-search" aria-label="Search basketball directory"><HoopIcon name="search" size={20}/><span>Search basketball</span></Link>
+        <section className="hc25-identity" aria-label="Your global court">
+          <svg className="hc25-ball-art" aria-hidden="true" viewBox="0 0 160 160"><defs><radialGradient id="hc25-ball-light" cx="30%" cy="23%" r="82%"><stop offset="0" stopColor="#FFAC68"/><stop offset=".46" stopColor="#DC5B1D"/><stop offset="1" stopColor="#38170D"/></radialGradient><clipPath id="hc25-ball-clip"><circle cx="80" cy="80" r="76"/></clipPath></defs><circle cx="80" cy="80" r="76" fill="url(#hc25-ball-light)" stroke="#FF8D47" strokeWidth="1"/><g clipPath="url(#hc25-ball-clip)" fill="none" stroke="#271710" strokeWidth="4"><path d="M80 1 C32 38 32 115 80 159 M80 1 C128 38 128 115 80 159 M2 80 C44 63 116 63 158 80 M9 40 C65 99 101 99 151 40"/></g></svg>
+          <Link href="/account" className="hc25-avatar" aria-label="Your account">{displayName.trim().slice(0,1).toUpperCase() || "H"}</Link>
+          <div className="hc25-identity-copy"><span>Welcome back</span><h1>{displayName}</h1></div>
+          <Link href="/membership" className="hc25-tier">{membershipTier === "free" ? "Membership" : membershipTier === "pro" ? "Pro" : "Premium"}</Link>
         </section>
+        {completion < 100 && <Link href="/account#profile-editor" className="hc25-profile-progress"><span className="hc25-progress-ring" role="progressbar" aria-label={profile?.account_type === "player" ? "Player profile completion" : "Profile completion"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={completion} style={{background:`conic-gradient(var(--hc-orange,#FF5A1F) ${completion}%, var(--hc-border) 0)`}}><span>{completion}%</span></span><span className="hc25-profile-copy"><strong>Complete your profile</strong><small>Update your basketball details</small></span><HoopIcon name="chevron-right" size={18}/></Link>}
         <HomeCourtSpace profileId={authenticatedUserId} role={profile?.account_type} hasFeedAccess={hasFeedAccess} language={language} />
-        <RoleQuickLinks role={profile?.account_type} profileId={authenticatedUserId} compact />
-        <nav className="hc-dashboard-explore" aria-label="Explore basketball and community"><Link href="/directory"><HoopIcon name="basketball" size={26}/><span><strong>Explore basketball</strong><small>Teams, leagues and professionals</small></span><HoopIcon name="chevron-right" size={18}/></Link><Link href="/hoopgroups"><HoopIcon name="users" size={26}/><span><strong>HoopGroups</strong><small>Basketball communities</small></span><HoopIcon name="chevron-right" size={18}/></Link></nav>
-        {homeGames.length > 0 && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>Live &amp; upcoming</h2><Link href="/live-games">All games →</Link></div><div className="hc-home3-game-strip">{homeGames.map(game => { const isLive = game.status === "live" || game.status === "in_progress"; const team = teams.find(t => t.id === game.team_id || t.id === game.opponent_team_id); const availability = getGameAvailability({status:game.status,scheduledAt:game.scheduled_at,startedAt:game.started_at,endsAt:game.ends_at}); return <Link key={game.id} href={availability.chatOpen ? `/fan-live?gameId=${encodeURIComponent(game.id)}` : "/live-games"} className="hc-home3-game"><small>{game.league_name || team?.league_name || "Basketball"} · {isLive ? "LIVE" : "UPCOMING"}</small><strong>{team?.name || "Your team"} vs {game.opponent_name || "Opponent"}</strong><span>{isLive ? [game.home_score,game.away_score].every(v => v !== null) ? `${game.home_score} – ${game.away_score}` : "Live now" : game.scheduled_at ? new Date(game.scheduled_at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "Time TBD"}</span><small>{availability.chatOpen ? "Join game chat →" : availability.opensAt ? `Chat opens ${availability.opensAt.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}` : availability.state === "UPCOMING" ? "Chat opens before tip-off" : availability.state}</small></Link>; })}</div></section>}
-        {popularTeams.length > 0 && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>Popular teams you follow</h2><Link href="/teams">Explore teams →</Link></div><div className="hc-home3-rated-list">{popularTeams.map(({team,followers})=><Link key={team.id} href={`${basketballSide === "womens" ? "/womens" : "/teams"}/${team.id}`} className="hc-home3-rated-team"><span>{team.name}<small>{team.league_name || team.country || "Basketball"}</small></span><strong>{followers.toLocaleString()}<small>followers</small></strong></Link>)}</div></section>}
-        {ratedTeams.length > 0 && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>Top-rated teams you follow</h2><Link href="/teams">Explore teams →</Link></div><div className="hc-home3-rated-list">{ratedTeams.map(({team,rating,count})=><Link key={team.id} href={`${basketballSide === "womens" ? "/womens" : "/teams"}/${team.id}`} className="hc-home3-rated-team"><span>{team.name}<small>{team.league_name || team.country || "Basketball"}</small></span><strong>{rating.toFixed(1)}/5 <small>({count} reviews)</small></strong></Link>)}</div></section>}
+        {homeGames.fixtures.length === 0 && <section className="hc25-game"><div className="hc25-section-title"><h2>Game Schedule</h2><Link href="/live-games">All games <HoopIcon name="chevron-right" size={14}/></Link></div><Link className="hc25-game-link" href="/live-games"><HoopIcon name="basketball" size={28}/><span><strong>Explore live &amp; upcoming games</strong><small>Find your next game</small></span><HoopIcon name="chevron-right" size={18}/></Link></section>}
+        {homeGames.fixtures.length > 0 && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>Game Schedule</h2><Link href="/live-games">All games →</Link></div><div className="hc-home3-game-strip">{homeGames.fixtures.map(game => { const fixture=fixtureScheduleState(game,homeGames.checkedAt); const team = teams.find(t => t.id === game.team_id || t.id === game.opponent_team_id); const availability = getGameAvailability({status:game.status,scheduledAt:game.scheduled_at,startedAt:game.started_at,endsAt:game.ends_at}); return <Link key={game.id} href={availability.chatOpen ? `/fan-live?gameId=${encodeURIComponent(game.id)}` : "/live-games"} className="hc-home3-game"><small>{game.league_name || team?.league_name || "Basketball"} · {fixture.label}</small><strong>{team?.name || "Your team"} vs {game.opponent_name || "Opponent"}</strong><span>{game.scheduled_at ? new Date(game.scheduled_at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "Time TBD"}</span><small>{availability.chatOpen ? "Join game chat →" : availability.opensAt ? `Chat opens ${availability.opensAt.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}` : availability.state === "UPCOMING" ? "Chat opens before tip-off" : availability.state}</small></Link>; })}</div></section>}
+        {teams.length > 0 ? <section className="hc-home3-section"><h2>My teams</h2><Link href={(basketballSide === "womens" ? "/womens/" : "/teams/") + teams[0].id} className="hc-home3-team"><TeamLogo name={teams[0].name} size={34}/><div className="hc-home3-team-details"><strong>{teams[0].name}</strong>{canViewTrust && teamTrust && <small>{teamTrust.score !== null ? `Trust ${teamTrust.score}/100` : "Trust score unavailable"}{teamTrust.reviewCount !== null ? ` · ${teamTrust.reviewCount} reviews` : ""}</small>}</div><span>Team page →</span></Link></section> : <Link href="/teams" className="hc-home3-team">Find your team →</Link>}
         {canWriteReviews && reviewNudgeVisible && <section className="hc-home3-review-nudge" aria-label="Review reminder"><div><strong>Played for a team recently?</strong><p>Share your experience to help the next player make an informed decision.</p></div><div className="hc-home3-nudge-actions"><Link href="/teams">Choose a team to review</Link><button type="button" aria-label="Dismiss review reminder for 30 days" onClick={() => { try { if(profile?.id) window.localStorage.setItem(`hc-home3-review-nudge:${profile.id}`, String(Date.now())); } catch {} setReviewNudgeVisible(false); }}>Dismiss</button></div></section>}
         {(feedPost || (!hasFeedAccess && profile?.account_type !== "fan")) && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>From HoopFeed</h2><Link href="/feed">Open HoopFeed →</Link></div>
           {hasFeedAccess && feedPost ? <Link href="/feed" className="hc-home3-post"><strong>{feedPost.profiles?.[0]?.display_name || "Community member"}</strong><p>{feedPost.body}</p></Link> : !hasFeedAccess && profile?.account_type !== "fan" ? <Link href="/membership" className="hc-home3-post">HoopFeed is available with Pro or Premium. View membership →</Link> : null}
         </section>}
-        {teams.length > 0 ? <section className="hc-home3-section"><h2>My team</h2><Link href={(basketballSide === "womens" ? "/womens/" : "/teams/") + teams[0].id} className="hc-home3-team"><TeamLogo name={teams[0].name} size={34}/><div className="hc-home3-team-details"><strong>{teams[0].name}</strong>{canViewTrust && teamTrust && <small>{teamTrust.score !== null ? `Trust ${teamTrust.score}/100` : "Trust score unavailable"}{teamTrust.reviewCount !== null ? ` · ${teamTrust.reviewCount} reviews` : ""}</small>}</div><span>Team page →</span></Link></section> : <Link href="/teams" className="hc-home3-team">Find your team →</Link>}
-        <footer className="hc-home3-footer">Every league. Every level. Real reviews, one community.</footer>
+        <details className="hc25-discovery"><summary>More basketball</summary>
+        <nav className="hc-dashboard-explore" aria-label="Explore basketball and community"><Link href="/directory"><HoopIcon name="basketball" size={26}/><span><strong>Explore basketball</strong><small>Teams, leagues and professionals</small></span><HoopIcon name="chevron-right" size={18}/></Link><Link href="/hoopgroups"><HoopIcon name="users" size={26}/><span><strong>HoopGroups</strong><small>Basketball communities</small></span><HoopIcon name="chevron-right" size={18}/></Link></nav>
+        {popularTeams.length > 0 && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>Popular teams you follow</h2><Link href="/teams">Explore teams →</Link></div><div className="hc-home3-rated-list">{popularTeams.map(({team,followers})=><Link key={team.id} href={`${basketballSide === "womens" ? "/womens" : "/teams"}/${team.id}`} className="hc-home3-rated-team"><span>{team.name}<small>{team.league_name || team.country || "Basketball"}</small></span><strong>{followers.toLocaleString()}<small>followers</small></strong></Link>)}</div></section>}
+        {ratedTeams.length > 0 && <section className="hc-home3-section"><div className="hc-home3-heading"><h2>Top-rated teams you follow</h2><Link href="/teams">Explore teams →</Link></div><div className="hc-home3-rated-list">{ratedTeams.map(({team,rating,count})=><Link key={team.id} href={`${basketballSide === "womens" ? "/womens" : "/teams"}/${team.id}`} className="hc-home3-rated-team"><span>{team.name}<small>{team.league_name || team.country || "Basketball"}</small></span><strong>{rating.toFixed(1)}/5 <small>({count} reviews)</small></strong></Link>)}</div></section>}
+        </details>
+        <details className="hc-build25-tools"><summary>Account &amp; basketball tools</summary><RoleQuickLinks role={profile?.account_type} profileId={authenticatedUserId} compact /></details>
       </div>
     </main>
   );

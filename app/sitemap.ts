@@ -52,6 +52,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entry("/live-games", 0.8), entry("/membership", 0.6),
     entry("/about", 0.7), entry("/founder", 0.5), entry("/company", 0.5), entry("/partners", 0.5),
     entry("/terms", 0.3), entry("/privacy", 0.3), entry("/community-guidelines", 0.3),
+    entry("/delete-account", 0.3), entry("/child-safety", 0.3),
   ];
 
   const [teams, womensTeams, coaches, leagues, players] = await Promise.all([

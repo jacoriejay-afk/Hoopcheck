@@ -1,7 +1,9 @@
+import { nativeDirection } from "../src/native/languageCopy";
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import {useEffect,useMemo,useState} from "react";
-import {Text,View} from "react-native";
+import {ScrollView,Text,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {useRouter} from "expo-router";
 import {supabase} from "../src/lib/supabase";
@@ -10,28 +12,71 @@ import {useEntryTheme} from "../src/theme";
 import {PlayerMarketPanel} from "../components/PlayerMarketPanel";
 import {RecruiterMarketPanel} from "../components/RecruiterMarketPanel";
 import {MarketAlertsPanel} from "../components/MarketAlertsPanel";
-import {nativeMarketTransport} from "../src/native/playerMarketTransport";
-import {PLAYER_MARKET_NAVIGATION_ACCEPTED,marketRole} from "../../../lib/player-market/player-market-release";
+import {nativeMarketAvailability,nativeMarketTransport} from "../src/native/playerMarketTransport";
+import {readMarketAccess,type MarketAccess} from "../src/native/playerMarketAccess";
+import {useNetwork} from "../src/native/network";
+import {PLAYER_MARKET_NAVIGATION_ACCEPTED} from "../../../lib/player-market/player-market-release";
+
 export default function PlayerMarketScreen(){
-  const {language}=useNativeLanguage();
-  const ft=(label:string)=>nativeFeatureText(language,label);
- const theme=useEntryTheme(),router=useRouter();
- if(!PLAYER_MARKET_NAVIGATION_ACCEPTED)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:28}}>Player Market</Text><Text style={{color:theme.muted}}>Player Market is not available yet.</Text><Button onPress={()=>router.replace("/players")}>{ft("Player directory")}</Button></SafeAreaView>;
+ const availability=nativeMarketAvailability();
+ if(!PLAYER_MARKET_NAVIGATION_ACCEPTED||availability==="held")return <MarketStatus title="Player Market is not available yet" detail="Recruiting on this app is pending release approval. You can still browse public player profiles if your account allows it."/>;
+ if(availability==="unconfigured")return <MarketStatus title="Player Market is temporarily unavailable" detail="The app could not connect to the recruiting service."/>;
  return <MarketAccount/>;
+}
+function MarketStatus({title,detail,retry,signIn}:{title:string;detail?:string;retry?:()=>void;signIn?:boolean}){
+ const theme=useEntryTheme(),router=useRouter();
+ const {language}=useNativeLanguage();
+ const direction=nativeDirection(language);
+ const ft=(label:string)=>nativeFeatureText(language,label);
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.background}}>
+  <ScrollView contentContainerStyle={{width:"100%",maxWidth:640,alignSelf:"center",padding:16,paddingBottom:32,gap:12}} keyboardShouldPersistTaps="handled">
+  <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={{color:theme.foreground,fontSize:18,fontWeight:"700"}}>{ft(title)}</Text>
+  {detail?<Text style={{color:theme.muted}}>{ft(detail)}</Text>:null}
+  {retry?<Button secondary onPress={retry}>{ft("Try again")}</Button>:null}
+  {signIn?<Button onPress={()=>router.push("/sign-in")}>{ft("Sign in")}</Button>:null}
+  <Button secondary onPress={()=>router.replace("/players")}>{ft("Player directory")}</Button>
+  </ScrollView>
+ </SafeAreaView>;
 }
 function MarketAccount(){
  const theme=useEntryTheme();
- const [account,setAccount]=useState<{id:string;role:"player"|"recruiter"}|null>(null),[ready,setReady]=useState(false),[showHQ,setShowHQ]=useState(false),[showAlerts,setShowAlerts]=useState(false);
- useEffect(()=>{let live=true;let revision=0;
- async function load(){const version=++revision;setAccount(null);setReady(false);setShowHQ(false);setShowAlerts(false);
- try{const {data,error}=await supabase.auth.getUser();if(error||!data.user||data.user.is_anonymous)return;
- const profile=await supabase.from("profiles").select("id,account_type").eq("id",data.user.id).maybeSingle();
- const {data:session}=await supabase.auth.getSession();const role=marketRole(profile.data?.account_type);
- if(live&&version===revision&&role&&!profile.error&&profile.data?.id===data.user.id&&session.session?.user.id===data.user.id)setAccount({id:data.user.id,role});
- }catch{}finally{if(live&&version===revision)setReady(true);}}
- const {data:subscription}=supabase.auth.onAuthStateChange(()=>{revision++;setAccount(null);setReady(false);setTimeout(()=>{if(live)void load();},0);});
- void load();return()=>{live=false;revision++;subscription.subscription.unsubscribe();};
- },[]);
+ const {language}=useNativeLanguage();
+ const direction=nativeDirection(language);
+ const {offline}=useNetwork();
+ const [access,setAccess]=useState<MarketAccess>({kind:"loading"}),[revision,setRevision]=useState(0),[showHQ,setShowHQ]=useState(false),[showAlerts,setShowAlerts]=useState(false);
+ useEffect(()=>{
+  if(offline){setAccess({kind:"loading"});setShowHQ(false);setShowAlerts(false);return;}
+  let live=true,loadSequence=0;
+  let controller:AbortController|undefined;
+  let scheduled:ReturnType<typeof setTimeout>|undefined;
+  function load(){
+   if(!live)return;
+   const version=++loadSequence;
+   controller?.abort();
+   const request=new AbortController();
+   controller=request;
+   setAccess({kind:"loading"});setShowHQ(false);setShowAlerts(false);
+   void readMarketAccess(supabase,request.signal).then(result=>{
+    if(live&&version===loadSequence&&!request.signal.aborted)setAccess(result);
+   });
+  }
+  const {data}=supabase.auth.onAuthStateChange(event=>{
+   if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+   loadSequence++;
+   controller?.abort();
+   setAccess({kind:"loading"});
+   clearTimeout(scheduled);
+   scheduled=setTimeout(load,0);
+  });
+  load();
+  return()=>{live=false;controller?.abort();clearTimeout(scheduled);data.subscription.unsubscribe();};
+ },[offline,revision]);
+ const account=access.kind==="eligible"?access.account:null;
  const transport=useMemo(()=>account?nativeMarketTransport(account.id):null,[account]);
- return <SafeAreaView style={{flex:1,backgroundColor:theme.background}}>{!ready?<Text style={{color:theme.foreground,padding:16}}>Checking market access…</Text>:!account||!transport?<Text accessibilityRole="alert" style={{color:theme.foreground,padding:16}}>Sign in with an eligible account to use Player Market.</Text>:<View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel transport={transport}/>:<PlayerMarketPanel transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View>}</SafeAreaView>;
+ if(offline)return <MarketStatus title="You’re offline" detail="Reconnect to check Player Market access."/>;
+ if(access.kind==="loading")return <MarketStatus title="Checking market access…"/>;
+ if(access.kind==="signed-out")return <MarketStatus title="Sign in to use Player Market" signIn/>;
+ if(access.kind==="ineligible")return <MarketStatus title="Player Market isn’t available for this account type" detail="Recruiting is available to eligible players, coaches, agents, scouts and team managers."/>;
+ if(access.kind==="error"||!account||!transport)return <MarketStatus title="Could not verify market access" detail="This isn’t a decision about your eligibility." retry={()=>setRevision(n=>n+1)}/>;
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}><View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel direction={direction} transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel direction={direction} transport={transport}/>:<PlayerMarketPanel direction={direction} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View></SafeAreaView>;
 }

@@ -2,12 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import {readNotifications,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath} from "../apps/mobile/src/native/notifications";
+import {PRIVATE_GROUP_ALERTS_CHANGED,privateGroupNoticeCopy} from "../lib/mobile-copy/private-group-notification-copy";
+import {privateWebGroupNotificationsEnabled} from "../lib/hoopgroups/private-group-web-flags";
+import {readNotifications,readUnreadNotificationCount,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath} from "../apps/mobile/src/native/notifications";
+
+import {useLanguage} from "./LanguageProvider";
 
 type Watch = { id: string; target_type: "team" | "coach" | "league"; target_id: string; notify: boolean; follow: boolean };
-type Notice = { id: string; target_type: Watch["target_type"]; target_id: string; notification_type: "review" | "rating" | "update"; title: string; body: string; read_at: string | null; created_at: string };
+type Notice = Awaited<ReturnType<typeof readNotifications>>[number];
 
 export default function NotificationBell() {
+  const {language,formatNumber}=useLanguage();
+  const groupCopy=privateGroupNoticeCopy(language);
+  const [unreadTotal,setUnreadTotal]=useState<number|null>(null);
   const [open, setOpen] = useState(false);
   const [watches, setWatches] = useState<Watch[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -15,7 +22,8 @@ export default function NotificationBell() {
   const ref = useRef<HTMLDivElement>(null);
 
   const generation=useRef(0),owner=useRef<string|null>(null),marking=useRef(false);
-  function clear(){owner.current=null;setNotices([]);setWatches([]);setNames({});}
+  const badgeRevision=useRef(0),badgeBusy=useRef(false);
+  function clear(){owner.current=null;badgeRevision.current++;setUnreadTotal(null);setNotices([]);setWatches([]);setNames({});}
   async function load(){
     const rev=++generation.current;
     clear();
@@ -23,9 +31,10 @@ export default function NotificationBell() {
       const result=await withAlertDeadline(async signal=>{
         const scope=await verifiedAlertSession(supabase,signal);
         if(rev!==generation.current)throw Error("Account changed.");
-        const [watchData,alerts]=await Promise.all([
+        const [watchData,alerts,total]=await Promise.all([
           supabase.from("user_watchlists").select("id,target_type,target_id,notify,follow").eq("user_id",scope.uid).order("created_at",{ascending:false}).limit(100).setHeader("Authorization",scope.bearer).abortSignal(signal),
-          readNotifications(supabase,scope.uid,undefined,scope)
+          readNotifications(supabase,scope.uid,undefined,scope),
+          readUnreadNotificationCount(supabase,scope).catch(()=>null)
         ]);
         if(watchData.error)throw Error("Alerts unavailable.");
         const rows=(watchData.data||[]) as Watch[];
@@ -38,11 +47,25 @@ export default function NotificationBell() {
           const result=await supabase.from(table).select("id,name").in("id",ids).setHeader("Authorization",scope.bearer).abortSignal(signal);
           if(!result.error)for(const row of result.data||[])if(typeof row.name==="string"&&ids.includes(row.id))names[row.id]=row.name;
         }));
-        return {uid:scope.uid,rows,alerts:preview,names};
+        return {uid:scope.uid,rows,alerts:preview,names,total};
       });
       if(rev!==generation.current)return;
-      owner.current=result.uid;setWatches(result.rows);setNotices(result.alerts);setNames(result.names);
+      owner.current=result.uid;setUnreadTotal(result.total);setWatches(result.rows);setNotices(result.alerts);setNames(result.names);
     }catch{if(rev===generation.current)clear();}
+  }
+  async function refreshUnread(){
+    const uid=owner.current,currentGeneration=generation.current;
+    if(!uid||badgeBusy.current||marking.current||document.visibilityState!=="visible")return;
+    badgeBusy.current=true;const rev=++badgeRevision.current;
+    try{
+      const count=await withAlertDeadline(async signal=>{
+        const scope=await verifiedAlertSession(supabase,signal,uid);
+        return readUnreadNotificationCount(supabase,scope);
+      });
+      if(owner.current===uid&&generation.current===currentGeneration&&badgeRevision.current===rev)setUnreadTotal(count);
+    }catch{
+      if(owner.current===uid&&generation.current===currentGeneration&&badgeRevision.current===rev)setUnreadTotal(null);
+    }finally{badgeBusy.current=false;}
   }
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
@@ -52,7 +75,11 @@ export default function NotificationBell() {
       if(event!=="SIGNED_OUT")timer=setTimeout(()=>void load(),0);
     });
     void load();
-    return ()=>{generation.current++;owner.current=null;clearTimeout(timer);data.subscription.unsubscribe();};
+    const reload=()=>void load();window.addEventListener(PRIVATE_GROUP_ALERTS_CHANGED,reload);
+    const focus=()=>void refreshUnread();
+    const poll=privateWebGroupNotificationsEnabled?setInterval(focus,45000):null;
+    window.addEventListener("focus",focus);
+    return ()=>{window.removeEventListener(PRIVATE_GROUP_ALERTS_CHANGED,reload);window.removeEventListener("focus",focus);if(poll)clearInterval(poll);generation.current++;owner.current=null;clearTimeout(timer);data.subscription.unsubscribe();};
   },[]);
   useEffect(() => {
     const handler = (event: MouseEvent) => {
@@ -62,19 +89,25 @@ export default function NotificationBell() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const unread = notices.filter((n) => !n.read_at).length;
+  const unread = unreadTotal ?? 0;
 
   async function markRead(id?:string){
     const uid=owner.current,rev=generation.current;
     if(!uid||marking.current)return;
     marking.current=true;
+    const badgeRev=++badgeRevision.current;
     try{
       const result=await withAlertDeadline(async signal=>{
         const scope=await verifiedAlertSession(supabase,signal,uid);
         if(rev!==generation.current||owner.current!==uid)throw Error("Account changed.");
-        return markNotificationsRead(supabase,uid,new Date(),id,scope);
+        const change=await markNotificationsRead(supabase,uid,new Date(),id,scope);
+        const total=await readUnreadNotificationCount(supabase,scope).catch(()=>null);
+        return {...change,total};
       });
-      if(rev===generation.current&&owner.current===uid)setNotices(items=>items.map(n=>result.ids.includes(n.id)?{...n,read_at:n.read_at||result.readAt}:n));
+      if(rev===generation.current&&owner.current===uid){
+        setNotices(items=>items.map(n=>result.ids.includes(n.id)?{...n,read_at:n.read_at||result.readAt}:n));
+        if(badgeRevision.current===badgeRev)setUnreadTotal(result.total);
+      }
     }catch{/* Keep unconfirmed read state. Full Alerts has retry. */}
     finally{marking.current=false;}
   }
@@ -83,15 +116,16 @@ export default function NotificationBell() {
     <div className="notification-wrap" ref={ref}>
       <button className="notification-button" type="button" aria-label="Notifications" onClick={() => { setOpen((v) => !v); load(); }}>
         <span aria-hidden="true">◉</span>
-        {unread > 0 && <b>{unread}</b>}
+        {unread > 0 && <b>{formatNumber(unread)}</b>}
       </button>
       {open && (
         <div className="notification-panel">
           <div className="notification-panel-head"><strong>NOTIFICATIONS</strong><span style={{display:"flex",gap:10}}>{unread > 0 && <button type="button" onClick={()=>void markRead()}>Mark all read</button>}<a href="/notifications">View all</a><a href="/settings">Settings</a></span></div>
           {notices.length > 0 && <div className="notification-section-title">NEW</div>}
           {notices.slice(0, 8).map((notice) => {
-            const path=notificationPath(notice);
-            return <a key={notice.id} href={path||"/notifications"} onClick={() => void markRead(notice.id)} className={"notification-item " + (!notice.read_at ? "unread" : "")}><span>{notice.notification_type.toUpperCase()}</span><strong>{notice.title}</strong><small>{notice.body}</small></a>;
+            const path=notificationPath(notice,"web",privateWebGroupNotificationsEnabled);
+            const privateGroup=notice.target_type==="private_group_event";
+            return <a key={notice.id} href={path||"/notifications"} onClick={() => {if(!privateGroup)void markRead(notice.id);}} className={"notification-item " + (!notice.read_at ? "unread" : "")}>{!privateGroup?<span>{notice.notification_type.toUpperCase()}</span>:null}<strong>{privateGroup?groupCopy.title:notice.title}</strong><small>{privateGroup?groupCopy.body:notice.body}</small></a>;
           })}
           <div className="notification-section-title">FOLLOWING</div>
           {watches.filter((w) => w.follow).slice(0, 8).map((watch) => {

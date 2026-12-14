@@ -44,8 +44,8 @@ test("geographic globe projects the visible hemisphere and wraps rotation",()=>{
 test("interactive globe keeps accessible country list and validates selected visible markers",()=>{
  const ui=readFileSync(new URL("../components/HoopWorld.tsx",import.meta.url),"utf8");
  assert.match(ui,/worldPins\(center\[0\],center\[1\]\)/);
- assert.match(ui,/Rotate globe west/);
- assert.match(ui,/Rotate globe east/);
+ assert.match(ui,/accessibilityLabel=\{copy\(delta<0\?"rotateWest":"rotateEast"\)\}/);
+ assert.match(ui,/copy\("countryAction",countryLabel\(country\)\)/);
  assert.match(ui,/pins.some\(pin=>pin.country===highlight.country && pin.region===highlight.region\)/);
  assert.match(ui,/worldSearchCountry\(highlight.region,highlight.country\)/);
  assert.match(ui,/region.countries.map/);
