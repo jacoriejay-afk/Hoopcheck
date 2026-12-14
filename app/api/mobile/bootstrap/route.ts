@@ -105,6 +105,11 @@ export async function GET(request: Request) {
         ...safeAuthErrorDiagnostics(authError),
       });
     }
+    // Workspace grants are independent of these three owner-scoped reads.
+    // Start both tracks after Auth verifies the bearer instead of adding
+    // every workspace round trip to the end of account verification.
+    const workspaceRead = mobileWorkspaceAccess(scoped, match[1], auth.user)
+      .catch(() => ({ owner: false, ambassador: false }));
     const [profile, subscription, role] = await Promise.all([
       scoped.from("profiles").select("account_type,display_name,player_verified").eq("id", auth.user.id).maybeSingle(),
       scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
@@ -121,7 +126,7 @@ export async function GET(request: Request) {
     if (role.error) return failure(reference, "role-query", "ACCOUNT_ROLE_UNAVAILABLE", 503, role.error.code);
     if (!profile.data) return failure(reference, "profile-missing", "ACCOUNT_PROFILE_MISSING", 409);
     const entitlements = getHoopCheckEntitlements({ accountType: profile.data.account_type, subscription: subscription.data, isAdmin: role.data === "admin", playerVerified: profile.data.player_verified === true });
-    const workspaces = await mobileWorkspaceAccess(scoped, match[1], auth.user);
+    const workspaces = await workspaceRead;
     return reply({ user: { id: auth.user.id, displayName: profile.data.display_name, accountType: profile.data.account_type }, entitlements, workspaces });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;

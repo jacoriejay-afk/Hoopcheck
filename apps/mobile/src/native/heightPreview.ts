@@ -4,7 +4,7 @@ import type { MeasurementSystem } from "./preferenceStore";
 export function heightPreview(input: string, system: MeasurementSystem): string | null {
   const value = input.trim();
   const metric = value.match(/^(\d{1,3}(?:\.\d{1,2})?)\s*(cm|m)$/i);
-  const imperial = value.match(/^(\d{1,2})\s*(?:ft|['′])\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:in|["″])?$/i);
+  const imperial = value.match(/^(\d{1,2})\s*(?:ft|['′’])\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:in|["″”])?$/i);
   let cm: number;
   if (metric) cm = Number(metric[1]) * (metric[2].toLowerCase() === "m" ? 100 : 1);
   else if (imperial && Number(imperial[2]) < 12) cm = (Number(imperial[1]) * 12 + Number(imperial[2])) * 2.54;
