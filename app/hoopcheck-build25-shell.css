@@ -233,16 +233,22 @@ html:is(.theme-dark,.theme-light) body :is(.hc-remodel-groups-banner,.hc-remodel
 
 /* The directory's light foreground must share its light fallback surface.
    Keep the later shared dark arena rule from overriding that color pair. */
-html.theme-light body main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) {
+html.theme-light body .hc-global-page-shell main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) {
   background:#e9eef5 linear-gradient(135deg,#e9eef5,#f3f5f8 66%,#fce8da)!important;
   border-color:#c5cbd5!important;
   color:#171717!important;
 }
+html.theme-light body .hc-global-page-shell main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) :is(h1,h2,p) {
+  color:#171717!important;-webkit-text-fill-color:#171717!important;
+}
+html.theme-light body .hc-global-page-shell main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) :is(p.eyebrow,p.hc-directory-kicker) {
+  color:#8c3600!important;-webkit-text-fill-color:#8c3600!important;
+}
 @media(forced-colors:active) {
-  html.theme-light body main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) {
+  html.theme-light body .hc-global-page-shell main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) {
     background:Canvas!important;border-color:CanvasText!important;color:CanvasText!important;
   }
-  html.theme-light body main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) :is(h1,h2,p) {
+  html.theme-light body .hc-global-page-shell main :is(.hc-remodel-directory-banner.hc-shared-directory-hero,.hc-remodel-directory-banner.hc-directory-intro) :is(h1,h2,p.eyebrow,p.hc-directory-kicker,p) {
     color:CanvasText!important;-webkit-text-fill-color:CanvasText!important;
   }
 }
