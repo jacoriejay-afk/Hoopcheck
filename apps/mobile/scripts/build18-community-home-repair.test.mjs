@@ -6,7 +6,7 @@ test("Home offers quick access and keeps Search directories and collapses duplic
  const home=read("../app/dashboard.tsx");
  assert.doesNotMatch(home,/<ExploreLinks/);
  assert.match(home,/<ReferenceCategories grid \/>/);
- assert.match(read("../app/search.tsx"),/<ReferenceCategories \/>/);
+ assert.match(read("../app/search.tsx"),/<ReferenceCategories directory \/>/);
  assert.match(home,/accessibilityLabel="Explore basketball directories"/);
  assert.match(home,/\[supportExpanded, setSupportExpanded\] = useState\(false\)/);
  assert.match(home,/supportExpanded \? <><View/);
@@ -28,4 +28,16 @@ test("Only confirmed publication closes the composer, preserving a newer draft",
  assert.match(feed,/draftSnapshot\.current\.location !== postedLocation/);
  assert.match(feed,/closePublishedComposer\(text, location\);\s*setDraft\(current => current === text \? "" : current\)/);
  assert.match(feed,/onPublished=\{async postId => \{ closePublishedComposer\(draft, location\)/);
+});
+
+test("the directory uses a single flat index and preserves actionable result rows",()=>{
+ const search=read("../app/search.tsx");
+ const reference=read("../components/ReferenceCourt.tsx");
+ assert.match(reference,/testID=\{directory \? "search-directory-index"/);
+ assert.match(reference,/<DirectoryJerseyBadge icon=\{item.icon\}/);
+ assert.match(reference,/pathname: "\/teams", params: \{ view: "reviews" \}/);
+ assert.match(search,/testID="directory-search-result"/);
+ assert.match(search,/searchResultPath\(group.kind, row.id\)/);
+ assert.match(search,/accessibilityState=\{\{disabled:!path\}\}/);
+ assert.doesNotMatch(search,/<GlassCard/);
 });
