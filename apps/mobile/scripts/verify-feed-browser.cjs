@@ -32,7 +32,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
       assert.ok(request.headers().authorization?.startsWith('Bearer '),'API must receive bearer');
       if(url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture Member',accountType:'player'},entitlements:{tier:allowed?'pro':'free',hasPaidMembership:allowed,canReadHoopFeed:allowed,canWriteHoopFeed:allowed,canUseLiveGameHub:allowed,canUseLiveGameChat:allowed,canSwitchBasketballSide:allowed,canUseFanGroups:allowed}});
       if(url.pathname==='/api/hoopfeed/media'&&body.includes('photo.png')&&!mediaFailed){mediaFailed=true;return json({error:'Synthetic media failure'},503);}
-      if(url.pathname==='/api/hoopfeed/media')return json({url:`https://fixture.supabase.co/storage/v1/object/sign/feed/${body.includes('video.webm')?'video.webm':'photo.png'}?token=synthetic`});
+      if(url.pathname==='/api/hoopfeed/media')return json({url:`https://fixture.supabase.co/storage/v1/object/sign/feed/${body.includes('video.webm')?'video.webm':'photo.png'}?token=synthetic`,expires_in:60});
       if(url.pathname==='/api/hoopfeed/moderate'){
         const fields=Object.fromEntries([...body.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n/g)].map(m=>[m[1],m[2]]));
         if(fields.kind==='bookmark'){saved=fields.saved==='true';return json({allowed:true});}
@@ -164,7 +164,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await page.getByRole('button',{name:'Post',exact:true}).click();await page.getByText('Published after safety checks.',{exact:true}).waitFor();await composer.waitFor({state:'hidden'});await page.getByRole('button',{name:'Create HoopFeed post',exact:true}).click();await composer.waitFor();assert.equal(await composer.inputValue(),'');await page.getByRole('button',{name:'Close composer',exact:true}).click();await composer.waitFor({state:'hidden'});
     await page.getByRole('button',{name:'Comments',exact:true}).first().click();
     await page.getByText('Original fixture comment',{exact:true}).waitFor();await page.getByRole('button',{name:'Reply to Fixture Member',exact:true}).first().click();
-    await page.getByRole('textbox',{name:'Write a comment'}).fill('Fixture reply');await page.getByRole('button',{name:'Comment',exact:true}).click();
+    await page.getByRole('textbox',{name:'Add a comment',exact:true}).fill('Fixture reply');await page.getByRole('button',{name:'Comment',exact:true}).click();
     await page.getByText('Fixture reply',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Check post, 0 Checks',exact:true}).first().click();await page.getByRole('button',{name:'Remove Check, 1 Checks',exact:true}).first().waitFor();
     await page.getByRole('button',{name:'Save post',exact:true}).first().click();await page.getByRole('button',{name:'Remove saved post',exact:true}).first().waitFor();if(!saved)throw Error('Bookmark write was not confirmed by fixture');
@@ -177,7 +177,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await page.getByRole('button',{name:'Share link',exact:true}).click();
     assert.ok((await page.evaluate(()=>window.__sharedFeed))?.text?.includes('hoopcheck.online/feed#post-'),'Share uses canonical post link');
     assert.ok((await page.evaluate(()=>window.__sharedFeed))?.text?.includes('Shared via HoopFeed™ · HoopCheck'),'Share preserves HoopCheck attribution');
-    await page.getByRole('button',{name:'Close share panel',exact:true}).click();
+    await page.getByRole('heading',{name:'Share post',exact:true}).locator('..').getByRole('button',{name:'Close share panel',exact:true}).click();
     const option=page.getByRole('button',{name:'Home team · 0',exact:true});await option.scrollIntoViewIfNeeded();await option.click();await page.getByRole('button',{name:'Home team · 1 ✓',exact:true}).waitFor();
     await page.goto(`${base}/reels`);
     await page.waitForURL(url=>url.pathname==="/feed");

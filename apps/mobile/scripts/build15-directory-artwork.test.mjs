@@ -1,3 +1,4 @@
+import { directoryArtworkCachePolicy } from "../src/directoryArtworkCache.ts";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
@@ -10,7 +11,9 @@ const require=createRequire(import.meta.url), exports={};
 const source=readFileSync(new URL("../components/DirectoryIdentity.tsx",import.meta.url),"utf8");
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const stubs={
-  "react-native":{Image:"Image",View:"View"},
+  "react-native":{View:"View"},
+  "expo-image":{Image:"Image"},
+  "../src/directoryArtworkCache":{directoryArtworkCachePolicy},
   "react-native-svg":{__esModule:true,default:"Svg",Path:"Path",Text:"SvgText"},
   "../src/primitives":{Chip:"Chip"},
   "../src/theme":{useEntryTheme:()=>({crest:{panel:"#111",border:"#444",ink:"#fff"},button:"#ff873c",roles:{women:"#aaa",leagues:"#bbb"},type:{fontFamily:"System"}})},
@@ -51,4 +54,29 @@ test("unsafe artwork URLs never mount a network image",async()=>{
     try{assert.equal(tree.root.findAllByType("Image").length,0);assert.equal(tree.root.findAllByType("Svg").length,1);}
     finally{await act(async()=>tree.unmount());}
   }
+});
+
+test("only explicit public directory artwork can use disk caching", () => {
+  const publicLogo = "https://media.test/league.png";
+  assert.equal(directoryArtworkCachePolicy(publicLogo, true), "memory-disk");
+  assert.equal(directoryArtworkCachePolicy(publicLogo), "none");
+  for (const url of [
+    "https://media.test/logo.png?token=fixture",
+    "https://media.test/storage/v1/object/sign/logos/logo.png",
+    "https://media.test/storage/v1/object/%61uthenticated/logos/logo.png",
+    "https://user:fixture@media.test/logo.png",
+    "http://media.test/logo.png",
+  ]) assert.equal(directoryArtworkCachePolicy(url, true), "none", url);
+});
+
+test("directory listings opt in only with an explicit public image policy and recycle by actual URL", async () => {
+  let tree;
+  await act(async()=>{tree=create(React.createElement(exports.DirectoryCrest,{name:"League",logoUrl:"https://media.test/a.png",publicDirectoryLogo:true}));});
+  try{
+    assert.equal(tree.root.findByType("Image").props.cachePolicy,"memory-disk");
+    assert.equal(tree.root.findByType("Image").props.recyclingKey,"https://media.test/a.png");
+    await act(async()=>tree.update(React.createElement(exports.DirectoryCrest,{name:"League",logoUrl:"https://media.test/a.png?token=fixture",publicDirectoryLogo:true})));
+    assert.equal(tree.root.findByType("Image").props.cachePolicy,"none");
+    assert.equal(tree.root.findByType("Image").props.style.opacity,0);
+  } finally { await act(async()=>tree.unmount()); }
 });

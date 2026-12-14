@@ -169,6 +169,7 @@
       "qa/build25-privacy-main-reconciled-20261213": false,
       "qa/build25-regional-billing-20261213": false,
       "release/build25-public-launch": false,
+      "perf/alive-fast-a": false,
       "fix/hoopfeed-publication-recovery-20261213": false
     }
   }

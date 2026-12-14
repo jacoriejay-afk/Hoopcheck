@@ -1,14 +1,16 @@
+import { DirectoryListSeparator } from "../components/DirectoryListSeparator";
+import { FlashList } from "@shopify/flash-list";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { Input, GlassCard, Button } from "../src/primitives";
 import { useCachedRead, useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
-import { Reveal, Skeleton } from "../components/Motion";
+import { Skeleton } from "../components/Motion";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { supabase } from "../src/lib/supabase";
@@ -26,6 +28,7 @@ export default function CoachesScreen() {
   const { revision } = useNetwork();
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const requestId = useRef(0);
+  const paging = useRef(false);
   const [items, setItems] = useState<Coach[]>([]);
   const [term, setTerm] = useState("");
   const [appliedTerm, setAppliedTerm] = useState("");
@@ -74,16 +77,18 @@ export default function CoachesScreen() {
   }, [term, revision, load]);
 
   async function nextPage() {
-    if (loading || !hasMore) return;
+    if (paging.current || loading || refreshing || !hasMore) return;
+    paging.current = true;
     setLoading(true);
-    await load(appliedTerm, offset + PAGE_SIZE, true);
+    try { await load(appliedTerm, offset + PAGE_SIZE, true); }
+    finally { paging.current = false; }
   }
   const refresh = () => { setRefreshing(true); void load(appliedTerm, 0, false); };
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
-        <FlatList
-          style={{flex:1}}
+        <FlashList
+          style={{flex:1, width:"100%", maxWidth:700, alignSelf:"center"}}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           ListHeaderComponent={<>
@@ -103,9 +108,9 @@ export default function CoachesScreen() {
           data={items}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
+          ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
-          renderItem={({ item, index }) => (
-            <Reveal key={`${appliedTerm}:${item.id}`} index={index}>
+          renderItem={({ item }) => (
             <Pressable accessibilityRole="link" accessibilityLabel={`View ${item.name}`} onPress={()=>router.push({pathname:"/coaches/[id]",params:{id:item.id}})}><GlassCard style={styles.card}>
               <View style={styles.avatar}><Text style={styles.avatarText}>{item.name.slice(0, 1).toUpperCase()}</Text></View>
               <View style={styles.cardBody}>
@@ -114,12 +119,11 @@ export default function CoachesScreen() {
                 {item.website && /^https?:\/\//i.test(item.website) ? <Text style={styles.website}>{item.website}</Text> : null}
               </View>
             </GlassCard></Pressable>
-            </Reveal>
           )}
           ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{error?"Coach directory unavailable":appliedTerm?"No matching coaches":"No coach records available yet"}</Text><Text style={styles.emptyText}>{error?"Retry when you are connected.":appliedTerm?"Try another name or location.":"No sample or invented coaches are shown."}</Text></View>)}
           ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Directory listings are not endorsements. Confirm current employment, references, and contract terms before making a decision.</Text>}
           onEndReachedThreshold={0.5}
-          onEndReached={() => { if (hasMore && !loading) void nextPage(); }}
+          onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}
         />
     </SafeAreaView>
   );
@@ -137,7 +141,7 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   searchButton: { backgroundColor: theme.surface, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
   searchButtonText: { color: theme.foreground, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
-  list: { padding: 10, paddingBottom: 12, gap: 4 },
+  list: { padding: 10, paddingBottom: 12 },
   card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: theme.radius.card, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
   avatar: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.chip, alignItems: "center", justifyContent: "center" },
   avatarText: { color: theme.onChip, fontSize: 19, fontWeight: "900" },

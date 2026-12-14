@@ -1,3 +1,4 @@
+import {ConversationList,type ConversationListHandle} from "../components/chat/ConversationList";
 import {privateGroupNoticeEvent} from "../../../lib/hoopgroups/private-group-notice-route";
 import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
 import {PrivateGroupChat,privateNativeGroupsEnabled} from "../components/chat/PrivateGroupChat";
@@ -32,7 +33,7 @@ import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
 import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -331,10 +332,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const infoOpen=Boolean(threadScope&&settingsScope===threadScope);
   useEffect(()=>{setAppearancePanel(null);setToolsScope("");setSettingsScope("");setMessageActions(null);setJumpVisible(false);nearLatest.current=true;bottomOnLayout.current=true;},[threadScope]);
   const palette=chatAppearanceColors(threadLook.appearance.palette,theme.dark);
-  const scrollRef=useRef<ScrollView>(null);
+  const scrollRef=useRef<ConversationListHandle>(null);
   function scrollToLatest(animated:boolean){
     nearLatest.current=true;setJumpVisible(false);
-    scrollRef.current?.scrollToEnd({animated:animated&&!reduced});
+    scrollRef.current?.scrollToEnd(animated&&!reduced);
   }
 
   const freshIds=useConfirmedMessageMotion(`${userId}:${openedId}:${mode}`,verifiedThreadRows,motionActive,selectedRequestId);
@@ -666,6 +667,52 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     setMessageActions(null);setError("");haptic("tab");composerRef.current?.focus();
   }
   const refreshControl=!opened&&!offline?<RefreshControl refreshing={refreshing} onRefresh={()=>void refreshInbox()} tintColor={theme.accentText}/>:undefined;
+  function inboxRow(row:ContactRequest){
+            const latest=previews.get(row.id);
+            const unread=syncedCounts?.get(row.id) ?? 0;
+            return <Pressable key={row.id} testID="hoopchat-conversation-row" accessibilityRole="button" accessibilityState={{selected:row.id===selectedId}}
+              accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{haptic("tab");setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
+              style={({pressed})=>({paddingVertical:10,paddingHorizontal:3,minHeight:70,flexDirection:"row",alignItems:"center",borderBottomColor:theme.border,borderBottomWidth:StyleSheet.hairlineWidth,gap:9,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:sending?.6:1})}>
+              <ProfileAvatar name={name(row)} url={publicAvatar(row)} size={47}/>
+              <View style={{flex:1,minWidth:0,gap:3}}>
+                <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
+                  <Text numberOfLines={1} style={{flex:1,minWidth:0,color:theme.foreground,...type("name",name(row))}}>{name(row)}</Text>
+                  {contacts[peerId(row)]?.player_verified===true?<Ionicons name="checkmark-circle" size={15} accessibilityLabel={ft("Verified player")} color={theme.accentText}/>:null}
+                  {isPinned(row.id)?<Ionicons name="pin" size={15} accessibilityLabel={words.pinned} color={theme.accentText}/>:null}
+                  {latest?.created_at&&Number.isFinite(Date.parse(latest.created_at))?<Text style={{...theme.type.caption,color:theme.muted}}>{new Date(latest.created_at).toLocaleDateString(language,{month:"short",day:"numeric"})}</Text>:null}
+                </View>
+                {row.status!=="accepted"?<Text style={{color:theme.accentText,...theme.type.caption,fontWeight:"700"}}>{row.player_id===userId&&row.status==="pending"?"Incoming request":row.status==="pending"?"Awaiting acceptance":row.status}</Text>:null}
+                {row.status==="accepted"?<ChatDraftLabel owner={userId} thread={row.id} label={words.draft}/>:null}
+                <Text numberOfLines={1} style={{color:unread>0?theme.foreground:theme.muted,...type("label",latest?.body||row.message||"No messages yet")}}>{latest?.body||row.message||"No messages yet"}</Text>
+              </View>
+              {unread>0?<View style={{minWidth:23,minHeight:23,borderRadius:12,paddingHorizontal:5,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"800",fontSize:11}}>{unread>99?"99+":unread}</Text></View>:null}
+            </Pressable>;
+ }
+  function transcriptRow({item,dayLabel,unreadStart,groupStart,groupEnd}:typeof transcript[number],measuring:boolean){
+          if(!selected)return null;
+          const directoryCard=!item.attachment_kind&&Boolean(parseHoopChatShare(item.body));
+          const expanded=messageActions?.scope===threadScope&&messageActions?.id===item.id;
+          return <View key={item.id} style={{gap:5}}>
+          {dayLabel?<Text style={{alignSelf:"center",color:theme.muted,...type("label",dayLabel)}}>{dayLabel}</Text>:null}
+          {unreadStart?<Text accessibilityRole="header" style={{alignSelf:"center",color:theme.accentText,...type("action",words.unread)}}>{words.unread}</Text>:null}
+          <ChatMessageEnter fresh={!measuring&&freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{paddingHorizontal:12,paddingVertical:threadLook.appearance.compact?6:9,borderRadius:19,...(item.sender_id===userId?{borderEndEndRadius:groupEnd?7:19}:{borderEndStartRadius:groupEnd?7:19}),backgroundColor:item.sender_id===userId?(palette?.out??theme.button):theme.elevatedSurface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"88%",minWidth:0,gap:3}}>
+            <ReplySwipe enabled={Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline} direction={direction} onReply={()=>replyTo(item)}><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
+              onPress={()=>{setMessageActions(expanded?null:{scope:threadScope,id:item.id});haptic("tab");}}
+              onLongPress={()=>{setMessageActions({scope:threadScope,id:item.id});haptic("tab");}} style={{gap:3,minWidth:34}}>
+            {groupStart&&item.sender_id!==userId?<Text style={{color:theme.foreground,...type("label",name(selected))}}>{name(selected)}</Text>:null}
+            {structuredReplies&&item.reply_to_id?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
+            {item.body&&!directoryCard?<Text style={{color:item.sender_id===userId?(palette?.outInk??theme.onButton):theme.foreground,...type("body",item.body)}}>{item.body}</Text>:null}
+            </Pressable></ReplySwipe>
+            {directoryCard?<HoopChatShareCard body={item.body}/>:null}
+            {hoopChatAttachmentsEnabled?(measuring?null:<MessageImageAttachment key={userId+":"+selected.id+":"+item.id} attachment={item} viewerId={userId}/>):null}
+            {hoopChatAttachmentsEnabled&&item.attachment_kind!=="image"&&attachmentLabel(item,userId)?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:12}}>{attachmentLabel(item,userId)}</Text>:null}
+            {!measuring&&hoopChatVoiceEnabled&&item.attachment_kind==="voice"&&item.attachment_path&&item.moderation_status==="approved"?<VoicePlaybackButton path={item.attachment_path} label="Play voice message"/>:null}
+            {groupEnd?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:11}}>{new Date(item.created_at).toLocaleTimeString(language,{hour:"numeric",minute:"2-digit"})}</Text>:null}
+            {expanded?<View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:10}}>
+              {item.body.trim()?<Pressable accessibilityRole="button" accessibilityLabel={ft("Reply")} disabled={sending||offline} onPress={()=>replyTo(item)} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>{ft("Reply")}</Text></Pressable>:null}
+              {item.sender_id===userId&&!item.reply_to_id&&item.body.trim()&&!item.body.trimStart().startsWith(">")?<Pressable accessibilityRole="button" accessibilityLabel="Forward my text" disabled={sending||offline} onPress={()=>{if(currentPage&&selected.status==="accepted"&&currentPage.rows.some(row=>row.id===item.id))setForwardSelection({scope:threadScope,sourceId:selected.id,messageId:item.id});}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>Forward</Text></Pressable>:null}
+            </View>:null}
+          </View></ChatMessageEnter></View>; }
   return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.dark||embedded?theme.background:orangeIdentity.lightBackground}}>
     {!embedded&&!opened?<OrangeIdentityHeader includeTopInset/>:null}
     <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
@@ -704,12 +751,44 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         </Pressable>
         {threadLook.error?<Text accessibilityRole="alert" style={{color:theme.muted}}>This device could not save the appearance.</Text>:null}
       </View>:null}
-    <ScrollView ref={scrollRef} testID="hoopchat-transcript-scroll" style={{flex:1,backgroundColor:opened?palette?.canvas:undefined}}
-      keyboardShouldPersistTaps="handled" refreshControl={refreshControl} scrollEventThrottle={64}
-      onScroll={({nativeEvent})=>{if(!opened)return;const distance=nativeEvent.contentSize.height-nativeEvent.layoutMeasurement.height-nativeEvent.contentOffset.y;nearLatest.current=distance<72;setJumpVisible(distance>160);}}
-      onContentSizeChange={()=>{if(opened&&currentPage&&(bottomOnLayout.current||nearLatest.current)){bottomOnLayout.current=false;scrollToLatest(false);}}}
-      contentContainerStyle={{direction,padding:embedded?12:16,gap:embedded?8:12,paddingBottom:opened?16:embedded?120:35}}>
-      {!opened ? <View testID="hoopchat-inbox-heading" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
+    {opened&&selected?<ConversationList key={(threadScope||selected.id)+":"+Boolean(currentPage)} listRef={scrollRef} rows={transcript} rowKey={row=>row.item.id}
+      renderRow={transcriptRow} itemType={row=>row.item.attachment_kind||"text"} spacing={10} startAtLatest followLatest={!historyBusy}
+      testID="hoopchat-transcript-scroll" style={{flex:1,backgroundColor:palette?.canvas}}
+      onScroll={({nativeEvent})=>{const distance=nativeEvent.contentSize.height-nativeEvent.layoutMeasurement.height-nativeEvent.contentOffset.y;nearLatest.current=distance<72;setJumpVisible(distance>160);}}
+      onWebContentChange={()=>{if(currentPage&&(bottomOnLayout.current||(nearLatest.current&&!historyBusy))){bottomOnLayout.current=false;scrollToLatest(false);}}}
+      contentStyle={{direction,padding:embedded?12:16,paddingBottom:16}}
+      header={<View accessibilityLabel="Conversation history" style={{gap:8,marginBottom:10}}>
+        {infoOpen&&contacts[peerId(selected)]?.player_verified===true?<Button secondary onPress={()=>router.push({pathname:"/players/[id]",params:{id:peerId(selected)}})}>{ft("Public profile")}</Button>:null}
+        {infoOpen&&mailbox.ready?<GlassSurface style={{borderRadius:16}}><View style={{padding:9,gap:6}}>
+          <Text style={{color:theme.muted,...type("label",words.local)}}>{words.local}</Text>
+          {!isArchived(selected.id)?<Button secondary onPress={()=>{haptic("tab");mailbox.change(selected.id,"pin");}}>{isPinned(selected.id)?words.unpin:words.pin}</Button>:null}
+          <Button secondary onPress={()=>{haptic("tab");mailbox.change(selected.id,"archive");}}>{isArchived(selected.id)?words.restore:words.archive}</Button>
+          {mailbox.error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{ft("Try again")}</Text>:null}
+        </View></GlassSurface>:null}
+        {infoOpen&&syncReadMarkers&&latestIncoming?<Button secondary disabled={sending||offline} onPress={()=>void markRead()}>{ft("Mark as read")}</Button>:null}
+        {infoOpen||selected.status!=="accepted"?<ConversationSafety key={`${userId}:${selected.id}`} uid={userId} requestId={selected.id} peerId={peerId(selected)} onBlocked={()=>{historyRequest.current++;setOpenedId("");setDraft("");setReplyTarget(null);setForwardSelection(null);setThreadPage(null);setRequests(rows=>rows.filter(row=>peerId(row)!==peerId(selected)));void load();}}/>
+        :null}
+        {selected.message&&(selected.status!=="accepted"||infoOpen)?<View style={{padding:12,borderRadius:12,backgroundColor:theme.chip}}><Text style={{color:theme.foreground}}>Introduction: {selected.message}</Text></View>:null}
+
+          {threadScope && !currentPage && !currentThreadError ? <HoopCheckLoading compact label="Loading conversation history…" /> : null}
+          {currentThreadError ? <Text accessibilityRole="alert" style={{color:theme.accent}}>{currentThreadError}</Text> : null}
+          {threadScope && selectedRequestId && (currentPage?.hasMore || currentThreadError) ? <Button secondary disabled={historyBusy || loading || offline || sending} onPress={()=>void loadThread(threadScope,selectedRequestId,userId,currentPage?.hasMore?currentPage.rows[currentPage.rows.length-1]:undefined)}>{historyBusy?"Loading history…":currentThreadError?"Retry history":"Load older messages"}</Button> : null}
+          {currentPage && !history.length && !historyBusy && !currentThreadError ? <Text style={{color:theme.muted}}>{ft("No messages yet.")}</Text> : null}
+</View>}
+      footer={<View style={{gap:8}}>
+
+        {forwardSelection?.scope===threadScope&&currentPage?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Choose forward recipient</Text><Text style={{color:theme.muted}}>Only your own plain text is copied into a draft. Review it before sending.</Text><Button secondary disabled={sending} onPress={()=>setForwardSelection(null)}>Cancel</Button>{forwardDestinations(visibleThreads,userId,selected.id).map(row=><Button secondary key={row.id} disabled={sending||offline} onPress={()=>void forwardTo(row.id)}>{name(row)}</Button>)}</View>:null}
+        {selected.status==="pending"&&selected.player_id===userId?<View style={{gap:8}}><Text style={{color:theme.muted}}>Approve this request to unlock messaging.</Text><Button disabled={sending||offline} onPress={()=>void respond("accepted")}>{copy.accept}</Button><Button secondary disabled={sending||offline} onPress={()=>void respond("rejected")}>{groupAccessText(language,"Decline")}</Button></View>:null}
+        {selected.status==="accepted"?<View style={{gap:8}}>
+          {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED==="true"&&userId?<PlayerReferencePanel key={userId+":"+selected.id} userId={userId} connectionId={selected.id} offline={offline}/>:null}
+        </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>Messaging opens once the player accepts.</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
+</View>}/>
+    :privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId&&privateGroupsOpen?
+      <PrivateGroupChat key={privateNotice??"group-inbox"} owner={userId} contacts={privateContacts} noticeEvent={privateNotice}
+        onClose={()=>{if(params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(false);}}/>
+    :<ConversationList key={`inbox:${userId}:${mode}`} rows={matchingThreads} rowKey={row=>row.id} renderRow={inboxRow}
+      refreshControl={refreshControl} style={{flex:1}} contentStyle={{direction,padding:embedded?12:16,paddingBottom:embedded?120:35}}
+      header={<View style={{gap:embedded?8:12}}>      {!opened ? <View testID="hoopchat-inbox-heading" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
         <View style={{flex:1,minWidth:0,gap:4}}>
           <Text style={{...type("label",words.privateChat),color:theme.accentText}}>{words.privateChat}</Text>
           <BrandHeading accessibilityRole="header" size="page">{embedded?ft(mode==="requests"?"Contact requests":"Conversations"):"HoopChat"}</BrandHeading>
@@ -722,8 +801,6 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         </Pressable>
       </View>:null}
       {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId?<Button secondary onPress={()=>{if(privateGroupsOpen&&params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(value=>!value);}}>{privateGroupsOpen?"Back to HoopChat":"Open private group chats"}</Button>:null}
-      {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId&&privateGroupsOpen?<PrivateGroupChat key={privateNotice??"group-inbox"} owner={userId} contacts={privateContacts} noticeEvent={privateNotice}/>:null}
-      {!privateGroupsOpen?<>
       {!opened&&mode==="all"&&userId?<View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
         {(["all",...(hasUnread?["unread" as const]:[]),"requests",...(mailbox.mailbox.archived.length||effectiveFilter==="archived"?["archived" as const]:[]),...(hoopChatGroupLinksEnabled?["groups" as const]:[])] as const).map(key=><Pressable key={key} accessibilityRole="tab" accessibilityLabel={key==="all"?ft("All"):words[key]} accessibilityState={{selected:effectiveFilter===key}}
           onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:pressed||effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:1,borderColor:effectiveFilter===key?theme.accentText:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("All"):words[key])}}>{key==="all"?ft("All"):words[key]}</Text></Pressable>)}
@@ -746,83 +823,14 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         </View>
         {serverInboxEnabled?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("search")}>Search all</Button><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("first")}>Clear search</Button></View>:null}
         {effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&Boolean(search.trim())&&visibleThreads.length>0?<Text style={{color:theme.muted,paddingVertical:10}}>{ft("No matching results.")}</Text>:null}
-        <View style={{gap:0}}>
-          {matchingThreads.map(row=>{
-            const latest=previews.get(row.id);
-            const unread=syncedCounts?.get(row.id) ?? 0;
-            return <Pressable key={row.id} testID="hoopchat-conversation-row" accessibilityRole="button" accessibilityState={{selected:row.id===selectedId}}
-              accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{haptic("tab");setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
-              style={({pressed})=>({paddingVertical:10,paddingHorizontal:3,minHeight:70,flexDirection:"row",alignItems:"center",borderBottomColor:theme.border,borderBottomWidth:StyleSheet.hairlineWidth,gap:9,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:sending?.6:1})}>
-              <ProfileAvatar name={name(row)} url={publicAvatar(row)} size={47}/>
-              <View style={{flex:1,minWidth:0,gap:3}}>
-                <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
-                  <Text numberOfLines={1} style={{flex:1,minWidth:0,color:theme.foreground,...type("name",name(row))}}>{name(row)}</Text>
-                  {contacts[peerId(row)]?.player_verified===true?<Ionicons name="checkmark-circle" size={15} accessibilityLabel={ft("Verified player")} color={theme.accentText}/>:null}
-                  {isPinned(row.id)?<Ionicons name="pin" size={15} accessibilityLabel={words.pinned} color={theme.accentText}/>:null}
-                  {latest?.created_at&&Number.isFinite(Date.parse(latest.created_at))?<Text style={{...theme.type.caption,color:theme.muted}}>{new Date(latest.created_at).toLocaleDateString(language,{month:"short",day:"numeric"})}</Text>:null}
-                </View>
-                {row.status!=="accepted"?<Text style={{color:theme.accentText,...theme.type.caption,fontWeight:"700"}}>{row.player_id===userId&&row.status==="pending"?"Incoming request":row.status==="pending"?"Awaiting acceptance":row.status}</Text>:null}
-                {row.status==="accepted"?<ChatDraftLabel owner={userId} thread={row.id} label={words.draft}/>:null}
-                <Text numberOfLines={1} style={{color:unread>0?theme.foreground:theme.muted,...type("label",latest?.body||row.message||"No messages yet")}}>{latest?.body||row.message||"No messages yet"}</Text>
-              </View>
-              {unread>0?<View style={{minWidth:23,minHeight:23,borderRadius:12,paddingHorizontal:5,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"800",fontSize:11}}>{unread>99?"99+":unread}</Text></View>:null}
-            </Pressable>;
-          })}
-        </View>
-      </View>:null}
+      </View>:null}</View>}
+      footer={<View style={{gap:8}}>
+
       {!opened&&userId&&mode!=="requests"&&(effectiveFilter==="all"||effectiveFilter==="groups")?<HoopChatGroupConversations ownerId={userId} query={search}/>:null}
       {!opened&&effectiveFilter!=="groups"&&serverInboxEnabled&&(requests.length>0||serverPage>1||Boolean(nextCursor)||Boolean(appliedServerQuery))?<><Text style={{color:theme.muted}}>Page {serverPage} · {requests.length} conversations · {allUnread===null?"Account unread unavailable":`${allUnread} unread across account`}{appliedServerQuery?` · Search: ${appliedServerQuery}`:""}</Text><Button secondary disabled={loading||offline||sending||serverPage<=1} onPress={()=>navigateInbox("previous")}>Previous page</Button><Button secondary disabled={loading||offline||sending||!nextCursor} onPress={()=>navigateInbox("next")}>Next page</Button></>:null}
       {!opened&&effectiveFilter!=="groups"&&!serverInboxEnabled&&(requests.length>0||inboxMore)?<><Text style={{color:theme.muted}}>{requests.length} conversations loaded{inboxLimit?" · loading limit reached":inboxMore?" · older conversations available":""}. Search covers loaded conversations.</Text>{inboxMore&&!inboxLimit?<Button secondary disabled={loading||offline||sending} onPress={()=>{if(mutationLocked.current||inboxPages.current>=CHAT_INBOX_MAX_PAGES)return;inboxPages.current++;void load();}}>Load older conversations</Button>:null}{syncReadMarkers&&!syncedCounts?<Text style={{color:theme.muted}}>Synced unread counts unavailable.</Text>:null}</>:null}
-      </>:null}
-      {opened&&selected?<View style={{gap:8}}>
-        {infoOpen&&contacts[peerId(selected)]?.player_verified===true?<Button secondary onPress={()=>router.push({pathname:"/players/[id]",params:{id:peerId(selected)}})}>{ft("Public profile")}</Button>:null}
-        {infoOpen&&mailbox.ready?<GlassSurface style={{borderRadius:16}}><View style={{padding:9,gap:6}}>
-          <Text style={{color:theme.muted,...type("label",words.local)}}>{words.local}</Text>
-          {!isArchived(selected.id)?<Button secondary onPress={()=>{haptic("tab");mailbox.change(selected.id,"pin");}}>{isPinned(selected.id)?words.unpin:words.pin}</Button>:null}
-          <Button secondary onPress={()=>{haptic("tab");mailbox.change(selected.id,"archive");}}>{isArchived(selected.id)?words.restore:words.archive}</Button>
-          {mailbox.error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{ft("Try again")}</Text>:null}
-        </View></GlassSurface>:null}
-        {infoOpen&&syncReadMarkers&&latestIncoming?<Button secondary disabled={sending||offline} onPress={()=>void markRead()}>{ft("Mark as read")}</Button>:null}
-        {infoOpen||selected.status!=="accepted"?<ConversationSafety key={`${userId}:${selected.id}`} uid={userId} requestId={selected.id} peerId={peerId(selected)} onBlocked={()=>{historyRequest.current++;setOpenedId("");setDraft("");setReplyTarget(null);setForwardSelection(null);setThreadPage(null);setRequests(rows=>rows.filter(row=>peerId(row)!==peerId(selected)));void load();}}/>
-        :null}
-        {selected.message&&(selected.status!=="accepted"||infoOpen)?<View style={{padding:12,borderRadius:12,backgroundColor:theme.chip}}><Text style={{color:theme.foreground}}>Introduction: {selected.message}</Text></View>:null}
-        <View accessibilityLabel="Conversation history" style={{gap:10,marginVertical:10}}>
-          {threadScope && !currentPage && !currentThreadError ? <HoopCheckLoading compact label="Loading conversation history…" /> : null}
-          {currentThreadError ? <Text accessibilityRole="alert" style={{color:theme.accent}}>{currentThreadError}</Text> : null}
-          {threadScope && selectedRequestId && (currentPage?.hasMore || currentThreadError) ? <Button secondary disabled={historyBusy || loading || offline || sending} onPress={()=>void loadThread(threadScope,selectedRequestId,userId,currentPage?.hasMore?currentPage.rows[currentPage.rows.length-1]:undefined)}>{historyBusy?"Loading history…":currentThreadError?"Retry history":"Load older messages"}</Button> : null}
-          {currentPage && !history.length && !historyBusy && !currentThreadError ? <Text style={{color:theme.muted}}>{ft("No messages yet.")}</Text> : null}
-          {transcript.map(({item,dayLabel,unreadStart,groupStart,groupEnd})=>{
-          const directoryCard=!item.attachment_kind&&Boolean(parseHoopChatShare(item.body));
-          const expanded=messageActions?.scope===threadScope&&messageActions?.id===item.id;
-          return <View key={item.id} style={{gap:5}}>
-          {dayLabel?<Text style={{alignSelf:"center",color:theme.muted,...type("label",dayLabel)}}>{dayLabel}</Text>:null}
-          {unreadStart?<Text accessibilityRole="header" style={{alignSelf:"center",color:theme.accentText,...type("action",words.unread)}}>{words.unread}</Text>:null}
-          <ChatMessageEnter fresh={freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{paddingHorizontal:12,paddingVertical:threadLook.appearance.compact?6:9,borderRadius:19,...(item.sender_id===userId?{borderEndEndRadius:groupEnd?7:19}:{borderEndStartRadius:groupEnd?7:19}),backgroundColor:item.sender_id===userId?(palette?.out??theme.button):theme.elevatedSurface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"88%",minWidth:0,gap:3}}>
-            <ReplySwipe enabled={Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline} direction={direction} onReply={()=>replyTo(item)}><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
-              onPress={()=>{setMessageActions(expanded?null:{scope:threadScope,id:item.id});haptic("tab");}}
-              onLongPress={()=>{setMessageActions({scope:threadScope,id:item.id});haptic("tab");}} style={{gap:3,minWidth:34}}>
-            {groupStart&&item.sender_id!==userId?<Text style={{color:theme.foreground,...type("label",name(selected))}}>{name(selected)}</Text>:null}
-            {structuredReplies&&item.reply_to_id?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:11}}>Reply to {history.some(row=>row.id===item.reply_to_id)?"a message in this conversation":"an earlier message"}</Text>:null}
-            {item.body&&!directoryCard?<Text style={{color:item.sender_id===userId?(palette?.outInk??theme.onButton):theme.foreground,...type("body",item.body)}}>{item.body}</Text>:null}
-            </Pressable></ReplySwipe>
-            {directoryCard?<HoopChatShareCard body={item.body}/>:null}
-            {hoopChatAttachmentsEnabled?<MessageImageAttachment attachment={item} viewerId={userId}/>:null}
-            {hoopChatAttachmentsEnabled&&item.attachment_kind!=="image"&&attachmentLabel(item,userId)?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:12}}>{attachmentLabel(item,userId)}</Text>:null}
-            {hoopChatVoiceEnabled&&item.attachment_kind==="voice"&&item.attachment_path&&item.moderation_status==="approved"?<VoicePlaybackButton path={item.attachment_path} label="Play voice message"/>:null}
-            {groupEnd?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:11}}>{new Date(item.created_at).toLocaleTimeString(language,{hour:"numeric",minute:"2-digit"})}</Text>:null}
-            {expanded?<View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:10}}>
-              {item.body.trim()?<Pressable accessibilityRole="button" accessibilityLabel={ft("Reply")} disabled={sending||offline} onPress={()=>replyTo(item)} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>{ft("Reply")}</Text></Pressable>:null}
-              {item.sender_id===userId&&!item.reply_to_id&&item.body.trim()&&!item.body.trimStart().startsWith(">")?<Pressable accessibilityRole="button" accessibilityLabel="Forward my text" disabled={sending||offline} onPress={()=>{if(currentPage&&selected.status==="accepted"&&currentPage.rows.some(row=>row.id===item.id))setForwardSelection({scope:threadScope,sourceId:selected.id,messageId:item.id});}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>Forward</Text></Pressable>:null}
-            </View>:null}
-          </View></ChatMessageEnter></View>;})}
-        </View>
-        {forwardSelection?.scope===threadScope&&currentPage?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Choose forward recipient</Text><Text style={{color:theme.muted}}>Only your own plain text is copied into a draft. Review it before sending.</Text><Button secondary disabled={sending} onPress={()=>setForwardSelection(null)}>Cancel</Button>{forwardDestinations(visibleThreads,userId,selected.id).map(row=><Button secondary key={row.id} disabled={sending||offline} onPress={()=>void forwardTo(row.id)}>{name(row)}</Button>)}</View>:null}
-        {selected.status==="pending"&&selected.player_id===userId?<View style={{gap:8}}><Text style={{color:theme.muted}}>Approve this request to unlock messaging.</Text><Button disabled={sending||offline} onPress={()=>void respond("accepted")}>{copy.accept}</Button><Button secondary disabled={sending||offline} onPress={()=>void respond("rejected")}>{groupAccessText(language,"Decline")}</Button></View>:null}
-        {selected.status==="accepted"?<View style={{gap:8}}>
-          {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED==="true"&&userId?<PlayerReferencePanel key={userId+":"+selected.id} userId={userId} connectionId={selected.id} offline={offline}/>:null}
-        </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>Messaging opens once the player accepts.</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
-      </View>:null}
-    </ScrollView>
+</View>}/>}
+
     {opened&&jumpVisible?<Pressable accessibilityRole="button" accessibilityLabel={words.latest} onPress={()=>scrollToLatest(true)} style={{alignSelf:"center",minHeight:44,paddingHorizontal:13,marginBottom:5,borderRadius:22,backgroundColor:theme.accentSurface,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons accessible={false} name="arrow-down" size={16} color={theme.accentText}/><Text style={{color:theme.accentText,...type("action",words.latest)}}>{words.latest}</Text></Pressable>:null}
     {opened&&selected?.status==="accepted"?<View testID="hoopchat-pinned-composer" style={{gap:5,paddingHorizontal:12,paddingTop:5,paddingBottom:embedded?14:8,backgroundColor:theme.background,borderTopWidth:1,borderTopColor:theme.border}}>
           {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>{copy.removeReply}</Button></View>:null}

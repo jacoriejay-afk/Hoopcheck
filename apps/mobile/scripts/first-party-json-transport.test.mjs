@@ -43,7 +43,7 @@ test('remaining JSON POST callers explicitly select redirect-blocking native tra
  const calls=[
   ['../components/AccountExportJobs.tsx','requestDurableExport'],
   ['../components/PrivateVideoCapture.tsx','requestVerificationUpload'],
-  ['../components/FeedMedia.tsx','authorizedFeedMedia'],
+  ['../components/FeedMedia.tsx','authorizedFeedMediaGrant'],
   ['../components/FeedSharePanel.tsx','sendFeedShare']
  ];
  for(const [path,name] of calls){

@@ -258,18 +258,28 @@ export async function publishFeedPoll(origin: string, token: string, question: s
   requirePublicationAck(publicationId,result);
 }
 export async function authorizedFeedMedia(origin: string, projectOrigin: string, token: string, postId: string, reference: string, signal?: AbortSignal, request: NativeJsonFetch = fetch) {
+  return (await readAuthorizedFeedMedia(origin,projectOrigin,token,postId,reference,signal,request,false)).uri;
+}
+export async function authorizedFeedMediaGrant(origin:string,projectOrigin:string,token:string,postId:string,reference:string,signal?:AbortSignal,request:NativeJsonFetch=fetch){
+  return readAuthorizedFeedMedia(origin,projectOrigin,token,postId,reference,signal,request,true);
+}
+async function readAuthorizedFeedMedia(origin:string,projectOrigin:string,token:string,postId:string,reference:string,signal:AbortSignal|undefined,request:NativeJsonFetch,strictExpiry:boolean){
   const target = apiUrl(origin, "/api/hoopfeed/media");
   const project = new URL(projectOrigin);
   if (project.protocol !== "https:" || project.username || project.password || project.search || project.hash || project.pathname !== "/") throw new Error("Invalid storage origin");
   if (!validFeedToken(token) || signal?.aborted || !uuid.test(postId) || !reference || reference.length > 2048) throw new Error("Invalid media request");
   const run = async (activeSignal: AbortSignal) => {
+  const requestedAt=Date.now();
   const response = await awaitAbortable(()=>request(target, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ post_id: postId, media_url: reference }), cache: "no-store", redirect: "error", signal: activeSignal }), activeSignal, "Media access could not be verified");
   if (activeSignal.aborted || response.redirected || !response.ok) throw new Error("Media access could not be verified");
   const result = await awaitAbortable(()=>response.json(), activeSignal, "Media access could not be verified");
   if (activeSignal.aborted || typeof result?.url !== "string") throw new Error("Media access could not be verified");
   const url = new URL(result.url);
   if (url.protocol !== "https:" || url.origin !== project.origin || !url.pathname.startsWith("/storage/v1/object/sign/") || url.username || url.password) throw new Error("Invalid signed media URL");
-  return url.toString();
+  const seconds=result.expires_in;
+  const expiresAt=typeof seconds==="number"&&Number.isSafeInteger(seconds)&&seconds>=1&&seconds<=60?requestedAt+seconds*1000:null;
+  if(strictExpiry&&(!expiresAt||expiresAt<=Date.now()))throw Error("Media access could not be verified");
+  return {uri:url.toString(),expiresAt};
   };
   return signal ? run(signal) : withFeedMutationDeadline(run);
 }

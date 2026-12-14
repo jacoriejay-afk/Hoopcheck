@@ -13,7 +13,9 @@ const code = ts.transpileModule(readFileSync(new URL('../components/EntityArtwor
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const stubs = {
-  'react-native': { ActivityIndicator: 'Spinner', Image: 'Image', View: 'View' },
+  'react-native': { ActivityIndicator: 'Spinner', View: 'View' },
+  'expo-image': { Image: 'Image' },
+  '../src/directoryArtworkCache': require('../src/directoryArtworkCache.ts'),
   './DirectoryIdentity': { DirectoryCrest: 'Crest' },
   '../src/theme': { useEntryTheme: () => ({ border: '#444', surface: '#171717', accent: '#ff8a5c', crest: { panel: '#111' } }) },
 };

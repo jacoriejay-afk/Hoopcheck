@@ -6,14 +6,12 @@ const feed = readFileSync(new URL("../app/feed.tsx", import.meta.url), "utf8");
 const fixture = readFileSync(new URL("./verify-feed-browser.cjs", import.meta.url), "utf8");
 const account = readFileSync(new URL("../src/native/accountClient.ts", import.meta.url), "utf8");
 
-test("Posts/Reels tab remounts FlatList when viewability config changes", () => {
-  // React Native VirtualizedList does not support replacing its viewability
-  // config or onViewableItemsChanged callback on an already mounted instance.
-  assert.match(feed, /<FlatList key=\{reels \? "reels" : savedOnly \? "saved-posts" : exploring \? "explore-posts" : "posts"\}/);
+test("Feed list measure and authorization are reconciled across account and mode changes", () => {
+  assert.match(feed, /<FlashList<FeedPost> key=\{scope\}/);
   assert.match(feed, /const scope = JSON\.stringify\(\[uid \?\? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget\]\)/);
-  assert.match(feed, /itemVisiblePercentThreshold: reels \? 75 : 30/);
-  assert.match(feed, /const nextIds = reels \? candidates\.slice\(0, 1\) : candidates/);
-  assert.match(feed, /enabled=\{focused && visible\.has\(post\.id\)\}/);
+  assert.match(feed, /visible\.scope===scope&&visible\.ids\.has\(post\.id\)/);
+  assert.match(feed, /enabled=\{inView\}/);
+  assert.match(feed, /\{reels \? \(nativeCuratedReelsEnabled/);
 });
 
 test("Reels retain owner-scoped blocklist, moderation, and fail-closed bootstrap fixture", () => {
