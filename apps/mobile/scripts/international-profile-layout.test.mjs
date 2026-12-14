@@ -9,7 +9,8 @@ test("all international detail layouts apply app direction to their body, not on
   assert.match(src,/const direction=nativeDirection\(language\)/,path);
   assert.match(src,/<SafeAreaView[^\n]*direction/,path);
  }
- assert.match(read("app/teams/[id].tsx"),/reviewTopRow: \{flexDirection:"row",flexWrap:"wrap"/);
+ for(const path of ["app/teams/[id].tsx","app/womens/[id].tsx"]) assert.match(read(path),/<ClubPlayerReviewCard\b/,path);
+ assert.match(read("components/ClubPlayerReviews.tsx"),/<View style=\{\{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",alignItems:"center",gap:8\}\}>/);
 });
 test("profile reporting remains usable when enlarged, and can't dismiss in flight",()=>{
  const player=read("app/players/[id].tsx");
