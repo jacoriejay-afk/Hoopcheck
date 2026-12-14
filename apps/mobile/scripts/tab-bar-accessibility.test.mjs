@@ -20,16 +20,17 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
-async function render(accountType, path, platform = "ios", unread = 0, hidden = false) {
+async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true}={}) {
   const navigations = [];
+  const alerts = [];
   const exports = {};
   const stubs = {
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
     '../src/native/languageCopy': {nativeDirection},
     '../src/native/mainDock': {mainDockDestinations,mainDockRoutes,mainDockSelection,hideMainDock},
-    '../src/native/cameraCapture': {nativeCameraEnabled:true},
-    '../src/native/highlightExport': {highlightRendererAvailable:()=>true},
+    '../src/native/cameraCapture': {nativeCameraEnabled:enabled},
+    '../src/native/highlightExport': {highlightRendererAvailable:()=>renderer},
     '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled)=>role==="player"&&os!=="web"&&enabled},
     '../src/native/nativeChromeVisibility': {useIsNativeChromeHidden:()=>hidden},
     '../src/native/secondaryChrome': {chromeMaximumWidth},
@@ -37,7 +38,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false, isLiquidGlassAvailable: () => false },
-    'react-native': { Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => true : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
+    'react-native': { Alert: { alert:(...args)=>alerts.push(args) }, Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => true : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
     'react-native-gesture-handler': {
       GestureDetector: 'GestureDetector',
       Gesture: { Pan: () => {
@@ -66,8 +67,8 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:"system"}, navigationShadow: {shadowOpacity:.09}, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
     '../../../lib/mobile-copy/messaging-copy': { messagingCopy },
-    '../src/native/network': { useNetwork: () => ({ offline: false }) },
-    '../src/native/useNativeAccount': { useNativeAccount: () => ({ account: accountType ? { user: { accountType }, features: {canReadHoopFeed: accountType==='player', canWriteHoopFeed: accountType==='player'} } : null }) },
+    '../src/native/network': { useNetwork: () => ({ offline }) },
+    '../src/native/useNativeAccount': { useNativeAccount: () => ({ loading, account: accountType ? { user: { accountType }, features: {canReadHoopFeed: accountType==='player', canWriteHoopFeed: accountType==='player'} } : null }) },
   };
   const compile = input => ts.transpileModule(input, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const load = (input, output) => vm.runInNewContext(compile(input), { exports:output, require: id => Object.hasOwn(stubs, id) ? stubs[id] : require(id) });
@@ -75,22 +76,38 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
   load(source,exports);
   let tree;
   await act(async () => { tree = create(React.createElement(exports.TabBar)); });
-  return { tree, navigations };
+  return { tree, navigations, alerts };
 }
 
 
 test("signed-in dock uses named icons without visible labels and gates actual native capture",async()=>{
   for(const role of ["fan","player","coach",null]){
-    const {tree,navigations}=await render(role,"/dashboard");
+    const {tree,navigations,alerts}=await render(role,"/dashboard");
     try{
       const controls=tree.root.findAllByType("Pressable");
-      assert.deepEqual(controls.map(control=>control.props.accessibilityLabel),role==="player"?["Home","Search & Explore","HoopCam","HoopChat","Profile"]:["Home","Search & Explore","HoopChat","Profile"]);
+      assert.deepEqual(controls.map(control=>control.props.accessibilityLabel),["Home","Search & Explore","HoopCam","HoopChat","Profile"]);
       assert.equal(controls.filter(control=>control.props.accessibilityState.selected).length,1);
       for(const control of controls){assert.equal(control.props.accessibilityRole,"tab");assert.equal(control.findAllByType("Text").length,0);}
+      await act(async()=>tree.root.findByProps({testID:"orange-dock-camera"}).props.onPress());
       if(role==="player"){
-        await act(async()=>tree.root.findByProps({testID:"orange-dock-camera"}).props.onPress());
         assert.deepEqual(JSON.parse(JSON.stringify(navigations)),[{pathname:"/account/highlight-camera",params:{capture:"1"}}]);
+        assert.deepEqual(alerts,[]);
+      }else{
+        assert.deepEqual(navigations,[]);
+        assert.deepEqual(alerts,[["HoopCam","Page unavailable"]]);
       }
+    }finally{await act(async()=>tree.unmount());}
+  }
+});
+test("an unavailable native camera always explains its status without opening capture",async()=>{
+  for(const gate of [{offline:true},{loading:true},{enabled:false},{renderer:false}]){
+    const {tree,navigations,alerts}=await render("player","/dashboard","android",0,false,gate);
+    try{
+      const camera=tree.root.findAllByType("Pressable")[2];
+      assert.equal(camera.props.accessibilityLabel,"HoopCam");
+      await act(async()=>camera.props.onPress());
+      assert.deepEqual(navigations,[]);
+      assert.deepEqual(alerts,[["HoopCam","Page unavailable"]]);
     }finally{await act(async()=>tree.unmount());}
   }
 });
