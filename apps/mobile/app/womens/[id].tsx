@@ -1,3 +1,4 @@
+import { DetailFacts } from "../../components/DetailFacts";
 import { orangeIdentity } from "../../components/OrangeIdentityHeader";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
@@ -96,9 +97,9 @@ export default function WomensTeamScreen() {
           <Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"women",teamId:current.id}})} style={touch}><Text style={link}>Pre-Sign Check for this club</Text></Pressable>
           <WomensClaimHandoff key={current.id} teamId={current.id} />
           <ScopedFanGroupMembership directory="women" clubId={current.id}/>
-        <GlassCard><Text style={{ color: theme.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1 }}>LEAGUE</Text><Text style={{ ...text, fontSize: 16, fontWeight: "700", marginTop: 7 }}>{current.league_name || "Not listed"}</Text>
+          <DetailFacts label="Club details" facts={[{label:"League",value:current.league_name},
+            {label:"Location",value:[current.city,current.country].filter(Boolean).join(", ")}]}/>
           {current.league_id ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/womens/leagues/[id]", params: { id: current.league_id! } })} style={touch}><Text style={link}>Open league profile</Text></Pressable> : null}
-        </GlassCard>
         </> : null}
         {tab === "Stats" ? <>
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />

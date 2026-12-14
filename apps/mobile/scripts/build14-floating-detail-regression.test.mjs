@@ -26,8 +26,8 @@ test("detail routes reserve stack header space without duplicating top safe-area
 });
 test("team and league identity uses a solid accent-edged section without an outlined hero card", () => {
   const hero = read("../components/EntityHero.tsx");
-  assert.match(hero, /backgroundColor: theme\.surface, borderLeftWidth: 4, borderLeftColor: theme\.button/);
-  assert.doesNotMatch(hero, /borderTopWidth|\bborderWidth:/);
+  assert.match(hero, /testID="league-competition-masthead"[^\n]*borderStartWidth:4/);
+  assert.match(hero, /<DirectoryCrest name=\{name\}/);
   assert.match(hero, /<ShareSheet title=\{name\} path=\{path\}/);
 });
 test("compact score rows preserve provider freshness and unavailable scores", () => {

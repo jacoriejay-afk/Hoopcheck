@@ -3,7 +3,7 @@ import { LeagueStandings } from "../../components/LeagueStandings";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { LeagueClubs } from "../../components/EntityCompetition";
 import { EntityHero } from "../../components/EntityHero";
-import { DirectoryCrest } from "../../components/DirectoryIdentity";
+import { DetailFacts } from "../../components/DetailFacts";
 import { GlassCard } from "../../src/primitives";
 import { useCachedRead, useNetwork } from "../../src/native/network";
 import { OfflineBanner } from "../../components/OfflineBanner";
@@ -98,21 +98,11 @@ export default function LeagueDetailScreen() {
           <View style={styles.empty}><Text style={styles.title}>League unavailable</Text><Text style={styles.body}>This league may have been removed or is not currently listed.</Text></View>
         ) : (
           <>
-            <EntityHero name={league.name} country={league.country} kind="leagues" label="LEAGUE PROFILE" path={`/leagues/${league.id}`} />
-          <NativeWatchButton targetType="league" targetId={league.id} />
-          <EntitySchedule scope={{ kind: "league", name: league.name, country: league.country }} side="mens" refresh={refreshId} />
-            <View style={{marginTop:12,flexDirection:"row",alignItems:"center",gap:12}}>
-              <DirectoryCrest name={league.name} kind="leagues" logoUrl={league.logo_url} size={70}/>
-              <View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"800"}}>{league.logo_url?"League logo URL on record":"League badge placeholder"}</Text>
-                <Text style={{color:theme.muted,fontSize:12}}>Official crest identity and usage rights require verification.</Text></View>
-            </View>
-            <GlassCard style={styles.card}>
-              <Text style={styles.label}>COMPETITION LEVEL</Text><Text style={styles.value}>{league.level || "Not listed"}</Text>
-              <View style={styles.divider} />
-              <Text style={styles.label}>SEASON</Text><Text style={styles.value}>{league.season || "Not listed"}</Text>
-              <View style={styles.divider} />
-              <Text style={styles.label}>COUNTRY</Text><Text style={styles.value}>{league.country || "Not listed"}</Text>
-            </GlassCard>
+            <EntityHero name={league.name} country={league.country} kind="leagues" label="LEAGUE PROFILE" path={`/leagues/${league.id}`} logoUrl={league.logo_url}
+              logoHint={league.logo_url?"League logo URL on record":"League badge placeholder"} />
+            <DetailFacts label="League details" facts={[{label:"Competition level",value:league.level},{label:"Season",value:league.season},{label:"Country",value:league.country}]} />
+            <NativeWatchButton targetType="league" targetId={league.id} />
+            <EntitySchedule scope={{ kind: "league", name: league.name, country: league.country }} side="mens" refresh={refreshId} />
             <LeagueStandings key={league.id} id={league.id} season={league.season} side="mens" />
             <LeagueClubs key={league.id} id={league.id} />
             <View style={styles.reviewsSection}>

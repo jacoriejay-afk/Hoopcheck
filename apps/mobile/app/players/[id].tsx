@@ -1,3 +1,5 @@
+import { BrandHeading } from "../../components/BrandHeading";
+import { DetailFacts } from "../../components/DetailFacts";
 import { orangeIdentity } from "../../components/OrangeIdentityHeader";
 import { CourtsideHeroLight } from "../../components/CourtsideHeroLight";
 import { OwnAffiliations } from "../../components/OwnAffiliations";
@@ -11,7 +13,7 @@ import { PlayerAccess } from "../../components/PlayerAccess";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { NativePlayerSocialStats } from "../../components/NativePlayerSocialStats";
 import { readPlayerProfile, type PlayerProfile, type PlayerViewer } from "../../src/native/playerProfiles";
-import { GlassCard, Button, Chip } from "../../src/primitives";
+import { GlassCard, Button } from "../../src/primitives";
 import { Ionicons } from "@expo/vector-icons";
 import { ShareSheet } from "../../components/ShareSheet";
 import { Sheet } from "../../components/Sheet";
@@ -40,7 +42,8 @@ export default function PlayerDetailScreen() {
 function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string }) {
   const theme = useEntryTheme();
   const styles = createStyles(theme);
-  const compactHero = useWindowDimensions().width < 390;
+  const {width,fontScale}=useWindowDimensions();
+  const compactHero=width<370||fontScale>1.27;
   const { id: viewerId, accountType } = viewer;
   const { account } = useNativeAccount();
   const router = useRouter();
@@ -172,31 +175,32 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
           <>
             <View style={styles.hero}>
               <View style={{width:"100%",gap:theme.spacing.sm}}>
-                <View accessible={false} style={{minHeight:112,borderRadius:20,overflow:"hidden",backgroundColor:theme.entityHero.background,padding:theme.spacing.md,flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between"}}>
+                <View testID="player-registry-hero" style={{minHeight:146,overflow:"hidden",backgroundColor:theme.entityHero.background,borderStartWidth:4,borderStartColor:theme.accent,padding:14,gap:9}}>
                   <CourtsideHeroLight />
-                  <Text style={{...theme.type.caption,color:theme.entityHero.ink,letterSpacing:1.3,fontWeight:"700"}}>HOOPCHECK · PLAYER</Text>
-                  <Ionicons name="basketball-outline" size={42} color={theme.entityHero.muted}/>
-                </View>
-                <View style={{alignSelf:"flex-start",marginTop:-38,backgroundColor:theme.background,padding:4,borderRadius:60}}><ProfileAvatar url={player.avatar_url} name={name} size={compactHero ? 76 : 96}/></View>
-                <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground}}>{name}</Text>
-                <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:theme.spacing.sm}}>
-                  <Text style={{...theme.type.metadata,color:theme.muted}}>Professional player</Text>
-                  {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center"}}><Ionicons name="checkmark-circle" size={16} color={theme.success}/><Text style={{...theme.type.caption,color:theme.success,fontWeight:"700"}}>VERIFIED</Text></View> : null}
-                  {player.position ? <Chip>{player.position}</Chip> : null}
+                  <Text style={{...theme.type.caption,color:"#FFC298",letterSpacing:1.05,fontWeight:"800"}}>HOOPCHECK · PLAYER</Text>
+                  <View style={{flexDirection:compactHero?"column":"row",alignItems:compactHero?"flex-start":"center",gap:11}}>
+                    <View style={{padding:2,borderRadius:60,borderWidth:1,borderColor:"#FFA776"}}><ProfileAvatar url={player.avatar_url} name={name} size={compactHero?56:72}/></View>
+                    <View style={{flex:compactHero?undefined:1,minWidth:0,alignSelf:compactHero?"stretch":"auto",gap:4}}>
+                      <BrandHeading accessibilityRole="header" size="page" tone="#FFF6EE" accessibilityLabel={name}>{name}</BrandHeading>
+                      <Text style={{...theme.type.metadata,color:"#FBEADF"}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
+                    </View>
+                  </View>
+                  {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color="#A9EBC6"/><Text style={{...theme.type.caption,color:"#A9EBC6",fontWeight:"800"}}>VERIFIED</Text></View> : null}
                 </View>
                 {player.bio?.trim()?<Text style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>:null}
               </View>
               {activeScreen&&!offline&&account?.user.id===viewerId&&player.id===id?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed}/>:null}
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.md, paddingVertical: theme.spacing.sm, borderTopWidth: 1, borderColor: theme.border, width: "100%" }}>
-                {[{ label: "PRO EXPERIENCE", value: player.years_pro === null ? "Not listed" : `${player.years_pro} ${player.years_pro === 1 ? "year" : "years"}` }, { label: "CURRENT TEAM", value: player.current_team || "Not listed" }].map(item => <View key={item.label} style={{ flexGrow: 1, flexBasis: 120, gap: theme.spacing.xs, paddingVertical: 4 }}><Text style={{ ...theme.type.caption, color: theme.muted }}>{item.label}</Text><Text selectable style={{ ...theme.type.section, fontSize: 20, lineHeight: 26, color: theme.foreground }}>{item.value}</Text></View>)}
-              </View>
+              <DetailFacts label="Player details" facts={[
+                {label:"Pro experience",value:player.years_pro===null?null:`${player.years_pro} ${player.years_pro===1?"year":"years"}`},
+                {label:"Current team",value:player.current_team},
+              ]}/>
               {player.id === viewerId && accountType === "player" ? <Button secondary onPress={() => router.push("/account/edit")}>Edit my profile</Button> : null}
               {identityTagsEnabled && mentionLookupEnabled && activeScreen && !offline && player.id===viewerId && accountType==="player" && account?.user.id===viewerId && account.user.accountType==="player" && account.features.canReadHoopFeed ? <Button secondary onPress={()=>{if(live.current)router.push({pathname:"/feed",params:{tags:"accepted"}});}}>Tagged</Button> : null}
               <ShareSheet title={name} path={`/players/${player.id}`} />
               {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/verification")}>Verification Center</Button> : null}
             </View>
             <GlassCard style={styles.card}>
-              <Text accessibilityRole="header" style={styles.sectionTitle}>Career Passport</Text>
+              <BrandHeading accessibilityRole="header">Career Passport</BrandHeading>
               <PlayerPassport player={player} />
               {nativeCareerClaimsEnabled && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
               {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}

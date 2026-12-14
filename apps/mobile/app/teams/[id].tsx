@@ -1,3 +1,4 @@
+import { DetailFacts } from "../../components/DetailFacts";
 import { orangeIdentity } from "../../components/OrangeIdentityHeader";
 import {ScopedFanGroupMembership,scopedFanMembershipEnabled} from "../../components/ScopedFanGroupMembership";
 import { OfficialReply } from "../../components/OfficialReply";
@@ -125,11 +126,8 @@ export default function TeamDetailScreen() {
             {tab === "Overview" ? <>
               <TeamReferenceActions id={currentTeam.id} name={currentTeam.name} />
               <Button secondary onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"men",teamId:currentTeam.id}})}>Pre-Sign Check for this club</Button>
-            <GlassCard style={styles.card}>
-              <Text style={styles.label}>LEAGUE</Text><Text style={styles.value}>{currentTeam.league_name || "Not listed"}</Text>
-              <View style={styles.divider} />
-              <Text style={styles.label}>LOCATION</Text><Text style={styles.value}>{[currentTeam.city, currentTeam.country].filter(Boolean).join(", ") || "Not listed"}</Text>
-            </GlassCard>
+            <DetailFacts label="Club details" facts={[{label:"League",value:currentTeam.league_name},
+              {label:"Location",value:[currentTeam.city,currentTeam.country].filter(Boolean).join(", ")}]}/>
             {scopedFanMembershipEnabled ? <ScopedFanGroupMembership directory="men" clubId={currentTeam.id} /> : <Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: currentTeam.id } })}>Club fan group</Button>}
             <View style={styles.notice}><Text style={styles.noticeTitle}>Before you sign</Text><Text style={styles.body}>Directory details are informational and may change. Confirm the team's identity, contract terms, salary, housing, insurance and payment schedule directly using independently verified contacts.</Text></View>
             </> : null}

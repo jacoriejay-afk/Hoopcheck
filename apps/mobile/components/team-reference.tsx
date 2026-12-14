@@ -10,7 +10,8 @@ import { EntityArtwork } from "./EntityArtwork";
 import { NativeWatchButton } from "./NativeWatchButton";
 import { ShareSheet } from "./ShareSheet";
 import { correctionRecordFromPath } from "../src/native/dataCorrection";
-import { COURT_ART, referenceHeading } from "./ReferenceCourt";
+import { BrandHeading } from "./BrandHeading";
+import { COURT_ART } from "./ReferenceCourt";
 
 export const teamTabs = ["Overview", "Reviews", "Stats", "Roster"] as const;
 export type TeamReferenceTab = (typeof teamTabs)[number];
@@ -21,21 +22,23 @@ export function TeamReferenceHero({ team, women = false }: {
 }) {
   const { language } = useNativeLanguage();
   const t = (value: string) => nativeFeatureText(language, value);
-  return <View style={{ backgroundColor: "#0A0A0C", overflow: "hidden", minHeight: 188, justifyContent: "flex-end", padding: 14, gap: 10 }}>
-    <Image accessible={false} source={COURT_ART} resizeMode="cover" style={StyleSheet.absoluteFill} />
-    <LinearGradient pointerEvents="none" colors={["rgba(6,6,8,.38)", "rgba(6,6,8,.82)", "#080809"]} locations={[0, .46, 1]} style={StyleSheet.absoluteFill} />
-    <View style={{ gap: 8, direction: nativeDirection(language) }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
-        <EntityArtwork name={team.name} kind={women ? "women" : "teams"} size={66} logoUrl={team.logo_url} logoBg={team.logo_bg} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text accessibilityRole="header" style={[referenceHeading("#FFF", 25), { textTransform: "none" }]}>{team.name}</Text>
-          <Text style={{ color: "#FFF", fontSize: 13 }}>{[team.city, team.country].filter(Boolean).join(", ") || t("Location not listed")}</Text>
-        </View>
+  const direction=nativeDirection(language);
+  const edge=women?"#FF9ABB":"#FF995B";
+  return <View testID="team-program-hero" style={{direction,backgroundColor:"#0A0A0C",overflow:"hidden",minHeight:202,justifyContent:"flex-end",paddingHorizontal:15,paddingVertical:14,gap:9}}>
+    <Image accessible={false} source={COURT_ART} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} />
+    <LinearGradient pointerEvents="none" colors={["rgba(6,6,8,.60)","rgba(6,6,8,.80)","#080809"]} locations={[0,.49,1]} style={StyleSheet.absoluteFill} />
+    <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-17,top:0,width:106,height:7,backgroundColor:edge,transform:[{skewX:direction==="rtl"?"33deg":"-33deg"}]}}/>
+    <Text style={{color:edge,fontWeight:"800",textTransform:"uppercase",letterSpacing:1,fontSize:11}}>{t(women ? "Women’s basketball" : "Men’s basketball")}</Text>
+    <View style={{flexDirection:"row",alignItems:"center",gap:11}}>
+      <EntityArtwork name={team.name} kind={women ? "women" : "teams"} size={69} logoUrl={team.logo_url} logoBg={team.logo_bg} />
+      <View style={{flex:1,minWidth:0,gap:3}}>
+        <BrandHeading accessibilityRole="header" size="page" tone="#FFF8F1" accessibilityLabel={team.name}>{team.name}</BrandHeading>
+        <Text style={{color:"#FFF1E8",fontSize:13}}>{[team.city,team.country].filter(Boolean).join(", ")||t("Location not listed")}</Text>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Text style={{ color: "#EFF0F2", fontSize: 12, flexShrink: 1 }}>{[team.league_name, t(women ? "Women’s basketball" : "Men’s basketball")].filter(Boolean).join(" · ")}</Text>
-        <NativeWatchButton targetType="team" targetId={team.id} prominent />
-      </View>
+    </View>
+    <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:"#846454",paddingTop:6}}>
+      {team.league_name ? <Text style={{color:"#FFE8D9",fontSize:12,flex:1,minWidth:100}}>{team.league_name}</Text>:null}
+      <NativeWatchButton targetType="team" targetId={team.id} prominent />
     </View>
   </View>;
 }
@@ -62,12 +65,12 @@ export function TeamReferenceTabs({ value, onChange }: { value: TeamReferenceTab
   const theme = useEntryTheme();
   const { language } = useNativeLanguage();
   return <View accessibilityRole="tablist" style={{ direction: nativeDirection(language), flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, backgroundColor: theme.surface }}>
-    {teamTabs.map(label => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: value === label }}
+    {teamTabs.map(label => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: value === label }} aria-selected={value===label}
       onPress={() => onChange(label)} style={({ pressed }) => ({
         minHeight: 48, flex: 1, paddingHorizontal: 4, paddingVertical: 6, alignItems: "center", justifyContent: "center",
-        borderBottomWidth: 3, borderBottomColor: value === label ? theme.button : "transparent", opacity: pressed ? .66 : 1,
+        borderBottomWidth: 3, borderBottomColor: value === label ? theme.button : "transparent", backgroundColor:pressed||value===label?theme.accentSurface:"transparent",
       })}>
-      <Text style={{ fontSize: 13, color: value === label ? theme.foreground : theme.muted, fontWeight: value === label ? "800" : "600", textAlign: "center" }}>{nativeFeatureText(language, label)}</Text>
+      <Text style={{ fontSize: 13, color: value === label ? theme.accentText : theme.muted, fontWeight: value === label ? "800" : "600", textAlign: "center" }}>{nativeFeatureText(language, label)}</Text>
     </Pressable>)}
   </View>;
 }
