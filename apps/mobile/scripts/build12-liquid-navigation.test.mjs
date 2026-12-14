@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { mainDockDestinations } from "../src/native/mainDock.ts";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("native glass navigation is clear without opaque overlays; content remains solid", () => {
@@ -8,7 +9,9 @@ test("native glass navigation is clear without opaque overlays; content remains 
   assert.match(glass, /navigation = false/);
   assert.match(glass, /backgroundColor: opaque \? fill : "transparent"/);
   assert.match(glass, /glassEffectStyle=\{material === "tinted"/);
-  assert.match(glass, /branded && !opaque && material === "system" \? <View pointerEvents="none"/);
+  assert.match(glass, /const chromeLayers = branded && navigation && !solid && material !== "solid"\s*&& \(Platform\.OS !== "ios" \|\| !reduceTransparency\) && \(fixedBackdrop \|\| translucentContent\)/);
+  assert.match(glass, /chromeLayers \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
+  assert.match(glass, /const liveBackdrop = chromeCanSample && !opaque && Platform\.OS === "ios"/);
   assert.match(glass, /liveBackdrop && branded && material === "system"[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
   assert.match(glass, /glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, chromeCanSample\)/);
@@ -52,9 +55,38 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
 
 test("HoopCheck navigation uses recognizable Home and Search glyphs with consistent authored icon sizing", () => {
   const tabs = read("../components/TabBar.tsx");
-  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/); assert.match(tabs,/icon:"home-outline",active:"home"/); assert.match(tabs,/icon:"search-outline",active:"search"/);
+  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/); assert.match(tabs,/mainDockDestinations\.filter/);
   assert.match(tabs, /<GlassSurface navigation branded/);
   assert.match(read("../components/GlassSurface.tsx"), /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(read("../components/GlassSurface.tsx"), /observeReducedTransparency\(/);
 });
 
+
+test("Appearance shows the current five-item dock without interactive preview controls", () => {
+  const preview = read("../components/glass-appearance-picker.tsx");
+  assert.deepEqual(mainDockDestinations.map(({id,icon}) => [id,icon]), [
+    ["home","home-outline"],["explore","search-outline"],["camera","camera-outline"],
+    ["messages","chatbubble-ellipses-outline"],["profile","person-outline"],
+  ]);
+  const sample = preview.split('<View accessible={false} accessibilityElementsHidden')[1].split('accessibilityRole="radiogroup"')[0];
+  assert.match(sample,/mainDockDestinations\.map/);
+  assert.match(sample,/importantForAccessibility="no-hide-descendants"/);
+  assert.match(sample,/direction: nativeDirection\(language\)/);
+  assert.doesNotMatch(sample, /onPress|Pressable|notifications-outline/);
+  const dock = read("../components/TabBar.tsx");
+  assert.match(dock, /mainDockDestinations\.filter\(item=>item\.id!=="camera"\|\|showCamera\)/);
+});
+
+test("appearance strings cover all supported languages and distinguish Clear from the clear action", async () => {
+  const { glassFinishCopy } = await import("../src/native/glassFinishCopy.ts");
+  for (const locale of "en es fr de tr pt it el ar ru az pl zh ja sr fi he lt uk".split(" ")) {
+    const x = glassFinishCopy(locale);
+    for (const option of ["system", "clear", "tinted", "solid"]) {
+      assert.ok(x.options[option].title && x.options[option].detail, locale);
+      if (locale !== "en") assert.notEqual(x.options[option].detail, glassFinishCopy("en").options[option].detail, locale);
+    }
+    assert.ok(x.error && x.instruction && x.current && x.transparency, locale);
+  }
+  assert.equal(glassFinishCopy("ar").options.clear.title, "شفاف");
+  assert.equal(glassFinishCopy("he").options.clear.title, "שקוף");
+});
