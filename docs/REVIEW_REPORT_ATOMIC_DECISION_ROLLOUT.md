@@ -15,3 +15,6 @@ SHA-256: `8d24636e73f850de8b12d341ababa51e75c3d63567c78bd3de8b23ab4cf36878`
 3. Confirm function ownership, strict execute grants and PostgREST schema visibility from the approved environment. Refresh PostgREST schema cache only if needed and approved; never probe irreversible decisions against live reports.
 4. Only then approve merge/deploy of the held API patch. Until the project contains the function, do not deploy the API: it intentionally returns 503 without a fallback. Validate two moderator sessions in an approved synthetic environment. Record independent user acceptance separately.
 5. If reverting, restore the compatible API deployment before an approved removal of the additive function. No report rows/audits are reverted or deleted.
+
+## Final legacy permission step
+After the atomic server endpoint is deployed and compatibility is verified, see [retiring direct moderator report updates](REVIEW_REPORT_LEGACY_UPDATE_FINALIZE.md). Until this separately approved finalization, the legacy authenticated UPDATE permission remains outside the atomic boundary.
