@@ -13,6 +13,9 @@ let png;
 async function fixture(browser,theme,allowed=true,state='normal'){
   const startedInError=state==='error';
   const context=await browser.newContext({viewport:{width:390,height:844},colorScheme:theme});
+  let releaseComment,releaseCheck;
+  const heldComment=new Promise(resolve=>{releaseComment=resolve;});
+  const heldCheck=new Promise(resolve=>{releaseCheck=resolve;});
   const calls=[],errors=[];let mediaFailed=false;let denied=false,checked=false,saved=false,vote=null,read=false;const blocked=new Set();
   const posts=[
     {id:id(1),body:'Fixture community discussion #Courtside',image_url:'protected/photo.png',post_kind:'discussion'},
@@ -38,6 +41,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
         if(fields.kind==='bookmark'){saved=fields.saved==='true';return json({allowed:true});}
         if(fields.kind==='vote'){vote=Number(fields.option_index);return json({allowed:true});}
         if(fields.kind==='comment'){
+          await heldComment;
           const comment={id:id(9),post_id:fields.post_id,author_id:uid,body:fields.text,parent_id:fields.parent_id||null,created_at:'2026-11-18T12:00:00Z'};
           assert.equal(comment.parent_id,id(8));comments.push(comment);return json({allowed:true,comment});
         }
@@ -102,7 +106,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
         return json({countries:[]});
       }
       if(table==='get_hoopfeed_check_totals')return json(JSON.parse(body).post_ids.map(post_id=>({post_id,checks_count:checked?1:0,checked_by_me:checked})));
-      if(table==='feed_post_checks'){checked=method==='POST';return route.fulfill({status:204});}
+      if(table==='feed_post_checks'){await heldCheck;checked=method==='POST';return route.fulfill({status:204});}
       if(table==='get_hoopfeed_poll_totals')return json([0,1].map(option_index=>({option_index,votes_count:vote===option_index?1:0,voted_by_me:vote===option_index})));
       if(table==='feed_post_comments')return json(comments);
       if(table==='notifications'){
@@ -139,10 +143,15 @@ async function fixture(browser,theme,allowed=true,state='normal'){
       console.log(`PASS ${theme}: empty/error recovery, authorized Explore, no disabled Reels entry or requests`);return;
     }
     await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
-    await page.getByRole('button',{name:'Media unavailable. Tap to retry.',exact:true}).click();
+    const mediaFallback=page.getByRole('button',{name:'Media unavailable. Tap to retry.',exact:true});
+    const layoutCard=page.getByTestId(`feed-post-${id(1)}`);
+    await mediaFallback.waitFor();
+    const mediaBefore=await layoutCard.boundingBox();
+    await mediaFallback.click();
     await page.getByRole('img',{name:'HoopFeed photo',exact:true}).waitFor();
     await page.waitForFunction(()=>{const image=document.querySelector('img[alt="HoopFeed photo"]');return image&&image.complete&&image.naturalWidth===640;});
     const photoBox=await page.getByRole('img',{name:'HoopFeed photo',exact:true}).boundingBox();assert.ok(photoBox.width>250&&photoBox.height>120,'Photo has visible dimensions');
+    assert.ok(Math.abs((await layoutCard.boundingBox()).height-mediaBefore.height)<=1,'Decoded photo does not change its row height');
     assert.ok(await page.getByRole('heading',{name:/^HoopFeed$/i}).count()<=1,'No duplicate headings');
     const masthead=page.getByTestId("orange-identity-header");
     await masthead.getByTestId("orange-header-home").waitFor();
@@ -166,7 +175,11 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await page.getByText('Original fixture comment',{exact:true}).waitFor();await page.getByRole('button',{name:'Reply to Fixture Member',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Add a comment',exact:true}).fill('Fixture reply');await page.getByRole('button',{name:'Comment',exact:true}).click();
     await page.getByText('Fixture reply',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Check post, 0 Checks',exact:true}).first().click();await page.getByRole('button',{name:'Remove Check, 1 Checks',exact:true}).first().waitFor();
+    assert.equal(comments.length,1,'Only the sender sees an unconfirmed reply');
+    releaseComment();
+    await page.getByRole('button',{name:'Comment',exact:true}).waitFor();
+    assert.equal(comments.length,2,'Moderation confirmation replaces the pending preview');
+    await page.getByRole('button',{name:'Check post, 0 Checks',exact:true}).first().click();const optimisticCheck=page.getByRole('button',{name:'Remove Check, 1 Checks',exact:true}).first();await optimisticCheck.waitFor();assert.equal(checked,false,'Check must render before the server response');assert.ok(await optimisticCheck.isDisabled());releaseCheck();await page.waitForFunction(()=>document.querySelector('[aria-label="Remove Check, 1 Checks"]')?.getAttribute('aria-disabled')!=='true');
     await page.getByRole('button',{name:'Save post',exact:true}).first().click();await page.getByRole('button',{name:'Remove saved post',exact:true}).first().waitFor();if(!saved)throw Error('Bookmark write was not confirmed by fixture');
     await page.getByRole('button',{name:'Share',exact:true}).first().click();
     await page.getByRole('heading',{name:'Share post',exact:true}).waitFor();
@@ -191,6 +204,6 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await page.getByRole('button',{name:'Home',exact:true}).and(page.getByTestId('orange-header-home')).click();await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor();
     assert.deepEqual(errors,[]);await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-${theme}.png`,fullPage:true});
     console.log(`PASS ${theme}: native feed moderation/draft/reply/check/save/poll/Reels provider hold/alerts/account/search/home`);
-  }catch(error){console.log('Fixture failure URL:',page.url());console.log(await page.locator('body').innerText());throw error;}finally{await context.close();}
+  }catch(error){console.log('Fixture failure URL:',page.url());console.log(await page.locator('body').innerText());throw error;}finally{releaseComment();releaseCheck();await context.close();}
 }
 (async()=>{png=await require('sharp')({create:{width:640,height:360,channels:3,background:'#FF5A1F'}}).png().toBuffer();fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{for(const theme of ['light','dark'])await fixture(browser,theme,true,process.env.FEED_EMPTY_ONLY==='1'?'error':'normal');await fixture(browser,'light',false);console.log('PASS denied membership: protected feed queries never started');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

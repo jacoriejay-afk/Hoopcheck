@@ -14,7 +14,7 @@ test('all reproduced native routes explicitly use the verified Expo transport',(
  assert.match(source,/"Cache-Control": "no-store"/);
  for(const path of ["../app/womens/[id].tsx","../app/coaches/[id].tsx","../components/NativeWatchButton.tsx","../app/account/watchlist.tsx","../app/account/verification.tsx","../components/CuratedReels.tsx","../app/account/career-history.tsx"]) {
   const s=read(path);assert.match(s,/import \{ firstPartyJsonFetch \}/);
-  assert.match(s,/(?:readReviewAccess|requestWatchlist|checkVerificationStatus|readNativeReelCatalog|requestCareer<T>)\([^\n]*firstPartyJsonFetch/);
+  assert.match(s,/(?:readReviewAccess|requestWatchlist|requestProfileWatchlist|checkVerificationStatus|readNativeReelCatalog|requestCareer<T>)\([^\n]*firstPartyJsonFetch/);
  }
 });
 test('corrected transport must not make query mismatches or redirects acceptable',async()=>{

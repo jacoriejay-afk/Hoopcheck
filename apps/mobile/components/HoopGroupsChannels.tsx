@@ -103,6 +103,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const [spaces,setSpaces]=useState<Space[]>([]);
   const [channels,setChannels]=useState<Channel[]>([]);
   const [joined,setJoined]=useState<string[]>([]);
+  const [joinIntent,setJoinIntent]=useState<string|null>(null);
+  const [unconfirmedJoin,setUnconfirmedJoin]=useState<string|null>(null);
   const [spaceId,setSpaceId]=useState("");
   const [handledInvite,setHandledInvite]=useState<string|null>(null);
   const [inviteUnavailable,setInviteUnavailable]=useState(false);
@@ -201,6 +203,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         if(linked){if(!spaces.some(s=>s.id===linked.space.id))spaces.unshift(linked.space);if(!channels.some(c=>c.id===linked.channel.id))channels.unshift(linked.channel);if(!memberIds.includes(linked.space.id))memberIds.push(linked.space.id);setSpaceId(linked.space.id);setChannelId(linked.channel.id);setQuery("");setFilter("discover");}
         else {if((groupAlertsEnabled||fromChat)&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion))setError("This discussion is no longer available.");setSpaceId(current=>spaces.some(row=>row.id===current)?current:"");}
         setSpaces(spaces);setChannels(channels);setJoined(memberIds);
+        setUnconfirmedJoin(current=>current&&spaces.some(space=>space.id===current)?null:current);
         if(directory){setDirectoryNext(directory.next);setDirectoryPage(directoryInput.current.stack.length);setDirectoryApplied(directoryInput.current.query);}
       }catch(failure){if(alive){setSpaces([]);setChannels([]);setJoined([]);setPostSnapshot(null);setError(failure instanceof Error?failure.message:"Could not open HoopGroups.");}}
       finally{clearTimeout(deadline);if(alive)setLoading(false);}
@@ -439,15 +442,24 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   },[userId,offline,member,channel?.id,revision,postRefresh,safetyToken]));
 
   async function join() {
-    if(!selected||!userId||offline||busy)return;
+    if(!selected||!userId||offline||busy||member||unconfirmedJoin===selected.id)return;
+    const spaceId=selected.id;
     if(mutationLocked.current)return;
-    mutationLocked.current=true;setBusy(true);setError("");
+    mutationLocked.current=true;setBusy(true);setJoinIntent(spaceId);setError("");
+    const controller=new AbortController();groupMutationController.current=controller;
+    const deadline=setTimeout(()=>controller.abort(),15000);
     try{
-      await requireOnline();
-      const result=await withHoopChatDeadline(signal=>setGroupMembership(supabase,userId,selected.id,true,signal));
+      await awaitAbortable(()=>requireOnline(),controller.signal,"Group membership could not be verified.");
+      const result=await awaitAbortable(()=>setGroupMembership(supabase,userId,spaceId,true,controller.signal),controller.signal,"Group membership change could not be confirmed. Refresh before retrying.");
+      if(controller.signal.aborted||groupMutationController.current!==controller)return;
+      if(!result.joined||result.spaceId!==spaceId)throw Error("Group membership change could not be confirmed. Refresh before retrying.");
       setJoined(current=>[...new Set([...current,result.spaceId])]);
-    }catch(failure){setError(failure instanceof Error?failure.message:"Join failed.");}
-    finally{mutationLocked.current=false;setBusy(false);}
+    }catch(failure){setUnconfirmedJoin(spaceId);setError(failure instanceof Error?failure.message:"Join failed.");}
+    finally{
+      clearTimeout(deadline);
+      if(groupMutationController.current===controller)groupMutationController.current=null;
+      setJoinIntent(null);mutationLocked.current=false;setBusy(false);
+    }
   }
   async function runGroupWrite<T>(write:(token:string,signal:AbortSignal)=>PromiseLike<T>):Promise<T>{
     const controller=new AbortController();groupMutationController.current=controller;
@@ -827,7 +839,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             onPress={()=>void saveGroup()}>{busy?"Saving…":"Save group settings"}</Button>
         </View>:null}
         {selected && selected.owner_id===userId && !offline?<GroupModerationPanel key={userId+":"+selected.id} userId={userId} spaceId={selected.id} onChanged={()=>setRevision(value=>value+1)}/>:null}
-        {!member?<Button disabled={busy||offline} onPress={()=>void join()}>Join group</Button>:
+        {!member?<Button disabled={busy||offline||loading} accessibilityState={{busy:joinIntent===selected?.id}} onPress={()=>{if(selected&&unconfirmedJoin===selected.id){setRevision(value=>value+1);return;}void join();}}>{joinIntent===selected?.id?ft("Loading…"):unconfirmedJoin===selected?.id?ft("Refresh"):"Join group"}</Button>:
           <Pressable accessibilityRole="button" accessibilityLabel={ft("Leave group")} disabled={busy||offline}
             onPress={()=>void leaveGroup()} style={{minHeight:40,justifyContent:"center",alignItems:"flex-start"}}>
             <Text style={{color:theme.accent,fontSize:12,fontWeight:"800"}}>{ft("Leave group")}</Text>
