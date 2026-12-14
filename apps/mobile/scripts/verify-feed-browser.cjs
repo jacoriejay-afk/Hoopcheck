@@ -165,11 +165,11 @@ async function fixture(browser,theme,allowed=true){
     await page.getByText('HoopReels is not available yet.',{exact:true}).waitFor();
     assert.equal(await page.locator('video').count(),0,'Direct Reel route must fail closed');
     assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),'Direct Reel route cannot fetch raw videos');
-    await page.getByRole('tab',{name:'Alerts',exact:true}).click();await page.getByText('Fixture team review',{exact:true}).waitFor();
+    await page.getByTestId('orange-header-alerts').click();await page.getByText('Fixture team review',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Mark all as read',exact:true}).click();await page.getByRole('button',{name:'Unread',exact:true}).click();await page.getByText('No alerts in this category',{exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Account',exact:true}).click();await page.getByRole('button',{name:'Membership & billing',exact:true}).click();await page.getByText('Active access verified by HoopCheck',{exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Search',exact:true}).click();await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Home',exact:true}).click();await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor();
+    await page.getByTestId('orange-dock-you').click();await page.getByRole('button',{name:'Membership & billing',exact:true}).click();await page.getByText('Active access verified by HoopCheck',{exact:true}).waitFor();
+    await page.getByTestId('orange-dock-explore').click();await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
+    await page.getByTestId('orange-header-home').click();await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor();
     assert.deepEqual(errors,[]);await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-${theme}.png`,fullPage:true});
     console.log(`PASS ${theme}: native feed moderation/draft/reply/check/save/poll/Reels provider hold/alerts/account/search/home`);
   }catch(error){console.log('Fixture failure URL:',page.url());console.log(await page.locator('body').innerText());throw error;}finally{await context.close();}

@@ -70,7 +70,7 @@ const rows = {
       await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/womens-league-${theme}.png`,fullPage:true});
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).click();
       await page.getByRole('heading',{name:'Olympia Women',exact:true}).waitFor();
-      await page.getByRole('tab',{name:'Home',exact:true}).click();
+      await page.getByTestId('orange-header-home').click();
       await page.getByRole('link',{name:'Explore directory',exact:true}).click();
       await page.waitForURL(url => url.pathname === '/search');
       const directorySearch=page.getByRole('textbox',{name:'Search basketball directory',exact:true});
