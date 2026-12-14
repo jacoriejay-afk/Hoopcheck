@@ -86,7 +86,7 @@ export default function SignInScreen() {
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
           <GlassSurface solid style={[styles.brand,{backgroundColor:orangeIdentity.header,borderWidth:0}]}>
-            <BrandLockup size={48} ink="#FFFFFF" monochrome />
+            <BrandLockup size={48} ink={orangeIdentity.headerInk} monochrome />
           </GlassSurface>
           <View style={styles.container}>
             <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
