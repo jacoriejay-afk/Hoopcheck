@@ -42,14 +42,14 @@ test("Arena receipt loss uses exact private status; empty history never enables 
      async submitArenaSelf(id,consent,token){assert.equal(id,gameId);assert.equal(consent,true);assert.equal(token,session.access_token);calls.push("submit");committed=true;throw Error("Fixture receipt lost");},
    },
  };
- const module={};
+ const componentExports={};
  new Function("require","exports",code)(name=>{
    assert.ok(Object.hasOwn(fixture,name),name);return fixture[name];
- },module);
+ },componentExports);
  let tree;const button=label=>tree.root.findAllByType("button").find(node=>node.props.children===label);
  const tap=async label=>{const control=button(label);assert.ok(control,label);assert.ok(!control.props.disabled);await act(async()=>{await control.props.onPress();});};
  try{
-   await act(async()=>{tree=create(React.createElement(module.ArenaSelfAttendance,{owner,gameId}));});
+   await act(async()=>{tree=create(React.createElement(componentExports.ArenaSelfAttendance,{owner,gameId}));});
    assert.equal(button("Record my attendance"),undefined);
    await tap("Check attendance for this game");
    await tap("I confirm I attended this game");

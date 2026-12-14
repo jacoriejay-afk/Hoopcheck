@@ -1,4 +1,5 @@
 import {sendPregameReminders} from "./test-game-pregame-reminders.mjs";
+import "./test-schedule-directory-batches.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

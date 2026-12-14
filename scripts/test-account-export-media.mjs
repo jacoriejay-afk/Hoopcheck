@@ -45,6 +45,51 @@ test("single downloads enforce exact streaming length and stop after timeout or 
  await assert.rejects(request);assert.equal(cancelled,true);
 });
 
+test("range refuses encoded responses with otherwise exact headers and body size",async()=>{
+ const item={...locator,bytes:4};
+ const headers={"content-range":"bytes 0-3/4","content-length":"4",etag:'"fixture-etag"',"content-encoding":"gzip"};
+ await assert.rejects(readApprovedOriginalRange(id,0,null,async()=>item,async()=>new Response(new Uint8Array(4),{status:206,headers}),async()=>true,new AbortController().signal));
+});
+
+test("cancel stops a stalled range read before any trailing locator or delivery",async()=>{
+ const controller=new AbortController();
+ const signal=controller.signal;
+ const headers={"content-range":"bytes 0-3/4","content-length":"4",etag:'"fixture-etag"'};
+ let cancelled=false,resolutions=0,reads=0;
+ const stream=new ReadableStream({
+  pull(){reads++;},
+  cancel(){cancelled=true;return new Promise(()=>{});},
+ },{highWaterMark:0});
+ // Run the abort only once the helper has dispatched its provider read and
+ // is awaiting a new chunk. An unresponsive cancel hook cannot block it.
+ let timeout;
+ const guard=new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("fixture timed out")),250);});
+ const result=readApprovedOriginalRange(id,0,null,async()=>{resolutions++;return locator;},async()=>{
+  setTimeout(()=>controller.abort(),5);
+  return new Response(stream,{status:206,headers});
+ },async()=>true,signal);
+ try{await assert.rejects(Promise.race([result,guard]),{message:"Media size mismatch."});}
+ finally{clearTimeout(timeout);}
+ assert.equal(cancelled,true);
+ assert.equal(resolutions,1);
+ assert.ok(reads>0);
+});
+
+test("approval expiring during the last pre-read verification stops both provider transports",async(t)=>{
+ let now=Date.now();
+ const soon={...locator,expires_at:new Date(now+20).toISOString()};
+ t.mock.method(Date,"now",()=>now);
+ for(const run of [readApprovedOriginalMedia,readApprovedOriginalRange]){
+  now=Date.parse(soon.expires_at)-20;
+  let verifications=0,reads=0;
+  const verify=async()=>{if(++verifications===2)now+=20;return true;};
+  const read=async()=>{reads++;throw Error("Provider must not be called");};
+  const signal=new AbortController().signal;
+  await assert.rejects(run===readApprovedOriginalMedia?run(id,async()=>soon,read,verify,signal):run(id,0,null,async()=>soon,read,verify,signal),{message:"Media expired."});
+  assert.equal(reads,0);
+ }
+});
+
 test("review-required media manifests disclose neither partial inventory nor a fabricated empty success",()=>{
  const blocked={id,complete:false,state:"review_required",items:[],next_after:null,pending_count:0,denied_count:0};
  assert.deepEqual(validateMediaManifest(blocked,id,null),blocked);

@@ -9,6 +9,7 @@ import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import CourtLines from "../../components/CourtLines";
 import { getGameAvailability, formatViewerLocalTime, getViewerUpcomingTimeBucket } from "../../lib/game-availability";
+import { readScheduleDirectory } from "../../lib/game-schedule/directory-batches";
 import { followsFixture, scheduleFacetCounts, scheduleLabels, schedulePastDay, scheduleSearchKey } from "../../lib/game-schedule/browse";
 import { fixtureScheduleState, scheduleRefreshMs } from "../../lib/game-schedule";
 import { HoopIcon } from "../../components/HoopCheckUI";
@@ -87,10 +88,20 @@ export default function LiveGamesPage() {
       if (!current()) return;
       if (sessionError) { unavailable(); return; }
       const user = session?.user;
-      if (!user) {
+      if (!session || !user) {
         accountScope.current = "";
         setUserId(null); setAllowed(false); clearGameData(); setLoadIssue(null); setLoading(false); return;
       }
+      const bearer = "Bearer " + session.access_token;
+      const sameSession = async () => {
+        const latest = await supabase.auth.getSession();
+        return current() && !latest.error && latest.data.session?.user.id===user.id && latest.data.session.access_token===session.access_token;
+      };
+      const stillAuthorized = async () => {
+        if(await sameSession())return true;
+        if(current()){stage="access";unavailable();}
+        return false;
+      };
       const scope = user.id + ":" + basketballSide + ":" + filter;
       if (accountScope.current !== scope) {
         accountScope.current = scope;
@@ -98,10 +109,10 @@ export default function LiveGamesPage() {
       }
       setUserId(user.id);
       const [{ data: profile, error: profileError }, { data: subscription, error: membershipError }] = await Promise.all([
-        supabase.from("profiles").select("account_type").eq("id", user.id).maybeSingle(),
+        supabase.from("profiles").select("account_type").eq("id", user.id).setHeader("Authorization",bearer).maybeSingle(),
         getEffectiveMembership(user.id),
       ]);
-      if (!current()) return;
+      if (!await stillAuthorized()) return;
       if (profileError || membershipError) { unavailable(); return; }
       const entitlements = getHoopCheckEntitlements({ accountType: profile?.account_type, subscription });
       const isAllowed = entitlements.canUseLiveGameHub;
@@ -114,28 +125,25 @@ export default function LiveGamesPage() {
         .in("status", filter==="past" ? ["scheduled","live","final","finished","postponed","cancelled","abandoned"] : ["scheduled","postponed","cancelled","abandoned"])
         .gte("scheduled_at",new Date(Date.now()-(filter==="past"?48*3600000:0)).toISOString())
         .lte("scheduled_at",new Date(Date.now()+(filter==="past"?-1:7*86400000)).toISOString())
-        .order("scheduled_at",{ascending:true}).order("id").limit(1000);
+        .order("scheduled_at",{ascending:true}).order("id").limit(1000).setHeader("Authorization",bearer);
       const [followsResult, gamesResult, remindersResult] = await Promise.all([
-        supabase.from("follow_relationships").select("target_id").eq("follower_id", user.id).eq("target_type", "team").limit(500),
+        supabase.from("follow_relationships").select("target_id").eq("follower_id", user.id).eq("target_type", "team").limit(500).setHeader("Authorization",bearer),
         readGames(),
-        supabase.from("fan_live_game_reminders").select("game_id").eq("user_id", user.id),
+        supabase.from("fan_live_game_reminders").select("game_id").eq("user_id", user.id).setHeader("Authorization",bearer),
       ]);
       if (!current()) return;
       if (gamesResult.error) { unavailable(); return; }
       const rawGames = (gamesResult.data || []) as unknown as Game[];
       const candidateIds = Array.from(new Set(rawGames.flatMap(game => [game.team_id, game.opponent_team_id].filter((id): id is string => Boolean(id)))));
-      const [{ data: sideRows, error: sideError }, { data: womensSideRows, error: womensSideError }] = await Promise.all([
-        candidateIds.length
-          ? supabase.from("teams").select("id").in("id", candidateIds).eq("basketball_type", basketballSide === "womens" ? "womens" : "mens")
-          : Promise.resolve({ data: [] as {id:string}[], error: null }),
-        basketballSide === "womens" && candidateIds.length
-          ? supabase.from("womens_teams").select("id").in("id", candidateIds)
-          : Promise.resolve({ data: [] as {id:string}[], error: null }),
+      const [sideRows,womensSideRows] = await Promise.all([
+        readScheduleDirectory(candidateIds,ids=>supabase.from("teams").select("id").in("id",ids)
+          .eq("basketball_type",basketballSide).setHeader("Authorization",bearer),current),
+        basketballSide==="womens" ? readScheduleDirectory(candidateIds,ids=>supabase.from("womens_teams").select("id").in("id",ids)
+          .setHeader("Authorization",bearer),current) : Promise.resolve([]),
       ]);
-      if (!current()) return;
-      if (sideError || womensSideError) { unavailable(); return; }
+      if(!await stillAuthorized())return;
       verifiedScope.current=scope; setLastCheckedAt(new Date()); setLoadIssue(null);
-      const sideIds = new Set([...(sideRows || []), ...(womensSideRows || [])].map((row:any) => row.id));
+      const sideIds = new Set([...sideRows,...womensSideRows].map(row=>row.id));
       const nextGames = rawGames.filter(game => sideIds.has(game.team_id) || sideIds.has(game.opponent_team_id || ""));
       const follows = (followsResult.data || []).map((row: {target_id:string}) => row.target_id);
       setFollowedIds(followsResult.error||follows.length>=500?null:follows);
@@ -147,14 +155,15 @@ export default function LiveGamesPage() {
 
       const ids = Array.from(new Set(nextGames.flatMap(game => [game.team_id, game.opponent_team_id].filter((id): id is string => Boolean(id)))));
       if (ids.length) {
-        const [{ data: teamRows }, { data: womensTeamRows }] = await Promise.all([
-          supabase.from("teams").select("id,name,logo_url,logo_bg,country,league_name").in("id", ids),
-          basketballSide === "womens"
-            ? supabase.from("womens_teams").select("id,name,logo_url,logo_bg,country,league_name").in("id", ids)
-            : Promise.resolve({ data: [] as Team[] }),
+        const columns="id,name,logo_url,logo_bg,country,league_name";
+        const [teamRows,womensTeamRows] = await Promise.all([
+          readScheduleDirectory<Team>(ids,chunk=>supabase.from("teams").select(columns).in("id",chunk)
+            .setHeader("Authorization",bearer),current).catch(()=>[]),
+          basketballSide==="womens" ? readScheduleDirectory<Team>(ids,chunk=>supabase.from("womens_teams").select(columns).in("id",chunk)
+            .setHeader("Authorization",bearer),current).catch(()=>[]) : Promise.resolve([]),
         ]);
-        if (!current()) return;
-        setTeams(Object.fromEntries([...(teamRows || []), ...(womensTeamRows || [])].map((team: Team) => [team.id, team])));
+        if(!await stillAuthorized())return;
+        setTeams(Object.fromEntries([...teamRows,...womensTeamRows].map(team=>[team.id,team])));
       } else setTeams({});
 
     } catch { unavailable(); }

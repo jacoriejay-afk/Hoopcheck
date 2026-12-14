@@ -57,3 +57,20 @@ test("unreviewed, redirected, flagged, incomplete and mismatched moderation rece
   assert.equal((await f.run()).configured,false);assert.equal(f.calls.length,0);
  }
 });
+
+test("retryable provider errors are distinguished from known missing or rejected media",async()=>{
+ for(const failed of [
+  async()=>{throw new Error("fixture timeout");},
+  async()=>new Response("",{status:429}),
+  async()=>new Response("",{status:503}),
+  async()=>new Response("unreadable"),
+ ]){
+  const result=await muxPilotCatalog(env,viewer,failed,now);
+  assert.equal(result.configured,true);assert.equal(result.assets.length,0);
+  assert.equal(result.unavailablePostIds.join(","),postId);
+ }
+ const missing=await muxPilotCatalog(env,viewer,async()=>new Response("",{status:404}),now);
+ assert.equal(missing.assets.length,0);assert.equal(missing.unavailablePostIds.length,0);
+ const rejected=await fixture(asset,{...job,outputs:{exceeds_threshold:true}}).run();
+ assert.equal(rejected.assets.length,0);assert.equal(rejected.unavailablePostIds.length,0);
+});

@@ -4,7 +4,7 @@ import { isReelId, resolveVideoSource, type ReelVideoSource } from "./video-sour
 
 const idPattern = /^[A-Za-z0-9_-]{8,120}$/;
 const validId = (v: unknown): v is string => typeof v === "string" && idPattern.test(v);
-const disabled = () => ({ configured: false, assets: [] as ReelVideoSource[] });
+const disabled = () => ({ configured: false, assets: [] as ReelVideoSource[], unavailablePostIds: [] as string[] });
 export const MUX_PILOT_LIMIT = 10;
 type Entry = { postId: string; assetId: string; playbackId: string; moderationJobId: string; reviewed: true; coverMs?:number };
 const validEntry = (v: unknown): v is Entry => {
@@ -37,11 +37,18 @@ export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fe
     }
     async function read(path: string) {
       const response = await fetcher("https://api.mux.com" + path, { headers: { Authorization: authorization, Accept: "application/json" }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
-      if (!response.ok || response.redirected) throw Error("Provider verification unavailable");
-      return (await response.json()).data;
+      if (response.redirected) throw Error("Provider verification unavailable");
+      // A missing provider object is an explicit denial, not a temporary
+      // outage. All other non-OK responses and unreadable receipts need retry.
+      if (response.status === 404 || response.status === 410) return null;
+      if (!response.ok) throw Error("Provider verification unavailable");
+      const body = await response.json();
+      if (!body || typeof body.data !== "object" || !body.data || Array.isArray(body.data)) throw Error("Provider verification unavailable");
+      return body.data;
     }
     // Read existing provider receipts only; never start billable jobs on playback.
     // Pending, flagged, missing, errored, or mismatched jobs cannot be published.
+    const unavailablePostIds = new Set<string>();
     const assets = await Promise.all(entries.map(async e => {
       try {
         const [asset, job] = await Promise.all([read("/video/v1/assets/" + e.assetId), read("/robots/v1/jobs/moderate/" + e.moderationJobId)]);
@@ -62,8 +69,8 @@ export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fe
           hlsUrl: "https://stream.mux.com/" + e.playbackId + ".m3u8?token=" + jwt(e.playbackId, "v"),
           posterUrl: "https://image.mux.com/" + e.playbackId + "/thumbnail.jpg?token=" + jwt(e.playbackId, "t", coverTime),
           duration: asset.duration, width: track?.max_width, height: track?.max_height, expiresAt: exp * 1000 }, now);
-      } catch { return null; }
+      } catch { unavailablePostIds.add(e.postId); return null; }
     }));
-    return { configured: true, assets: assets.filter((a): a is ReelVideoSource => Boolean(a)) };
+    return { configured: true, assets: assets.filter((a): a is ReelVideoSource => Boolean(a)), unavailablePostIds: [...unavailablePostIds] };
   } catch { return disabled(); }
 }

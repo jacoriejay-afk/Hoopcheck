@@ -15,7 +15,8 @@ test("shared signed catalog accepts only server-bound approved post and short-li
 });
 test("website viewer uses matched signed catalog only, with one foreground player and no legacy video fallback",()=>{
  const source=readFileSync(new URL("../app/reels/ReelsViewer.tsx",import.meta.url),"utf8");
- assert.match(source,/fetch\("\/api\/hoopreels\/catalog".*Authorization:bearer.*redirect:"error"/);
+ assert.match(source,/fetch\(requested \? "\/api\/hoopreels\/catalog\?post="\+encodeURIComponent\(requested\) : "\/api\/hoopreels\/catalog".*Authorization:bearer.*redirect:"error"/);
+ assert.match(source,/parseNativeReelCatalog\(data,now,requested\)/);
  assert.match(source,/await verifiedBearer\(id\)!==bearer/);
  assert.match(source,/!hidden && active===post.id\?<SignedPlayback/);
  assert.match(source,/document\.addEventListener\("visibilitychange"/);
