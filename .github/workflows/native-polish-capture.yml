@@ -1,0 +1,129 @@
+name: HoopCheck native polish capture (guest only)
+on:
+  push:
+    branches: [qa/build25-native-polish-capture]
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-native-polish-capture
+  cancel-in-progress: false
+env:
+  EXPECTED_SHA: 61fd4c9b27d263505b3d8265b56a3d0f0204ef4d
+  EXPO_NO_TELEMETRY: "1"
+  EXPO_PUBLIC_SUPABASE_URL: https://fixture.supabase.co
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: fixture-publishable-key
+  EXPO_PUBLIC_HOOPCHECK_API_URL: https://api.test
+  SENTRY_DISABLE_AUTO_UPLOAD: "true"
+jobs:
+  ios:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/qa/build25-native-polish-capture'
+    runs-on: macos-26
+    timeout-minutes: 85
+    defaults:
+      run:
+        working-directory: candidate/apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 61fd4c9b27d263505b3d8265b56a3d0f0204ef4d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: candidate/apps/mobile/package-lock.json
+      - run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          npm ci --no-audit
+          python3 scripts/ios-glass-preview/prepare-guest-storage.py
+          npx --no-install expo prebuild --platform ios --no-install
+          plutil -replace EXUpdatesEnabled -bool NO ios/HoopCheck/Supporting/Expo.plist
+      - name: Resolve native pods
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/hoopcheck-glass-ios
+          pod install --repo-update --project-directory=ios 2>&1 | tee /tmp/hoopcheck-glass-ios/pods.log
+      - name: One unsigned simulator compile, then both appearances
+        run: bash "$GITHUB_WORKSPACE/harness/.github/native-polish-capture/ios.sh"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hoopcheck-native-ios-guest-polish-61fd4c9
+          path: /tmp/hoopcheck-glass-ios/screens
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hoopcheck-native-ios-raw-review-only-61fd4c9
+          path: '/tmp/hoopcheck-glass-ios/pending-video-validation'
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hoopcheck-native-ios-polish-diagnostics-61fd4c9
+          path: /tmp/hoopcheck-glass-ios/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+  android:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/qa/build25-native-polish-capture'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      ANDROID_SERIAL: emulator-5554
+      ANDROID_PREVIEW_PACKAGE: online.hoopcheck.app.emulator
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 61fd4c9b27d263505b3d8265b56a3d0f0204ef4d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: candidate/apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build one isolated debug APK with embedded bundle
+        working-directory: candidate/apps/mobile
+        run: bash "$GITHUB_WORKSPACE/harness/.github/native-polish-capture/android-build.sh"
+      - name: Verify compact native guest screens and record one sequence
+        run: bash "$GITHUB_WORKSPACE/harness/.github/native-polish-capture/android-capture.sh"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hoopcheck-native-android-guest-polish-61fd4c9
+          path: |
+            ${{ runner.temp }}/hoopcheck-android/screens/*.png
+            ${{ runner.temp }}/hoopcheck-android/screens/*.mp4
+            ${{ runner.temp }}/hoopcheck-android/screens/*.txt
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: hoopcheck-native-android-raw-review-only-61fd4c9
+          path: '${{ runner.temp }}/hoopcheck-android/pending-video-validation'
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hoopcheck-native-android-polish-diagnostics-61fd4c9
+          path: ${{ runner.temp }}/hoopcheck-android/*.log
+          if-no-files-found: ignore
+          retention-days: 7
