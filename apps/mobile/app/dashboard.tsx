@@ -1,3 +1,4 @@
+import { CourtPress } from "../components/CourtPress";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
@@ -106,16 +107,16 @@ export default function DashboardScreen() {
             </Animated.View></GlassSurface> : <CourtMasthead><Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
               <View style={{ flex:1, minWidth:0 }}><BrandLogo markFirst fit bright /></View>
-              {currentAccount?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera && Platform.OS!=="web" ? <Pressable testID="home-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{setMenuOpen(false);router.push("/account/highlight-camera");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#7B2008",justifyContent:"center",alignItems:"center"}}><Ionicons name="videocam-outline" size={23} color={courtMastheadInk}/></Pressable>:null}
-              <Pressable accessibilityRole="button" accessibilityLabel={ft("Alerts")} onPress={()=>router.push("/notifications")} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="notifications-outline" size={23} color={courtMastheadInk}/></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Open account menu"
+              {currentAccount?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera && Platform.OS!=="web" ? <CourtPress testID="home-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{setMenuOpen(false);router.push("/account/highlight-camera");}} style={{width:44,height:44,borderRadius:22,backgroundColor:"#7B2008",justifyContent:"center",alignItems:"center"}}><Ionicons name="videocam-outline" size={23} color={courtMastheadInk}/></CourtPress>:null}
+              <CourtPress accessibilityRole="button" accessibilityLabel={ft("Alerts")} onPress={()=>router.push("/notifications")} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="notifications-outline" size={23} color={courtMastheadInk}/></CourtPress>
+              <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
                   borderWidth:menuOpen?1:0,borderColor:"#FFD0AD",
                   backgroundColor:menuOpen?"#7B2008":"transparent",
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
                 <Ionicons name={menuOpen?"close":"menu"} size={25} color={courtMastheadInk} />
-              </Pressable>
+              </CourtPress>
             </Animated.View></CourtMasthead>}
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
             style={{ alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6 }}>
@@ -198,7 +199,7 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 16, paddingTop: 3, paddingBottom: 4 },
+  pinnedHeader: { flexShrink: 0, width: "100%", maxWidth: 664, alignSelf: "center", paddingHorizontal: 13, paddingTop: 3, paddingBottom: 4 },
   scrollViewport: { flex: 1 },
   // The in-flow tab bar already owns the bottom safe area on Home.
   scroll: { flexGrow: 1, paddingBottom: 24 },

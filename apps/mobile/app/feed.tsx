@@ -1,3 +1,4 @@
+import { CourtPress } from "../components/CourtPress";
 import { BrandHeading } from "../components/BrandHeading";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
@@ -440,14 +441,14 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
   return <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: theme.dark ? theme.background : "#FBF5EE" }}>
-    <View style={{paddingHorizontal:10,paddingTop:3}}>
+    <View style={{width:"100%",maxWidth:664,alignSelf:"center",paddingHorizontal:13,paddingTop:3}}>
       <CourtMasthead>
         <View style={{minHeight:52,flexDirection:"row",alignItems:"center",gap:2}}>
           <View style={{flex:1,minWidth:0}}><BrandLogo markFirst fit bright /></View>
           {account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?
-            <Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={23} color={courtMastheadInk}/></Pressable>:null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Open alerts" onPress={()=>router.push({pathname:"/notifications",params:{tab:"activity"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="notifications-outline" size={23} color={courtMastheadInk}/></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={23} color={courtMastheadInk}/></Pressable>
+            <CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={23} color={courtMastheadInk}/></CourtPress>:null}
+          <CourtPress accessibilityRole="button" accessibilityLabel="Open alerts" onPress={()=>router.push({pathname:"/notifications",params:{tab:"activity"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="notifications-outline" size={23} color={courtMastheadInk}/></CourtPress>
+          <CourtPress accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={23} color={courtMastheadInk}/></CourtPress>
         </View>
         <View accessibilityRole="tablist" style={{flexDirection:"row",borderTopWidth:1,borderColor:"rgba(255,244,231,.28)"}}>
       {(["all","explore","saved","reels"] as const).map(value=>{

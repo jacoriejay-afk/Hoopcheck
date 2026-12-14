@@ -1,3 +1,4 @@
+import {courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -11,15 +12,22 @@ test("Orange Glass applies the approved wordmark and court artwork to Home and H
   }
   const mark=read("../components/BrandLogo.tsx"), masthead=read("../components/CourtMasthead.tsx");
   assert.match(mark,/bright \? "#FFFFFF"/);
-  assert.match(masthead,/<Svg[\s\S]*?<Circle[\s\S]*?<Path/);
-  function luminance(color){
-    return [0,2,4].reduce((l,start,index)=>{
-      const val=parseInt(color.slice(start,start+2),16)/255;
-      return l+[.2126,.7152,.0722][index]*(val<=.04045?val/12.92:((val+.055)/1.055)**2.4);
-    },0);
+  assert.match(masthead,/<GlassSurface[^>]+navigation branded court/);
+  const glass=read("../components/GlassSurface.tsx");
+  assert.match(glass,/courtColors/);
+  assert.match(read("../components/TabBar.tsx"),/<GlassSurface navigation branded court/);
+  for (const id of ["account","notifications","index"]) assert.match(read(`../app/${id}.tsx`),/<GlassSurface navigation branded court/);
+  const rgb = hex => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+  const luminance = components => components.reduce((l,raw,i)=>{
+    const val=raw/255;
+    return l+[.2126,.7152,.0722][i]*(val<=.04045?val/12.92:((val+.055)/1.055)**2.4);
+  },0);
+  for (const bg of [...courtChrome.dark,...courtChrome.light]) for (const material of ["clear","tinted","system","solid"]) {
+    const strength=courtChromeOpacity(material==="solid",material);
+    const brightestBehindGlass=rgb(bg).map(channel=>channel*strength+255*(1-strength));
+    for(const ink of [courtChrome.ink,courtChrome.quiet]) assert.ok((luminance(rgb(ink))+.05)/(luminance(brightestBehindGlass)+.05)>=4.5,`${ink} on ${bg} (${material})`);
   }
-  const colors=masthead.match(/\["#[A-F0-9]{6}", "#[A-F0-9]{6}"\]/g).flatMap(v=>JSON.parse(v));
-  for(const color of colors)assert.ok(1.05/(luminance(color.slice(1))+.05)>=4.5, color+" cannot carry white text");
+
 });
 
 test("the masthead keeps the real alerts, chat, gated camera and Feed tabs",()=>{

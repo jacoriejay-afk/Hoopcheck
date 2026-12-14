@@ -12,6 +12,7 @@ import { useEntryTheme } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { cancelAnimation, cubicBezier, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { courtChrome } from "../src/native/courtChrome";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 
@@ -95,17 +96,17 @@ export const TabBar = memo(function TabBar() {
   const floating = ["/fan-feed", "/reels", "/search"].includes(path) || (path !== "/womens/leagues" && /^\/(players|teams|leagues|womens)\/[^/]+$/.test(path)) || /^\/womens\/leagues\/[^/]+$/.test(path);
   return <View testID="native-tab-bar" style={{
       ...(floating ? { position: "absolute" as const, left: 0, right: 0, bottom: 0, zIndex: 40 } : {}),
-      paddingHorizontal: Math.max(10, insets.left, insets.right),
+      paddingHorizontal: Math.max(13, insets.left, insets.right),
       paddingBottom: insets.bottom, paddingTop: 2,
       backgroundColor: floating ? "transparent" : theme.background,
     }}>
-    <GlassSurface navigation branded style={{borderRadius:24}}><View testID="native-tab-bar-content" onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    <GlassSurface navigation branded court testID="court-bottom-chrome" style={{width:"100%",maxWidth:638,alignSelf:"center"}}><View testID="native-tab-bar-content" onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     {index >= 0 && activeWidth > 0 ? <Animated.View testID="tab-active-glass" pointerEvents="none" accessible={false} style={[{
       position:"absolute", left:3, top:5, bottom:5, width:Math.max(0,activeWidth-6), borderRadius:16,
     },indicatorStyle]}>
-      <LinearGradient colors={theme.dark?["rgba(255,106,0,.23)","rgba(255,106,0,.04)"]:["rgba(255,106,0,.17)","rgba(255,106,0,.02)"]}
+      <LinearGradient colors={courtChrome.focus}
         style={{position:"absolute",top:0,bottom:0,left:0,right:0,borderRadius:16}}/>
-      <View style={{position:"absolute",alignSelf:"center",bottom:1,width:"36%",height:theme.courtside.navigation.indicatorHeight,borderRadius:2,backgroundColor:theme.accent}}/>
+      <View style={{position:"absolute",alignSelf:"center",bottom:1,width:"36%",height:theme.courtside.navigation.indicatorHeight,borderRadius:2,backgroundColor:courtChrome.keyline,transform:[{skewX:"-17deg"}]}}/>
     </Animated.View> : null}
     <GestureDetector gesture={slide} touchAction="pan-y"><View accessibilityRole="tablist" style={{ flexDirection: "row", paddingVertical: theme.courtside.navigation.tabPadding }}>
       {tabs.map((tab, i) => {
@@ -121,13 +122,13 @@ export const TabBar = memo(function TabBar() {
             borderRadius: 18, overflow: "hidden",
           })}>
           {({ pressed }) => <>
-            <Animated.View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center",...(!reduced ? {transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:cubicBezier(.23,1,.32,1)} : {})}}>{tab.icon === "home" ? <Ionicons name={selected ? "home" : "home-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : tab.icon === "search" ? <Ionicons name={selected ? "search" : "search-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? theme.accent : theme.muted} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? theme.accent : theme.muted}/>}</Animated.View>
+            <Animated.View style={{width:42,maxWidth:"90%",minHeight:theme.courtside.navigation.iconSize+5,borderRadius:theme.radius.control,backgroundColor:"transparent",alignItems:"center",justifyContent:"center",...(!reduced ? {transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:cubicBezier(.23,1,.32,1)} : {})}}>{tab.icon === "home" ? <Ionicons name={selected ? "home" : "home-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? courtChrome.ink : courtChrome.quiet} /> : tab.icon === "search" ? <Ionicons name={selected ? "search" : "search-outline"} size={theme.courtside.navigation.iconSize - 2} color={selected ? courtChrome.ink : courtChrome.quiet} /> : <ArenaIcon name={tab.icon} size={theme.courtside.navigation.iconSize} active={selected} color={selected ? courtChrome.ink : courtChrome.quiet}/>}</Animated.View>
             <Text testID={`tab-label-${tab.label.toLowerCase()}`} style={{
               fontFamily: theme.type.ui.fontFamily, ...theme.type.navigationLabel, textAlign: "center", maxWidth: "100%", flexShrink: 1,
               fontSize: compactLabels ? 10 : theme.type.navigationLabel.fontSize,
               letterSpacing: compactLabels ? 0 : theme.type.navigationLabel.letterSpacing,
               fontWeight: selected ? (compactLabels ? "600" : "700") : "500",
-              color: selected ? theme.accentText : theme.muted,
+              color: selected ? courtChrome.ink : courtChrome.quiet,
             }}>{label}</Text>
           </>}
         </Pressable>;

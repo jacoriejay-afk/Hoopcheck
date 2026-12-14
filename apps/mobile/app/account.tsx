@@ -1,3 +1,4 @@
+import { courtChrome } from "../src/native/courtChrome";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
@@ -187,17 +188,17 @@ export default function AccountScreen() {
   const coverHeight=ownAppearance?.layout==="compact"?76:ownAppearance?.layout==="showcase"?164:112;
   return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
-      <GlassSurface navigation branded style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1,paddingHorizontal:10,minHeight:52}}>
-        <Text accessibilityRole="header" style={{...theme.type.title,color:theme.foreground,flex:1,minWidth:0,flexShrink:1}}>{ownIdentity?.username ? `@${ownIdentity.username}` : nativeNavigationText(language,"Account")}</Text>
+      <GlassSurface navigation branded court style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1,paddingHorizontal:10,minHeight:52}}>
+        <Text accessibilityRole="header" style={{...theme.type.title,color:courtChrome.ink,flex:1,minWidth:0,flexShrink:1}}>{ownIdentity?.username ? `@${ownIdentity.username}` : nativeNavigationText(language,"Account")}</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:4,flexShrink:0}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}}
             style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
-            <Ionicons name="refresh-outline" size={22} color={theme.muted}/>
+            <Ionicons name="refresh-outline" size={22} color={courtChrome.quiet}/>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Settings")} testID="account-open-settings" onPress={()=>router.push("/settings")}
             style={{minHeight:44,paddingHorizontal:9,flexDirection:"row",gap:5,alignItems:"center",justifyContent:"center"}}>
-            <Ionicons name="settings-outline" size={20} color={theme.accent}/>
-            <Text style={{color:theme.foreground,fontSize:13,fontWeight:"700"}}>{nativeNavigationText(language,"Settings")}</Text>
+            <Ionicons name="settings-outline" size={20} color={courtChrome.ink}/>
+            <Text style={{color:courtChrome.ink,fontSize:13,fontWeight:"700"}}>{nativeNavigationText(language,"Settings")}</Text>
           </Pressable>
         </View>
       </GlassSurface>

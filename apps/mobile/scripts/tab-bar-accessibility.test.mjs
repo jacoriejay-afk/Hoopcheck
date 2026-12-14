@@ -1,3 +1,4 @@
+import {courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import {nativeNavigationText} from "../src/native/navigationCopy.ts";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -47,6 +48,7 @@ async function render(accountType, path, platform = "ios") {
       cubicBezier: () => x => x, Easing: {out: fn=>fn,cubic: value=>value},
       cancelAnimation: () => {}, withSpring: value => value, withTiming: value => value, withSequence: (...values) => values[values.length - 1],
     },
+    '../src/native/courtChrome': {courtChrome,courtChromeOpacity},
     '../src/motion/Provider': { useMotionSetting: () => true },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
     '../src/native/haptics': { useHaptics: () => () => {} },
@@ -77,7 +79,7 @@ test('tab accessible names match visible labels for fans, other accounts and loa
           const glyph = tab.props.accessibilityLabel.toLowerCase();
           assert.equal(icon.props.size, 22);
           assert.equal(icon.props.name, tab.props.accessibilityState.selected ? glyph : glyph + '-outline');
-          assert.equal(icon.props.color, tab.props.accessibilityState.selected ? '#f60' : '#333');
+          assert.equal(icon.props.color, tab.props.accessibilityState.selected ? courtChrome.ink : courtChrome.quiet);
         } else {
           const icon = tab.findByType('ArenaIcon');
           assert.equal(icon.props.active, tab.props.accessibilityState.selected);

@@ -1,3 +1,4 @@
+import { courtChrome } from "../src/native/courtChrome";
 import { GlassSurface } from "../components/GlassSurface";
 import { useState } from "react";
 import { useRouter } from "expo-router";
@@ -22,14 +23,14 @@ export default function WelcomeScreen() {
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingBottom: 24 }}>
       <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
-        <GlassSurface navigation branded style={{ borderWidth: 0, borderRadius: 0, paddingHorizontal: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 53 }}>
-          <BrandLogo markFirst />
+        <GlassSurface navigation branded court style={{ marginHorizontal:13, paddingHorizontal:10, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 53 }}>
+          <BrandLogo markFirst bright />
           <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="contrast-outline" size={22} color={theme.foreground} />
+            <Ionicons name="contrast-outline" size={22} color={courtChrome.ink} />
           </Pressable>
           <Pressable accessibilityRole="link" accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="person-circle-outline" size={24} color={theme.foreground} />
+            <Ionicons name="person-circle-outline" size={24} color={courtChrome.ink} />
           </Pressable>
           </View>
         </GlassSurface>
