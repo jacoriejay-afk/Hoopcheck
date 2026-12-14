@@ -84,10 +84,6 @@ export function GlassSurface({
     </View> : null}
     {court ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
       <LinearGradient colors={[wash(courtColors[0]),wash(courtColors[1])]} start={{x:0,y:.15}} end={{x:1,y:.85}} style={StyleSheet.absoluteFill}/>
-      <View style={{position:"absolute",right:-11,top:"50%",width:132,height:132,marginTop:-66,borderRadius:66,borderWidth:1,borderColor:"rgba(255,210,182,.16)",alignItems:"center",justifyContent:"center"}}>
-        <View style={{width:52,height:52,borderRadius:26,borderWidth:1,borderColor:"rgba(255,210,182,.16)"}}/>
-        <View style={{position:"absolute",height:1,left:0,right:0,backgroundColor:"rgba(255,210,182,.16)"}}/>
-      </View>
       <LinearGradient colors={["transparent","rgba(255,211,178,.60)","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
     </View> : null}
     {animateReflection ? <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{position:"absolute",top:0,bottom:0,left:"28%",width:"44%"},reflectionStyle]}><LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/></Animated.View> : null}
