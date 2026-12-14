@@ -1,6 +1,12 @@
 import type { NativeLanguage } from "./languageCopy";
 const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
   "en": {
+    "Messages": "Messages",
+    "Feed": "Feed",
+    "Explore": "Explore",
+    "Create": "Create",
+    "Reels": "Reels",
+    "You": "You",
     "Home": "Home",
     "Search": "Search",
     "Alerts": "Alerts",
@@ -15,6 +21,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Edit profile"
   },
   "es": {
+    "Messages": "Mensajes",
+    "Feed": "Feed",
+    "Explore": "Explorar",
+    "Create": "Crear",
+    "Reels": "Reels",
+    "You": "Tú",
     "Home": "Inicio",
     "Search": "Buscar",
     "Alerts": "Alertas",
@@ -29,6 +41,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Editar perfil"
   },
   "fr": {
+    "Messages": "Messages",
+    "Feed": "Fil",
+    "Explore": "Explorer",
+    "Create": "Créer",
+    "Reels": "Reels",
+    "You": "Vous",
     "Home": "Accueil",
     "Search": "Rechercher",
     "Alerts": "Alertes",
@@ -43,6 +61,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Modifier le profil"
   },
   "de": {
+    "Messages": "Nachrichten",
+    "Feed": "Feed",
+    "Explore": "Entdecken",
+    "Create": "Erstellen",
+    "Reels": "Reels",
+    "You": "Du",
     "Home": "Start",
     "Search": "Suche",
     "Alerts": "Meldungen",
@@ -57,6 +81,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profil bearbeiten"
   },
   "tr": {
+    "Messages": "Mesajlar",
+    "Feed": "Akış",
+    "Explore": "Keşfet",
+    "Create": "Oluştur",
+    "Reels": "Reels",
+    "You": "Sen",
     "Home": "Ana sayfa",
     "Search": "Ara",
     "Alerts": "Bildirimler",
@@ -71,6 +101,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profili düzenle"
   },
   "pt": {
+    "Messages": "Mensagens",
+    "Feed": "Feed",
+    "Explore": "Explorar",
+    "Create": "Criar",
+    "Reels": "Reels",
+    "You": "Tu",
     "Home": "Início",
     "Search": "Pesquisar",
     "Alerts": "Alertas",
@@ -85,6 +121,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Editar perfil"
   },
   "it": {
+    "Messages": "Messaggi",
+    "Feed": "Feed",
+    "Explore": "Esplora",
+    "Create": "Crea",
+    "Reels": "Reels",
+    "You": "Tu",
     "Home": "Home",
     "Search": "Cerca",
     "Alerts": "Avvisi",
@@ -99,6 +141,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Modifica profilo"
   },
   "el": {
+    "Messages": "Μηνύματα",
+    "Feed": "Ροή",
+    "Explore": "Εξερεύνηση",
+    "Create": "Δημιουργία",
+    "Reels": "Reels",
+    "You": "Εσύ",
     "Home": "Αρχική",
     "Search": "Αναζήτηση",
     "Alerts": "Ειδοποιήσεις",
@@ -113,6 +161,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Επεξεργασία προφίλ"
   },
   "ar": {
+    "Messages": "الرسائل",
+    "Feed": "الخلاصة",
+    "Explore": "استكشاف",
+    "Create": "إنشاء",
+    "Reels": "ريلز",
+    "You": "أنت",
     "Home": "الرئيسية",
     "Search": "بحث",
     "Alerts": "التنبيهات",
@@ -127,6 +181,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "تعديل الملف الشخصي"
   },
   "ru": {
+    "Messages": "Сообщения",
+    "Feed": "Лента",
+    "Explore": "Обзор",
+    "Create": "Создать",
+    "Reels": "Reels",
+    "You": "Вы",
     "Home": "Главная",
     "Search": "Поиск",
     "Alerts": "Уведомления",
@@ -141,6 +201,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Редактировать профиль"
   },
   "az": {
+    "Messages": "Mesajlar",
+    "Feed": "Lent",
+    "Explore": "Kəşf et",
+    "Create": "Yarat",
+    "Reels": "Reels",
+    "You": "Sən",
     "Home": "Ana səhifə",
     "Search": "Axtarış",
     "Alerts": "Bildirişlər",
@@ -155,6 +221,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profili redaktə et"
   },
   "pl": {
+    "Messages": "Wiadomości",
+    "Feed": "Aktualności",
+    "Explore": "Odkrywaj",
+    "Create": "Utwórz",
+    "Reels": "Rolki",
+    "You": "Ty",
     "Home": "Strona główna",
     "Search": "Szukaj",
     "Alerts": "Powiadomienia",
@@ -169,6 +241,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Edytuj profil"
   },
   "zh": {
+    "Messages": "消息",
+    "Feed": "动态",
+    "Explore": "探索",
+    "Create": "创建",
+    "Reels": "短视频",
+    "You": "你",
     "Home": "首页",
     "Search": "搜索",
     "Alerts": "通知",
@@ -183,6 +261,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "编辑资料"
   },
   "ja": {
+    "Messages": "メッセージ",
+    "Feed": "フィード",
+    "Explore": "発見",
+    "Create": "作成",
+    "Reels": "リール",
+    "You": "あなた",
     "Home": "ホーム",
     "Search": "検索",
     "Alerts": "通知",
@@ -197,6 +281,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "プロフィール編集"
   },
   "sr": {
+    "Messages": "Poruke",
+    "Feed": "Objave",
+    "Explore": "Istraži",
+    "Create": "Kreiraj",
+    "Reels": "Reels",
+    "You": "Ti",
     "Home": "Početna",
     "Search": "Pretraga",
     "Alerts": "Obaveštenja",
@@ -211,6 +301,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Uredi profil"
   },
   "fi": {
+    "Messages": "Viestit",
+    "Feed": "Syöte",
+    "Explore": "Tutki",
+    "Create": "Luo",
+    "Reels": "Reels",
+    "You": "Sinä",
     "Home": "Etusivu",
     "Search": "Haku",
     "Alerts": "Ilmoitukset",
@@ -225,6 +321,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Muokkaa profiilia"
   },
   "he": {
+    "Messages": "הודעות",
+    "Feed": "פיד",
+    "Explore": "גילוי",
+    "Create": "יצירה",
+    "Reels": "רילס",
+    "You": "את/ה",
     "Home": "בית",
     "Search": "חיפוש",
     "Alerts": "התראות",
@@ -239,6 +341,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "עריכת פרופיל"
   },
   "lt": {
+    "Messages": "Žinutės",
+    "Feed": "Srautas",
+    "Explore": "Atrasti",
+    "Create": "Kurti",
+    "Reels": "Reels",
+    "You": "Tu",
     "Home": "Pradžia",
     "Search": "Paieška",
     "Alerts": "Pranešimai",
@@ -253,6 +361,12 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Redaguoti profilį"
   },
   "uk": {
+    "Messages": "Повідомлення",
+    "Feed": "Стрічка",
+    "Explore": "Огляд",
+    "Create": "Створити",
+    "Reels": "Reels",
+    "You": "Ви",
     "Home": "Головна",
     "Search": "Пошук",
     "Alerts": "Сповіщення",

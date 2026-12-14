@@ -1,3 +1,4 @@
+import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
 import { courtChrome } from "../src/native/courtChrome";
 import {localizedAlerts,alertDirection} from "../../../lib/alerts/localized-copy";
@@ -211,7 +212,8 @@ export default function Notifications() {
   const unreadCount=offline?0:(totalUnread??items.filter(item=>!item.read_at).length);
   const visibleItems = items.filter(item => noticeMatches(item, filter) && noticeSearchMatches(item, query));
   const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
-  return <SafeAreaView edges={["top","left","right"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
+  return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground, direction }}>
+    <OrangeIdentityHeader includeTopInset />
     <GlassSurface navigation branded court style={{marginHorizontal:10,marginTop:4,marginBottom:5,paddingHorizontal:12,paddingTop:10,paddingBottom:6,gap:8}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:courtChrome.keyline}}/><View style={{flex:1}}><BrandHeading accessibilityRole="header" size="page" tone={courtChrome.ink}>{ft("Alerts")}</BrandHeading><Text style={{color:courtChrome.quiet,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 7 }}>

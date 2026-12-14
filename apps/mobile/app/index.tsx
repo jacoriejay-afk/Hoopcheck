@@ -1,14 +1,14 @@
-import { courtChrome } from "../src/native/courtChrome";
 import { GlassSurface } from "../components/GlassSurface";
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
-import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import { BrandHeading } from "../components/BrandHeading";
-import { BrandLogo } from "../components/BrandLogo";
+import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
+import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
+import { BrandLockup } from "../components/BrandLockup";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 
@@ -19,28 +19,26 @@ export default function WelcomeScreen() {
   const [search, setSearch] = useState("");
   const stack = fontScale > 1.25;
   const searchDirectory = () => router.push({ pathname: "/search", params: { q: search.trim() } });
-  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={{ paddingBottom: 24 }}>
-      <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
-        <GlassSurface navigation branded court style={{ marginHorizontal:13, paddingHorizontal:10, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 53 }}>
-          <BrandLogo markFirst bright />
+  return <SafeAreaView edges={["left","right","bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
+    <SafeAreaView edges={["top"]} style={{backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground,paddingHorizontal:12}}>
+        <GlassSurface navigation branded court style={{ paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 62, borderRadius:28 }}>
+          <BrandLockup size={34} ink="#FFFFFF" monochrome />
           <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="contrast-outline" size={22} color={courtChrome.ink} />
+            <Ionicons name="contrast-outline" size={22} color="#FFFFFF" />
           </Pressable>
           <Pressable accessibilityRole="link" accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="person-circle-outline" size={24} color={courtChrome.ink} />
+            <Ionicons name="person-circle-outline" size={24} color="#FFFFFF" />
           </Pressable>
           </View>
         </GlassSurface>
+    </SafeAreaView>
+    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 24 }}>
+      <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 12 }}>
         <View style={{ paddingHorizontal: 13, gap: 10 }}>
           <HomeWelcomeBanner />
           <ReferenceSearchField value={search} onChange={setSearch} onSubmit={searchDirectory} />
-          <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}>
-            <BrandHeading accessibilityRole="header">Quick access</BrandHeading>
-            <ExploreDirectoryLink />
-          </View>
+          <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">Quick access</BrandHeading><ExploreDirectoryLink /></View>
           <ReferenceCategories grid publicOnly />
           <View style={{ flexDirection: stack ? "column" : "row", gap: 8 }}>
             <Button onPress={() => router.push("/sign-up")} style={stack ? undefined : { flex: 3 }}>Create an account</Button>

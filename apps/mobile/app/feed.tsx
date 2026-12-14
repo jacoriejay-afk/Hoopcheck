@@ -1,13 +1,12 @@
-import { CourtPress } from "../components/CourtPress";
 import { BrandHeading } from "../components/BrandHeading";
+import { CourtPress } from "../components/CourtPress";
+import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
 import { recoveryMessage } from "../src/native/publicationReceiptCore";
 import { CommunityWordmark } from "../components/BrandLockup";
-import { BrandLogo } from "../components/BrandLogo";
-import { CourtMasthead, courtMastheadInk } from "../components/CourtMasthead";
 import { GlassSurface } from "../components/GlassSurface";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -53,7 +52,7 @@ type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading
 export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
   const theme = useEntryTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string; compose?: string }>();
   const linkedId = typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -123,6 +122,16 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const pollOptions = poll.owner === uid ? poll.options : ["", ""];
   let pollValid = !pollEnabled;
   if (pollEnabled) { try { validatedPollOptions(pollOptions); pollValid = true; } catch { /* Keep the draft editable until valid. */ } }
+  useEffect(() => {
+    if (params.compose !== "1" || !focused || accountLoading) return;
+    router.setParams({compose: ""});
+    if (!uid || !canRead || !canWrite) return;
+    setReels(false);
+    setSavedMode({owner:uid,enabled:false});
+    setExplore(current=>({...current,owner:uid,active:false}));
+    setMediaMode(false);
+    setComposerExpanded(true);
+  }, [params.compose, focused, accountLoading, uid, canRead, canWrite, router]);
   const [drafts, setDrafts] = useState<{ owner: string; values: Record<string, string> }>({ owner: "", values: {} });
   const [comments, setComments] = useState<{ owner: string; values: Record<string, CommentPage> }>({ owner: "", values: {} });
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
@@ -433,11 +442,9 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
   const textStyle = { color: theme.foreground };
   const linkStyle = { color: theme.accent };
   const touch = { minHeight: 44, paddingHorizontal: 6, borderWidth: 0, borderRadius: 9, backgroundColor: "transparent", justifyContent: "center" as const };
-  if (accountLoading) return <View style={{ flex: 1, justifyContent: "center", backgroundColor: theme.background }}><HoopCheckLoading label="Checking HoopFeed access…" /></View>;
-  if (!account || !canRead) return <SafeAreaView edges={["top","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
-    <View style={{marginHorizontal:13,marginTop:3}}><CourtMasthead>
-      <View style={{minHeight:52,justifyContent:"center"}}><BrandLogo markFirst fit bright /></View>
-    </CourtMasthead></View>
+  if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{flex:1,justifyContent:"center"}}><HoopCheckLoading label="Checking HoopFeed access…" /></View></View>;
+  if (!account || !canRead) return <SafeAreaView edges={["left","right"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+    <OrangeIdentityHeader includeTopInset />
     <View testID="feed-access-court" style={{margin:16,padding:18,gap:14,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.accent}}>
       <Ionicons accessible={false} name="chatbubbles-outline" color={theme.accentText} size={32}/>
       <BrandHeading accessibilityRole="header" size="page">HoopFeed</BrandHeading>
@@ -446,31 +453,17 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       <Button secondary onPress={() => router.push("/account")}>Your account</Button>
     </View>
   </SafeAreaView>;
-  return <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: theme.dark ? theme.background : "#FBF5EE" }}>
-    <View style={{width:"100%",maxWidth:664,alignSelf:"center",paddingHorizontal:13,paddingTop:3}}>
-      <CourtMasthead>
-        <View style={{minHeight:52,flexDirection:"row",alignItems:"center",gap:2}}>
-          <View style={{flex:1,minWidth:0}}><BrandLogo markFirst fit bright /></View>
-          {account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?
-            <CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={23} color={courtMastheadInk}/></CourtPress>:null}
-          <CourtPress accessibilityRole="button" accessibilityLabel="Open alerts" onPress={()=>router.push({pathname:"/notifications",params:{tab:"activity"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="notifications-outline" size={23} color={courtMastheadInk}/></CourtPress>
-          <CourtPress accessibilityRole="button" accessibilityLabel="Open messages" onPress={()=>router.push({pathname:"/notifications",params:{tab:"chat"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="chatbubble-outline" size={23} color={courtMastheadInk}/></CourtPress>
-        </View>
-      </CourtMasthead>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:11,paddingHorizontal:2,paddingBottom:4}}>
-        <BrandHeading accessibilityRole="header" size="page">HoopFeed</BrandHeading>
-        <Ionicons accessible={false} name="chatbubbles-outline" color={theme.accentText} size={23}/>
-      </View>
-      <View accessibilityRole="tablist" style={{flexDirection:"row",borderBottomWidth:1,borderColor:theme.border}}>
+  return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}><View style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+    <OrangeIdentityHeader>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null}</OrangeIdentityHeader>
+    <View style={{backgroundColor:orangeIdentity.subnav}}><View accessibilityRole="tablist" style={{flexDirection:"row",paddingHorizontal:8}}>
       {(["all","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);
         return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} aria-selected={selected} accessibilityLabel={value==="all"?"HoopFeed":value==="saved"?"Saved posts":value==="explore"?"Explore":"Reels"} onPress={()=>{
           setReels(value==="reels");
           if(value!=="reels"){setSavedMode({owner:uid!,enabled:value==="saved"});setExplore(current=>({owner:uid!,active:value==="explore",search:current.owner===uid?current.search:"",applied:current.owner===uid?current.applied:"",filter:current.owner===uid?current.filter:"all",target:current.owner===uid?current.target:"posts"}));}
-        }} style={{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderBottomWidth:3,borderColor:selected?theme.accent:"transparent",paddingHorizontal:3}}><Text style={{color:selected?theme.accentText:theme.muted,fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"500",fontSize:13,textAlign:"center"}}>{value==="all"?"Posts":value==="saved"?"Saved":value==="explore"?"Explore":"Reels"}</Text></Pressable>;
+        }} style={{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:0,backgroundColor:"transparent",borderBottomWidth:3,borderColor:selected?"#FFFFFF":"transparent",paddingHorizontal:3}}><Text style={{color:selected?"#FFFFFF":"#FFF0E7",fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"600",fontSize:14,textAlign:"center"}}>{value==="all"?"Posts":value==="saved"?"Saved":value==="explore"?"Explore":"Reels"}</Text></Pressable>;
       })}
-      </View>
-    </View>
+    </View></View>
     {reels&&nativeReelSubmissionsEnabled&&account.user.accountType==="player"?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>router.push("/account/reel-submissions")}>My Reel submissions</Button></View>:null}
     {identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedOnly && blocksVerified &&
@@ -491,10 +484,10 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
       <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? "HoopReels is not available yet." : blockedCreators.owner === uid && blockedCreators.failed ? "Reels safety preferences could not be verified. Refresh to retry." : "Checking Reels access and preferences…"}</Text>
       {nativeCuratedReelsEnabled && blockedCreators.owner === uid && blockedCreators.failed ? <Button secondary onPress={() => setBlocksVersion(version => version + 1)}>Retry Reels access</Button> : null}
       <Button secondary onPress={() => setReels(false)}>Back to HoopFeed</Button>
-    </View>) : <FlatList key={reels ? "reels" : savedOnly ? "saved-posts" : exploring ? "explore-posts" : "posts"} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} onLayout={event => setHeight(event.nativeEvent.layout.height)} data={displayPosts} keyExtractor={post => post.id} contentContainerStyle={{ padding: 0, paddingTop: 4, paddingBottom: 20, gap: 0 }} keyboardShouldPersistTaps="handled" initialNumToRender={reels ? 2 : 4} maxToRenderPerBatch={reels ? 2 : 4} windowSize={reels ? 3 : 5} pagingEnabled={reels} getItemLayout={reels && height > 0 ? (_items, index) => ({ length: height, offset: height * index, index }) : undefined} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged}
+    </View>) : <FlatList key={reels ? "reels" : savedOnly ? "saved-posts" : exploring ? "explore-posts" : "posts"} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} onLayout={event => setHeight(event.nativeEvent.layout.height)} data={displayPosts} keyExtractor={post => post.id} contentContainerStyle={{ padding: 0, paddingTop: 8, paddingBottom: 100, gap: 8 }} keyboardShouldPersistTaps="handled" initialNumToRender={reels ? 2 : 4} maxToRenderPerBatch={reels ? 2 : 4} windowSize={reels ? 3 : 5} pagingEnabled={reels} getItemLayout={reels && height > 0 ? (_items, index) => ({ length: height, offset: height * index, index }) : undefined} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged}
       ListHeaderComponent={!reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}>
         {pulseTopics.length?<View style={{paddingHorizontal:14,gap:6}}><BrandHeading accessibilityRole="header">HoopPulse</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>Topics repeated in your loaded feed</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{pulseTopics.map(({topic,count})=><Pressable key={topic} accessibilityRole="button" accessibilityLabel={`${topic}, ${count} loaded posts`} onPress={()=>openTopic(topic)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Text style={{color:theme.accent,fontWeight:"700"}}>{topic} · {count}</Text></Pressable>)}</ScrollView></View>:null}
-        {!composerExpanded ? <GlassSurface navigation branded style={{marginHorizontal:13,marginVertical:7,flexDirection:"row",alignItems:"center",gap:4,paddingHorizontal:8,paddingVertical:5,borderRadius:0,borderStartWidth:4,borderStartColor:theme.accent,backgroundColor:theme.surface}}>
+        {!composerExpanded ? <GlassSurface solid style={{marginHorizontal:12,marginVertical:5,flexDirection:"row",alignItems:"center",gap:4,paddingHorizontal:10,paddingVertical:5,borderRadius:14,borderColor:theme.dark?theme.border:"#EAD9CA"}}>
           <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed post" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:7}}><View style={{width:32,height:32,borderRadius:10,backgroundColor:canWrite?theme.button:theme.elevatedSurface,justifyContent:"center",alignItems:"center"}}><Ionicons name="create-outline" size={19} color={canWrite?theme.onButton:theme.muted}/></View><Text numberOfLines={1} style={{color:theme.foreground,fontSize:13,fontWeight:"700",flex:1}}>What’s happening on your court?</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Add photo or video to HoopFeed" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={22} color={theme.accent}/></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed poll" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);setPoll(current=>({owner:uid!,enabled:true,options:current.owner===uid?current.options:["",""]}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="stats-chart-outline" size={20} color={theme.accent}/></Pressable>
@@ -523,10 +516,10 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         const commentDraft = drafts.owner === uid ? drafts.values[post.id] ?? "" : "";
         const photos = (Array.isArray(post.image_urls) && post.image_urls.length ? post.image_urls : post.image_url ? [post.image_url] : []).filter((value): value is string => typeof value === "string").slice(0, 4);
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
-        return <View style={reels ? { height } : { paddingHorizontal: 13 }}><View testID={`feed-post-${post.id}`} style={{
-          padding: reels ? theme.spacing.md : 11, paddingStart:reels ? theme.spacing.md : 15, gap: reels ? theme.spacing.sm : 10,
-          backgroundColor:"transparent", borderBottomWidth:1,borderStartWidth:1,borderColor:theme.border,
-          borderRadius: 0, ...(reels ? { flex: 1 } : {}),
+        return <View style={reels ? { height } : { paddingHorizontal: 10 }}><View testID={`feed-post-${post.id}`} style={{
+          padding: reels ? theme.spacing.md : 14, gap: reels ? theme.spacing.sm : 10,
+          backgroundColor: theme.dark?theme.surface:"#FFFCF9", borderWidth: 1, borderColor: theme.dark?theme.border:"#EAD9CA",
+          borderRadius: 14, ...(reels ? { flex: 1 } : {}),
         }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <View style={{padding:2,borderWidth:1,borderColor:theme.accentText,borderRadius:24}}><ProfileAvatar url={post.profiles?.avatar_moderation_status === "approved" ? post.profiles.avatar_url : null} name={post.profiles?.display_name || "HoopCheck member"} size={34} /></View>
@@ -635,6 +628,6 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>:null}
-  </SafeAreaView>;
+  </View></SafeAreaView>;
 }
 export default function FeedRoute() { return <FeedScreen />; }

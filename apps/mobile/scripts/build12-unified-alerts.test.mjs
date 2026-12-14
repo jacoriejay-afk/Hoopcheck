@@ -30,7 +30,10 @@ test("embedded HoopChat reuses owner-scoped accepted threads and pending request
   assert.match(inbox,/latest\.data\.session\?\.user\.id!==viewer/);
   assert.match(messages, /withHoopChatDeadline\(async signal/);
   assert.match(messages, /HoopCheckLoading compact label="Loading conversations/);
-  assert.match(messages, /\{!embedded \? <Button secondary onPress=\{\(\)=>router\.push\("\/notifications"\)\}>/);
+  const header = read("../components/OrangeIdentityHeader.tsx"), layout = read("../app/_layout.tsx");
+  assert.match(layout,/route\.name === "messages"[\s\S]*<OrangeIdentityHeader/);
+  assert.match(header,/testID="orange-header-alerts"[^\n]*onPress=\{\(\)=>router\.navigate\(\{pathname:"\/notifications",params:\{tab:"activity"\}\}\)\}/);
+  assert.doesNotMatch(messages,/>Basketball alerts<\/Button>/);
 });
 
 test("Alerts keeps caller-only notification queries and clears private data at sign-out", () => {
@@ -49,7 +52,7 @@ test("Alerts keeps caller-only notification queries and clears private data at s
 test("Activity avoids heavyweight cards and uses the shared reduced-motion loading state", () => {
   const alerts = read("../app/notifications.tsx");
   assert.match(alerts, /<HoopCheckLoading compact label=\{copy\.checking\}/);
-  assert.match(alerts, /borderBottomWidth:\s*1/);
+  assert.match(alerts, /borderBottomWidth: 1/);
   assert.match(alerts, /fontSize: 16, fontWeight: item\.read_at \? "600" : "800"/);
   assert.doesNotMatch(alerts, /<GlassCard/);
   assert.match(alerts, /noticeMatches\(item, filter\)/);

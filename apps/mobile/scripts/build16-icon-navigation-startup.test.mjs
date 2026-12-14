@@ -17,7 +17,7 @@ test("startup reuses branded loader while keeping recovery and authentication", 
 });
 test("related routes select the proper navigation destination", () => {
   const tab = read("../components/TabBar.tsx");
-  for (const marker of ["feed-welcome|hoopgroups", "settings|membership|connections|about", 'path === "/fan-live" ? 0', "account ? 4", "keyboardVisible", "useSafeAreaInsets"]) assert.ok(tab.includes(marker));
+  for (const marker of ["feed-welcome|hoopgroups", "settings|membership|connections|about", 'path === "/fan-live" ? 0', "accountDestination ? 4", "keyboardVisible", "useSafeAreaInsets"]) assert.ok(tab.includes(marker));
 });
 
 test("motion is bounded and icon previews use the original asset", () => {
@@ -26,16 +26,15 @@ test("motion is bounded and icon previews use the original asset", () => {
   assert.ok(loader.includes("cancelAnimation(phase)"));
   assert.doesNotMatch(tab, /withSpring|AnimatedTabIcon/);
   assert.match(tab,/if \(reduced \|\| previous\.width !== width/);
-  assert.match(tab,/withTiming\(destination,\{duration:motion\.tabSettle/);
-  assert.match(read("../src/motion/config.ts"),/tabSettle: 170/);
-  assert.match(tab,/cancelAnimation\(indicatorX\)/);
+  assert.match(tab,/withTiming\(destination,\{duration:220/);
+  assert.match(read("../src/motion/config.ts"),/tabSettle: 170/); assert.match(tab,/cancelAnimation\(indicatorX\)/);
   assert.ok(ui.includes('require("../assets/app-icon.png")'));
   assert.ok(ui.includes("reduced ? undefined : FadeIn.duration(motion.fade)"));
   assert.ok(plugin.includes('JSON.stringify(Object.keys(icons).join(" "))'));
 });
 
 test("onboarding uses the existing reduced-motion-aware brand reveal", () => {
-  const onboarding=read("../components/Onboarding.tsx"); assert.ok(onboarding.includes("<BrandLogo />") && onboarding.includes("<Reveal key={step}>")); assert.match(read("../components/Motion.tsx"),/entering=\{reduced \? undefined : FadeIn/);
+  const onboarding=read("../components/Onboarding.tsx"); assert.ok(onboarding.includes('<BrandLockup size={46} ink="#FFFFFF" monochrome />') && onboarding.includes("<Reveal key={step}>")); assert.match(read("../components/Motion.tsx"),/entering=\{reduced \? undefined : FadeIn/);
   assert.ok(read("../components/BrandLockup.tsx").includes("animated && !reduced"));
 });
 

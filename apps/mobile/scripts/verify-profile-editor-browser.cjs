@@ -50,7 +50,7 @@ async function verify(browser,theme,role='player'){
     assert.equal(await page.getByRole('button',{name:'Retry profile',exact:true}).count(),0);
   } finally { finishInitialProfile(); }
   await page.getByRole('textbox',{name:'Display name',exact:true}).waitFor();
-  assert.equal(await page.getByRole('tab',{name:'Account',exact:true}).count(),0);
+  assert.equal(await page.getByTestId('orange-dock-you').count(),0);
   if(role==='player'&&theme==='dark'){
     await page.screenshot({path:'/tmp/hoopcheck-native-ui/edit-profile-draft-preview.png',animations:'disabled'});
   }
@@ -64,7 +64,7 @@ async function verify(browser,theme,role='player'){
   if(role==='fan')assert.equal('profile_visibility' in writes.at(-1),false);
   if(role==='coach')assert.equal(profile.experience_summary,'Fixture coach experience');
   await page.getByRole('button',{name:'Edit member cover and style',exact:true}).click();await page.getByRole('radio',{name:'Rose cover',exact:true}).click();await page.getByRole('radio',{name:'Compact · more on screen',exact:true}).click();await page.getByRole('textbox',{name:'Website URL',exact:true}).fill('https://example.test/');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Changes saved.',{exact:true}).waitFor();assert.equal(user.user_metadata.hoopcheck_profile_cover,'rose');assert.equal(user.user_metadata.hoopcheck_profile_layout,'compact');assert.equal(user.user_metadata.hoopcheck_social_links.website,'https://example.test/');
-  await bio.fill('Fixture draft after navigation');assert.equal(await page.getByRole('tab',{name:'Account',exact:true}).count(),0);await page.getByRole('button',{name:'Back',exact:true}).click();await page.getByRole('button',{name:'Leave & keep draft',exact:true}).click();await page.getByRole('button',{name:'Community',exact:true}).waitFor();await page.getByRole('button',{name:'Saved & following',exact:true}).waitFor();await page.getByRole('button',{name:'Edit profile',exact:true}).click();await bio.waitFor();assert.equal(await bio.inputValue(),'Fixture draft after navigation');
+  await bio.fill('Fixture draft after navigation');assert.equal(await page.getByTestId('orange-dock-you').count(),0);await page.getByRole('button',{name:'Back',exact:true}).click();await page.getByRole('button',{name:'Leave & keep draft',exact:true}).click();await page.getByRole('button',{name:'Community',exact:true}).waitFor();await page.getByRole('button',{name:'Saved & following',exact:true}).waitFor();await page.getByRole('button',{name:'Edit profile',exact:true}).click();await bio.waitFor();assert.equal(await bio.inputValue(),'Fixture draft after navigation');
   await page.getByRole('button',{name:'Discard draft and reload',exact:true}).click();await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Bio"]')?.value==='Fixture retained biography');
   await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/profile-editor-${role}-${theme}.png`,fullPage:true});assert.deepEqual(errors,[]);console.log(`PASS ${theme} ${role}: own profile/locked identity/role fields/failure draft/save/cover/navigation/reload`);
  }catch(error){console.log(await page.locator('body').innerText());console.log(errors);throw error;}finally{await context.close();}

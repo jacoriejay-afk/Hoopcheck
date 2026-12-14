@@ -1,3 +1,4 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { CourtsideHeroLight } from "../components/CourtsideHeroLight";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText } from "../src/native/languageCopy";
@@ -134,9 +135,9 @@ export default function MembershipScreen() {
     });
   }
   const text = { color: theme.foreground }, muted = { color: theme.muted };
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 110 }}>
-      <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:theme.button,padding:20,gap:8,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
+      <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:orangeIdentity.header,padding:20,gap:8,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
       <Reveal><GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800" }}>{account?.tier === "premium" ? "Premium" : account?.tier === "pro" ? "Pro" : account?.tier === "free" ? "Free" : "Membership status"}</Text>
         <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : "HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : account?.hasPaidMembership ? "Active access verified by HoopCheck" : "Refresh to verify current membership"}</Text>
         {membership?.current_period_end ? <Text style={muted}>{ft(membership.cancel_at_period_end ? "Access ends" : "Current period ends")} {formatNativeDate(language,membership.current_period_end)}</Text> : null}

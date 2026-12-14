@@ -1,3 +1,4 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import {chatControls} from "../../../lib/mobile-copy/chat-controls-copy";
@@ -479,11 +480,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     }catch(failure){if(actionGeneration===generation.current && focused.current)setError(failure instanceof Error?failure.message:"Message failed.");}
     finally{mutationLocked.current=false;setSending(false);}
   }
-  return <SafeAreaView edges={embedded ? ["left","right"] : ["bottom","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
+  return <SafeAreaView edges={embedded ? ["left","right"] : ["bottom","left","right"]} style={{flex:1,backgroundColor:theme.dark||embedded?theme.background:orangeIdentity.lightBackground}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:embedded?12:16,gap:embedded?8:12,paddingBottom:embedded?120:35}}>
       {!embedded && !opened ? <Text style={{color:theme.muted}}>Private player connections and message requests. Players must accept before messaging opens.</Text> : null}
       {!opened ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
-        {!embedded ? <Button secondary onPress={()=>router.push("/notifications")}>Basketball alerts</Button> : null}
         <Button secondary disabled={loading || offline || sending} onPress={()=>{if(!mutationLocked.current)void load();}}>{ft("Refresh")}</Button>
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}

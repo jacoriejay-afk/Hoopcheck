@@ -1,3 +1,4 @@
+import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
 import { courtChrome } from "../src/native/courtChrome";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -188,7 +189,8 @@ export default function AccountScreen() {
   const ownIdentity = identity?.owner === account?.user.id ? identity : null;
   const ownAppearance=appearance?.owner===account?.user.id?appearance?.value:undefined;
   const ownCover=profileCovers.find(item=>item.id===ownAppearance?.cover);
-  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
+  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+    <OrangeIdentityHeader includeTopInset />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <GlassSurface navigation branded court style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1,paddingHorizontal:10,minHeight:52}}>
         <Text accessibilityRole="header" style={{...theme.type.title,color:courtChrome.ink,flex:1,minWidth:0,flexShrink:1}}>{ownIdentity?.username ? `@${ownIdentity.username}` : nativeNavigationText(language,"Account")}</Text>
@@ -205,7 +207,7 @@ export default function AccountScreen() {
         </View>
       </GlassSurface>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
-        <View style={{gap:theme.spacing.md,backgroundColor:theme.background}}>
+        <View style={{gap:theme.spacing.md,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
           <View style={{gap:8}}>
             <View testID="account-member-card" style={{backgroundColor:"#171310",overflow:"hidden",borderStartWidth:4,borderStartColor:theme.accent,padding:ownAppearance?.layout==="compact"?9:ownAppearance?.layout==="showcase"?16:12,gap:10}}>
               {ownCover?<View accessible={false} pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:ownCover.color,opacity:.17}]}>

@@ -1,3 +1,4 @@
+import { orangeIdentity } from "./OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { publicDirectoryShare } from "../src/native/directoryQuickActions";
@@ -171,8 +172,8 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.background },
-  header: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, backgroundColor: theme.background },
+  safe: { flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
+  header: { paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
   title: { color: theme.foreground, fontSize: 24, lineHeight: 29, fontFamily: "HoopCheckDisplay", textTransform: "uppercase", marginTop: 5 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },

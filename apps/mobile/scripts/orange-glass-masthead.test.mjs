@@ -3,37 +3,39 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(path, import.meta.url),"utf8");
-
-test("Orange Glass applies the approved wordmark and court artwork to Home and HoopFeed",()=>{
-  for(const path of ["../app/dashboard.tsx","../app/feed.tsx"]) {
-    const page=read(path);
-    assert.match(page,/<CourtMasthead>/);
-    assert.match(page,/<BrandLogo markFirst fit bright \/>/);
-  }
-  const mark=read("../components/BrandLogo.tsx"), masthead=read("../components/CourtMasthead.tsx");
-  assert.match(mark,/bright \? "#FFFFFF"/);
-  assert.match(masthead,/<GlassSurface[^>]+navigation branded court/);
-  const glass=read("../components/GlassSurface.tsx");
-  assert.match(glass,/courtColors/);
-  assert.match(read("../components/TabBar.tsx"),/<GlassSurface navigation branded court/);
-  for (const id of ["account","notifications","index"]) assert.match(read(`../app/${id}.tsx`),/<GlassSurface navigation branded court/);
-  const rgb = hex => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
-  const luminance = components => components.reduce((l,raw,i)=>{
-    const val=raw/255;
-    return l+[.2126,.7152,.0722][i]*(val<=.04045?val/12.92:((val+.055)/1.055)**2.4);
-  },0);
-  for (const bg of [...courtChrome.dark,...courtChrome.light]) for (const material of ["clear","tinted","system","solid"]) {
-    const strength=courtChromeOpacity(material==="solid",material);
-    const brightestBehindGlass=rgb(bg).map(channel=>channel*strength+255*(1-strength));
-    for(const ink of [courtChrome.ink,courtChrome.quiet]) assert.ok((luminance(rgb(ink))+.05)/(luminance(brightestBehindGlass)+.05)>=4.5,`${ink} on ${bg} (${material})`);
-  }
-
+test("Approved Design 10 uses the authentic monochrome brand, orange masthead and legible controls",()=>{
+  const home=read("../app/dashboard.tsx"), feed=read("../app/feed.tsx"), header=read("../components/OrangeIdentityHeader.tsx");
+  assert.match(home,/<BrandLockup size=\{30\} ink="#FFFFFF" monochrome \/>/);
+  assert.match(feed,/<OrangeIdentityHeader>/);
+  assert.match(header,/<BrandLockup size=\{markSize\} ink="#FFFFFF" monochrome \/>/);
+  assert.match(header,/header: "#F54B0B"/);
+  assert.match(feed,/backgroundColor:orangeIdentity\.subnav/);
+  function luminance(color){return [0,2,4].reduce((l,start,index)=>{const val=parseInt(color.slice(start,start+2),16)/255;return l+[.2126,.7152,.0722][index]*(val<=.04045?val/12.92:((val+.055)/1.055)**2.4);},0);}
+  const bar=header.match(/header: "#([A-F0-9]{6})"/)[1], sub=header.match(/subnav: "#([A-F0-9]{6})"/)[1], control=header.match(/controlBackground: "#([A-F0-9]{6})"/)[1];
+  assert.ok(1.05/(luminance(bar)+.05)>=3,"Header icons must meet non-text contrast");
+  for(const color of [sub,control])assert.ok(1.05/(luminance(color)+.05)>=4.5,"Small text and controls must remain legible");
+});
+test("Alerts stay in the header, Messages in the dock, camera gated and all Feed tabs remain",()=>{
+ const feed=read("../app/feed.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),tab=read("../components/TabBar.tsx");
+ assert.match(header,/testID="orange-header-alerts"[^\n]*tab:"activity"/);
+ assert.match(tab,/key:"messages",label:"Messages",icon:"chatbubble-outline"[^\n]*select\("\/messages"\)/);
+ assert.doesNotMatch(feed,/accessibilityLabel="Open messages"/);
+ assert.match(feed,/NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"/);
+ assert.match(feed,/\["all","explore","saved","reels"\]/);
 });
 
-test("the masthead keeps the real alerts, chat, gated camera and Feed tabs",()=>{
-  const feed=read("../app/feed.tsx");
-  assert.match(feed,/accessibilityLabel="Open alerts"[^\n]*tab:"activity"/);
-  assert.match(feed,/accessibilityLabel="Open messages"[^\n]*tab:"chat"/);
-  assert.match(feed,/NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"/);
-  assert.match(feed,/\["all","explore","saved","reels"\]/);
+test("Shared Orange Glass chrome and owner-selected navigation use one material",()=>{
+ const home=read("../app/dashboard.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),dock=read("../components/TabBar.tsx"),glass=read("../components/GlassSurface.tsx");
+ assert.match(home,/<GlassSurface navigation branded court=/);
+ assert.match(header,/<GlassSurface navigation branded court/);
+ assert.match(dock,/<GlassSurface navigation branded court testID="court-bottom-chrome"/);
+ assert.match(glass,/courtColors/);
+ assert.match(home,/<HomeWelcomeBanner member=/);
+ for (const id of ["account","notifications","index"]) assert.match(read("../app/"+id+".tsx"),/<GlassSurface navigation branded court/);
+});
+
+test("Orange Glass foreground remains readable over the brightest underlying content",()=>{
+ const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ const luminance=components=>components.reduce((l,raw,i)=>{const val=raw/255;return l+[.2126,.7152,.0722][i]*(val<=.04045?val/12.92:((val+.055)/1.055)**2.4);},0);
+ for(const bg of [...courtChrome.dark,...courtChrome.light])for(const material of ["clear","tinted","system","solid"]){const strength=courtChromeOpacity(material==="solid",material);const behind=rgb(bg).map(channel=>channel*strength+255*(1-strength));for(const ink of [courtChrome.ink,courtChrome.quiet])assert.ok((luminance(rgb(ink))+.05)/(luminance(behind)+.05)>=4.5);}
 });

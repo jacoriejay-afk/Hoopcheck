@@ -122,18 +122,19 @@ async function fixture(browser,theme,allowed=true){
     await page.goto(`${base}/feed`);
     if(!allowed){await page.getByText('An active HoopCheck membership is required to use HoopFeed.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')||c.path.endsWith('/user_blocks')));return;}
     await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
-    const masthead=page.getByTestId('court-masthead');
-    await masthead.getByRole('img',{name:'HoopCheck™',exact:true}).waitFor();
-    assert.equal(await masthead.getByRole('button',{name:'Open alerts',exact:true}).count(),1);
-    assert.equal(await masthead.getByRole('button',{name:'Open messages',exact:true}).count(),1);
-    assert.equal(await masthead.getByRole('tab').count(),4);
     await page.getByRole('button',{name:'Media unavailable. Tap to retry.',exact:true}).click();
     await page.getByRole('img',{name:'HoopFeed photo',exact:true}).waitFor();
     await page.waitForFunction(()=>{const image=document.querySelector('img[alt="HoopFeed photo"]');return image&&image.complete&&image.naturalWidth===640;});
     const photoBox=await page.getByRole('img',{name:'HoopFeed photo',exact:true}).boundingBox();assert.ok(photoBox.width>250&&photoBox.height>120,'Photo has visible dimensions');
     assert.equal(await page.getByRole('heading',{name:'HoopFeed',exact:true}).count(),0,'No duplicate headings');
-    await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-posts-${theme}.png`,fullPage:true});
+    const masthead=page.getByTestId("orange-identity-header");
+    await masthead.getByTestId("orange-header-home").waitFor();
+    assert.equal(await masthead.getByTestId("orange-header-alerts").count(),1);
+    assert.equal(await page.getByTestId("orange-dock-messages").count(),1);
+    assert.equal(await page.getByTestId("orange-dock-reels").count(),0);
+    for(const id of ["all","explore","saved","reels"])assert.equal(await page.getByTestId("feed-tab-"+id).count(),1);
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/orange-glass-feed-${theme}.png`,animations:"disabled"});
+    await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-posts-${theme}.png`,fullPage:true});
     await page.getByRole('link',{name:'Explore #Courtside',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).inputValue(),'#Courtside');
@@ -171,11 +172,11 @@ async function fixture(browser,theme,allowed=true){
     await page.getByText('HoopReels is not available yet.',{exact:true}).waitFor();
     assert.equal(await page.locator('video').count(),0,'Direct Reel route must fail closed');
     assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),'Direct Reel route cannot fetch raw videos');
-    await page.getByRole('tab',{name:'Alerts',exact:true}).click();await page.getByText('Fixture team review',{exact:true}).waitFor();
+    await page.getByTestId('orange-header-alerts').click();await page.getByText('Fixture team review',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Mark all as read',exact:true}).click();await page.getByRole('button',{name:'Unread',exact:true}).click();await page.getByText('No alerts in this category',{exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Account',exact:true}).click();await page.getByRole('button',{name:'Membership & billing',exact:true}).click();await page.getByText('Active access verified by HoopCheck',{exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Search',exact:true}).click();await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
-    await page.getByRole('tab',{name:'Home',exact:true}).click();await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor();
+    await page.getByTestId('orange-dock-you').click();await page.getByRole('button',{name:'Membership & billing',exact:true}).click();await page.getByText('Active access verified by HoopCheck',{exact:true}).waitFor();
+    await page.getByTestId('orange-dock-explore').click();await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Home',exact:true}).and(page.getByTestId('orange-header-home')).click();await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor();
     assert.deepEqual(errors,[]);await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-${theme}.png`,fullPage:true});
     console.log(`PASS ${theme}: native feed moderation/draft/reply/check/save/poll/Reels provider hold/alerts/account/search/home`);
   }catch(error){console.log('Fixture failure URL:',page.url());console.log(await page.locator('body').innerText());throw error;}finally{await context.close();}

@@ -1,3 +1,4 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { composerText, type FeedComposerKey } from "../../../lib/mobile-copy/feed-composer-copy";
@@ -31,7 +32,7 @@ export default function HoopGroups() {
   const invalidDetail=slug!==undefined&&!inviteSlug;
   const enabled = process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true";
   if(invalidDetail)return <SafeAreaView style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:26,fontFamily:"HoopCheckDisplay",fontWeight:"400"}}>{ft("Group unavailable")}</Text><Text style={{color:theme.muted}}>{ct("groupInvalid")}</Text><Text accessibilityRole="button" onPress={()=>router.replace("/hoopgroups")} style={{color:theme.accentText,minHeight:44,textDecorationLine:"underline"}}>{ft("Browse HoopGroups")}</Text></SafeAreaView>;
-  return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
+  return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={{
       paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:theme.spacing.sm,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
       <View ref={content} collapsable={false} style={{gap:9}}>

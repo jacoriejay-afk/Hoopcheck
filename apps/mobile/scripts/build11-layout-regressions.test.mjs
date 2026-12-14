@@ -9,11 +9,11 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
   assert.match(dashboard,/accessibilityState=\{\{expanded:menuOpen\}\}/);
   assert.match(dashboard,/setMenuOpen\(open=>!open\)/);
   assert.match(dashboard,/menuOpen && !searchOpen \? <Animated\.View entering=\{reduced \? undefined : menuEntering\}/);
-  assert.match(dashboard, /<BrandLogo markFirst fit bright \/>/, 'Header logo must remain legible in light and dark glass');
+  assert.match(dashboard, /<BrandLockup size=\{30\} ink="#FFFFFF" monochrome \/>/, 'Header logo must remain legible in light and dark glass');
   for (const route of ["/account","/messages","/hoopgroups","/settings","/about"]) {
     assert.ok(dashboard.includes(`path:"${route}"`), "Menu route "+route);
   }
-  assert.match(dashboard,/edges=\{\["top", "left", "right"\]\}/);
+  assert.match(dashboard,/<SafeAreaView edges=\{\["top"\]\} style=\{\[styles\.pinnedHeader/);
   assert.match(dashboard,/onScrollBeginDrag=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.doesNotMatch(dashboard,/pathname:"\/web"/);
 });
@@ -56,19 +56,18 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   const glass=read("../components/GlassSurface.tsx");
   assert.match(nav,/<GlassSurface navigation branded/);
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/paddingHorizontal: Math\.max\(13, insets\.left, insets\.right\)/);
+  assert.match(nav,/paddingHorizontal:Math\.max\(12,insets\.left,insets\.right\)/);
   assert.match(nav,/<GlassSurface navigation branded court testID="court-bottom-chrome"/);
-  assert.doesNotMatch(nav,/motionKey=/);
-  assert.match(nav,/testID="tab-active-glass" pointerEvents="none" accessible=\{false\}/);
+  assert.match(nav,/left: activeWidth \* \.30, bottom: 2, height: theme\.courtside\.navigation\.indicatorHeight/);
   assert.match(nav,/translateX:indicatorX\.get\(\)/);
   assert.match(nav,/destination = Math\.max\(0,index\) \* width \/ tabs\.length/);
-  assert.match(nav,/height:theme\.courtside\.navigation\.indicatorHeight/);
+  assert.match(nav,/width: activeWidth \* \.40, borderRadius: 2/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/route: "\/feed", label: "HoopFeed", icon: "feed"/);
   assert.match(nav,/route: "\/account", label: "Account", icon: "account"/);
   assert.match(nav,/<ArenaIcon name=\{tab\.icon\} size=\{theme\.courtside\.navigation\.iconSize\} active=\{selected\}/);
   assert.match(nav,/accessibilityRole="tablist"/);
-  assert.doesNotMatch(nav,/\{selected \? <LinearGradient/);
+  assert.match(nav,/selected \? <LinearGradient pointerEvents="none"/);
   assert.match(nav,/accessibilityState=\{\{ selected \}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);
 });

@@ -1,3 +1,4 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { GlassSurface } from "../components/GlassSurface";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { LanguagePicker } from "../components/LanguagePicker";
@@ -10,7 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { takeDestination } from "../src/native/pendingDestination";
 import { Input, Button } from "../src/primitives";
-import { BrandLogo } from "../components/BrandLogo";
+import { BrandLockup } from "../components/BrandLockup";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useRef, useState } from "react";
@@ -84,8 +85,8 @@ export default function SignInScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
-          <GlassSurface navigation branded style={styles.brand}>
-            <BrandLogo />
+          <GlassSurface solid style={[styles.brand,{backgroundColor:orangeIdentity.header,borderWidth:0}]}>
+            <BrandLockup size={48} ink={orangeIdentity.headerInk} monochrome />
           </GlassSurface>
           <View style={styles.container}>
             <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
@@ -142,7 +143,7 @@ export default function SignInScreen() {
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safeArea: { flex:1, backgroundColor:theme.background }, flex:{flex:1},
+  safeArea: { flex:1, backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground }, flex:{flex:1},
   scroll: { flexGrow:1, justifyContent:"flex-start", paddingHorizontal:24, paddingTop:24, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
   brand: { alignItems:"center", marginTop:4, marginBottom:18, paddingVertical:12,gap:10,borderRadius:24 },
   container: { paddingVertical:12 },

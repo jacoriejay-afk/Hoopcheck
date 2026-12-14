@@ -1,3 +1,4 @@
+import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { GlassSurface } from "../components/GlassSurface";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
@@ -9,7 +10,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { useDevicePreferences } from "../src/native/preferences";
 import { Input, Button } from "../src/primitives";
-import { BrandLogo } from "../components/BrandLogo";
+import { BrandLockup } from "../components/BrandLockup";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -231,7 +232,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[styles.container,{direction:rtl?"rtl":"ltr"}]} keyboardShouldPersistTaps="handled">
-          <GlassSurface navigation branded style={{alignItems:"center",paddingVertical:12,marginBottom:18,borderRadius:24}}><BrandLogo /></GlassSurface>
+          <GlassSurface solid style={{alignItems:"center",paddingVertical:12,marginBottom:18,borderRadius:24,borderWidth:0,backgroundColor:orangeIdentity.header}}><BrandLockup size={48} ink="#FFFFFF" monochrome /></GlassSurface>
           <Text accessibilityRole="header" style={[styles.title,{fontFamily:theme.type.ui.fontFamily,fontWeight:"700"}]}>{socialIdentity ? t("finishTitle") : t("createTitle")}</Text>
           <Text style={styles.subtitle}>{t("subtitle")}</Text>
 
@@ -305,7 +306,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.background }, flex: { flex: 1 },
+  safe: { flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }, flex: { flex: 1 },
   container: { padding: 20, paddingBottom: 36, width: "100%", maxWidth: 640, alignSelf: "center" },
   title: { fontSize: 28, fontWeight: "800", color: theme.foreground },
   subtitle: { color: theme.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 18 },
