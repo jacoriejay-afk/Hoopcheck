@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {worldRegions,worldSearchCountry,worldPins,projectWorldPoint,regionCenters,wrapLongitude} from "../src/native/hoopWorld.ts";
+import {worldRegions,worldSearchCountry,worldRouteCountry,worldPins,projectWorldPoint,regionCenters,wrapLongitude} from "../src/native/hoopWorld.ts";
 test("HoopWorld provides unique curated destinations from the repository country baseline",()=>{
  const baseline=readFileSync(new URL("../../../reports/league-data-1/country-baseline-2026-11-28.csv",import.meta.url),"utf8");
  const countries=worldRegions.flatMap(region=>[...region.countries]);
@@ -20,7 +20,7 @@ test("HoopWorld delegates to the existing authorized search and never adds a dat
  const explore=readFileSync(new URL("../components/ExploreLinks.tsx",import.meta.url),"utf8");
  assert.match(explore,/grouped && account \? <HoopWorld \/> : null/);
  assert.match(ui,/worldSearchCountry\(region.name,country\)/);
- assert.match(ui,/router.push\(\{pathname:"\/search",params:\{q\}\}\)/);
+ assert.match(ui,/router.push\(\{pathname:"\/search",params:\{q,worldCountry:q\}\}\)/);
  assert.match(ui,/accessibilityState=\{\{selected:region.name===item.name\}\}/);
  assert.doesNotMatch(ui,/supabase|\.rpc\(|fetch\(|Location\.|AsyncStorage/);
 });
@@ -49,4 +49,14 @@ test("interactive globe keeps accessible country list and validates selected vis
  assert.match(ui,/pins.some\(pin=>pin.country===highlight.country && pin.region===highlight.region\)/);
  assert.match(ui,/worldSearchCountry\(highlight.region,highlight.country\)/);
  assert.match(ui,/region.countries.map/);
+});
+
+test("HoopWorld binds valid country selections to the exact Search country facet",()=>{
+ for(const region of worldRegions) for(const country of region.countries) assert.equal(worldRouteCountry(country,country),country);
+ for(const [query,country] of [["Georgia",undefined],["Berlin","Germany"],["France,private.eq.true","France,private.eq.true"],[["France"],"France"],["United States","United States of America"]]) assert.equal(worldRouteCountry(query,country),"");
+ const search=readFileSync(new URL("../app/search.tsx",import.meta.url),"utf8");
+ assert.match(search,/worldRouteCountry\(q, worldCountry\)/);
+ assert.match(search,/useState\(routeCountry\)/);
+ assert.match(search,/setTerm\(q\); setCountry\(routeCountry\)/);
+ assert.match(search,/searchDirectory\(supabase, term, includePlayers, offsets, controller.signal, \{ country, verifiedOnly \}/);
 });

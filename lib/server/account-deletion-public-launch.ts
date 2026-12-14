@@ -36,7 +36,7 @@ const valid=(r:Awaited<ReturnType<Effect>>,receipt:string)=>{
 };
 const confirmed=(receipt:string)=>({confirmed:true as const,receipt});
 const count=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
-export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean}={}){
+export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean;runtimeGate?:()=>boolean}={}){
  if(typeof input.policyVersion!=="string"||!input.policyVersion.trim()||input.policyVersion.length>100)throw Error("Deletion policy approval required.");
  for(const name of ["approveScope","freezeAllWrites","preserveBilling","removeProviderMedia","removeRemainingRows","verifyFullErasure","readUser"] as const)
   if(typeof input[name]!=="function")throw Error("Incomplete deletion composition.");
@@ -52,7 +52,8 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   guards:Object.freeze({...input.guards,readObject:input.guards.readObject??storage.readObject,assertNoRemainingMedia:input.guards.assertNoRemainingMedia??storage.assertNoRemainingMedia}),
   reelCleanupProvider:input.reelCleanupProvider?Object.freeze({remove:input.reelCleanupProvider.remove.bind(input.reelCleanupProvider)}):undefined,
   apple:Object.freeze({...input.apple,config:Object.freeze({...input.apple.config})})});
- const enabled=()=>optionsEnabled&&process.env.ACCOUNT_DELETION_WORKER_ENABLED==="true"&&process.env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED==="true";
+ const runtimeGate=options.runtimeGate??(()=>true);
+ const enabled=()=>optionsEnabled&&runtimeGate()&&process.env.ACCOUNT_DELETION_WORKER_ENABLED==="true"&&process.env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED==="true";
  const optionsEnabled=options.enabled===true;
  const catalogAllowed=options.allowReviewedCatalogRevocation===true;
  const boundary=async(l:DeletionLease,frozen:boolean)=>{
