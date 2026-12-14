@@ -43,70 +43,28 @@ export async function PATCH(
     );
   }
 
-  const { data: existingReport, error: existingError } = await auth.supabase
-    .from("review_reports")
-    .select("id, status")
-    .eq("id", reportId)
-    .maybeSingle();
-
-  if (existingError) {
-    console.error("Error loading report before moderation:", existingError);
-    return NextResponse.json({ error: "Unable to load report." }, { status: 500 });
-  }
-
-  if (!existingReport) {
-    return NextResponse.json({ error: "Report not found." }, { status: 404 });
-  }
-
-  if (existingReport.status !== "open") {
-    return NextResponse.json(
-      { error: "This report was already reviewed. Refresh the report list.", code: "report_conflict" },
-      { status: 409 }
-    );
-  }
-
-  const { data, error } = await auth.supabase
-    .from("review_reports")
-    .update({ status: body.status })
-    .eq("id", reportId)
-    .eq("status", "open")
-    .select("id")
-    .maybeSingle();
+  // One service-only RPC commits the first decision and its audit together.
+  // Never fall back to a client update or a separate audit write.
+  const { data, error } = await auth.supabase.rpc("decide_review_report_with_audit", {
+    p_report_id: reportId,
+    p_actor_id: auth.user.id,
+    p_status: body.status,
+  });
 
   if (error) {
-    console.error("Error updating report status:", error);
-    return NextResponse.json(
-      { error: "Unable to update report status." },
-      { status: 500 }
-    );
+    if (error.code === "PGRST202" || error.code === "42883") {
+      return NextResponse.json({ error: "Report moderation is temporarily unavailable." }, { status: 503 });
+    }
+    console.error("Atomic report moderation failed:", error.code);
+    return NextResponse.json({ error: "Unable to confirm the report decision. Refresh the report list before retrying." }, { status: 500 });
   }
-
-  if (!data) {
-    // A conflicting moderator decision (or removal) won after our lookup.
-    // Never overwrite it or write an audit event for a decision we did not make.
-    return NextResponse.json(
-      { error: "This report changed during review. Refresh the report list.", code: "report_conflict" },
-      { status: 409 }
-    );
-  }
-
-  const { error: auditError } = await auth.supabase
-    .from("review_moderation_events")
-    .insert({
-      report_id: reportId,
-      actor_id: auth.user.id,
-      entity_type: "report",
-      from_status: existingReport.status,
-      to_status: body.status,
-    });
-
-  if (auditError) {
-    console.error("Error recording report moderation event:", auditError);
-    return NextResponse.json(
-      { error: "Report updated, but the moderation audit could not be recorded." },
-      { status: 500 }
-    );
-  }
-
+  if (data === "missing") return NextResponse.json({ error: "Report not found." }, { status: 404 });
+  if (data === "conflict") return NextResponse.json(
+    { error: "This report was already reviewed. Refresh the report list.", code: "report_conflict" },
+    { status: 409 }
+  );
+  if (data !== "decided") return NextResponse.json(
+    { error: "Unable to confirm the report decision. Refresh the report list before retrying." }, { status: 500 }
+  );
   return NextResponse.json({ success: true });
 }
