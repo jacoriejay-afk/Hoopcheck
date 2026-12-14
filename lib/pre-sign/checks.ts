@@ -2,7 +2,7 @@ export const preSignChecks=[
  {id:"identity",title:"Verify the club",detail:"Confirm the club, competition, country, and the person offering the contract.",href:"/teams",link:"Browse clubs"},
  {id:"reviews",title:"Read player experiences",detail:"Look for multiple published reviews and compare the details—not just the overall score.",href:"/reviews",link:"Explore reviews"},
  {id:"pay",title:"Ask about payment reliability",detail:"Check what players report about payment timing. Missing or low-sample data is not proof of reliability.",href:"/teams",link:"Research clubs"},
- {id:"roster",title:"Check roster movement",detail:"Look for confirmed arrivals and departures; distinguish club-listed updates from independent sources.",href:"/teams",link:"Explore team profiles"},
+ {id:"roster",title:"Check roster movement",detail:"Ask the club and independent sources about confirmed arrivals and departures. HoopCheck does not provide roster research.",href:"/teams",link:"Explore team profiles"},
  {id:"contract",title:"Verify the offer in writing",detail:"Confirm salary, currency, dates, housing, travel, medical coverage, termination terms and dispute process.",href:"/directory",link:"Research the directory"},
  {id:"references",title:"Speak with former players",detail:"Independently verify at least two references and ask specific questions about daily operations.",href:"/players",link:"Find players"}
 ] as const;
@@ -27,7 +27,6 @@ export function preSignResearchHref(check:(typeof preSignChecks)[number],team:Pr
  const path=preSignTeamPath(team);
  if(check.id==="reviews")return path+"#reviews";
  if(check.id==="pay")return path+(team.directory==="men"?"#pay-transparency":"#reviews");
- if(check.id==="roster")return path+"#roster";
  return path;
 }
 export function preSignChecklistKey(team:PreSignTeam|null){
@@ -50,15 +49,15 @@ export function preSignConfiguredOrigin(value:unknown):string|null{
 
 /** Native navigation uses only known routes; missing native evidence remains a
  * clearly identified handoff to the existing first-party web evidence surface. */
-export function preSignNativeResearch(check:(typeof preSignChecks)[number],team:PreSignTeam|null,womensRosterAvailable=false,configuredOrigin:unknown="https://hoopcheck.online"){
+export function preSignNativeResearch(check:(typeof preSignChecks)[number],team:PreSignTeam|null,_womensRosterAvailable=false,configuredOrigin:unknown="https://hoopcheck.online"){
  const selected=team&&["identity","reviews","pay","roster"].includes(check.id);
  if(selected&&team){
-  if(check.id==="pay"&&team.directory==="men"||check.id==="roster"&&team.directory==="women"&&!womensRosterAvailable){
+  if(check.id==="pay"&&team.directory==="men"){
    const origin=preSignConfiguredOrigin(configuredOrigin);
-   if(origin)return {kind:"web" as const,url:origin+preSignResearchHref(check,team),label:check.id==="pay"?"Research payment reports on website":"Research roster on website"};
-   return {kind:"native" as const,destination:team.directory==="women"?{pathname:"/womens/[id]" as const,params:{id:team.id}}:{pathname:"/teams/[id]" as const,params:{id:team.id}},label:"Open selected club (web research unavailable)"};
+   if(origin)return {kind:"web" as const,url:origin+preSignResearchHref(check,team),label:"Research payment reports on website"};
+   return {kind:"native" as const,destination:{pathname:"/teams/[id]" as const,params:{id:team.id}},label:"Open selected club (web research unavailable)"};
   }
-  const label=check.id==="reviews"?"Read selected club reviews":check.id==="roster"?"Research selected club roster":check.id==="pay"?"Research available club reviews":"Open selected club";
+  const label=check.id==="reviews"?"Read selected club reviews":check.id==="roster"?"Open selected club":check.id==="pay"?"Research available club reviews":"Open selected club";
   return {kind:"native" as const,destination:team.directory==="women"?{pathname:"/womens/[id]" as const,params:{id:team.id}}:{pathname:"/teams/[id]" as const,params:{id:team.id}},label};
  }
  return {kind:"native" as const,destination:check.href==="/players"?"/players" as const:check.href==="/directory"?"/search" as const:"/teams" as const,label:check.id==="reviews"?"Find club reviews":check.link};
