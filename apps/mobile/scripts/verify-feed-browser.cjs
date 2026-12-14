@@ -152,6 +152,11 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await page.waitForFunction(()=>{const image=document.querySelector('img[alt="HoopFeed photo"]');return image&&image.complete&&image.naturalWidth===640;});
     const photoBox=await page.getByRole('img',{name:'HoopFeed photo',exact:true}).boundingBox();assert.ok(photoBox.width>250&&photoBox.height>120,'Photo has visible dimensions');
     assert.ok(Math.abs((await layoutCard.boundingBox()).height-mediaBefore.height)<=1,'Decoded photo does not change its row height');
+    await layoutCard.getByTestId('feed-open-photo').click();
+    const fullPhoto=page.getByTestId('feed-fullscreen-photo');
+    await fullPhoto.getByRole('img',{name:'HoopFeed full-screen photo',exact:true}).waitFor();
+    await fullPhoto.getByRole('button',{name:'Close photo',exact:true}).click();
+    await fullPhoto.waitFor({state:'hidden'});
     assert.ok(await page.getByRole('heading',{name:/^HoopFeed$/i}).count()<=1,'No duplicate headings');
     const masthead=page.getByTestId("orange-identity-header");
     await masthead.getByTestId("orange-header-home").waitFor();

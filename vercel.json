@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "review/immersive-hoopfeed-hoopgroups": false,
       "design/orange-identity-glass-preview": false,
       "design/hoopcheck-mobile-reference": false,
       "qa/step1-alerts-session": false,
