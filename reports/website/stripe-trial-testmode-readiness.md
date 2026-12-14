@@ -4,7 +4,7 @@ Status: PREPARED, NOT ENABLED. This document is a verification plan, not proof o
 
 ## Hard release boundaries
 
-- Keep `const trialRolloutEnabled = false;` in the production checkout handler. Do not change this to a generic environment flag: Vercel previews can share production Stripe credentials and backend settings.
+- Keep `STRIPE_TRIAL_RUNTIME_ACCEPTED = false` in the shared production gate used by Checkout and public trial status. Do not change this to a generic environment flag: Vercel previews can share production Stripe credentials and backend settings.
 - No live Stripe checkout, test-to-live key substitution, production Supabase migration, or live trial activation.
 - Test only with independently verified `sk_test_` Stripe credentials, matching test-mode webhook signing secret, and the isolated test Supabase project. Never print or store credentials in logs or artifacts.
 - Confirm Stripe Tax test-mode configuration, test price IDs, webhook endpoint, and tax address collection before initiating any checkout.

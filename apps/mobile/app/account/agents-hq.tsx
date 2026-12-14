@@ -1,4 +1,4 @@
-import {Text,View} from "react-native";
+import {ScrollView,Text,View} from "react-native";
 import {useRouter} from "expo-router";
 import {Button,GlassCard} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
@@ -15,7 +15,7 @@ import {useNativeAccount} from "../../src/native/useNativeAccount";
 const cards=[
   {title:"Find players",body:"Search public player profiles by name and country.",cta:"Explore players",route:"/players"},
   {title:"Research teams",body:"Explore clubs and their public profiles across leagues.",cta:"Team directory",route:"/teams"},
-  {title:"Connections",body:"Review your network and access permitted player outreach.",cta:"Open connections",route:"/account/connections"},
+  {title:"Connections",body:"Review your network and access permitted player outreach.",cta:"Open connections",route:"/connections"},
   {title:"Professional directory",body:"Discover public agents and scouts. An identity check is distinct from professional licensing.",cta:"Browse agents & scouts",route:"/account/network?kind=agents"},
   {title:"My professional showcase",body:"Publish or update the opt-in showcase shown in the professional directory.",cta:"Open Agent Studio",route:"/account/agent-studio"},
   {title:"Creator network",body:"Build your own opt-in creator showcase or discover basketball media and trainers.",cta:"Creator Studio",route:"/account/creator-studio"},
@@ -25,8 +25,8 @@ export default function AgentsHqScreen(){
   const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
   if(!account)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
   if(!["agent","scout"].includes(account.user.accountType))return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="header" style={{...t.type.ui,...t.type.title,color:t.foreground}}>Agents HQ</Text><Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Agents HQ is the workspace for agent and scout accounts. Your account type is {account.user.accountType}.</Text></View>;
-  return <View style={{flex:1,backgroundColor:t.background}}>
-    <View style={{padding:t.spacing.lg,gap:t.spacing.lg}}>
+  return <ScrollView testID="agents-hq-content" style={{flex:1,backgroundColor:t.background}}
+    contentContainerStyle={{width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:t.spacing.xl,gap:t.spacing.lg}}>
       <View style={{gap:t.spacing.sm}}>
         <Text accessibilityRole="header" style={{...t.type.ui,...t.type.title,color:t.foreground}}>Agents HQ</Text>
         <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Your {account.user.accountType} workspace: find players, research teams, manage connections and keep your professional showcase current.</Text>
@@ -36,6 +36,5 @@ export default function AgentsHqScreen(){
         <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>{card.body}</Text>
         <Button secondary onPress={()=>router.push(card.route as never)}>{card.cta}</Button>
       </GlassCard>)}
-    </View>
-  </View>;
+  </ScrollView>;
 }

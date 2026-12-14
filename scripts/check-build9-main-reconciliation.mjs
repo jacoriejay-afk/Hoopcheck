@@ -27,9 +27,11 @@ for(const required of [
   "applePreventsStripeCheckout","AppleBillingError",
   "isSupportedSubscriptionAccountType(checkoutProfile.account_type)",
   "moderation_status", "account_deletion_requests",
-  "const trialRolloutEnabled = false;", "reserve_stripe_trial",
+  "const trialRolloutEnabled = canEnableProductionSevenDayTrial({", "reserve_stripe_trial",
   "bind_stripe_trial_session"
 ]) assert.ok(checkout.includes(required),"Checkout lost protected rule: "+required);
+assert.match(read("lib/stripe-trial-production-rollout.ts"), /STRIPE_TRIAL_RUNTIME_ACCEPTED: boolean = false;/,
+  "Stripe trials stay held behind shared runtime acceptance");
 const webhook=read("app/api/stripe/webhook/route.ts");
 for(const required of [
   "isSupportedSubscriptionAccountType(ownerProfile.account_type)",
