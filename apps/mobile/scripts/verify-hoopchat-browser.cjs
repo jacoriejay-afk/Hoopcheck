@@ -135,6 +135,7 @@ const profiles=[[peer,"Maya Brooks","maya.b",true],[other,"Luka Petrovic","lukap
  await page.getByRole("button",{name:"Restore conversation",exact:true}).waitFor();
  await page.getByRole("button",{name:"Back to inbox",exact:true}).click();
  await page.getByRole("tab",{name:"Archived",exact:true}).click();
+ await page.getByRole("textbox",{name:"Search conversations by name or username"}).fill("");
  await row("Maya Brooks").click();
  await page.getByText("I’ll be there before warmups.",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Conversation details",exact:true}).click();
