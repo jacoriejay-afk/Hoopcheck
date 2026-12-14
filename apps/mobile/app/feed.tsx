@@ -1,9 +1,10 @@
+import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
 import { recoveryMessage } from "../src/native/publicationReceiptCore";
-import { BrandLockup, CommunityWordmark } from "../components/BrandLockup";
+import { CommunityWordmark } from "../components/BrandLockup";
 import { GlassSurface } from "../components/GlassSurface";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -446,8 +447,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     {account && !offline ? <Button onPress={() => router.push("/membership")}>View membership</Button> : <Button secondary onPress={retry}>Verify access again</Button>}
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </View>;
-  return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: "#F54B0B" }}><View style={{flex:1,backgroundColor:theme.dark?theme.background:"#FCF6EF"}}>
-    <View style={{backgroundColor:"#F54B0B",paddingHorizontal:16,minHeight:70,flexDirection:"row",alignItems:"center",gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Home" onPress={()=>router.navigate("/dashboard")} style={{minHeight:44,justifyContent:"center",flexShrink:1}}><BrandLockup size={36} ink="#FFFFFF" monochrome/></Pressable><View style={{flex:1}}/>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.accentSurface}}><Ionicons name="videocam-outline" size={23} color={theme.accent}/></Pressable>:null}<Pressable accessibilityRole="button" testID="orange-header-alerts" accessibilityLabel="Alerts" onPress={()=>router.navigate({pathname:"/notifications",params:{tab:"activity"}})} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="notifications-outline" size={23} color="#FFFFFF"/></Pressable></View>
+  return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: orangeIdentity.header }}><View style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+    <OrangeIdentityHeader>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<Pressable testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.accentSurface}}><Ionicons name="videocam-outline" size={23} color={theme.accent}/></Pressable>:null}</OrangeIdentityHeader>
     <View style={{backgroundColor:"#F54B0B"}}><View accessibilityRole="tablist" style={{flexDirection:"row",paddingHorizontal:8}}>
       {(["all","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);
