@@ -1,4 +1,4 @@
-name: Android emulator capture from verified APK
+name: Android guest motion from verified APK
 on:
   push:
     branches: [qa/isolated-android-preview-45ca852]
@@ -47,7 +47,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Run isolated APK in Android emulator and capture Welcome
+      - name: Record actual offline Android guest interactions
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/hoopcheck-android"; pkg="$ANDROID_PREVIEW_PACKAGE"
@@ -120,7 +120,7 @@ jobs:
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb install "$out/screens/hoopcheck-guest-emulator-debug.apk" 2>&1 | tee "$out/install.log"
-          for mode in light dark; do
+          for mode in dark; do
             if [[ "$mode" == dark ]]; then night=yes; else night=no; fi
             adb shell cmd uimode night "$night"
             adb shell am force-stop "$pkg"
@@ -169,24 +169,68 @@ jobs:
               echo "Native Welcome markers not confirmed in $mode; not a capture."
               exit 1
             fi
-            adb exec-out screencap -p >"$out/screens/welcome-$mode.png"
-            test "$(wc -c <"$out/screens/welcome-$mode.png")" -gt 10000
           done
-          # Short optional recording of the actual Welcome screen, never a substitute for the verified stills.
-          if timeout 20 adb shell screenrecord --time-limit 6 /sdcard/hoopcheck-welcome-dark.mp4 &&
-             adb pull /sdcard/hoopcheck-welcome-dark.mp4 "$out/screens/welcome-dark.mp4" &&
-             test "$(wc -c <"$out/screens/welcome-dark.mp4")" -gt 10000; then
-            echo 'Captured native Welcome recording.'
-          else
-            rm -f "$out/screens/welcome-dark.mp4"
-          fi
-          printf '%s\n' 'Android API 35 x86_64, exact APK artifact 16749919381, offline throwaway debug APK, embedded JS, updates disabled, no protected accounts or release evidence.' > "$out/screens/capture-mode.txt"
+          # Reuse the verified Welcome accessibility tree for genuine tap targets.
+          taps="$(python3 - "$out/window-dark.log" "$pkg" <<'PY'
+          import re,sys,xml.etree.ElementTree as ET
+          nodes=[n for n in ET.parse(sys.argv[1]).iter("node") if n.get("package")==sys.argv[2]]
+          for label in ("appearance","search"):
+              matches=[n for n in nodes if label in (n.get("text","").strip().lower(),n.get("content-desc","").strip().lower()) and n.get("clickable")=="true"]
+              assert matches, f"Native {label} touch target missing"
+              x1,y1,x2,y2=map(int,re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",matches[0].get("bounds","")).groups())
+              assert x2>x1 and y2>y1
+              print((x1+x2)//2,(y1+y2)//2)
+          PY
+          )"
+          read -r appearance_x appearance_y <<<"$(head -1 <<<"$taps")"
+          read -r search_x search_y <<<"$(tail -1 <<<"$taps")"
+          dims="$(adb shell wm size | tr -d '\r' | tail -1 | awk '{print $NF}')"
+          IFS=x read -r w h <<<"$dims"
+          [[ "$w" =~ ^[0-9]+$ && "$h" =~ ^[0-9]+$ ]]
+          adb shell rm -f /sdcard/hoopcheck-guest-motion.mp4
+          timeout 28 adb shell screenrecord --time-limit 17 /sdcard/hoopcheck-guest-motion.mp4 > "$out/record.log" 2>&1 &
+          recording=$!
+          sleep 2
+          kill -0 "$recording"
+          adb shell input swipe "$((w/2))" "$((h*8/10))" "$((w/2))" "$((h*3/10))" 550
+          sleep 1
+          adb shell input swipe "$((w/2))" "$((h*3/10))" "$((w/2))" "$((h*8/10))" 550
+          sleep 1
+          adb shell input tap "$appearance_x" "$appearance_y"
+          sleep 2
+          # Record actual appearance transition and physical Back.
+          adb shell input keyevent KEYCODE_BACK
+          sleep 2
+          # Actual guest Search control. Protected destinations are not bypassed.
+          adb shell input tap "$search_x" "$search_y"
+          sleep 2
+          adb shell input keyevent KEYCODE_BACK
+          wait "$recording"
+          adb pull /sdcard/hoopcheck-guest-motion.mp4 "$out/screens/guest-motion-dark.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries format=duration -of default=nw=1:nk=1 "$out/screens/guest-motion-dark.mp4" | tee "$out/record-duration.log"
+          ffmpeg -v error -i "$out/screens/guest-motion-dark.mp4" -vf fps=4,scale=32:64,format=gray -f rawvideo "$out/motion.gray"
+          python3 - "$out" <<'PY'
+          import json, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          duration=float((p/"record-duration.log").read_text())
+          frame_size=32*64
+          data=(p/"motion.gray").read_bytes()
+          assert len(data)%frame_size==0
+          frames=[data[i:i+frame_size] for i in range(0,len(data),frame_size)]
+          distinctive=[]
+          for frame in frames:
+              if all(sum(abs(x-y) for x,y in zip(frame, prior))/frame_size>=4 for prior in distinctive):
+                  distinctive.append(frame)
+          assert duration>=5 and len(frames)>=20 and len(distinctive)>=3, (duration,len(frames),len(distinctive))
+          (p/"screens/motion-proof.txt").write_text(json.dumps({"durationSeconds":duration,"sampledFrames":len(frames),"visuallyDistinctSampledFrames":len(distinctive),"samplefps":4,"differenceThresholdMeanGrayscale":4},indent=2)+"\n")
+          PY
+          printf '%s\n' 'API 35 Android x86_64 native guest interaction. Exact APK artifact 16749919381. Dark mode. Actions: Welcome scroll down and up, Appearance toggle navigation and Back, guest Search tap and Back. Capture does not verify protected Search results or sign-in.' > "$out/screens/capture-mode.txt"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: hoopcheck-android-guest-preview-45ca852
+          name: hoopcheck-android-guest-motion-45ca852
           path: |
-            ${{ runner.temp }}/hoopcheck-android/screens/*.png
             ${{ runner.temp }}/hoopcheck-android/screens/*.mp4
             ${{ runner.temp }}/hoopcheck-android/screens/*.txt
           if-no-files-found: error
