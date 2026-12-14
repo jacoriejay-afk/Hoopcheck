@@ -1,3 +1,4 @@
+import { orangeIdentity } from "../../components/OrangeIdentityHeader";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
 import { OfficialReply } from "../../components/OfficialReply";
@@ -83,7 +84,7 @@ export default function WomensTeamScreen() {
   const text = { color: theme.foreground };
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
     <ScrollView contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
       <OfflineBanner savedAt={savedAt} />
       {loading ? <Skeleton profile /> : !current ? <Text accessibilityRole="alert" style={text}>Team unavailable. Pull to retry.</Text> : <>
