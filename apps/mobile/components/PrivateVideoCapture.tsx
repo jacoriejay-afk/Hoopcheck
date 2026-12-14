@@ -300,8 +300,10 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  ];
  const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
- if(photo&&open===null&&purpose==="highlight")return <HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
-  onRetake={()=>void start()} onExit={clear} onPublished={()=>{clear();router.navigate("/feed");}}/>;
+ const cameraModal=open!==null?<HoopCheckCamera videoOnly={purpose==="verification"} verification={purpose==="verification"} key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null;
+ // The native modal must not unmount review; cancellation keeps the original edits.
+ if(photo&&purpose==="highlight")return <><HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
+  openingCamera={busy||open!==null} cameraError={message} onRetake={()=>void start()} onExit={clear} onPublished={()=>{clear();router.navigate("/feed");}}/>{cameraModal}</>;
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage(reelEditorText(language,"publishedSafety"));if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id)router.push({pathname:"/feed",params:tagAfter?{post:id,tagPost:"1"}:{post:id}});}}/>;
  return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:purpose==="highlight"&&!t.dark?orangeIdentity.lightBackground:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   {purpose==="highlight"?<GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
@@ -385,6 +387,6 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
   </GlassCard>
   {purpose==="highlight"&&!uri&&!photo&&open===null?<Button secondary disabled={busy} onPress={()=>void fromGallery()}>{messagingCopy(language).photos}</Button>:null}
-  {open!==null?<HoopCheckCamera videoOnly={purpose==="verification"} verification={purpose==="verification"} key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null}
+  {cameraModal}
  </ScrollView>;
 }

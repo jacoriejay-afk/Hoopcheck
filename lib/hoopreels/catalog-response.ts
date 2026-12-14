@@ -7,7 +7,7 @@ export type NativeReelCatalog = { configured: boolean; posts: CuratedNativeReel[
 const object = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 const invalid = () => new Error("Reels catalog unavailable.");
 
-export function parseNativeReelCatalog(input: unknown, now = Date.now()): NativeReelCatalog {
+export function parseNativeReelCatalog(input: unknown, now = Date.now(), requested: string | null = null): NativeReelCatalog {
   if (!Number.isFinite(now) || !object(input) || typeof input.configured !== "boolean" || !Array.isArray(input.posts) || input.posts.length > maxRows || (!input.configured && input.posts.length)) throw invalid();
   const seen = new Set<string>();
   const posts: CuratedNativeReel[] = [];
@@ -18,6 +18,7 @@ export function parseNativeReelCatalog(input: unknown, now = Date.now()): Native
       row.video_url !== null || row.image_url !== null || row.image_urls !== null ||
       typeof row.created_at !== "string" || !Number.isFinite(Date.parse(row.created_at)) ||
       (row.body !== null && (typeof row.body !== "string" || row.body.length > 10000))) throw invalid();
+    if (requested !== null && row.id.toLowerCase() !== requested.toLowerCase()) throw invalid();
     const source = resolveVideoSource(row.reel_source, now);
     if (!source || source.postId !== row.id) throw invalid();
     seen.add(row.id.toLowerCase());

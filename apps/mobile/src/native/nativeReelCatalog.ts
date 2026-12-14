@@ -12,12 +12,16 @@ export { parseNativeReelCatalog, type CuratedNativeReel, type NativeReelCatalog 
 const invalid = () => new Error("Reels catalog unavailable.");
 
 /** First-party bearer GET only. No feed storage fallback, persistence, writes or retries. */
-export async function readNativeReelCatalog(client: SupabaseClient, origin: string, owner: string, signal: AbortSignal, current: () => boolean, fetcher: NativeJsonFetch = fetch, enabled = nativeCuratedReelsEnabled): Promise<NativeReelCatalog> {
+export async function readNativeReelCatalog(client: SupabaseClient, origin: string, owner: string, signal: AbortSignal, current: () => boolean, fetcher: NativeJsonFetch = fetch, enabled = nativeCuratedReelsEnabled, requested: string | null = null): Promise<NativeReelCatalog> {
   if (!enabled) return { configured: false, posts: [] };
   if (!isReelId(owner) || signal.aborted || !current()) throw invalid();
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.pathname !== "/" || url.search || url.hash) throw invalid();
   url.pathname = "/api/hoopreels/catalog";
+  if (requested !== null) {
+    if (!isReelId(requested)) throw invalid();
+    url.searchParams.set("post", requested.toLowerCase());
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort);
@@ -36,7 +40,7 @@ export async function readNativeReelCatalog(client: SupabaseClient, origin: stri
       if (!response.ok || response.redirected || response.url !== url.toString() || !active()) throw invalid();
       const body: unknown = await awaitAbortable(() => response.json(), controller.signal, "Reels catalog unavailable.");
       if (!active() || await ownerToken() !== token || !active()) throw invalid();
-      return parseNativeReelCatalog(body);
+      return parseNativeReelCatalog(body, Date.now(), requested);
     }, 15000);
   } finally {
     signal.removeEventListener("abort", abort);

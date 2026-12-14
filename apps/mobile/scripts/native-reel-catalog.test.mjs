@@ -48,3 +48,13 @@ test("catalog cancellation promptly settles at session, request, JSON and final 
   await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,stage==="session"?0:1);assert.equal(reads,stage==="recheck"?2:1);
  }
 });
+
+test("exact Reel reads pin the canonical ID and reject unrelated responses",async()=>{
+ const read=(requested)=>readNativeReelCatalog(client(),origin,owner,new AbortController().signal,()=>true,async(url)=>{
+  assert.equal(url,endpoint+"?post="+requested.toLowerCase());
+  return response({url});
+ },true,requested);
+ assert.equal((await read(post.toUpperCase())).posts[0].id,post);
+ await assert.rejects(read(author));
+ assert.deepEqual(parseNativeReelCatalog({configured:true,posts:[]},now,post),{configured:true,posts:[]});
+});

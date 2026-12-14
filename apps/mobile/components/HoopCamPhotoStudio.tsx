@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {Platform,ScrollView,TextInput,View} from "react-native";
+import {Platform,ScrollView,Text,TextInput,View} from "react-native";
 import * as Sharing from "expo-sharing";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
@@ -10,8 +10,8 @@ import type {Photo} from "../src/native/mediaTypes";
 import {MediaPostComposer} from "./MediaPostComposer";
 import {BrandHeading} from "./BrandHeading";
 
-export function HoopCamPhotoStudio({photo,owner,canPublish,token,onRetake,onExit,onPublished}:{
-  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;onRetake:()=>void;onExit:()=>void;onPublished:()=>void;
+export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onExit,onPublished}:{
+  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onExit:()=>void;onPublished:()=>void;
 }){
   const theme=useEntryTheme(),{language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
@@ -28,11 +28,12 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,onRetake,onExit
   return <ScrollView testID="hoopcam-private-photo-review" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{backgroundColor:theme.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:30}}>
     <BrandHeading accessibilityRole="header">{photoLabel}</BrandHeading>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-      <Button secondary disabled={busy} onPress={onRetake}>{cameraEditorText(language,"takePhoto")}</Button>
-      <Button secondary disabled={busy} onPress={onExit}>{ft("Cancel")}</Button>
+      <Button secondary disabled={busy||openingCamera} onPress={onRetake}>{cameraEditorText(language,"takePhoto")}</Button>
+      <Button secondary disabled={busy||openingCamera} onPress={onExit}>{ft("Cancel")}</Button>
     </View>
-    {canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy} value={caption} onChangeText={setCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:60,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:12}}/>:null}
-    <MediaPostComposer key={owner+":"+photo.uri} enabled libraryOnly cameraPhoto={photo} caption={caption} userId={owner} token={token}
-      cameraPhotoCanPublish={canPublish} cameraPhotoShare={share} onBusyChange={setBusy} onPublished={onPublished} onRefresh={()=>{}}/>
+    {cameraError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{cameraError}</Text>:null}
+    {canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy&&!openingCamera} value={caption} onChangeText={setCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:60,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:12}}/>:null}
+    <View pointerEvents={openingCamera?"none":"auto"} accessibilityElementsHidden={openingCamera} importantForAccessibility={openingCamera?"no-hide-descendants":"auto"}><MediaPostComposer key={owner+":"+photo.uri} enabled libraryOnly cameraPhoto={photo} caption={caption} userId={owner} token={token}
+      cameraPhotoCanPublish={canPublish} cameraPhotoShare={share} onBusyChange={setBusy} onPublished={onPublished} onRefresh={()=>{}}/></View>
   </ScrollView>;
 }

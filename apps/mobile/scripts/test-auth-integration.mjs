@@ -17,17 +17,27 @@ function compile(path, imports, globals = {}) {
 function recoveryModule() {
   return compile("../../lib/auth/password-recovery.ts", name => { throw new Error(`Unexpected recovery dependency ${name}`); });
 }
-function nativeLinks() {
-  return compile("src/native/deepLinks.ts", name => {
-    if (name === "./dataCorrection.ts") return compile("src/native/dataCorrection.ts", () => { throw new Error("Unexpected correction dependency"); });
-    if (name === "./supportTopic.ts") return compile("src/native/supportTopic.ts", () => { throw new Error("Unexpected support dependency"); });
-    if (name === "./dataCorrection.ts") return compile("src/native/dataCorrection.ts", name => { throw new Error(`Unexpected correction dependency ${name}`); });
-    if (name === "./hoopChatLink.ts") return compile("src/native/hoopChatLink.ts", () => { throw new Error("Unexpected HoopChat link dependency"); });
-    if (name === "../../../../lib/hoopgroups/private-group-notice-route.ts") return compile("../../lib/hoopgroups/private-group-notice-route.ts", dependency => { throw new Error(`Unexpected group notice dependency ${dependency}`); });
-    if (name.endsWith("/pre-sign/checks.ts")) return compile("../../lib/pre-sign/checks.ts", dependency=>{throw new Error(`Unexpected Pre-Sign dependency ${dependency}`);});
-    if (name.endsWith("/password-recovery.ts")) return recoveryModule();
-    throw new Error(`Unexpected link dependency ${name}`);
+function linkDependency(name) {
+  const local = {
+    "./dataCorrection.ts": "src/native/dataCorrection.ts",
+    "./supportTopic.ts": "src/native/supportTopic.ts",
+    "./hoopChatLink.ts": "src/native/hoopChatLink.ts",
+    "../../../../lib/hoopgroups/private-group-notice-route.ts": "../../lib/hoopgroups/private-group-notice-route.ts",
+    "../../../../lib/pre-sign/checks.ts": "../../lib/pre-sign/checks.ts",
+  };
+  if (Object.hasOwn(local,name)) return compile(local[name], dependency => { throw new Error(`Unexpected ${name} dependency ${dependency}`); });
+  if (name === "../../../../lib/hoopreels/share-link.ts") return compile("../../lib/hoopreels/share-link.ts", dependency => {
+    if (dependency === "./video-source.ts") return compile("../../lib/hoopreels/video-source.ts", child => { throw new Error(`Unexpected Reel video source dependency ${child}`); });
+    throw new Error(`Unexpected Reel share dependency ${dependency}`);
   });
+  if (name === "../../../../lib/auth/password-recovery.ts") return recoveryModule();
+  throw new Error(`Unexpected link dependency ${name}`);
+}
+function nativeLinks() {
+  return compile("src/native/deepLinks.ts", linkDependency);
+}
+function destinationFixture() {
+  return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
 function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
@@ -84,7 +94,16 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/startupSplash")) return compile("src/native/startupSplash.ts", require);
     if (name.endsWith("/native/sessionBootstrap")) return { createSessionBootstrap: () => ({ retry() {}, dispose() {} }) };
     if (name.endsWith("/native/lockPolicy")) return { recordFreshSignIn: () => { calls.freshSignIns++; } };
-    if (name.endsWith("/native/pendingDestination")) return { takeDestination: () => pendingDestination, rememberDestination: value => calls.remembered.push(value) };
+    if (name.endsWith("/native/pendingDestination")) {
+      // Use the actual persistence boundary, where the root's raw intent hints
+      // are validated. Keep seeded callback destinations isolated per screen.
+      const store = destinationFixture();
+      return { takeDestination: () => pendingDestination ?? store.takeDestination(), rememberDestination: value => {
+        store.rememberDestination(value);
+        const safe = store.takeDestination();
+        if (safe) { calls.remembered.push(safe); store.rememberDestination(safe); }
+      } };
+    }
     if (name.endsWith("/native/careerClaims")) return { nativeCareerClaimsEnabled: careerEnabled };
     if (name.endsWith("/native/careerSignup")) return compile("src/native/careerSignup.ts", require);
     if (name.endsWith("/native/socialSignup")) return compile("src/native/socialSignup.ts", require);
@@ -363,7 +382,12 @@ test("protected native links preserve bounded post/search destinations without r
   const id = "11111111-1111-4111-8111-111111111111";
   for (const [segments, pathname, params, expected] of [
     [["feed"], "/feed", { post: id, code: "secret" }, `/feed?post=${id}`],
-    [["feed"], "/feed", { post: "bad" }, "/feed"],
+    [["feed"], "/feed", { post: "bad", comments: "1" }, "/feed"],
+    [["feed"], "/feed", { post: [id,id], comments: "1", token: "secret" }, "/feed"],
+    [["feed"], "/feed", { post: id, comments: ["1","1"], token: "secret" }, `/feed?post=${id}`],
+    [["feed"], "/feed", { post: id, comments: "1", token: "secret" }, `/feed?post=${id}&comments=1`],
+    [["reels"], "/reels", { post: id, token: "secret" }, `/reels?post=${id}`],
+    [["reels"], "/reels", { post: [id,id], code: "secret" }, "/reels"],
     [["fan-live"], "/fan-live", { gameId: id, code: "secret" }, `/fan-live?gameId=${id}`],
     [["search"], "/search", { q: "x".repeat(200), token: "secret" }, "/search?q=" + "x".repeat(100)],
   ]) {

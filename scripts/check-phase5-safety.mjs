@@ -52,7 +52,10 @@ assert.match(viewer, /const posts=catalog\.posts\.filter\(post=>!hiddenPosts\.ha
 // Eligibility and complete block/archival verification now belong to the
 // owner-authenticated signed catalog endpoint, not a raw browser video query.
 const signedCatalog=read("app/api/hoopreels/catalog/route.ts");
-assert.match(viewer,/fetch\("\/api\/hoopreels\/catalog",\{headers:\{Authorization:bearer/);
+assert.match(viewer,/fetch\(requested \? "\/api\/hoopreels\/catalog\?post="\+encodeURIComponent\(requested\) : "\/api\/hoopreels\/catalog",\{headers:\{Authorization:bearer/,
+  "Both exact and browse Reel requests must use the authenticated catalog endpoint");
+assert.match(viewer,/parseNativeReelCatalog\(data,now,requested\)/,
+  "Reject unrelated signed posts on an exact Reel link");
 assert.match(viewer,/if\(await verifiedBearer\(id\)!==bearer\|\|!active\(\)\)return;/);
 assert.match(viewer,/if \(await verifiedBearer\(viewerId\) !== bearer\) return;/);
 assert.match(signedCatalog,/\.is\("expires_at", null\)\s*\.or\("post_kind.is.null,post_kind.neq.story"\)/);

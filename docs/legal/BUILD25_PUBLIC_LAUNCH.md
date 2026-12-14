@@ -45,6 +45,8 @@ Reference: docs/legal/INTERNATIONAL_LAUNCH_READINESS.md. Reuse closed evidence w
 - HoopCam numeric overlays accept supported localized digits with the same numeric limits, and confirmed publishing opens the exact receipt-backed Feed post whether or not optional tagging was used.
 - Both reminder workers now filter for currently eligible pregame fixtures before limiting the queue, recheck schedule state, and confirm the original notification receipt before recording delivery. No provider call or migration was added. The notification receipt remains an in-app record, not proof of push or on-device delivery. Native deletion only acknowledges a validated active request receipt and refreshes on uncertainty; it never treats an acknowledgement as completed erasure.
 
+The closure successor corrects the executable auth integration fixture and shared export contract without lowering application or test guards. The native deletion lifecycle uses localized pending, error, recovery, and review text with RTL and stable direction for the confirmation word. Held v4 exports can now decode their already reviewed attachment-metadata receipt without claiming completeness or widening the export scope. Shared Reel links use a single validated post query, still require the existing pilot manifest and full owner/visibility/provider proof, and do not enlarge the ten-item pilot. HoopCam retains photo edits if a retake is cancelled. Arena self-check-in can reconcile a lost response against the exact signed-in member and game; the dated history list never proves absence.
+
 Distinguish implementation and evidence before scheduling acceptance:
 
 | Category | What remains before the related gate can close |

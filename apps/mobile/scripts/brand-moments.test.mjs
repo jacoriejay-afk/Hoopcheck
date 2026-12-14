@@ -25,6 +25,7 @@ test("only a cleared Alerts overview and a confirmed new attendance submission m
   assert.match(alerts, /!offline && !failed && !hasFilters && !hasMore \? <BrandMoment kind="empty"/);
   const attendance = read("components/ArenaSelfAttendance.tsx");
   assert.match(attendance, /await submitArenaSelf[^\n]+await same\(\);[\s\S]*?recorded:true,submitted:true/);
-  assert.match(attendance, /history,recorded:old\.recorded\|\|found,submitted:false/);
+  assert.match(attendance, /history,checked:old\.checked\|\|found,recorded:old\.recorded\|\|found,submitted:false/);
+  assert.match(attendance, /checked:true,recorded:status==="self_reported",submitted:false/);
   assert.match(attendance, /value\.submitted\?<BrandMoment kind="confirmed"/);
 });

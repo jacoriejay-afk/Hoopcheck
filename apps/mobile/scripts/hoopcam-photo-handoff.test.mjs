@@ -41,3 +41,15 @@ test("Chat camera output stays as the active caller's JPEG draft pending an expl
   assert.match(body,/!retained\)discardCameraFile\(photo.uri\)/);
   assert.doesNotMatch(body,/sendAttachmentMessage\(|\.upload\(|\.insert\(/);
 });
+
+test("cancelling a photo retake keeps the existing reviewed photo, caption, and edits mounted",()=>{
+  const screen=read("components/PrivateVideoCapture.tsx");
+  const studio=read("components/HoopCamPhotoStudio.tsx");
+  assert.match(screen,/if\(photo&&purpose==="highlight"\)return <><HoopCamPhotoStudio key=\{photo.uri\}/);
+  assert.match(screen,/openingCamera=\{busy\|\|open!==null\} cameraError=\{message\}/);
+  assert.match(screen,/onExit=\{clear\}[\s\S]*?\/>\{cameraModal\}<\/>/);
+  assert.doesNotMatch(screen,/if\(photo&&open===null/);
+  assert.match(studio,/cameraError\?<Text accessibilityRole="alert"/);
+  assert.match(studio,/disabled=\{busy\|\|openingCamera\} onPress=\{onRetake\}/);
+  assert.match(studio,/pointerEvents=\{openingCamera\?"none":"auto"\}><|pointerEvents=\{openingCamera\?"none":"auto"\} /);
+});

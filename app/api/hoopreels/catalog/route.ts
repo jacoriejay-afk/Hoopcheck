@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GET as bootstrap } from "../../mobile/bootstrap/route";
 import { muxPilotCatalog } from "../../../../lib/hoopreels/mux-pilot";
+import { requestedReelId } from "../../../../lib/hoopreels/share-link";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,9 @@ export async function GET(request: Request) {
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") || "")?.[1];
   if (!token || token.length > 16384) return reply({ error: "Authentication required." }, 401);
   try {
+    const hints = new URL(request.url).searchParams.getAll("post");
+    const requested = requestedReelId(hints);
+    if (hints.length && !requested) return reply({ error: "Invalid reel link." }, 400);
     const access = await bootstrap(request);
     if (!access.ok) return reply({ error: "Account access could not be verified." }, access.status);
     const account = await access.json();
@@ -56,7 +60,10 @@ export async function GET(request: Request) {
       return r.data.map(e=>({postId:e.postId,assetId:e.assetId,playbackId:e.playbackId,moderationJobId:e.moderationJobId,reviewed:true,...(covers&&e.coverMs!==undefined?{coverMs:e.coverMs}:{})}));
     }
     const manifest=await readManifest();
-    const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(manifest)}, account.user.id);
+    // Validate the entire pilot before narrowing; an exact URL cannot bypass
+    // the cap, review checks or the viewer allowlist. Avoid unrelated Mux reads.
+    const selected = requested ? manifest.filter(entry => entry.postId.toLowerCase() === requested) : manifest;
+    const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(selected)}, account.user.id);
     if (!catalog.configured || !catalog.assets.length) return reply({ configured: catalog.configured, posts: [] });
     const ids = catalog.assets.map(asset => asset.postId);
     async function readVisiblePosts() {

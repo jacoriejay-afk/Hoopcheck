@@ -113,14 +113,14 @@ function ScopedReelsViewer({ owner,requested }: { owner: string | null;requested
       try {
         const bearer=await verifiedBearer(id);
         if(!active())return;
-        const response=await fetch("/api/hoopreels/catalog",{headers:{Authorization:bearer,Accept:"application/json"},cache:"no-store",redirect:"error",signal:controller.signal});
+        const response=await fetch(requested ? "/api/hoopreels/catalog?post="+encodeURIComponent(requested) : "/api/hoopreels/catalog",{headers:{Authorization:bearer,Accept:"application/json"},cache:"no-store",redirect:"error",signal:controller.signal});
         if(response.redirected||!active())return;
         const data:unknown=await response.json();
         if(await verifiedBearer(id)!==bearer||!active())return;
         if(response.status===403 && typeof data==="object"&&data!==null&&"error" in data&&data.error==="Membership required."){setStatus("locked");return;}
         if(!response.ok)throw Error("HoopReels catalog unavailable.");
         const now=Date.now();
-        const catalog=parseNativeReelCatalog(data,now);
+        const catalog=parseNativeReelCatalog(data,now,requested);
         if(!catalog.configured){setStatus("held");return;}
         const local=(label:string)=>{
           try { const values:unknown=JSON.parse(window.localStorage.getItem(`hoopcheck-reels-${label}:${id}`)||"[]");
