@@ -47,8 +47,28 @@ export function ReferenceCategories({ grid = false, publicOnly = false, director
   const copy = (value: string) => nativeFeatureText(language, value);
   const items = categories.filter(item => !(grid && (item.title === "Alerts" || item.title === "Reviews" || item.title === "Men’s basketball")) &&
     !(publicOnly && item.href === "/notifications") && (item.href !== "/players" || !account || canBrowsePlayers(account.user.accountType)));
-  return <View testID={directory ? "search-directory-index" : undefined} style={{ direction, flexDirection: gridColumns ? "row" : "column", flexWrap: gridColumns ? "wrap" : "nowrap", gap: directory ? 0 : grid ? 5 : 8 }}>
-    {items.map((item,index) => {
+  const featured = directory ? items.filter(item=>item.title==="Teams" || item.title==="Women’s basketball") : [];
+  const lineup = directory ? items.filter(item=>item.title!=="Teams" && item.title!=="Women’s basketball") : items;
+  return <View testID={directory ? "search-directory-index" : undefined} style={{direction,flexDirection:gridColumns?"row":"column",flexWrap:gridColumns?"wrap":"nowrap",gap:directory?0:grid?5:8}}>
+    {featured.length ? <View testID="directory-spotlight" style={{flexDirection:width>=350&&fontScale<1.24?"row":"column",gap:7,marginBottom:7}}>
+      {featured.map(item=>{
+        const men=item.title==="Teams";
+        const ground=men?"#191210":"#29101D";
+        const accent=men?"#FF9E69":"#FF95BD";
+        return <Pressable key={item.title} testID={`directory-${item.title.toLowerCase()}`} accessibilityRole="link"
+          accessibilityLabel={copy(item.title)} accessibilityHint={copy(item.detail)} onPress={()=>router.push(item.href)}
+          style={({pressed})=>({flex:1,minWidth:0,padding:11,minHeight:104,justifyContent:"space-between",gap:6,backgroundColor:ground,borderStartWidth:3,borderStartColor:accent,overflow:"hidden",opacity:pressed?.78:1})}>
+          <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-18,bottom:-36,width:111,height:111,borderWidth:1,borderRadius:60,borderColor:men?"#593424":"#693044"}}/>
+          <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
+            <Ionicons accessible={false} name={item.icon} size={23} color={accent}/>
+            <Ionicons accessible={false} name={direction==="rtl"?"arrow-back":"arrow-forward"} size={16} color={accent}/>
+          </View>
+          <BrandHeading size="label" tone="#FFFFFF">{copy(item.title)}</BrandHeading>
+          <Text style={{color:"#F5DCD4",fontSize:11,lineHeight:15}}>{copy(item.detail)}</Text>
+        </Pressable>;
+      })}
+    </View> : null}
+    {lineup.map((item,index) => {
       const color = swatch[item.accent];
       const title = grid && item.title === "Teams" ? "Men’s teams" : item.title;
       return <Pressable key={item.title} accessibilityRole="link" accessibilityLabel={copy(title)} accessibilityHint={copy(item.detail)}
