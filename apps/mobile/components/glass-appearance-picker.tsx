@@ -39,7 +39,7 @@ export function GlassAppearancePicker() {
     <Text accessibilityRole="header" style={{ ...theme.type.navigationTitle, color: theme.foreground }}>{copy("Liquid Glass")}</Text>
     <Text style={{ ...theme.type.body, color: theme.muted }}>{copy("Choose the finish for navigation across HoopCheck.")}</Text>
     <View style={{ padding: 12, borderRadius: theme.radius.card, backgroundColor: theme.dark ? "#28190F" : "#FFE2CE" }}>
-      <GlassSurface navigation style={{ padding: 11, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 8 }}>
+      <GlassSurface navigation translucentContent={Platform.OS === "ios"} style={{ padding: 11, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 8 }}>
         <Ionicons accessible={false} name="home-outline" color={theme.accentText} size={21} />
         <Ionicons accessible={false} name="search-outline" color={theme.foreground} size={21} />
         <Ionicons accessible={false} name="notifications-outline" color={theme.foreground} size={21} />

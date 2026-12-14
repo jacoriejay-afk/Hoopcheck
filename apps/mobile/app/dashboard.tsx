@@ -1,3 +1,4 @@
+import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { CourtPress } from "../components/CourtPress";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
@@ -96,7 +97,7 @@ export default function DashboardScreen() {
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
       {/* Keep navigation in a separate safe-area row. */}
       <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
-          <GlassSurface navigation branded court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
+          <GlassSurface navigation branded fixedBackdrop court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
@@ -138,8 +139,8 @@ export default function DashboardScreen() {
             </GlassSurface>
           </Animated.View> : null}
       </SafeAreaView>
-      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={theme.accent} colors={[theme.accent]}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
-        <View style={styles.content}>
+      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
+        <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
             <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier} : undefined} />
             {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}

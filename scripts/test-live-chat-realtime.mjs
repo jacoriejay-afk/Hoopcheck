@@ -42,7 +42,10 @@ const chat=read("app/fan-live/page.tsx");
 assert.match(chat,/\.eq\("id",roomId\)\.maybeSingle\(\)/,"Dedicated deep link must query exact persisted game, not only recent directory rows");
 assert.match(chat,/\.on\("postgres_changes",\{event:"\*",schema:"public",table:"fan_live_games"\}/,"Provider commits must fan out to open directory");
 assert.match(chat,/table:"fan_live_chat_messages"/,"Messages must arrive on their game-scoped Realtime channel");
-assert.match(chat,/void loadMessages\(gameId\)/,"Persisted message history must recover after websocket interruption");
+assert.match(chat,/await loadMessages\(gameId,owner,epoch\)/,"Persisted, owner-scoped message history must recover after websocket interruption");
+assert.doesNotMatch(chat,/payload\.new/,"Realtime frames are hints, never render raw chat payload");
+assert.match(chat,/readGameRoom\(supabase,gameId,owner,\{includeClosedHistory:true/,"Web history requires the same session and block checks as native");
+assert.match(chat,/const recovery=window.setInterval\(schedule,15_000\)/,"Foreground polling is the authoritative fallback");
 assert.match(chat,/fan_live_chat_presence/,"Directory occupancy must be read from database-backed presence");
 assert.match(chat,/roomPresenceCounts\[game.id\]/,"Directory must show actual room occupancy");
 assert.match(chat,/serverRoomOpen\?\.gameId!==selected.id/,"Postgres authorization guard must decide whether users can send");
@@ -55,8 +58,8 @@ assert.match(chat,/!roomOpen\(selected,clock\)\)\{setServerRoomOpen\(null\)/,
 assert.match(chat,/JOIN CHAT/,"Directory must clearly offer join action");
 
 const hub=read("app/live-games/page.tsx");
-assert.match(hub,/VIEW ROOM/,"Live game directory must link to dedicated rooms even before opening or after close");
-assert.match(hub,/NEXT_PUBLIC_LIVE_POSTGAME_CHAT_ENABLED === "true"/,"Live hub must not advertise unactivated postgame chat");
+assert.match(hub,/View room/,"Live game directory must link to dedicated rooms even before opening or after close");
+assert.match(hub,/availability.chatOpen&&!fixture.changed/,"Only a scheduled eligible room can be promoted; direct room still enforces the postgame gate");
 assert.match(hub,/fan-live\/room/,"Hub must open persisted game-specific chats");
 const cron=read("app/api/cron/live-basketball/route.ts");
 assert.match(cron,/finalStatuses.has\(providerStatus\) \? "final"/,"Final status must come from provider, never a clock");
@@ -86,8 +89,7 @@ assert.match(chat,/canSend&&selectedStatus&&!selectedStatus.isUnverified&&availa
 assert.match(chat,/not arena attendance/,"Online room participation must not claim physical attendance");
 console.log("PASS: countdown, room participation freshness, and game-day lobby gates.");
 
-assert.match(hub,/presenceTotal !== presenceRows.length/,"Truncated or unavailable live-hub presence is not counted as complete");
-assert.match(hub,/presenceFresh \? .*Fan activity unavailable/,"Hub distinguishes unknown participation from zero");
+assert.doesNotMatch(hub,/fan_live_chat_presence|presenceCounts/,"Schedule list does not query or invent room participation");
 assert.match(chat,/presenceTotal===present.length/,"Directory presence requires a complete snapshot");
 assert.match(chat,/roomPresenceFresh\?[^\n]*Presence unavailable/,"Directory does not invent zero on failure");
 assert.match(chat,/chatEnabled&&<small>\{roomPresenceFresh/,"Directory occupancy remains membership-gated");
@@ -97,7 +99,7 @@ assert.match(chat,/const sendingRef = useRef\(false\)/,"Rapid reaction taps shar
 assert.match(chat,/\|\|!chatEnabled\|\|sendingRef.current\)return/,"All sends require an eligible membership and no in-flight message");
 assert.match(chat,/disabled=\{sending\} onClick=\{\(\)=>void send\(reaction\)\}/,"Quick reactions send through existing moderated chat");
 assert.match(chat,/if\(textOverride===undefined\)setBody\(""\)/,"Reactions and retries must preserve unsent composer text");
-assert.match(chat,/current.filter\(x=>x.pending\|\|x.failed\)/,"History refresh keeps unsent failures available for retry");
+assert.match(chat,/local.user_id===owner&&\(local.pending\|\|local.failed\)/,"History refresh keeps unsent failures available for retry");
 assert.match(chat,/await send\(item.body,item.id\)/,"Retry replaces the failed item only after the send guard succeeds");
 assert.match(chat,/!status.isUnverified && roomOpen\(game,now\) &&\s*\(!status.isVerifiedFinal \|\| process.env.NEXT_PUBLIC_LIVE_POSTGAME_CHAT_ENABLED==="true"\)/,"Unverified and unactivated postgame rooms remain read-only");
 console.log("PASS: reaction send path, draft preservation, retry and postgame safeguards.");

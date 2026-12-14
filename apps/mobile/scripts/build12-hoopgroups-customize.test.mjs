@@ -23,7 +23,7 @@ test("new owner appearance controls do not bypass the independent HoopGroups rol
   const route=read("../app/hoopgroups.tsx");
   const groups=read("../components/HoopGroupsChannels.tsx");
   assert.match(route,/EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true"/);
-  assert.match(route, /enabled \? <HoopGroupsChannels inviteSlug=\{inviteSlug\} invitationHint=\{groupAlertId\(invitation\)\} discussionHint=\{chatDiscussionHint \?\? groupAlertId\(channel\)\} fromChat=\{Boolean\(chatDiscussionHint\)\} jumpToPost=\{jumpToPost\} \/>/);
+  assert.match(route, /enabled \? <HoopGroupsChannels inviteSlug=\{inviteSlug\} invitationHint=\{groupAlertId\(invitation\)\} discussionHint=\{chatDiscussionHint \?\? groupAlertId\(channel\)\} fromChat=\{Boolean\(chatDiscussionHint\)\}\s+header=\{/);
   const send=read("../src/native/hoopGroupsSend.ts");
   assert.match(groups,/submitGroupSend\(supabase, message, "Bearer " \+ token, abort.signal\)/);
   assert.match(send,/moderation_status:"pending"/);
@@ -76,7 +76,7 @@ test("group read and mutation requests pin the verified caller token and seriali
   }else{
     assert.match(body,/const token=await safetyToken\(\)/);assert.match(body,/setHeader\("Authorization",\s*"Bearer "\+token\)/);
   }
-  assert.match(body,/finally\{mutationLocked.current=false/);
+  assert.match(body,/finally\{[^}]{0,320}mutationLocked\.current=false/);
  }
  assert.doesNotMatch(groups,/service_role/);
 });

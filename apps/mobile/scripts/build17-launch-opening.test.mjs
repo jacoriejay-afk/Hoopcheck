@@ -103,18 +103,31 @@ test("background cancels a playing intro and motion reduction skips it", async (
   }
 });
 
-test("frame fallback releases a failed video and keeps the existing poster", async () => {
-  const { state, Opening } = load(false, false);
+test("a failed idle video releases the player and keeps the existing poster", async () => {
+  const { state, Opening } = load();
   let tree;
   await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
   try {
     assert.equal(state.frame, null);
     await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
-    await act(async () => state.frame());
+    await act(async () => state.idle());
     assert.equal(state.playback, 1);
     await act(async () => state.status({ status: "error" }));
     assert.equal(state.status, null);
     assert.equal(tree.root.findAllByType("VideoView").length, 0);
     assert.equal(tree.root.findByProps({ source: 1 }).props.source, 1);
+  } finally { await act(async () => tree.unmount()); }
+});
+
+test("runtime without cancellable idle callbacks keeps a static poster", async () => {
+  const { state, Opening } = load(false, false);
+  let tree;
+  await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
+  try {
+    await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
+    assert.equal(state.frame, null);
+    assert.equal(state.idle, null);
+    assert.equal(state.playback, 0);
+    assert.equal(tree.root.findByProps({ source: 3 }).props.source, 3);
   } finally { await act(async () => tree.unmount()); }
 });

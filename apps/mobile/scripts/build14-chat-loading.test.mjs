@@ -48,7 +48,7 @@ test("Logo loading uses a named crest fallback without a spinner", () => {
 test("HoopGroups uses a compact community directory while preserving owner settings and launch gate", () => {
   const groups = read("../components/HoopGroupsChannels.tsx");
   const screen = read("../app/hoopgroups.tsx");
-  assert.match(groups, /accessibilityLabel="Community directory"/);
+  assert.match(groups, /accessibilityLabel=\{showDirectory\?"Community directory":undefined\}/);
   assert.doesNotMatch(groups, /width:160/);
   assert.match(groups, /borderColor:accent\(space\.accent_color\)/);
   assert.match(groups, /managing && selected\?\.owner_id===userId/);

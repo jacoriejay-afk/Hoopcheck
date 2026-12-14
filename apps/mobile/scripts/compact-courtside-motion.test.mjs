@@ -19,8 +19,8 @@ test("compact V3 removes oversized editorial captions without dropping data feat
   assert.match(home, /get_public_follow_list/);
   assert.match(groups, /<GroupMasthead/);
   assert.doesNotMatch(live, /CourtsideBanner/);
-  assert.match(read("../app/_layout.tsx"), /name="fan-live" options=\{\{ title: "Live Games"/);
-  assert.match(live, /<Scoreboard game=\{item\}/);
+  assert.match(read("../app/_layout.tsx"), /name="fan-live" options=\{\{ title: "Game Schedule"/);
+  assert.match(live, /<GameFixtureCard game=\{item\}/);
   assert.doesNotMatch(feed, /CourtsideBanner/, "Build 11 removes redundant HoopFeed hero");
   assert.match(feed, /GlassSurface/, "Compact feed still uses the shared glass navigation");
   assert.match(feed, /canReadHoopFeed/);
@@ -33,7 +33,7 @@ test("navigation switches tabs immediately and preserves accessible selection", 
   const tabs = read("../components/TabBar.tsx");
   const theme = read("../src/theme.ts");
   const motion = read("../src/motion/Provider.tsx");
-  assert.match(tabs, /<Ionicons accessible=\{false\} name=\{current\?item.active:item.icon\} size=\{24\}/);
+  assert.match(tabs, /<DockGlyph icon=\{item.icon\} active=\{item.active\} current=\{current\} reduced=\{reduced\}/);
   assert.match(read("../components/ArenaIcon.tsx"), /strokeWidth: active \? 2\.2 : 1\.75/);
   assert.doesNotMatch(tabs, /withSequence|withSpring|onPanResponderMove/);
   assert.doesNotMatch(read("../app/_layout.tsx"), /RouteFade/);

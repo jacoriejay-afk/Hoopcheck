@@ -12,7 +12,7 @@ const experiences:Record<string,Experience>={
     {href:"/profile",label:"My Profile",description:"Career Passport"},
     {href:"/teams",label:"Team Research",description:"Teams & reviews"},
     {href:"/messages",label:"HoopChat",description:"Conversations"},
-    {href:"/live-games",label:"Live Games",description:"Games & chat"},
+    {href:"/live-games",label:"Game Schedule",description:"Games & chat"},
     {href:"/players",label:"Players",description:"Find athletes"},
     {href:"/leagues",label:"Leagues",description:"Explore leagues"},
     {href:"/account#team-review-checklist",label:"Team Reviews",description:"Review eligibility"},
@@ -20,7 +20,7 @@ const experiences:Record<string,Experience>={
   ]},
   fan:{title:"Fan Courtside",subtitle:"Your teams, games, and communities.",links:[
     {href:"/team-hub",label:"Fan HQ",description:"Your teams and games"},
-    {href:"/live-games",label:"Live Games",description:"Scores & chats"},
+    {href:"/live-games",label:"Game Schedule",description:"Schedule & chats"},
     {href:"/team-hub/groups",label:"Fan Groups",description:"Club supporters"},
     {href:"/hoopgroups",label:"HoopGroups",description:"Communities"},
     {href:"/teams",label:"Discover Teams",description:"Follow clubs"},
@@ -49,7 +49,7 @@ const experiences:Record<string,Experience>={
     {href:"/team-hub/groups",label:"Fan Groups",description:"Club supporters"},
     {href:"/teams",label:"Team Directory",description:"Club profiles"},
     {href:"/notifications",label:"Alerts",description:"Messages & updates"},
-    {href:"/live-games",label:"Live Games",description:"Scores & chat"},
+    {href:"/live-games",label:"Game Schedule",description:"Schedule & chat"},
     {href:"/hoopgroups",label:"HoopGroups",description:"Communities"},
   ]},
   admin:{title:"Owner Courtside",subtitle:"Your HoopCheck workspace.",links:[
@@ -63,13 +63,13 @@ const experiences:Record<string,Experience>={
   creator:{title:"Creator Courtside",subtitle:"Your basketball content community.",links:[
     {href:"/feed",label:"HoopFeed",description:"Community feed"},
     {href:"/hoopgroups",label:"HoopGroups",description:"Communities"},
-    {href:"/live-games",label:"Live Games",description:"Game discussions"},
+    {href:"/live-games",label:"Game Schedule",description:"Game discussions"},
     {href:"/messages",label:"HoopChat",description:"Messages"},
     {href:"/players",label:"Players",description:"Profiles"},
     {href:"/teams",label:"Teams",description:"Club pages"},
   ]},
   member:{title:"My Courtside",subtitle:"Your basketball world at a glance.",links:[
-    {href:"/live-games",label:"Live Games",description:"Scores & chat"},
+    {href:"/live-games",label:"Game Schedule",description:"Schedule & chat"},
     {href:"/teams",label:"Teams",description:"Discover clubs"},
     {href:"/hoopgroups",label:"HoopGroups",description:"Communities"},
     {href:"/notifications",label:"Alerts",description:"Your updates"},

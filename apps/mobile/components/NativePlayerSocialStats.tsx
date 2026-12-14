@@ -7,15 +7,20 @@ import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { profileCountRows, verifiedSocialCount, verifiedProfileHighlights, visibleProfileHighlights, type SocialCounts } from "../src/native/socialProfileStats";
+import Animated,{FadeIn,ReduceMotion} from "react-native-reanimated";
+import { useMotionSetting } from "../src/motion/Provider";
+import { motion } from "../src/motion/config";
 import { readWithDeadline } from "../src/native/readDeadline";
 
-type Props = { viewerId: string; profileId: string; canReadPosts: boolean };
+type Props = { viewerId: string; profileId: string; canReadPosts: boolean; revealInitial?: boolean };
+const statEntry=FadeIn.duration(motion.fade).easing(motion.easeOut).reduceMotion(ReduceMotion.System);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Mounted only inside the authorized, visible player profile, keyed by viewer,
 // target and refresh. Every read is pinned to the original session.
-export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts }: Props) {
+export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts, revealInitial=false }: Props) {
   const router = useRouter();
+  const reduced=useMotionSetting();
   const theme = useEntryTheme();
   const own = viewerId === profileId;
   const scope = JSON.stringify([viewerId, profileId, canReadPosts]);
@@ -74,9 +79,9 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts }: P
   const canOpenOwnPosts = own && canReadPosts && snapshot?.scope === scope;
   const highlights = snapshot?.scope === scope ? snapshot.highlights : [];
   if (!rows.length && !canOpenOwnPosts && !highlights.length) return null;
-  return <View style={{width:"100%",gap:8}}><View accessibilityLabel="Profile statistics" style={{width:"100%",flexDirection:"row",flexWrap:"wrap",paddingVertical:12,borderTopWidth:1,borderBottomWidth:1,borderColor:theme.border,gap:8}}>
+  return <View style={{width:"100%",gap:8}}><Animated.View entering={revealInitial&&!reduced?statEntry:undefined} accessibilityLabel="Profile statistics" style={{width:"100%",flexDirection:"row",flexWrap:"wrap",paddingVertical:12,borderTopWidth:1,borderBottomWidth:1,borderColor:theme.border,gap:8}}>
     {rows.map(row=><View key={row.label} accessible accessibilityLabel={row.value+" "+row.label} style={{flex:1,minWidth:76,alignItems:"center",gap:3}}><Text style={{color:theme.foreground,fontSize:23,fontWeight:"800"}}>{row.value.toLocaleString("en-US")}</Text><Text style={{color:theme.muted,fontSize:12}}>{row.label}</Text></View>)}
-  </View>{canOpenOwnPosts?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([{label:"My posts",icon:"grid-outline",collection:"mine"},{label:"Saved posts",icon:"bookmark-outline",collection:"saved"}] as const).map(item=><Pressable key={item.collection} accessibilityRole="button" accessibilityLabel={item.label} onPress={()=>router.push({pathname:"/feed",params:{collection:item.collection}})} style={{flex:1,minHeight:44,minWidth:110,borderRadius:14,backgroundColor:theme.elevatedSurface,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,paddingHorizontal:8}}><Ionicons name={item.icon} size={18} color={theme.accent}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{item.label}</Text></Pressable>)}</View>:null}    {highlights.length > 0 && <View style={{width:"100%",gap:6}}>
+  </Animated.View>{canOpenOwnPosts?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([{label:"My posts",icon:"grid-outline",collection:"mine"},{label:"Saved posts",icon:"bookmark-outline",collection:"saved"}] as const).map(item=><Pressable key={item.collection} accessibilityRole="button" accessibilityLabel={item.label} onPress={()=>router.push({pathname:"/feed",params:{collection:item.collection}})} style={{flex:1,minHeight:44,minWidth:110,borderRadius:14,backgroundColor:theme.elevatedSurface,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,paddingHorizontal:8}}><Ionicons name={item.icon} size={18} color={theme.accent}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{item.label}</Text></Pressable>)}</View>:null}    {highlights.length > 0 && <View style={{width:"100%",gap:6}}>
       <Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>Profile highlights</Text>
       {highlights.map(post => <Pressable key={post.id} accessibilityRole="link" style={{minHeight:44,justifyContent:"center"}}
         onPress={() => router.push({pathname:"/feed",params:{post:post.id}})}>

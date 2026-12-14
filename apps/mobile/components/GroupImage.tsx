@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Image as WebImage, Platform, Pressable, Text, View } from "react-native";
+import { Image } from "expo-image";
 import { supabase } from "../src/lib/supabase";
 import { signedGroupImage } from "../src/native/clubGroups";
 import { useEntryTheme } from "../src/theme";
@@ -27,7 +28,9 @@ export function GroupImage({ teamId, userId, reference, enabled }: { teamId: str
     return () => { valid = false; clearTimeout(renewal); };
   }, [enabled, teamId, userId, reference, scope, revision]);
   const uri = enabled && source?.scope === scope ? source.uri : null;
+  const imageStyle={height:240,width:"100%" as const};
+  const onImageError=()=>{setSource(null);setFailed(true);};
   return <View style={{ height: 240, borderRadius: theme.radius.card, backgroundColor: theme.elevatedSurface, overflow: "hidden", justifyContent: "center" }}>
-    {failed ? <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={{ minHeight: 48, padding: 12 }}><Text style={{ color: theme.accent }}>Group image unavailable. Tap to retry.</Text></Pressable> : !uri ? <ActivityIndicator accessibilityLabel="Authorizing group image" color={theme.accent} /> : <Image alt="Club group post" accessibilityLabel="Club group post" source={{ uri }} resizeMode="contain" style={{ height: 240, width: "100%" }} onError={() => { setSource(null); setFailed(true); }} />}
+    {failed ? <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={{ minHeight: 48, padding: 12 }}><Text style={{ color: theme.accent }}>Group image unavailable. Tap to retry.</Text></Pressable> : !uri ? <ActivityIndicator accessibilityLabel="Authorizing group image" color={theme.accent} /> : Platform.OS === "web" ? <WebImage alt="Club group post" accessibilityLabel="Club group post" source={{uri,cache:"reload"}} resizeMode="contain" style={imageStyle} onError={onImageError}/> : <Image key={scope} alt="Club group post" accessibilityLabel="Club group post" source={{uri}} contentFit="contain" cachePolicy="none" recyclingKey={scope} transition={0} style={imageStyle} onError={onImageError}/>}
   </View>;
 }

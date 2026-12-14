@@ -30,8 +30,8 @@ function nativeLinks() {
   });
 }
 const theme = { radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
-  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [] };
+function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
+  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   let slot = 0;
   const router = { push: p => calls.push.push(p), replace: p => calls.replace.push(p) };
@@ -39,7 +39,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
   Stack.Screen = "Screen";
   const imports = name => {
     if (name === "react") return { useRef: value => ({ current: value }), useState: initial => [state[slot++] ?? initial, () => {}], useEffect: f => effects.push(f) };
-    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: "ios", select: options => options.ios }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
+    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
     if (name === "expo-font") return { useFonts: () => [fontsLoaded, null] };
@@ -69,6 +69,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
     if (name.endsWith("/AppleSignIn")) return { __esModule: true, default: "AppleSignIn" };
     if (name.endsWith("/AppOpening")) return { AppOpening: "AppOpening" };
+    if (name.endsWith("/CourtCardPress")) return { CourtCardPress: "Pressable" };
     if (name === "@expo/vector-icons") return { Ionicons: "Ionicons" };
     if (name === "react-native-reanimated") return { __esModule: true, default: { View: "AnimatedView" },
       useSharedValue: initial => ({ get: () => initial, set() {} }),
@@ -79,6 +80,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
     if (name.endsWith("/auth/password-recovery")) return recoveryModule();
+    if (name.endsWith("/native/startupSplash")) return compile("src/native/startupSplash.ts", require);
     if (name.endsWith("/native/sessionBootstrap")) return { createSessionBootstrap: () => ({ retry() {}, dispose() {} }) };
     if (name.endsWith("/native/lockPolicy")) return { recordFreshSignIn: () => { calls.freshSignIns++; } };
     if (name.endsWith("/native/pendingDestination")) return { takeDestination: () => pendingDestination, rememberDestination: value => calls.remembered.push(value) };
@@ -88,7 +90,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name === "@react-native-async-storage/async-storage") return { __esModule: true, default: { getItem: async key => careerStorage.get(key) ?? null, setItem: async (key, value) => { careerStorage.set(key, value); }, removeItem: async key => { careerStorage.delete(key); } } };
     if (name === "react-native-gesture-handler") return { GestureHandlerRootView: "GestureHandlerRootView" };
     if (name === "@gorhom/bottom-sheet") return { BottomSheetModalProvider: "BottomSheetModalProvider" };
-    if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => {}, setOptions: () => {}, hideAsync: async () => {} };
+    if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => { calls.splashHold++; }, setOptions: () => {}, hideAsync: async () => { calls.splashHide++; } };
     if (name.endsWith("/native/storekit")) return { StoreKitProvider: "StoreKitProvider" };
     if (name.endsWith("/native/mfa")) return { MfaSessionProvider: "MfaSessionProvider" };
     if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences" };
@@ -228,6 +230,24 @@ test("native recovery requests an HTTPS browser fallback and gives generic resen
   assert.deepEqual(requests, [["player@example.com", { redirectTo: "https://hoopcheck.online/recover-password" }]]);
   assert.match(f.calls.alerts[0][1], /If there’s an account/);
   assert.equal(f.calls.alerts[1][0], "Please wait");
+});
+
+test("the actual entry lays out before fonts and hands off without opening the auth gate", async () => {
+  for (const platform of ["ios", "android", "web"]) {
+    const f = screen("app/_layout.tsx", { platform, fontsLoaded: false,
+      segments: ["account"], pathname: "/account", state: [{ ready: false, userId: null, error: null }] });
+    const root = f.nodes.find(node => node.type === "GestureHandlerRootView");
+    const lock = f.nodes.find(node => node.type === "AppLock");
+    assert.ok(root, "root stays mounted before font load");
+    assert.equal(lock.props.authReady, false);
+    assert.equal(f.calls.splashHold, platform === "web" ? 0 : 1);
+    assert.equal(f.calls.splashHide, 0);
+    root.props.onLayout();
+    assert.equal(f.calls.splashHide, platform === "web" ? 0 : 1);
+    f.effects.at(-1)();
+    assert.deepEqual(f.calls.replace, [], "an unresolved session does not navigate");
+    await Promise.resolve();
+  }
 });
 
 test("layout does not interrupt callback exchange, but retains protected-route redirects", () => {

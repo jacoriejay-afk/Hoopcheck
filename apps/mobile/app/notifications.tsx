@@ -1,3 +1,4 @@
+import { BrandMoment } from "../components/BrandMoment";
 import {privateGroupNoticeCopy} from "../../../lib/mobile-copy/private-group-notification-copy";
 import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
 import { publishAlertsBadge } from "../src/native/NativeAlertsBadge";
@@ -16,8 +17,10 @@ import { GlassSurface } from "../components/GlassSurface";
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import MessagesScreen from "./messages";
 import { hoopChatAuthAction } from "../src/native/hoopChatLoad";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, Text, TextInput, View } from "react-native";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FlashList } from "@shopify/flash-list";
+import type { NativeLanguage } from "../src/native/languageCopy";
+import { Pressable, RefreshControl, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -34,6 +37,24 @@ const tagOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoop
 import { refreshGroupAlertsForInbox,appendNotificationPage, markNotificationsRead, verifiedAlertSession, withAlertDeadline, noticeMatches, noticeSearchMatches, notificationPath, readNotifications, readUnreadNotificationCount, NOTIFICATION_PAGE_SIZE, type Notice } from "../src/native/notifications";
 
 const pushEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
+const NO_NOTICES: Notice[] = [];
+const noticeKey = (item: Notice) => item.id;
+const NoticeSeparator = () => <View style={{height:2}} />;
+const NoticeRow = memo(function NoticeRow({ item, language, busy, loadingOlder, offline, onOpen }: {
+  item: Notice; language: NativeLanguage; busy: boolean; loadingOlder: boolean; offline: boolean;
+  onOpen: (item: Notice, navigate?: boolean) => void;
+}) {
+  const theme=useEntryTheme();
+  const ft=(label:string)=>nativeFeatureText(language,label);
+      const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
+      const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
+      return <View style={{paddingHorizontal:6,borderStartWidth:item.read_at?1:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><Pressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void onOpen(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
+        <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={item.read_at?"notifications-outline":"notifications"} size={16} color={theme.accent}/><Text style={{ color: theme.accent, fontWeight: "700",fontSize:11 }}>{item.read_at ? "" : "● "}{alertCategory(language,item.notification_type,item.target_type)}</Text></View>
+        <Text style={{ color: theme.foreground, writingDirection:"auto", fontSize: 16, fontWeight: item.read_at ? "600" : "800" }}>{noticeWords?.title??item.title}</Text>
+        <Text style={{ color: theme.foreground,writingDirection:"auto" }}>{noticeWords?.body??item.body}</Text>
+        <Text style={{ color: theme.muted }}>{formatNativeDate(language,item.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
+      </Pressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`${ft("Mark as read")}: ${item.title}`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void onOpen(item, false)} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>{ft("Mark as read")}</Text></Pressable> : null}</View>;
+});
 export default function Notifications() {
   const {language}=useNativeLanguage();
   const copy=localizedAlerts(language),direction=alertDirection(language);
@@ -50,6 +71,7 @@ export default function Notifications() {
   const owner = useRef<string | null>(null);
   const marking = useRef(false);
   const paging = useRef(false);
+  const autoPage = useRef<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [rows, setRows] = useState<Notice[]>([]);
@@ -212,10 +234,25 @@ export default function Notifications() {
     }catch{if(rev===generation.current&&owner.current===uid){setPushPreference(null);setPushMessage("Push preference could not be verified.");}}
     finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current) setPushBusy(false);}}
   }
-  const items = offline ? [] : rows;
+  const items = offline ? NO_NOTICES : rows;
   const hasFilters = filter !== "all" || Boolean(query.trim());
   const unreadCount=offline?0:(totalUnread??items.filter(item=>!item.read_at).length);
-  const visibleItems = items.filter(item => noticeMatches(item, filter) && noticeSearchMatches(item, query));
+  const visibleItems = useMemo(() => items.filter(item => noticeMatches(item, filter) && noticeSearchMatches(item, query)), [items, filter, query]);
+  const handleNotice=useRef(openNotice);
+  useLayoutEffect(()=>{handleNotice.current=openNotice;},[openNotice]);
+  const dispatchNotice=useCallback((item:Notice,navigate?:boolean)=>void handleNotice.current(item,navigate),[]);
+  const renderNotice=useCallback(({item}:{item:Notice})=><NoticeRow item={item} language={language} busy={busy} loadingOlder={loadingOlder} offline={offline} onOpen={dispatchNotice}/>,
+    [language,busy,loadingOlder,offline,dispatchNotice]);
+  function prefetchOlder() {
+    const cursor=rows.at(-1);
+    const uid=owner.current;
+    // Don't scan more of an inbox just because a local filter has few matches.
+    if(!focused.current||!uid||section!=="activity"||filter!=="all"||query.trim()||!cursor||!hasMore||loading||busy||paging.current||marking.current||failed||offline)return;
+    const key=JSON.stringify([generation.current,uid,cursor.id]);
+    if(autoPage.current===key)return;
+    autoPage.current=key;
+    void loadOlder();
+  }
   const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
   return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground, direction }}>
     <OrangeIdentityHeader includeTopInset />
@@ -244,7 +281,7 @@ export default function Notifications() {
     </GlassSurface>
     {section !== "activity"
       ? <MessagesScreen embedded mode={section === "chat" ? "conversations" : "requests"} />
-      : <FlatList ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>
+      : <FlashList style={{flex:1}} ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>
       <View testID="alerts-activity-board" style={{flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:1,borderBottomColor:theme.border,paddingVertical:7}}>
         <View accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:49,minHeight:48,paddingHorizontal:5,justifyContent:"center",alignItems:"center",backgroundColor:theme.accentSurface,borderStartWidth:3,borderStartColor:theme.accent}}>
           <Ionicons accessible={false} name="notifications-outline" size={22} color={theme.accentText}/>
@@ -262,16 +299,7 @@ export default function Notifications() {
       </View>
       {query.trim() ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{loadedAlertLabel(language)}: {count(visibleItems.length)}{hasMore ? ` · ${copy.searchOlder}` : ""}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{error}</Text> : null}
-    </View>} data={visibleItems} keyboardShouldPersistTaps="handled" keyExtractor={item => item.id} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 5, paddingBottom: 20, gap: 2 }} ListFooterComponent={hasMore && !offline && !failed ? <View style={{ paddingVertical: 12, gap: 6 }}><Button secondary disabled={loadingOlder || loading || busy} onPress={() => void loadOlder()}>{loadingOlder ? copy.loadingOlder : copy.loadOlder}</Button>{error ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{error}</Text> : null}</View> : null} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />} renderItem={({ item }) => {
-      const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
-      const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
-      return <View style={{paddingHorizontal:6,borderStartWidth:item.read_at?1:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><Pressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void openNotice(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
-        <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={item.read_at?"notifications-outline":"notifications"} size={16} color={theme.accent}/><Text style={{ color: theme.accent, fontWeight: "700",fontSize:11 }}>{item.read_at ? "" : "● "}{alertCategory(language,item.notification_type,item.target_type)}</Text></View>
-        <Text style={{ color: theme.foreground, writingDirection:"auto", fontSize: 16, fontWeight: item.read_at ? "600" : "800" }}>{noticeWords?.title??item.title}</Text>
-        <Text style={{ color: theme.foreground,writingDirection:"auto" }}>{noticeWords?.body??item.body}</Text>
-        <Text style={{ color: theme.muted }}>{formatNativeDate(language,item.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
-      </Pressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`${ft("Mark as read")}: ${item.title}`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void openNotice(item, false)} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>{ft("Mark as read")}</Text></Pressable> : null}</View>;
-    }} ListEmptyComponent={loading ? <HoopCheckLoading compact label={copy.checking} /> : <View style={{ gap: 12, padding:20,alignItems:"flex-start",borderBottomWidth:1,borderBottomColor:theme.border }}><Ionicons name="notifications-outline" size={30} color={theme.accentText}/><Text style={{ color: theme.foreground,...theme.type.section }}>{offline ? settingsAlertText(language,"alertsOffline") : failed ? settingsAlertText(language,"alertsUnavailable") : hasFilters ? (hasMore ? `${copy.noMatches}. ${copy.searchOlder}` : query.trim() ? copy.noMatches : copy.noCategory) : copy.noAlerts}</Text>{!offline && (failed ? <Button secondary onPress={() => void load()}>{copy.retry}</Button> :
+    </View>} data={visibleItems} keyboardShouldPersistTaps="handled" keyExtractor={noticeKey} ItemSeparatorComponent={NoticeSeparator} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 5, paddingBottom: 20 }} ListFooterComponent={hasMore && !offline && !failed ? <View style={{ paddingVertical: 12, gap: 6 }}><Button secondary disabled={loadingOlder || loading || busy} onPress={() => void loadOlder()}>{loadingOlder ? copy.loadingOlder : copy.loadOlder}</Button>{error ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{error}</Text> : null}</View> : null} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />} renderItem={renderNotice} onEndReached={prefetchOlder} onEndReachedThreshold={0.6} ListEmptyComponent={loading ? <HoopCheckLoading compact label={copy.checking} /> : <View style={{ gap: 12, padding:20,alignItems:"flex-start",borderBottomWidth:1,borderBottomColor:theme.border }}>{!offline && !failed && !hasFilters && !hasMore ? <BrandMoment kind="empty" /> : <Ionicons name="notifications-outline" size={30} color={theme.accentText}/>}<Text style={{ color: theme.foreground,...theme.type.section }}>{offline ? settingsAlertText(language,"alertsOffline") : failed ? settingsAlertText(language,"alertsUnavailable") : hasFilters ? (hasMore ? `${copy.noMatches}. ${copy.searchOlder}` : query.trim() ? copy.noMatches : copy.noCategory) : copy.noAlerts}</Text>{!offline && (failed ? <Button secondary onPress={() => void load()}>{copy.retry}</Button> :
       hasFilters ? <Button secondary onPress={() => { setQuery(""); setFilter("all"); }}>{ft("Clear filters")}</Button> :
       rows.length === 0 && <Button secondary onPress={() => router.push("/teams")}>{language==="en"?"Find teams":ft("Teams")}</Button>)}</View>} />}
   </SafeAreaView>;

@@ -80,7 +80,7 @@ test("Game Center keeps its last verified user-scoped snapshot during network fa
   const scoreboard = readFileSync(new URL("../components/Scoreboard.tsx", import.meta.url), "utf8");
   const loader = readFileSync(new URL("../src/native/liveGames.ts", import.meta.url), "utf8");
   assert.match(src, /lastCheckedLabel\(checkedAtMs!, clockMs\)/);
-  assert.match(src, /Provider scores may lag/);
+  assert.match(src, /Previously loaded fixtures may have changed/);
   assert.match(src, /setSnapshot\(current => current\?\.scope === scope \? current : null\)/);
   assert.match(src, /setLoading\(!hasSnapshot\)/);
   assert.match(src, /HoopCheckLoading/);

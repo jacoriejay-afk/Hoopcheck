@@ -1,3 +1,6 @@
+import {Sheet} from "../Sheet";
+import {ConversationList,type ConversationListHandle} from "./ConversationList";
+import type {GroupMessage} from "../../../../lib/hoopgroups/private-chat";
 import {communityDialogText} from "../../../../lib/mobile-copy/community-dialog-copy";
 import { privateGroupNoticeCopy } from "../../../../lib/mobile-copy/private-group-notification-copy";
 import { publishAlertsBadge } from "../../src/native/NativeAlertsBadge";
@@ -14,7 +17,7 @@ import { formatNativeDate,formatNativeNumber } from "../../src/native/languageFo
 import { useIsFocused } from "@react-navigation/native";
 import { randomUUID } from "expo-crypto";
 import { useEffect,useRef,useState } from "react";
-import { AppState, Text, View } from "react-native";
+import { AppState, Platform, Text, View } from "react-native";
 import { privateGroupReactionKeys,reportPrivateGroupMessage } from "../../../../lib/hoopgroups/private-chat";
 import { usePrivateGroupChat } from "../../../../lib/hoopgroups/use-private-chat";
 import { supabase } from "../../src/lib/supabase";
@@ -30,10 +33,10 @@ const groupReporting=enhanced&&process.env.EXPO_PUBLIC_HOOPCHAT_PRIVATE_GROUP_RE
 type Contact={id:string;name:string};
 type Manage="remove"|"admin"|"member"|"leave";
 
-export function PrivateGroupChat({owner,contacts,noticeEvent}:{owner:string;contacts:Contact[];noticeEvent?:string|null}){
- return privateNativeGroupsEnabled&&owner?<PrivateGroupPanel key={owner} owner={owner} contacts={contacts} noticeEvent={noticeEvent}/>:null;
+export function PrivateGroupChat({owner,contacts,noticeEvent,onClose}:{owner:string;contacts:Contact[];noticeEvent?:string|null;onClose?:()=>void}){
+ return privateNativeGroupsEnabled&&owner?<PrivateGroupPanel key={owner} owner={owner} contacts={contacts} noticeEvent={noticeEvent} onClose={onClose}/>:null;
 }
-function PrivateGroupPanel({owner,contacts,noticeEvent}:{owner:string;contacts:Contact[];noticeEvent?:string|null}){
+function PrivateGroupPanel({owner,contacts,noticeEvent,onClose}:{owner:string;contacts:Contact[];noticeEvent?:string|null;onClose?:()=>void}){
  const theme=useEntryTheme();
  const {language}=useNativeLanguage();
  const alertCopy=privateGroupNoticeCopy(language);
@@ -59,7 +62,34 @@ function PrivateGroupPanel({owner,contacts,noticeEvent}:{owner:string;contacts:C
  const box={borderWidth:1,borderColor:theme.border,borderRadius:14,padding:12,gap:8,backgroundColor:theme.surface};
  function change(id:string|null){setMediaMessage(null);setReportMessage(null);setManage(null);setShowParticipants(false);setInviteQuery("");chat.changeSelection(id);}
  const invitees=contacts.filter(item=>!thread?.members.some(member=>member.user_id===item.id)&&item.name.toLocaleLowerCase().includes(inviteQuery.trim().toLocaleLowerCase()));
- return <View style={{gap:12,direction}}>
+ const list=useRef<ConversationListHandle>(null);
+ const lastScrollGroup=useRef<string|null>(null);
+ const nearLiveEnd=useRef(true);
+ useEffect(()=>{nearLiveEnd.current=true;},[chat.selected]);
+ function renderMessage(post:GroupMessage,measuring:boolean){
+  if(!group||!thread)return null;
+  return <View key={post.id} style={{...box,alignSelf:post.sender_id===owner?"flex-end":"flex-start",width:"93%",backgroundColor:post.sender_id===owner?theme.accentSurface:theme.surface}}>
+      <Text style={{color:theme.muted}}>{post.sender_id===owner?"You":thread.members.find(member=>member.user_id===post.sender_id)?.display_name||"HoopCheck member"} · {formatDate(post.created_at)}</Text>
+      {enhanced&&post.reply_to_id?<Text numberOfLines={2} style={{color:theme.muted,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}>{post.reply_preview?.body??words.originalUnavailable}</Text>:null}
+      <Text style={colors}>{post.body}</Text>
+      {enhanced?<><Button secondary disabled={chat.busy} onPress={()=>chat.chooseReply(post)}>{words.reply}</Button>
+       <View accessibilityLabel={words.reactions} style={{flexDirection:"row",gap:4,flexWrap:"wrap"}}>
+        {privateGroupReactionKeys.map(emoji=>{const reaction=post.reactions?.find(item=>item.emoji===emoji);return <Button secondary disabled={chat.busy} key={emoji} accessibilityLabel={`${reaction?.reacted?"Remove":"Add"} ${emoji} reaction${reaction?`, ${reaction.count}`:""}`} accessibilityState={{selected:reaction?.reacted??false}} onPress={()=>void chat.reactTo(post,emoji)}>{emoji}{reaction?` ${reaction.count}`:""}</Button>;})}
+       </View></>:null}
+      {groupMedia?<><Button secondary accessibilityState={{expanded:mediaMessage===post.id}} onPress={()=>setMediaMessage(current=>current===post.id?null:post.id)}>{privateGroupMediaText(language,"attachments")}</Button>
+       {Platform.OS==="web"&&!measuring&&focused&&foreground&&!offline&&mediaMessage===post.id?<PrivateGroupMediaPanel key={owner+":"+group.id+":"+post.id} owner={owner} group={group.id} message={post.id} mine={post.sender_id===owner}/>:null}</>:null}
+       {groupReporting&&post.sender_id!==owner?<><Button secondary accessibilityState={{expanded:reportMessage===post.id}} onPress={()=>setReportMessage(current=>current===post.id?null:post.id)}>{chatSafetyText(language,"report")}</Button>
+       {Platform.OS==="web"&&!measuring&&focused&&foreground&&!offline&&reportMessage===post.id?<PrivateGroupReportPanel key={owner+":"+group.id+":"+post.id} owner={owner} group={group.id} message={post.id} language={language}/>:null}</>:null}
+    </View>;
+ }
+ const activeMedia=groupMedia&&focused&&foreground&&!offline?thread?.messages.find(post=>post.id===mediaMessage):undefined;
+ const activeReport=groupReporting&&focused&&foreground&&!offline?thread?.messages.find(post=>post.id===reportMessage&&post.sender_id!==owner):undefined;
+ return <View style={{flex:1}}><ConversationList key={(chat.selected??"private-group-directory")+":"+Boolean(thread)} listRef={list} rows={thread?.messages??[]} rowKey={row=>row.id} renderRow={renderMessage}
+   testID="hoopchat-private-group-list" style={{flex:1}} contentStyle={{direction,padding:16,paddingBottom:32}}
+   startAtLatest={Boolean(thread?.messages.length)} followLatest={!chat.loading} spacing={10}
+   onScroll={({nativeEvent})=>{nearLiveEnd.current=nativeEvent.contentSize.height-nativeEvent.layoutMeasurement.height-nativeEvent.contentOffset.y<72;}}
+   onWebContentChange={()=>{if(chat.selected&&thread?.messages.length&&(!lastScrollGroup.current||lastScrollGroup.current!==chat.selected||nearLiveEnd.current&&!chat.loading)){lastScrollGroup.current=chat.selected;list.current?.scrollToEnd(false);}}}
+   header={<View style={{gap:12,direction}}>{onClose?<Button secondary onPress={onClose}>Back to HoopChat</Button>:null}
   <BrandHeading accessibilityRole="header">{words.title}</BrandHeading>
   <Text style={{color:theme.muted}}>{words.description}</Text>
   {offline?<Text accessibilityRole="alert" style={colors}>{words.offline}</Text>:null}
@@ -99,28 +129,21 @@ function PrivateGroupPanel({owner,contacts,noticeEvent}:{owner:string;contacts:C
    </View>:null}
    {thread.hasMore?<Button secondary disabled={chat.busy||chat.loading} onPress={()=>void chat.refresh(group.id,thread.messages[0]?.id)}>{words.earlier}</Button>:null}
    {!thread.messages.length?<Text style={{color:theme.muted}}>{words.noMessages}</Text>:null}
-   {thread.messages.map(post=><View key={post.id} style={{...box,alignSelf:post.sender_id===owner?"flex-end":"flex-start",width:"93%",backgroundColor:post.sender_id===owner?theme.accentSurface:theme.surface}}>
-      <Text style={{color:theme.muted}}>{post.sender_id===owner?"You":thread.members.find(member=>member.user_id===post.sender_id)?.display_name||"HoopCheck member"} · {formatDate(post.created_at)}</Text>
-      {enhanced&&post.reply_to_id?<Text numberOfLines={2} style={{color:theme.muted,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}>{post.reply_preview?.body??words.originalUnavailable}</Text>:null}
-      <Text style={colors}>{post.body}</Text>
-      {enhanced?<><Button secondary disabled={chat.busy} onPress={()=>chat.chooseReply(post)}>{words.reply}</Button>
-       <View accessibilityLabel={words.reactions} style={{flexDirection:"row",gap:4,flexWrap:"wrap"}}>
-        {privateGroupReactionKeys.map(emoji=>{const reaction=post.reactions?.find(item=>item.emoji===emoji);return <Button secondary disabled={chat.busy} key={emoji} accessibilityLabel={`${reaction?.reacted?"Remove":"Add"} ${emoji} reaction${reaction?`, ${reaction.count}`:""}`} accessibilityState={{selected:reaction?.reacted??false}} onPress={()=>void chat.reactTo(post,emoji)}>{emoji}{reaction?` ${reaction.count}`:""}</Button>;})}
-       </View></>:null}
-      {groupMedia?<><Button secondary accessibilityState={{expanded:mediaMessage===post.id}} onPress={()=>setMediaMessage(current=>current===post.id?null:post.id)}>{privateGroupMediaText(language,"attachments")}</Button>
-       {focused&&foreground&&!offline&&mediaMessage===post.id?<PrivateGroupMediaPanel key={owner+":"+group.id+":"+post.id} owner={owner} group={group.id} message={post.id} mine={post.sender_id===owner}/>:null}</>:null}
-       {groupReporting&&post.sender_id!==owner?<><Button secondary accessibilityState={{expanded:reportMessage===post.id}} onPress={()=>setReportMessage(current=>current===post.id?null:post.id)}>{chatSafetyText(language,"report")}</Button>
-       {focused&&foreground&&!offline&&reportMessage===post.id?<PrivateGroupReportPanel key={owner+":"+group.id+":"+post.id} owner={owner} group={group.id} message={post.id} language={language}/>:null}</>:null}
-    </View>)}
+   </>:null}</View>:null}</View>} footer={<View style={{gap:10,direction}}>{group&&thread?<>
     {group.unread_count>0&&thread.messages.length>0?<Button secondary disabled={chat.busy} onPress={()=>void chat.readLoaded(thread.messages)}>{words.mark}</Button>:null}
     {enhanced&&chat.reply?<View style={box}><Text style={{color:theme.muted}}>{words.replying}</Text><Text numberOfLines={2} style={colors}>{chat.reply.body}</Text>
       <Button secondary disabled={chat.busy} onPress={()=>chat.chooseReply(null)}>{words.cancel}</Button></View>:null}
     {enhanced&&chat.typing.length>0?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{words.typing}</Text>:null}
     <Input accessibilityLabel={words.message} placeholder={words.placeholder} multiline editable={!chat.busy} maxLength={1200} value={body} onChangeText={value=>{setDraft({id:group.id,body:value});chat.draftChanged(value);}}/>
     <Button disabled={chat.busy||!body.trim()} onPress={()=>void chat.send(body).then(ok=>{if(ok)setDraft(current=>current&&current.id===group.id&&current.body===body?null:current);})}>{words.send}</Button>
-   </>:null}
-  </View>:null}
+</>:null}</View>}/>
+ {Platform.OS!=="web"&&group?<><Sheet open={Boolean(activeMedia)} onClose={()=>setMediaMessage(null)} title={privateGroupMediaText(language,"attachments")}>
+   {activeMedia?<PrivateGroupMediaPanel key={owner+":"+group.id+":"+activeMedia.id} owner={owner} group={group.id} message={activeMedia.id} mine={activeMedia.sender_id===owner}/>:null}
+ </Sheet><Sheet open={Boolean(activeReport)} onClose={()=>setReportMessage(null)} title={chatSafetyText(language,"report")}>
+   {activeReport?<PrivateGroupReportPanel key={owner+":"+group.id+":"+activeReport.id} owner={owner} group={group.id} message={activeReport.id} language={language}/>:null}
+ </Sheet></>:null}
  </View>;
+
 }
 
 

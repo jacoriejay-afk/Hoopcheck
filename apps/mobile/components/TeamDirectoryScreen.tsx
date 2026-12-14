@@ -1,3 +1,6 @@
+import { CourtCardPress } from "./CourtCardPress";
+import { DirectoryListSeparator } from "./DirectoryListSeparator";
+import { FlashList } from "@shopify/flash-list";
 import {directoryCountryLabel,directoryDiscoveryText,type directoryDiscoveryKeys} from "../../../lib/mobile-copy/directory-discovery-copy";
 import {countryFlag} from "../src/countryFlag";
 import {formatNativeNumber} from "../src/native/languageFormat";
@@ -12,12 +15,12 @@ import { Input, Button } from "../src/primitives";
 import { Sheet } from "../components/Sheet";
 import { useCachedRead, useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
-import { Reveal, Skeleton } from "../components/Motion";
+import { ContentLoadingPlaceholder } from "./ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -116,8 +119,8 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
-        <FlatList
-          style={{flex:1}}
+        <FlashList
+          style={{flex:1, width:"100%", maxWidth:700, alignSelf:"center"}}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           ListHeaderComponent={<>
@@ -146,11 +149,11 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           data={items}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
+          ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
-          renderItem={({ item, index }) => (
-            <Reveal key={`${appliedTerm}:${item.id}`} index={index}>
-            <Pressable accessibilityRole="link" accessibilityLabel={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint={copy("teamHint")} accessibilityActions={[{name:"teamActions",label:copy("teamActions")}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
-              <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={46} logoUrl={item.logo_url} logoBg={item.logo_bg} />
+          renderItem={({ item, target }) => (
+            <CourtCardPress accessibilityRole="link" accessibilityLabel={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint={copy("teamHint")} accessibilityActions={[{name:"teamActions",label:copy("teamActions")}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
+              <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={46} logoUrl={target==="Cell" ? item.logo_url : null} logoBg={item.logo_bg} publicDirectoryLogo />
               <View style={styles.cardBody}>
                 <Text style={styles.teamName}>{item.name}</Text>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
@@ -159,13 +162,12 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
                 </View>
               </View>
               <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={theme.muted} />
-            </Pressable>
-            </Reveal>
+            </CourtCardPress>
           )}
-          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>{copy("noResults")}</Text></View>)}
+          ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="teams" label={copy("loading")} /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>{copy("noResults")}</Text></View>)}
           ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>{ft("Team data can change. Confirm contract details directly before signing.")}</Text>}
           onEndReachedThreshold={0.5}
-          onEndReached={() => { if (hasMore && !loading) void nextPage(); }}
+          onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}
         />
       {filterOpen ? <TeamDirectoryFilters key={String(women)} women={women} value={facet} onClose={()=>setFilterOpen(false)} onApply={updateFacet} /> : null}
       <Sheet open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? copy("teamPreview")}>
@@ -190,7 +192,7 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   searchButton: { backgroundColor: theme.button, borderRadius: 13, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
   searchButtonText: { color: theme.onButton, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
-  list: { maxWidth:700,width:"100%",alignSelf:"center",padding: 14, paddingBottom: 12, gap: 4 },
+  list: { padding: 14, paddingBottom: 12 },
   card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, minHeight: 64, paddingVertical: 9, paddingHorizontal: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },

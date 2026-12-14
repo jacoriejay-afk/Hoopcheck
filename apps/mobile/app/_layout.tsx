@@ -13,6 +13,8 @@ import { rememberDestination, takeDestination } from "../src/native/pendingDesti
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
+import { Platform } from "react-native";
+import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
 import { NativeChatPush } from "../src/native/nativeChatPush";
 import { NetworkProvider } from "../src/native/network";
@@ -35,16 +37,10 @@ import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-c
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
-void SplashScreen.preventAutoHideAsync().catch(() => {});
-let nativeSplashHidden = false;
-const splashDeadline = setTimeout(hideNativeSplash, motion.splashDeadline);
-
-function hideNativeSplash() {
-  if (nativeSplashHidden) return;
-  nativeSplashHidden = true;
-  clearTimeout(splashDeadline);
-  void SplashScreen.hideAsync().catch(() => {});
-}
+const hideNativeSplash = startSplashHandoff(Platform.OS !== "web", {
+  hold: SplashScreen.preventAutoHideAsync,
+  hide: SplashScreen.hideAsync,
+}, motion.splashDeadline);
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the bundled font from a literal asset reference.
 const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoopcheck-display.ttf") };
@@ -145,8 +141,9 @@ function RootLayout() {
       <StatusBar style={theme.dark || /^\/(teams|womens)\/(?!leagues$)[^/]+$/.test(pathname) && !signedIn ? "light" : "dark"} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: peerRoutes.has(route.name) ? "none" : reduced || entryRoutes.has(route.name) ? "fade" : "default",
-          animationDuration: reduced ? motion.shortFade : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
+          animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "fade" : "slide_from_right",
+          gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
+          animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => signedIn && route.name === "search" ? <OrangeIdentityHeader includeTopInset onBack={back ? () => navigation.goBack() : undefined} /> : <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
@@ -161,7 +158,7 @@ function RootLayout() {
         <Stack.Screen name="appearance" options={{ title: "Appearance" }} />
         <Stack.Screen name="team-hub/groups/index" options={{ title: "HoopGroups" }} />
         <Stack.Screen name="team-hub/groups/[teamId]" options={{ title: "Club group" }} />
-        <Stack.Screen name="fan-live" options={{ title: "Live Games" }} />
+        <Stack.Screen name="fan-live" options={{ title: "Game Schedule" }} />
         <Stack.Screen name="notifications" options={{ title: "Alerts", headerShown: false }} />
         <Stack.Screen name="messages" options={{ title: "HoopChat", headerShown: false }} />
         <Stack.Screen name="feed-welcome" options={{ title: "HoopFeed Welcome" }} />

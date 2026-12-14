@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { Image, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Image } from "expo-image";
+import { useMotionSetting } from "../src/motion/Provider";
+import { avatarCachePolicy } from "../src/native/avatarCachePolicy";
 import { useEntryTheme } from "../src/theme";
 import { safeAvatar } from "../src/native/playerProfiles";
 
@@ -24,6 +27,7 @@ function AvatarPending({size}:{size:number}) {
 }
 
 function RemoteAvatar({ source, name, size, deferFallback }: { source: string; name: string; size: number; deferFallback: boolean }) {
+  const reduced = useMotionSetting();
   const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
   useEffect(() => {
     if (status !== "loading") return;
@@ -35,7 +39,8 @@ function RemoteAvatar({ source, name, size, deferFallback }: { source: string; n
   return <View style={{ width: size, height: size }}>
     {!loaded && (deferFallback ? <AvatarPending size={size}/> : <AvatarFallback name={name} size={size}/>)}
     <Image alt={`${name} profile photo`} accessibilityLabel={`${name} profile photo`} accessible={loaded} accessibilityElementsHidden={!loaded} importantForAccessibility={loaded ? "auto" : "no-hide-descendants"}
-      source={{ uri: source }} onLoad={() => setStatus(previous => previous === "loading" ? "loaded" : previous)} onError={() => setStatus("failed")}
+      source={{ uri: source }} contentFit="cover" cachePolicy={avatarCachePolicy(source, process.env.EXPO_PUBLIC_SUPABASE_URL)}
+      recyclingKey={source} transition={reduced ? 0 : 200} onLoad={() => setStatus(previous => previous === "loading" ? "loaded" : previous)} onError={() => setStatus("failed")}
       style={{ position: "absolute", top: 0, left: 0, width: size, height: size, borderRadius: size / 2, opacity: loaded ? 1 : 0 }} />
   </View>;
 }

@@ -1,3 +1,4 @@
+import {fixtureScheduleState} from "../../../../lib/game-schedule/index.ts";
 import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
@@ -55,7 +56,7 @@ function api(origin: string) {
   url.pathname = "/api/game-predictions";
   return url;
 }
-export async function readLiveGames(client: SupabaseClient, side: "mens" | "womens", predictionOnly: { origin: string; token: string } | null = null, now = new Date(), request: NativeJsonFetch = fetch, schedule?: ScheduleScope) {
+export async function readLiveGames(client: SupabaseClient, side: "mens" | "womens", predictionOnly: { origin: string; token: string } | null = null, now = new Date(), request: NativeJsonFetch = fetch, schedule?: ScheduleScope, fixtureView: boolean | "past" = false) {
   const timer = deadline();
   try {
     // Query the useful window in PostgREST BEFORE the 500-row cap. A full
@@ -82,12 +83,15 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
           if (!schedule.country || !schedule.name.trim()) return { data: [], error: null };
           query = query.eq("league_name", schedule.name).eq("country", schedule.country);
         }
-      } else query = query.in("status", ["scheduled", "live", "final", "finished", "cancelled", "postponed", "abandoned"]).gte("scheduled_at", since).lte("scheduled_at", until);
+      } else if(fixtureView==="past") query=query.in("status",["scheduled","live","final","finished","postponed","cancelled","abandoned"]).gte("scheduled_at",since).lt("scheduled_at",now.toISOString());
+      else if(fixtureView) query=query.in("status",["scheduled","postponed","cancelled","abandoned"]).gte("scheduled_at",now.toISOString()).lte("scheduled_at",until);
+      else query = query.in("status", ["scheduled", "live", "final", "finished", "cancelled", "postponed", "abandoned"]).gte("scheduled_at", since).lte("scheduled_at", until);
       return await awaitAbortable(()=>query.order("scheduled_at", { ascending: true, nullsFirst: false }).order("id").limit(500).abortSignal(timer.signal),timer.signal,"Games could not load.");
       };
-      let result = await readRows(fields + ",score_updated_at,provider_source");
-      if (result.error?.code === "42703") result = await readRows(fields + ",score_updated_at");
-      if (result.error?.code === "42703") result = await readRows(fields);
+      const fixtureFields="id,team_id,opponent_team_id,opponent_name,status,started_at,ends_at,scheduled_at,league_name,country";
+      let result = await readRows(fixtureView?fixtureFields:fields + ",score_updated_at,provider_source");
+      if (!fixtureView&&result.error?.code === "42703") result = await readRows(fields + ",score_updated_at");
+      if (!fixtureView&&result.error?.code === "42703") result = await readRows(fields);
       if (result.error) throw new Error("Games could not load.");
       games = (result.data ?? []) as unknown as LiveGame[];
     }
@@ -98,9 +102,9 @@ export async function readLiveGames(client: SupabaseClient, side: "mens" | "wome
     const visible = games.filter(game => {
       const tip = Date.parse(game.scheduled_at || "");
       return Number.isFinite(tip) && tip >= recent && tip <= future
-        && !(game.status === "scheduled" && tip < now.getTime() - 4 * 3600000);
+        && (fixtureView==="past" || !(game.status === "scheduled" && tip < now.getTime() - 4 * 3600000));
     });
-    const matched = schedule ? upcomingEntityGames(visible, schedule, now.getTime()) : visible;
+    const matched = schedule ? upcomingEntityGames(visible, schedule, now.getTime()) : fixtureView==="past"?visible.filter(game=>Date.parse(game.scheduled_at||"")<now.getTime()):fixtureView?visible.filter(game=>fixtureScheduleState(game,now.getTime()).upcoming):visible;
     const ids = [...new Set(matched.flatMap(game => [game.team_id, game.opponent_team_id].filter((value): value is string => Boolean(value))))];
     const teams: Record<string, GameTeam> = {};
     // Bound every IN filter. A women's fixture can be stored with its side as the away team.
@@ -168,34 +172,37 @@ async function gameSessionBearer(client:SupabaseClient,owner:string,signal:Abort
   return header;
 }
 
-export async function readGameRoom(client: SupabaseClient, gameId: string, userId: string) {
+export async function readGameRoom(client: SupabaseClient, gameId: string, userId: string, options?: { includeClosedHistory?: boolean; includeAvatars?: boolean }) {
   const timer = deadline();
   try {
     validId(gameId); validId(userId);
     const bearer = await gameSessionBearer(client,userId,timer.signal);
-    const [room, controls, globalBlocksResult] = await Promise.all([
+    const [room, controls, globalBlocksResult] = await awaitAbortable(()=>Promise.all([
       client.rpc("fan_live_chat_room_open", { p_game_id: gameId }).setHeader("Authorization",bearer).abortSignal(timer.signal),
       client.from("fan_live_chat_user_controls").select("target_user_id,is_blocked,is_muted").eq("user_id", userId).setHeader("Authorization",bearer).abortSignal(timer.signal),
       client.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",bearer).abortSignal(timer.signal),
-    ]);
+    ]),timer.signal,"Chat access could not be verified.");
     if (room.error || controls.error || globalBlocksResult.error || !Array.isArray(globalBlocksResult.data) || globalBlocksResult.data.length>500 || globalBlocksResult.data.some(row=>!row||typeof row.blocked_id!=="string"||!uuid.test(row.blocked_id)) || typeof room.data !== "boolean") throw new Error("Chat access could not be verified.");
     await gameSessionBearer(client,userId,timer.signal,bearer);
-    if (!room.data) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string> };
+    if (!room.data && !options?.includeClosedHistory) return { open: false, controls: [] as ChatControl[], messages: [] as ChatMessage[], names: {} as Record<string, string>, avatars: {} as Record<string, string> };
     if (!Array.isArray(controls.data) || controls.data.some(row=>!row||!uuid.test(row.target_user_id)||typeof row.is_blocked!=="boolean"||typeof row.is_muted!=="boolean")) throw Error("Chat safety controls could not be verified.");
-    const result = await client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).setHeader("Authorization",bearer).abortSignal(timer.signal);
+    const result = await awaitAbortable(()=>client.from("fan_live_chat_messages").select("id,body,created_at,user_id").eq("game_id", gameId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(200).setHeader("Authorization",bearer).abortSignal(timer.signal),timer.signal,"Chat history could not be verified.");
     if (result.error || !Array.isArray(result.data) || result.data.length>200 || result.data.some(row=>!row||!uuid.test(row.id)||!uuid.test(row.user_id)||typeof row.body!=="string"||row.body.length>500||typeof row.created_at!=="string"||!Number.isFinite(Date.parse(row.created_at)))) throw new Error("Chat history could not be verified.");
     const blocked = new Set((controls.data ?? []).filter(row => row.is_blocked || row.is_muted).map(row => row.target_user_id));
     const globalBlocks = new Set(globalBlocksResult.data.map(row=>row.blocked_id));
     const messages = ((result.data ?? []) as ChatMessage[]).filter(row => !blocked.has(row.user_id) && !globalBlocks.has(row.user_id)).reverse();
     const authorIds = [...new Set(messages.map(row => row.user_id))];
-    const names: Record<string, string> = {};
+    const names: Record<string, string> = {}, avatars: Record<string, string> = {};
     // Names are optional; missing profile visibility never expands access to the message body.
     for (let offset = 0; offset < authorIds.length; offset += 50) {
-      const profiles = await client.from("profiles").select("id,display_name").in("id", authorIds.slice(offset, offset + 50)).setHeader("Authorization",bearer).abortSignal(timer.signal);
-      if (!profiles.error && Array.isArray(profiles.data)) for (const profile of profiles.data) if (profile&&authorIds.slice(offset,offset+50).includes(profile.id)&&typeof profile.display_name === "string") names[profile.id] = profile.display_name;
+      const profiles = await awaitAbortable(()=>client.from("profiles").select(options?.includeAvatars ? "id,display_name,avatar_url" : "id,display_name").in("id", authorIds.slice(offset, offset + 50)).setHeader("Authorization",bearer).abortSignal(timer.signal),timer.signal,"Chat could not load.");
+      if (!profiles.error && Array.isArray(profiles.data)) for (const profile of profiles.data as unknown[]) if (profile&&typeof profile==="object"&&"id" in profile&&typeof profile.id==="string"&&authorIds.slice(offset,offset+50).includes(profile.id)) {
+        if("display_name" in profile&&typeof profile.display_name === "string") names[profile.id] = profile.display_name;
+        if(options?.includeAvatars && "avatar_url" in profile && typeof profile.avatar_url==="string") avatars[profile.id]=profile.avatar_url;
+      }
     }
     await gameSessionBearer(client,userId,timer.signal,bearer);
-    return { open: true, controls: (controls.data ?? []) as ChatControl[], messages, names };
+    return { open: room.data, controls: (controls.data ?? []) as ChatControl[], messages, names, avatars };
   } finally { timer.clear(); }
 }
 export async function sendGameMessage(client: SupabaseClient, gameId: string, userId: string, text: string) {

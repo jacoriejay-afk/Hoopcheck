@@ -65,7 +65,7 @@ test("cron uses one existing authenticated, bounded provider request per invocat
   assert.match(handler, /AbortSignal\.timeout\(12000\)/);
   assert.match(handler, /cache: "no-store"/);
   assert.equal((handler.match(/await fetch\(/g) || []).length, 1, "Never expand provider calls per invocation");
-  assert.match(handler, /upsert\(rows, \{ onConflict: "provider_source,provider_game_id" \}\)/);
+  assert.match(handler, /upsert\(scheduleTick\?rows\.map\(fixtureFields\):rows, \{ onConflict: "provider_source,provider_game_id" \}\)/);
   assert.match(workflow, /cron: "7,22,37,52 \* \* \* \*"/);
   assert.match(workflow, /LIVE_SCORES_CRON_SECRET/);
   assert.match(workflow, /timeout-minutes: 1/);

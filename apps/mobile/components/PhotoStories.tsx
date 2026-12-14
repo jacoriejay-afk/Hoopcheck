@@ -1,3 +1,5 @@
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useMotionSetting } from "../src/motion/Provider";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback,useEffect,useRef,useState } from "react";
 import { Alert,AppState,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
@@ -22,6 +24,7 @@ const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopche
 type Props={uid:string;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
 export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
  const t=useEntryTheme();
+ const reduced = useMotionSetting();
  const [rows,setRows]=useState<Story[]>([]),[next,setNext]=useState<StoryCursor|null>(null),[selected,setSelected]=useState<string|null>(null);
  const [photo,setPhoto]=useState<Photo|null>(null),[caption,setCaption]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[now,setNow]=useState(()=>Date.now());
  const [audience,setAudience]=useState<StoryAudience>("followers");
@@ -147,12 +150,12 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
  const visible=rows.filter(row=>storyVisible(row,now)&&!blockedIds.includes(row.author_id));
  const current=visible.find(row=>row.id===selected);
  const storyIndex=current?visible.findIndex(row=>row.id===current.id):-1;
- return <Modal visible animationType="slide" onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
+ return <Modal visible animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
   <View style={{padding:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text><Button secondary onPress={close}>Close</Button></View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:12}}>
    <Text style={{color:t.muted}}>Photos are visible to the selected eligible audience for 24 hours. Expiration is not a promise that downloaded copies are erased.</Text>
    {visible.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}}>{visible.map(row=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const active=current?.id===row.id;return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityState={{selected:active}} onPress={()=>setSelected(row.id)} style={{width:80,alignItems:"center",gap:5,minHeight:90}}><View style={{width:62,height:62,borderRadius:31,borderWidth:active?3:2,borderColor:active?t.foreground:t.accent,padding:4,alignItems:"center",justifyContent:"center"}}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Text accessible={false} style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{Array.from(name.trim())[0]?.toUpperCase()||"H"}</Text></View></View><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;})}</ScrollView></View>:null}
-   {current?<View style={{gap:8}}><View accessibilityLabel={`Story ${storyIndex+1} of ${visible.length}`} style={{flexDirection:"row",gap:3}}>{visible.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:index<=storyIndex?t.accent:t.border}}/>)}</View><Text style={{color:t.foreground,fontWeight:"700"}}>{current.profiles?.display_name||"HoopCheck member"}</Text><Text style={{color:t.muted}}>{current.audience==="community"?"Community":"Followers"} · Expires {new Date(current.expires_at).toLocaleString()}</Text>
+   {current?<View style={{gap:8}}><View accessibilityLabel={`Story ${storyIndex+1} of ${visible.length}`} style={{flexDirection:"row",gap:3}}>{visible.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:index<storyIndex?t.accent:t.border}}>{index===storyIndex?<Animated.View entering={reduced?undefined:FadeIn.duration(140)} style={{height:3,borderRadius:2,backgroundColor:t.accent}}/>:null}</View>)}</View><Text style={{color:t.foreground,fontWeight:"700"}}>{current.profiles?.display_name||"HoopCheck member"}</Text><Text style={{color:t.muted}}>{current.audience==="community"?"Community":"Followers"} · Expires {new Date(current.expires_at).toLocaleString()}</Text>
     <FeedMedia key={current.id} userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={!!current.video_url} enabled={true}/>
     {current.body?<Text style={{color:t.foreground}}>{current.body}</Text>:null}
     {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}

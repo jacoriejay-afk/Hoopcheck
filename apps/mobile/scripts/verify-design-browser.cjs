@@ -5,13 +5,14 @@ const fs = require('node:fs');
 const base = process.env.NATIVE_TEST_URL || 'http://127.0.0.1:8092';
 if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw new Error('Local fixture only');
 const output=process.env.DESIGN_SCREENSHOTS || '/tmp/hoopcheck-native-ui';
+const noticeFixture=Array.from({length:102},(_,i)=>({id:`00000000-0000-4000-8000-${String(i+1).padStart(12,"0")}`,target_type:"team",target_id:"22222222-2222-4222-8222-222222222222",notification_type:"team_update",title:`Fixture alert ${i+1}`,body:"Fixture alert body",read_at:"2026-01-02T00:00:00Z",created_at:new Date(Date.UTC(2026,0,1,0,0,-i)).toISOString()}));
 const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-222222222222';
 (async()=>{
  fs.mkdirSync(output,{recursive:true});
  const png=await require('sharp')({create:{width:180,height:80,channels:3,background:'#FF5A1F'}}).png().toBuffer();
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',args:['--no-sandbox']});
  try {for(const theme of ['light','dark']) {
-  const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});const errors=[];let fail=true;let rpcCalls=0;
+  const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});const errors=[];let fail=true;let rpcCalls=0;let useLargeInbox=false;let alertsOlder=0;
   const user={id:uid,aud:'authenticated',role:'authenticated',email:'fixture@example.test',user_metadata:{account_type:'fan'}};
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin===new URL(base).origin)return route.continue();
@@ -20,6 +21,14 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
    if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){assert.equal(route.request().method(),'GET');assert.match(route.request().headers().authorization||'',/^Bearer /);assert.equal(url.searchParams.get('targetType'),'team');assert.equal(url.searchParams.get('targetId'),team);return json({entries:[]});}
    if(url.hostname==='fixture.supabase.co') {
     if(url.pathname==='/auth/v1/user')return json(user);
+    if(url.pathname==='/rest/v1/notifications'&&useLargeInbox) {
+     assert.equal(url.searchParams.get('user_id'),`eq.${uid}`);
+     assert.match(route.request().headers().authorization||'',/^Bearer /);
+     if(route.request().method()==='HEAD')return route.fulfill({status:200,headers:{'content-range':'*/0'}});
+     const before=url.searchParams.get('or');
+     if(before){assert.ok(before.includes(noticeFixture[99].id));alertsOlder++;return json(noticeFixture.slice(100));}
+     return json(noticeFixture.slice(0,100));
+    }
     if(url.pathname==='/rest/v1/rpc/get_own_profile'){
      assert.equal(route.request().method(),'POST');assert.deepEqual(JSON.parse(route.request().postData()||'{}'),{});
      const bearer=route.request().headers().authorization||'';assert.match(bearer,/^Bearer /);
@@ -127,6 +136,24 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.getByRole('button',{name:'Clear filters',exact:true}).click();
   await page.getByText('No notifications yet',{exact:true}).waitFor();
   assert.equal(await alertSearch.inputValue(),'');
+  if(theme==='dark'){
+    useLargeInbox=true;
+    await page.goto(base+'/notifications?tab=activity');
+    await page.getByText('Fixture alert 1',{exact:true}).waitFor();
+    assert.equal(alertsOlder,0,'No background inbox history reads at entry');
+    const last=await page.getByText('Fixture alert 1',{exact:true}).evaluateHandle(el=>{
+      let container=el.parentElement;
+      while(container&&(!/auto|scroll/.test(getComputedStyle(container).overflowY)||container.scrollHeight<=container.clientHeight)){container=container.parentElement;}
+      return container;
+    });
+    assert.ok(await last.evaluate(el=>el!=null),'Virtualized inbox keeps a single scrolling viewport');
+    await last.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await page.getByText('Fixture alert 99',{exact:true}).waitFor();
+    await last.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await page.getByText('Fixture alert 102',{exact:true}).waitFor();
+    assert.equal(alertsOlder,1,'Only one scoped older-page request is made for the cursor');
+    assert.ok(await page.getByText('Fixture alert 1',{exact:true}).count()===0,'Distant offscreen alert is not kept in the row pool');
+  }
   await page.goto(base+'/account');
   fail=true; // Home now reads the same follow contract; inject this failure at the intended screen.
   await page.getByRole('button',{name:'Community',exact:true}).click();
