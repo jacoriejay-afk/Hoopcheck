@@ -183,7 +183,8 @@
       "integration/hoopcheck-secondary-workflow-fixes": false,
       "qa/stripe-trial-isolated-acceptance-held": false,
       "fix/review-report-atomic-decision-held": false,
-      "fix/privacy-export-private-scheduler": false
+      "fix/privacy-export-private-scheduler": false,
+      "fix/deletion-auth-push-cascade": false
     }
   }
 }
