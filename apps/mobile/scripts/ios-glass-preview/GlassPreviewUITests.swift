@@ -42,6 +42,8 @@ final class GlassPreviewUITests: XCTestCase {
       XCTFail("Welcome Appearance control did not become visible")
       return
     }
+    let welcome = element("guest-welcome-glass", in: app)
+    XCTAssertTrue(welcome.waitForExistence(timeout: 12), "The signed-out Welcome screen must render the new glass pane")
     shot("01-HoopCheck-iOS-Welcome", app)
     appearance.tap()
     let native = element("appearance-native-glass", label: "Native Liquid Glass supported", in: app)

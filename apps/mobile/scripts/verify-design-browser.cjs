@@ -48,6 +48,12 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.getByRole('img',{name:'HoopCheck™',exact:true}).waitFor();
   const guestBanner=page.getByTestId('home-welcome-banner');
   await guestBanner.getByRole('heading',{name:/welcome to hoopcheck/i}).waitFor();
+  const guestPane=guestBanner.getByTestId('guest-welcome-glass');
+  await page.waitForFunction(() => {
+    const pane=document.querySelector('[data-testid="guest-welcome-glass"]');
+    return pane && getComputedStyle(pane).backgroundColor==='rgba(0, 0, 0, 0)';
+  });
+  await guestPane.getByRole('heading',{name:/welcome to hoopcheck/i}).waitFor();
   assert.equal(await guestBanner.getByRole('link').count(),0,'Guests never see a member-only action');
   assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Guest Home omits the old promo');
 

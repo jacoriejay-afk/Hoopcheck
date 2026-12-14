@@ -16,7 +16,7 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false, branded = false, darkChrome = false, motionKey, court = false, testID,
+  children, style, intensity, solid = false, native = true, navigation = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, testID,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -30,22 +30,37 @@ export function GlassSurface({
   /** Opt-in single reflection when a stable navigation destination changes. */
   motionKey?: string | number;
   court?: boolean;
+  /** Opt-in for a single hero over its own readable backdrop, not scrolling cards. */
+  translucentContent?: boolean;
   testID?: string;
 }) {
   const theme = useEntryTheme();
   // The safe initial state is opaque until the OS accessibility setting loads.
   const [reduceTransparency, setReduceTransparency] = useState(true);
   useEffect(() => {
+    if (translucentContent && Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      const preference = window.matchMedia("(prefers-reduced-transparency: reduce)");
+      const sync = () => setReduceTransparency(preference.matches);
+      sync();
+      preference.addEventListener?.("change", sync);
+      return () => preference.removeEventListener?.("change", sync);
+    }
+    if (translucentContent && Platform.OS === "android") {
+      setReduceTransparency(false); // A tinted scrim, not a live blur, on Android.
+      return;
+    }
     if (Platform.OS !== "ios") return;
     return observeReducedTransparency(
       () => AccessibilityInfo.isReduceTransparencyEnabled(),
       listener => AccessibilityInfo.addEventListener("reduceTransparencyChanged", listener),
       setReduceTransparency,
     );
-  }, []);
+  }, [translucentContent]);
   const material = theme.glass.material;
-  // Only a few navigation surfaces render an effect; content lists stay solid.
-  const policy = glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, navigation && !solid);
+  // Only navigation and explicitly opted-in heroes can use glass; lists stay solid.
+  const policy = translucentContent
+    ? glassMaterial(material, reduceTransparency, !solid)
+    : glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, navigation && !solid);
   const opaque = policy.opaque;
   const dark = darkChrome || theme.dark;
   const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
@@ -74,7 +89,7 @@ export function GlassSurface({
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={material === "tinted" || (branded && material === "system") ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
       style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :
-      !opaque ? <BlurView pointerEvents="none" accessible={false}
+      !opaque && (!translucentContent || Platform.OS !== "android") ? <BlurView pointerEvents="none" accessible={false}
         intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
     {!opaque && !nativeGlass && tint ? <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} /> : null}
     {branded && !opaque && material === "system" ? <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
