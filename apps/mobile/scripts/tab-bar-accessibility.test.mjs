@@ -1,5 +1,5 @@
 import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
-import {mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
+import {mainDockDestinations,mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
 import {chromeReflectionColors,courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy.ts";
@@ -27,7 +27,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
     '../src/native/languageCopy': {nativeDirection},
-    '../src/native/mainDock': {mainDockRoutes,mainDockSelection,hideMainDock},
+    '../src/native/mainDock': {mainDockDestinations,mainDockRoutes,mainDockSelection,hideMainDock},
     '../src/native/cameraCapture': {nativeCameraEnabled:true},
     '../src/native/highlightExport': {highlightRendererAvailable:()=>true},
     '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled)=>role==="player"&&os!=="web"&&enabled},

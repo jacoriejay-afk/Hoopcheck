@@ -11,6 +11,7 @@ import { nativeDirection } from "../src/native/languageCopy";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { courtChrome } from "../src/native/courtChrome";
 import { glassAppearanceCopy } from "../src/native/glassAppearanceCopy";
+import { mainDockDestinations } from "../src/native/mainDock";
 import type { GlassPreference } from "../src/native/glassPreference";
 
 const styles = [
@@ -42,12 +43,23 @@ export function GlassAppearancePicker() {
   return <View testID="glass-appearance-picker" style={{ direction: nativeDirection(language), gap: 10 }}>
     <BrandHeading accessibilityRole="header" size="navigation">{labels.title}</BrandHeading>
     <Text style={{ ...theme.type.body, color: theme.muted }}>{copy("Choose the finish for navigation across HoopCheck.")}</Text>
-    <View style={{ padding: 12, borderRadius: theme.radius.card, backgroundColor: theme.elevatedSurface }}>
-      <GlassSurface navigation translucentContent branded court style={{ padding: 11, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 8 }}>
-        <Ionicons accessible={false} name="home-outline" color={courtChrome.keyline} size={21} />
-        <Ionicons accessible={false} name="search-outline" color={courtChrome.ink} size={21} />
-        <Ionicons accessible={false} name="notifications-outline" color={courtChrome.ink} size={21} />
-        <Ionicons accessible={false} name="person-outline" color={courtChrome.ink} size={21} />
+    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={{ padding: 12, borderRadius: theme.radius.card, backgroundColor: theme.elevatedSurface }}>
+      <GlassSurface navigation translucentContent branded court style={{ paddingHorizontal: 6, minHeight: 48,
+        flexDirection: "row", alignItems: "center", direction: nativeDirection(language) }}>
+        {mainDockDestinations.map(item => {
+          const home = item.id === "home";
+          const camera = item.id === "camera";
+          return <View key={item.id} style={{ flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" }}>
+            <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center",
+              backgroundColor: camera ? theme.button : home ? courtChrome.pressed : "transparent" }}>
+              <Ionicons accessible={false} name={home ? item.active : item.icon}
+                color={camera ? theme.onButton : home ? courtChrome.ink : courtChrome.quiet} size={21} />
+            </View>
+            {home ? <View style={{ position: "absolute", bottom: -4, width: 14, height: 2,
+              borderRadius: 2, backgroundColor: courtChrome.keyline }} /> : null}
+          </View>;
+        })}
       </GlassSurface>
     </View>
     <View accessibilityRole="radiogroup" accessibilityLabel={labels.title}
