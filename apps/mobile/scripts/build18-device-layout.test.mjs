@@ -35,7 +35,7 @@ test("Build 18: Home menu and search stay in flow with a dedicated scroll viewpo
   assert.match(page, /styles\.pinnedHeader, \{ backgroundColor: theme\.dark\?theme\.background:orangeIdentity\.lightBackground \}/);
   assert.match(page, /pinnedHeader: \{ flexShrink: 0/);
   assert.match(page, /scrollViewport: \{ flex: 1 \}/);
-  assert.match(page, /alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6/);
+  assert.match(page, /alignSelf: "flex-end", direction, width: 260, maxWidth: "100%", marginTop: 6/);
   assert.doesNotMatch(page, /position: "absolute"/);
   assert.match(page, /onScrollBeginDrag=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.match(page, /scrollEnabled=\{!searchOpen\}/);

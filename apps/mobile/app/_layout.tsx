@@ -23,6 +23,7 @@ import { PublicSystemNavigation } from "../components/PublicSystemLinks";
 import { AppLock } from "../components/AppLock";
 import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
+import {secondaryBack,secondaryTitle} from "../src/native/secondaryChrome";
 import { NativePageHeader } from "../components/NativePageHeader";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
@@ -144,7 +145,13 @@ function RootLayout() {
           animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "fade" : "slide_from_right",
           gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
-          header: ({ navigation, options, route, back }) => signedIn && route.name === "search" ? <OrangeIdentityHeader includeTopInset onBack={back ? () => navigation.goBack() : undefined} /> : <NativePageHeader title={options.title || route.name} branded={route.name === "search"} onArena={route.name === "teams/[id]" || route.name === "womens/[id]"} onBack={back ? () => navigation.goBack() : undefined} />,
+          header: ({ navigation, options, route, back }) => {
+            const fallback=back?null:secondaryBack(route.name,signedIn);
+            const onBack=back?()=>navigation.goBack():fallback?()=>router.replace(fallback):undefined;
+            return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
+              <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"}
+                onArena={route.name==="teams/[id]"||route.name==="womens/[id]"} onBack={onBack}/>;
+          },
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.accentText,

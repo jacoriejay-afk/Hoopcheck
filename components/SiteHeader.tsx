@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuthState } from "./AuthProvider";
 import { useLanguage } from "./LanguageProvider";
 import { supabase } from "../lib/supabase";
@@ -14,6 +14,7 @@ function UserIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle
 export default function SiteHeader() {
   const pathname=usePathname();const {signedIn,userId}=useAuthState();const {t}=useLanguage();const [menuOpen,setMenuOpen]=useState(false);const [accountType,setAccountType]=useState("");const [isAdmin,setIsAdmin]=useState(false);
   useEffect(()=>{let live=true;if(!userId){setAccountType("");setIsAdmin(false);return;}setAccountType("");setIsAdmin(false);void Promise.all([supabase.from("profiles").select("account_type").eq("id",userId).maybeSingle(),supabase.rpc("get_current_user_admin_role")]).then(([profile,role])=>{if(live){setAccountType(profile.data?.account_type||"");setIsAdmin(role.data==="admin"||role.data==="moderator");}});return()=>{live=false};},[userId]);
+  const menuToggle = useRef<HTMLButtonElement>(null);
   // Dismiss the mobile navigation after bottom-tab and browser route changes.
   useEffect(() => { setMenuOpen(false); }, [pathname]);
   if(pathname.startsWith("/admin"))return null;
@@ -38,10 +39,24 @@ export default function SiteHeader() {
       {item.label}
     </Link>
   );
-  return <header className={`site-header-global hc-template-header hc-liquid-glass-header${signedIn ? " hc-build25-member-header" : ""}`}>
+  return <header onKeyDown={event=>{
+    if (event.key !== "Escape") return;
+    if (menuOpen && menuToggle.current?.getClientRects().length) {
+      event.preventDefault();
+      closeMenu();
+      menuToggle.current.focus();
+      return;
+    }
+    const openMore=event.currentTarget.querySelector<HTMLDetailsElement>(".hc-header-more[open]");
+    if (openMore?.contains(event.target as Node)) {
+      event.preventDefault();
+      openMore.open=false;
+      openMore.querySelector("summary")?.focus();
+    }
+  }} className={`site-header-global hc-template-header hc-liquid-glass-header${signedIn ? " hc-build25-member-header" : ""}`}>
     <Link href={onHoopFeed ? feedHome : signedIn ? roleHome.href : "/"} className="site-header-brand" aria-label={onHoopFeed ? "HoopFeed™" : "HoopCheck™ home"}>{onHoopFeed ? <span className="hc-header-feed-lockup"><svg className="hc-header-feed-artwork" viewBox="0 0 560 128" width={560} height={128} aria-hidden="true" focusable="false"><use href="/hoopfeed-header-lettering.svg#hoopfeed-artwork" /></svg></span> : <Logo variant="full" size={42} title="HoopCheck™"/>}</Link>
-    <button type="button" className="hc-mobile-menu-toggle" aria-label={menuOpen?"Close menu":"Open menu"} aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span/><span/><span/></button>
-    <nav className={menuOpen?"hc-header-nav is-open":"hc-header-nav"} aria-label="Primary navigation">
+    <button ref={menuToggle} type="button" className="hc-mobile-menu-toggle" aria-controls="hoopcheck-primary-navigation" aria-label={menuOpen?"Close menu":"Open menu"} aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span/><span/><span/></button>
+    <nav id="hoopcheck-primary-navigation" className={menuOpen?"hc-header-nav is-open":"hc-header-nav"} aria-label="Primary navigation">
       <div className="hc-header-links">
         <div className="hc-header-mobile-links">
           {mobileMenuLinks.map(item => navigationLink(item))}

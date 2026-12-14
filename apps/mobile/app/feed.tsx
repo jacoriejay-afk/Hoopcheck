@@ -1,3 +1,4 @@
+import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import { BrandMoment } from "../components/BrandMoment";
 import {useFeedArrival} from "../src/native/useFeedArrival";
 import {feedArrivalLabel} from "../../../lib/mobile-copy/feed-arrival-copy";
@@ -34,7 +35,7 @@ import { CommunityWordmark } from "../components/BrandLockup";
 import { GlassSurface } from "../components/GlassSurface";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Alert, Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, Platform } from "react-native";
+import { Alert, Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, Platform, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -75,6 +76,8 @@ const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoo
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
 export function FeedScreen({ initialReels = false }: { initialReels?: boolean }) {
   const theme = useEntryTheme();
+  const {width,height,fontScale}=useWindowDimensions();
+  const socialLayout=socialSurfaceLayout(width,height,fontScale);
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const social=(key:SocialAccessKey)=>socialAccessText(language,key);
@@ -611,13 +614,13 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
         <BrandHeading accessibilityRole="header" size="page">HoopFeed</BrandHeading>
         <Ionicons accessible={false} name="basketball-outline" color={theme.accentText} size={22}/>
       </View>
-      <View accessibilityRole="tablist" style={{flexDirection:"row",gap:5,backgroundColor:orangeIdentity.subnav,borderTopLeftRadius:9,borderTopRightRadius:9,overflow:"hidden"}}>
+      <View accessibilityRole="tablist" style={{flexDirection:"row",gap:5,flexWrap:socialLayout.wrapTabs?"wrap":"nowrap",backgroundColor:orangeIdentity.subnav,borderTopLeftRadius:9,borderTopRightRadius:9,overflow:"hidden"}}>
       {(["all","explore","saved","reels"] as const).filter(value=>value!=="reels"||nativeCuratedReelsEnabled).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);
         return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} aria-selected={selected} accessibilityLabel={value==="all"?"HoopFeed":value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"} onPress={()=>{
           setReels(value==="reels");
           if(value!=="reels"){setSavedMode({owner:uid!,enabled:value==="saved"});setExplore(current=>({owner:uid!,active:value==="explore",search:current.owner===uid?current.search:"",applied:current.owner===uid?current.applied:"",filter:current.owner===uid?current.filter:"all",target:current.owner===uid?current.target:"posts"}));}
-        }} style={{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:0,backgroundColor:"transparent",borderBottomWidth:3,borderColor:selected?"#FFFFFF":"transparent",paddingHorizontal:3}}><Text style={{color:selected?"#FFFFFF":"#FFF0E7",fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"600",fontSize:14,textAlign:"center"}}>{value==="all"?feedCopy("posts"):value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"}</Text></Pressable>;
+        }} style={{flexGrow:1,flexBasis:socialLayout.wrapTabs?"46%":0,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:0,backgroundColor:"transparent",borderBottomWidth:3,borderColor:selected?"#FFFFFF":"transparent",paddingHorizontal:6,paddingVertical:4}}><Text style={{width:"100%",color:selected?"#FFFFFF":"#FFF0E7",fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"600",fontSize:14,textAlign:"center"}}>{value==="all"?feedCopy("posts"):value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"}</Text></Pressable>;
       })}
     </View></View>
     {reels&&nativeReelSubmissionsEnabled&&account.user.accountType==="player"?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>router.push("/account/reel-submissions")}>My Reel submissions</Button></View>:null}
@@ -787,8 +790,8 @@ export function FeedScreen({ initialReels = false }: { initialReels?: boolean })
     {uid && sharePost ? <Modal key={scope+sharePost.id} visible transparent animationType="fade" onRequestClose={()=>setSharePanel(null)}>
       <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,justifyContent:"flex-end",backgroundColor:"rgba(0,0,0,.48)"}}>
         <Pressable accessibilityRole="button" accessibilityLabel={composerText(language,"closeShare")} onPress={()=>setSharePanel(null)} style={{flex:1}}/>
-        <SafeAreaView edges={["bottom","left","right"]} accessibilityViewIsModal style={{maxHeight:"80%",backgroundColor:theme.surface,borderTopLeftRadius:24,borderTopRightRadius:24}}>
-          <ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{padding:12}}>
+        <SafeAreaView edges={["bottom","left","right"]} accessibilityViewIsModal style={{maxHeight:"80%",flexShrink:1,backgroundColor:theme.surface,borderTopLeftRadius:24,borderTopRightRadius:24}}>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flexGrow:0,flexShrink:1}} contentContainerStyle={{padding:12}}>
             <FeedSharePanel canRepost={canWrite && sharePost.post_kind !== "poll" && sharePost.expires_at === null}
               onReposted={id => { setSharePanel(null); router.push({ pathname: "/feed", params: { post: id } }); }}
               key={scope+sharePost.id} userId={uid} role={account.user.accountType} postId={sharePost.id} author={sharePost.profiles?.display_name||"HoopCheck member"} preview={sharePost.body||""} origin={origin} token={token} active={()=>shareAccess.current?.scope===scope&&shareAccess.current.id===sharePost.id&&viewer.current.scope===scope&&viewer.current.canRead} onClose={()=>setSharePanel(null)}/>

@@ -7,7 +7,7 @@ import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { gamePredictionTransport } from "../src/native/gamePredictionSession";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { SectionList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { SectionList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { GameChat } from "../components/GameChat";
@@ -44,7 +44,8 @@ export default function LiveGames() {
   const [sideChoice, setSideChoice] = useState<{ owner: string; side: "mens" | "womens" } | null>(null);
   const side = sideChoice && sideChoice.owner === uid ? sideChoice.side : "mens";
   const [savingSide, setSavingSide] = useState(false);
-  const [panel, setPanel] = useState<"chat" | "predictions">("chat");
+  const [panel, setPanel] = useState<"chat" | "predictions" | "attendance">("chat");
+  const {height,width,fontScale}=useWindowDimensions();
   useEffect(() => { if (account?.user.accountType === "player" && !account.features.canUseLiveGameChat) setPanel("predictions"); }, [account?.user.accountType, account?.features.canUseLiveGameChat]);
   const allowed = Boolean(uid && !offline && (account.features.canUseLiveGameHub || account.user.accountType === "player"));
   const [past,setPast]=useState(requestedSection==="results"||requestedSection==="past");
@@ -206,12 +207,18 @@ export default function LiveGames() {
     };
   }, [sectionGames, countryFocus, leagueFocus, presence, presenceFresh, clockMs, checkedAtMs, allGroups, expandedGroups]);
   if (accountLoading) return <View style={{ flex: 1, backgroundColor: theme.background, justifyContent: "center" }}><HoopCheckLoading label="Checking Game Center access…" /></View>;
-  if (!allowed || !account) return <View style={{ flex: 1, backgroundColor: theme.background, padding: 24, gap: 16, justifyContent: "center" }}>
+  if (!allowed || !account) return <ScrollView style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{flexGrow:1,width:"100%",maxWidth:640,alignSelf:"center",padding:24,gap:16,justifyContent:"center"}}>
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>Game Center</Text>
     <Text style={textStyle}>{offline ? "You’re offline. Reconnect to verify game access." : account ? "Game chat is available to eligible Pro and Premium members. Free players retain game predictions." : accountError || "Sign in to verify Game Center access."}</Text>
     {!account || offline ? <Button secondary onPress={retry}>Verify access again</Button> : null}
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
-  </View>;
+  </ScrollView>;
+  const selfAttendance=nativeArenaSelfEnabled && !!uid && account.features.canUseLiveGameHub &&
+    (Platform.OS==="ios"||Platform.OS==="android") && (account.user.accountType==="player"||account.user.accountType==="fan");
+  const venueAttendance=NATIVE2_ENABLED.arenaCheckIn && !!uid && account.features.canUseLiveGameHub;
+  const hasAttendance=selfAttendance||venueAttendance;
+  const currentPanel=panel==="attendance"&&!hasAttendance?"chat":panel;
+  const compactRoom=height<680||fontScale>=1.35;
   const chatEnabled = active && account.features.canUseLiveGameChat && !offline;
   const showDiscovery = Boolean(data && scheduleView !== "missing-link" && !isExactRoomRead);
   const emptySchedule = scheduleView === "checking" ? <ContentLoadingPlaceholder variant="fixtures" label="Checking current fixtures" />
@@ -228,23 +235,31 @@ export default function LiveGames() {
     <View style={{ padding: theme.spacing.md, gap: theme.spacing.sm }}>
       {!game ? <>
       <GlassSurface navigation branded style={{borderRadius:16,padding:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:23}}>{past?"Past fixtures":"Upcoming fixtures"}</Text><Text style={{color:theme.muted}}>{data?sectionGames.length+" fixtures · ":""}Times shown in your local time</Text></GlassSurface>
-      <View accessibilityRole="tablist" style={{flexDirection:"row",gap:12}}>
-        {([false,true] as const).map(value=><Pressable key={String(value)} accessibilityRole="tab" accessibilityState={{selected:value===past}} onPress={()=>{setPast(value);setCountryFocus("");setLeagueFocus("");setExpandedGroups([]);setAllGroups(false);}} style={{minHeight:44,justifyContent:"center",paddingHorizontal:8,borderBottomWidth:2,borderColor:value===past?theme.accent:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{value?"Past fixtures":"Upcoming"}</Text></Pressable>)}
+      <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:12}}>
+        {([false,true] as const).map(value=><Pressable key={String(value)} accessibilityRole="tab" accessibilityState={{selected:value===past}} onPress={()=>{setPast(value);setCountryFocus("");setLeagueFocus("");setExpandedGroups([]);setAllGroups(false);}} style={{minHeight:44,maxWidth:"100%",justifyContent:"center",paddingHorizontal:8,borderBottomWidth:2,borderColor:value===past?theme.accent:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{value?"Past fixtures":"Upcoming"}</Text></Pressable>)}
       </View>
       {account.features.canSwitchBasketballSide ? <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 12, padding: 0, borderBottomWidth: 1, borderColor: theme.border }}>{(["mens", "womens"] as const).map(value => <Pressable key={value} accessibilityRole="tab" aria-selected={side === value} accessibilityState={{ selected: side === value }} disabled={savingSide || sideChoice?.owner !== uid} onPress={() => void chooseSide(value)} style={{ flex: 1, minHeight: 44, justifyContent: "center", alignItems: "center", borderBottomWidth: side === value ? 3 : 0, borderColor: theme.accent }}><Text style={{ color: side === value ? theme.accent : theme.foreground, fontWeight: "800" }}>{value === "mens" ? "Men" : "Women"}</Text></Pressable>)}</View> : <Text style={{ color: theme.muted }}>{side === "mens" ? "Men’s basketball" : "Women’s basketball"}</Text>}</> : null}
-      {data ? <Text testID="game-data-checked" style={{ color: theme.muted, fontSize: 12 }}>
+      {data && (!game||!compactRoom) ? <Text testID="game-data-checked" style={{ color: theme.muted, fontSize: 12 }}>
         {lastCheckedLabel(checkedAtMs!, clockMs)}
       </Text> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{error}</Text> : null}
       {scheduleView==="stale" ? <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: theme.muted }}>Could not refresh. Previously loaded fixtures may have changed.</Text><Button secondary disabled={refreshing} onPress={refresh}>Retry game refresh</Button></View> : null}
-      {gameId ? <Button secondary onPress={() => router.replace({pathname:"/fan-live",params:{side}})}>All games</Button> : null}
+      {gameId ? <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:6}}>
+        <Button secondary style={compactRoom?{minHeight:44,alignSelf:"flex-start",paddingVertical:6}:undefined} onPress={() => router.replace({pathname:"/fan-live",params:{side}})}>All games</Button>
+        {data&&game&&compactRoom?<Text testID="game-data-checked" style={{color:theme.muted,fontSize:12,flexShrink:1}}>{lastCheckedLabel(checkedAtMs!,clockMs)}</Text>:null}
+      </View> : null}
     </View>
     {game ? <View style={{ flex: 1, paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
-      <GlassSurface solid style={{ padding: 0, borderRadius: theme.radius.hero, borderWidth: 0 }}><GameFixtureCard game={game} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} featured active={active} /></GlassSurface>
-      <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 20 }}>{(["chat", "predictions"] as const).map(value => <Pressable key={value} accessibilityRole="tab" aria-selected={panel === value} accessibilityState={{ selected: panel === value }} onPress={() => setPanel(value)} style={{ flex:1,minHeight: 44, justifyContent: "center",borderBottomWidth:panel===value?3:1,borderColor:panel===value?theme.accent:theme.border }}><Text style={{ color: panel === value ? theme.accent : theme.foreground, fontWeight: "800" }}>{value === "chat" ? "Chat" : "Predictions"}</Text></Pressable>)}</View>
-      {nativeArenaSelfEnabled && active && uid && account.features.canUseLiveGameHub ? <ArenaSelfAttendance key={"self:"+uid+":"+game.id} owner={uid} gameId={game.id}/> : null}
-      {NATIVE2_ENABLED.arenaCheckIn && active && uid && account.features.canUseLiveGameHub ? <ArenaAttendance key={uid+":"+game.id} owner={uid} gameId={game.id}/> : null}
-      {panel === "chat" ? <GameChat key={`${uid}:${game.id}`} gameId={game.id} userId={uid!} enabled={chatEnabled} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}><GamePrediction key={`${uid}:${game.id}`} game={game} userId={uid!} homeName={data?.teams[game.team_id]?.name || "Home team"} awayName={data?.teams[game.opponent_team_id || ""]?.name || game.opponent_name} active={active} /></ScrollView>}
+      <ScrollView style={{flexGrow:0,maxHeight:compactRoom?Math.max(95,height*.28):undefined}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={compactRoom}>
+        <GlassSurface solid style={{ padding: 0, borderRadius: theme.radius.hero, borderWidth: 0 }}><GameFixtureCard game={game} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} featured active={active} compact={compactRoom} /></GlassSurface>
+      </ScrollView>
+      <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",columnGap:10,rowGap:4}}>
+        {(["chat","predictions",...(hasAttendance?["attendance"] as const:[])] as const).map(value=><Pressable key={value} accessibilityRole="tab" aria-selected={currentPanel===value} accessibilityState={{selected:currentPanel===value}} onPress={()=>setPanel(value)} style={{flexGrow:1,flexBasis:width<290||fontScale>=1.4?"42%":"24%",minWidth:0,minHeight:44,justifyContent:"center",borderBottomWidth:currentPanel===value?3:1,borderColor:currentPanel===value?theme.accent:theme.border}}><Text style={{color:currentPanel===value?theme.accentText:theme.foreground,fontWeight:"800",textAlign:"center"}}>{value==="chat"?"Chat":value==="predictions"?"Predictions":"Check-in"}</Text></Pressable>)}
+      </View>
+      {currentPanel==="attendance" ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom:32,gap:12}}>
+        {selfAttendance&&active&&uid?<ArenaSelfAttendance key={"self:"+uid+":"+game.id} owner={uid} gameId={game.id}/>:null}
+        {venueAttendance&&active&&uid?<ArenaAttendance key={uid+":"+game.id} owner={uid} gameId={game.id}/>:null}
+      </ScrollView> : currentPanel === "chat" ? <GameChat key={`${uid}:${game.id}`} gameId={game.id} userId={uid!} enabled={chatEnabled} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}><GamePrediction key={`${uid}:${game.id}`} game={game} userId={uid!} homeName={data?.teams[game.team_id]?.name || "Home team"} awayName={data?.teams[game.opponent_team_id || ""]?.name || game.opponent_name} active={active} /></ScrollView>}
     </View> : <SectionList sections={sections} stickySectionHeadersEnabled={false} renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={{ fontFamily:"HoopCheckDisplay",fontSize:21,lineHeight:27,color:theme.foreground,paddingVertical:theme.spacing.md,borderTopWidth:1,borderColor:theme.border }}>{section.title}{presenceFresh&&section.chatting>0?` · ${section.chatting} in chat`:""}</Text>}
     renderSectionFooter={({section})=>section.total>3?<Pressable accessibilityRole="button" onPress={()=>setExpandedGroups(current=>current.includes(section.title)?current.filter(item=>item!==section.title):[...current,section.title])}
       style={{minHeight:44,justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:theme.border,borderRadius:14,marginTop:8,backgroundColor:theme.surface}}>

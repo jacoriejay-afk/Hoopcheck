@@ -84,8 +84,8 @@ function PrivateGroupPanel({owner,contacts,noticeEvent,onClose}:{owner:string;co
  }
  const activeMedia=groupMedia&&focused&&foreground&&!offline?thread?.messages.find(post=>post.id===mediaMessage):undefined;
  const activeReport=groupReporting&&focused&&foreground&&!offline?thread?.messages.find(post=>post.id===reportMessage&&post.sender_id!==owner):undefined;
- return <View style={{flex:1}}><ConversationList key={(chat.selected??"private-group-directory")+":"+Boolean(thread)} listRef={list} rows={thread?.messages??[]} rowKey={row=>row.id} renderRow={renderMessage}
-   testID="hoopchat-private-group-list" style={{flex:1}} contentStyle={{direction,padding:16,paddingBottom:32}}
+ return <View style={{flex:1,minHeight:0}}><ConversationList key={(chat.selected??"private-group-directory")+":"+Boolean(thread)} listRef={list} rows={thread?.messages??[]} rowKey={row=>row.id} renderRow={renderMessage}
+   testID="hoopchat-private-group-list" style={{flex:1,minHeight:0}} keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} contentStyle={{direction,padding:16,paddingBottom:16}}
    startAtLatest={Boolean(thread?.messages.length)} followLatest={!chat.loading} spacing={10}
    onScroll={({nativeEvent})=>{nearLiveEnd.current=nativeEvent.contentSize.height-nativeEvent.layoutMeasurement.height-nativeEvent.contentOffset.y<72;}}
    onWebContentChange={()=>{if(chat.selected&&thread?.messages.length&&(!lastScrollGroup.current||lastScrollGroup.current!==chat.selected||nearLiveEnd.current&&!chat.loading)){lastScrollGroup.current=chat.selected;list.current?.scrollToEnd(false);}}}
@@ -129,14 +129,14 @@ function PrivateGroupPanel({owner,contacts,noticeEvent,onClose}:{owner:string;co
    </View>:null}
    {thread.hasMore?<Button secondary disabled={chat.busy||chat.loading} onPress={()=>void chat.refresh(group.id,thread.messages[0]?.id)}>{words.earlier}</Button>:null}
    {!thread.messages.length?<Text style={{color:theme.muted}}>{words.noMessages}</Text>:null}
-   </>:null}</View>:null}</View>} footer={<View style={{gap:10,direction}}>{group&&thread?<>
-    {group.unread_count>0&&thread.messages.length>0?<Button secondary disabled={chat.busy} onPress={()=>void chat.readLoaded(thread.messages)}>{words.mark}</Button>:null}
+   </>:null}</View>:null}</View>} footer={group&&thread&&group.unread_count>0&&thread.messages.length>0?<Button secondary disabled={chat.busy} onPress={()=>void chat.readLoaded(thread.messages)}>{words.mark}</Button>:null}/>
+ {group&&thread?<View testID="private-group-pinned-composer" style={{gap:6,direction,paddingHorizontal:12,paddingVertical:8,backgroundColor:theme.background,borderTopWidth:1,borderTopColor:theme.border}}>
     {enhanced&&chat.reply?<View style={box}><Text style={{color:theme.muted}}>{words.replying}</Text><Text numberOfLines={2} style={colors}>{chat.reply.body}</Text>
       <Button secondary disabled={chat.busy} onPress={()=>chat.chooseReply(null)}>{words.cancel}</Button></View>:null}
     {enhanced&&chat.typing.length>0?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{words.typing}</Text>:null}
-    <Input accessibilityLabel={words.message} placeholder={words.placeholder} multiline editable={!chat.busy} maxLength={1200} value={body} onChangeText={value=>{setDraft({id:group.id,body:value});chat.draftChanged(value);}}/>
+    <Input accessibilityLabel={words.message} placeholder={words.placeholder} multiline style={{minHeight:48,maxHeight:104,textAlignVertical:"top",paddingVertical:9}} editable={!chat.busy} maxLength={1200} value={body} onChangeText={value=>{setDraft({id:group.id,body:value});chat.draftChanged(value);}}/>
     <Button disabled={chat.busy||!body.trim()} onPress={()=>void chat.send(body).then(ok=>{if(ok)setDraft(current=>current&&current.id===group.id&&current.body===body?null:current);})}>{words.send}</Button>
-</>:null}</View>}/>
+</View>:null}
  {Platform.OS!=="web"&&group?<><Sheet open={Boolean(activeMedia)} onClose={()=>setMediaMessage(null)} title={privateGroupMediaText(language,"attachments")}>
    {activeMedia?<PrivateGroupMediaPanel key={owner+":"+group.id+":"+activeMedia.id} owner={owner} group={group.id} message={activeMedia.id} mine={activeMedia.sender_id===owner}/>:null}
  </Sheet><Sheet open={Boolean(activeReport)} onClose={()=>setReportMessage(null)} title={chatSafetyText(language,"report")}>

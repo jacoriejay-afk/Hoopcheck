@@ -258,7 +258,7 @@ export default function Notifications() {
     <OrangeIdentityHeader includeTopInset />
     <GlassSurface navigation branded court style={{marginHorizontal:10,marginTop:4,marginBottom:5,paddingHorizontal:12,paddingTop:10,paddingBottom:6,gap:8}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:courtChrome.keyline}}/><View style={{flex:1}}><BrandHeading accessibilityRole="header" size="page" tone={courtChrome.ink}>{ft("Alerts")}</BrandHeading><Text style={{color:courtChrome.quiet,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
-      <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 7 }}>
+      <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap:"wrap", gap: 7 }}>
         {([
           { id: "activity", label: "Activity" },
           { id: "chat", label: "HoopChat" },
@@ -268,14 +268,14 @@ export default function Notifications() {
           accessibilityState={{ selected: section === tab.id }} aria-selected={section === tab.id}
           onPress={() => { haptic("tab"); setSection(tab.id); router.setParams({ tab: tab.id }); }}
           style={({pressed}) => ({
-            minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center",
+            minHeight: 44, flexGrow:1, flexBasis:75, minWidth:0, paddingHorizontal:6, paddingVertical:4, alignItems: "center", justifyContent: "center",
             borderRadius: 12, borderWidth: section === tab.id ? 1 : 0,
             borderColor: courtChrome.keyline,
             backgroundColor: section === tab.id ? courtChrome.pressed : "transparent",
             opacity: pressed ? .8 : 1,
           })}>
           <Text style={{ color: courtChrome.ink,
-            fontSize: 13, fontWeight: "800" }}>{tabText(tab.id)}</Text>
+            fontSize: 13, fontWeight: "800",textAlign:"center",flexShrink:1 }}>{tabText(tab.id)}</Text>
         </Pressable>)}
       </View>
     </GlassSurface>
@@ -294,7 +294,7 @@ export default function Notifications() {
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12 }}>{copy[value]}</Text></Pressable>)}</View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,borderWidth:1,borderColor:theme.glassBorder,borderRadius:12,paddingHorizontal:10}}>
         <Ionicons name="search-outline" size={18} color={theme.muted}/>
-        <TextInput accessibilityLabel={ft("Search loaded alerts")} placeholder={ft("Search loaded alerts")} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minHeight:44,color:theme.foreground,fontSize:14}}/>
+        <TextInput accessibilityLabel={ft("Search loaded alerts")} placeholder={ft("Search loaded alerts")} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minWidth:0,minHeight:44,color:theme.foreground,fontSize:14,textAlign:direction==="rtl"?"right":"left"}}/>
         {query.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={ft("Clear")} onPress={()=>setQuery("")} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close-circle-outline" size={19} color={theme.muted}/></Pressable> : null}
       </View>
       {query.trim() ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{loadedAlertLabel(language)}: {count(visibleItems.length)}{hasMore ? ` · ${copy.searchOlder}` : ""}</Text> : null}

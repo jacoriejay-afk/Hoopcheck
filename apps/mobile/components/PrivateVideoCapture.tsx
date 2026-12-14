@@ -1,3 +1,5 @@
+import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
+import {nativeDirection} from "../src/native/languageCopy";
 import {socialFeedbackText,type SocialFeedbackKey} from "../../../lib/mobile-copy/social-feedback-copy";
 import {socialAccessText} from "../../../lib/mobile-copy/social-access-copy";
 import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
@@ -58,7 +60,8 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
   const ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
   const feedback=(key:SocialFeedbackKey)=>socialFeedbackText(language,key);
  const t=useEntryTheme(),router=useRouter();
- const {height,width}=useWindowDimensions();
+ const {height,width,fontScale}=useWindowDimensions();
+ const {stackActions}=socialSurfaceLayout(width,height,fontScale);
  const previewWidth=Math.min(280,Math.max(120,width-72),Math.max(160,height*.48)*9/16),previewHeight=previewWidth*16/9;
  const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
  const [spotlight,setSpotlight]=useState<HoopCamPoint[]|undefined>(undefined);
@@ -300,7 +303,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  if(photo&&open===null&&purpose==="highlight")return <HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readPhotoSession}
   onRetake={()=>void start()} onExit={clear} onPublished={()=>{clear();router.navigate("/feed");}}/>;
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage(reelEditorText(language,"publishedSafety"));if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id&&tagAfter)router.push({pathname:"/feed",params:{post:id,tagPost:"1"}});}}/>;
- return <ScrollView style={{flex:1,backgroundColor:purpose==="highlight"&&!t.dark?orangeIdentity.lightBackground:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
+ return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:purpose==="highlight"&&!t.dark?orangeIdentity.lightBackground:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   {purpose==="highlight"?<GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
    <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground}}>{uri?"HoopCam Studio":"HoopCam"}</Text><Text style={{color:t.muted,fontSize:12}}>{branded?"Branded preview":ct("video")+" · "+ct("permissionIntro")}</Text></View><Ionicons name={branded?"checkmark-circle-outline":"videocam-outline"} size={24} color={t.accent}/></View>
   </GlassSurface>:<Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{socialAccessText(language,"verification")}</Text>}
@@ -317,7 +320,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
     </GlassSurface>:<Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button>}
    {purpose==="highlight"&&highlightRendererAvailable()?<>
     {hoopCamEditorAvailable()&&!branded?<View style={{gap:12}}>
-     <GlassSurface navigation branded motionKey={activeTool} style={{padding:5,borderRadius:24}}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:4}}>{visibleTools.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{selected:activeTool===item.id,disabled:busy}} disabled={busy} onPress={()=>setTool(item.id)} style={{minWidth:80,maxWidth:128,minHeight:62,paddingHorizontal:9,paddingVertical:8,borderRadius:18,backgroundColor:activeTool===item.id?t.accentSurface:"transparent",alignItems:"center",justifyContent:"center",gap:5}}><Ionicons name={item.icon} size={22} color={activeTool===item.id?t.accent:t.foreground}/><Text numberOfLines={2} style={{color:activeTool===item.id?t.accent:t.foreground,fontSize:11,textAlign:"center",fontWeight:"700"}}>{item.label}</Text></Pressable>)}</ScrollView></GlassSurface>
+     <GlassSurface navigation branded motionKey={activeTool} style={{padding:5,borderRadius:24}}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:4}}>{visibleTools.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{selected:activeTool===item.id,disabled:busy}} disabled={busy} onPress={()=>setTool(item.id)} style={{minWidth:80,maxWidth:128,minHeight:62,paddingHorizontal:9,paddingVertical:8,borderRadius:18,backgroundColor:activeTool===item.id?t.accentSurface:"transparent",alignItems:"center",justifyContent:"center",gap:5}}><Ionicons name={item.icon} size={22} color={activeTool===item.id?t.accent:t.foreground}/><Text style={{color:activeTool===item.id?t.accent:t.foreground,fontSize:11,textAlign:"center",fontWeight:"700"}}>{item.label}</Text></Pressable>)}</ScrollView></GlassSurface>
      {activeTool==="spotlight"&&hoopCamSpotlightAvailable()?<HoopCamSpotlightEditor uri={uri} busy={busy} value={spotlight} onChange={setSpotlight}/>:null}
      {activeTool==="text"&&hoopCamTextAvailable()?<HoopCamTextEditor uri={uri} busy={busy} value={floatingText} onChange={setFloatingText}/>:null}
      {activeTool==="drawing"&&hoopCamDrawingAvailable()?<HoopCamDrawingEditor uri={uri} busy={busy} strokes={drawing} onChange={setDrawing}/>:null}
@@ -341,9 +344,9 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
      {activeTool==="timing"&&hoopCamTrimAvailable()?<View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ft("Trim clip")}</Text>
       <Text style={{color:t.muted}}>Use the video preview to find the desired start and end. Enter seconds (e.g. 2.5 to 12). Leave both blank for the entire recording.</Text>
-      <View style={{flexDirection:"row",gap:10}}>
-       <View style={{flex:1,gap:4}}><Text style={{color:t.foreground}}>{ct("trimStart")}</Text><TextInput accessibilityLabel={ct("trimStart")} keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimStart} onChangeText={setTrimStart} placeholder="0" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
-       <View style={{flex:1,gap:4}}><Text style={{color:t.foreground}}>{ct("trimEnd")}</Text><TextInput accessibilityLabel={ct("trimEnd")} keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimEnd} onChangeText={setTrimEnd} placeholder="12" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
+      <View style={{flexDirection:stackActions?"column":"row",gap:10}}>
+       <View style={{flex:stackActions?undefined:1,minWidth:0,gap:4}}><Text style={{color:t.foreground}}>{ct("trimStart")}</Text><TextInput accessibilityLabel={ct("trimStart")} keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimStart} onChangeText={setTrimStart} placeholder="0" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
+       <View style={{flex:stackActions?undefined:1,minWidth:0,gap:4}}><Text style={{color:t.foreground}}>{ct("trimEnd")}</Text><TextInput accessibilityLabel={ct("trimEnd")} keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimEnd} onChangeText={setTrimEnd} placeholder="12" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
       </View>
       <Button secondary disabled={busy} onPress={()=>{setTrimStart("");setTrimEnd("");}}>{ct("fullRecording")}</Button>
      </View>:null}

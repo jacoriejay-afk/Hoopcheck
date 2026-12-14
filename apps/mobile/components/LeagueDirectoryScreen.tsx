@@ -2,6 +2,7 @@ import { CourtCardPress } from "./CourtCardPress";
 import { DirectoryListSeparator } from "./DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../src/native/languageCopy";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { publicDirectoryShare } from "../src/native/directoryQuickActions";
 import { Sheet } from "./Sheet";
@@ -26,6 +27,7 @@ const PAGE_SIZE = TEAM_PAGE_SIZE;
 
 export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
   const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const styles = createStyles(theme);
@@ -87,7 +89,7 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
   function updateCountry(value:string){setCountryOpen(false);if(value===country)return;invalidate();setCountry(value);}
 
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
         <FlashList
           style={{flex:1, width:"100%", maxWidth:700, alignSelf:"center"}}
           keyboardShouldPersistTaps="handled"
@@ -96,7 +98,7 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
 <OfflineBanner savedAt={savedAt} />
       <View style={styles.header}>
         <Text style={styles.kicker}>DIRECTORY</Text>
-        <Text style={styles.title}>{women ? "Women’s leagues" : "Find a league"}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{women ? "Women’s leagues" : "Find a league"}</Text>
         <Text style={styles.subtitle}>{women ? "Explore women’s basketball leagues and competition levels." : "Explore men’s professional basketball leagues and competition levels."}</Text>
         <Pressable
           accessibilityRole="link"
@@ -106,9 +108,9 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
           <Text style={styles.openProfile}>{women ? "Browse men’s leagues →" : "Browse women’s leagues →"}</Text>
         </Pressable>
         <View style={styles.searchRow}>
-          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder="League, country or level" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel={ft("League, country or level")} placeholder={ft("League, country or level")} placeholderTextColor={theme.muted} style={[styles.input,{textAlign:direction==="rtl"?"right":"left"}]} />
         </View>
-        <View style={{flexDirection:"row",alignItems:"center",gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Filter leagues by country" onPress={()=>setCountryOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>{country||"All countries"} ▾</Text></Pressable>{country?<Button secondary onPress={()=>updateCountry("")}>{ft("Clear")}</Button>:null}</View>
+        <View style={{flexDirection:"row",alignItems:"center",gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Filter leagues by country" onPress={()=>setCountryOpen(true)} style={{flex:1,minWidth:0,minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{country||"All countries"} ▾</Text></Pressable>{country?<Button secondary onPress={()=>updateCountry("")}>{ft("Clear")}</Button>:null}</View>
         {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         <Text style={styles.count}>{loading ? "Loading leagues…" : error && !items.length ? "League results unavailable" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>

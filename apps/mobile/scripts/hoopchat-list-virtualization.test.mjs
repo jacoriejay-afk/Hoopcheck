@@ -13,7 +13,9 @@ test("native single-owner chat lists use FlashList v2 observed bounds and avoid 
  assert.match(list,/autoscrollToBottomThreshold/);
  assert.match(list,/target!=="Cell"/);
  assert.doesNotMatch(list,/estimatedItemSize|inverted/);
- assert.doesNotMatch(dm,/<ScrollView/);
+ assert.equal((dm.match(/<ScrollView/g)||[]).length,1);
+ assert.match(dm,/hoopchat-attachment-menu"><ScrollView style=\{\{maxHeight:toolsMaxHeight/);
+ assert.match(dm,/testID="hoopchat-transcript-scroll"/);
  assert.doesNotMatch(pg,/<ScrollView/);
  assert.doesNotMatch(groups,/<ScrollView/);
 });

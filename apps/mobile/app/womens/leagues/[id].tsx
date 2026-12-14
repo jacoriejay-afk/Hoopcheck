@@ -77,7 +77,7 @@ export default function WomensLeagueScreen() {
   }
   const visible = league?.id === id ? league : null;
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <FlatList data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, paddingTop: 12, paddingBottom: 100, gap: 8 }}
+    <FlatList data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12, paddingBottom: 100, gap: 8 }}
       refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}
       ListHeaderComponent={<View style={{ gap: 8, marginBottom: 8 }}>
         <OfflineBanner savedAt={savedAt} />

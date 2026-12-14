@@ -1,0 +1,37 @@
+/** Stable display labels for routes whose Stack registration has no explicit title. */
+const secondaryTitles: Record<string, string> = {
+  "+not-found": "Page unavailable",
+  "account/agent-studio": "Agent Studio",
+  "account/agents-hq": "Agents HQ",
+  "account/arena-club-setup": "Arena setup",
+  "account/attendance-privacy": "Attendance privacy",
+  "account/attendance": "Arena Check-in",
+  "account/career-history": "Career Passport",
+  "account/creator-studio": "Creator Studio",
+  "account/network": "Connections",
+  "account/personal-attendance": "My attendance",
+  "account/policies": "HoopCheck Legal",
+  "coaches/[id]/review": "Write a review",
+  "player-market": "Player Market",
+};
+
+export function secondaryTitle(routeName:string,title?:string) {
+  if(title&&title!==routeName)return title;
+  return secondaryTitles[routeName]??"HoopCheck";
+}
+
+/** Back first uses native history. These fallbacks only apply to cold links. */
+export function secondaryBack(routeName:string,signedIn:boolean):
+  "/"|"/dashboard"|"/account"|"/teams"|"/womens"|"/coaches"|"/players"|"/leagues"|"/hoopgroups"|null {
+  if (["index","dashboard","search","feed","account","messages","sign-in","sign-up"].includes(routeName))return null;
+  if(!signedIn)return "/";
+  if(routeName.startsWith("teams/"))return "/teams";
+  if(routeName.startsWith("womens/"))return "/womens";
+  if(routeName.startsWith("coaches/"))return "/coaches";
+  if(routeName.startsWith("players/"))return "/players";
+  if(routeName.startsWith("leagues/"))return "/leagues";
+  if(routeName.startsWith("hoopgroups/"))return "/hoopgroups";
+  if(routeName.startsWith("account/")||["settings","membership","appearance","connections"].includes(routeName))return "/account";
+  return "/dashboard";
+}
+export const chromeMaximumWidth=638;

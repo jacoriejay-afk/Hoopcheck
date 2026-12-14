@@ -2,7 +2,7 @@ import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import {useEffect,useMemo,useState} from "react";
-import {Text,View} from "react-native";
+import {ScrollView,Text,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {useRouter} from "expo-router";
 import {supabase} from "../src/lib/supabase";
@@ -26,13 +26,14 @@ function MarketStatus({title,detail,retry,signIn}:{title:string;detail?:string;r
  const theme=useEntryTheme(),router=useRouter();
  const {language}=useNativeLanguage();
  const ft=(label:string)=>nativeFeatureText(language,label);
- return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background,padding:16,gap:12}}>
-  <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:28}}>Player Market</Text>
-  <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,fontSize:18,fontWeight:"700"}}>{ft(title)}</Text>
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
+  <ScrollView contentContainerStyle={{width:"100%",maxWidth:640,alignSelf:"center",padding:16,paddingBottom:32,gap:12}} keyboardShouldPersistTaps="handled">
+  <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={{color:theme.foreground,fontSize:18,fontWeight:"700"}}>{ft(title)}</Text>
   {detail?<Text style={{color:theme.muted}}>{ft(detail)}</Text>:null}
   {retry?<Button secondary onPress={retry}>{ft("Try again")}</Button>:null}
   {signIn?<Button onPress={()=>router.push("/sign-in")}>{ft("Sign in")}</Button>:null}
   <Button secondary onPress={()=>router.replace("/players")}>{ft("Player directory")}</Button>
+  </ScrollView>
  </SafeAreaView>;
 }
 function MarketAccount(){

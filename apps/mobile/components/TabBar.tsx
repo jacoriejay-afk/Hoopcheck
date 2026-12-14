@@ -1,3 +1,4 @@
+import { chromeMaximumWidth } from "../src/native/secondaryChrome";
 import { memo, useEffect, useState, type ComponentProps } from "react";
 import { Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
@@ -69,13 +70,14 @@ export const TabBar=memo(function TabBar(){
   const selected=mainDockSelection(path);
   const localized=(label:string)=>nativeNavigationText(language,label);
   return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
-    <GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:638,alignSelf:"center"}}>
+    <GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
         {destinations.filter(item=>item.id!=="camera"||showCamera).map(item=>{
           const current=selected===item.id;
           const label=localized(item.label);
-          const badge=item.id==="messages"&&unread>0?(unread>99?"99+":new Intl.NumberFormat(language).format(unread)):null;
-          return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${badge} ${messagingCopy(language).unread}`:label} accessibilityState={{selected:current}} aria-selected={current}
+          const number=new Intl.NumberFormat(language);
+          const badge=item.id==="messages"&&unread>0?(unread>99?number.format(99)+"+":number.format(unread)):null;
+          return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityState={{selected:current}} aria-selected={current}
             onPress={()=>{
               if(path===mainDockRoutes[item.id])return;
               haptic("tab");
@@ -87,7 +89,7 @@ export const TabBar=memo(function TabBar(){
               ...(!reduced?{transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:settleEase}:{})}}>
               <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced} ink={item.id==="camera"?theme.onButton:courtChrome.ink} quiet={item.id==="camera"?theme.onButton:courtChrome.quiet}/>
               {badge?<View testID="hoopchat-dock-unread" pointerEvents="none" accessible={false} style={{position:"absolute",top:-1,end:-4,minWidth:17,borderRadius:9,paddingHorizontal:3,backgroundColor:theme.button,alignItems:"center"}}>
-                <Text style={{color:theme.onButton,fontWeight:"800",fontSize:10}}>{badge}</Text></View>:null}
+                <Text accessible={false} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{color:theme.onButton,fontWeight:"800",fontSize:10}}>{badge}</Text></View>:null}
             </Animated.View>
             {current?<View pointerEvents="none" accessible={false} style={{position:"absolute",bottom:1,width:14,height:2,borderRadius:2,backgroundColor:courtChrome.keyline}}/>:null}</>}
           </Pressable>;

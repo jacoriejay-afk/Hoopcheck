@@ -1,3 +1,4 @@
+import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {ConversationList,type ConversationListHandle} from "../components/chat/ConversationList";
 import {privateGroupNoticeEvent} from "../../../lib/hoopgroups/private-group-notice-route";
 import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
@@ -33,7 +34,7 @@ import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
 import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { AppState, Image, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -110,6 +111,8 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const type=useEditorialType();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
+  const {width,height,fontScale}=useWindowDimensions();
+  const {compactThread,toolsMaxHeight}=socialSurfaceLayout(width,height,fontScale);
   const haptic = useHaptics();
   const router = useRouter();
   const params=useLocalSearchParams<{thread?:string|string[];conversation?:string|string[];groupNotice?:string|string[]}>();
@@ -715,12 +718,12 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           </View></ChatMessageEnter></View>; }
   return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.dark||embedded?theme.background:orangeIdentity.lightBackground}}>
     {!embedded&&!opened?<OrangeIdentityHeader includeTopInset/>:null}
-    <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
+    <KeyboardAvoidingView style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>
       {opened&&selected?<GlassSurface navigation branded style={{borderRadius:25,marginHorizontal:9,marginTop:6,marginBottom:5}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
           <Pressable accessibilityRole="button" accessibilityLabel={words.back} disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}}
             style={({pressed})=>({width:44,height:44,borderRadius:22,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1})}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-forward":"chevron-back"} size={21} color={theme.accentText}/></Pressable>
-          <ProfileAvatar name={name(selected)} url={publicAvatar(selected)} size={39}/>
-          <View style={{flex:1,minWidth:0,gap:2}}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Text accessibilityRole="header" numberOfLines={1} style={{flexShrink:1,color:theme.foreground,...type("name",name(selected))}}>{name(selected)}</Text>{contacts[peerId(selected)]?.player_verified===true?<Ionicons name="checkmark-circle" size={16} accessibilityLabel={ft("Verified player")} color={theme.accentText}/>:null}</View><Text numberOfLines={1} style={{color:theme.muted,...type("label",words.privateChat)}}>{selected.status==="accepted"?words.privateChat:ft("Contact requests")}</Text></View>
+          <ProfileAvatar name={name(selected)} url={publicAvatar(selected)} size={compactThread?30:39}/>
+          <View style={{flex:1,minWidth:0,gap:2}}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Text accessibilityRole="header" numberOfLines={2} style={{flexShrink:1,minWidth:0,color:theme.foreground,...type("name",name(selected))}}>{name(selected)}</Text>{contacts[peerId(selected)]?.player_verified===true?<Ionicons name="checkmark-circle" size={16} accessibilityLabel={ft("Verified player")} color={theme.accentText}/>:null}</View><Text numberOfLines={1} style={{color:theme.muted,...type("label",words.privateChat)}}>{selected.status==="accepted"?words.privateChat:ft("Contact requests")}</Text></View>
           {threadScope?<Pressable accessibilityRole="button" accessibilityLabel={copy.customize} accessibilityState={{expanded:lookOpen}}
             onPress={()=>{setSettingsScope("");setToolsScope("");setAppearancePanel(lookOpen?null:threadScope);haptic("tab");}} style={({pressed})=>({width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:lookOpen||pressed?theme.accentSurface:"transparent"})}>
             <Ionicons accessible={false} name="color-palette-outline" size={21} color={theme.accentText}/>
@@ -753,7 +756,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       </View>:null}
     {opened&&selected?<ConversationList key={(threadScope||selected.id)+":"+Boolean(currentPage)} listRef={scrollRef} rows={transcript} rowKey={row=>row.item.id}
       renderRow={transcriptRow} itemType={row=>row.item.attachment_kind||"text"} spacing={10} startAtLatest followLatest={!historyBusy}
-      testID="hoopchat-transcript-scroll" style={{flex:1,backgroundColor:palette?.canvas}}
+      testID="hoopchat-transcript-scroll" style={{flex:1,minHeight:0,backgroundColor:palette?.canvas}} keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}
       onScroll={({nativeEvent})=>{const distance=nativeEvent.contentSize.height-nativeEvent.layoutMeasurement.height-nativeEvent.contentOffset.y;nearLatest.current=distance<72;setJumpVisible(distance>160);}}
       onWebContentChange={()=>{if(currentPage&&(bottomOnLayout.current||(nearLatest.current&&!historyBusy))){bottomOnLayout.current=false;scrollToLatest(false);}}}
       contentStyle={{direction,padding:embedded?12:16,paddingBottom:16}}
@@ -836,7 +839,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>{copy.removeReply}</Button></View>:null}
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
           {typingEnabled&&peerTyping?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{name(selected)} is typing…</Text>:null}
-          {toolsOpen?<GlassSurface navigation branded style={{borderRadius:18}} testID="hoopchat-attachment-menu"><View style={{padding:8,gap:6,direction}}>
+          {toolsOpen?<GlassSurface navigation branded style={{borderRadius:18}} testID="hoopchat-attachment-menu"><ScrollView style={{maxHeight:toolsMaxHeight,flexGrow:0}} contentContainerStyle={{padding:8,gap:6,direction}} keyboardShouldPersistTaps="handled">
             {canRetryMedia?<View style={{gap:5}}>
               {retryMedia?.preview?<Image alt={words.photos} accessibilityLabel={words.photos} source={{uri:retryMedia.preview}} resizeMode="contain" style={{width:"100%",height:110,borderRadius:10,backgroundColor:theme.surface}}/>:null}
               <Button disabled={sending||offline} onPress={()=>void retryAttachment()}>{retryMedia?.attempted?ft("Try again"):composerText(language,"send")}</Button>
@@ -846,10 +849,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
             {hoopChatAttachmentsEnabled&&!retryMedia?<Button secondary disabled={sending||offline} onPress={()=>void attachFile()}>{words.photos}</Button>:null}
             {hoopChatAttachmentsEnabled&&hoopChatVoiceEnabled&&Platform.OS!=="web"&&!retryMedia?<VoiceMessageControls disabled={sending||offline} onSend={(descriptor,uri)=>void sendVoice(descriptor,uri)} onError={message=>setError(message)}/>:null}
             {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>{copy.delivery}</Button>:null}
-          </View></GlassSurface>:null}
+          </ScrollView></GlassSurface>:null}
           <View testID="hoopchat-social-composer" style={{flexDirection:"row",direction,alignItems:"flex-end",gap:7,paddingTop:3}}>
             {threadScope&&(hoopChatAttachmentsEnabled||durableDelivery)?<Pressable accessibilityRole="button" accessibilityLabel={words.tools} accessibilityState={{expanded:toolsOpen}} aria-expanded={toolsOpen} onPress={()=>{setToolsScope(toolsOpen?"":threadScope);haptic("tab");}} style={({pressed})=>({width:46,height:46,borderRadius:23,alignItems:"center",justifyContent:"center",backgroundColor:toolsOpen||pressed?theme.accentSurface:theme.surface})}><Ionicons accessible={false} name={toolsOpen?"close":"add"} size={24} color={theme.accentText}/></Pressable>:null}
-            <TextInput ref={composerRef} accessibilityLabel={ft("Write a message…")} editable={!sending} multiline maxLength={2000} value={draft} onChangeText={noteDraftChange} placeholder={ft("Write a message…")} placeholderTextColor={theme.muted}
+            <TextInput ref={composerRef} keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={ft("Write a message…")} editable={!sending} multiline maxLength={2000} value={draft} onChangeText={noteDraftChange} placeholder={ft("Write a message…")} placeholderTextColor={theme.muted}
               style={{flex:1,minWidth:0,minHeight:48,maxHeight:120,textAlignVertical:"top",paddingHorizontal:14,paddingVertical:11,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:23,...type("body",draft||ft("Write a message…"))}} />
             <Pressable accessibilityRole="button" accessibilityLabel={sending?copy.sending:composerText(language,"send")} accessibilityState={{disabled:sending||offline||!draft.trim(),busy:sending}} disabled={sending||offline||!draft.trim()} onPress={()=>void send()}
               style={({pressed})=>({width:48,height:48,borderRadius:24,alignItems:"center",justifyContent:"center",backgroundColor:theme.button,opacity:(sending||offline||!draft.trim()) ? .45 : pressed ? .7 : 1})}>

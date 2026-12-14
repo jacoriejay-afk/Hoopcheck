@@ -13,7 +13,7 @@ import {TravelDiscovery} from "../../components/TravelDiscovery";
 export default function TravelModeScreen(){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
  if(!NATIVE2_ENABLED.travelMode)return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Travel Mode is not available yet.</Text><Text style={{...t.type.body,color:t.muted}}>Manual country preferences will appear here when this feature is available.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></GlassCard></ScrollView>;
- if(!account)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
+ if(!account)return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,gap:t.spacing.md,width:"100%",maxWidth:640,alignSelf:"center"}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></ScrollView>;
  return <TravelContent key={account.user.id} owner={account.user.id}/>;
 }
 function TravelContent({owner}:{owner:string}){
@@ -43,7 +43,7 @@ function TravelContent({owner}:{owner:string}){
   catch{if(scope.current===epoch){setSaved(null);setMessage("Could not confirm your saved preference. Reload before trying again.");}}
   finally{if(saveAbort.current===controller)saveAbort.current=null;lock.current=false;if(mounted.current){setBusy(false);if(scope.current!==epoch)setRevision(v=>v+1);}}
  }
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
+ return <ScrollView keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg,width:"100%",maxWidth:640,alignSelf:"center"}}>
   <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Travel Mode</Text>
   <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Choose a country manually. HoopCheck does not request GPS, record travel history or change your public profile with this setting.</Text>
   {active&&saved?<GlassCard style={{gap:t.spacing.md}}>

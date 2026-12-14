@@ -138,7 +138,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           <Input accessibilityLabel={copy("search")} onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder={copy("search")} placeholderTextColor={theme.muted} style={[styles.input,{textAlign:direction==="rtl"?"right":"left"}]} />
         </View>
         <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-          <Pressable accessibilityRole="button" accessibilityLabel={copy("filters")+": "+copy("country")+" · "+copy("league")} onPress={()=>setFilterOpen(true)} style={{flex:1,minHeight:44,justifyContent:"center"}}><Text numberOfLines={2} style={{color:theme.accent,fontWeight:"700"}}>{facet.country ? `${countryLabel(facet.country)} · ${facet.league||copy("allLeagues")}` : copy("country")+" ▾  ·  "+copy("league")+" ▾"}</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={copy("filters")+": "+copy("country")+" · "+copy("league")} onPress={()=>setFilterOpen(true)} style={{flex:1,minWidth:0,minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{facet.country ? `${countryLabel(facet.country)} · ${facet.league||copy("allLeagues")}` : copy("country")+" ▾  ·  "+copy("league")+" ▾"}</Text></Pressable>
           {facet.country ? <Button secondary onPress={()=>updateFacet(EMPTY_TEAM_FACET)}>{ft("Clear")}</Button> : null}
         </View>
         {!term && !facet.country ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}

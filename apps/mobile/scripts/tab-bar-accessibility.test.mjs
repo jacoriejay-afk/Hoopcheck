@@ -1,3 +1,4 @@
+import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
 import {mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
 import {courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
@@ -31,6 +32,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/highlightExport': {highlightRendererAvailable:()=>true},
     '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled)=>role==="player"&&os!=="web"&&enabled},
     '../src/native/nativeChromeVisibility': {useIsNativeChromeHidden:()=>hidden},
+    '../src/native/secondaryChrome': {chromeMaximumWidth},
     '../src/native/courtChrome': {courtChrome,courtChromeOpacity},
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
@@ -119,7 +121,8 @@ test("the dock maps related routes to their single intended destination",async()
 test("message dock announces the server-verified unread total",async()=>{
   const {tree}=await render("player","/messages","ios",103);
   const tab=tree.root.findAllByType("Pressable").find(node=>node.props.testID==="orange-dock-messages");
-  assert.equal(tab.props.accessibilityLabel,"HoopChat, 99+ Unread");
+  assert.equal(tab.props.accessibilityLabel,"HoopChat, 103 Unread");
+  assert.equal(tab.findByProps({testID:"hoopchat-dock-unread"}).findByType("Text").props.children,"99+");
   assert.equal(tree.root.findAllByProps({testID:"hoopchat-dock-unread"}).length,1);
   await act(async()=>tree.unmount());
 });

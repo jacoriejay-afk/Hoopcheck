@@ -108,14 +108,19 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
 }
 
 /** Shared schedule-only fixture card for Home, lists and room deep links. */
-export function GameFixtureCard({game,teams,nowMs,featured=false}:{
-  game:LiveGame;teams:Record<string,GameTeam>;checkedAtMs?:number;nowMs?:number;featured?:boolean;active?:boolean;
+export function GameFixtureCard({game,teams,nowMs,featured=false,compact=false}:{
+  game:LiveGame;teams:Record<string,GameTeam>;checkedAtMs?:number;nowMs?:number;featured?:boolean;active?:boolean;compact?:boolean;
 }) {
   const theme=useEntryTheme();
   const [firstRenderedAt]=useState(()=>Date.now());
   const fixture=fixtureScheduleState(game,nowMs??firstRenderedAt);
   const teamsInGame=[teams[game.team_id]??{name:"Home team",logo_url:null,logo_bg:null},
     teams[game.opponent_team_id??""]??{name:game.opponent_name||"Opponent",logo_url:null,logo_bg:null}];
+  const time=Number.isFinite(fixture.tipoff)?new Date(fixture.tipoff).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"Tip-off not confirmed";
+  if(compact)return <View testID="scheduled-game-card" style={{gap:4,padding:10,borderRadius:16,backgroundColor:theme.surface}}>
+    <Text style={{color:theme.foreground,...theme.type.section}}>{teamsInGame[0].name} vs {teamsInGame[1].name}</Text>
+    <Text style={{color:theme.muted,...theme.type.caption}}>{fixture.label} · {time}{fixture.changed&&Number.isFinite(fixture.tipoff)?" · Original time":""}</Text>
+  </View>;
   return <View testID="scheduled-game-card" style={{gap:9,padding:featured?14:8,borderRadius:16,backgroundColor:featured?theme.surface:"transparent"}}>
     <Text style={{color:theme.accentText,...theme.type.caption}}>{fixture.label}</Text>
     <Text style={{color:theme.muted,...theme.type.caption}}>{Number.isFinite(fixture.tipoff)?new Date(fixture.tipoff).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"Tip-off not confirmed"}{fixture.changed&&Number.isFinite(fixture.tipoff)?" · Original time":""}</Text>

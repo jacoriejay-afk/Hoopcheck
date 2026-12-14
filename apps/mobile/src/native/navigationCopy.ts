@@ -1,6 +1,7 @@
 import type { NativeLanguage } from "./languageCopy";
 const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
   "en": {
+    "Game Schedule": "Game Schedule",
     "Search & Explore": "Search & Explore",
     "Profile": "Profile",
     "Messages": "Messages",
@@ -23,6 +24,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Edit profile"
   },
   "es": {
+    "Game Schedule": "Calendario de partidos",
     "Search & Explore": "Buscar y explorar",
     "Profile": "Perfil",
     "Messages": "Mensajes",
@@ -45,6 +47,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Editar perfil"
   },
   "fr": {
+    "Game Schedule": "Calendrier des matchs",
     "Search & Explore": "Rechercher et explorer",
     "Profile": "Profil",
     "Messages": "Messages",
@@ -67,6 +70,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Modifier le profil"
   },
   "de": {
+    "Game Schedule": "Spielplan",
     "Search & Explore": "Suchen und entdecken",
     "Profile": "Profil",
     "Messages": "Nachrichten",
@@ -89,6 +93,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profil bearbeiten"
   },
   "tr": {
+    "Game Schedule": "Maç takvimi",
     "Search & Explore": "Ara ve keşfet",
     "Profile": "Profil",
     "Messages": "Mesajlar",
@@ -111,6 +116,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profili düzenle"
   },
   "pt": {
+    "Game Schedule": "Calendário de jogos",
     "Search & Explore": "Pesquisar e explorar",
     "Profile": "Perfil",
     "Messages": "Mensagens",
@@ -133,6 +139,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Editar perfil"
   },
   "it": {
+    "Game Schedule": "Calendario delle partite",
     "Search & Explore": "Cerca ed esplora",
     "Profile": "Profilo",
     "Messages": "Messaggi",
@@ -155,6 +162,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Modifica profilo"
   },
   "el": {
+    "Game Schedule": "Πρόγραμμα αγώνων",
     "Search & Explore": "Αναζήτηση και εξερεύνηση",
     "Profile": "Προφίλ",
     "Messages": "Μηνύματα",
@@ -177,6 +185,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Επεξεργασία προφίλ"
   },
   "ar": {
+    "Game Schedule": "جدول المباريات",
     "Search & Explore": "البحث والاستكشاف",
     "Profile": "الملف الشخصي",
     "Messages": "الرسائل",
@@ -199,6 +208,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "تعديل الملف الشخصي"
   },
   "ru": {
+    "Game Schedule": "Расписание матчей",
     "Search & Explore": "Поиск и обзор",
     "Profile": "Профиль",
     "Messages": "Сообщения",
@@ -221,6 +231,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Редактировать профиль"
   },
   "az": {
+    "Game Schedule": "Oyun cədvəli",
     "Search & Explore": "Axtar və kəşf et",
     "Profile": "Profil",
     "Messages": "Mesajlar",
@@ -243,6 +254,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Profili redaktə et"
   },
   "pl": {
+    "Game Schedule": "Terminarz meczów",
     "Search & Explore": "Szukaj i odkrywaj",
     "Profile": "Profil",
     "Messages": "Wiadomości",
@@ -265,6 +277,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Edytuj profil"
   },
   "zh": {
+    "Game Schedule": "比赛赛程",
     "Search & Explore": "搜索与探索",
     "Profile": "个人资料",
     "Messages": "消息",
@@ -287,6 +300,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "编辑资料"
   },
   "ja": {
+    "Game Schedule": "試合日程",
     "Search & Explore": "検索と探索",
     "Profile": "プロフィール",
     "Messages": "メッセージ",
@@ -309,6 +323,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "プロフィール編集"
   },
   "sr": {
+    "Game Schedule": "Распоред утакмица",
     "Search & Explore": "Pretraga i istraživanje",
     "Profile": "Profil",
     "Messages": "Poruke",
@@ -331,6 +346,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Uredi profil"
   },
   "fi": {
+    "Game Schedule": "Otteluohjelma",
     "Search & Explore": "Haku ja selaus",
     "Profile": "Profiili",
     "Messages": "Viestit",
@@ -353,6 +369,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Muokkaa profiilia"
   },
   "he": {
+    "Game Schedule": "לוח משחקים",
     "Search & Explore": "חיפוש וגילוי",
     "Profile": "פרופיל",
     "Messages": "הודעות",
@@ -375,6 +392,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "עריכת פרופיל"
   },
   "lt": {
+    "Game Schedule": "Rungtynių tvarkaraštis",
     "Search & Explore": "Ieškoti ir naršyti",
     "Profile": "Profilis",
     "Messages": "Žinutės",
@@ -397,6 +415,7 @@ const navigationCopy: Record<NativeLanguage,Record<string,string>> = {
     "Edit profile": "Redaguoti profilį"
   },
   "uk": {
+    "Game Schedule": "Розклад матчів",
     "Search & Explore": "Пошук і огляд",
     "Profile": "Профіль",
     "Messages": "Повідомлення",

@@ -36,10 +36,11 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   assert.match(home, /scroll: \{ flexGrow: 1, paddingBottom: 24/);
   assert.doesNotMatch(read("../components/TabBar.tsx"), /const floating = \[[^\]]*"\/dashboard"/);
   assert.doesNotMatch(home, /pinnedHeader: \{[^\n]*position: "absolute"/);
-  assert.doesNotMatch(home, /insets\.top/);
+  assert.doesNotMatch(home, /(?:pinnedHeader|scrollViewport)[^\n]*paddingTop:[^\n]*insets\.top/);
   assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{styles\.scroll\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
+  assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);
   assert.match(home, /<SafeAreaView edges=\{\["top"\]\} style=\{\[styles\.pinnedHeader/);
   assert.match(home, /<BrandLockup size=\{30\} ink="#FFFFFF" monochrome \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);

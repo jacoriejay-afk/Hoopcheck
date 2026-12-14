@@ -158,13 +158,13 @@ export default function TeamReviewScreen() {
         <Text style={styles.label}>SEASON YOU PLAYED</Text>
         {nativeExactSeasonReviewsEnabled?<View style={{gap:8,marginBottom:18}}>
           {checking?<ActivityIndicator color={theme.accent}/>:checkError?<><Text accessibilityRole="alert" style={styles.noticeText}>{checkError}</Text><Pressable accessibilityRole="button" onPress={()=>setRevision(v=>v+1)}><Text style={styles.back}>Retry</Text></Pressable></>:currentChoices?.seasons.length?currentChoices.seasons.map(value=><Pressable key={value} disabled={submitting} accessibilityRole="radio" accessibilityState={{checked:season===value}} onPress={()=>setSeason(value)} style={[styles.input,{marginBottom:0,borderColor:season===value?theme.accent:theme.border}]}><Text style={{color:theme.foreground}}>{value}{season===value?" · Selected":""}</Text></Pressable>):<Text style={styles.noticeText}>No verified seasons are available for this team. Add career history and confirm your membership before reviewing.</Text>}
-        </View>:<TextInput value={season} onChangeText={setSeason} placeholder="e.g. 2025-26" placeholderTextColor={theme.muted} autoCapitalize="none" style={styles.input} maxLength={9} />}
+        </View>:<TextInput accessibilityLabel="Season you played" value={season} onChangeText={setSeason} placeholder="e.g. 2025-26" placeholderTextColor={theme.muted} autoCapitalize="none" style={styles.input} maxLength={9} />}
         {RATING_FIELDS.map(field => (
           <View key={field.key} style={styles.ratingGroup}>
             <Text style={styles.label}>{field.label.toUpperCase()}</Text>
-            <View style={styles.stars}>
+            <View accessibilityRole="radiogroup" accessibilityLabel={field.label} style={styles.stars}>
               {[1, 2, 3, 4, 5].map(value => (
-                <Pressable key={value} accessibilityRole="button" accessibilityLabel={`${field.label}: ${value} out of 5`} accessibilityState={{ selected: ratings[field.key] === value }} onPress={() => setRatings(current => ({ ...current, [field.key]: value }))} style={[styles.starButton, ratings[field.key] >= value && styles.starSelected]}>
+                <Pressable key={value} accessibilityRole="radio" accessibilityLabel={`${field.label}: ${value} out of 5`} accessibilityState={{ checked: ratings[field.key] === value }} onPress={() => setRatings(current => ({ ...current, [field.key]: value }))} style={[styles.starButton, ratings[field.key] >= value && styles.starSelected]}>
                   <Text style={[styles.starText, ratings[field.key] >= value && styles.starTextSelected]}>{value}</Text>
                 </Pressable>
               ))}
@@ -172,16 +172,16 @@ export default function TeamReviewScreen() {
           </View>
         ))}
         <Text style={styles.label}>TITLE (OPTIONAL)</Text>
-        <TextInput value={title} onChangeText={setTitle} placeholder="Summarize your experience" placeholderTextColor={theme.muted} style={styles.input} maxLength={120} />
+        <TextInput accessibilityLabel="Review title (optional)" value={title} onChangeText={setTitle} placeholder="Summarize your experience" placeholderTextColor={theme.muted} style={styles.input} maxLength={120} />
         <Text style={styles.label}>YOUR REVIEW</Text>
-        <TextInput value={body} onChangeText={setBody} placeholder="Describe your experience with specific, factual details. Avoid personal information and claims you cannot support." placeholderTextColor={theme.muted} style={[styles.input, styles.textArea]} multiline textAlignVertical="top" maxLength={5000} />
+        <TextInput accessibilityLabel="Your review" value={body} onChangeText={setBody} placeholder="Describe your experience with specific, factual details. Avoid personal information and claims you cannot support." placeholderTextColor={theme.muted} style={[styles.input, styles.textArea]} multiline textAlignVertical="top" maxLength={5000} />
         <Text style={styles.charCount}>{body.length}/5000 characters (minimum 20)</Text>
         <View style={styles.anonymousRow}>
           <View style={styles.anonymousCopy}>
             <Text style={styles.anonymousTitle}>Submit anonymously</Text>
             <Text style={styles.anonymousHint}>Your public review will not display your name. HoopCheck still processes your account to verify eligibility and moderate submissions.</Text>
           </View>
-          <Switch value={anonymous} onValueChange={setAnonymous} trackColor={{ false: "#C7D0DE", true: "#D69E18" }} />
+          <Switch accessibilityLabel="Submit anonymously" value={anonymous} onValueChange={setAnonymous} trackColor={{ false: "#C7D0DE", true: "#D69E18" }} />
         </View>
         {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
         <Pressable accessibilityRole="button" disabled={submitting || offline || (nativeExactSeasonReviewsEnabled&&!currentChoices?.seasons.includes(season)) || (directory==="womens-team"&&!nativeExactSeasonReviewsEnabled)} onPress={() => void submitReview()} style={[styles.submit, submitting && styles.disabled]}>
@@ -195,7 +195,7 @@ export default function TeamReviewScreen() {
 
 const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
-  content: { padding: 22, paddingBottom: 38 },
+  content: { padding: 16, paddingBottom: 38, width: "100%", maxWidth: 640, alignSelf: "center" },
   back: { color: theme.accent, fontSize: 15, fontWeight: "800", marginBottom: 24 },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.4 },
   heading: { color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 34, lineHeight: 40, marginTop: 8 },
@@ -206,21 +206,21 @@ const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.cre
   label: { color: theme.muted, fontSize: 11, fontWeight: "900", letterSpacing: 0.8, marginBottom: 8 },
   input: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 10, minHeight: 48, paddingHorizontal: 13, paddingVertical: 12, color: theme.foreground, fontSize: 15, marginBottom: 18 },
   ratingGroup: { marginBottom: 20 },
-  stars: { flexDirection: "row", gap: 9 },
-  starButton: { width: 43, height: 43, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
-  starSelected: { backgroundColor: theme.background, borderColor: theme.border },
+  stars: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  starButton: { minWidth: 44, minHeight: 44, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
+  starSelected: { backgroundColor: theme.accentSurface, borderColor: theme.accent },
   starText: { color: theme.muted, fontSize: 15, fontWeight: "800" },
-  starTextSelected: { color: theme.accent },
+  starTextSelected: { color: theme.accentText },
   textArea: { minHeight: 150, paddingTop: 13 },
-  charCount: { color: theme.muted, fontSize: 12, textAlign: "right", marginTop: -10, marginBottom: 18 },
+  charCount: { color: theme.muted, fontSize: 12, alignSelf: "flex-end", marginTop: -10, marginBottom: 18 },
   anonymousRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.card, padding: 14, marginBottom: 16 },
-  anonymousCopy: { flex: 1 },
+  anonymousCopy: { flex: 1, minWidth: 0 },
   anonymousTitle: { color: theme.foreground, fontSize: 14, fontWeight: "800" },
   anonymousHint: { color: theme.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },
   errorBox: { backgroundColor: theme.errorSurface, borderRadius: 10, padding: 12, marginBottom: 14 },
   errorText: { color: theme.error, fontSize: 13, lineHeight: 19 },
-  submit: { minHeight: 52, borderRadius: 10, backgroundColor: theme.button, alignItems: "center", justifyContent: "center" },
-  submitText: { color: theme.onButton, fontSize: 15, fontWeight: "900" },
+  submit: { minHeight: 52, borderRadius: 10, backgroundColor: theme.button, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, paddingVertical: 10 },
+  submitText: { textAlign: "center", color: theme.onButton, fontSize: 15, fontWeight: "900" },
   disabled: { opacity: 0.65 },
   footer: { color: theme.muted, fontSize: 12, lineHeight: 18, marginTop: 18 },
 });

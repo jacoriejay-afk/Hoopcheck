@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../src/native/languageCopy";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import {PLAYER_MARKET_NAVIGATION_ACCEPTED} from "../../../lib/player-market/player-market-release";
 import { opportunityMatches, emptyOpportunityCriteria, matchExplanation } from "../src/native/opportunityMatches";
@@ -31,6 +32,7 @@ export default function PlayersScreen() { return <PlayerAccess>{() => <PlayerDir
 
 function PlayerDirectory() {
   const {language}=useNativeLanguage();
+  const direction=nativeDirection(language);
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const styles = createStyles(theme);
@@ -113,7 +115,7 @@ function PlayerDirectory() {
   const matchingEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"&&matching;
   const visibleItems=matchingEnabled?opportunityMatches(items,criteria):items;
   return (
-    <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
         <FlashList
           style={{flex:1, width:"100%", maxWidth:700, alignSelf:"center"}}
           keyboardShouldPersistTaps="handled"
@@ -123,7 +125,7 @@ function PlayerDirectory() {
       <View style={styles.header}>
         {PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready"&&<Button secondary onPress={()=>router.push("/player-market" as "/players")}>Player Market</Button>}
         <View style={styles.searchRow}>
-          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by name or username" maxLength={100} placeholder="Enter a name or @username" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by name or username" maxLength={100} placeholder="Enter a name or @username" placeholderTextColor={theme.muted} style={[styles.input,{textAlign:direction==="rtl"?"right":"left"}]} />
         </View>
         {!term ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         {process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"?<View style={{gap:4}}><Button secondary onPress={()=>setMatching(v=>!v)}>{matching?"Disable opportunity matching":"Match available players"}</Button>{matching?<><Input accessibilityLabel="Exact listed position" maxLength={30} value={criteria.position} onChangeText={position=>setCriteria(v=>({...v,position}))} placeholder="Exact listed position"/><Input accessibilityLabel="Minimum professional years" maxLength={2} keyboardType="number-pad" value={criteria.minimumYears} onChangeText={minimumYears=>setCriteria(v=>({...v,minimumYears}))} placeholder="Minimum pro years (0–50)"/><Button secondary onPress={()=>setCriteria(v=>({...v,verifiedOnly:!v.verifiedOnly}))}>{criteria.verifiedOnly?"Verified only: on":"Verified only: off"}</Button><Text style={styles.meta}>{matchExplanation(criteria)}. Self-reported, not a job offer. Filters apply to loaded records only.</Text></>:null}</View>:null}
@@ -149,7 +151,7 @@ function PlayerDirectory() {
                 <Text style={styles.detail}>{[item.position, item.years_pro === null ? null : `${item.years_pro} pro ${item.years_pro === 1 ? "year" : "years"}`].filter(Boolean).join(" · ") || "Professional experience"}</Text>
                 {item.free_agent ? <Text style={styles.freeAgent}>Free agent · self-listed</Text> : null}
               </View>
-              <Text style={styles.openArrow}>›</Text>
+              <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={17} color={theme.accentText}/>
             </CourtCardPress>
           )}
           ListEmptyComponent={error?null:!appliedTerm ? (<View style={styles.empty}>

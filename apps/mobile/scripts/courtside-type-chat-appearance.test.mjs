@@ -29,7 +29,8 @@ test("custom chat palettes keep foreground and timestamp contrast and do not alt
     for(const ink of [p.outInk,p.outMeta])assert.ok((lum(ink)+.05)/(lum(p.out)+.05)>=4.5);
   }
   const screen=read("../app/messages.tsx");
-  assert.ok(screen.indexOf('testID="hoopchat-pinned-composer"')>screen.indexOf("</ScrollView>"));
+  assert.ok(screen.indexOf('testID="hoopchat-pinned-composer"') > screen.indexOf("footer={<View"));
+  assert.ok(screen.indexOf('testID="hoopchat-attachment-menu"') > screen.indexOf('testID="hoopchat-pinned-composer"'));
   assert.match(screen,/opened&&selected\?\.status==="accepted"\?<View testID="hoopchat-pinned-composer"/);
   assert.match(screen,/hoopChatAttachmentsEnabled\?/);
   assert.match(screen,/hoopChatAttachmentsEnabled&&hoopChatVoiceEnabled&&Platform.OS!=="web"&&!retryMedia\?/);

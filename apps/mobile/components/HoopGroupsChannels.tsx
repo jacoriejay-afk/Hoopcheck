@@ -1,3 +1,4 @@
+import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import { BrandMoment } from "./BrandMoment";
 import {ConversationList,type ConversationListHandle} from "./chat/ConversationList";
 import {useMotionSetting} from "../src/motion/Provider";
@@ -9,7 +10,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { formatNativeDate,formatNativeNumber } from "../src/native/languageFormat";
 import { blockNativeAccount } from "../src/native/accountBlocking";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
+import { Alert, AppState, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { GroupMasthead } from "./GroupCourtside";
 import { GlassSurface } from "./GlassSurface";
@@ -101,6 +102,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const ct=(key:CommunityDialogKey)=>communityDialogText(language,key);
   const direction=nativeDirection(language);
   const theme=useEntryTheme(),router=useRouter();
+  const {width,height,fontScale}=useWindowDimensions();
+  const {wrapTabs}=socialSurfaceLayout(width,height,fontScale);
   const [spaces,setSpaces]=useState<Space[]>([]);
   const [channels,setChannels]=useState<Channel[]>([]);
   const [joined,setJoined]=useState<string[]>([]);
@@ -711,7 +714,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             {post.author_id!==userId?<Pressable accessibilityRole="button" style={{minHeight:44,justifyContent:"center"}} onPress={()=>actions(post)}><Text style={{color:theme.muted}}>{ct("safety")}</Text></Pressable>:null}
           </View>:null}
         </View>;  }
-  return <ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
+  return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}><ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
     rowKey={row=>row.kind==="space"?"space:"+row.space.id:"post:"+row.post.id} itemType={row=>row.kind}
     renderRow={row=>row.kind==="space"?renderSpace(row.space):renderPost(row.post)}
     style={{flex:1}} spacing={8} keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}
@@ -730,15 +733,15 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         style={{minHeight:46,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input,
           borderColor:theme.glassBorder,borderWidth:1,borderRadius:14}} />
       {directoryEnabled?<View style={{gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()} onPress={()=>navigateDirectory("search")}>Search all communities</Button><Text style={{color:theme.muted}}>Page {formatNativeNumber(language,directoryPage)}{directoryApplied?` · Search: ${directoryApplied}`:""}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()||directoryPage<=1} onPress={()=>navigateDirectory("previous")}>Previous page</Button><Button secondary disabled={loading||busy||!!draft.trim()||!directoryNext} onPress={()=>navigateDirectory("next")}>Next page</Button></View>{draft.trim()?<Text style={{color:theme.muted}}>Finish or clear the discussion draft before changing directory pages.</Text>:null}</View>:null}
-      <GlassSurface navigation branded motionKey={filter} style={{borderRadius:20}}><View accessibilityRole="tablist" style={{flexDirection:"row",gap:3,padding:3}}>
+      <GlassSurface navigation branded motionKey={filter} style={{borderRadius:20}}><View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:wrapTabs?"wrap":"nowrap",gap:3,padding:3}}>
         {(["discover","recommended","joined","mine"] as const).map(value=><Pressable key={value}
           accessibilityRole="tab" accessibilityState={{selected:filter===value}}
           accessibilityLabel={value==="discover"?"Discover groups":value==="recommended"?"Groups for your role":value==="joined"?"Joined groups":"My groups"}
           disabled={directoryEnabled&&(loading||busy||!!draft.trim())} onPress={()=>{if(directoryEnabled)navigateDirectory("search",value);else setFilter(value);}}
-          style={{minHeight:44,flex:1,minWidth:0,justifyContent:"center",alignItems:"center",borderRadius:14,
+          style={{minHeight:44,flexGrow:1,flexBasis:wrapTabs?"46%":0,minWidth:0,paddingHorizontal:4,paddingVertical:3,justifyContent:"center",alignItems:"center",borderRadius:14,
             backgroundColor:filter===value?theme.accentSurface:"transparent",
             borderBottomWidth:2,borderColor:filter===value?theme.accent:"transparent"}}>
-          <Text style={{color:filter===value?theme.accent:theme.foreground,fontWeight:"800",fontSize:12}}>
+          <Text style={{width:"100%",textAlign:"center",color:filter===value?theme.accent:theme.foreground,fontWeight:"800",fontSize:12}}>
             {value==="discover"?"Discover":value==="recommended"?"For you":value==="joined"?"Joined":"My groups"}
           </Text>
         </Pressable>)}
@@ -886,10 +889,10 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         <View style={{paddingTop:10,borderTopWidth:1,borderColor:theme.border,gap:6}}><Text style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>{ft("Join the discussion")}</Text><TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200}
           editable={!busy&&(!offline||Boolean(outbox))} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
-            padding:12,minHeight:72,textAlignVertical:"top",borderRadius:14}} />
+            padding:12,minHeight:72,maxHeight:136,textAlignVertical:"top",borderRadius:14}} />
         <Text style={{color:theme.muted,fontSize:11}}>Reviewed before publication · {formatNativeNumber(language,draft.length)}/{formatNativeNumber(language,1200)}</Text><Button disabled={busy||!draft.trim()||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button></View>
       </View>:null}
     {showDirectory&&!loading&&!filtered.length&&!error&&!offline?<View style={{gap:6}}>{userId && filter==="discover" && !spaces.length && !query.trim() && !directoryApplied && directoryPage===1 && !directoryNext ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{color:theme.muted}}>
       {filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities match this search."}
-    </Text></View>:null}</View>}/>;
+    </Text></View>:null}</View>}/></KeyboardAvoidingView>;
 }

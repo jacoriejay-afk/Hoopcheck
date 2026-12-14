@@ -1,12 +1,13 @@
 import { CourtsideHeroLight } from "./CourtsideHeroLight";
 import {useEffect,useRef,useState} from "react";
-import {ScrollView,Text,View,Switch,Pressable} from "react-native";
+import {ScrollView,Text,View,Switch,Pressable,useWindowDimensions} from "react-native";
 import {useEntryTheme} from "../src/theme";
 import {Button,GlassCard,Input} from "../src/primitives";
 import {type MarketTransport,type MarketJob,type MarketPlayer,type MarketApplication,marketStatusLabel,canWithdraw,validMarketId,normalizeRegions,validAvailability,marketPageSize} from "../../../lib/player-market/player-market-client";
 type Tab="jobs"|"players"|"applications"|"availability";
 export function PlayerMarketPanel({transport,canPlay,canRecruit}:{transport:MarketTransport;canPlay:boolean;canRecruit:boolean}){
  const t=useEntryTheme();
+ const {width,fontScale}=useWindowDimensions();
  const [tab,setTab]=useState<Tab>("jobs"),[position,setPosition]=useState(""),[region,setRegion]=useState(""),[offset,setOffset]=useState(0);
  const [jobs,setJobs]=useState<MarketJob[]>([]),[players,setPlayers]=useState<MarketPlayer[]>([]),[applications,setApplications]=useState<MarketApplication[]>([]);
  const [loading,setLoading]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[more,setMore]=useState(false);
@@ -25,9 +26,9 @@ export function PlayerMarketPanel({transport,canPlay,canRecruit}:{transport:Mark
  async function mutate(op:Parameters<MarketTransport>[0],message:string){if(lock.current)return;lock.current=true;setBusy(true);setError("");setNotice("");
   try{const r=await transport(op);if(r.ok){setNotice(message);if(op.action==="apply"||op.action==="withdraw"){setTab("applications");setOffset(0);}setRevision(v=>v+1);}else setError(r.error);}catch{setError("Request failed. Refresh before retrying.");}finally{lock.current=false;setBusy(false);}}
  const label={color:t.foreground,fontSize:16};const muted={color:t.muted,fontSize:14};
- return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:12,backgroundColor:t.background}}>
+ return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:32,gap:12,width:"100%",maxWidth:760,alignSelf:"center",backgroundColor:t.background}}>
  <View style={{backgroundColor:t.entityHero.background,padding:18,borderLeftWidth:4,borderLeftColor:t.button,borderRadius:t.radius.hero,gap:7,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:t.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>GLOBAL RECRUITMENT</Text><Text accessibilityRole="header" style={{...t.type.display,color:t.entityHero.ink}}>PLAYER MARKET</Text><Text style={{...muted,color:t.entityHero.muted}}>Discover available players and verified basketball opportunities.</Text></View>
- <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{([["jobs","Job board"],["players","Free agents"],...(canPlay?[["applications","Applications"],["availability","Open to offers"]]:[])] as [Tab,string][]).map(([key,title])=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:tab===key}} onPress={()=>{setTab(key);setOffset(0);setNotice("");}} style={{minHeight:44,flexBasis:"46%",flexGrow:1,justifyContent:"center",paddingHorizontal:8,borderBottomWidth:tab===key?3:1,borderColor:tab===key?t.accent:t.border}}><Text style={{color:tab===key?t.accent:t.foreground,fontWeight:"700",fontSize:14}}>{title}</Text></Pressable>)}</View>
+ <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{([["jobs","Job board"],["players","Free agents"],...(canPlay?[["applications","Applications"],["availability","Open to offers"]]:[])] as [Tab,string][]).map(([key,title])=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:tab===key}} onPress={()=>{setTab(key);setOffset(0);setNotice("");}} style={{minHeight:44,flexBasis:width<=360||fontScale>=1.4?"100%":"46%",flexGrow:1,minWidth:0,justifyContent:"center",paddingHorizontal:8,borderBottomWidth:tab===key?3:1,borderColor:tab===key?t.accent:t.border}}><Text style={{color:tab===key?t.accentText:t.foreground,fontWeight:"700",fontSize:14}}>{title}</Text></Pressable>)}</View>
  {(tab==="jobs"||tab==="players")&&<Input value={position} maxLength={40} placeholder="Position (e.g. PG)" accessibilityLabel="Filter by position" onChangeText={v=>{setPosition(v);setOffset(0);}}/>}
  {tab==="players"&&<Input value={region} maxLength={80} placeholder="Preferred region" accessibilityLabel="Filter by region" onChangeText={v=>{setRegion(v);setOffset(0);}}/>}
  {error?<><Text accessibilityRole="alert" style={label}>{error}</Text><Button secondary disabled={busy} onPress={()=>{if(canPlay&&error.startsWith("Application change")){setTab("applications");setOffset(0);}setRevision(n=>n+1);}}>Refresh and check status</Button></>:null}{notice?<Text accessibilityLiveRegion="polite" style={label}>{notice}</Text>:null}{loading?<Text style={muted}>Loading market…</Text>:null}

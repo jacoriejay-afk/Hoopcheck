@@ -185,7 +185,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                       <Text style={{...theme.type.metadata,color:"#FBEADF"}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
                     </View>
                   </View>
-                  {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color="#A9EBC6"/><Text style={{...theme.type.caption,color:"#A9EBC6",fontWeight:"800"}}>VERIFIED</Text></View> : null}
+                  {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color="#A9EBC6"/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:"#A9EBC6",fontWeight:"800"}}>VERIFIED</Text></View> : null}
                 </View>
                 {player.bio?.trim()?<Text style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>:null}
               </View>

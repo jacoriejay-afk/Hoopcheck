@@ -1,5 +1,6 @@
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { CourtPress } from "../components/CourtPress";
+import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
@@ -15,12 +16,12 @@ import { BrandLockup } from "../components/BrandLockup";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
-import { Platform, Alert, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useFocusEffect, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
@@ -42,6 +43,8 @@ export default function DashboardScreen() {
   const ft=(label:string)=>nativeFeatureText(language,label);
   const router = useRouter();
   const theme = useEntryTheme();
+  const {height}=useWindowDimensions(),insets=useSafeAreaInsets();
+  const direction=nativeDirection(language);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -52,6 +55,14 @@ export default function DashboardScreen() {
   const reduced = useMotionSetting();
   const closeSearch = useCallback(() => { setSearchOpen(false); Keyboard.dismiss(); }, []);
   useFocusEffect(useCallback(() => () => { closeSearch(); setMenuOpen(false); }, [closeSearch]));
+  useFocusEffect(useCallback(()=>{
+    if(!menuOpen&&!searchOpen)return;
+    const back=BackHandler.addEventListener("hardwareBackPress",()=>{
+      if(searchOpen)closeSearch();else setMenuOpen(false);
+      return true;
+    });
+    return ()=>back.remove();
+  },[closeSearch,menuOpen,searchOpen]));
   const submitSearch = () => { closeSearch(); router.push({ pathname: "/search", params: { q: search } }); };
   const [busy, setBusy] = useState(false);
   const { account: currentAccount, retry: retryAccount } = useNativeAccount();
@@ -98,14 +109,14 @@ export default function DashboardScreen() {
       {/* Keep navigation in a separate safe-area row. */}
       <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
           <GlassSurface navigation branded fixedBackdrop court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
-            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", alignItems:"center", gap:4 }}>
+            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
                 style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:16 }} />
               <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
-              flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
+              flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:8}}>
               <View style={{ flex:1, minWidth:0 }}><BrandLockup size={30} ink="#FFFFFF" monochrome /></View>
               <AlertBell onOpen={()=>setMenuOpen(false)} />
               <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
@@ -119,8 +130,9 @@ export default function DashboardScreen() {
             </Animated.View>}
           </GlassSurface>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
-            style={{ alignSelf: "flex-end", width: 260, maxWidth: "100%", marginTop: 6 }}>
+            style={{ alignSelf: "flex-end", direction, width: 260, maxWidth: "100%", marginTop: 6 }}>
             <GlassSurface navigation branded style={{padding:6,borderRadius:theme.radius.card}}>
+              <ScrollView testID="home-account-menu" style={{maxHeight:Math.max(96,height-insets.top-insets.bottom-132)}} keyboardShouldPersistTaps="handled">
               {([
                 {label:"Appearance",path:"/appearance",icon:"contrast-outline"},
                 {label:"Search",path:"/search",icon:"search-outline"},
@@ -136,6 +148,7 @@ export default function DashboardScreen() {
                 <Ionicons name={item.icon} size={19} color={theme.accent}/>
                 <Text style={{flex:1,minWidth:0,color:theme.foreground,fontWeight:"700",fontSize:15}}>{ft(item.label)}</Text>
               </Pressable>)}
+              </ScrollView>
             </GlassSurface>
           </Animated.View> : null}
       </SafeAreaView>

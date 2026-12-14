@@ -1,4 +1,5 @@
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../../src/native/languageCopy";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -121,7 +122,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     }
   }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
-  return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ padding: t.spacing.lg, paddingBottom: 120, gap: t.spacing.lg }}>
+  return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
     <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Verification Center")}</Text>
     <GlassCard>
       <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>{ft("Identity verification")}</Text>

@@ -84,14 +84,14 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
         padding: 18, gap: 14, overflow:"hidden", borderWidth: 1, borderColor: "rgba(255,255,255,.2)", borderTopWidth: 3, borderTopColor: t.button,
       }}>
         <CourtsideHeroLight />
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <BrandLogo onHero />
-          <Text style={{ color: t.entityHero.muted, fontSize: 10, fontWeight: "800", letterSpacing: 1 }}>PLAYER PASSPORT</Text>
+        <View style={{ flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:8 }}>
+          <BrandLogo onHero fit />
+          <Text style={{ color: t.entityHero.muted, fontSize: 10, fontWeight: "800", letterSpacing: 1, flexShrink:1 }}>PLAYER PASSPORT</Text>
         </View>
         <Text accessibilityRole="header" style={{ color: t.entityHero.ink, fontSize: 32, lineHeight: 38, fontFamily: "HoopCheckDisplay" }}>{pass.name}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <View accessible={false} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: pass.verified ? "#86E3B2" : "#A8B2C1" }} />
-          <Text style={{ color: t.entityHero.ink, fontSize: 12, fontWeight: "700" }}>
+          <Text style={{ color: t.entityHero.ink, fontSize: 12, fontWeight: "700",flexShrink:1 }}>
             {pass.verified ? "HoopCheck verified player" : "HoopCheck player profile"}
           </Text>
         </View>
@@ -100,9 +100,9 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
           ["Position", !disclosure.position ? "Not included" : pass.position || "Not listed"],
           ["Current team", !disclosure.team ? "Not included" : pass.team || "Not listed"],
           ["Pro experience", !disclosure.years ? "Not included" : pass.years === null ? "Not listed" : `${pass.years} ${pass.years === 1 ? "year" : "years"} · profile reported`],
-        ] as const).map(([label, value]) => <View key={label} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
-          <Text style={{ color: t.entityHero.muted, width: 104, fontSize: 12, fontWeight:"600" }}>{label}</Text>
-          <Text style={{ color: t.entityHero.ink, flex: 1, minWidth: 0, fontSize: 15, fontWeight: "700" }}>{value}</Text>
+        ] as const).map(([label, value]) => <View key={label} style={{ flexDirection:"row",flexWrap:"wrap",columnGap:12,rowGap:4,alignItems:"flex-start" }}>
+          <Text style={{ color: t.entityHero.muted, flexBasis:104,flexShrink:1,maxWidth:"100%",fontSize:12, fontWeight:"600" }}>{label}</Text>
+          <Text style={{ color: t.entityHero.ink, flexGrow:1,flexBasis:118,minWidth:0,maxWidth:"100%",fontSize:15, fontWeight: "700" }}>{value}</Text>
         </View>)}
       </Animated.View> : null}
       <Text accessibilityRole="header" style={{ color: t.foreground, fontWeight: "700" }}>Choose what to share</Text>

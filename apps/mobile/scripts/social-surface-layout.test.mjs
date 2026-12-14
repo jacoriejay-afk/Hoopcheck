@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout.ts";
+const read=file=>readFileSync(new URL(file,import.meta.url),"utf8");
+
+test("compact/large-text viewports wrap tabs and stack labels; attachment tools are vertically capped",()=>{
+ assert.deepEqual(socialSurfaceLayout(390,844,1),{wrapTabs:false,stackActions:false,compactThread:false,toolsMaxHeight:220});
+ for(const value of [socialSurfaceLayout(320,568,1),socialSurfaceLayout(430,932,1.75)]){
+  assert.equal(value.wrapTabs,true);assert.equal(value.stackActions,true);assert.equal(value.compactThread,true);
+ }
+ assert.equal(socialSurfaceLayout(320,430,1).toolsMaxHeight,120);
+ assert.equal(socialSurfaceLayout(430,200,1.75).toolsMaxHeight,96);
+ assert.ok(Number.isFinite(socialSurfaceLayout(NaN,NaN,NaN).toolsMaxHeight));
+});
+test("Feed and Groups tabs wrap on compact budgets and both overlays/forms keep keyboard-safe scroll behavior",()=>{
+ const feed=read("../app/feed.tsx"),groups=read("../components/HoopGroupsChannels.tsx"),share=read("../components/FeedSharePanel.tsx");
+ assert.match(feed,/flexBasis:socialLayout.wrapTabs\?"46%":0/);
+ assert.match(feed,/maxHeight:"80%",flexShrink:1/);
+ assert.match(feed,/keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
+ assert.match(share,/type\("name",ct\("sharePost"\)\),flex:1,minWidth:0/);
+ assert.match(share,/maxWidth:"42%"/);
+ assert.match(groups,/hoopgroups-keyboard-frame/);
+ assert.match(groups,/flexBasis:wrapTabs\?"46%":0/);
+ assert.match(groups,/selected&&member&&channel&&\(!offline/);
+});
+test("HoopCam and HoopReels keep large text readable without changing media authorization",()=>{
+ const camera=read("../components/PrivateVideoCapture.tsx"),reels=read("../components/CuratedReels.tsx");
+ assert.match(camera,/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"/);
+ assert.match(camera,/flexDirection:stackActions\?"column":"row"/);
+ assert.match(camera,/privateCaptureAllowed\(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled\)/);
+ assert.match(reels,/direction:nativeDirection\(language\)/);
+ assert.equal((reels.match(/flexDirection:stackActions\?"column":"row"/g)||[]).length,2);
+ assert.match(reels,/useCaching: false/);
+ assert.match(reels,/authorizationDeadline\|\|!shouldPlaySignedReel/);
+});
+test("HoopChat tools scroll independently and private composer remains outside the transcript, behind existing group verification",()=>{
+ const dm=read("../app/messages.tsx"),group=read("../components/chat/PrivateGroupChat.tsx");
+ assert.match(dm,/testID="hoopchat-attachment-menu"><ScrollView style=\{\{maxHeight:toolsMaxHeight/);
+ assert.match(dm,/ref=\{composerRef\} keyboardAppearance=/);
+ assert.match(group,/group&&thread\?<View testID="private-group-pinned-composer"/);
+ assert.ok(group.indexOf("/>\n {group&&thread?<View testID=")>0);
+ assert.match(group,/multiline style=\{\{minHeight:48,maxHeight:104/);
+ assert.match(group,/owner,focused&&foreground&&!offline,randomUUID/);
+});
+
+test("short HoopCam capture uses a horizontal rail without changing the permission or capture actions",()=>{
+ const camera=read("../components/HoopCheckCamera.native.tsx");
+ assert.match(camera,/shortViewport=height<560/);
+ assert.match(camera,/shutterSize=shortViewport\?68:84/);
+ assert.match(camera,/flexDirection:shortViewport\?"row":"column"/);
+ assert.match(camera,/!permission\?\.granted \? <SafeAreaView style=\{\{flex:1\}\}><ScrollView/);
+ assert.match(camera,/if\(mode==="picture"\)photo\(\);else if\(running.current\)stop\(\);/);
+});
