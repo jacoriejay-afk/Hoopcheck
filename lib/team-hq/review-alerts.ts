@@ -13,10 +13,13 @@ export async function requestClubReviewAlert(client:SupabaseClient,owner:string,
  const token=session.access_token,header="Bearer "+token;
  const assertCurrent=async()=>{
    const current=await client.auth.getSession();
-   if(signal.aborted||current.error||current.data.session?.user.id!==owner||!sameAuthSessionToken(token,current.data.session.access_token))throw Error("Account changed");
+   if(signal.aborted||current.error||current.data.session?.user.id!==owner||!sameAuthSessionToken(token,current.data.session?.access_token??""))throw Error("Account changed");
  };
  const identity=await client.auth.getUser(token);
  if(identity.error||identity.data.user?.id!==owner)throw Error("Verify your account");
+ await assertCurrent();
+ const authCheck=await client.rpc("confirm_active_account_session").setHeader("Authorization",header).abortSignal(signal);
+ if(authCheck.error||authCheck.data!==true)throw Error("Verify your account");
  await assertCurrent();
  const claim=await client.from("profile_claim_requests").select("id,entity_id,requester_id,entity_type,team_directory,status")
    .eq("requester_id",owner).eq("entity_id",teamId).eq("entity_type","team").eq("team_directory","men").eq("status","approved").limit(2).setHeader("Authorization",header).abortSignal(signal);
