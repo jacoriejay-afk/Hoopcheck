@@ -149,3 +149,20 @@ test("transfer recovery provider proof requires the bound non-test signed asset"
   assert.deepEqual(calls,["https://api.mux.com/video/v1/uploads/upload_fixture","https://api.mux.com/video/v1/assets/asset_fixture"]);
  }
 });
+
+
+test("auto-approval uses a separate exact-ID RPC and is off by default",async()=>{
+ for(const [allowAutomation,state,expected] of [[true,"machine_clean","machine_approved"],[false,"machine_clean",null],[true,"flagged","flagged"]]){
+  const f=fixture({state:"moderation_submitted"});
+  const calls=[];
+  const client={rpc:async(name,args)=>{
+   if(name==="finalize_clean_reel_scan"){calls.push(args);return {data:true};}
+   return f.options.client.rpc(name,args);
+  }};
+  const op=advanceReviewedReelModeration({...f.options,client,allowAutomation,provider:{...f.options.provider,moderation:async()=>state}});
+  if(expected===null)await assert.rejects(op);
+  else assert.equal(await op,expected);
+  assert.equal(calls.length,expected==="machine_approved"?1:0);
+  if(calls.length)assert.deepEqual(calls[0],{p_post:f.options.postId,p_fence:lease.fence,p_asset:"asset_fixture",p_job:"moderation_fixture"});
+ }
+});

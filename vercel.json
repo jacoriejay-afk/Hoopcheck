@@ -201,7 +201,9 @@
       "fix/play-production-rtdn-protected-scheduler": false,
       "fix/hoopreels-cleanup-credential-fence": false,
       "fix/hoopdata-provider-plan-isolation": false,
-      "fix/team-hq-game-submission-scope": false
+      "fix/team-hq-game-submission-scope": false,
+      "fix/reel-isolated-worker-entrypoint": false,
+      "fix/hoopreels-completed-scan-evidence": false
     }
   }
 }

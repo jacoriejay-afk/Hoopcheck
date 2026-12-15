@@ -10,7 +10,7 @@ const now=Date.now();
 const transaction=(extra={})=>({bundleId:products.APPLE_BUNDLE_ID,environment:'Sandbox',type:'Auto-Renewable Subscription',inAppOwnershipType:'PURCHASED',transactionId:'10001',originalTransactionId:'10000',appAccountToken:owner,appTransactionId:'9001',productId:'hoopcheck.pro.monthly',purchaseDate:now-86400000,expiresDate:now+6*86400000,signedDate:now,price:0,currency:'USD',offerType:1,offerDiscountType:'FREE_TRIAL',...extra});
 function fixture(options={}){
  const calls=[];let verified=0,readCurrent=0;
- const tables={apple_billing_config:{enabled:true,environment:'Sandbox'},profiles:{account_type:'player',moderation_status:'normal'},account_deletion_requests:null,subscriptions:null,apple_memberships:[],...options.tables};
+ const tables={apple_billing_config:{enabled:true,environment:'Sandbox'},profiles:{account_type:'player',moderation_status:'normal'},account_deletion_requests:null,subscriptions:null,apple_memberships:[],play_memberships:[],...options.tables};
  const db={from:table=>{
    const filters=[];const query={select:()=>query,eq:(key,value)=>{filters.push([key,value]);return query;},in:()=>query,limit:()=>query,order:()=>query,
     maybeSingle:async()=>{let data=tables[table];if(Array.isArray(data))data=data.filter(row=>filters.every(([key,value])=>row[key]===value))[0]??null;return{data,error:null};},
@@ -282,4 +282,26 @@ test('anonymous identity cannot create a privileged billing client',async()=>{
    assert.deepEqual(calls,[env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY]);
   }
  }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});
+
+
+test('Google Play membership blocks Apple purchase without changing restoration',async()=>{
+ const active={status:'active',current_period_end:new Date(now+86400000).toISOString(),verified_at:new Date(now-1000).toISOString()};
+ const f=fixture({tables:{play_memberships:[active]}});
+ assert.equal((await service.appleCatalog(f.db,f.db,owner,f.provider)).canPurchase,false);
+ await assert.rejects(service.purchaseIntent(f.db,f.db,owner,{productId:'hoopcheck.pro.annual',signedAppTransaction:'fixture-app'},f.provider),e=>e.status===409);
+ assert.equal(f.calls.length,0);
+ assert.equal((await service.synchronizeApple(f.db,owner,'fixture-proof',f.provider)).acknowledged,true);
+ const expired={...active,current_period_end:new Date(now-3600000).toISOString()};
+ assert.equal(await service.playPreventsNewCheckout(fixture({tables:{play_memberships:[expired]}}).db,owner,now),false);
+ for(const row of [{...expired,verified_at:new Date(now-7200000).toISOString()},{...expired,verified_at:'invalid'}])await assert.rejects(service.playPreventsNewCheckout(fixture({tables:{play_memberships:[row]}}).db,owner,now),e=>e.status===503);
+ await assert.rejects(service.playPreventsNewCheckout(fixture({tables:{play_memberships:null}}).db,owner,now),e=>e.status===503);
+});
+test('production Apple trial hold signs negative eligibility without reserving a trial',async()=>{
+ const f=fixture({tables:{apple_billing_config:{enabled:true,environment:'Production'}}});
+ const provider={...f.provider,environment:'Production',verifyApp:async()=>({id:'9001',environment:'Production'})};
+ const result=await service.purchaseIntent(f.db,f.db,owner,{productId:'hoopcheck.pro.monthly',signedAppTransaction:'fixture-app'},provider);
+ assert.equal(result.allowIntroductoryOffer,false);assert.equal(result.trialEligibility,'ineligible');
+ assert.equal(f.calls.some(c=>c.name==='apple_reserve_trial'),false);
+ assert.equal(f.calls.find(c=>c.name==='signature').args.allow,false);
 });
