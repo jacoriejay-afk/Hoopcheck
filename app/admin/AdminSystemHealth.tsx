@@ -2,8 +2,8 @@
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import {supabase} from "../../lib/supabase";
-import {healthLabel,isFreshHealth,type HealthSnapshot} from "../../lib/adminSystemHealth";
-import {readAdminSystemHealth} from "../../lib/adminSystemHealthClient";
+import {healthLabel,isFreshHealth,type HealthSnapshot} from "../../lib/admin-health/core";
+import {readAdminSystemHealth} from "../../lib/admin-health/client";
 export default function AdminSystemHealth({uid}:{uid:string}) {
  const [snapshot,setSnapshot]=useState<HealthSnapshot|null>(null),[revision,setRevision]=useState(0);
  useEffect(()=>{
