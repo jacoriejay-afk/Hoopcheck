@@ -32,9 +32,11 @@ export async function POST(req:NextRequest){
   const records=[];
   const publicationEnabled=process.env.HOOPDATA_INTERNATIONAL_AUTOPUBLISH_ENABLED==="true";
   let canonicalWrites=false;
-  for(const job of jobs){
+  // Providers have independent quota/slot pools. Fetch concurrently, then stage
+  // and publish in stable order to keep canonical database writers serialized.
+  const fetched=await Promise.allSettled(jobs.map(async job=>{
    const plan=resolveInternationalFixturePlan(job.provider,process.env);
-   if(!plan||!fixtureCacheExpiry(job,plan,grants,new Date()))continue;
+   if(!plan||!fixtureCacheExpiry(job,plan,grants,new Date()))return null;
    const signal=AbortSignal.timeout(16000);
    const result=await fetchInternationalFixtureDay({...job,key:process.env[keyNames[job.provider]],plan,grants},{
     now:()=>new Date(),fetcher:(input,init)=>fetch(input,{...init,signal:AbortSignal.any([signal,init?.signal??signal])}),
@@ -50,13 +52,23 @@ export async function POST(req:NextRequest){
     },
     blockUntil:async(pool,until)=>{const {data,error}=await db.rpc("hoopdata_block_provider",{p_pool:pool,p_until:until}).abortSignal(signal);if(error||data!==true)throw Error("Cooldown unavailable");}
    });
+   return {plan,result,observed:new Date()};
+  }));
+  for(const [index,outcome] of fetched.entries()){
+   const job=jobs[index];
+   if(outcome.status==="rejected"){records.push({...job,state:"provider-error"});continue;}
+   if(!outcome.value){records.push({...job,state:"rights-blocked"});continue;}
+   const {plan,result,observed}=outcome.value;
    if(result.state!=="ok"){records.push({...job,state:result.state});continue;}
-   const observed=new Date(),expiry=resolveInternationalFixturePlan(job.provider,process.env)===plan?fixtureCacheExpiry(job,plan,grants,observed):null;
-   if(!expiry){records.push({...job,state:"rights-blocked"});continue;}
+   const currentExpiry=resolveInternationalFixturePlan(job.provider,process.env)===plan?fixtureCacheExpiry(job,plan,grants,new Date()):null;
+   // Time spent processing another provider must not extend this snapshot’s retention.
+   const expiry=currentExpiry?new Date(Math.min(Date.parse(currentExpiry),observed.getTime()+86400000)).toISOString():null;
+   if(!expiry||Date.parse(expiry)<=Date.now()){records.push({...job,state:"rights-blocked"});continue;}
    const {data,error}=await db.rpc("hoopdata_stage_international_day",{p_provider:job.provider,p_league:job.leagueId,p_date:job.date,p_observed:observed.toISOString(),p_expires:expiry,p_rows:result.fixtures}).abortSignal(AbortSignal.timeout(5000));
    if(error||data!==true){records.push({...job,state:"stage-failed",fixtureCount:result.fixtures.length});continue;}
    if(!publicationEnabled){records.push({...job,state:"staged",fixtureCount:result.fixtures.length});continue;}
-   const publicationExpiry=resolveInternationalFixturePlan(job.provider,process.env)===plan?fixturePublicationExpiry(job,plan,grants,new Date()):null;
+   const currentPublicationExpiry=resolveInternationalFixturePlan(job.provider,process.env)===plan?fixturePublicationExpiry(job,plan,grants,new Date()):null;
+   const publicationExpiry=currentPublicationExpiry?new Date(Math.min(Date.parse(currentPublicationExpiry),Date.parse(expiry))).toISOString():null;
    if(!publicationExpiry){records.push({...job,state:"publication-rights-blocked",fixtureCount:result.fixtures.length});continue;}
    const pub=await db.rpc("hoopdata_publish_mapped_schedule_day",{p_provider:job.provider,p_league:job.leagueId,p_date:job.date,p_observed:observed.toISOString(),p_rights_until:publicationExpiry}).abortSignal(AbortSignal.timeout(5000));
    if(pub.error||!pub.data||typeof pub.data.published!=="number"){records.push({...job,state:"publication-failed",fixtureCount:result.fixtures.length});continue;}
