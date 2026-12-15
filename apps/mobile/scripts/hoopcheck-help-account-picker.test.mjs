@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {isOfficialHoopCheckAuthor,officialHoopCheckIdentity} from "../../../lib/hoopfeed/official-identity.ts";
 import {helpAnswers,matchingHelpAnswers,localizedHelp,localizedHelpMatches} from "../../../lib/mobile-copy/hoopcheck-help.ts";
 import {parseRememberedEmails,rememberEmail} from "../../../lib/auth/remembered-accounts.ts";
 test("HoopBot ranks focused answers and refuses to invent unsupported guidance",()=>{
@@ -29,4 +30,9 @@ test("all 19 locales have seven accessible help topics and localized query resul
   }
   assert.deepEqual(localizedHelpMatches("",language),[]);
  }
+});
+
+test("official brand presentation requires the exact confirmed account id, never the handle or display name",()=>{
+ assert.equal(isOfficialHoopCheckAuthor(officialHoopCheckIdentity.publicProfileId),true);
+ for(const value of [null,undefined,"hoopcheck","@hoopcheck","Hoop Check","HoopCheck™","00000000-0000-4000-8000-000000000000", {id:officialHoopCheckIdentity.publicProfileId}]) assert.equal(isOfficialHoopCheckAuthor(value),false);
 });
