@@ -73,7 +73,7 @@ jobs:
           test -n "$HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS"
           receipt="$(node scripts/run-reviewed-reel-worker.mjs "$OPERATION" "$POST_ID")"
           case "$receipt" in
-            'reel_worker: transferred'|'reel_worker: processing'|'reel_worker: moderation_submitted'|'reel_worker: review_ready'|'reel_worker: flagged')
+            'reel_worker: transferred'|'reel_worker: processing'|'reel_worker: moderation_submitted'|'reel_worker: human_review'|'reel_worker: flagged')
               printf '%s\n' "$receipt" ;;
             *)
               echo '::error::No accepted isolated Reel worker receipt; reconcile before retrying.'
