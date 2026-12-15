@@ -1,9 +1,25 @@
+import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 const id = process.env.MUX_TOKEN_ID?.trim();
 const secret = process.env.MUX_TOKEN_SECRET?.trim();
 const fail = message => { throw new Error(message); };
 if (!id || !secret) fail('Missing isolated credentials.');
+const kid = process.env.MUX_SIGNING_KEY_ID?.trim();
+const pem = process.env.MUX_SIGNING_PRIVATE_KEY?.trim();
+if (!kid || !/^[A-Za-z0-9_-]{8,120}$/.test(kid) || !pem) fail('Missing Mux Test signing credentials; no upload attempted.');
+let signingKey;
+try {
+  signingKey = createPrivateKey(pem.includes('-----BEGIN') ? pem.replaceAll('\\n', '\n') : Buffer.from(pem, 'base64'));
+} catch {
+  fail('Invalid Mux Test signing key format; no upload attempted.');
+}
+if (signingKey.asymmetricKeyType !== 'rsa' || (signingKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) fail('Unsupported Mux signing key; no upload attempted.');
+const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+function playbackToken(id, exp) {
+  const payload = encode({ alg: 'RS256', typ: 'JWT', kid }) + '.' + encode({ sub: id, aud: 'v', exp, kid });
+  return payload + '.' + sign('RSA-SHA256', Buffer.from(payload), signingKey).toString('base64url');
+}
 const bytes = readFileSync(new URL('./fixture.mp4', import.meta.url));
 if (bytes.length < 128 || bytes.length > 200000) fail('Unexpected fixture length.');
 const auth = 'Basic ' + Buffer.from(id + ':' + secret).toString('base64');
@@ -59,7 +75,14 @@ try {
   if (asset.status !== 'ready' || asset.playback_ids?.length !== 1 || asset.playback_ids[0].policy !== 'signed' || !validID(asset.playback_ids[0].id)) fail('Ready signed test asset not confirmed.');
   const unauth = await request('https://stream.mux.com/' + asset.playback_ids[0].id + '.m3u8');
   if (![401, 403].includes(unauth.status)) fail('Unsigned playback denial not proved (HTTP ' + unauth.status + ').');
-  console.log('HoopCheck Test: upload processed, unsigned playback denied.');
+  const playbackId = asset.playback_ids[0].id;
+  const playback = 'https://stream.mux.com/' + playbackId + '.m3u8';
+  const now = Math.floor(Date.now() / 1000);
+  const allowed = await request(playback + '?token=' + playbackToken(playbackId, now + 90));
+  if (!allowed.ok || !(await allowed.text()).trimStart().startsWith('#EXTM3U')) fail('Valid signed HLS playlist not verified (HTTP ' + allowed.status + ').');
+  const expired = await request(playback + '?token=' + playbackToken(playbackId, now - 3600));
+  if (![401,403].includes(expired.status)) fail('Expired signed playback denial not verified (HTTP ' + expired.status + ').');
+  console.log('HoopCheck Test: valid signed HLS playlist retrieved; unsigned and expired access denied.');
 } finally {
   if (exactTestAsset) {
     await mux('video/v1/assets/' + assetID, { method: 'DELETE' }, 204);
