@@ -82,20 +82,8 @@ export default function BottomNav() {
   const pathname = usePathname();
   const { signedIn, userId } = useAuthState();
   const { t } = useLanguage();
-  const [identity,setIdentity]=useState<{owner:string;role:string|null}|null>(null);
   const [badge,setBadge]=useState<{owner:string;count:number}|null>(null);
-  const accountType=signedIn&&identity?.owner===userId?identity.role:null;
-  const accountTypeLoading=Boolean(userId&&identity?.owner!==userId);
   const unread=signedIn&&badge?.owner===userId?badge.count:0;
-  useEffect(()=>{
-    let active=true;
-    setIdentity(null);
-    if(!userId||!signedIn)return;
-    void supabase.from("profiles").select("account_type").eq("id",userId).maybeSingle().then(({data,error})=>{
-      if(active)setIdentity({owner:userId,role:error?null:data?.account_type||null});
-    });
-    return ()=>{active=false;};
-  },[signedIn,userId]);
   useEffect(()=>{
     let active=true,revision=0;
     setBadge(null);
@@ -132,8 +120,7 @@ export default function BottomNav() {
   return (
     <nav className="bottom-nav hc-bottom-tab-bar hc-mobile-tabbar-repair hc-lm2f-bottom-nav hc-liquid-glass-nav hc-unified-tabbar" aria-label="Mobile navigation">
       {items.map(([href, translationKey, label]) => {
-        const destination = href === "/" ? "/dashboard" : href === "/feed" && accountType === "fan" ? "/fan-feed" : href;
-        const feedResolving = href === "/feed" && accountTypeLoading;
+        const destination = href === "/" ? "/dashboard" : href;
         const active = activeTab === label;
         return (
           <Link
@@ -141,11 +128,9 @@ export default function BottomNav() {
             href={destination}
             className={active ? "hc-lm2f-tab hc-smooth-press active" : "hc-lm2f-tab hc-smooth-press"}
             aria-current={active ? "page" : undefined}
-            aria-disabled={feedResolving ? true : undefined}
-            onClick={feedResolving ? (event) => event.preventDefault() : undefined}
           >
             <span className="hc-lm2f-tab-icon" style={{position:"relative"}}><TabIcon label={label} />{label==="Alerts"&&unread>0?<span aria-label={String(unread)+" "+t("alerts")} style={{position:"absolute",insetInlineEnd:-12,top:-6,minWidth:18,height:18,borderRadius:999,padding:"0 4px",background:"#ff5a1f",color:"#171717",fontSize:10,fontWeight:800,lineHeight:"18px",textAlign:"center"}}>{unread>99?"99+":unread}</span>:null}</span>
-            <span className="hc-lm2f-tab-label">{translationKey === "hoopFeed" ? (accountType === "fan" ? "FAN HQ" : "HoopFeed") : t(translationKey)}</span>
+            <span className="hc-lm2f-tab-label">{translationKey === "hoopFeed" ? "HoopFeed" : t(translationKey)}</span>
             {active && <span className="hc-lm2f-active-indicator" aria-hidden="true" />}
           </Link>
         );

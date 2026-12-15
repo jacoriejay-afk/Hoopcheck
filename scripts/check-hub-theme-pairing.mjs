@@ -112,8 +112,10 @@ if (!womensFanGroupMirror.includes("womens_teams_sync_fan_group_mirror") ||
     !womensFanGroupMirror.includes("womens_teams_mirror") ||
     !teamPicker.includes('activeGender==="womens"?["womens_teams"]') ||
     !onboardingTeams.includes('from("womens_teams")') ||
-    !bottomNav.includes('accountType === "fan" ? "FAN HQ" : "HoopFeed"') ||
-    !bottomNav.includes('accountType === "fan" ? "/fan-feed" : href') ||
+    !bottomNav.includes('["/feed", "hoopFeed", "HoopFeed"]') ||
+    !bottomNav.includes('const destination = href === "/" ? "/dashboard" : href;') ||
+    bottomNav.includes('"/fan-feed"') ||
+    bottomNav.includes('feedResolving') ||
     !womensTeamPage.includes("TeamFanGroupEntry teamId={team.id}") ||
     !womensTeamPage.includes("FanTeamPosts teamId={team.id}") ||
     !fanTeamPosts.includes('from("team_fan_group_posts")') ||

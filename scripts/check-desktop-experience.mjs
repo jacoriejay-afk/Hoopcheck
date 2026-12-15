@@ -7,7 +7,9 @@ const layout = readFileSync("app/layout.tsx", "utf8");
 
 // Guests must be able to return to the public landing page, not a login wall.
 assert.match(header, /const roleHome=!signedIn\?\{href:"\/",label:"Home"\}/);
-assert.match(header, /const feedHome=pathname==="\/fan-feed"/);
+assert.ok(header.includes('const feedHome="/feed";'));
+assert.ok(header.includes('accountType==="fan"?{href:"/team-hub",label:"Fan HQ"}'));
+assert.ok(header.includes('{href:"/feed",label:"HoopFeed"}'));
 assert.match(header, /href=\{onHoopFeed \? feedHome : signedIn \? roleHome\.href : "\/"\}/);
 assert.match(header, /<details key=\{pathname\} className="hc-header-more">/);
 assert.match(header, /aria-current=\{pathname === item\.href \? "page" : undefined\}/);
