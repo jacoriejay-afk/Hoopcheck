@@ -90,3 +90,13 @@ function fixtureReviewRows(provider:FixtureProvider,payload:unknown,fixtures:rea
    return [{gameId,leagueName:label(record(r.league).name),homeId:id(home.id),homeName:label(home.name),awayId:id(away.id),awayName:label(away.name)}];
  }).slice(0,100);
 }
+
+/** Provider plans are independent. Once any explicit provider setting is present,
+ * a missing plan must never inherit a different provider's legacy plan. */
+export function resolveInternationalFixturePlan(provider:FixtureProvider,env:Record<string,string|undefined>):string|null {
+ const names:Record<FixtureProvider,string>={highlightly:"HOOPDATA_HIGHLIGHTLY_PLAN",sportapi:"HOOPDATA_SPORTAPI_PLAN",sportdb:"HOOPDATA_SPORTDB_PLAN"};
+ if(!fixtureProviders.includes(provider))return null;
+ const explicit=Object.values(names).some(name=>env[name]!==undefined);
+ const value=explicit?env[names[provider]]:env.HOOPDATA_INTERNATIONAL_PLAN;
+ return typeof value==="string"&&value.length>0&&value.length<=100&&value.trim()===value&&!/[\x00-\x1f\x7f]/.test(value)?value:null;
+}
