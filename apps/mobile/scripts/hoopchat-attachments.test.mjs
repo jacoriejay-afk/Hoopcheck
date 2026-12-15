@@ -137,3 +137,25 @@ test("abort before insert retains the confirmed private upload for the same retr
   assert.equal(uploads, 1);
   assert.equal(writes, 1);
 });
+
+test("web attachment upload has independent fail-closed gates and shares pending delivery",async()=>{
+ const env=process.env;
+ const oldRead=env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_ATTACHMENTS_ENABLED,oldWrite=env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_WEB_UPLOAD_ENABLED;
+ const {sendWebAttachmentMessage}=await import("../src/native/hoopChatAttachments.ts?web-delivery");
+ const row=prepareAttachmentMessage({requestId,senderId,descriptor:{mime:"image/jpeg",sizeBytes:3},createId:()=>messageId});
+ const client=deliveryFake(r=>{assert.equal(r.moderation_status,"pending");return {error:null};},()=>assert.fail("Unexpected receipt read"));
+ let uploads=0;const io={upload:async()=>{uploads++;}};
+ const signal=new AbortController().signal;
+ try{
+  env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_ATTACHMENTS_ENABLED="true";
+  delete env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_WEB_UPLOAD_ENABLED;
+  await assert.rejects(sendWebAttachmentMessage(client,row,io,signal,"Bearer fixture"),/unavailable/);
+  assert.equal(uploads,0);
+  env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_WEB_UPLOAD_ENABLED="true";
+  await sendWebAttachmentMessage(client,row,io,signal,"Bearer fixture");
+  assert.equal(uploads,1);
+ }finally{
+  if(oldRead===undefined)delete env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_ATTACHMENTS_ENABLED;else env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_ATTACHMENTS_ENABLED=oldRead;
+  if(oldWrite===undefined)delete env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_WEB_UPLOAD_ENABLED;else env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_WEB_UPLOAD_ENABLED=oldWrite;
+ }
+});

@@ -12,6 +12,7 @@ import {PrivateGroupChatWeb,privateWebGroupsEnabled} from "./PrivateGroupChatWeb
 import {isAcceptedGroupContact} from "../lib/hoopgroups/private-chat";
 import HoopChatSafety from "./HoopChatSafety";
 import {HoopChatWebMedia} from "./HoopChatWebMedia";
+import {HoopChatWebUpload} from "./HoopChatWebUpload";
 
 import {useCallback,useEffect,useMemo,useRef,useState,Fragment,type FormEvent,type UIEvent} from "react";
 import Link from "next/link";
@@ -759,6 +760,7 @@ export default function HoopChatCourtside(){
             {STARTERS.map(starter=><button type="button" key={starter.key} onClick={()=>applyStarter(starter.message)}
               title="Insert a suggestion into your draft; nothing sends automatically">{starter.emoji} {starter.label}</button>)}</div></details>
           {durableDelivery?<button type="button" disabled={sending} onClick={()=>void checkDelivery()}>{copy.delivery}</button>:null}
+          {chatAttachmentsEnabled&&process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_WEB_UPLOAD_ENABLED==="true"?<HoopChatWebUpload key={historyScope+":"+sessionRevision} owner={userId} thread={selected.id} peer={peerId(selected)} disabled={sending} onSent={()=>{void loadHistory(userId,selected.id,undefined,true);void load(true);}}/>:null}
           <form className="hc-courtside-compose" onSubmit={event=>void send(event)}>
             {structuredReplies&&replyTarget?.scope===historyScope?<div><span>{replyId?"Reply linked to a message":"Reply target unavailable"}</span><button type="button" disabled={sending} onClick={()=>setReplyTarget(null)}>{copy.removeReply}</button></div>:null}
             {typingEnabled&&peerTyping?<p aria-live="polite">{peerName(selected)} is typing…</p>:null}
