@@ -27,7 +27,7 @@ try {
   });
   await page.route("https://ci.invalid/**", async route => {
     const request=route.request(), url=new URL(request.url());
-    const headers={"access-control-allow-origin":base,"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":request.headers()["access-control-request-headers"]||""};
+    const headers={"access-control-allow-origin":base,"access-control-allow-methods":"GET,POST,DELETE,OPTIONS","access-control-expose-headers":"content-range","access-control-allow-headers":request.headers()["access-control-request-headers"]||""};
     if (request.method()==="OPTIONS") return route.fulfill({status:204,headers});
     if (url.pathname==="/auth/v1/user") return route.fulfill({status:200,headers,json:user});
     if (url.pathname.endsWith("/profiles")) {
