@@ -138,6 +138,7 @@ export function createStoreKitClient(deps: {
       if (!identifier(identity.id) || !jws(identity.signedJWS) || !["Production", "Sandbox"].includes(String(identity.environment))) throw Error("Apple app identity could not be verified.");
       const intent = record(await deps.request("/api/mobile/purchases/intent", captured.token, { productId: product.id, signedAppTransaction: identity.signedJWS })); current(captured);
       if (intent.owner !== captured.owner || intent.productId !== product.id || intent.appTransactionID !== identity.id || intent.environment !== identity.environment || typeof intent.allowIntroductoryOffer !== "boolean" || !["eligible", "ineligible", "unverified"].includes(String(intent.trialEligibility)) || (product.trialDays && !jws(intent.introductorySignature))) throw Error("Apple purchase preparation could not be verified.");
+      if(identity.environment==="Production" && (intent.allowIntroductoryOffer || intent.trialEligibility==="eligible")) throw Error("The public introductory offer is not available. Reload membership options before purchasing.");
       return { product, owner: captured.owner, epoch: captured.epoch, appTransactionID: identity.id,
         environment: String(identity.environment), introductorySignature: typeof intent.introductorySignature === "string" ? intent.introductorySignature : "",
         hasTrial: product.trialDays === 7 && product.appleIntroEligible && intent.allowIntroductoryOffer && intent.trialEligibility === "eligible",
@@ -145,6 +146,7 @@ export function createStoreKitClient(deps: {
     },
     async purchase(prepared: PreparedPurchase) {
       const captured = await scope(); current(prepared);
+      if (prepared.environment==="Production" && prepared.hasTrial) throw Error("The public introductory offer is not available. Reload membership options before purchasing.");
       if (presenting) throw Error("An Apple subscription action is already in progress.");
       if (Date.now() - prepared.createdAt > 300000) throw Error("Membership options expired. Reload before purchasing.");
       presenting = true;
