@@ -81,3 +81,12 @@ export function selectScheduleOnlyDay(now:Date=new Date()):FixtureSyncDay {
  return {date:new Date((day+offset)*86400000).toISOString().slice(0,10),dayOffset:offset};
 
 }
+
+/** Explicit operator recovery is limited to the same 30 Baku calendar dates. */
+export function selectUpcomingScheduleDay(value:string,now:Date=new Date()):FixtureSyncDay|null {
+ if(!Number.isFinite(now.getTime())||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+ const stamp=Date.parse(value+"T00:00:00.000Z");
+ if(!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==value)return null;
+ const offset=stamp/86400000-Math.floor((now.getTime()+4*3600000)/86400000);
+ return Number.isInteger(offset)&&offset>=0&&offset<=29?{date:value,dayOffset:offset}:null;
+}

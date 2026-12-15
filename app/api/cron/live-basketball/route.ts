@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { sendPregameReminders } from "../../../../lib/game-schedule/pregame-reminders";
-import { selectFixtureSyncDay, selectReconciliationDay, selectScheduleTick, selectScheduleOnlyDay, fixtureFields } from "../../../../lib/live-score-schedule";
+import { selectFixtureSyncDay, selectReconciliationDay, selectScheduleTick, selectScheduleOnlyDay, selectUpcomingScheduleDay, fixtureFields } from "../../../../lib/live-score-schedule";
 import { selectHistoricalReconciliationDay, historicalFinalPatch } from "../../../../lib/live-score-history";
 import { validatedProviderScore, validateProviderSnapshot, providerTipoff, primaryScheduleTipoff } from "../../../../lib/hoopdata-ingestion";
 import { retryAfterTime } from "../../../../lib/hoopdata-provider-fetch";
@@ -50,6 +50,10 @@ export async function GET(request: NextRequest) {
   const scheduleRequest = params.get("schedule_only") === "true";
   if(scheduleOnly !== scheduleRequest) return NextResponse.json({error:"Requested synchronization mode is disabled."},{status:503,headers:{"Cache-Control":"no-store"}});
   if(scheduleRequest && (params.has("reconcile_date")||params.has("schedule_tick"))) return NextResponse.json({error:"Select exactly one synchronization mode."},{status:400,headers:{"Cache-Control":"no-store"}});
+  const requestedFixtureDates = params.getAll("fixture_date");
+  const explicitFixtureDay = requestedFixtureDates.length === 1 ? selectUpcomingScheduleDay(requestedFixtureDates[0]) : null;
+  if (requestedFixtureDates.length && (!scheduleOnly || !explicitFixtureDay))
+    return NextResponse.json({error:"Choose one upcoming Baku date within 30 calendar days in schedule-only mode."},{status:400,headers:{"Cache-Control":"no-store"}});
   const scheduleTick = params.get("schedule_tick") === "1";
   if (scheduleTick && params.has("reconcile_date"))
     return NextResponse.json({error:"Schedule tick and recovery cannot be combined."},{status:400,headers:{"Cache-Control":"no-store"}});
@@ -72,7 +76,7 @@ export async function GET(request: NextRequest) {
     if (approvedLeagueIds.some(id=>!/^[1-9][0-9]*$/.test(id)||!Number.isSafeInteger(Number(id))))
       return NextResponse.json({error:"Approved basketball coverage is not configured."},{status:503,headers:{"Cache-Control":"no-store"}});
     const approvedLeagues=new Set(approvedLeagueIds.map(Number));
-    const scheduledDay=scheduleOnly?selectScheduleOnlyDay():tick??selectFixtureSyncDay();
+    const scheduledDay=scheduleOnly?(explicitFixtureDay??selectScheduleOnlyDay()):tick??selectFixtureSyncDay();
 
     const recoveryDates = new URL(request.url).searchParams.getAll("reconcile_date");
     const recentRecovery = recoveryDates.length === 1 ? selectReconciliationDay(recoveryDates[0]) : null;
