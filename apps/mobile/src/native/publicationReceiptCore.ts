@@ -48,3 +48,25 @@ export async function sendJournaledPublication<T>(storage:PublicationJournalStor
   return result;
  }catch{throw new PublicationRecoveryRequired();}
 }
+
+export type LocalPublicationState = "working"|"ready"|"pending"|"unknown";
+
+/** A late storage read must not replace a newer journal state, or a closed viewer. */
+export function createPublicationJournalObserver(
+ read:()=>Promise<string|null>, isWorking:()=>boolean, onState:(value:LocalPublicationState)=>void,
+){
+ let version=0, open=true;
+ async function refresh(){
+  if(!open)return;
+  const revision=++version;
+  onState("working");
+  if(isWorking())return;
+  try{
+   const value=await read();
+   if(open&&revision===version)onState(isWorking()?"working":value===null?"ready":"pending");
+  }catch{
+   if(open&&revision===version)onState("unknown");
+  }
+ }
+ return {refresh,close:()=>{open=false;version++;}};
+}

@@ -1,21 +1,44 @@
+import {useEffect,useState} from "react";
+import {readWithDeadline} from "./readDeadline";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
-import { publicationStorageKey,publicationIdPattern,resolvePublicationDetails,PublicationRecoveryRequired,sendJournaledPublication } from "./publicationReceiptCore";
+import { publicationStorageKey,publicationIdPattern,resolvePublicationDetails,PublicationRecoveryRequired,sendJournaledPublication,createPublicationJournalObserver,type LocalPublicationState } from "./publicationReceiptCore";
 export const publicationReceiptsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_FEED_PUBLICATION_RECEIPTS_ENABLED==="true";
 const locks=new Set<string>();
+const journalObservers=new Map<string,Set<()=>void>>();
+function notifyJournal(key:string){for(const observer of journalObservers.get(key)??[])observer();}
+function observeNativePublicationJournal(owner:string,onState:(value:LocalPublicationState)=>void){
+ const key=publicationStorageKey(owner);
+ const observer=createPublicationJournalObserver(()=>readWithDeadline(()=>AsyncStorage.getItem(key),8000),()=>locks.has(key),onState);
+ const refresh=()=>{void observer.refresh();};
+ const listeners=journalObservers.get(key)??new Set<()=>void>();
+ listeners.add(refresh);journalObservers.set(key,listeners);refresh();
+ return ()=>{observer.close();listeners.delete(refresh);if(!listeners.size)journalObservers.delete(key);};
+}
+export function useNativePublicationJournal(owner:string|undefined,visible:boolean):LocalPublicationState{
+ const [snapshot,setSnapshot]=useState<{owner:string;state:LocalPublicationState}|null>(null);
+ useEffect(()=>{
+  if(!publicationReceiptsEnabled||!owner||!publicationIdPattern.test(owner)||!visible)return;
+  return observeNativePublicationJournal(owner,state=>setSnapshot({owner,state}));
+ },[owner,visible]);
+ if(!publicationReceiptsEnabled)return "ready";
+ if(owner&&!publicationIdPattern.test(owner))return "unknown";
+ if(!visible||snapshot?.owner!==owner)return "working";
+ return snapshot?.state??"working";
+}
 export async function sendWithPublicationReceipt<T>(owner:string,send:(id?:string)=>Promise<T>,onReserved?:(id:string)=>void):Promise<T>{
  if(!publicationReceiptsEnabled)return send();
  const storageKey=publicationStorageKey(owner);
  if(locks.has(storageKey))throw new PublicationRecoveryRequired();
- locks.add(storageKey);
+ locks.add(storageKey);notifyJournal(storageKey);
  try{
   return await sendJournaledPublication(AsyncStorage,storageKey,randomUUID,send,onReserved);
- }finally{locks.delete(storageKey);}
+ }finally{locks.delete(storageKey);notifyJournal(storageKey);}
 }
 export async function recoverNativePublicationDetails(origin:string,owner:string,token:string,cancelMissing=true,expectedId?:string){
  const storageKey=publicationStorageKey(owner);
  if(locks.has(storageKey))throw Error("A publication is in progress.");
- locks.add(storageKey);
+ locks.add(storageKey);notifyJournal(storageKey);
  try{
   const pending=await AsyncStorage.getItem(storageKey);
   if(expectedId&&pending&&pending!==expectedId)throw Error("A different publication is pending. Check it in HoopFeed.");
@@ -27,7 +50,7 @@ export async function recoverNativePublicationDetails(origin:string,owner:string
   const details=await resolvePublicationDetails(origin,token,id,cancelMissing&&pending===id);
   if(details.state!=="missing"&&await AsyncStorage.getItem(storageKey)===id)await AsyncStorage.removeItem(storageKey);
   return details;
- }finally{locks.delete(storageKey);}
+ }finally{locks.delete(storageKey);notifyJournal(storageKey);}
 }
 
 export async function recoverNativePublication(origin:string,owner:string,token:string,cancelMissing=true){

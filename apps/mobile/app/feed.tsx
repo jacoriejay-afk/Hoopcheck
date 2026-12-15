@@ -32,7 +32,7 @@ import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdenti
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
-import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt } from "../src/native/publicationReceipt";
+import { recoverNativePublication,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
 import {feedRecoveryStatus,feedRecoveryText} from "../../../lib/mobile-copy/feed-recovery-copy";
 import { CommunityWordmark } from "../components/BrandLockup";
 import { GlassSurface } from "../components/GlassSurface";
@@ -131,6 +131,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const exploreTarget = exploring ? explore.target : "posts";
   const scope = JSON.stringify([uid ?? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget,focusedPost?linkedId:null]);
   const focused = useActiveScreen();
+  const journalState=useNativePublicationJournal(uid,canWrite&&focused&&composerExpanded&&!mediaMode);
+  const publicationBlocked=journalState!=="ready";
   const reduced=useMotionSetting();
   const [entryBudget]=useState(createFeedEntryBudget);
   const [initialEntry,setInitialEntry]=useState<{scope:string;ids:readonly string[]}|null>(null);
@@ -417,7 +419,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     finally { requests.current.delete(requestKey); setPending(value => { const next = {...value}; delete next[requestKey]; return next; }); }
   }
   async function publish() {
-    if (!canWrite || !draft.trim() || !pollValid) return;
+    if (!canWrite || publicationBlocked || !draft.trim() || !pollValid) return;
     const text = draft;
     await action("post", async () => {
       if(!uid)throw Error("Sign in required.");
@@ -672,8 +674,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           {mentionLookupEnabled && uid && canWrite && focused && blocksVerified && !pending.post && !pollEnabled ? <MentionSuggestions key={scope} owner={uid} origin={origin} draft={draft} blockedIds={blockedCreators.ids} onSelect={(prefix,username)=>{if(viewer.current.uid===uid&&viewer.current.scope===scope&&viewer.current.canRead)setDraft(current=>current===draft?insertMention(current,prefix,username):current);}}/> : null}
           {locationDraft.owner===uid&&locationDraft.open?<View style={{gap:4}}><TextInput accessibilityLabel={feedCopy("location")} placeholder={feedCopy("locationExample")} placeholderTextColor={theme.muted} value={location} editable={!pending.post} maxLength={100} onChangeText={text=>setLocationDraft({owner:uid!,text,open:true})} style={{...textStyle,minHeight:44,borderWidth:1,borderColor:theme.border,borderRadius:10,paddingHorizontal:10}}/><Text style={{color:theme.muted,fontSize:11}}>{feedCopy("locationHint")}</Text></View>:null}
           {pollEnabled && !mediaMode ? <View style={{ gap: 8 }}><Text style={{ color: theme.muted }}>{feedCopy("pollRules")}</Text>{pollOptions.map((option, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><TextInput accessibilityLabel={pollOrdinal("answer",index)} value={option} maxLength={60} editable={!pending.post} onChangeText={value => setPoll(current => current.owner === uid ? { ...current, options: current.options.map((item, i) => i === index ? value : item) } : current)} style={{ ...textStyle, flex: 1, minHeight: 48, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />{pollOptions.length > 2 ? <Pressable accessibilityRole="button" accessibilityLabel={pollOrdinal("removeAnswer",index)} disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: current.options.filter((_, i) => i !== index) } : current)} style={touch}><Ionicons accessible={false} name="close-outline" size={22} color={theme.accent}/></Pressable> : null}</View>)}{pollOptions.length < 4 ? <Button secondary disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: [...current.options, ""] } : current)}>{feedCopy("addAnswer")}</Button> : null}</View> : null}
-          {publicationReceiptsEnabled?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication()}>{feedRecoveryText(language,"verify")}</Button><Button secondary disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication(true)}>{feedRecoveryText(language,"cancel")}</Button></View>:null}
-          {mediaMode && uid ? <MediaPostComposer key={uid} libraryOnly userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async postId => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { setMessage(reelEditorText(language,"publishedSafety")); await load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{feedCopy(pending.post?"checking":"publish")}</Button>}
+          {!mediaMode&&(journalState==="pending"||journalState==="unknown")?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication()}>{feedRecoveryText(language,"verify")}</Button>{journalState==="pending"?<Button secondary disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication(true)}>{feedRecoveryText(language,"cancel")}</Button>:null}</View>:null}
+          {mediaMode && uid ? <MediaPostComposer key={uid} libraryOnly userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async postId => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { setMessage(reelEditorText(language,"publishedSafety")); await load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || publicationBlocked || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{feedCopy(pending.post?"checking":"publish")}</Button>}
         </View>}
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
