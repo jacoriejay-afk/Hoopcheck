@@ -12,17 +12,18 @@ if(me.organization_name!=="HoopCheck"||me.environment_name!=="HoopCheck Test"||m
 const rows=await get("video/v1/uploads?limit=25");
 if(!Array.isArray(rows)||rows.length>25)throw Error("Unrecognized upload list.");
 const matches=rows.filter(x=>x?.new_asset_settings?.passthrough===target);
-if(matches.length!==1){ console.log("Bounded read-only match count: "+matches.length+"; no writes."); }
-else {
- const x=matches[0];
- const state=["waiting","asset_created","cancelled","errored","timed_out"].includes(x.status)?x.status:"unrecognized";
- console.log("Bounded read-only match: "+state+"; asset association: "+Boolean(x.asset_id)+"; test: "+(x.test===true)+".");
- if(typeof x.url==="string"){
-  let u;
-  try{u=new URL(x.url);}catch{throw Error("Invalid returned upload URL.");}
-  if(u.protocol==="https:"&&/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+mux\.com$/.test(u.hostname)){
-   console.log("Bounded read-only upload hostname: "+u.hostname);
-   console.log("Provider upload path ends in exact receipt ID: "+(typeof x.id==="string"&&u.pathname.split("/").at(-1)===x.id)+".");
-  }
- }
+if(matches.length!==1)throw Error("Expected exactly one existing reservation; no writes.");
+const candidate=matches[0];
+if(typeof candidate.id!=="string"||!/^[A-Za-z0-9_-]{8,120}$/.test(candidate.id))throw Error("Missing exact reservation receipt.");
+const receipt=await get("video/v1/uploads/"+candidate.id);
+if(receipt.id!==candidate.id||receipt.new_asset_settings?.passthrough!==target||
+ receipt.test===true||receipt.new_asset_settings?.test===true||
+ !Array.isArray(receipt.new_asset_settings?.playback_policies)||receipt.new_asset_settings.playback_policies.join(",")!=="signed"||
+ receipt.timeout!==600)throw Error("Could not bind receipt to the isolated clip.");
+const st=["waiting","asset_created","cancelled","errored","timed_out"].includes(receipt.status)?receipt.status:"unrecognized";
+if(!["cancelled","timed_out"].includes(st)||receipt.asset_id){
+ console.log("Original exact Mux reservation is not safely closed: "+st+"; asset associated="+Boolean(receipt.asset_id)+". No writes.");
+ process.exitCode=1;
+}else{
+ console.log("Original exact Mux reservation safely closed: "+st+"; no asset associated. No writes.");
 }
