@@ -33,3 +33,30 @@ DO $$ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
+
+-- A current owner cannot cross the directory or bypass session/MFA checks.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+DO $guards$ DECLARE guard text; BEGIN
+ FOREACH guard IN ARRAY ARRAY['test.manager_session','test.manager_mfa'] LOOP
+  PERFORM set_config(guard,'denied',false);
+  IF EXISTS(SELECT 1 FROM public.hoopdata_manager_submissions) THEN RAISE EXCEPTION 'Inactive or MFA-denied session read proposals'; END IF;
+  IF public.hoopdata_submit_manager_game('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','33333333-3333-4333-8333-333333333333',now()+interval '2 days','schedule',NULL,NULL,'denied',gen_random_uuid()) IS NOT NULL THEN RAISE EXCEPTION 'Inactive or MFA-denied RPC accepted'; END IF;
+  BEGIN
+   INSERT INTO public.hoopdata_manager_submissions(team_id,opponent_team_id,league_id,scheduled_at,kind,evidence,request_id) VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','33333333-3333-4333-8333-333333333333',now()+interval '2 days','schedule','denied direct insert',gen_random_uuid());
+   RAISE EXCEPTION 'Inactive or MFA-denied direct insert accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config(guard,'allowed',false);
+ END LOOP;
+END $guards$;
+RESET ROLE;
+UPDATE public.profile_claim_requests SET team_directory='women' WHERE requester_id='11111111-1111-4111-8111-111111111111';
+SET ROLE authenticated;
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.hoopdata_submit_manager_game('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','33333333-3333-4333-8333-333333333333',now()+interval '2 days','schedule',NULL,NULL,'cross-directory',gen_random_uuid());
+  RAISE EXCEPTION 'Women claim authorized men fixture';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+UPDATE public.profile_claim_requests SET team_directory='men' WHERE requester_id='11111111-1111-4111-8111-111111111111';
