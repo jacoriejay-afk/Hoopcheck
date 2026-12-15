@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {helpAnswers,matchingHelpAnswers} from "../../../lib/mobile-copy/hoopcheck-help.ts";
+import {helpAnswers,matchingHelpAnswers,localizedHelp,localizedHelpMatches} from "../../../lib/mobile-copy/hoopcheck-help.ts";
 import {parseRememberedEmails,rememberEmail} from "../../../lib/auth/remembered-accounts.ts";
 test("HoopBot ranks focused answers and refuses to invent unsupported guidance",()=>{
  assert.equal(matchingHelpAnswers("How can I restore my subscription?")[0]?.id,"billing");
@@ -15,4 +15,18 @@ test("Account picker only accepts valid email strings and deduplicates remembere
  assert.deepEqual(parseRememberedEmails(JSON.stringify([{password:"secret"},"invalid","a@example.com","a@example.com"])),["a@example.com"]);
  assert.deepEqual(rememberEmail(["old@example.com"]," NEW@example.com "),["new@example.com","old@example.com"]);
  assert.equal(rememberEmail(["a@x.com","b@x.com","c@x.com","d@x.com","e@x.com"],"f@x.com").length,5);
+});
+
+test("all 19 locales have seven accessible help topics and localized query results",()=>{
+ for(const language of ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"]){
+  const help=localizedHelp(language);
+  assert.equal(help.locale,language);
+  assert.equal(help.articles.length,7);
+  assert.ok(help.heading&&help.ask&&help.noMatch&&help.official);
+  for(const article of help.articles){
+   assert.ok(article.question&&article.answer);
+   if(language!=="en")assert.equal(localizedHelpMatches(article.question,language)[0]?.id,article.id);
+  }
+  assert.deepEqual(localizedHelpMatches("",language),[]);
+ }
 });
