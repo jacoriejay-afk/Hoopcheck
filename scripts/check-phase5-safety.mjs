@@ -65,8 +65,10 @@ assert.match(signedCatalog,/!blocked\.has\(post.author_id\) && !archived\.has\(p
 assert.match(signedCatalog,/\(await readVisiblePosts\(\)\)\.filter/);
 const gate = read("app/reels/page.tsx");
 assert.ok(gate.includes('NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"'), "Do not bypass public Reels release gate");
-assert.match(gate,/const requested=requestedReelId\(Array\.isArray\(post\)\?post:post\?\[post\]:\[\]\)/,
-  "Verify exactly one canonical Reel ID before passing it into navigation or playback");
+assert.match(gate,/const selection=reelRouteSelection\(Array\.isArray\(post\)\?post:post===undefined\?\[\]:\[post\]\)/,
+  "Verify the explicit Reel target before passing it into navigation or playback");
+assert.match(gate,/if\(selection\.kind==="invalid"\) redirect\("\/feed"\);\s*const requested=selection\.kind==="post"\?selection\.id:null;/,
+  "Invalid explicit targets must leave before entering the catalog or viewer");
 assert.match(gate,/if \(process\.env\.NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"\) \{[\s\S]*?href=\{requested\?"\/feed#post-"\+requested:"\/feed"\}[\s\S]*?\n  \}\s*return <ReelsViewer requested=\{requested\} \/>/,
   "Held viewer may offer validated HoopFeed recovery, never mount a player until release is enabled");
 
