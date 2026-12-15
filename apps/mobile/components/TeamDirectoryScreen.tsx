@@ -92,7 +92,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
     const timer = setTimeout(() => {
       setAppliedTerm(term.trim());
       void load(term, 0, false);
-    }, motion.searchDelay);
+    }, term.trim() ? motion.searchDelay : 0);
     return () => { clearTimeout(timer); requestId.current += 1; loadingRequest.current = null; appliedScope.current = null; };
   }, [term, revision, load]);
 
