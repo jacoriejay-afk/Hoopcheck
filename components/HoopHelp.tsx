@@ -1,7 +1,7 @@
 "use client";
 import {useState} from "react";
 import Link from "next/link";
-import {helpAnswers,matchingHelpAnswers} from "../lib/hoopcheck-help";
+import {helpAnswers,matchingHelpAnswers} from "../lib/mobile-copy/hoopcheck-help";
 export default function HoopHelp(){
  const [query,setQuery]=useState(""),[submitted,setSubmitted]=useState("");
  const answers=matchingHelpAnswers(submitted);

@@ -1,5 +1,5 @@
 "use client";
-import {accountPickerKey,parseRememberedEmails,rememberEmail} from "../../lib/remembered-accounts";
+import {accountPickerKey,parseRememberedEmails,rememberEmail} from "../../lib/auth/remembered-accounts";
 import {launchAccountText} from "../../lib/mobile-copy/launch-account-copy";
 import { useLanguage } from "../../components/LanguageProvider";
 import WebLanguagePicker from "../../components/WebLanguagePicker";

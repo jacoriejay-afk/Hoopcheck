@@ -91,7 +91,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
     if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
     if (name.endsWith("/auth/password-recovery")) return recoveryModule();
-    if (name.endsWith("/lib/remembered-accounts")) return compile("../../lib/remembered-accounts.ts", dependency=>{throw new Error("Unexpected account picker dependency "+dependency);});
+    if (name.endsWith("/lib/auth/remembered-accounts")) return compile("../../lib/auth/remembered-accounts.ts", dependency=>{throw new Error("Unexpected account picker dependency "+dependency);});
     if (name.endsWith("/native/startupSplash")) return compile("src/native/startupSplash.ts", require);
     if (name.endsWith("/native/sessionBootstrap")) return { createSessionBootstrap: () => ({ retry() {}, dispose() {} }) };
     if (name.endsWith("/native/lockPolicy")) return { recordFreshSignIn: () => { calls.freshSignIns++; } };

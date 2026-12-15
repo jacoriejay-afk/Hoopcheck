@@ -14,7 +14,7 @@ import { Input, Button } from "../src/primitives";
 import { BrandLockup } from "../components/BrandLockup";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
-import {accountPickerKey,parseRememberedEmails,rememberEmail} from "../../../lib/remembered-accounts";
+import {accountPickerKey,parseRememberedEmails,rememberEmail} from "../../../lib/auth/remembered-accounts";
 import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Link, useRouter } from "expo-router";

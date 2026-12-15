@@ -3,7 +3,7 @@ import {Pressable,Text,View} from "react-native";
 import {useRouter} from "expo-router";
 import {useEntryTheme} from "../src/theme";
 import {Button,GlassCard,Input} from "../src/primitives";
-import {helpAnswers,matchingHelpAnswers} from "../../../lib/hoopcheck-help";
+import {helpAnswers,matchingHelpAnswers} from "../../../lib/mobile-copy/hoopcheck-help";
 export function HoopHelp(){
  const t=useEntryTheme(),router=useRouter();
  const [query,setQuery]=useState(""),[submitted,setSubmitted]=useState(""),[open,setOpen]=useState<string|null>(null);

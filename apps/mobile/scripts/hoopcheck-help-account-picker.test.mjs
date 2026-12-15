@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {helpAnswers,matchingHelpAnswers} from "../../../lib/hoopcheck-help.ts";
-import {parseRememberedEmails,rememberEmail} from "../../../lib/remembered-accounts.ts";
+import {helpAnswers,matchingHelpAnswers} from "../../../lib/mobile-copy/hoopcheck-help.ts";
+import {parseRememberedEmails,rememberEmail} from "../../../lib/auth/remembered-accounts.ts";
 test("HoopBot ranks focused answers and refuses to invent unsupported guidance",()=>{
  assert.equal(matchingHelpAnswers("How can I restore my subscription?")[0]?.id,"billing");
  assert.equal(matchingHelpAnswers("How do I get verified?")[0]?.id,"verification");
