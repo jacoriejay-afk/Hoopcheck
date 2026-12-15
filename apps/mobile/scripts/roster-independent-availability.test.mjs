@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import {readTeamRoster} from '../src/native/teamRoster.ts';
 const id=n=>`11111111-1111-4111-8111-${String(n).padStart(12,'0')}`;
 const viewer={id:id(1),accountType:'player'}, team=id(2);
@@ -25,4 +25,4 @@ test('malformed and oversized successful responses still fail closed',async()=>{
 test('session replacement prevents partial readback',async()=>{const f=fixture(ok(history),failed('42P01'),{replaced:true});await assert.rejects(f.run(),/access changed/);assert.ok(!f.paths.includes('get_public_player_profile'));});
 test('disabled sections are never queried or mislabeled unavailable',async()=>{const f=fixture();const r=await f.run(false,true);assert.equal(r.opportunitiesUnavailable,false);assert.equal(r.opportunitiesAvailable,false);assert.ok(!f.paths.includes('team_roster_spots'));});
 test('empty successful results remain distinct from missing schema',async()=>{const r=await fixture(ok([]),ok([])).run();assert.equal(r.historyAvailable,true);assert.equal(r.opportunitiesAvailable,true);assert.deepEqual(r.players,[]);assert.deepEqual(r.spots,[]);});
-test('native UI explicitly labels both missing sources and provides refresh',()=>{const ui=readFileSync(new URL('../components/TeamRoster.tsx',import.meta.url),'utf8');assert.match(ui,/historyUnavailable.*Historical player research is temporarily unavailable/);assert.match(ui,/opportunitiesUnavailable.*Roster opportunities are temporarily unavailable/);assert.match(ui,/Refresh roster research/);});
+test('retired roster research UI is not shipped',()=>assert.equal(existsSync(new URL('../components/TeamRoster.tsx',import.meta.url)),false));
