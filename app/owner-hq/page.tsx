@@ -3,6 +3,7 @@ import { getOwnerMetrics } from "../../lib/owner/metrics";
 import type { Metadata } from "next";
 import Link from "next/link";
 import OwnerRolePreview from "./OwnerRolePreview";
+import AdminSystemHealth from "../admin/AdminSystemHealth";
 import { getOwnerStripeSummary } from "../../lib/owner/stripe-summary";
 import { getAmbassadorWorkspace, requireAmbassadorSession } from "../../lib/ambassador/server";
 
@@ -72,6 +73,7 @@ export default async function OwnerHQ() {
         </>}
         <p>Review threshold: deterioration of at least 2 percentage points, 100 observations per build, candidate window ended within seven days. These initial thresholds require validation before operational use.</p>
       </section>
+      <AdminSystemHealth key={user.id} uid={user.id} />
       <OwnerRolePreview />
       <section className="dashboard-card">
         <h2>Open existing dashboards</h2>
