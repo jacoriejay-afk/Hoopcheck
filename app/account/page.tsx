@@ -563,7 +563,7 @@ export default function AccountPage() {
           <Surface as="form" id="profile-editor" onSubmit={saveProfile} className="account-profile-form" style={{display:"grid",gap:12,marginTop:16}}>
             <label htmlFor="profile-editor-field-display_name" className="muted">{t("displayName")}</label><input id="profile-editor-field-display_name" name="display_name" value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={80} placeholder={t("displayNamePlaceholder")} />
             <label htmlFor="profile-editor-field-bio" className="muted">{profile.account_type === "fan" ? "About me" : profile.account_type === "coach" ? t("coachInformation") : t("playerBio")}</label><textarea id="profile-editor-field-bio" value={bio} onChange={e => setBio(e.target.value)} maxLength={500} rows={4} placeholder={profile.account_type === "fan" ? "Tell other fans a little about yourself." : t("playerBioPlaceholder")} />
-            <details className="hc-profile-edit-extra"><summary>Additional profile details</summary><div style={{display:"grid",gap:12,paddingTop:12}}>
+            <details className="hc-profile-edit-extra"><summary style={{cursor:"pointer",fontWeight:700,padding:"12px 0"}}>Additional profile details</summary><div style={{display:"grid",gap:12,paddingTop:12}}>
             <label className="muted">{t("firstName")}</label><input value={profile.first_name ?? ""} readOnly />
             <label className="muted">{t("lastName")}</label><input value={profile.last_name ?? ""} readOnly />
             <p className="muted" style={{fontSize:12}}>{t("nameLocked")}</p>

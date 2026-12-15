@@ -21,7 +21,7 @@ import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
 import { clearPublicCache } from "../src/native/cache";
 import { useRouter } from "expo-router";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -45,6 +45,7 @@ export default function Settings() {
   const signOutLock=useRef(false);
   const [signingOut,setSigningOut]=useState(false);
   const [showBenefits,setShowBenefits]=useState(false);
+  const [switchOpen,setSwitchOpen]=useState(false);
   async function signOut(){
     if(signOutLock.current)return;
     signOutLock.current=true;setSigningOut(true);setError("");
@@ -110,7 +111,12 @@ export default function Settings() {
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
-      {row("person-circle-outline","Switch account",()=>Alert.alert("Switch account","Sign out of this account and sign in to another?",[{text:"Cancel",style:"cancel"},{text:"Continue",onPress:()=>void signOut()}]))}
+      {row("person-circle-outline","Switch account",()=>setSwitchOpen(value=>!value),"Sign in to another account")}
+      {switchOpen?<View style={{padding:12,gap:10}}>
+        <Text style={{color:theme.foreground}}>Sign out of this account and sign in to another? You will need to authenticate again.</Text>
+        <Pressable accessibilityRole="button" accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>void signOut()} style={{minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{signingOut?ft("Loading…"):"Continue to sign in"}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchOpen(false)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>Cancel</Text></Pressable>
+      </View>:null}
     </>)}
     <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{gap:5}}>
       <Text accessibilityRole="header" style={{color:theme.accentText,...type("action",nativeText(language,"appearance")),paddingHorizontal:8}}>{nativeText(language,"appearance")}</Text>

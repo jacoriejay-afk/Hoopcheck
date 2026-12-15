@@ -8,7 +8,14 @@ export const helpAnswers = [
   {id:"privacy",question:"How do I manage or delete my data?",answer:"Open Account settings and the Privacy Request Center to see available data export and deletion options."},
 ] as const;
 export function matchingHelpAnswers(query:string) {
-  const terms=query.toLowerCase().trim().split(/[^a-z0-9]+/).filter(word=>word.length>2);
+  const stop=new Set(["how","what","where","when","why","who","can","could","would","should","the","this","that","with","from","about","have","has","are","was","will","you","your","does","did","get","for","and","please","help","hoopcheck"]);
+  const tokenize=(s:string)=>s.toLowerCase().split(/[^a-z0-9]+/).filter(word=>word.length>2&&!stop.has(word));
+  const terms=[...new Set(tokenize(query.slice(0,160)))];
   if(!terms.length)return [];
-  return helpAnswers.map(item=>({item,score:terms.filter(word=>(item.question+" "+item.answer).toLowerCase().includes(word)).length})).filter(row=>row.score>0).sort((a,b)=>b.score-a.score).slice(0,3).map(row=>row.item);
+  const aliases:Record<(typeof helpAnswers)[number]["id"],string>={account:"profile photo name avatar bio login switch account",verification:"verify verified verification badge identity passport",billing:"billing subscription premium pro membership payment refund purchase restore cancel",reviews:"review reviews ratings rating write",schedule:"schedule games game fixtures fixture match",safety:"scam fraud report unsafe incorrect correction security",privacy:"privacy data export delete deletion"};
+  return helpAnswers.map(item=>{
+    const keywords=new Set(tokenize(item.question+" "+aliases[item.id]));
+    const body=new Set(tokenize(item.answer));
+    return {item,score:terms.reduce((total,word)=>total+(keywords.has(word)?3:body.has(word)?1:0),0)};
+  }).filter(row=>row.score>0).sort((a,b)=>b.score-a.score).slice(0,3).map(row=>row.item);
 }

@@ -194,7 +194,7 @@ export default function ProfileEditorScreen() {
             <Text accessibilityRole="header" style={{...type("action","Profile details"),color:theme.accentText}}>Profile details</Text>
             {field("display_name",80)}{field("bio",500,true)}
           </View>
-          {fold("Profile visibility",<>
+          {fold("Who can see your profile?",<>
             {privateProfileRole(profile.account_type) ? <Text style={{color:theme.muted}}>Your account uses a private profile.</Text>:
             <View accessibilityRole="radiogroup" accessibilityLabel="Player profile visibility" style={{gap:8}}>
               {(["public","players_only"] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={value==="public"?"Public profile":"Players only"} accessibilityState={{checked:values.profile_visibility===value,disabled:pending}} disabled={pending} onPress={()=>change("profile_visibility",value)} style={{minHeight:48,justifyContent:"center",padding:12,gap:3,borderWidth:1,borderColor:values.profile_visibility===value?theme.accent:theme.border,borderRadius:12}}>
