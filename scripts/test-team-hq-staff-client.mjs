@@ -60,7 +60,24 @@ gateTest("ID-only FanFeed writers cannot alias women's clubs; the directory-boun
 });
 
 
-import {requestClubReviewAlert} from "../lib/team-hq/review-alerts.ts";
+import ts from "typescript";
+// Run the actual shared TypeScript modules under the production Node 20 test runner.
+const compiledModules=new Map();
+function loadAlertModule(relativePath){
+ const url=new URL(relativePath,import.meta.url);
+ if(compiledModules.has(url.href))return compiledModules.get(url.href);
+ const source=readFileSync(url,"utf8");
+ const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const exports={};
+ const require=(name)=>{
+  if(name==="../auth/mfa-core.ts")return loadAlertModule("../lib/auth/mfa-core.ts");
+  throw Error("Unexpected alert fixture dependency: "+name);
+ };
+ new Function("require","exports",compiled)(require,exports);
+ compiledModules.set(url.href,exports);
+ return exports;
+}
+const {requestClubReviewAlert}=loadAlertModule("../lib/team-hq/review-alerts.ts");
 function alertFixture({directory="men",active=true,initial=null,wrongReceipt=false}={}){
  let pref=initial, writes=0;
  const session={user:{id},access_token:"token"};
