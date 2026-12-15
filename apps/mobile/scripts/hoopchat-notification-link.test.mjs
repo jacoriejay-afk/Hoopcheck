@@ -48,3 +48,10 @@ test("feed, game and private group links discard malformed or competing resource
  for(const hints of ["invitation="+id+"&channel="+peer,"invitation="+id+"&group=players-network","channel="+id+"&channel="+peer,"group=one&group=two"])assert.equal(nativeDestination("/hoopgroups?"+hints),"/hoopgroups");
  assert.equal(nativeDestination("/hoopgroups?channel="+id),"/hoopgroups?channel="+id);
 });
+
+test("schedule links preserve the intended Past tab without retaining unrelated parameters",()=>{
+ assert.equal(nativeDestination("/live-games?side=womens&section=results&code=discard"),"/fan-live?side=womens&section=past");
+ assert.equal(nativeDestination("/fan-live?section=past&section=past"),"/fan-live");
+ assert.equal(nativeDestination("/fan-live?section=private"),"/fan-live");
+ assert.equal(nativeDestination("/fan-live?gameId="+id+"&section=past"),"/fan-live?gameId="+id);
+});

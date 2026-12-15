@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {resolvePublication,resolvePublicationDetails,recoveryMessage} from "../src/native/publicationReceiptCore.ts";
+import {createPublicationJournalObserver,resolvePublication,resolvePublicationDetails,recoveryMessage} from "../src/native/publicationReceiptCore.ts";
 const key="10000000-0000-4000-8000-000000000001",origin="https://example.invalid";
 test("checking a missing receipt does not request cancellation",async()=>{
  const result=await resolvePublication(origin,"fixture",key,false,async(_url,options)=>{
@@ -19,4 +19,20 @@ test("recovered publication identifies the exact post and rejects an absent post
  const request=async()=>new Response(JSON.stringify({publication_id:key,state:"published",post_id:postId}),{status:200});
  assert.deepEqual(await resolvePublicationDetails(origin,"fixture",key,false,request),{state:"published",postId});
  await assert.rejects(resolvePublicationDetails(origin,"fixture",key,false,async()=>new Response(JSON.stringify({publication_id:key,state:"published"}),{status:200})));
+});
+
+test("publication journal distinguishes pending, unavailable, working and cleared without accepting stale reads",async()=>{
+ const states=[];let working=false,read=async()=>null;
+ const view=createPublicationJournalObserver(()=>read(),()=>working,value=>states.push(value));
+ await view.refresh();assert.equal(states.at(-1),"ready");
+ read=async()=>key;await view.refresh();assert.equal(states.at(-1),"pending");
+ read=async()=>{throw Error("storage unavailable");};await view.refresh();assert.equal(states.at(-1),"unknown");
+ let resolve;
+ read=()=>new Promise(done=>{resolve=done;});
+ const old=view.refresh();
+ working=true;await view.refresh();resolve(null);await old;assert.equal(states.at(-1),"working");
+ working=false;read=async()=>key;await view.refresh();assert.equal(states.at(-1),"pending");
+ read=()=>new Promise(done=>{resolve=done;});
+ const afterBlur=view.refresh();view.close();resolve(null);await afterBlur;
+ assert.equal(states.at(-1),"working");
 });

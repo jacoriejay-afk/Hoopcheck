@@ -8,7 +8,7 @@ import {usePathname,useRouter} from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { readGroupUnread,markGroupVisibleRead,type GroupUnread } from "../../apps/mobile/src/native/hoopGroupsRead";
 import { prepareGroupSend, submitGroupSend, type GroupSend } from "../../apps/mobile/src/native/hoopGroupsSend";
-import {readGroupDirectoryPage,type DirectoryMode} from "../../apps/mobile/src/native/groupDirectoryPage";
+import {groupDirectorySearching,readGroupDirectoryPage,type DirectoryMode} from "../../apps/mobile/src/native/groupDirectoryPage";
 import {groupAlertId,resolveGroupChannelLink} from "../../apps/mobile/src/native/groupAlertLinks";
 import {readGroupChannelAccess,readGroupBlockedIds} from "../../apps/mobile/src/native/hoopGroupsChannelAccess";
 import { createGroupRefreshQueue } from "../../apps/mobile/src/native/hoopGroupsRefresh";
@@ -432,12 +432,12 @@ export default function HoopGroupsPage() {
     const reason=window.prompt("Why are you reporting this message? (3–350 characters)")?.trim();
     if(reason&&reason.length>=3&&reason.length<=350)await safetyAction(post,"report",reason);
   }
-  function navigateDirectory(direction:"search"|"next"|"previous",mode:DirectoryMode=discoverFilter){
-    if(!directoryEnabled||!ready||busy||sendingPost.current||membershipMutation.current||draft.trim())return;
+  function navigateDirectory(direction:"search"|"clear"|"next"|"previous",mode:DirectoryMode=discoverFilter){
+    if(!directoryEnabled||!ready||busy||postLoading||sendingPost.current||membershipMutation.current||draft.trim())return;
     const current=directoryInput.current;
     if(direction==="next"){if(!directoryNext)return;current.stack.push(directoryNext);}
     else if(direction==="previous"){if(current.stack.length<=1)return;current.stack.pop();}
-    else {current.stack=[null];current.query=discoverQuery.trim().slice(0,80);current.mode=mode;setDiscoverFilter(mode);}
+    else {current.stack=[null];current.query=direction==="clear"?"":discoverQuery.trim().slice(0,80);if(direction==="clear")setDiscoverQuery("");current.mode=mode;setDiscoverFilter(mode);}
     current.slug=null;
     const url=new URL(window.location.href);url.searchParams.delete("group");url.searchParams.delete("channel");window.history.replaceState(null,"",url.pathname+url.search+url.hash);
     setDirectoryNext(null);retryCatalog();
@@ -458,8 +458,8 @@ export default function HoopGroupsPage() {
     {ready && userId && backendReady && <>
       {showDirectory&&<><section className="hc-hoopgroups-discovery hc-remodel-group-discovery" aria-label="Community discovery">
         <div><strong>Explore the courts</strong><span>Find your people, join a discussion or start a community.</span></div>
-        <label>Search groups<input value={discoverQuery} onChange={event=>setDiscoverQuery(event.target.value)} type="search" maxLength={80} placeholder="Search groups or topics"/></label>
-        {directoryEnabled&&<div><button type="button" disabled={busy||postLoading||!!draft.trim()} onClick={()=>navigateDirectory("search")}>Search all communities</button><button type="button" disabled={busy||postLoading||!!draft.trim()||directoryPage<=1} onClick={()=>navigateDirectory("previous")}>Previous page</button><button type="button" disabled={busy||postLoading||!!draft.trim()||!directoryNext} onClick={()=>navigateDirectory("next")}>Next page</button><small role="status">Page {directoryPage}{directoryApplied?` · Search: ${directoryApplied}`:""}</small>{draft.trim()&&<small>Finish or clear the discussion draft before changing directory pages.</small>}</div>}
+        <label>Search groups<input value={discoverQuery} onChange={event=>setDiscoverQuery(event.target.value)} onKeyDown={event=>{if(directoryEnabled&&event.key==="Enter"&&!event.nativeEvent.isComposing){event.preventDefault();navigateDirectory("search");}}} type="search" maxLength={80} placeholder="Search groups or topics"/></label>
+        {directoryEnabled&&<div><button type="button" disabled={busy||postLoading||!!draft.trim()} onClick={()=>navigateDirectory("search")}>Search all communities</button>{discoverQuery.trim()||directoryApplied?<button type="button" disabled={busy||postLoading||!!draft.trim()} onClick={()=>navigateDirectory("clear")}>Clear search</button>:null}<button type="button" disabled={busy||postLoading||!!draft.trim()||directoryPage<=1} onClick={()=>navigateDirectory("previous")}>Previous page</button><button type="button" disabled={busy||postLoading||!!draft.trim()||!directoryNext} onClick={()=>navigateDirectory("next")}>Next page</button><small role="status">Page {directoryPage}{directoryApplied?` · Search: ${directoryApplied}`:""}</small>{draft.trim()&&<small>Finish or clear the discussion draft before changing directory pages.</small>}</div>}
         <div className="hc-hoopgroups-discovery-tabs" role="group" aria-label="Show communities">
           {(["all","recommended","joined","mine"] as const).map(filter=><button key={filter} type="button" aria-pressed={discoverFilter===filter} disabled={directoryEnabled&&(busy||!!draft.trim())} onClick={()=>{if(discoverFilter===filter)return;if(directoryEnabled){navigateDirectory("search",filter);return;}setDraftSnapshot(null);setDiscoverFilter(filter);setSpaceId("");setChannelId("");}}>{filter==="all"?"Discover groups":filter==="recommended"?"For your role":filter==="joined"?"Joined groups":"My groups"}</button>)}
         </div>
@@ -479,7 +479,7 @@ export default function HoopGroupsPage() {
         onChannelUpdated={(id,name)=>setChannels(items=>items.map(item=>item.id===id?{...item,name}:item))}/> }
       {privateAccessEnabled&&(showDirectory||selected||invitationHint)&&<HoopGroupsAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={retryCatalog}/>}
       <HoopGroupsOwnerModeration userId={userId} spaceId={selected?.id||""} isOwner={Boolean(selected?.owner_id===userId)}/>
-      {showDirectory&&!visibleSpaces.length&&<p role="status" className="hc-hoopgroups-empty">{discoverFilter==="recommended" ? "No role-matched groups found in this directory. Try Discover groups to explore other communities." : "No groups match. Try another search or create a group."}</p>}
+      {showDirectory&&!visibleSpaces.length&&<p role="status" className="hc-hoopgroups-empty">{groupDirectorySearching(directoryEnabled,discoverQuery,directoryApplied)?"No matching groups. Clear or change your search.":discoverFilter==="recommended"?"No role-matched groups found in this directory. Try Discover groups to explore other communities.":discoverFilter==="joined"?"You haven’t joined any groups yet.":discoverFilter==="mine"?"You haven’t created a group yet.":"No communities are available yet."}</p>}
       {showDirectory&&visibleSpaces.length>0&&<section className="hc-group-directory-grid" aria-label="HoopGroups directory">{visibleSpaces.filter(space=>validGroupSlug(space.slug)).map(space=><Link key={space.id} href={groupPath(space.slug)} className="hc-group-directory-card" style={{"--hc-group-accent":GROUP_COLORS[space.accent_color]||GROUP_COLORS.orange} as CSSProperties}><div className="hc-group-directory-cover"><span aria-hidden="true">{GROUP_ICONS[space.icon_key]||"🏀"}</span><small>{space.category}</small></div><div className="hc-group-directory-copy"><strong>{space.name}</strong><p>{space.description}</p><small>{space.owner_id===userId?"Your group":memberships.includes(space.id)?"Joined":"Discover"}</small><span className="hc-group-open" aria-hidden="true">Open group →</span></div></Link>)}</section>}
       {showDirectory&&feedback&&<p role="status">{feedback}</p>}
       {selected&&<div className="hc-hoopgroups-shell hc-group-page-shell" style={{"--hc-group-accent":GROUP_COLORS[selected?.accent_color||"orange"]||GROUP_COLORS.orange} as CSSProperties}>

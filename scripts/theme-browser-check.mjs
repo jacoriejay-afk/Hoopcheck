@@ -1249,6 +1249,11 @@ try {
         assert.ok(!(await cards.allInnerTexts()).some(text => /52\s*[–-]\s*48|80\s*[–-]\s*74|\bQ3\b/.test(text)), "historical fixture cards must not display scores or periods");
         assert.ok(scheduleRequests.some(request => request.status.includes("scheduled") && !request.status.includes("live") && request.start && request.end), "upcoming query is date-bound and independent of live games");
         assert.ok(scheduleRequests.some(request => request.status.includes("final") && request.start && request.end), "past query is date-bound");
+        assert.equal(new URL(page.url()).searchParams.get("tab"), "past");
+        await page.reload({ waitUntil: "domcontentloaded", timeout: 20000 });
+        await hub.getByRole("heading", { name: "Past fixtures", exact: true }).waitFor();
+        await cards.nth(1).waitFor();
+        assert.equal(await cards.count(), 2, "a shared or reloaded Past link should still show past fixtures");
         assert.ok(scheduleRequests.every(request => !/(home_score|away_score|period_label|clock_text)/.test(request.select)), "never request scores or live periods");
         await hub.getByRole("button", { name: "Upcoming", exact: true }).click();
         await hub.getByRole("heading", { name: /1 upcoming game$/ }).waitFor();

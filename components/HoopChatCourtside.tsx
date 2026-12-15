@@ -19,7 +19,7 @@ import {supabase} from "../lib/supabase";
 import {createChatRefreshCoordinator} from "../apps/mobile/src/native/hoopChatRefresh";
 import {withHoopChatDeadline} from "../apps/mobile/src/native/hoopChatLoad";
 import {
-  appendConversationPage,CHAT_HISTORY_PAGE_SIZE,readConversationPage,refreshConversationPage
+  appendConversationPage,CHAT_HISTORY_PAGE_SIZE,hasConversationSearch,readConversationPage,refreshConversationPage
 } from "../apps/mobile/src/native/hoopChatHistory";
 import {webChatOutbox} from "../lib/hoopchat-outbox";
 import {chatDeliveryMessage} from "../apps/mobile/src/native/hoopChatOutboxCore";
@@ -362,6 +362,8 @@ export default function HoopChatCourtside(){
   };
   const syncedCounts=serverUnread?.owner===userId?serverUnread.counts:null;
   const numberUnread=(r:ChatRequest)=>syncedCounts?(syncedCounts.get(r.id)??0):unreadCount(r,messages,userId,prefs.seen[r.id]);
+  const searchingInbox=hasConversationSearch(serverInboxEnabled,search,appliedServerQuery);
+  const filteredInbox=searchingInbox||filter!=="all"||serverPage>1;
   const filtered=ordered.filter(r=>{
     const unread=numberUnread(r);
     if(prefs.archived.includes(r.id)!==(filter==="archived"))return false;
@@ -661,6 +663,7 @@ export default function HoopChatCourtside(){
         <div className="hc-courtside-rail-search">
           <label htmlFor="hc-courtside-search">Find a conversation</label>
           <input id="hc-courtside-search" type="search" value={search} onChange={event=>setSearch(event.target.value)}
+            onKeyDown={event=>{if(serverInboxEnabled&&event.key==="Enter"&&!event.nativeEvent.isComposing){event.preventDefault();navigateInbox("search");}}}
             maxLength={80} placeholder={serverInboxEnabled?"Search all conversations":"Search names, usernames or previews"}/>
           {serverInboxEnabled&&<div><button type="button" disabled={syncing||sending} onClick={()=>navigateInbox("search")}>Search all</button><button type="button" disabled={syncing||sending} onClick={()=>navigateInbox("first")}>Clear search</button></div>}
         </div>
@@ -683,9 +686,13 @@ export default function HoopChatCourtside(){
                 {prefs.muted.includes(row.id)&&<span title="Muted on this device">◌</span>}
                 {unread>0&&<strong aria-label={(unread>99?"99+":unread)+" unread items in loaded inbox"+(syncedCounts?" across devices":" on this device")}>{unread>99?"99+":unread}</strong>}</span>
             </button>;
-          }):<div className="hc-courtside-list-empty"><strong>{requests.length?"No matching conversations":"Your courtside is open"}</strong>
-            <p>{requests.length?"Change your search or filters.":"Connect with another player to start a private thread."}</p>
-            <Link href="/players">Discover players</Link></div>}
+          }):error?null:<div className="hc-courtside-list-empty" role="status">
+            {syncing?<strong>Checking conversations…</strong>:<>
+              <strong>{filteredInbox||requests.length?"No matching conversations":"Your courtside is open"}</strong>
+              <p>{filteredInbox||requests.length?"Change your search or filters.":"Connect with another player to start a private thread."}</p>
+              {!filteredInbox&&!requests.length?<Link href="/players">Discover players</Link>:null}
+            </>}
+          </div>}
         </nav>
         {serverInboxEnabled?<><small role="status">Page {serverPage} · {requests.length} conversations · {allUnread===null?"Account unread unavailable":`${allUnread} unread across account`}{appliedServerQuery?` · Search: ${appliedServerQuery}`:""}</small><button type="button" disabled={syncing||sending||loading||serverPage<=1} onClick={()=>navigateInbox("previous")}>Previous page</button><button type="button" disabled={syncing||sending||loading||!nextCursor} onClick={()=>navigateInbox("next")}>Next page</button></>:<><small role="status">{requests.length} conversations loaded{inboxLimit?" · loading limit reached":inboxMore?" · older conversations available":""}. Search covers loaded conversations.</small>
         {inboxMore&&!inboxLimit&&<button type="button" disabled={syncing||sending||loading} onClick={()=>{if(inboxRequest.current||inboxPages.current>=CHAT_INBOX_MAX_PAGES)return;inboxPages.current++;void load();}}>Load older conversations</button>}</>}

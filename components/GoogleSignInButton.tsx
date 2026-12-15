@@ -3,13 +3,18 @@
 import { useState } from "react";
 import { useLanguage } from "./LanguageProvider";
 import { nativeText } from "../apps/mobile/src/native/languageCopy";
-import { googleAuthMessage } from "../lib/google-auth";
+import { GOOGLE_RETURN_COOKIE, GOOGLE_RETURN_COOKIE_PATH, googleAuthMessage } from "../lib/google-auth";
+import { safeLoginReturn } from "../lib/auth/login-return";
 import { supabase, supabaseKey, supabaseUrl } from "../lib/supabase";
 
-export default function GoogleSignInButton({ disabled }: { disabled?: boolean }) {
+export default function GoogleSignInButton({ disabled, returnTo }: { disabled?: boolean; returnTo?: string }) {
   const {guestLanguage:language}=useLanguage();
   const [starting, setStarting] = useState(false);
   const [message, setMessage] = useState("");
+
+  function setReturnCookie(destination: string) {
+    document.cookie = `${GOOGLE_RETURN_COOKIE}=${encodeURIComponent(destination)}; Path=${GOOGLE_RETURN_COOKIE_PATH}; SameSite=Lax; Max-Age=${destination ? 600 : 0}${window.location.protocol === "https:" ? "; Secure" : ""}`;
+  }
 
   async function start() {
     setStarting(true);
@@ -27,15 +32,23 @@ export default function GoogleSignInButton({ disabled }: { disabled?: boolean })
         setStarting(false);
         return;
       }
+      const callback = ["hoopcheck.online","www.hoopcheck.online","hoopcheck-hoopcheck.vercel.app"].includes(window.location.hostname)
+        ? new URL("https://hoopcheck.online/auth/callback")
+        : new URL("/auth/callback", window.location.origin);
+      // Preserve the existing provider redirect allowlist. The short-lived
+      // first-party hint is only used when the callback stays on this origin.
+      setReturnCookie(callback.origin === window.location.origin ? safeLoginReturn(returnTo ?? null, callback.origin) : "");
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: ["hoopcheck.online","www.hoopcheck.online","hoopcheck-hoopcheck.vercel.app"].includes(window.location.hostname) ? "https://hoopcheck.online/auth/callback" : new URL("/auth/callback", window.location.origin).href },
+        options: { redirectTo: callback.href },
       });
       if (error) {
+        setReturnCookie("");
         setMessage(googleAuthMessage(error.code));
         setStarting(false);
       }
     } catch {
+      setReturnCookie("");
       setMessage(googleAuthMessage());
       setStarting(false);
     }

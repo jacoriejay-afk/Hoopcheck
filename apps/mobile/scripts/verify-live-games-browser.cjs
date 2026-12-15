@@ -16,13 +16,14 @@ async function verify(browser,theme,role='fan',paid=true){
  const games=[{id:id(1),team_id:id(10),opponent_team_id:id(11),opponent_name:'Away Men'}, {id:id(2),team_id:id(12),opponent_team_id:id(13),opponent_name:'Away Women'}].map(g=>({...g,status:'scheduled',scheduled_at:tip,home_score:null,away_score:null,ends_at:null,started_at:null,league_name:'Fixture League',country:'France',period_label:null}));
  if(paid)games.push({...games[0],id:id(3),team_id:id(14),status:'final',scheduled_at:new Date(Date.now()-3600000).toISOString(),period_label:'Q1',home_score:15,away_score:12});
  let side='mens',muted=false,blocked=false,declined=false,myPick=null,homeEmpty=false,fixtureUnavailable=false;
+ let reminderSaved=false;
  const chat=[{id:id(5),user_id:other,body:'Fixture room message',created_at:new Date().toISOString()}];
  await context.routeWebSocket('**/*',socket=>socket.close()); // No real realtime connection; verify polling/reload fallback.
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url()),method=request.method();
   if(url.origin===new URL(base).origin)return route.continue();
   const body=request.postData()||'';calls.push({path:url.pathname,method,body,exact:url.searchParams.get("id")});
-  const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
+  const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS'},body:JSON.stringify(data)});
   if(method==='OPTIONS')return json({});
   if(url.hostname==='api.test'){
    assert.ok(request.headers().authorization?.startsWith('Bearer '));
@@ -60,6 +61,21 @@ async function verify(browser,theme,role='fan',paid=true){
      return json(games.filter(game=>game.id===exact));
     }
     return json(homeEmpty ? [] : games);
+   }
+   if(table==='fan_live_game_reminders'){
+    assert.equal(canUseGames,true);
+    assert.equal(request.headers().authorization,'Bearer '+token);
+    const row={game_id:id(1)};
+    if(method==='POST'){
+     assert.deepEqual(JSON.parse(body),{user_id:uid,game_id:id(1)});
+     reminderSaved=true;return json(row);
+    }
+    assert.equal(url.searchParams.get('user_id'),`eq.${uid}`);
+    assert.equal(url.searchParams.get('game_id'),`eq.${id(1)}`);
+    if(method==='DELETE'){
+     assert.equal(reminderSaved,true);reminderSaved=false;return json(row);
+    }
+    assert.equal(method,'GET');return json(reminderSaved?[row]:[]);
    }
    if(table==='fan_live_chat_presence'){assert.equal(paid,true);return json([{game_id:id(1)}]);}
    if(table==='teams'){
@@ -144,10 +160,16 @@ async function verify(browser,theme,role='fan',paid=true){
   await page.getByText('Home Men',{exact:true}).click();
   if(!paid){
    await page.getByRole('heading',{name:'Pick the winner',exact:true}).waitFor();
-   assert.ok(!calls.some(c=>/fan_live_chat/.test(c.path)));
+   assert.ok(!calls.some(c=>/fan_live_chat|fan_live_game_reminders/.test(c.path)));
    assert.ok(calls.some(c=>c.path==='/api/game-predictions'&&c.method==='GET'));
   }else{
    await page.getByText('Fixture room message',{exact:true}).waitFor();
+   const addReminder=page.getByRole('button',{name:'Remind me',exact:true});
+   const removeReminder=page.getByRole('button',{name:'Remove reminder',exact:true});
+   await addReminder.click();await removeReminder.waitFor();
+   assert.equal(reminderSaved,true);
+   await page.reload();await removeReminder.waitFor();await removeReminder.click();await addReminder.waitFor();
+   assert.equal(reminderSaved,false);
    assert.ok(calls.some(call=>call.path==='/rest/v1/fan_live_games' && call.exact===`eq.${id(1)}`), 'Opening a paid room loads the exact game');
    const draft=page.getByRole('textbox',{name:'Game chat message',exact:true});await draft.fill('Fixture retained draft');
    await page.getByRole('button',{name:'Send message',exact:true}).click();await page.getByText('Wait two seconds between messages. Your draft is retained.',{exact:true}).waitFor();assert.equal(await draft.inputValue(),'Fixture retained draft');

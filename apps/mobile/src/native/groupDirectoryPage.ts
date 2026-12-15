@@ -27,3 +27,8 @@ export async function readGroupDirectoryPage(client:SupabaseClient,owner:string,
  if(signal.aborted||session.error||session.data.session?.user.id!==owner||"Bearer "+session.data.session.access_token!==bearer)throw Error("Account changed.");
  return {spaces,channels,joined,next:data.has_more?spaces[spaces.length-1].id:null};
 }
+
+/** In server mode, typed text is only a draft until the search is submitted. */
+export function groupDirectorySearching(server:boolean,input:string,applied:string):boolean {
+  return (server?applied:input).trim().length>0;
+}

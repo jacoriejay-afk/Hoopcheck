@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {readFileSync} from "node:fs";
-import {fixtureFields,selectScheduleTick} from "../lib/live-score-schedule.ts";
-import {fixtureScheduleState} from "../lib/game-schedule/index.ts";
+import ts from "typescript";
+function loadTypescript(path) {
+  const source=readFileSync(new URL(path,import.meta.url),"utf8"), m={exports:{}};
+  new Function("exports",ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m.exports);
+  return m.exports;
+}
+const {fixtureFields,selectScheduleTick}=loadTypescript("../lib/live-score-schedule.ts");
+const {fixtureScheduleState}=loadTypescript("../lib/game-schedule/index.ts");
 test("schedule reuses eight regular reminder slots and requests Baku dates today through +7",()=>{
   const start=Date.parse("2026-12-31T20:07:00Z");
   const ticks=Array.from({length:96},(_,i)=>selectScheduleTick(new Date(start+i*900000))).filter(Boolean);
@@ -34,4 +40,39 @@ test("ordinary reminder ticks return before contacting the provider; both hubs s
   assert.match(web,/Game Schedule/);
   const native=read("apps/mobile/components/Scoreboard.tsx").split("export function GameFixtureCard")[1];
   assert.doesNotMatch(native,/home_score|ScoreValue|providerReceiptLabel/);
+});
+test("public schedule entry points describe fixtures and preserve the destination on email sign-in",()=>{
+  const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+  assert.match(read("app/HomeClient.tsx"),/href="\/live-games"><span>GAME SCHEDULE<\/span><span>SEE UPCOMING GAMES/);
+  assert.match(read("app/layout.tsx"),/href="\/live-games">Basketball game schedule<\/Link>/);
+  const metadata=read("app/live-games/layout.tsx");
+  assert.match(metadata,/title: "Basketball Game Schedule"/);
+  assert.doesNotMatch(metadata,/live (?:&|and)|live games hub/i);
+  const guest=read("app/live-games/page.tsx").match(/if \(!userId\) return <main[^\n]+/)?.[0]??"";
+  assert.match(guest,/href=\{scheduleLoginHref\(filter\)\}/);
+  assert.equal((guest.match(/Game Schedule/gi)??[]).length,1);
+});
+
+test("reminder snapshots distinguish a verified empty list from outages and truncation",()=>{
+  const {verifiedReminderIds}=loadTypescript("../lib/game-schedule/reminders.ts");
+  const rows=[{game_id:"fixture"}];
+  assert.deepEqual(verifiedReminderIds({data:[],count:0,error:null}),[]);
+  assert.deepEqual(verifiedReminderIds({data:rows,count:1,error:null}),["fixture"]);
+  assert.equal(verifiedReminderIds({data:rows,count:2,error:null}),null);
+  assert.equal(verifiedReminderIds({data:rows,count:null,error:null}),null);
+  assert.equal(verifiedReminderIds({data:null,count:null,error:"read failed"}),null);
+});
+
+
+test("schedule tab links round-trip through sign-in without forwarding unrelated query data", () => {
+  const { readScheduleTab, scheduleLoginHref, scheduleTabLocation } = loadTypescript("../lib/game-schedule/web-tab.ts");
+  const origin = "https://hoopcheck.online";
+  for (const [query, tab] of [["", "upcoming"], ["?tab=past", "past"], ["?tab=my-teams", "my-teams"], ["?tab=past&tab=my-teams", "upcoming"], ["?tab=unknown", "upcoming"]]) {
+    assert.equal(readScheduleTab(query), tab);
+    const login = new URL(scheduleLoginHref(tab), origin);
+    assert.equal(login.pathname, "/login");
+    assert.equal(readScheduleTab(new URL(login.searchParams.get("returnTo"), origin).search), tab);
+  }
+  assert.equal(scheduleTabLocation("?tab=upcoming&tab=my-teams", "#fixtures", "past"), "/live-games?tab=past#fixtures");
+  assert.equal(scheduleTabLocation("?tab=past", "", "upcoming"), "/live-games");
 });

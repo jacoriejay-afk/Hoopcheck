@@ -191,6 +191,7 @@
       "fix/support-staff-reply-abort-compatibility": false,
       "fix/privacy-export-private-scheduler": false,
       "fix/deletion-auth-push-cascade": false,
+      "integration/build25-yellow-closure": false,
       "fix/deletion-auth-existing-catalog-upgrade": false
     }
   }

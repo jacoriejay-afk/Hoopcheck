@@ -12,6 +12,7 @@ import AuthPasswordField from "../../components/AuthPasswordField";
 import { AuthCaptcha, useAuthCaptcha } from "../../components/AuthCaptcha";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
 import { googleAuthMessage } from "../../lib/google-auth";
+import { safeLoginReturn } from "../../lib/auth/login-return";
 import { supabase } from "../../lib/supabase";
 import { recoveryRequestMessage, requestRecoveryEmail } from "../../lib/auth/password-recovery";
 
@@ -40,7 +41,7 @@ export default function LoginPage() {
     if (query.has("auth_error")) {
       setMessage("This email confirmation link is invalid, expired, or already used. Try signing in or request a fresh email from your signup screen.");
     }
-    if (candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.includes("\\\\") && !candidate.includes("\\") && !candidate.startsWith("/login")) setReturnTo(candidate);
+    setReturnTo(safeLoginReturn(candidate, window.location.origin));
   }, []);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -150,7 +151,7 @@ export default function LoginPage() {
           {message && <p className="hc-auth-feedback" role={messageIsSuccess ? "status" : "alert"}>{message}</p>}
 
           <div className="hc-auth-divider">{launchAccountText(language,"or")}</div>
-          <GoogleSignInButton disabled={loading || resetLoading} />
+          <GoogleSignInButton disabled={loading || resetLoading} returnTo={returnTo} />
 
           <p className="hc-auth-footer">
             {t("newMember")}{" "}

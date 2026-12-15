@@ -2,6 +2,9 @@ export const GOOGLE_SIGNUP_PATH = "/signup/google";
 export const GOOGLE_SIGNUP_ROLE = "hoopcheck_pending_signup";
 export const GOOGLE_SIGNUP_COOKIE = "hoopcheck-google-setup";
 
+export const GOOGLE_RETURN_COOKIE = "hoopcheck-google-return";
+export const GOOGLE_RETURN_COOKIE_PATH = "/auth/callback";
+
 export function googleAuthMessage(code?: string | null) {
   switch (code) {
     case "email_exists":

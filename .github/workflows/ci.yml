@@ -105,13 +105,16 @@ jobs:
         run: npm ci
 
       - name: Verify international basketball fixture adapters and matching
-        run: node --test scripts/test-hoopdata-international-fixtures.mjs scripts/test-hoopdata-international-sync.mjs scripts/test-hoopdata-primary-schedule.mjs
+        run: node --test scripts/test-hoopdata-international-fixtures.mjs scripts/test-hoopdata-international-sync.mjs scripts/test-hoopdata-primary-schedule.mjs scripts/test-game-schedule-only.mjs
 
       - name: Verify baseline watchlist compatibility and history hold
         run: node --test scripts/test-watchlist-baseline.mjs scripts/test-watchlist-confirmation.mjs scripts/test-watchlist-experience.mjs scripts/test-travel-mode-web.mjs scripts/test-roster-board.mjs scripts/test-season-derivation.mjs
 
       - name: Verify deletion request entry and fulfillment boundary
         run: node --test scripts/test-privacy-deletion-entry.mjs
+
+      - name: Verify Google sign-in destination and MFA handoff
+        run: node --test scripts/test-google-return.mjs
 
       - name: Verify shared privacy export response contract
         run: node --test scripts/test-export-shared-contract.mjs
@@ -345,7 +348,7 @@ jobs:
         run: node --test scripts/check-membership-plans.cjs
 
       - name: Verify public business inquiry security invariants
-        run: node --test scripts/check-public-business-inquiries.mjs
+        run: node --test scripts/check-public-business-inquiries.mjs scripts/test-web-entry-signin.mjs
 
       - name: Verify evidence file signature and download safety
         run: node --test scripts/test-evidence-file.mjs
@@ -561,6 +564,9 @@ jobs:
 
       - name: Verify November audit UI regression contracts
         run: node scripts/check-audit-ui-contracts.mjs
+
+      - name: Verify Game Schedule access and reminder recovery
+        run: node scripts/check-live-games-availability-browser.mjs
 
       - name: Verify web HoopFeed publication recovery
         run: node scripts/check-feed-publication-browser.mjs

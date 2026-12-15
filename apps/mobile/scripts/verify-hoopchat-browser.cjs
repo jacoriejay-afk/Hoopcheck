@@ -94,7 +94,11 @@ const profiles=[[peer,"Maya Brooks","maya.b",true],[other,"Luka Petrovic","lukap
  assert.equal(await page.getByTestId("hoopchat-pinned-composer").count(),0);
  await page.getByRole("button",{name:"Back to inbox",exact:true}).click();
  await page.getByRole("tab",{name:"All",exact:true}).click();
- await page.getByRole("textbox",{name:"Search conversations by name or username"}).fill("save you a court");
+ const inboxSearch=page.getByRole("textbox",{name:"Search conversations by name or username"});
+ await inboxSearch.fill("no-such-checked-conversation");
+ await page.getByText("No matching results.",{exact:true}).waitFor();
+ assert.equal(await row("Maya Brooks").count(),0);
+ await inboxSearch.fill("save you a court");
  await row("Maya Brooks").waitFor();
  assert.equal(await row("Luka Petrovic").count(),0);
  await row("Maya Brooks").click();

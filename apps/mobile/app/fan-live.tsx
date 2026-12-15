@@ -14,6 +14,7 @@ import { SectionList, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { GameChat } from "../components/GameChat";
+import { GameReminder } from "../components/GameReminder";
 import { GamePrediction } from "../components/GamePrediction";
 import { ArenaAttendance } from "../components/ArenaAttendance";
 import { ArenaSelfAttendance } from "../components/ArenaSelfAttendance";
@@ -231,10 +232,10 @@ export default function LiveGames() {
       })),
     };
   }, [sectionGames, countryFocus, leagueFocus, presence, presenceFresh, clockMs, checkedAtMs, allGroups, expandedGroups]);
-  if (accountLoading) return <View style={{ flex: 1, backgroundColor: theme.background, justifyContent: "center" }}><HoopCheckLoading label="Checking Game Center access…" /></View>;
+  if (accountLoading) return <View style={{ flex: 1, backgroundColor: theme.background, justifyContent: "center" }}><HoopCheckLoading label="Checking Game Schedule access…" /></View>;
   if (!allowed || !account) return <ScrollView style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{flexGrow:1,width:"100%",maxWidth:640,alignSelf:"center",padding:24,gap:16,justifyContent:"center"}}>
-    <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>Game Center</Text>
-    <Text style={textStyle}>{offline ? "You’re offline. Reconnect to verify game access." : account ? "Game chat is available to eligible Pro and Premium members. Free players retain game predictions." : accountError || "Sign in to verify Game Center access."}</Text>
+    <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>Game Schedule</Text>
+    <Text style={textStyle}>{offline ? "You’re offline. Reconnect to verify game access." : account ? "Game chat is available to eligible Pro and Premium members. Free players retain game predictions." : accountError || "Sign in to verify Game Schedule access."}</Text>
     {!account || offline ? <Button secondary onPress={retry}>Verify access again</Button> : null}
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </ScrollView>;
@@ -283,13 +284,15 @@ export default function LiveGames() {
       {error ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{error}</Text> : null}
       {scheduleView==="stale" ? <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: theme.muted }}>Could not refresh. Previously loaded fixtures may have changed.</Text><Button secondary disabled={refreshing} onPress={refresh}>Retry game refresh</Button></View> : null}
       {gameId ? <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:6}}>
-        <Button secondary style={compactRoom?{minHeight:44,alignSelf:"flex-start",paddingVertical:6}:undefined} onPress={() => router.replace({pathname:"/fan-live",params:{side}})}>All games</Button>
+        <Button secondary style={compactRoom?{minHeight:44,alignSelf:"flex-start",paddingVertical:6}:undefined} onPress={() => router.replace({pathname:"/fan-live",params:past?{side,section:"past"}:{side}})}>All games</Button>
         {data&&game&&compactRoom?<Text testID="game-data-checked" style={{color:theme.muted,fontSize:12,flexShrink:1}}>{lastCheckedLabel(checkedAtMs!,clockMs)}</Text>:null}
       </View> : null}
     </View>
     {game ? <View style={{ flex: 1, paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
       <ScrollView style={{flexGrow:0,maxHeight:compactRoom?Math.max(95,height*.28):undefined}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={compactRoom}>
         <GlassSurface solid style={{ padding: 0, borderRadius: theme.radius.hero, borderWidth: 0 }}><GameFixtureCard game={game} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} featured active={active} compact={compactRoom} /></GlassSurface>
+      {active&&uid&&account.features.canUseLiveGameHub&&game.status==="scheduled"&&game.scheduled_at&&fixtureScheduleState(game,clockMs).upcoming
+        ?<GameReminder key={uid+":"+game.id} owner={uid} gameId={game.id} scheduledAt={game.scheduled_at}/>:null}
       </ScrollView>
       <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",columnGap:10,rowGap:4}}>
         {(["chat","predictions",...(hasAttendance?["attendance"] as const:[])] as const).map(value=><Pressable key={value} accessibilityRole="tab" aria-selected={currentPanel===value} accessibilityState={{selected:currentPanel===value}} onPress={()=>setPanel(value)} style={{flexGrow:1,flexBasis:width<290||fontScale>=1.4?"42%":"24%",minWidth:0,minHeight:44,justifyContent:"center",borderBottomWidth:currentPanel===value?3:1,borderColor:currentPanel===value?theme.accent:theme.border}}><Text style={{color:currentPanel===value?theme.accentText:theme.foreground,fontWeight:"800",textAlign:"center"}}>{value==="chat"?"Chat":value==="predictions"?"Predictions":"Check-in"}</Text></Pressable>)}
@@ -302,7 +305,7 @@ export default function LiveGames() {
     renderSectionFooter={({section})=>section.total>3?<Pressable accessibilityRole="button" onPress={()=>setExpandedGroups(current=>current.includes(section.title)?current.filter(item=>item!==section.title):[...current,section.title])}
       style={{minHeight:44,justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:theme.border,borderRadius:14,marginTop:8,backgroundColor:theme.surface}}>
       <Text style={{color:theme.accent,fontWeight:"800"}}>{expandedGroups.includes(section.title)?"Show 3 games":`Show all ${section.total} games`}</Text>
-    </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={refreshMarkTint} colors={[refreshMarkTint ?? theme.accent]} progressBackgroundColor={refreshMarkTint ?? theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: { gameId: item.id, side } })}>
+    </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={refreshMarkTint} colors={[refreshMarkTint ?? theme.accent]} progressBackgroundColor={refreshMarkTint ?? theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: past ? { gameId: item.id, side, section:"past" } : { gameId: item.id, side } })}>
       <GameFixtureCard game={item} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} />
     </Pressable>} ListHeaderComponent={<View><BrandedRefreshFeedback refreshing={refreshing} label="Refreshing games"/>{showDiscovery?<View style={{gap:10,marginBottom:12}}>
       <Text style={{fontSize:24,fontFamily:"HoopCheckDisplay",color:theme.foreground}}>Browse the schedule</Text>

@@ -76,3 +76,8 @@ export function matchesConversationSearch(query:string, name:string, username?:s
   const term=query.trim().toLocaleLowerCase();
   return !term || name.toLocaleLowerCase().includes(term) || Boolean(username && ("@"+username).toLocaleLowerCase().includes(term));
 }
+
+/** The server inbox only filters against the last submitted query, not the draft input. */
+export function hasConversationSearch(serverInbox:boolean,input:string,applied:string):boolean {
+  return (serverInbox?applied:input).trim().length>0;
+}
