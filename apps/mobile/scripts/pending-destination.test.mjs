@@ -63,7 +63,7 @@ test("exact Reel, comments, private group notice and deletion-review intent surv
   ["/account/privacy-center?request=deletion","/account/privacy-center?request=deletion"],
   ["/account/privacy-center?request=deletion&request=deletion","/account/privacy-center"],
  ]){
-   rememberDestination(input+"&access_token=private#private");
+   rememberDestination(input+(input.includes("?")?"&":"?")+"access_token=private#private");
    assert.equal(takeDestination(),output);
    assert.equal(takeDestination(),null);
  }
