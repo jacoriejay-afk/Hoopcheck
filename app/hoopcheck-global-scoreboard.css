@@ -1,6 +1,6 @@
 /* HoopCheck global scoreboard skin: shared presentation only; never fabricate stats or entitlements. */
 /* Consistent dense scoreboard geometry on both themes. */
-html:is(.theme-dark,.theme-light) main :where(.card,.dashboard-card,.result-card,.quick-card,.settings-card,.profile-card,.review-card,.team-card,.coach-card,.league-card,.player-card,.hc-smooth-wire,.hc-smooth-pulse__item,.hc-smooth-presign-dashboard-link) {
+html:is(.theme-dark,.theme-light) main :where(.card,.dashboard-card,.result-card,.quick-card,.settings-card,.profile-card,.review-card,.team-card,.coach-card,.league-card,.player-card,.hc-smooth-wire,.hc-smooth-presign-dashboard-link) {
  border-radius:12px;box-shadow:none;min-width:0;
 }
 html:is(.theme-dark,.theme-light) main :where(.card,.dashboard-card,.result-card,.quick-card,.settings-card,.profile-card,.review-card,.team-card,.coach-card,.league-card,.player-card) {
@@ -30,7 +30,7 @@ html.theme-light main :where(input,select,textarea) {background:var(--hc-surface
 html:is(.theme-dark,.theme-light) :where(a,button,input,select,textarea):focus-visible {
  outline:3px solid #ff8a54!important;outline-offset:3px;
 }
-html:is(.theme-dark,.theme-light) :where(.hc-smooth-pulse__item strong,.hc-social-stats strong) {font-variant-numeric:tabular-nums;}
+html:is(.theme-dark,.theme-light) :where(.hc-social-stats strong) {font-variant-numeric:tabular-nums;}
 @media(max-width:600px) {
  html:is(.theme-dark,.theme-light) main :where(.card,.dashboard-card,.result-card,.quick-card,.settings-card) {padding:clamp(10px,3vw,16px);}
 }
@@ -58,7 +58,7 @@ html.theme-dark {
  --hc-scoreboard-accent:#ff8a54;
 }
 html:is(.theme-light,.theme-dark) main :where(
- .hc-smooth-pulse__item,.hc-smooth-wire,.hc-smooth-presign-dashboard-link,
+ .hc-smooth-wire,.hc-smooth-presign-dashboard-link,
  .hc-profile-info-card,.hc-review-card,.hc-team-facts-card,.hc-team-directory-row,
  .hc-feed-composer,.hc-feed-ticket,.hc-feed-empty,.hc-feed-comments-panel,
  .hc-feed-game-fields,.live-game-chat-card,.live-chat-card,.chat-panel
@@ -68,13 +68,13 @@ html:is(.theme-light,.theme-dark) main :where(
  border-color:var(--hc-border)!important;
 }
 html:is(.theme-light,.theme-dark) main :where(
- .hc-smooth-pulse__item,.hc-smooth-wire,.hc-smooth-presign-dashboard-link,
+ .hc-smooth-wire,.hc-smooth-presign-dashboard-link,
  .hc-profile-info-card,.hc-review-card,.hc-team-facts-card,.hc-team-directory-row,
  .hc-feed-composer,.hc-feed-ticket,.hc-feed-empty,.hc-feed-comments-panel,
  .hc-feed-game-fields,.live-game-chat-card,.live-chat-card,.chat-panel
 ) :where(h1,h2,h3,h4,h5,h6,strong,p,li,label,a:not(.btn)) {color:inherit!important;}
 html:is(.theme-light,.theme-dark) main :where(
- .hc-smooth-pulse__item,.hc-smooth-wire,.hc-profile-info-card,.hc-review-card,
+ .hc-smooth-wire,.hc-profile-info-card,.hc-review-card,
  .hc-team-facts-card,.hc-feed-composer,.hc-feed-ticket,.hc-feed-empty
 ) :where(.muted,.subtle,.meta,small) {color:var(--hc-scoreboard-card-muted)!important;}
 /* Branded hero exceptions: the dark background is intentional even in light mode. */
