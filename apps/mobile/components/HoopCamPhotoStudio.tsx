@@ -5,13 +5,14 @@ import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
+import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import {cameraEditorText} from "../../../lib/mobile-copy/camera-editor-copy";
 import type {Photo} from "../src/native/mediaTypes";
 import {MediaPostComposer} from "./MediaPostComposer";
 import {BrandHeading} from "./BrandHeading";
 
-export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onExit,onPublished}:{
-  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onExit:()=>void;onPublished:()=>void;
+export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onChoosePhoto,onExit,onPublished}:{
+  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onChoosePhoto:()=>void;onExit:()=>void;onPublished:()=>void;
 }){
   const theme=useEntryTheme(),{language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
@@ -29,6 +30,7 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,c
     <BrandHeading accessibilityRole="header">{photoLabel}</BrandHeading>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
       <Button secondary disabled={busy||openingCamera} onPress={onRetake}>{cameraEditorText(language,"takePhoto")}</Button>
+      <Button secondary disabled={busy||openingCamera} onPress={onChoosePhoto}>{messagingCopy(language).photos}</Button>
       <Button secondary disabled={busy||openingCamera} onPress={onExit}>{ft("Cancel")}</Button>
     </View>
     {cameraError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{cameraError}</Text>:null}
