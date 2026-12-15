@@ -16,5 +16,5 @@ for(const feature of ['announcement','runtime'])test(`${feature} owner policies 
  assert.match(s,feature==='announcement'?/FOR SELECT TO anon, authenticated USING \(enabled\)/:/FOR SELECT TO anon, authenticated USING \(true\)/);
 });
 test('preference client fails closed on a changed bearer before returning or inserting',()=>{
- const s=read('lib/admin-ops/alert-client.ts');assert.match(s,/last.data.session.access_token !== token/);assert.equal(s.match(/await staffSession\(client,uid,signal\) !== header/g)?.length,4);
+ const s=read('lib/admin-ops/alert-client.ts');assert.match(s,/last.data.session.access_token !== token/);assert.equal(s.match(/await staffSession\(client,uid,signal\)\s*!==\s*header/g)?.length,4);
 });
