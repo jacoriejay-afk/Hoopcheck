@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { useAuthState } from "./AuthProvider";
 import { isProtectedFeedMedia } from "../lib/feed-media-reference";
 
 type Props = {
@@ -17,10 +18,17 @@ type Props = {
   loop?: boolean;
 };
 
-export default function HoopFeedPrivateMedia({
+export default function HoopFeedPrivateMedia(props: Props) {
+  const {userId,signedIn}=useAuthState();
+  const privateMedia=isProtectedFeedMedia(props.reference);
+  if(privateMedia&&(!signedIn||!userId))return <span role="status" className="muted">Media unavailable</span>;
+  return <ScopedFeedMedia key={JSON.stringify([privateMedia?userId:null,props.postId,props.reference,props.active!==false])} {...props} owner={privateMedia?userId:null}/>;
+}
+
+function ScopedFeedMedia({
   postId, reference, kind, alt, className, ariaLabel,
-  active = true, autoplay = false, loop = false,
-}: Props) {
+  active = true, autoplay = false, loop = false, owner,
+}: Props & {owner:string|null}) {
   const isPrivate = isProtectedFeedMedia(reference);
   const [url, setUrl] = useState(isPrivate ? "" : reference);
   const [error, setError] = useState(false);
@@ -33,22 +41,27 @@ export default function HoopFeedPrivateMedia({
     }
     if (!isPrivate) { setUrl(reference); setError(false); return; }
     let cancelled = false;
+    const controller=new AbortController();
     let refresh: ReturnType<typeof setTimeout> | undefined;
 
     async function resolve() {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) { if (!cancelled) { setUrl(""); setError(true); } return; }
       try {
+        const {data:{session},error:sessionError}=await supabase.auth.getSession();
+        if(cancelled||sessionError||!owner||session?.user.id!==owner||!session.access_token)throw Error("Media authorization failed");
+        const identity=await supabase.auth.getUser(session.access_token);
+        const before=await supabase.auth.getSession();
+        if(cancelled||identity.error||identity.data.user?.id!==owner||before.error||before.data.session?.user.id!==owner||before.data.session.access_token!==session.access_token)throw Error("Media authorization failed");
         const response = await fetch("/api/hoopfeed/media", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
           body: JSON.stringify({ post_id: postId, media_url: reference }),
-          cache: "no-store",
+          cache: "no-store", signal:controller.signal,
         });
         if (!response.ok) throw new Error("Media authorization failed");
         const data: { url?: string; expires_in?: number } = await response.json();
         if (!data.url) throw new Error("Missing media URL");
-        if (cancelled) return;
+        const after=await supabase.auth.getSession();
+        if(cancelled||after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==session.access_token)throw Error("Media authorization failed");
         setUrl(data.url);
         setError(false);
         // Renew image links. Resetting video URLs mid-play causes freezing and stalls;
@@ -62,8 +75,8 @@ export default function HoopFeedPrivateMedia({
       }
     }
     void resolve();
-    return () => { cancelled = true; if (refresh) clearTimeout(refresh); };
-  }, [postId, reference, isPrivate, kind, active]);
+    return () => { cancelled = true; controller.abort(); if (refresh) clearTimeout(refresh); };
+  }, [postId, reference, isPrivate, kind, active, owner]);
 
   useEffect(() => {
     if (kind !== "video") return;
