@@ -101,11 +101,16 @@ GRANT USAGE ON SCHEMA auth TO authenticated;
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text NOT NULL);
 CREATE TABLE public.leagues(id uuid PRIMARY KEY,active boolean,basketball_type text);
 CREATE TABLE public.teams(id uuid PRIMARY KEY,active boolean,league_id uuid REFERENCES public.leagues(id),basketball_type text);
-CREATE TABLE public.profile_claim_requests(requester_id uuid,entity_type text,entity_id uuid,status text);
+CREATE TABLE public.profile_claim_requests(requester_id uuid,entity_type text,entity_id uuid,status text,team_directory text);
+CREATE SCHEMA hoopcheck_security;
+CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $ SELECT current_setting('test.manager_session',true) IS DISTINCT FROM 'denied' $;
+CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $ SELECT current_setting('test.manager_mfa',true) IS DISTINCT FROM 'denied' $;
+GRANT USAGE ON SCHEMA hoopcheck_security TO authenticated;
+GRANT EXECUTE ON FUNCTION public.confirm_active_account_session(),hoopcheck_security.mfa_satisfied() TO authenticated;
 INSERT INTO public.profiles VALUES('11111111-1111-4111-8111-111111111111','manager'),('22222222-2222-4222-8222-222222222222','manager');
 INSERT INTO public.leagues VALUES('33333333-3333-4333-8333-333333333333',true,'mens');
 INSERT INTO public.teams VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'33333333-3333-4333-8333-333333333333','mens'),('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true,'33333333-3333-4333-8333-333333333333','mens');
-INSERT INTO public.profile_claim_requests VALUES('11111111-1111-4111-8111-111111111111','team','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approved'),('22222222-2222-4222-8222-222222222222','team','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','pending');
+INSERT INTO public.profile_claim_requests VALUES('11111111-1111-4111-8111-111111111111','team','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','approved','men'),('22222222-2222-4222-8222-222222222222','team','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','pending','men');
 GRANT SELECT ON public.profiles,public.teams,public.leagues,public.profile_claim_requests TO authenticated;
 \ir ../candidates/hoopdata_manager_submissions_review_only.sql
 SET ROLE authenticated;

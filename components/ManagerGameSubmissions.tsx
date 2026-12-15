@@ -26,12 +26,12 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
     owner.current=user.id;
     const [profile,claim,team]=await Promise.all([
      supabase.from("profiles").select("account_type").eq("id",user.id).abortSignal(ctl.signal).maybeSingle(),
-     supabase.from("profile_claim_requests").select("id").eq("requester_id",user.id).eq("entity_type","team").eq("entity_id",teamId).eq("status","approved").limit(1).abortSignal(ctl.signal),
+     supabase.from("profile_claim_requests").select("id").eq("requester_id",user.id).eq("entity_type","team").eq("entity_id",teamId).eq("team_directory","men").eq("status","approved").limit(1).abortSignal(ctl.signal),
      supabase.from("teams").select("id,name,league_id,basketball_type").eq("id",teamId).eq("active",true).abortSignal(ctl.signal).maybeSingle()
     ]);
     if(!alive||ctl.signal.aborted)return;
     const t=team.data as Club|null;
-    if(profile.error||claim.error||team.error||!["manager","club_admin"].includes(profile.data?.account_type??"")||!claim.data?.length||!t||!uuid.test(t.league_id)||!["mens","womens"].includes(t.basketball_type))throw Error("An active approved manager claim and same-side league are required.");
+    if(profile.error||claim.error||team.error||!["manager","club_admin"].includes(profile.data?.account_type??"")||!claim.data?.length||!t||!uuid.test(t.league_id)||t.basketball_type!=="mens")throw Error("An active approved men's directory manager claim and league are required.");
     const [op,rows]=await Promise.all([
      supabase.from("teams").select("id,name").eq("league_id",t.league_id).eq("basketball_type",t.basketball_type).eq("active",true).neq("id",t.id).order("name").order("id").limit(101).abortSignal(ctl.signal),
      supabase.from("hoopdata_manager_submissions").select("id,kind,scheduled_at,opponent_team_id,team_score,opponent_score,status,review_note").eq("submitted_by",user.id).eq("team_id",teamId).order("submitted_at",{ascending:false}).limit(25).abortSignal(ctl.signal)
