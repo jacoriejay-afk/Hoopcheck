@@ -3,6 +3,7 @@ import { getOwnerMetrics } from "../../lib/owner/metrics";
 import type { Metadata } from "next";
 import Link from "next/link";
 import OwnerRolePreview from "./OwnerRolePreview";
+import AdminSystemHealth from "../admin/AdminSystemHealth";
 import OwnerOperations from "./OwnerOperations";
 import AdminAlertPreference from "../admin/AdminAlertPreference";
 import { getOwnerStripeSummary } from "../../lib/owner/stripe-summary";
@@ -76,6 +77,7 @@ export default async function OwnerHQ() {
       </section>
       {process.env.NEXT_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&<OwnerOperations key={user.id} uid={user.id}/>}
       {process.env.NEXT_PUBLIC_HOOPCHECK_ADMIN_ALERTS_ACCEPTED==="true"&&<AdminAlertPreference key={user.id} uid={user.id}/>}
+      <AdminSystemHealth key={user.id} uid={user.id} />
       <OwnerRolePreview />
       <section className="dashboard-card">
         <h2>Open existing dashboards</h2>
