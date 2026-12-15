@@ -73,7 +73,12 @@ test("Community owner moderation never exposes service keys or grants client UPD
   assert.match(owner,/Authorization/);
   assert.match(route,/authenticateModerationRequest/);
   assert.match(route,/HOOPGROUPS_CHANNELS_SERVER_ENABLED/);
-  assert.match(route,/ownerChannels\(db,auth\.user\.id\)/);
+  assert.equal([...route.matchAll(/ownerChannels\(db,auth\.user\.id,spaceId\)/g)].length,2);
+  assert.match(route,/\.eq\("owner_id",ownerId\)/);
+  assert.match(route,/if\(spaceId\)query=query\.eq\("id",spaceId\)/);
+  assert.match(route,/if\(spaceId===null\)return NextResponse\.json/);
+  assert.match(owner,/moderate\?spaceId="\+encodeURIComponent\(spaceId\)/);
+  assert.match(owner,/result\.post\?\.space_id!==spaceId/);
   assert.match(route,/channels\.some\(channel=>channel\.id===post\.channel_id\)/);
   assert.match(route,/p_actor_id:auth\.user\.id/);
   assert.match(route,/moderate_hoop_group_post/);
