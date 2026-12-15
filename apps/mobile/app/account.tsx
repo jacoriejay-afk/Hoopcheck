@@ -293,6 +293,7 @@ export default function AccountScreen() {
         </AccountSection>
         <AccountSection title="Saved & following">
           <AccountRow icon="bookmark-outline" title="Watchlist" detail="Saved teams, coaches and leagues with alert settings" onPress={()=>router.push("/account/watchlist")}/>
+          {accountType==="fan"&&process.env.EXPO_PUBLIC_HOOPCHECK_FAN_CAREER_ACCEPTED==="true"&&<AccountRow icon="person-outline" title="Career following" detail="Public verified player career alerts" onPress={()=>router.push("/account/career-following")}/>}
           <AccountRow icon="basketball-outline" title="Followed teams" detail="Browse the clubs you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>
           {canBrowsePlayers(account.user.accountType) ? <AccountRow icon="person-outline" title="Followed players" detail="Visible player profiles you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"players"}})}/> : null}
           {account.features.canReadHoopFeed ? <AccountRow icon="bookmark-outline" title="Saved posts" detail="Your accessible HoopFeed bookmarks" onPress={()=>router.push({pathname:"/feed",params:{collection:"saved"}})} last/> : null}
