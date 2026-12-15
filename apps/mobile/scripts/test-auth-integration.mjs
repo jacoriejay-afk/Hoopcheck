@@ -388,7 +388,9 @@ test("protected native links preserve bounded post/search destinations without r
     [["feed"], "/feed", { post: id, comments: "1", token: "secret" }, `/feed?post=${id}&comments=1`],
     [["reels"], "/reels", { post: id, token: "secret" }, `/reels?post=${id}`],
     [["reels"], "/reels", { post: [id,id], code: "secret" }, "/reels"],
-    [["fan-live"], "/fan-live", { gameId: id, code: "secret" }, `/fan-live?gameId=${id}`],
+    [["fan-live"], "/fan-live", { gameId: id, section: "past", code: "secret" }, `/fan-live?gameId=${id}`],
+    [["fan-live"], "/fan-live", { section: "results", side: "womens", token: "discard" }, "/fan-live?side=womens&section=past"],
+    [["fan-live"], "/fan-live", { section: ["past","results"], token: "discard" }, "/fan-live"],
     [["search"], "/search", { q: "x".repeat(200), token: "secret" }, "/search?q=" + "x".repeat(100)],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments, pathname, params });

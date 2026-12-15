@@ -21,13 +21,9 @@ export function rememberDestination(path: string) {
     const query = new URLSearchParams();
     // Reuse the ingress allowlist so pre-auth routing cannot drop validated
     // intents or accept competing Reel/private-group/privacy selectors.
-    if (["/feed","/fan-feed","/reels","/messages","/account/privacy-center"].includes(url.pathname)) {
+    if (["/feed","/fan-feed","/reels","/messages","/account/privacy-center","/fan-live"].includes(url.pathname)) {
       pending = nativeDestination(path);
       return;
-    }
-    if (url.pathname === "/fan-live") {
-      const games=url.searchParams.getAll("gameId"),sides=url.searchParams.getAll("side");const game=games.length===1?conversationLinkId(games[0]):null;if(game)query.set("gameId",game);
-      const side=sides.length===1?sides[0]:null; if(side==="mens"||side==="womens")query.set("side",side);
     }
     if (url.pathname === "/hoopgroups") {
       const invitations = url.searchParams.getAll("invitation"), channels = url.searchParams.getAll("channel");

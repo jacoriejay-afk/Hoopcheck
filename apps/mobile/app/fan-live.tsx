@@ -231,10 +231,10 @@ export default function LiveGames() {
       })),
     };
   }, [sectionGames, countryFocus, leagueFocus, presence, presenceFresh, clockMs, checkedAtMs, allGroups, expandedGroups]);
-  if (accountLoading) return <View style={{ flex: 1, backgroundColor: theme.background, justifyContent: "center" }}><HoopCheckLoading label="Checking Game Center access…" /></View>;
+  if (accountLoading) return <View style={{ flex: 1, backgroundColor: theme.background, justifyContent: "center" }}><HoopCheckLoading label="Checking Game Schedule access…" /></View>;
   if (!allowed || !account) return <ScrollView style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{flexGrow:1,width:"100%",maxWidth:640,alignSelf:"center",padding:24,gap:16,justifyContent:"center"}}>
-    <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>Game Center</Text>
-    <Text style={textStyle}>{offline ? "You’re offline. Reconnect to verify game access." : account ? "Game chat is available to eligible Pro and Premium members. Free players retain game predictions." : accountError || "Sign in to verify Game Center access."}</Text>
+    <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 26 }}>Game Schedule</Text>
+    <Text style={textStyle}>{offline ? "You’re offline. Reconnect to verify game access." : account ? "Game chat is available to eligible Pro and Premium members. Free players retain game predictions." : accountError || "Sign in to verify Game Schedule access."}</Text>
     {!account || offline ? <Button secondary onPress={retry}>Verify access again</Button> : null}
     <Button secondary onPress={() => router.push("/account")}>Your account</Button>
   </ScrollView>;

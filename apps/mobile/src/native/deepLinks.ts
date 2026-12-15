@@ -108,6 +108,8 @@ export function nativeDestination(path: string): string {
       const id=games.length===1?conversationLinkId(games[0]):null,side=sides.length===1?sides[0]:null;
       if (id) query.set("gameId",id);
       if (side === "mens" || side === "womens") query.set("side",side);
+      const sections=url.searchParams.getAll("section");
+      if (!id && sections.length===1 && (sections[0]==="past" || sections[0]==="results")) query.set("section","past");
       const suffix = query.toString();
       return "/fan-live" + (suffix ? "?" + suffix : "");
     }
