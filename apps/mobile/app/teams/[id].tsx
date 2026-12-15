@@ -1,3 +1,4 @@
+import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { DetailFacts } from "../../components/DetailFacts";
@@ -136,6 +137,7 @@ export default function TeamDetailScreen() {
               <TeamReferenceActions id={currentTeam.id} name={currentTeam.name} />
               <ClubPlayerReviews onOpen={()=>setPanel({id,value:"Reviews"})}/>
               <Button secondary onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"men",teamId:currentTeam.id}})}>Pre-Sign Check for this club</Button>
+              <NativeClubClaim key={"claim:men:"+currentTeam.id} teamId={currentTeam.id} directory="men"/>
             <DetailFacts label="Club details" facts={[{label:"League",value:currentTeam.league_name},
               {label:"Location",value:[currentTeam.city,currentTeam.country].filter(Boolean).join(", ")}]}/>
             {scopedFanMembershipEnabled ? <ScopedFanGroupMembership directory="men" clubId={currentTeam.id} /> : <Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: currentTeam.id } })}>Club fan group</Button>}

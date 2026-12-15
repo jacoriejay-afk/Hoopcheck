@@ -1,5 +1,6 @@
 import { Reveal } from "../../components/Motion";
 import { ModerationAppeal } from "../../components/ModerationAppeal";
+import { SupportTicketResponses } from "../../components/SupportTicketResponses";
 import { readWithDeadline } from "../../src/native/readDeadline";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
@@ -24,6 +25,7 @@ export default function SupportPage(){
 function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTopic|null;reel:string|null;correction:ReturnType<typeof correctionRecord>}){
  const preset = topic ? supportTopics[topic] : null;
  const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
+ const [openedTicket,setOpenedTicket]=useState<string|null>(null);
  const [state,setState]=useState<{rows:Ticket[];error:string}|null>(null),[refresh,setRefresh]=useState(0),[linkError,setLinkError]=useState("");
  useEffect(()=>{
   let live=true;const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);setState(null);
@@ -31,7 +33,7 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
    if(offline)throw Error("Reconnect to load private tickets.");
    const before=await readWithDeadline(()=>supabase.auth.getSession());if(before.error||!before.data.session||before.data.session.user.id!==uid)throw Error("Verify your account again.");
    const result=await supabase.from("support_tickets").select("id,subject,category,status,created_at,requester_id").eq("requester_id",uid).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50).setHeader("Authorization","Bearer "+before.data.session.access_token).abortSignal(ctrl.signal);
-   const after=await readWithDeadline(()=>supabase.auth.getSession());if(ctrl.signal.aborted||result.error||after.error||after.data.session?.user.id!==uid||!Array.isArray(result.data)||result.data.some(row=>row.requester_id!==uid))throw Error("Tickets could not load. Try again.");
+   const after=await readWithDeadline(()=>supabase.auth.getSession());if(ctrl.signal.aborted||result.error||after.error||after.data.session?.user.id!==uid||after.data.session.access_token!==before.data.session.access_token||!Array.isArray(result.data)||result.data.some(row=>row.requester_id!==uid))throw Error("Tickets could not load. Try again.");
    if(live)setState({rows:(result.data??[]) as Ticket[],error:""});
   }catch(e){if(live)setState({rows:[],error:e instanceof Error?e.message:"Tickets unavailable."});}
   finally{clearTimeout(timer);}}
@@ -92,7 +94,7 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   <ModerationAppeal uid={uid} onSubmitted={()=>setRefresh(v=>v+1)}/>
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>My tickets</Text>
   <Button secondary onPress={()=>setRefresh(v=>v+1)}>Refresh tickets</Button>
-  {offline?<Text style={{color:t.muted}}>Reconnect to view your tickets.</Text>:!state?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Loading tickets…</Text>:state.error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{state.error}</Text>:state.rows.length?<>{state.rows.map(ticket=><GlassCard key={ticket.id} style={{gap:5}}><Text style={{color:t.foreground,fontWeight:"800"}}>{ticket.subject}</Text><Text style={{color:t.muted}}>{ticket.status} · {ticket.category}</Text><Text style={{color:t.muted}}>{new Date(ticket.created_at).toLocaleString()}</Text></GlassCard>)}{state.rows.length===50?<Text style={{color:t.muted}}>Showing your latest 50 tickets.</Text>:null}</>:<Text style={{color:t.muted}}>No support tickets yet.</Text>}
+  {offline?<Text style={{color:t.muted}}>Reconnect to view your tickets.</Text>:!state?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Loading tickets…</Text>:state.error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{state.error}</Text>:state.rows.length?<>{state.rows.map(ticket=><GlassCard key={ticket.id} style={{gap:5}}><Text style={{color:t.foreground,fontWeight:"800"}}>{ticket.subject}</Text><Text style={{color:t.muted}}>{ticket.status} · {ticket.category}</Text><Text style={{color:t.muted}}>{new Date(ticket.created_at).toLocaleString()}</Text><Button secondary accessibilityState={{expanded:openedTicket===ticket.id}} onPress={()=>setOpenedTicket(value=>value===ticket.id?null:ticket.id)}>{openedTicket===ticket.id?"Hide responses":"View responses"}</Button>{openedTicket===ticket.id?<SupportTicketResponses key={ticket.id} ticketId={ticket.id} uid={uid}/>:null}</GlassCard>)}{state.rows.length===50?<Text style={{color:t.muted}}>Showing your latest 50 tickets.</Text>:null}</>:<Text style={{color:t.muted}}>No support tickets yet.</Text>}
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>Policies</Text>
   <Button secondary onPress={()=>router.push({pathname:"/account/policies",params:{kind:"privacy"}})}>Privacy policy</Button><Button secondary onPress={()=>router.push({pathname:"/account/policies",params:{kind:"terms"}})}>Terms of use</Button>
  </ScrollView>;

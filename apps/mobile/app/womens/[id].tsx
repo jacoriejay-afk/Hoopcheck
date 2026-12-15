@@ -1,3 +1,4 @@
+import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { DetailFacts } from "../../components/DetailFacts";
@@ -99,6 +100,7 @@ export default function WomensTeamScreen() {
           <TeamReferenceActions id={current.id} name={current.name} women />
           <ClubPlayerReviews onOpen={()=>setPanel({id,value:"Reviews"})}/>
           <Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"women",teamId:current.id}})} style={touch}><Text style={link}>Pre-Sign Check for this club</Text></Pressable>
+          <NativeClubClaim key={"claim:women:"+current.id} teamId={current.id} directory="women"/>
           <WomensClaimHandoff key={current.id} teamId={current.id} />
           <ScopedFanGroupMembership directory="women" clubId={current.id}/>
           <DetailFacts label="Club details" facts={[{label:"League",value:current.league_name},

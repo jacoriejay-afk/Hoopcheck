@@ -67,6 +67,20 @@ assert.match(agentEditor,/review_status:"unreviewed"/);
 assert.match(read("app/support/page.tsx"),/agentVerification/);
 assert.match(read("app/admin/directory/page.tsx"),/admin\/agent-reviews/);
 assert.match(read("app/agent-studio/page.tsx"),/Request a confidential professional review/);
+// A publish checkbox edits a draft; it cannot claim a public link is live.
+for (const [studio, collection, row, response] of [
+  ["creator-studio", "creators", "creator", "result"],
+  ["agent-studio", "agents", "showcase", "data"],
+]) {
+  const editor=read(`app/${studio}/page.tsx`);
+  assert.ok(editor.includes(`setPubliclyVisible(payload.${row}?.is_published===true&&payload.profile.moderation_status==="normal")`),
+    studio+": a server-loaded draft or moderated showcase must not get a public link");
+  assert.match(editor,/setSaving\(true\);setPubliclyVisible\(false\)/);
+  assert.ok(editor.includes(`setPubliclyVisible(${response}.publicly_visible===true)`),studio+": wait for confirmed visibility after save");
+  assert.ok(editor.includes(`userId&&publiclyVisible&&<Link className="hc-network-ghost" href={"/${collection}/"`),
+    studio+": public links require confirmed server visibility");
+}
+
 assert.match(read("app/api/network/agents/route.ts"),/professionally_reviewed:row\.review_status==="approved"&&Boolean\(row\.reviewed_at\)/);
 
 console.log("NEXTGEN Phase 1: privacy, roles, opt-in and routing invariants passed.");
