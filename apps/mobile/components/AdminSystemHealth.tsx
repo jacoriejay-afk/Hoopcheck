@@ -2,8 +2,8 @@ import {useEffect,useState} from "react";
 import {AppState,Pressable,Text,View} from "react-native";
 import {supabase} from "../src/lib/supabase";
 import {useEntryTheme} from "../src/theme";
-import {healthLabel,isFreshHealth,type HealthSnapshot} from "../../../lib/adminSystemHealth";
-import {readAdminSystemHealth} from "../../../lib/adminSystemHealthClient";
+import {healthLabel,isFreshHealth,type HealthSnapshot} from "../../../lib/admin-health/core";
+import {readAdminSystemHealth} from "../../../lib/admin-health/client";
 export function AdminSystemHealth({uid}:{uid:string}){
  const t=useEntryTheme();const [snapshot,setSnapshot]=useState<HealthSnapshot|null>(null),[revision,setRevision]=useState(0);
  useEffect(()=>{
