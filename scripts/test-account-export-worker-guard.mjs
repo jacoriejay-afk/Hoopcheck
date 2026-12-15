@@ -24,12 +24,18 @@ test("scheduler reports opted-in database holds and manual review instead of fal
    "createClient","exportWorkerOrigin","validExportInventoryResult","process","console",src
  );
  const ref="a".repeat(20), uri="https://"+ref+".supabase.co";
- const simulate=async ({enabled=true,mediaEnabled=true,base="idle",media="idle"}={})=>{
+ const jwt=(claims)=>"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".dGVzdA";
+ const correct=jwt({ref,role:"service_role"});
+ const simulate=async ({enabled=true,mediaEnabled=true,base="idle",media="idle",key=correct,origin=uri}={})=>{
    const calls=[],logs=[];
    const process={env:{ACCOUNT_EXPORT_WORKER_ENABLED:String(enabled),ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED:String(mediaEnabled),
-     NEXT_PUBLIC_SUPABASE_URL:uri,ACCOUNT_EXPORT_EXPECTED_PROJECT_REF:ref,SUPABASE_SERVICE_ROLE_KEY:"synthetic-key"}};
-   const createClient=origin=>{
-     assert.equal(origin,uri);
+     NEXT_PUBLIC_SUPABASE_URL:origin,ACCOUNT_EXPORT_EXPECTED_PROJECT_REF:ref,SUPABASE_SERVICE_ROLE_KEY:key}};
+   let initialized=false;
+   const createClient=(endpoint,credential,options)=>{
+     initialized=true;
+     assert.equal(endpoint,uri);
+     assert.equal(credential,correct);
+     assert.throws(()=>options.global.fetch("https://wrong.example/rest"),/Unexpected worker origin/);
      return {rpc(name){
        calls.push(name);
        return {abortSignal(signal){
@@ -40,17 +46,27 @@ test("scheduler reports opted-in database holds and manual review instead of fal
    };
    const console={log:value=>logs.push(value),error:value=>logs.push(value)};
    await run(createClient,exportWorkerOrigin,validExportInventoryResult,process,console);
-   return {exit:process.exitCode??0,calls,logs};
+   return {exit:process.exitCode??0,calls,logs,initialized};
  };
  const disabled=await simulate({enabled:false});
- assert.deepEqual(disabled,{exit:0,calls:[],logs:["account_export_worker: disabled"]});
+ assert.deepEqual(disabled,{exit:0,calls:[],logs:["account_export_worker: disabled"],initialized:false});
+ for(const [config,diagnostic] of [
+   [{key:""},"missing_service_role_key"],
+   [{key:"malformed"},"service_key_format"],
+   [{key:jwt({ref,role:"anon"})},"service_key_role"],
+   [{key:jwt({ref:"b".repeat(20),role:"service_role"})},"service_key_project"],
+   [{origin:"https://wrong.example"},"project_url"],
+ ]){
+   assert.deepEqual(await simulate(config),{exit:1,calls:[],initialized:false,
+     logs:["account_export_worker: unavailable; diagnostic="+diagnostic]});
+ }
  const held=await simulate({base:"disabled"});
  assert.equal(held.exit,1);
  assert.deepEqual(held.calls,["run_account_export_worker"]);
  assert.equal((await simulate({media:"disabled"})).exit,1);
  const review=await simulate({base:"ready",media:"review_required"});
  assert.deepEqual(review,{exit:2,calls:["run_account_export_worker","prepare_next_account_export_media"],
-   logs:["account_export_worker: ready","account_export_media_worker: review_required"]});
+   logs:["account_export_worker: ready","account_export_media_worker: review_required"],initialized:true});
  assert.equal((await simulate({base:"retry",media:"review_required"})).exit,1);
  assert.equal((await simulate()).exit,0);
  assert.equal((await simulate({mediaEnabled:false,media:"disabled"})).exit,0);
