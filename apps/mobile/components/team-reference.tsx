@@ -32,7 +32,7 @@ export function TeamReferenceHero({ team, women = false }: {
   const compactIdentity=width<345||fontScale>1.4;
   const country=team.country ? directoryCountryLabel(language,team.country,countryFlag(team.country)) : null;
   const edge=women?"#FF9ABB":"#FF995B";
-  return <View testID="team-program-hero" style={{direction,backgroundColor:"#0A0A0C",overflow:"hidden",minHeight:202,justifyContent:"flex-end",paddingHorizontal:15,paddingVertical:14,gap:9}}>
+  return <View testID="team-program-hero" style={{direction,backgroundColor:"#0A0A0C",overflow:"hidden",borderRadius:18,minHeight:216,justifyContent:"flex-end",paddingHorizontal:18,paddingVertical:18,gap:9}}>
     <Image accessible={false} alt="" source={COURT_ART} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} />
     <LinearGradient pointerEvents="none" colors={["rgba(6,6,8,.60)","rgba(6,6,8,.80)","#080809"]} locations={[0,.49,1]} style={StyleSheet.absoluteFill} />
     <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-17,top:0,width:106,height:7,backgroundColor:edge,transform:[{skewX:direction==="rtl"?"33deg":"-33deg"}]}}/>

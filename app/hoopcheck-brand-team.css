@@ -423,3 +423,15 @@ html.theme-light body main section.hc-team-look-hero:not(.hc-womens-branded-hero
   color:#171717!important;
   -webkit-text-fill-color:#171717!important;
 }
+
+/* Shared professional entity mastheads: keep real crests and data authoritative. */
+.hc-entity-profile-page > .hc-league-look-hero { border: 1px solid rgba(255,255,255,.16); border-radius:24px; background:linear-gradient(135deg,#111827 0%,#211c1b 65%,#59321d 100%); }
+.hc-entity-profile-page > .hc-league-look-hero--womens { background:linear-gradient(135deg,#111827,#342333 65%,#59304a); }
+.hc-league-look-hero .hc-league-hero-id { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.hc-entity-profile-page .hc-team-look-hero h1 { letter-spacing:-.035em; line-height:1.12; overflow-wrap:anywhere; }
+.hc-profile-edit-extra > summary { cursor:pointer; font-weight:700; padding:12px 0; }
+
+/* Keep an opaque contrast-safe identity surface even when theme rules replace the hero gradient. */
+html body main section.hc-team-look-hero { background-color:#111827!important; }
+html body main section.hc-team-look-hero :is(.hc-team-hero-location,.hc-team-hero-chip) { color:#fff!important; }
+html body main section.hc-team-look-hero .hc-team-hero-chip { background-color:#29232a!important; }
