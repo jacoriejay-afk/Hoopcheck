@@ -1,5 +1,6 @@
 "use client";
 
+import HoopHelp from "../../components/HoopHelp";
 import SupportTicketThread from "../../components/SupportTicketThread";
 import HoopLoading from "../../components/HoopLoading";
 import Link from "next/link";
@@ -207,7 +208,7 @@ export default function SupportPage() {
         <section className="hero-card">
           <div>
             <p className="eyebrow">HOOPCHECK SUPPORT</p>
-            <h1>Open a support ticket.</h1>
+            <h1>How can we help?</h1>
             <p className="muted">
               Email: <a href="mailto:HoopCheck@outlook.com">HoopCheck@outlook.com</a>.
               Tickets create a trackable record for account, billing, verification,
@@ -217,6 +218,7 @@ export default function SupportPage() {
           </div>
         </section>
 
+        <HoopHelp />
         <section className="dashboard-card" style={{ marginTop: 18 }}>
           {process.env.NEXT_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED==="true"?<section aria-labelledby="correction-heading" style={{marginBottom:20}}><h2 id="correction-heading">Data Correction Center</h2><p>Suggest a correction to a team or league record for private staff review. Do not include private documents, credentials or signed links.</p><button type="button" className="btn" aria-expanded={correctionOpen} onClick={()=>setCorrectionOpen(v=>!v)}>{correctionOpen?"Hide correction form":"Suggest a correction"}</button>
           {correctionOpen?<div className="signup-form"><label>Record type<select value={kind} onChange={e=>setKind(e.target.value as CorrectionKind)}>{correctionKinds.map(value=><option key={value}>{value}</option>)}</select></label><label>Record UUID<input value={entityId} maxLength={36} onChange={e=>setEntityId(e.target.value)}/></label><label>Field<select value={field} onChange={e=>setField(e.target.value as CorrectionField)}>{correctionFields.map(value=><option key={value}>{value}</option>)}</select></label><label>Proposed correction<textarea value={proposed} maxLength={1000} onChange={e=>setProposed(e.target.value)}/></label><label>Optional public evidence URL<input type="url" value={source} maxLength={500} onChange={e=>setSource(e.target.value)}/></label><button type="button" className="btn" onClick={prepareCorrection}>Prepare correction ticket</button></div>:null}</section>:null}

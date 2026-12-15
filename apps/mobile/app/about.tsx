@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import {useRouter} from "expo-router";
+import {officialHoopCheckIdentity} from "../../../lib/hoopfeed/official-identity";
 import { readServiceObservation, type ServiceObservation } from "../src/native/serviceObservation";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { BrandLogo } from "../components/BrandLogo";
@@ -9,6 +11,7 @@ import { overseasGuideIntro, overseasGuideSections, overseasGuideNotice } from "
 // Public editorial copy from app/about/page.tsx; no account or role data is loaded.
 export default function AboutScreen() {
   const theme = useEntryTheme();
+  const router=useRouter();
   const [observation, setObservation] = useState<ServiceObservation | null>(null);
   const [checking, setChecking] = useState(false);
   const [expandedGuide, setExpandedGuide] = useState<string[]>([]);
@@ -25,7 +28,8 @@ export default function AboutScreen() {
   }
   return <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: theme.spacing.xl, gap: theme.spacing.xl }}>
     <BrandLogo />
-    <Text style={{ color: theme.accent, ...theme.type.caption, fontWeight: "800", letterSpacing: 1 }}>ABOUT HOOPCHECK™</Text>
+    <View style={{gap:8,borderWidth:1,borderColor:theme.border,borderRadius:16,padding:14,backgroundColor:theme.surface}}><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>✓ {officialHoopCheckIdentity.label}</Text><Text style={{color:theme.accentText,fontWeight:"700"}}>{officialHoopCheckIdentity.handle} · First-party brand account</Text><Text style={{color:theme.muted,...theme.type.caption}}>Official brand identity is separate from player or coach verification. Support: HoopCheck@outlook.com.</Text><Button secondary onPress={()=>router.push("/feed")}>Open HoopFeed</Button></View>
+    <Text style={{ color: theme.accent, ...theme.type.caption, fontWeight: "800", letterSpacing: 1 }}>OFFICIAL HOOPCHECK™ · FIRST-PARTY PAGE</Text>
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 32, lineHeight: 36 }}>Know Who You’re Signing With.</Text>
     <Text style={{ color: theme.foreground, ...theme.type.body }}>HoopCheck™ is a global basketball discovery and review platform built to help players research teams, coaches, leagues, and agents before making important career decisions.</Text>
     {[

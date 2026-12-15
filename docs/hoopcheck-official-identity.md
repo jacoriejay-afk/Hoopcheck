@@ -1,0 +1,5 @@
+# Official HoopCheck identity
+
+On 15 December 2026, a read-only production inspection found the public @hoopcheck profile, confirmed its email matched the published support address, and established the exact public profile identifier used in `lib/hoopfeed/official-identity.ts`. The account has no player/coach verification, no admin role and no feed posts at inspection time.
+
+The official identity label is presentation only and matches the actual author ID, not a self-selected name or handle. The existing first-party About page is its brand information destination on web and mobile. No synthetic post is inserted; actual posts must follow the existing authenticated publishing, membership, moderation and visibility rules. No SQL or account credentials were changed. The owner must use the existing account to publish any genuine announcement through the normal composer. Never grant player verification or staff privilege to obtain this label. Recheck account ownership and replace/remove the binding through a reviewed release if the official account changes.

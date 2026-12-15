@@ -1,3 +1,4 @@
+import { HoopHelp } from "../../components/HoopHelp";
 import { Reveal } from "../../components/Motion";
 import { ModerationAppeal } from "../../components/ModerationAppeal";
 import { SupportTicketResponses } from "../../components/SupportTicketResponses";
@@ -77,6 +78,7 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
  return <ScrollView keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{width:"100%",maxWidth:680,alignSelf:"center",padding:16,gap:12,paddingBottom:100}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontFamily:"HoopCheckDisplay",fontSize:26}}>Help & Support</Text>
   <Text style={{color:t.muted}}>Get help with your account, billing, reviews, verification, security or directory records. Never include passwords or payment details.</Text>
+  <HoopHelp/>
   <GlassCard style={{gap:8}}><Text style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{reel?"Report a HoopFeed Reel":preset?.subject ?? "Contact HoopCheck"}</Text>
   <Text style={{color:t.muted}}>Your ticket is sent privately to HoopCheck support. Do not include passwords, verification codes, or payment details.</Text>
   <Input accessibilityLabel="Ticket subject" placeholder="Subject" value={subject} onChangeText={setSubject} maxLength={160} editable={!saving}/>

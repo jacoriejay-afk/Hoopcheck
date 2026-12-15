@@ -1,4 +1,5 @@
 "use client";
+import {accountPickerKey,parseRememberedEmails,rememberEmail} from "../../lib/auth/remembered-accounts";
 import {launchAccountText} from "../../lib/mobile-copy/launch-account-copy";
 import { useLanguage } from "../../components/LanguageProvider";
 import WebLanguagePicker from "../../components/WebLanguagePicker";
@@ -21,6 +22,9 @@ export default function LoginPage() {
   const captcha = useAuthCaptcha();
   const emailInput = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
+  const [remember,setRemember]=useState(false),[accounts,setAccounts]=useState<string[]>([]);
+  useEffect(()=>{try{setAccounts(parseRememberedEmails(localStorage.getItem(accountPickerKey)));}catch{}},[]);
+  function clearAccounts(){try{localStorage.removeItem(accountPickerKey);}catch{}setAccounts([]);setRemember(false);}
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [messageIsSuccess, setMessageIsSuccess] = useState(false);
@@ -64,6 +68,7 @@ export default function LoginPage() {
       // Account type and onboarding requirements are handled by the workspace.
       // Do not block a successful login on a separate profiles query or
       // apply player-only fields to fans, coaches, agents and club managers.
+      if(remember){try{localStorage.setItem(accountPickerKey,JSON.stringify(rememberEmail(parseRememberedEmails(localStorage.getItem(accountPickerKey)),normalizedEmail)));}catch{}}
       const destination = returnTo || "/dashboard";
       setMessage("Login successful! Opening HoopCheck…");
       setMessageIsSuccess(true);
@@ -119,6 +124,7 @@ export default function LoginPage() {
           <p className="hc-entry-subtitle">{t("signInSubtitle")}</p>
           <WebLanguagePicker id="login-language" language={language} onChange={setGuestLanguage} disabled={loading||resetLoading}/>
 
+          {accounts.length>0?<section aria-label={t("chooseAccount")}><p>{t("chooseAccount")}</p>{accounts.map(account=><button type="button" className="btn dark" key={account} disabled={loading||resetLoading} onClick={()=>{setEmail(account);setPassword("");}}>{account}</button>)}<button type="button" className="hc-auth-action" disabled={loading||resetLoading} onClick={()=>{setEmail("");setPassword("");setRemember(false);}}>{t("anotherAccount")}</button><button type="button" className="hc-auth-action" disabled={loading||resetLoading} onClick={clearAccounts}>{t("forgetAccounts")}</button></section>:null}
           <form onSubmit={handleLogin}>
             <label htmlFor="email">{t("email")}</label>
             <input ref={emailInput} id="email" className="input" type="email" value={email}
@@ -130,6 +136,7 @@ export default function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
               placeholder={t("password")} autoComplete="current-password" required />
 
+            <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} disabled={loading||resetLoading}/>{t("rememberEmail")}</label>
             <AuthCaptcha key={captcha.revision} onToken={captcha.onToken} />
             <button type="button" onClick={handlePasswordReset} disabled={loading || resetLoading || !captcha.ready} className="hc-auth-action hc-reset-link">
               {resetLoading ? launchAccountText(language,"sendingReset") : resetRequested ? launchAccountText(language,"resendReset") : t("forgotPassword")}
