@@ -530,6 +530,7 @@ export default function AccountPage() {
           <SettingsRow icon="shield" label={t("privacyPolicy")} value={t("readPolicy")} href="/privacy" />
         </SettingsGroup>
         <SettingsGroup title={t("dangerZone")} danger>
+          <SettingsRow icon="user" label="Switch account" value="Sign in to another account" onClick={()=>{if(window.confirm("Sign out of this account and sign in to another?"))void signOut();}} />
           <SettingsRow icon="logout" label={t("signOut")} value={t("endSession")} onClick={signOut} danger />
           <SettingsRow icon="trash" label={t("deleteAccount")} value="Request review" href="/privacy-center?request=deletion" danger />
         </SettingsGroup>
@@ -560,10 +561,13 @@ export default function AccountPage() {
           </>}
           <h2>{profile.account_type === "player" ? t("playerInformation") : profile.account_type === "coach" ? t("coachInformation") : t("profileInformation")} {((profile.account_type === "player" && profile.player_verified) || (profile.account_type === "coach" && profile.coach_verified)) && <VerifiedBadge label={t("verifiedProfessional")} />}</h2>
           <Surface as="form" id="profile-editor" onSubmit={saveProfile} className="account-profile-form" style={{display:"grid",gap:12,marginTop:16}}>
+            <label htmlFor="profile-editor-field-display_name" className="muted">{t("displayName")}</label><input id="profile-editor-field-display_name" name="display_name" value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={80} placeholder={t("displayNamePlaceholder")} />
+            <label htmlFor="profile-editor-field-bio" className="muted">{profile.account_type === "fan" ? "About me" : profile.account_type === "coach" ? t("coachInformation") : t("playerBio")}</label><textarea id="profile-editor-field-bio" value={bio} onChange={e => setBio(e.target.value)} maxLength={500} rows={4} placeholder={profile.account_type === "fan" ? "Tell other fans a little about yourself." : t("playerBioPlaceholder")} />
+            <details className="hc-profile-edit-extra"><summary>Additional profile details</summary><div style={{display:"grid",gap:12,paddingTop:12}}>
             <label className="muted">{t("firstName")}</label><input value={profile.first_name ?? ""} readOnly />
             <label className="muted">{t("lastName")}</label><input value={profile.last_name ?? ""} readOnly />
             <p className="muted" style={{fontSize:12}}>{t("nameLocked")}</p>
-            <label htmlFor="profile-editor-field-display_name" className="muted">{t("displayName")}</label><input id="profile-editor-field-display_name" name="display_name" value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={80} placeholder={t("displayNamePlaceholder")} />
+
             {profile.account_type === "player" && <label htmlFor="position" className="muted">{t("position")}</label>}
             {profile.account_type === "player" && <select id="position" value={position} onChange={event => setPosition(event.target.value)} disabled={savingProfile}><option value="">Choose position</option>{position && !["PG","SG","SF","PF","C"].includes(position) && <option value={position}>{position}</option>}{["PG","SG","SF","PF","C"].map(value => <option key={value} value={value}>{value}</option>)}</select>}
             {profile.account_type === "player" && <label htmlFor="years-pro" className="muted">{t("yearsAsPro")}</label>}
@@ -598,7 +602,6 @@ export default function AccountPage() {
               <div id="current-team"><TeamLeaguePicker mode="team" label="Current team" returnValue="name" value={currentTeam} onChange={setCurrentTeam} basketballType={profile.basketball_type || "mens"} directorySource={profile.basketball_type === "womens" ? "womens_teams" : "teams"} disabled={savingProfile || freeAgent} onSelectItem={item => { if (item.id) { setReviewTeamId(item.id); setCurrentCountry(item.country); } }} placeholder={freeAgent ? "Free agent — no current team" : "Search and select your current team"} /></div><small className="muted">This updates your profile information. Verified affiliation and review eligibility are handled separately.</small>
             </>}
             <TeamLeaguePicker mode="team" multiple returnValue="name" label="Favorite teams" directorySource={profile.basketball_type === "womens" ? "womens_teams" : profile.basketball_type === "mens" ? "teams" : "both"} values={favoriteTeam.split(",").map(item=>item.trim()).filter(Boolean)} onChangeMany={items=>setFavoriteTeam(items.join(", ").slice(0,500))} basketballType={profile.basketball_type||null} placeholder="Search and add favorite teams" />
-            <label htmlFor="profile-editor-field-bio" className="muted">{profile.account_type === "fan" ? "About me" : profile.account_type === "coach" ? t("coachInformation") : t("playerBio")}</label><textarea id="profile-editor-field-bio" value={bio} onChange={e => setBio(e.target.value)} maxLength={500} rows={4} placeholder={profile.account_type === "fan" ? "Tell other fans a little about yourself." : t("playerBioPlaceholder")} />
                         {profile.account_type === "player" && <label className="checkbox-row"><input type="checkbox" checked={freeAgent} onChange={e=>{setFreeAgent(e.target.checked);if(e.target.checked)setCurrentTeam("");}}/><span>{t("showFreeAgent")}</span></label>}
             {["scout","agent"].includes(profile.account_type) && <>
               <label htmlFor="profile-editor-field-interests" className="muted">{t("basketballInterests")}</label><textarea id="profile-editor-field-interests" value={interests} onChange={e=>setInterests(e.target.value)} maxLength={500} rows={3} placeholder={t("scoutAgentInterestsPlaceholder")} />
@@ -611,6 +614,7 @@ export default function AccountPage() {
             {profile.account_type === "player" && <div className="card" style={{marginTop:4}}><strong>{profile.profile_claimed ? <><VerifiedBadge label={t("profileClaimed")} /> Profile claimed</> : t("claimPlayerProfile")}</strong><p className="muted">{profile.profile_claimed ? t("profileConnected") : t("claimProfileDescription")}</p></div>}
             {profile.account_type === "player" && <div className="card" style={{marginTop:8}}><strong>{profile.player_verified ? <><VerifiedBadge label={t("verifiedPlayer")} /> {t("verifiedPlayer")}</> : t("playerVerification")}</strong><p className="muted">{profile.player_verified ? t("playerBadgeActive") : t("applyVerificationBadge")}</p>{!profile.player_verified && <Link href="/verification" className="btn dark">{t("requestVerification")}</Link>}</div>}
             {profile.account_type === "coach" && <div className="card" style={{marginTop:8,border:"1px solid var(--orange)"}}><strong>{profile.coach_verified ? <><VerifiedBadge label={t("verifiedProfessional")} /> Verified Coach</> : t("coachVerification")}</strong><p className="muted">{profile.coach_verified ? t("coachIdentityVerified") : t("coachVerifyInstructions")}</p>{!profile.coach_verified && <Link href="/verification" className="btn dark">{t("verifyCoach")}</Link>}{profile.coach_verified && <Link href="/dashboard" className="btn dark">{t("requestTeamPlacement")}</Link>}</div>}
+            </div></details>
             <button className="btn" type="submit" disabled={savingProfile}>{savingProfile ? t("saving") : t("saveProfile")}</button>
             {profileMessage && <p className="muted">{profileMessage}</p>}
           </Surface>

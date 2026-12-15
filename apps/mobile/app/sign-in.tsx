@@ -14,7 +14,8 @@ import { Input, Button } from "../src/primitives";
 import { BrandLockup } from "../components/BrandLockup";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
-import { useRef, useState } from "react";
+import {accountPickerKey,parseRememberedEmails,rememberEmail} from "../../../lib/remembered-accounts";
+import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Link, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
@@ -29,6 +30,8 @@ export default function SignInScreen() {
   const styles = createStyles(theme);
   const router = useRouter();
   const [email, setEmail] = useState("");
+  const [remember,setRemember]=useState(false),[accounts,setAccounts]=useState<string[]>([]);
+  useEffect(()=>{let active=true;void AsyncStorage.getItem(accountPickerKey).then(value=>{if(active)setAccounts(parseRememberedEmails(value));}).catch(()=>{});return()=>{active=false;};},[]);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -46,6 +49,7 @@ export default function SignInScreen() {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password, ...(captchaToken ? { options: { captchaToken } } : {}) });
       if (error) throw error;
       if (!data.user) throw new Error("Sign-in did not return an account. Please try again.");
+      if(remember){try{await AsyncStorage.setItem(accountPickerKey,JSON.stringify(rememberEmail(parseRememberedEmails(await AsyncStorage.getItem(accountPickerKey)),email)));}catch{}}
       stage = "profile";
       const profile = data.user ? await supabase.from("profiles").select("username,account_type").eq("id", data.user.id).maybeSingle() : null;
       recordFreshSignIn(data.user.id);
@@ -92,6 +96,7 @@ export default function SignInScreen() {
             <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
             <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
             <LanguagePicker value={language} onChange={setGuestLanguage} disabled={busy}/>
+            {accounts.length>0?<View style={{gap:8}}><Text style={styles.label}>Choose an account</Text>{accounts.map(account=><Button secondary key={account} disabled={busy} onPress={()=>{setEmail(account);setPassword("");}}>{account}</Button>)}<Button secondary disabled={busy} onPress={()=>{setEmail("");setPassword("");setRemember(false);}}>Use another account</Button><Button secondary disabled={busy} onPress={()=>{void AsyncStorage.removeItem(accountPickerKey).then(()=>{setAccounts([]);setRemember(false);}).catch(()=>Alert.alert("Unable to forget accounts","Please try again."));}}>Forget saved accounts</Button></View>:null}
             <Text style={styles.label}>{t("email")}</Text>
             <View style={styles.field}>
               <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>
@@ -99,6 +104,7 @@ export default function SignInScreen() {
                 value={email} onChangeText={setEmail} placeholder="you@example.com"
                 placeholderTextColor={theme.muted} style={[styles.input,{writingDirection:"ltr",textAlign:"left"}]} accessibilityLabel={t("email")}/>
             </View>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{checked:remember,disabled:busy}} disabled={busy} onPress={()=>setRemember(v=>!v)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.foreground}}>{remember?"✓ ":""}Remember email on this device (not on shared devices)</Text></Pressable>
             <View style={styles.passwordHeader}>
               <Text style={styles.label}>{t("password")}</Text>
               <Link href="/forgot-password" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.link}>{t("forgotPassword")}</Text></Pressable></Link>

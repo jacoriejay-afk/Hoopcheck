@@ -25,7 +25,8 @@ export default function AboutScreen() {
   }
   return <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: theme.spacing.xl, gap: theme.spacing.xl }}>
     <BrandLogo />
-    <Text style={{ color: theme.accent, ...theme.type.caption, fontWeight: "800", letterSpacing: 1 }}>ABOUT HOOPCHECK™</Text>
+    <Text style={{color:theme.muted,...theme.type.caption}}>Official HoopCheck information. This is a first-party page, not a member verification badge. Support: HoopCheck@outlook.com.</Text>
+    <Text style={{ color: theme.accent, ...theme.type.caption, fontWeight: "800", letterSpacing: 1 }}>OFFICIAL HOOPCHECK™ · FIRST-PARTY PAGE</Text>
     <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 32, lineHeight: 36 }}>Know Who You’re Signing With.</Text>
     <Text style={{ color: theme.foreground, ...theme.type.body }}>HoopCheck™ is a global basketball discovery and review platform built to help players research teams, coaches, leagues, and agents before making important career decisions.</Text>
     {[
