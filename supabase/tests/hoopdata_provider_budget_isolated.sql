@@ -103,8 +103,8 @@ CREATE TABLE public.leagues(id uuid PRIMARY KEY,active boolean,basketball_type t
 CREATE TABLE public.teams(id uuid PRIMARY KEY,active boolean,league_id uuid REFERENCES public.leagues(id),basketball_type text);
 CREATE TABLE public.profile_claim_requests(requester_id uuid,entity_type text,entity_id uuid,status text,team_directory text);
 CREATE SCHEMA hoopcheck_security;
-CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $ SELECT current_setting('test.manager_session',true) IS DISTINCT FROM 'denied' $;
-CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $ SELECT current_setting('test.manager_mfa',true) IS DISTINCT FROM 'denied' $;
+CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $guard$ SELECT current_setting('test.manager_session',true) IS DISTINCT FROM 'denied' $guard$;
+CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $guard$ SELECT current_setting('test.manager_mfa',true) IS DISTINCT FROM 'denied' $guard$;
 GRANT USAGE ON SCHEMA hoopcheck_security TO authenticated;
 GRANT EXECUTE ON FUNCTION public.confirm_active_account_session(),hoopcheck_security.mfa_satisfied() TO authenticated;
 INSERT INTO public.profiles VALUES('11111111-1111-4111-8111-111111111111','manager'),('22222222-2222-4222-8222-222222222222','manager');
