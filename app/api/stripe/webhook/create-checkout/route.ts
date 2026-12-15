@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getStripeKeyMode, stripeMatchesDeployment } from "../../../../../lib/stripe-key-mode";
 import { createClient } from "@supabase/supabase-js";
-import { applePreventsStripeCheckout } from "../../../../../lib/server/apple/service";
+import { applePreventsStripeCheckout, playPreventsNewCheckout } from "../../../../../lib/server/apple/service";
 import { AppleBillingError } from "../../../../../lib/server/apple/proofs";
 import { getActiveMembershipTier, canStartNewMembershipCheckout } from "../../../../../lib/membership-tier";
 import { isEligibleForSevenDayTrial, isSupportedSubscriptionAccountType } from "../../../../../lib/stripe-trial-eligibility";
@@ -191,9 +191,10 @@ export async function POST(
     if (deletion.error) return NextResponse.json({ error: "Your account status could not be verified. No checkout was started." }, { status: 503 });
     if (deletion.data) return NextResponse.json({ error: "Cancel your pending account deletion before purchasing membership." }, { status: 409 });
     try {
+      if (await playPreventsNewCheckout(supabase, user.id)) return NextResponse.json({ error: "Manage your existing Google Play subscription before starting Stripe billing." }, { status: 409 });
       if (await applePreventsStripeCheckout(supabase, user.id)) return NextResponse.json({ error: "Manage your existing Apple subscription before starting Stripe billing." }, { status: 409 });
     } catch (error) {
-      return NextResponse.json({ error: error instanceof AppleBillingError ? error.message : "Existing Apple billing could not be verified. No checkout was started." }, { status: 503 });
+      return NextResponse.json({ error: error instanceof AppleBillingError ? error.message : "Existing store billing could not be verified. No checkout was started." }, { status: 503 });
     }
 
     const submittedPromoCode =

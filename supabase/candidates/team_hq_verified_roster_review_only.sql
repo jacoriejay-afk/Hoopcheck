@@ -5,6 +5,7 @@ DO $guard$ BEGIN
  IF to_regnamespace('hoopcheck_club_roster_private') IS NOT NULL
  OR to_regclass('public.player_team_affiliations') IS NULL
  OR to_regclass('public.profile_claim_requests') IS NULL
+ OR NOT EXISTS(SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='profile_claim_requests' AND column_name='team_directory')
  OR to_regclass('public.admin_roles') IS NULL
  OR to_regclass('hoopcheck_deletion_private.frozen_accounts') IS NULL
  OR to_regprocedure('public.confirm_active_account_session()') IS NULL
@@ -87,7 +88,7 @@ BEGIN
   RETURN result;
  END IF;
  IF p_action='club' THEN
-  IF NOT EXISTS(SELECT FROM public.profile_claim_requests WHERE requester_id=caller AND entity_type='team' AND entity_id=p_id AND status='approved')
+  IF NOT EXISTS(SELECT FROM public.profile_claim_requests WHERE requester_id=caller AND entity_type='team' AND team_directory='men' AND entity_id=p_id AND status='approved')
   OR NOT EXISTS(SELECT FROM public.teams WHERE id=p_id AND active IS TRUE)
   THEN RAISE EXCEPTION 'Roster access denied' USING ERRCODE='42501'; END IF;
   SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) INTO result FROM (

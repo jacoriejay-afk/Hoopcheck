@@ -52,6 +52,7 @@ import { CuratedReels } from "../components/CuratedReels";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { FeedSharePanel } from "../components/FeedSharePanel";
+import { FeedReceivedShares } from "../components/FeedReceivedShares";
 import { MediaPostComposer } from "../components/MediaPostComposer";
 import { FeedPoll } from "../components/FeedPoll";
 import { ScopedFeedCheck } from "../components/ScopedFeedCheck";
@@ -105,6 +106,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [postMenu, setPostMenu] = useState<{scope:string;id:string}|null>(null);
   const [collections,setCollections]=useState<{scope:string;postId?:string}|null>(null);
   const [sharePanel,setSharePanel]=useState<{scope:string;id:string}|null>(null);
+  const [receivedScope,setReceivedScope]=useState<string|null>(null);
   const [tagPanel,setTagPanel]=useState<{scope:string;postId?:string;initialTab?:"requests"|"tagged"}|null>(null);
   const tagEntryConsumed=useRef(false);
   const [mediaMode, setMediaMode] = useState(false);
@@ -521,7 +523,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   },[params.tags,linkedId,initialReels,reels,uid,account?.user.accountType,focused,canRead,blocksVerified,scope]);
   const shareAccess = useRef<{scope:string;id:string}|null>(null);
   useLayoutEffect(() => { shareAccess.current = sharePost ? {scope,id:sharePost.id} : null; }, [scope, sharePost]);
-  useEffect(() => { setSharePanel(null); setPostMenu(null); setCollections(null); }, [scope, focused]);
+  useEffect(() => { setSharePanel(null); setPostMenu(null); setCollections(null); setReceivedScope(null); }, [scope, focused]);
   useEffect(() => { if (sharePanel && !sharePost) setSharePanel(null); }, [sharePanel, sharePost]);
   async function hideCreator(authorId: string) {
     if (!uid || !reels || authorId === uid) return;
@@ -638,6 +640,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       })}
     </View></View></>}
     {reels&&nativeReelSubmissionsEnabled&&account.user.accountType==="player"?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>router.push("/account/reel-submissions")}>My Reel submissions</Button></View>:null}
+    {!focusedPost && uid && focused && canRead && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setReceivedScope(scope)}>{ft("Shared posts")}</Button></View>:null}
     {!focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedOnly && blocksVerified &&
       <Button secondary onPress={() => setCollections({scope})}>Manage saved collections</Button>}
@@ -810,6 +813,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             onPost={id => { setCollections(null); router.push({pathname:"/feed",params:{post:id}}); }} />
         </SafeAreaView>
       </Modal>}
+    {uid && receivedScope===scope && focused && canRead && blocksVerified && !reels && <Modal key={scope+":received"} visible onRequestClose={()=>setReceivedScope(null)}><SafeAreaView accessibilityViewIsModal style={{flex:1,backgroundColor:theme.background}}><FeedReceivedShares owner={uid} onClose={()=>setReceivedScope(null)} onPost={id=>{if(viewer.current.scope!==scope||viewer.current.uid!==uid||!viewer.current.canRead||!viewer.current.focused)return;setReceivedScope(null);router.push({pathname:"/feed",params:{post:id,focus:"1"}});}}/></SafeAreaView></Modal>}
     {uid && sharePost ? <Modal key={scope+sharePost.id} visible transparent animationType="fade" onRequestClose={()=>setSharePanel(null)}>
       <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,justifyContent:"flex-end",backgroundColor:"rgba(0,0,0,.48)"}}>
         <Pressable accessibilityRole="button" accessibilityLabel={composerText(language,"closeShare")} onPress={()=>setSharePanel(null)} style={{flex:1}}/>
