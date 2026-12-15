@@ -1,0 +1,81 @@
+name: Reviewed Reel isolated worker
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: One reviewed worker operation (no automatic retries)
+        type: choice
+        required: true
+        options:
+          - upload
+          - resume
+          - moderation
+      post_id:
+        description: Independently approved isolated synthetic post UUID
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-reel-isolated-worker
+  cancel-in-progress: false
+jobs:
+  process:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.HOOPCHECK_REEL_ISOLATED_RUN_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: hoopcheck-reels-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Verify isolated worker prerequisites
+        env:
+          POST_ID: ${{ inputs.post_id }}
+          APPROVED_POST_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_POST_ID }}
+          ISOLATED_ACCEPTED: ${{ vars.HOOPREELS_ISOLATED_SCHEMA_ACCEPTED }}
+          PROVIDER_APPROVED: ${{ vars.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED }}
+        run: |
+          set -eu
+          test "$ISOLATED_ACCEPTED" = true
+          test "$PROVIDER_APPROVED" = true
+          test -n "$APPROVED_POST_ID"
+          test "$POST_ID" = "$APPROVED_POST_ID"
+          printf '%s' "$POST_ID" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+          command -v ffmpeg >/dev/null
+          command -v ffprobe >/dev/null
+      - name: Execute one fenced isolated Reel operation
+        env:
+          OPERATION: ${{ inputs.operation }}
+          POST_ID: ${{ inputs.post_id }}
+          HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED: 'true'
+          HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED: ${{ vars.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED }}
+          NEXT_PUBLIC_SUPABASE_URL: 'https://vcprqpjkyubzzcjatdpx.supabase.co'
+          HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL: 'https://vcprqpjkyubzzcjatdpx.supabase.co'
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.REEL_ISOLATED_SERVICE_ROLE_KEY }}
+          MUX_TOKEN_ID: ${{ secrets.REEL_ISOLATED_MUX_TOKEN_ID }}
+          MUX_TOKEN_SECRET: ${{ secrets.REEL_ISOLATED_MUX_TOKEN_SECRET }}
+          HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS: ${{ vars.HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS }}
+        run: |
+          set -eu
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          test -n "$MUX_TOKEN_ID"
+          test -n "$MUX_TOKEN_SECRET"
+          test -n "$HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS"
+          receipt="$(node scripts/run-reviewed-reel-worker.mjs "$OPERATION" "$POST_ID")"
+          case "$receipt" in
+            'reel_worker: transferred'|'reel_worker: processing'|'reel_worker: moderation_submitted'|'reel_worker: review_ready'|'reel_worker: flagged')
+              printf '%s\n' "$receipt" ;;
+            *)
+              echo '::error::No accepted isolated Reel worker receipt; reconcile before retrying.'
+              exit 1 ;;
+          esac
