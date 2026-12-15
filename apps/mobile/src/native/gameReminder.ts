@@ -17,7 +17,14 @@ export async function gameReminder(
  const query=action==="set"?table.insert({user_id:owner,game_id:gameId}).select("game_id")
   :action==="remove"?table.delete().eq("user_id",owner).eq("game_id",gameId).select("game_id")
   :table.select("game_id").eq("user_id",owner).eq("game_id",gameId);
- const result=await awaitAbortable(()=>query.setHeader("Authorization","Bearer "+session.access_token).abortSignal(signal).maybeSingle(),signal,"Reminder unconfirmed");
+ let result=await awaitAbortable(()=>query.setHeader("Authorization","Bearer "+session.access_token).abortSignal(signal).maybeSingle(),signal,"Reminder unconfirmed");
+ // Another client may have saved the same reminder since the last read.
+ // Only recover a uniqueness conflict when the exact owned row is visible.
+ if(action==="set"&&result.error?.code==="23505"){
+  result=await awaitAbortable(()=>client.from("fan_live_game_reminders").select("game_id")
+   .eq("user_id",owner).eq("game_id",gameId)
+   .setHeader("Authorization","Bearer "+session.access_token).abortSignal(signal).maybeSingle(),signal,"Reminder unconfirmed");
+ }
  const after=await getSession();
  if(after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==session.access_token||signal.aborted)throw Error("Reminder unavailable");
  if(result.error||((action!=="read"||result.data!==null)&&result.data?.game_id!==gameId))throw Error("Reminder unconfirmed");

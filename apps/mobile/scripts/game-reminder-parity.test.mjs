@@ -11,7 +11,7 @@ const signal=()=>new AbortController().signal;
 const session=(id=owner,token="fixture")=>({data:{session:{user:{id},access_token:token}},error:null});
 function fixture(row=null,options={}){
  const calls=[];
- let checks=0;
+ let checks=0,requests=0;
  const query={
   select(...a){calls.push(["select",...a]);return query;},
   insert(a){calls.push(["insert",a]);return query;},
@@ -19,7 +19,7 @@ function fixture(row=null,options={}){
   eq(...a){calls.push(["eq",...a]);return query;},
   setHeader(...a){calls.push(["header",...a]);return query;},
   abortSignal(value){assert.equal(value.aborted,false);return query;},
-  async maybeSingle(){return {data:row,error:options.error??null};},
+  async maybeSingle(){return options.responses?.[requests++]??{data:row,error:options.error??null};},
  };
  const client={from(name){calls.push(["table",name]);return query;},auth:{async getSession(){return checks++?options.after??session():options.before??session();}}};
  return {client,calls};
@@ -46,6 +46,18 @@ test("reminder writes require eligible time, the current viewer and the exact co
  await assert.rejects(gameReminder(fixture({game_id:owner}).client,owner,game,"set",signal(),()=>true));
  await assert.rejects(gameReminder(fixture({game_id:game},{after:session(owner,"changed")}).client,owner,game,"set",signal(),()=>true));
  await assert.rejects(gameReminder(fixture().client,owner,game,"set",AbortSignal.abort(),()=>true));
+});
+test("an already-saved reminder recovers only from the exact viewer-owned receipt",async()=>{
+ const conflict={data:null,error:{code:"23505"}};
+ const f=fixture(null,{responses:[conflict,{data:{game_id:game},error:null}]});
+ assert.equal(await gameReminder(f.client,owner,game,"set",signal(),()=>true),true);
+ assert.deepEqual(f.calls.slice(-5),[["table","fan_live_game_reminders"],["select","game_id"],
+  ["eq","user_id",owner],["eq","game_id",game],["header","Authorization","Bearer fixture"]]);
+ for(const receipt of [{data:null,error:null},{data:{game_id:owner},error:null},{data:null,error:{code:"42501"}}]){
+  await assert.rejects(gameReminder(fixture(null,{responses:[conflict,receipt]}).client,owner,game,"set",signal(),()=>true));
+ }
+ const switched=fixture(null,{after:session("other"),responses:[conflict,{data:{game_id:game},error:null}]});
+ await assert.rejects(gameReminder(switched.client,owner,game,"set",signal(),()=>true));
 });
 test("upcoming eligible fixtures show the private control, with all supported language labels",()=>{
  const screen=readFileSync(new URL("../app/fan-live.tsx",import.meta.url),"utf8");

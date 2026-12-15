@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "integration/build25-reminder-conflict-recovery": false,
       "review/player-club-reviews-native": false,
       "review/immersive-hoopfeed-hoopgroups": false,
       "design/orange-identity-glass-preview": false,
