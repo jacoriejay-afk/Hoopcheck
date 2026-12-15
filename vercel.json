@@ -193,8 +193,9 @@
       "fix/deletion-auth-push-cascade": false,
       "integration/build25-yellow-closure": false,
       "integration/build25-yellow-native-schedule": false,
-      "integration/build25-web-alert-read": false,
-      "fix/deletion-auth-existing-catalog-upgrade": false
+      "fix/deletion-auth-existing-catalog-upgrade": false,
+      "fix/private-push-operational-scheduler": false,
+      "integration/build25-web-alert-read": false
     }
   }
 }
