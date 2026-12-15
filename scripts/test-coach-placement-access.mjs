@@ -12,13 +12,13 @@ function fixture({ first={}, second={}, profile={}, membership={}, teams={}, req
  const options={
   profiles:{data:{account_type:"coach",coach_verified:true},...profile},
   teams:{data:[],...teams},
-  coach_team_requests:{data:[{id:"request"}],...requests},
+  coach_team_requests:{data:[{id:"request",team_id:"club-outside-first-500"}],...requests},
  };
  const deps={
   generation:{current:0},
-  supabase:{auth:{getSession:async()=>({...signed,...(calls++?second:first)})},from(table){
+  supabase:{auth:{getSession:async()=>({...signed,...(calls++?second:first)}),getUser:async()=>({data:{user:{id:"owner"}}})},from(table){
    reads.push(table);
-   const query={select(){return this},eq(){return this},or(){return this},order(){return this},limit(){return this},maybeSingle(){return this},then(done){done(options[table]);}};
+   const query={select(){return this},eq(){return this},or(){return this},in(key,ids){assert.equal(key,"id");assert.deepEqual(ids,["club-outside-first-500"]);return this},setHeader(name,value){assert.equal(name,"Authorization");assert.equal(value,"Bearer verified");return this},order(){return this},limit(){return this},maybeSingle(){return this},then(done){done(options[table]);}};
    return query;
   }},
   getEffectiveMembership:async()=>({data:{plan:"pro"},...membership}),
@@ -57,7 +57,9 @@ test("switching user or token suppresses old requests and form",async()=>{
 });
 
 test("retains the existing narrow pending-only submission and shows saved requests",async()=>{
- const f=fixture();await f.load();assert.deepEqual(f.state.requests,[{id:"request"}]);
+ const f=fixture();await f.load();assert.deepEqual(f.state.requests,[{id:"request",team_id:"club-outside-first-500"}]);
+ assert.ok(page.includes('.in("id",ids).setHeader("Authorization",header)'));
+ assert.ok(page.includes("supabase.auth.getUser(token)"));
  assert.ok(page.includes('.insert({user_id:userId,team_id:teamId,requested_role:role,note:note.trim()||null,status:"pending"})'));
  assert.ok(page.includes('.setHeader("Authorization","Bearer "+session.data.session.access_token)'));
  assert.ok(!page.includes('reviewer_id:'));

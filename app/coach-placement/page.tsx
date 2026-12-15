@@ -26,7 +26,11 @@ export default function CoachPlacementPage(){
    if(session.error)throw Error("Session unavailable");
    if(!session.data.session){window.location.replace("/login?next=/coach-placement");return;}
    const {user,access_token:token}=session.data.session;
-   const profile=await supabase.from("profiles").select("account_type,coach_verified").eq("id",user.id).maybeSingle();
+   const verified=await supabase.auth.getUser(token);
+   if(request!==generation.current)return;
+   if(verified.error||verified.data.user?.id!==user.id)throw Error("Account verification unavailable");
+   const header="Bearer "+token;
+   const profile=await supabase.from("profiles").select("account_type,coach_verified").eq("id",user.id).setHeader("Authorization",header).maybeSingle();
    if(profile.error||!profile.data)throw Error("Coach profile unavailable");
    let next:"wrong-role"|"unverified"|"locked"|"eligible"="wrong-role";
    let teamRows:Team[]=[];let requestRows:Request[]=[];
@@ -37,12 +41,17 @@ export default function CoachPlacementPage(){
      if(membership.error)throw Error("Membership unavailable");
      next=getHoopCheckEntitlements({accountType:"coach",subscription:membership.data}).canStartCoachIdentityVerification?"eligible":"locked";
     }
-    const [teams,requests]=await Promise.all([
-     supabase.from("teams").select("id,name,country,league_name").or("basketball_type.eq.mens,source.eq.womens_teams_mirror").eq("active",true).order("name").limit(500),
-     supabase.from("coach_team_requests").select("id,team_id,status,requested_role,reviewer_note").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20),
-    ]);
-    if(teams.error||requests.error||!teams.data||!requests.data)throw Error("Placement history unavailable");
-    teamRows=teams.data;requestRows=requests.data;
+    const requests=await supabase.from("coach_team_requests").select("id,team_id,status,requested_role,reviewer_note").eq("user_id",user.id).setHeader("Authorization",header).order("created_at",{ascending:false}).limit(20);
+    if(request!==generation.current)return;
+    if(requests.error||!requests.data)throw Error("Placement history unavailable");
+    requestRows=requests.data;
+    // The picker searches independently. Resolve history by exact IDs, including inactive clubs.
+    const ids=[...new Set(requestRows.map(row=>row.team_id).filter(Boolean))];
+    if(ids.length){
+     const teams=await supabase.from("teams").select("id,name,country,league_name").in("id",ids).setHeader("Authorization",header);
+     if(teams.error||!teams.data)throw Error("Placement history unavailable");
+     teamRows=teams.data;
+    }
    }
    const current=await supabase.auth.getSession();
    if(request!==generation.current)return;
@@ -75,6 +84,10 @@ export default function CoachPlacementPage(){
    const session=await supabase.auth.getSession();
    if(request!==generation.current)return;
    if(session.error||session.data.session?.user.id!==userId)throw Error("Account changed");
+   const verified=await supabase.auth.getUser(session.data.session.access_token);
+   const current=await supabase.auth.getSession();
+   if(request!==generation.current)return;
+   if(verified.error||verified.data.user?.id!==userId||current.error||current.data.session?.user.id!==userId||current.data.session.access_token!==session.data.session.access_token)throw Error("Account changed");
    // Only these five pending-request columns are client writable.
    const {error}=await supabase.from("coach_team_requests")
      .insert({user_id:userId,team_id:teamId,requested_role:role,note:note.trim()||null,status:"pending"})
