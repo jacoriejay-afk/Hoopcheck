@@ -18,7 +18,12 @@ test("localized alerts retain filter IDs and original content",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
  const web=read("app/notifications/page.tsx"),native=read("apps/mobile/app/notifications.tsx");
  assert.ok(web.includes("setFilter(key)")&&native.includes("setFilter(value)"));
- assert.ok(web.includes('{n.title}')&&web.includes('{n.body}')&&native.includes('{item.title}')&&native.includes('{item.body}'));
+ assert.match(web,/n.target_type==="private_group_event"\?privateGroupNoticeCopy\(language\):null/);
+ assert.match(native,/item.target_type==="private_group_event"\?privateGroupNoticeCopy\(language\):null/);
+ assert.match(web,/\{noticeWords\?\.title\?\?n.title\}/);
+ assert.match(web,/\{noticeWords\?\.body\?\?n.body\}/);
+ assert.match(native,/\{noticeWords\?\.title\?\?item.title\}/);
+ assert.match(native,/\{noticeWords\?\.body\?\?item.body\}/);
  assert.ok(web.includes("dir={alertDirection(language)}")&&native.includes("accessibilityLabel={tabText(tab.id)}"));
 });
 
@@ -30,4 +35,12 @@ test("known categories and loaded-result summaries translate without changing th
  assert.equal(row.title,"Nombre @تجربة");assert.equal(row.body,"Original user text");
  for(const locale of Object.keys(alertCopy))assert.ok(loadedAlertLabel(locale).length);
  assert.notEqual(loadedAlertLabel("he"),loadedAlertLabel("en"));
+});
+
+test("opening one web alert uses its existing owner-scoped receipt without consuming private-group hints",()=>{
+ const web=readFileSync(new URL("../app/notifications/page.tsx",import.meta.url),"utf8");
+ assert.match(web,/const href=notificationPath\(n,"web",privateWebGroupNotificationsEnabled\)/);
+ assert.match(web,/if\(n.read_at\|\|n.target_type==="private_group_event"\|\|event.defaultPrevented\|\|event.button!==0\|\|event.altKey\|\|event.ctrlKey\|\|event.metaKey\|\|event.shiftKey\)return;/);
+ assert.match(web,/event.preventDefault\(\);\s*void markRead\(n.id,href\)/);
+ assert.match(web,/if\(rev===generation.current&&owner.current===uid\)\{[\s\S]*?if\(destination\)router.push\(destination\)/);
 });
