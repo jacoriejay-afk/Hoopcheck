@@ -76,6 +76,8 @@ async function fixture(browser,theme,allowed=true,state='normal'){
       if(table==='feed_posts'){
         assert.ok(allowed,'Denied viewer must never query protected posts');
         if(state==='error'){state='empty';return json({message:'Feed provider unavailable in test'},400);}
+        const postId=url.searchParams.get('id');
+        if(postId?.startsWith('eq.')) return json(state==='empty'?[]:posts.filter(p=>p.id===postId.slice(3)));
         return json(state==='empty'?[]:url.searchParams.has('video_url')?posts.filter(p=>p.video_url):posts);
       }
       if(table==='feed_post_archives')return json([]);
@@ -152,6 +154,11 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await page.waitForFunction(()=>{const image=document.querySelector('img[alt="HoopFeed photo"]');return image&&image.complete&&image.naturalWidth===640;});
     const photoBox=await page.getByRole('img',{name:'HoopFeed photo',exact:true}).boundingBox();assert.ok(photoBox.width>250&&photoBox.height>120,'Photo has visible dimensions');
     assert.ok(Math.abs((await layoutCard.boundingBox()).height-mediaBefore.height)<=1,'Decoded photo does not change its row height');
+    await layoutCard.getByTestId('feed-open-photo').click();
+    const fullPhoto=page.getByTestId('feed-fullscreen-photo');
+    await fullPhoto.getByRole('img',{name:'HoopFeed full-screen photo',exact:true}).waitFor();
+    await fullPhoto.getByRole('button',{name:'Close photo',exact:true}).click();
+    await fullPhoto.waitFor({state:'hidden'});
     assert.ok(await page.getByRole('heading',{name:/^HoopFeed$/i}).count()<=1,'No duplicate headings');
     const masthead=page.getByTestId("orange-identity-header");
     await masthead.getByTestId("orange-header-home").waitFor();
@@ -191,7 +198,15 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     assert.ok((await page.evaluate(()=>window.__sharedFeed))?.text?.includes('hoopcheck.online/feed#post-'),'Share uses canonical post link');
     assert.ok((await page.evaluate(()=>window.__sharedFeed))?.text?.includes('Shared via HoopFeed™ · HoopCheck'),'Share preserves HoopCheck attribution');
     await page.getByRole('heading',{name:'Share post',exact:true}).locator('..').getByRole('button',{name:'Close share panel',exact:true}).click();
-    const option=page.getByRole('button',{name:'Home team · 0',exact:true});await option.scrollIntoViewIfNeeded();await option.click();await page.getByRole('button',{name:'Home team · 1 ✓',exact:true}).waitFor();
+    // The tall first post can leave the poll outside FlashList's render window.
+    // Exercise the actual exact-post route before verifying the vote.
+    await page.goto(`${base}/feed?post=${id(2)}&focus=1`);
+    const poll=page.getByTestId(`feed-post-${id(2)}`);
+    const option=poll.getByRole('button',{name:'Home team · 0',exact:true});
+    await option.click();
+    await poll.getByRole('button',{name:'Home team · 1 ✓',exact:true}).waitFor();
+    assert.equal(await page.getByTestId(`feed-post-${id(1)}`).count(),0,'Focused post shows only the requested poll');
+    assert.ok(calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).get('id')===`eq.${id(2)}`),'Focused post uses an exact protected read');
     await page.goto(`${base}/reels`);
     await page.waitForURL(url=>url.pathname==="/feed");
     await page.getByTestId('feed-tab-all').waitFor();

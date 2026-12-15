@@ -46,7 +46,7 @@ export function FeedCheckAction({ checked, count, pulseKey, disabled, busy, onPr
     }
     return () => { cancelAnimation(scale); cancelAnimation(countLift); };
   }, [checked, count, pulseKey, reduced, scale, countLift]);
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() * pressScale.get() }] }));
+  const animated = useAnimatedStyle(() => ({ transform: [{translateY:-Math.max(0,scale.get()-1)*45},{ scale: scale.get() * pressScale.get() }] }));
   const animatedCount=useAnimatedStyle(()=>({transform:[{translateY:countLift.get()}]}));
   const selected = checked === true;
   const available = checked !== undefined && count !== undefined;
@@ -66,13 +66,13 @@ export function FeedCheckAction({ checked, count, pulseKey, disabled, busy, onPr
     style={({ pressed }) => ({
       flexDirection: "row", alignItems: "center", gap: theme.spacing.xs, minHeight: theme.touch.standard,
       paddingHorizontal: theme.spacing.sm, borderRadius: theme.radius.pill,
-      backgroundColor: "transparent",
+      backgroundColor: selected ? theme.accentSurface : "transparent",
       borderWidth: 0, borderColor: "transparent",
       opacity: pressed ? .76 : disabled ? .6 : 1,
     })}>
     <Animated.View pointerEvents="none" style={animated}>
       <Ionicons name={selected ? "arrow-up-circle" : "arrow-up-circle-outline"}
-        color={selected ? theme.accent : theme.muted} size={18} />
+        color={selected ? theme.accent : theme.muted} size={22} />
     </Animated.View>
     <Animated.View pointerEvents="none" style={animatedCount}><Text style={{ color: selected ? theme.accent : theme.foreground, fontSize: 13,
       fontWeight: "700", ...theme.type.numbers }}>

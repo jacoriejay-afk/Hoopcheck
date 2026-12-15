@@ -22,6 +22,7 @@ export default function CreatorStudioPage(){
   const [description,setDescription]=useState("");
   const [website,setWebsite]=useState("");
   const [published,setPublished]=useState(false);
+  const [publiclyVisible,setPubliclyVisible]=useState(false);
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
   const [notice,setNotice]=useState("");
@@ -36,7 +37,7 @@ export default function CreatorStudioPage(){
       scope.current.invalidate();
       loadRequest.current?.abort();saveRequest.current?.abort();saveLock.current=null;
       setUserId("");setProfileReady(false);setAccountNormal(false);setLoading(true);setSaving(false);
-      setPublicName("");setCountry("");setCategory("media");setHeadline("");setDescription("");setWebsite("");setPublished(false);setError("");setNotice("");
+      setPublicName("");setCountry("");setCategory("media");setHeadline("");setDescription("");setWebsite("");setPublished(false);setPubliclyVisible(false);setError("");setNotice("");
     };
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
       if(event==="SIGNED_OUT"||(event==="SIGNED_IN"&&scope.current.owner()!==session?.user.id)){
@@ -66,6 +67,7 @@ export default function CreatorStudioPage(){
       if(latest.error||!creatorStudioOwner(uid,latest.data.session?.user.id))throw Error("Account changed.");
       if(!response.ok||!creatorStudioOwner(uid,payload.profile?.id)){setError("Creator Studio is unavailable.");setLoading(false);return;}
       setUserId(uid);setAccountNormal(payload.profile.moderation_status==="normal");setProfileReady(true);
+      setPubliclyVisible(payload.creator?.is_published===true&&payload.profile.moderation_status==="normal");
       if(payload.creator){
         const value=payload.creator.category;
         if(categoryOptions.some(([key])=>key===value))setCategory(value as Category);
@@ -88,7 +90,7 @@ export default function CreatorStudioPage(){
     if(url&&!validHttps(url)){setError("Website must be a valid https:// address without embedded login details.");return;}
     if(published&&publicName.trim().length<2){setError("Choose a public name for the creator directory.");return;}
     if(headline.trim().length>140||description.trim().length>600){setError("Keep your headline under 140 characters and description under 600.");return;}
-    saveLock.current=epoch;setSaving(true);
+    saveLock.current=epoch;setSaving(true);setPubliclyVisible(false);
     const controller=new AbortController();saveRequest.current=controller;
     try{
       const result=await withHoopChatDeadline(async signal=>{
@@ -102,10 +104,13 @@ export default function CreatorStudioPage(){
           body:JSON.stringify({public_name:publicName.trim(),country:country.trim(),category,headline:headline.trim(),description:description.trim(),website_url:url||null,is_published:published})
         });
         const payload=await response.json();
-        if(!response.ok||payload.ok!==true)throw Error("Unable to confirm creator showcase.");
+        if(!response.ok||payload.ok!==true||typeof payload.publicly_visible!=="boolean")throw Error("Unable to confirm creator showcase.");
         return payload;
       },15000,controller);
-      if(current())setNotice(published?(result.publicly_visible?"Creator showcase published.":"Your showcase was saved, but a moderation hold prevents public discovery."):"Creator draft saved privately.");
+      if(current()){
+        setPubliclyVisible(result.publicly_visible===true);
+        setNotice(result.publicly_visible?"Creator showcase published.":published?"Your showcase was saved, but is not publicly visible.":"Creator draft saved privately.");
+      }
     }catch{if(current())setError("Could not confirm your creator profile save. Refresh before retrying.");}
     finally{if(saveLock.current===epoch)saveLock.current=null;if(current())setSaving(false);}
 
@@ -115,7 +120,7 @@ export default function CreatorStudioPage(){
     <header className="hc-network-hero"><div>
       <p className="hc-network-eyebrow">YOUR HOOPCHECK™ CREATOR STUDIO</p><h1>Make your <span>mark.</span></h1>
       <p>Launch a basketball creator showcase without changing your account type or subscription. Everything starts as a private draft until you publish.</p>
-      <div className="hc-network-hero-actions"><Link className="hc-network-ghost" href="/account#visibility">Main profile privacy</Link>{userId&&<Link className="hc-network-ghost" href={"/creators/"+encodeURIComponent(userId)}>View public showcase</Link>}</div>
+      <div className="hc-network-hero-actions"><Link className="hc-network-ghost" href="/account#visibility">Main profile privacy</Link>{userId&&publiclyVisible&&<Link className="hc-network-ghost" href={"/creators/"+encodeURIComponent(userId)}>View public showcase</Link>}</div>
     </div><div className="hc-network-score" aria-hidden="true"><span>CREATE</span><strong>HC</strong><small>YOUR STUDIO</small></div></header>
     {loading?<p className="hc-network-state" role="status">Loading studio…</p>
       :error&&!profileReady?<section className="hc-network-state" role="alert">{error}</section>

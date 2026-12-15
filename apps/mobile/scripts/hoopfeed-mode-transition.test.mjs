@@ -8,7 +8,7 @@ const account = readFileSync(new URL("../src/native/accountClient.ts", import.me
 
 test("Feed list measure and authorization are reconciled across account and mode changes", () => {
   assert.match(feed, /<FlashList<FeedPost> ref=\{feedList\} key=\{scope\}/);
-  assert.match(feed, /const scope = JSON\.stringify\(\[uid \?\? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget\]\)/);
+  assert.match(feed, /const scope = JSON\.stringify\(\[uid \?\? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget,focusedPost\?linkedId:null\]\)/);
   assert.match(feed, /visible\.scope===scope&&visible\.ids\.has\(post\.id\)/);
   assert.match(feed, /enabled=\{inView\}/);
   assert.match(feed, /\{reels \? \(nativeCuratedReelsEnabled/);
@@ -26,8 +26,10 @@ test("Reels retain owner-scoped blocklist, moderation, and fail-closed bootstrap
 
 
 test("Legacy Reels cannot read or mount raw storage video while the provider is unavailable", () => {
-  assert.match(feed, /if \(!uid \|\| !canRead \|\| reels\) return;/);
+  assert.match(feed, /if \(!uid \|\| !canRead \|\| reels \|\| \(focusedPost && cursor\)\) return;/);
   assert.match(feed, /if \(canRead && !reels\) void load\(\)/);
+  assert.match(feed, /focusedPost \? Promise\.resolve\(\{posts:\[\] as FeedPost\[\],next:null\}\)/);
+  assert.match(feed, /current !== generation\.current \|\| viewer\.current\.scope !== scope \|\| !viewer\.current\.canRead/);
   const catalog = readFileSync(new URL("../src/native/nativeReelCatalog.ts", import.meta.url), "utf8");
   const viewer = readFileSync(new URL("../components/CuratedReels.tsx", import.meta.url), "utf8");
   assert.match(catalog, /export const nativeCuratedReelsEnabled = process\.env\.EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED === "true";/);

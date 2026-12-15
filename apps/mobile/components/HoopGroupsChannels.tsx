@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import { BrandMoment } from "./BrandMoment";
 import {ConversationList,type ConversationListHandle} from "./chat/ConversationList";
@@ -699,26 +700,44 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         </Pressable>;}
   function renderPost(post:Post){
           const parent = posts.find(p => p.id === post.reply_to_id && p.moderation_status === "approved");
-          return <View key={post.id}
-          style={{borderWidth:1,borderColor:theme.border,borderRadius:12,backgroundColor:theme.background,padding:12,gap:6}}>
-          <View style={{flexDirection:"row",alignItems:"center",gap:9}}><View style={{width:34,height:34,borderRadius:17,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"800",fontSize:10}}>{post.author_id===userId?"YOU":"HC"}</Text></View><View style={{flex:1,gap:2}}><Text style={{color:theme.foreground,fontWeight:"700",fontSize:13}}>{post.author_id===userId?"You":"Community member"}</Text><Text style={{color:theme.muted,fontSize:11}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text></View></View>
+          const own = post.author_id === userId;
+          const approved = post.moderation_status === "approved";
+          return <View key={post.id} testID="hoopgroups-discussion-post"
+            style={{borderBottomWidth:1,borderColor:theme.border,backgroundColor:theme.surface,padding:theme.spacing.md,gap:theme.spacing.sm}}>
+          <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+            <View accessible={false} style={{width:38,height:38,borderRadius:19,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}>
+              <Ionicons accessible={false} name={own?"person-outline":"people-outline"} color={theme.accentText} size={19}/>
+            </View>
+            <View style={{flex:1,minWidth:0,gap:2}}>
+              <Text style={{color:theme.foreground,...theme.type.ui,fontWeight:"800",fontSize:14}}>{own?"You":"Community member"}</Text>
+              <Text style={{color:theme.muted,fontSize:12}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
+            </View>
+            {approved && !own?<Pressable accessibilityRole="button" accessibilityLabel={ct("safety")} onPress={()=>actions(post)}
+              style={({pressed})=>({minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
+              <Ionicons accessible={false} name="ellipsis-horizontal" size={22} color={theme.muted}/>
+            </Pressable>:null}
+          </View>
           {repliesEnabled && post.was_reply ? (parent ? <Pressable accessibilityRole="button" accessibilityLabel={ct("originalMessage")}
               onPress={() => jumpToVisiblePost(parent.id)}
-              style={{minHeight:44,justifyContent:"center"}}>
-              <Text style={{color:theme.accent}} numberOfLines={2}>{parent.body.slice(0,100)}</Text>
+              style={({pressed})=>({minHeight:44,justifyContent:"center",paddingHorizontal:12,paddingVertical:7,borderStartWidth:2,borderStartColor:theme.accent,borderRadius:8,backgroundColor:pressed?theme.accentSurface:theme.elevatedSurface})}>
+              <Text style={{color:theme.accentText}} numberOfLines={2}>{parent.body.slice(0,100)}</Text>
             </Pressable> : <Text style={{color:theme.muted}}>Original message unavailable</Text>) : null}
-          <Text style={{color:theme.foreground,fontSize:15,lineHeight:22}}>{post.body}</Text>
-          {post.moderation_status!=="approved"?<Text style={{color:theme.accentText,fontSize:11}}>Pending review · visible only to you</Text>:null}
-          {post.moderation_status==="approved"?<View style={{flexDirection:"row",flexWrap:"wrap",gap:12}}>
-            {repliesEnabled?<Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy} style={{minHeight:44,justifyContent:"center",opacity:busy?.5:1}} onPress={()=>setReplySnapshot({channelId:channel.id,id:post.id})}><Text style={{color:theme.accentText,fontWeight:"800"}}>Reply</Text></Pressable>:null}
-            {post.author_id!==userId?<Pressable accessibilityRole="button" style={{minHeight:44,justifyContent:"center"}} onPress={()=>actions(post)}><Text style={{color:theme.muted}}>{ct("safety")}</Text></Pressable>:null}
+          <Text style={{...theme.type.body,color:theme.foreground,fontSize:16,lineHeight:24}}>{post.body}</Text>
+          {!approved?<Text style={{color:theme.accentText,fontSize:12}}>Pending review · visible only to you</Text>:null}
+          {approved && repliesEnabled?<View style={{borderTopWidth:1,borderColor:theme.border,flexDirection:"row",flexWrap:"wrap",gap:8}}>
+            <Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
+              style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:9,borderRadius:10,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:busy?.5:1})}
+              onPress={()=>setReplySnapshot({channelId:channel.id,id:post.id})}>
+              <Ionicons accessible={false} name="chatbubble-outline" size={18} color={theme.accentText}/>
+              <Text style={{color:theme.accentText,fontWeight:"800"}}>Reply</Text>
+            </Pressable>
           </View>:null}
         </View>;  }
   return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}><ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
     rowKey={row=>row.kind==="space"?"space:"+row.space.id:"post:"+row.post.id} itemType={row=>row.kind}
     renderRow={row=>row.kind==="space"?renderSpace(row.space):renderPost(row.post)}
-    style={{flex:1}} spacing={8} keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}
-    contentStyle={{direction,paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl}}
+    style={{flex:1}} spacing={showDirectory?8:2} keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}
+    contentStyle={{direction,paddingHorizontal:showDirectory?theme.spacing.md:theme.spacing.sm,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl}}
     header={<View style={{direction,gap:9}}>{header}
     {loading && !spaces.length ? <Skeleton compact rows={3} label="Finding HoopGroups" /> : null}
     {privateAccessEnabled&&!offline&&userId&&(showDirectory||selected||invitationHint)?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)}/>:null}

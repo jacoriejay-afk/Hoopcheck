@@ -17,6 +17,7 @@ export default function AgentStudioPage(){
   const [country,setCountry]=useState("");
   const [website,setWebsite]=useState("");
   const [published,setPublished]=useState(false);
+  const [publiclyVisible,setPubliclyVisible]=useState(false);
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
@@ -27,13 +28,14 @@ export default function AgentStudioPage(){
       const {data:{session}}=await supabase.auth.getSession();
       if(!active)return;
       if(!session?.user){window.location.replace("/login?returnTo=/agent-studio");return;}
-      setUserId(session.user.id);
       const response=await fetch("/api/network/agent-studio",{
         headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"
       });
       const payload=await response.json();
       if(!active)return;
-      if(!response.ok){setError(payload.error||"Professional Studio is unavailable.");setLoading(false);return;}
+      if(!response.ok||payload.profile?.id!==session.user.id){setError(payload.error||"Professional Studio is unavailable.");setLoading(false);return;}
+      setUserId(session.user.id);
+      setPubliclyVisible(payload.showcase?.is_published===true&&payload.profile.moderation_status==="normal");
       setRole(payload.profile.account_type);
       setIdentityChecked(Boolean(payload.profile.identity_checked));
       if(payload.showcase){
@@ -54,10 +56,10 @@ export default function AgentStudioPage(){
       try{const u=new URL(website.trim());if(u.protocol!=="https:"||u.username||u.password||!u.hostname.includes("."))throw Error();}
       catch{setError("Use a valid HTTPS website URL.");return;}
     }
-    setSaving(true);
+    setSaving(true);setPubliclyVisible(false);
     try{
       const {data:{session}}=await supabase.auth.getSession();
-      if(!session?.access_token){setError("Please sign in again.");return;}
+      if(!session?.access_token||session.user.id!==userId){setError("Please sign in again.");return;}
       const response=await fetch("/api/network/agent-studio",{
         method:"PUT",
         headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
@@ -68,9 +70,12 @@ export default function AgentStudioPage(){
         })
       });
       const data=await response.json();
-      if(!response.ok){setError(data.error||"Unable to save professional showcase.");return;}
+      const latest=await supabase.auth.getSession();
+      if(latest.error||latest.data.session?.user.id!==userId){setError("Please sign in again.");return;}
+      if(!response.ok||data.ok!==true||typeof data.publicly_visible!=="boolean"){setError(data.error||"Unable to confirm professional showcase. Refresh before retrying.");return;}
+      setPubliclyVisible(data.publicly_visible===true);
       setReviewStatus(data.review_status||"unreviewed");
-      setNotice(published?"Your professional showcase is published. If your name, agency or website changed, any previous professional review must be repeated.":"Your professional showcase was saved as a private draft.");
+      setNotice(data.publicly_visible?"Your professional showcase is published. If your name, agency or website changed, any previous professional review must be repeated.":published?"Your showcase was saved, but is not publicly visible.":"Your professional showcase was saved as a private draft.");
     }catch{setError("Could not save changes. Check your connection and try again.");}
     finally{setSaving(false);}
   }
@@ -80,7 +85,7 @@ export default function AgentStudioPage(){
       <p className="hc-network-eyebrow">HOOPCHECK™ / PROFESSIONAL STUDIO</p>
       <h1>Your network. <span>Your terms.</span></h1>
       <p>Agent and scout account profiles stay private. You can separately publish the specific professional details you enter here—nothing else is pulled from your private account.</p>
-      <div className="hc-network-hero-actions"><Link href="/agents" className="hc-network-ghost">Back to directory</Link>{userId&&<Link className="hc-network-ghost" href={"/agents/"+encodeURIComponent(userId)}>View public showcase</Link>}</div>
+      <div className="hc-network-hero-actions"><Link href="/agents" className="hc-network-ghost">Back to directory</Link>{userId&&publiclyVisible&&<Link className="hc-network-ghost" href={"/agents/"+encodeURIComponent(userId)}>View public showcase</Link>}</div>
     </div></header>
     {loading?<p className="hc-network-state" role="status">Loading Professional Studio…</p>
       :!role?<section className="hc-network-state" role="alert"><h2>Professional Studio unavailable</h2><p>{error}</p><Link href="/account">Account settings</Link></section>
@@ -105,7 +110,7 @@ export default function AgentStudioPage(){
             <label htmlFor="hc-agent-publish">I choose to show these specific fields publicly in the Agents &amp; Scouts directory, including an identity-check indicator if my account has one.</label>
           </div>
           <p>Agency details are self-declared until independently reviewed by authorized HoopCheck moderators. An identity check alone does not verify licensing, placement history, professional authority, or a team's endorsement. Your underlying account remains private.</p>
-          {published && <p><Link href="/support?agentVerification=1">Request a confidential professional review</Link> after publishing your showcase. Provide only non-sensitive, independently verifiable official contact information.</p>}
+          {publiclyVisible && <p><Link href="/support?agentVerification=1">Request a confidential professional review</Link> for your published showcase. Provide only non-sensitive, independently verifiable official contact information.</p>}
           <div className="hc-creator-actions"><button type="submit" disabled={saving}>{saving?"Saving…":"Save professional showcase"}</button></div>
           {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
         </section>

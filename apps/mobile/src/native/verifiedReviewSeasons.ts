@@ -27,3 +27,10 @@ export async function readNativeVerifiedSeasons(origin:string,token:string,id:st
  if(!response.ok)throw Error("Verified seasons unavailable.");
  return verifiedSeasonChoices(await response.json(),new Date().getUTCFullYear());
 }
+
+export function confirmedReviewSubmission(status:number,value:unknown):boolean {
+  if(status!==201 || !value || typeof value!=="object" || Array.isArray(value))return false;
+  const row=value as Record<string,unknown>;
+  return row.status==="pending" && typeof row.id==="string" &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id);
+}

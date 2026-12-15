@@ -22,7 +22,7 @@ const identifier=(value:unknown):value is string=>text(value)&&value.length>0&&v
 const optionalText=(value:unknown)=>value==null||text(value);
 const clubId=(value:unknown)=>value===null||identifier(value);
 const seasons=(row:Record<string,unknown>)=>Number.isInteger(row.season_start_year)&&Number.isInteger(row.season_end_year);
-function validCareerReply(value:unknown,path:"claims"|"historical-clubs",body?:object):boolean{
+export function validCareerReply(value:unknown,path:"claims"|"historical-clubs",body?:object):boolean{
  if(!record(value))return false;
  if(body){
   const kind=(body as Record<string,unknown>).kind;
@@ -94,10 +94,27 @@ export function confirmCareerClaim(body:object,ack:{id:string;kind:string;status
  if(!season||!saved||ack.status!=="pending"||ack.kind!==input.kind||!ack.id)return false;
  const years=(r:{season_start_year:number;season_end_year:number})=>r.season_start_year===season.startYear&&r.season_end_year===season.endYear;
  if(ack.kind==="claim"){
+  if(typeof input.id!=="string"||!input.id)return false;
+  const id=input.id.toLowerCase();
   const matches=saved.claims.filter(r=>r.id===ack.id);
-  return matches.length===1&&matches[0].verification_status==="pending"&&years(matches[0])&&(input.source==="teams"?matches[0].team_id===input.id&&matches[0].womens_team_id===null:input.source==="womens_teams"&&matches[0].womens_team_id===input.id&&matches[0].team_id===null);
+  return matches.length===1&&matches[0].verification_status==="pending"&&years(matches[0])&&(input.source==="teams"?matches[0].team_id?.toLowerCase()===id&&matches[0].womens_team_id===null:input.source==="womens_teams"&&matches[0].womens_team_id?.toLowerCase()===id&&matches[0].team_id===null);
  }
  if(ack.kind!=="missing_club")return false;
  const matches=saved.missingClubs.filter(r=>r.id===ack.id),clean=(v:unknown)=>typeof v==="string"?v.trim()||null:null;
  return matches.length===1&&matches[0].status==="pending"&&years(matches[0])&&matches[0].historical_name===clean(input.name)&&matches[0].country===clean(input.country)&&matches[0].league_name===clean(input.league)&&matches[0].city===clean(input.city)&&matches[0].division===clean(input.division)&&matches[0].basketball_type===input.basketballType;
+}
+
+/** Home for each exact verified club, without assuming permission to submit. */
+export function verifiedClubReviewLinks(rows:readonly Claim[]) {
+ const result=new Map<string,{id:string;name:string;directory:"men"|"women"}>();
+ for(const row of rows){
+  if(row.verification_status!=="verified" || Boolean(row.team_id)===Boolean(row.womens_team_id))continue;
+  const id=row.team_id??row.womens_team_id;
+  const name=row.historicalClub?.name?.trim();
+  if(!id || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) || !name)continue;
+  const directory=row.womens_team_id?"women":"men";
+  const key=directory+":"+id.toLowerCase();
+  if(!result.has(key))result.set(key,{id,name,directory});
+ }
+ return [...result.values()];
 }

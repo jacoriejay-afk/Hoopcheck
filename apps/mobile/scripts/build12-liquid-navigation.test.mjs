@@ -74,7 +74,7 @@ test("Appearance shows the current five-item dock without interactive preview co
   assert.match(sample,/direction: nativeDirection\(language\)/);
   assert.doesNotMatch(sample, /onPress|Pressable|notifications-outline/);
   const dock = read("../components/TabBar.tsx");
-  assert.match(dock, /mainDockDestinations\.filter\(item=>item\.id!=="camera"\|\|showCamera\)/);
+  assert.match(dock, /mainDockDestinations\.filter\(item=>item\.id!=="camera"\|\|Platform\.OS!=="web"\)/);
 });
 
 test("appearance strings cover all supported languages and distinguish Clear from the clear action", async () => {

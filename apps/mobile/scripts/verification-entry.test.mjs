@@ -76,8 +76,8 @@ test("Account exposes existing basketball destinations without bypassing activat
   assert.equal((account.match(/title="Verification Center"/g) ?? []).length, 1);
   assert.match(account, /\(account\.user\.accountType === "player" \|\| account\.user\.accountType === "coach"\) \? <AccountRow[^\n]*title="Verification Center"[^\n]*router\.push\("\/account\/verification"\)/);
   assert.match(account, /title="HoopGroups"[^\n]*EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED[^\n]*router\.push\("\/hoopgroups"\)/);
-  assert.match(account, /NATIVE2_ENABLED\.travelMode \? <AccountSection title="Directory preferences">\s*<AccountRow[^\n]*router\.push\("\/account\/travel-mode"\)/);
-  assert.match(account, /account\.user\.accountType === "player" && NATIVE2_ENABLED\.highlightCamera \? <GlassSurface[^\n]*<AccountRow[^\n]*router\.push\("\/account\/highlight-camera"\)/);
+  assert.match(account, /NATIVE2_ENABLED\.travelMode \? <AccountRow[^\n]*router\.push\("\/account\/travel-mode"\)/);
+  assert.match(account, /accountType === "player" && NATIVE2_ENABLED\.highlightCamera \? <AccountRow[^\n]*pathname:"\/account\/highlight-camera",params:\{capture:"1"\}/);
   assert.match(account, /testID="account-open-settings"[^\n]*router\.push\("\/settings"\)/);
   assert.equal((account.match(/router\.push\("\/settings"\)/g) ?? []).length, 1);
 });
@@ -119,12 +119,14 @@ test("independent verification browser returns to verification after sign-in",()
 
 test("team review receipts are bound to the current account, team and auth generation",()=>{
  const screen=readFileSync(new URL("../app/teams/[id].tsx",import.meta.url),"utf8");
- assert.match(screen,/JSON\.stringify\(\[owner, account\?\.tier, account\?\.user\.accountType, id, revision, refreshId, authRevision\]\)/);
+ assert.match(screen,/JSON\.stringify\(\[owner, account\?\.tier, account\?\.user\.accountType, id, revision, refreshId, authRevision, tab\]\)/);
  assert.match(screen,/!offline && focused && owner && receipt\?\.scope === reviewScope/);
  assert.match(screen,/authGeneration\.current\+\+;\s*setReceipt\(null\)/);
  assert.match(screen,/\.setHeader\("Authorization","Bearer "\+token\)\.abortSignal\(controller\.signal\)/);
  assert.match(screen,/after\.data\.session\.access_token!==token\|\|!current\(\)/);
  assert.match(screen,/reviewsError \? <Text accessibilityRole="alert"/);
+ assert.match(screen,/if \(!id \|\| !owner \|\| offline \|\| !focused \|\| tab !== "Reviews"\) return;/);
+ assert.match(screen,/currentReceipt && currentReceipt\.canWrite \?/);
  assert.match(screen,/controller\.abort\(\);clearTimeout\(deadline\)/);
 });
 

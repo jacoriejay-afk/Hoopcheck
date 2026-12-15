@@ -1,3 +1,4 @@
+import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { DetailFacts } from "../../components/DetailFacts";
@@ -12,8 +13,8 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, TeamReviewStars, type TeamReferenceTab } from "../../components/team-reference";
-import { referenceHeading } from "../../components/ReferenceCourt";
+import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, type TeamReferenceTab } from "../../components/team-reference";
+import { ClubPlayerReviews, ClubPlayerReviewCard } from "../../components/ClubPlayerReviews";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Skeleton } from "../../components/Motion";
 import { GlassCard } from "../../src/primitives";
@@ -97,7 +98,9 @@ export default function WomensTeamScreen() {
         <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
         {tab === "Overview" ? <>
           <TeamReferenceActions id={current.id} name={current.name} women />
+          <ClubPlayerReviews onOpen={()=>setPanel({id,value:"Reviews"})}/>
           <Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"women",teamId:current.id}})} style={touch}><Text style={link}>Pre-Sign Check for this club</Text></Pressable>
+          <NativeClubClaim key={"claim:women:"+current.id} teamId={current.id} directory="women"/>
           <WomensClaimHandoff key={current.id} teamId={current.id} />
           <ScopedFanGroupMembership directory="women" clubId={current.id}/>
           <DetailFacts label="Club details" facts={[{label:"League",value:current.league_name},
@@ -108,17 +111,13 @@ export default function WomensTeamScreen() {
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
           <TeamTrustIndex key={current.id} id={current.id} entity="womens-team" refresh={refresh} />
         </> : null}
-        {tab === "Reviews" ? <>
-          <Text accessibilityRole="header" style={referenceHeading(theme.foreground, 23)}>Team reviews</Text>
-        {accessLoading ? <Skeleton review /> : offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> : permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <GlassCard key={review.id}>
-          <TeamReviewStars rating={review.overall_rating} />
-          {review.title ? <Text style={{ ...text, fontWeight: "700", marginTop: 8 }}>{review.title}</Text> : null}
-          {review.body ? <Text style={{ ...text, marginTop: 8 }}>{review.body}</Text> : null}
-          <Text style={{ color: theme.muted, marginTop: 8 }}>{new Date(review.created_at).toLocaleDateString()}</Text>
-        <OfficialReply clubId={current.id} directory="women" reviewId={review.id} />
-                </GlassCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
-        {permissions?.canWrite && nativeExactSeasonReviewsEnabled ? <Pressable accessibilityRole="link" onPress={() => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}})} style={touch}><Text style={link}>Write a team review</Text></Pressable> : null}
-        </> : null}
+        {tab === "Reviews" ? <ClubPlayerReviews onWrite={permissions?.canWrite && nativeExactSeasonReviewsEnabled ? () => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}}) : undefined}>
+          {offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessLoading ? <Skeleton review /> :
+           accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> :
+           permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <ClubPlayerReviewCard key={review.id} review={review}>
+             <OfficialReply clubId={current.id} directory="women" reviewId={review.id} />
+           </ClubPlayerReviewCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
+        </ClubPlayerReviews> : null}
         </View>
       </>}
     </ScrollView>

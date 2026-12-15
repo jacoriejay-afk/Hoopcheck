@@ -13,13 +13,15 @@ test("account has an accessible Settings entry before the account-loading branch
   assert.match(account, /accessibilityLabel=\{nativeNavigationText\(language,"Settings"\)\} testID="account-open-settings" onPress=\{\(\)=>router\.push\("\/settings"\)\}/);
 });
 
-test("settings prioritizes account navigation and exposes only verified HQ grants", () => {
+test("settings prioritizes account navigation; Profile workspaces require verified HQ grants", () => {
   const membership=settings.indexOf('nativeText(language,"membership")');
   const device=settings.indexOf('nativeText(language,"device")');
   assert.ok(membership>=0 && device>membership);
   assert.match(settings, /useNativeAccount\(\)/);
-  assert.match(settings, /\{account\.workspaces\.owner \? <Pressable testID="settings-owner-hq"/);
-  assert.match(settings, /\{account\.workspaces\.ambassador \? <Pressable testID="settings-ambassador-hq"/);
+  const account=readFileSync(new URL("../app/account.tsx",import.meta.url),"utf8");
+  assert.match(account, /account\.workspaces\?\.owner \? <AccountRow[^\n]*"Owner HQ"[^\n]*"\/account\/owner-hq"/);
+  assert.match(account, /account\.workspaces\?\.ambassador \? <AccountRow[^\n]*"Ambassador HQ"[^\n]*"\/account\/ambassador-hq"/);
+  assert.doesNotMatch(settings, /\/account\/(owner-hq|ambassador-hq|creator-studio|highlight-camera)/);
   assert.match(settings, /!account && !accountLoading && accountError/);
   assert.match(settings, /onPress=\{retryAccount\}/);
 });
@@ -31,4 +33,17 @@ test("settings retains appearance, account lock, haptics and public cache contro
     assert.equal(devicePrivacyText("en", key), english);
     assert.notEqual(devicePrivacyText("ar", key), english);
   }
+});
+
+test("Profile surfaces existing destinations without granting access to held tools", () => {
+  const account=readFileSync(new URL("../app/account.tsx",import.meta.url),"utf8");
+  assert.match(account,/PLAYER_MARKET_NAVIGATION_ACCEPTED && marketRole\(accountType\) && nativeMarketAvailability\(\) === "ready"/);
+  assert.match(account,/canUseMarket \? <AccountRow[^\n]*"\/player-market"/);
+  assert.match(account,/account\?\.features\.canReadHoopFeed && nativeCuratedReelsEnabled/);
+  assert.match(account,/canWatchReels \? <AccountRow[^\n]*"\/reels"/);
+  assert.match(account,/canUseAttendance \? <AccountRow[^\n]*"\/account\/attendance"/);
+  assert.match(account,/agentWorkspace \? <><AccountRow[^\n]*"\/account\/agents-hq"/);
+  assert.match(account,/canManageClub \? <AccountRow[^\n]*"\/account\/team-hq-staff"/);
+  assert.match(account,/canSetUpArena \? <AccountRow[^\n]*"\/account\/arena-club-setup"/);
+  assert.match(account,/accountType === "player" && nativeReelSubmissionsEnabled \? <AccountRow[^\n]*"\/account\/reel-submissions"/);
 });
