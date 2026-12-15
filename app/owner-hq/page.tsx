@@ -3,6 +3,8 @@ import { getOwnerMetrics } from "../../lib/owner/metrics";
 import type { Metadata } from "next";
 import Link from "next/link";
 import OwnerRolePreview from "./OwnerRolePreview";
+import OwnerOperations from "./OwnerOperations";
+import AdminAlertPreference from "../admin/AdminAlertPreference";
 import { getOwnerStripeSummary } from "../../lib/owner/stripe-summary";
 import { getAmbassadorWorkspace, requireAmbassadorSession } from "../../lib/ambassador/server";
 
@@ -72,6 +74,8 @@ export default async function OwnerHQ() {
         </>}
         <p>Review threshold: deterioration of at least 2 percentage points, 100 observations per build, candidate window ended within seven days. These initial thresholds require validation before operational use.</p>
       </section>
+      {process.env.NEXT_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&<OwnerOperations key={user.id} uid={user.id}/>}
+      {process.env.NEXT_PUBLIC_HOOPCHECK_ADMIN_ALERTS_ACCEPTED==="true"&&<AdminAlertPreference key={user.id} uid={user.id}/>}
       <OwnerRolePreview />
       <section className="dashboard-card">
         <h2>Open existing dashboards</h2>
