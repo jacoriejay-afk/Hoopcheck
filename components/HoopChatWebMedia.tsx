@@ -42,6 +42,9 @@ function ApprovedMedia({descriptor,userId}:{descriptor:ChatWebMedia;userId:strin
         const first=await supabase.auth.getSession();
         const token=first.data.session?.access_token;
         if(signal.aborted||first.error||first.data.session?.user.id!==userId||!token)throw Error("Attachment unavailable.");
+        const verified=await supabase.auth.getUser(token);
+        const current=await supabase.auth.getSession();
+        if(signal.aborted||verified.error||verified.data.user?.id!==userId||current.error||current.data.session?.user.id!==userId||current.data.session.access_token!==token)throw Error("Attachment unavailable.");
         const result=await downloadChatWebMedia({origin:supabaseUrl,publicKey:supabaseKey,token,media:descriptor,signal});
         const after=await supabase.auth.getSession();
         if(signal.aborted||after.error||after.data.session?.user.id!==userId||after.data.session.access_token!==token)throw Error("Attachment unavailable.");

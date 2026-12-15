@@ -44,3 +44,12 @@ test("refuses truncated, oversized or wrong-type bytes and blocked object access
   controller.abort();
   await assert.rejects(downloadChatWebMedia({...setup,signal:controller.signal,fetcher:async()=>assert.fail("aborted request reached transport")}));
 });
+
+
+test("private web attachment reads verify the current server identity before downloading",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const source=readFileSync(new URL("../components/HoopChatWebMedia.tsx",import.meta.url),"utf8");
+ assert.ok(source.indexOf("supabase.auth.getUser(token)")<source.indexOf("const result=await downloadChatWebMedia"));
+ assert.match(source,/verified\.data\.user\?\.id!==userId/);
+ assert.match(source,/current\.data\.session\.access_token!==token/);
+});
