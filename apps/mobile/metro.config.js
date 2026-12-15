@@ -9,6 +9,7 @@ config.watchFolders = [
   ...(config.watchFolders || []),
   path.resolve(__dirname, "../../lib/alerts"),
   path.resolve(__dirname, "../../lib/admin-ops"),
+  path.resolve(__dirname, "../../lib/admin-health"),
   path.resolve(__dirname, "../../lib/auth"),
   path.resolve(__dirname, "../../lib/mobile-copy"),
   path.resolve(__dirname, "../../lib/billing"),
