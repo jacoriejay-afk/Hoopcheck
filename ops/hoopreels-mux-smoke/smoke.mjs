@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
+const { MUX_TOKEN_ID: id, MUX_TOKEN_SECRET: secret } = process.env;
+const fail = message => { throw new Error(message); };
+if (!id || !secret) fail('Missing isolated credentials.');
+const bytes = readFileSync(new URL('./fixture.mp4', import.meta.url));
+if (bytes.length < 128 || bytes.length > 200000) fail('Unexpected fixture length.');
+const auth = 'Basic ' + Buffer.from(id + ':' + secret).toString('base64');
+const request = (url, opts = {}) => fetch(url, { ...opts, redirect: 'error', signal: AbortSignal.timeout(10000) });
+async function mux(path, opts = {}, expected = 200) {
+  const r = await request('https://api.mux.com/' + path, { ...opts, headers: { Authorization: auth, 'Content-Type': 'application/json' } });
+  if (r.status !== expected) fail('Mux returned HTTP ' + r.status + '; no write retry.');
+  return expected === 204 || expected === 404 ? null : (await r.json()).data;
+}
+const validID = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,255}$/.test(value);
+const me = await mux('system/v1/whoami');
+if (me.organization_name !== 'HoopCheck' || me.environment_name !== 'HoopCheck Test' || me.environment_type !== 'development') fail('Wrong environment: no writes attempted.');
+const upload = await mux('video/v1/uploads', { method: 'POST', body: JSON.stringify({
+  test: true, timeout: 120, new_asset_settings: {
+    test: true, video_quality: 'basic', playback_policies: ['signed'],
+  },
+}) }, 201);
+if (upload.test !== true || !validID(upload.id)) fail('No explicit test receipt: no file transferred.');
+const url = new URL(upload.url);
+const safePath = /^\/(?:video-storage-[a-z0-9-]+-uploads|mux-direct-upload[a-z0-9-]*)\//;
+if (url.protocol !== 'https:' || url.hostname !== 'storage.googleapis.com' || url.port || url.username || url.password || !safePath.test(url.pathname)) fail('Unrecognized Mux storage URL: no file transferred.');
+const sent = await request(url, { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: bytes });
+if (!sent.ok) fail('Direct transfer did not acknowledge success. No retry.');
+let assetID;
+for (let i = 0; i < 12; i++) {
+  const receipt = await mux('video/v1/uploads/' + upload.id);
+  if (receipt.id !== upload.id || receipt.test !== true) fail('Mismatched upload receipt.');
+  if (receipt.status === 'asset_created' && validID(receipt.asset_id)) { assetID = receipt.asset_id; break; }
+  if (receipt.status !== 'waiting') fail('Unexpected upload state; no retry.');
+  await wait(3500);
+}
+if (!assetID) fail('No asset receipt yet. A test asset, if created, expires automatically.');
+let exactTestAsset = false;
+try {
+  let asset;
+  for (let i = 0; i < 15; i++) {
+    asset = await mux('video/v1/assets/' + assetID);
+    if (asset.id !== assetID || asset.test !== true) {
+      exactTestAsset = false;
+      fail('Mismatched asset receipt: deletion blocked.');
+    }
+    exactTestAsset = true;
+    if (asset.status === 'ready') break;
+    if (asset.status !== 'preparing') fail('Unexpected test asset processing state.');
+    await wait(3500);
+  }
+  if (asset.status !== 'ready' || asset.playback_ids?.length !== 1 || asset.playback_ids[0].policy !== 'signed' || !validID(asset.playback_ids[0].id)) fail('Ready signed test asset not confirmed.');
+  const unauth = await request('https://stream.mux.com/' + asset.playback_ids[0].id + '.m3u8');
+  if (![401, 403].includes(unauth.status)) fail('Unsigned playback denial not proved (HTTP ' + unauth.status + ').');
+  console.log('HoopCheck Test: upload processed, unsigned playback denied.');
+} finally {
+  if (exactTestAsset) {
+    await mux('video/v1/assets/' + assetID, { method: 'DELETE' }, 204);
+    await mux('video/v1/assets/' + assetID, {}, 404);
+    console.log('Test asset deletion confirmed.');
+  }
+}

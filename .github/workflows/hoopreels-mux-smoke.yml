@@ -1,0 +1,21 @@
+name: HoopReels isolated Mux smoke
+on:
+  push:
+    branches: [ops/hoopreels-mux-smoke-20261215]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/ops/hoopreels-mux-smoke-20261215' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: hoopcheck-mux-smoke
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check one free Mux test asset
+        env:
+          MUX_TOKEN_ID: ${{ secrets.MUX_TOKEN_ID }}
+          MUX_TOKEN_SECRET: ${{ secrets.MUX_TOKEN_SECRET }}
+        run: node ops/hoopreels-mux-smoke/smoke.mjs
