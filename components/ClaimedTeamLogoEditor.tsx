@@ -9,10 +9,10 @@ type Props = { teamId: string; teamName: string; teamTable?: "teams" | "womens_t
 
 export default function ClaimedTeamLogoEditor(props: Props) {
   const teamTable = props.teamTable ?? "teams";
-  // Mounting is not authorization: for women's teams the content layer below
-  // still requires the scoped directory acceptance flag and an approved claim
-  // before the editor enables, so it stays inert while the gates are off.
-  if (!mayUseClaimedLogoEditor(teamTable)) return null;
+  // Never query the legacy claim boundary for women's teams before the
+  // directory-scoped backend is accepted. Once accepted, both directories
+  // retain the same approved-claim editing flow.
+  if (!mayUseClaimedLogoEditor(teamTable) || (teamTable === "womens_teams" && !SCOPED)) return null;
   return <ClaimedLogoContent key={teamTable + ":" + props.teamId} {...props} teamTable={teamTable} />;
 }
 
