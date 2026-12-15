@@ -1,7 +1,7 @@
 "use client";
 
 import HoopFeedPrivateMedia from "./HoopFeedPrivateMedia";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { cursorFilter, cursorForPost, mergePostPage } from "../lib/social-profile-counts.mjs";
 
@@ -9,6 +9,38 @@ const PAGE_SIZE = 12;
 
 type ProfilePost = { id: string; body: string | null; image_url: string | null; video_url: string | null; created_at: string; is_pinned: boolean; pinned_at: string | null };
 export default function OwnProfilePostsGrid({ userId }: { userId: string }) {
+  const [verifiedOwner,setVerifiedOwner]=useState<string|null>(null);
+  useEffect(()=>{
+    let active=true,revision=0;
+    setVerifiedOwner(null);
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==="SIGNED_OUT"||session?.user.id!==userId){revision++;setVerifiedOwner(null);}
+    });
+    const current=++revision;
+    void (async()=>{
+      const session=await supabase.auth.getSession(),token=session.data.session?.access_token;
+      if(!active||revision!==current||session.error||session.data.session?.user.id!==userId||!token)return;
+      const identity=await supabase.auth.getUser(token);
+      const latest=await supabase.auth.getSession();
+      if(active&&revision===current&&!identity.error&&identity.data.user?.id===userId&&!latest.error&&latest.data.session?.user.id===userId&&latest.data.session.access_token===token)setVerifiedOwner(userId);
+    })().catch(()=>{if(active&&revision===current)setVerifiedOwner(null);});
+    return ()=>{active=false;revision++;subscription.unsubscribe();};
+  },[userId]);
+  return verifiedOwner===userId?<VerifiedOwnProfilePostsGrid key={userId} userId={userId}/>:null;
+}
+
+async function profilePostBearer(userId:string){
+  const session=await supabase.auth.getSession(),token=session.data.session?.access_token;
+  if(session.error||session.data.session?.user.id!==userId||!token)throw Error("Sign in to view your posts.");
+  const identity=await supabase.auth.getUser(token);
+  const latest=await supabase.auth.getSession();
+  if(identity.error||identity.data.user?.id!==userId||latest.error||latest.data.session?.user.id!==userId||latest.data.session.access_token!==token)throw Error("Account changed.");
+  return "Bearer "+token;
+}
+
+function VerifiedOwnProfilePostsGrid({ userId }: { userId: string }) {
+  const live=useRef(true);
+  useEffect(()=>{live.current=true;return ()=>{live.current=false;};},[]);
   const [posts, setPosts] = useState<ProfilePost[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -20,26 +52,26 @@ export default function OwnProfilePostsGrid({ userId }: { userId: string }) {
     setPinBusy(post.id);
     setPinError("");
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token || session.user.id !== userId) throw new Error("Sign in to manage your posts.");
+      const bearer=await profilePostBearer(userId);
+      if(!live.current)return;
       const form = new FormData();
       form.set("kind", "pin"); form.set("post_id", post.id); form.set("pinned", String(!post.is_pinned));
-      const response = await fetch("/api/hoopfeed/moderate", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` }, body: form });
+      const response = await fetch("/api/hoopfeed/moderate", { method: "POST", headers: { Authorization: bearer }, body: form });
       const result = await response.json();
       if (!response.ok || result.allowed !== true) throw new Error(result.message || "Could not update pin.");
+      if(!live.current)return;
       setPosts(current => current.map(item => item.id === post.id ? { ...item, is_pinned: !post.is_pinned, pinned_at: !post.is_pinned ? new Date().toISOString() : null } : item));
-    } catch (error) { setPinError(error instanceof Error ? error.message : "Could not update pin."); }
-    finally { setPinBusy(null); }
+    } catch (error) { if(live.current)setPinError(error instanceof Error ? error.message : "Could not update pin."); }
+    finally { if(live.current)setPinBusy(null); }
   }
   useEffect(() => {
     let active = true;
     void (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const bearer=await profilePostBearer(userId);
       if (!active) return;
-      if (!user || user.id !== userId) { setPosts([]); setLoading(false); return; }
       const { data, error } = await supabase.from("feed_posts")
         .select("id,body,image_url,video_url,created_at,is_pinned,pinned_at")
-        .eq("author_id", user.id).eq("status", "approved")
+        .eq("author_id", userId).eq("status", "approved").setHeader("Authorization",bearer)
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE);
       if (!active) return;
       const page = error ? [] : (data || []) as ProfilePost[];
@@ -56,19 +88,20 @@ export default function OwnProfilePostsGrid({ userId }: { userId: string }) {
     if (!filter) { setHasMore(false); return; }
     setLoadingMore(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user || user.id !== userId) { setHasMore(false); return; }
+      const bearer=await profilePostBearer(userId);
+      if(!live.current)return;
       const { data, error } = await supabase.from("feed_posts")
         .select("id,body,image_url,video_url,created_at,is_pinned,pinned_at")
-        .eq("author_id", user.id).eq("status", "approved")
+        .eq("author_id", userId).eq("status", "approved").setHeader("Authorization",bearer)
         .or(filter)
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE);
+      if(!live.current)return;
       if (error) { setHasMore(false); return; }
       const page = (data || []) as ProfilePost[];
       setPosts(current => mergePostPage(current, page) as ProfilePost[]);
       setHasMore(page.length === PAGE_SIZE);
-    } catch { setHasMore(false); }
-    finally { setLoadingMore(false); }
+    } catch { if(live.current)setHasMore(false); }
+    finally { if(live.current)setLoadingMore(false); }
   }
   return (
     <section className="hc-pastel-posts" aria-label="Your recent HoopFeed posts">

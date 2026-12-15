@@ -376,3 +376,7 @@ assert.match(playerContactPolicy, /target\.profile_visibility = 'public'/, "targ
 assert.match(playerContactPolicy, /target\.moderation_status <> 'suspended'/, "suspended target must be denied");
 
 console.log("VERIFY-1 entitlement matrix: " + cases.length + " detailed cells, 36 additional role/tier cases, and edge cases passed (" + keys.length + " entitlements).");
+
+assert.match(ownProfilePostsGrid,/verifiedOwner===userId\?<VerifiedOwnProfilePostsGrid key=\{userId\}/,"profile post state is scoped to verified account");
+assert.match(ownProfilePostsGrid,/session\?\.user\.id!==userId\)\{revision\+\+;setVerifiedOwner\(null\)/,"profile posts clear on account switch");
+assert.equal((ownProfilePostsGrid.match(/\.setHeader\("Authorization",bearer\)/g)||[]).length,2,"both profile reads bind verified bearer");
