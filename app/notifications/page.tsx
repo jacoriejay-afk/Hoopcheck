@@ -126,6 +126,7 @@ export default function NotificationsPage(){
         const updated=new Set(result.ids);
         setItems(v=>v.map(n=>updated.has(n.id)?{...n,read_at:n.read_at||result.readAt}:n));
         setTotalUnread(null);
+        window.dispatchEvent(new Event("hoopcheck:alerts-changed"));
         if(destination)router.push(destination);
         else void refreshUnread(uid,rev);
       }

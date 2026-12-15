@@ -7,6 +7,8 @@ import { usePathname } from "next/navigation";
 import { useAuthState } from "./AuthProvider";
 import { useLanguage } from "./LanguageProvider";
 
+import {readUnreadNotificationCount,verifiedAlertSession,withAlertDeadline} from "../apps/mobile/src/native/notifications";
+import {PRIVATE_GROUP_ALERTS_CHANGED} from "../lib/mobile-copy/private-group-notification-copy";
 import { getWebTabOwner } from "../lib/web-tab-owner.mjs";
 
 const items = [
@@ -80,21 +82,49 @@ export default function BottomNav() {
   const pathname = usePathname();
   const { signedIn, userId } = useAuthState();
   const { t } = useLanguage();
-  const [accountType, setAccountType] = useState<string | null>(null);
-  const [accountTypeLoading, setAccountTypeLoading] = useState(true);
-  useEffect(() => {
-    let active = true;
-    if (!userId) { setAccountType(null); setAccountTypeLoading(false); return; }
-    setAccountTypeLoading(true);
-    setAccountType(null);
-    void supabase.from("profiles").select("account_type").eq("id", userId).maybeSingle().then(({ data, error }) => {
-      if (active) {
-        setAccountType(error ? null : data?.account_type || null);
-        setAccountTypeLoading(false);
-      }
+  const [identity,setIdentity]=useState<{owner:string;role:string|null}|null>(null);
+  const [badge,setBadge]=useState<{owner:string;count:number}|null>(null);
+  const accountType=signedIn&&identity?.owner===userId?identity.role:null;
+  const accountTypeLoading=Boolean(userId&&identity?.owner!==userId);
+  const unread=signedIn&&badge?.owner===userId?badge.count:0;
+  useEffect(()=>{
+    let active=true;
+    setIdentity(null);
+    if(!userId||!signedIn)return;
+    void supabase.from("profiles").select("account_type").eq("id",userId).maybeSingle().then(({data,error})=>{
+      if(active)setIdentity({owner:userId,role:error?null:data?.account_type||null});
     });
-    return () => { active = false; };
-  }, [userId]);
+    return ()=>{active=false;};
+  },[signedIn,userId]);
+  useEffect(()=>{
+    let active=true,revision=0;
+    setBadge(null);
+    if(!signedIn||!userId)return;
+    const uid=userId;
+    async function refresh(){
+      if(document.visibilityState!=="visible")return;
+      const current=++revision;
+      try{
+        const count=await withAlertDeadline(async signal=>{
+          const scope=await verifiedAlertSession(supabase,signal,uid);
+          return readUnreadNotificationCount(supabase,scope);
+        });
+        if(active&&current===revision)setBadge({owner:uid,count});
+      }catch{if(active&&current===revision)setBadge(null);}
+    }
+    void refresh();
+    window.addEventListener("focus",refresh);
+    window.addEventListener(PRIVATE_GROUP_ALERTS_CHANGED,refresh);
+    window.addEventListener("hoopcheck:alerts-changed",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{
+      active=false;revision++;
+      window.removeEventListener("focus",refresh);
+      window.removeEventListener(PRIVATE_GROUP_ALERTS_CHANGED,refresh);
+      window.removeEventListener("hoopcheck:alerts-changed",refresh);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  },[signedIn,userId,pathname]);
 
   if (!signedIn || pathname.startsWith("/admin")) return null;
 
@@ -114,7 +144,7 @@ export default function BottomNav() {
             aria-disabled={feedResolving ? true : undefined}
             onClick={feedResolving ? (event) => event.preventDefault() : undefined}
           >
-            <span className="hc-lm2f-tab-icon"><TabIcon label={label} /></span>
+            <span className="hc-lm2f-tab-icon" style={{position:"relative"}}><TabIcon label={label} />{label==="Alerts"&&unread>0?<span aria-label={String(unread)+" "+t("alerts")} style={{position:"absolute",insetInlineEnd:-12,top:-6,minWidth:18,height:18,borderRadius:999,padding:"0 4px",background:"#ff5a1f",color:"#171717",fontSize:10,fontWeight:800,lineHeight:"18px",textAlign:"center"}}>{unread>99?"99+":unread}</span>:null}</span>
             <span className="hc-lm2f-tab-label">{translationKey === "hoopFeed" ? (accountType === "fan" ? "FAN HQ" : "HoopFeed") : t(translationKey)}</span>
             {active && <span className="hc-lm2f-active-indicator" aria-hidden="true" />}
           </Link>
