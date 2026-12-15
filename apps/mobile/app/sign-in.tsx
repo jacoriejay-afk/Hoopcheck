@@ -96,7 +96,7 @@ export default function SignInScreen() {
             <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
             <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
             <LanguagePicker value={language} onChange={setGuestLanguage} disabled={busy}/>
-            {accounts.length>0?<View style={{gap:8}}><Text style={styles.label}>Choose an account</Text>{accounts.map(account=><Button secondary key={account} disabled={busy} onPress={()=>{setEmail(account);setPassword("");}}>{account}</Button>)}<Button secondary disabled={busy} onPress={()=>{setEmail("");setPassword("");setRemember(false);}}>Use another account</Button><Button secondary disabled={busy} onPress={()=>{void AsyncStorage.removeItem(accountPickerKey).then(()=>{setAccounts([]);setRemember(false);}).catch(()=>Alert.alert("Unable to forget accounts","Please try again."));}}>Forget saved accounts</Button></View>:null}
+            {accounts.length>0?<View style={{gap:8}}><Text style={styles.label}>{t("chooseAccount")}</Text>{accounts.map(account=><Button secondary key={account} disabled={busy} onPress={()=>{setEmail(account);setPassword("");}}>{account}</Button>)}<Button secondary disabled={busy} onPress={()=>{setEmail("");setPassword("");setRemember(false);}}>{t("anotherAccount")}</Button><Button secondary disabled={busy} onPress={()=>{void AsyncStorage.removeItem(accountPickerKey).then(()=>{setAccounts([]);setRemember(false);}).catch(()=>Alert.alert(t("forgetError")));}}>{t("forgetAccounts")}</Button></View>:null}
             <Text style={styles.label}>{t("email")}</Text>
             <View style={styles.field}>
               <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>
@@ -104,7 +104,7 @@ export default function SignInScreen() {
                 value={email} onChangeText={setEmail} placeholder="you@example.com"
                 placeholderTextColor={theme.muted} style={[styles.input,{writingDirection:"ltr",textAlign:"left"}]} accessibilityLabel={t("email")}/>
             </View>
-            <Pressable accessibilityRole="checkbox" accessibilityState={{checked:remember,disabled:busy}} disabled={busy} onPress={()=>setRemember(v=>!v)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.foreground}}>{remember?"✓ ":""}Remember email on this device (not on shared devices)</Text></Pressable>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{checked:remember,disabled:busy}} disabled={busy} onPress={()=>setRemember(v=>!v)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.foreground}}>{remember?"✓ ":""}{t("rememberEmail")}</Text></Pressable>
             <View style={styles.passwordHeader}>
               <Text style={styles.label}>{t("password")}</Text>
               <Link href="/forgot-password" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.link}>{t("forgotPassword")}</Text></Pressable></Link>

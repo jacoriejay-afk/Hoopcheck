@@ -22,6 +22,7 @@ import { useTheme } from "../../components/ThemeProvider";
 import { normalizeThemePreference, usesDarkPalette } from "../../lib/theme-preference";
 import { webLanguageNames } from "../../components/WebLanguagePicker";
 import { useLanguage, type Language } from "../../components/LanguageProvider";
+import { nativeText } from "../../apps/mobile/src/native/languageCopy";
 import { calculateProfileCompletion } from "../../lib/profile-completion";
 import PlayerProfileCompletionCard from "../../components/PlayerProfileCompletionCard";
 import PlayerReviewChecklist from "../../components/PlayerReviewChecklist";
@@ -530,7 +531,7 @@ export default function AccountPage() {
           <SettingsRow icon="shield" label={t("privacyPolicy")} value={t("readPolicy")} href="/privacy" />
         </SettingsGroup>
         <SettingsGroup title={t("dangerZone")} danger>
-          <SettingsRow icon="user" label="Switch account" value="Sign in to another account" onClick={()=>{if(window.confirm("Sign out of this account and sign in to another?"))void signOut();}} />
+          <SettingsRow icon="user" label={nativeText(preferredLanguage,"switchAccount")} value={nativeText(preferredLanguage,"anotherAccount")} onClick={()=>{if(window.confirm(nativeText(preferredLanguage,"switchConfirm")))void signOut();}} />
           <SettingsRow icon="logout" label={t("signOut")} value={t("endSession")} onClick={signOut} danger />
           <SettingsRow icon="trash" label={t("deleteAccount")} value="Request review" href="/privacy-center?request=deletion" danger />
         </SettingsGroup>
@@ -563,7 +564,7 @@ export default function AccountPage() {
           <Surface as="form" id="profile-editor" onSubmit={saveProfile} className="account-profile-form" style={{display:"grid",gap:12,marginTop:16}}>
             <label htmlFor="profile-editor-field-display_name" className="muted">{t("displayName")}</label><input id="profile-editor-field-display_name" name="display_name" value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={80} placeholder={t("displayNamePlaceholder")} />
             <label htmlFor="profile-editor-field-bio" className="muted">{profile.account_type === "fan" ? "About me" : profile.account_type === "coach" ? t("coachInformation") : t("playerBio")}</label><textarea id="profile-editor-field-bio" value={bio} onChange={e => setBio(e.target.value)} maxLength={500} rows={4} placeholder={profile.account_type === "fan" ? "Tell other fans a little about yourself." : t("playerBioPlaceholder")} />
-            <details className="hc-profile-edit-extra"><summary style={{cursor:"pointer",fontWeight:700,padding:"12px 0"}}>Additional profile details</summary><div style={{display:"grid",gap:12,paddingTop:12}}>
+            <details className="hc-profile-edit-extra"><summary style={{cursor:"pointer",fontWeight:700,padding:"12px 0"}}>{nativeText(preferredLanguage,"additionalDetails")}</summary><div style={{display:"grid",gap:12,paddingTop:12}}>
             <label className="muted">{t("firstName")}</label><input value={profile.first_name ?? ""} readOnly />
             <label className="muted">{t("lastName")}</label><input value={profile.last_name ?? ""} readOnly />
             <p className="muted" style={{fontSize:12}}>{t("nameLocked")}</p>

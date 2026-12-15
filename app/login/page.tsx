@@ -124,7 +124,7 @@ export default function LoginPage() {
           <p className="hc-entry-subtitle">{t("signInSubtitle")}</p>
           <WebLanguagePicker id="login-language" language={language} onChange={setGuestLanguage} disabled={loading||resetLoading}/>
 
-          {accounts.length>0?<section aria-label="Choose an account"><p>Choose an account</p>{accounts.map(account=><button type="button" className="btn dark" key={account} disabled={loading||resetLoading} onClick={()=>{setEmail(account);setPassword("");}}>{account}</button>)}<button type="button" className="hc-auth-action" disabled={loading||resetLoading} onClick={()=>{setEmail("");setPassword("");setRemember(false);}}>Use another account</button><button type="button" className="hc-auth-action" disabled={loading||resetLoading} onClick={clearAccounts}>Forget saved accounts</button></section>:null}
+          {accounts.length>0?<section aria-label={t("chooseAccount")}><p>{t("chooseAccount")}</p>{accounts.map(account=><button type="button" className="btn dark" key={account} disabled={loading||resetLoading} onClick={()=>{setEmail(account);setPassword("");}}>{account}</button>)}<button type="button" className="hc-auth-action" disabled={loading||resetLoading} onClick={()=>{setEmail("");setPassword("");setRemember(false);}}>{t("anotherAccount")}</button><button type="button" className="hc-auth-action" disabled={loading||resetLoading} onClick={clearAccounts}>{t("forgetAccounts")}</button></section>:null}
           <form onSubmit={handleLogin}>
             <label htmlFor="email">{t("email")}</label>
             <input ref={emailInput} id="email" className="input" type="email" value={email}
@@ -136,7 +136,7 @@ export default function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
               placeholder={t("password")} autoComplete="current-password" required />
 
-            <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} disabled={loading||resetLoading}/> Remember email on this device (not on shared devices)</label>
+            <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} disabled={loading||resetLoading}/>{t("rememberEmail")}</label>
             <AuthCaptcha key={captcha.revision} onToken={captcha.onToken} />
             <button type="button" onClick={handlePasswordReset} disabled={loading || resetLoading || !captcha.ready} className="hc-auth-action hc-reset-link">
               {resetLoading ? launchAccountText(language,"sendingReset") : resetRequested ? launchAccountText(language,"resendReset") : t("forgotPassword")}

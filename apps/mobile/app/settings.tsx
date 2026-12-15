@@ -111,11 +111,11 @@ export default function Settings() {
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
-      {row("person-circle-outline","Switch account",()=>setSwitchOpen(value=>!value),"Sign in to another account")}
+      {row("person-circle-outline",nativeText(language,"switchAccount"),()=>setSwitchOpen(value=>!value),nativeText(language,"anotherAccount"))}
       {switchOpen?<View style={{padding:12,gap:10}}>
-        <Text style={{color:theme.foreground}}>Sign out of this account and sign in to another? You will need to authenticate again.</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>void signOut()} style={{minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{signingOut?ft("Loading…"):"Continue to sign in"}</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchOpen(false)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>Cancel</Text></Pressable>
+        <Text style={{color:theme.foreground}}>{nativeText(language,"switchConfirm")}</Text>
+        <Pressable accessibilityRole="button" accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>void signOut()} style={{minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{signingOut?nativeText(language,"signingIn"):nativeText(language,"switchContinue")}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchOpen(false)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
       </View>:null}
     </>)}
     <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{gap:5}}>
