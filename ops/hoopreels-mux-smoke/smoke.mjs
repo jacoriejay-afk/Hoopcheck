@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
-const { MUX_TOKEN_ID: id, MUX_TOKEN_SECRET: secret } = process.env;
+const id = process.env.MUX_TOKEN_ID?.trim();
+const secret = process.env.MUX_TOKEN_SECRET?.trim();
 const fail = message => { throw new Error(message); };
 if (!id || !secret) fail('Missing isolated credentials.');
 const bytes = readFileSync(new URL('./fixture.mp4', import.meta.url));
@@ -13,7 +14,9 @@ async function mux(path, opts = {}, expected = 200) {
   return expected === 204 || expected === 404 ? null : (await r.json()).data;
 }
 const validID = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,255}$/.test(value);
-const me = await mux('system/v1/whoami');
+const me = await mux('system/v1/whoami').catch(error => {
+  fail('Read-only Mux identity check failed (no upload attempted): ' + error.message);
+});
 if (me.organization_name !== 'HoopCheck' || me.environment_name !== 'HoopCheck Test' || me.environment_type !== 'development') fail('Wrong environment: no writes attempted.');
 const upload = await mux('video/v1/uploads', { method: 'POST', body: JSON.stringify({
   test: true, timeout: 120, new_asset_settings: {
