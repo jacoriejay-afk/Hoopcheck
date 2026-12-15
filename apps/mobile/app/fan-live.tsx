@@ -284,7 +284,7 @@ export default function LiveGames() {
       {error ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{error}</Text> : null}
       {scheduleView==="stale" ? <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: theme.muted }}>Could not refresh. Previously loaded fixtures may have changed.</Text><Button secondary disabled={refreshing} onPress={refresh}>Retry game refresh</Button></View> : null}
       {gameId ? <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:6}}>
-        <Button secondary style={compactRoom?{minHeight:44,alignSelf:"flex-start",paddingVertical:6}:undefined} onPress={() => router.replace({pathname:"/fan-live",params:{side}})}>All games</Button>
+        <Button secondary style={compactRoom?{minHeight:44,alignSelf:"flex-start",paddingVertical:6}:undefined} onPress={() => router.replace({pathname:"/fan-live",params:past?{side,section:"past"}:{side}})}>All games</Button>
         {data&&game&&compactRoom?<Text testID="game-data-checked" style={{color:theme.muted,fontSize:12,flexShrink:1}}>{lastCheckedLabel(checkedAtMs!,clockMs)}</Text>:null}
       </View> : null}
     </View>
@@ -305,7 +305,7 @@ export default function LiveGames() {
     renderSectionFooter={({section})=>section.total>3?<Pressable accessibilityRole="button" onPress={()=>setExpandedGroups(current=>current.includes(section.title)?current.filter(item=>item!==section.title):[...current,section.title])}
       style={{minHeight:44,justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:theme.border,borderRadius:14,marginTop:8,backgroundColor:theme.surface}}>
       <Text style={{color:theme.accent,fontWeight:"800"}}>{expandedGroups.includes(section.title)?"Show 3 games":`Show all ${section.total} games`}</Text>
-    </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={refreshMarkTint} colors={[refreshMarkTint ?? theme.accent]} progressBackgroundColor={refreshMarkTint ?? theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: { gameId: item.id, side } })}>
+    </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={refreshMarkTint} colors={[refreshMarkTint ?? theme.accent]} progressBackgroundColor={refreshMarkTint ?? theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: past ? { gameId: item.id, side, section:"past" } : { gameId: item.id, side } })}>
       <GameFixtureCard game={item} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} />
     </Pressable>} ListHeaderComponent={<View><BrandedRefreshFeedback refreshing={refreshing} label="Refreshing games"/>{showDiscovery?<View style={{gap:10,marginBottom:12}}>
       <Text style={{fontSize:24,fontFamily:"HoopCheckDisplay",color:theme.foreground}}>Browse the schedule</Text>

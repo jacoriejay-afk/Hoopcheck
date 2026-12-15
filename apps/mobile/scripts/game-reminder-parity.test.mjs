@@ -49,6 +49,8 @@ test("reminder writes require eligible time, the current viewer and the exact co
 test("upcoming eligible fixtures show the private control, with all supported language labels",()=>{
  const screen=readFileSync(new URL("../app/fan-live.tsx",import.meta.url),"utf8");
  assert.match(screen,/active&&uid&&account\.features\.canUseLiveGameHub&&game\.status==="scheduled"&&game\.scheduled_at&&fixtureScheduleState\(game,clockMs\)\.upcoming\s*\?<GameReminder/);
+ assert.match(screen,/params:past\?\{side,section:"past"\}:\{side\}/);
+ assert.match(screen,/params: past \? \{ gameId: item\.id, side, section:"past" \} : \{ gameId: item\.id, side \}/);
  assert.deepEqual(Object.keys(gameReminderCopy).sort(),Object.keys(nativeLanguageCopy).sort());
  assert.ok(Object.values(gameReminderCopy).every(row=>row.length===4&&row.every(Boolean)));
 });

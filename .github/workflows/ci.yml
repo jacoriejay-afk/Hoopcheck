@@ -345,7 +345,7 @@ jobs:
         run: node --test scripts/check-membership-plans.cjs
 
       - name: Verify public business inquiry security invariants
-        run: node --test scripts/check-public-business-inquiries.mjs
+        run: node --test scripts/check-public-business-inquiries.mjs scripts/test-web-entry-signin.mjs
 
       - name: Verify evidence file signature and download safety
         run: node --test scripts/test-evidence-file.mjs

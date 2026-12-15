@@ -64,7 +64,7 @@ export default function Sponsor() {
         </section>
         {guestInquiriesEnabled && !signedIn && <PublicBusinessInquiry />}
         {(!guestInquiriesEnabled || signedIn) && <section className="dashboard-card" style={{ marginTop: 18, display: "grid", gap: 12 }}>
-          {!signedIn && <p role="status" className="muted">A HoopCheck account is currently required to send an inquiry. <Link href="/login?next=/partners">Log in</Link> or <Link href="/signup">create an account</Link> before writing your message.</p>}
+          {!signedIn && <p role="status" className="muted">A HoopCheck account is currently required to send an inquiry. <Link href="/login?returnTo=%2Fpartners">Log in</Link> or <Link href="/signup">create an account</Link> before writing your message.</p>}
           <select value={type} onChange={(event) => setType(event.target.value)}>
             <option value="sponsor">Sponsor recommendation / partnership</option>
             <option value="donate">Donate / support</option>

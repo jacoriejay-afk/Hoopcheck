@@ -28,7 +28,7 @@ export default function TeamOnboardingPage() {
 
   useEffect(()=>{ let alive=true; void (async()=>{
     const {data:{user}}=await supabase.auth.getUser();
-    if(!user){router.replace("/login?next=/onboarding/teams");return;}
+    if(!user){router.replace("/login?returnTo=%2Fonboarding%2Fteams");return;}
     if(!alive)return; setUserId(user.id);
     const [{data:profile},{data:mensRows},{data:womensRows},{data:follows}] = await Promise.all([
       supabase.from("profiles").select("account_type,basketball_type").eq("id",user.id).maybeSingle(),
