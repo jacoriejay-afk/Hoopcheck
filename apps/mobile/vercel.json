@@ -145,7 +145,8 @@
       "perf/game-schedule-only": false,
       "perf/alive-fast-a": false,
       "perf/alive-fast-b": false,
-      "perf/alive-fast-d": false
+      "perf/alive-fast-d": false,
+      "fix/private-push-operational-scheduler": false
     }
   }
 }
