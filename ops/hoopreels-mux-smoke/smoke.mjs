@@ -26,7 +26,11 @@ const upload = await mux('video/v1/uploads', { method: 'POST', body: JSON.string
 if (upload.test !== true || !validID(upload.id)) fail('No explicit test receipt: no file transferred.');
 const url = new URL(upload.url);
 const safePath = /^\/(?:video-storage-[a-z0-9-]+-uploads|mux-direct-upload[a-z0-9-]*)\//;
-if (url.protocol !== 'https:' || url.hostname !== 'storage.googleapis.com' || url.port || url.username || url.password || !safePath.test(url.pathname)) fail('Unrecognized Mux storage URL: no file transferred.');
+// Mux documents both its own transport domains and a legacy Google Storage endpoint.
+const providerHTTPSHost = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+mux\.com$/;
+const allowedTransport = providerHTTPSHost.test(url.hostname) ||
+  (url.hostname === 'storage.googleapis.com' && safePath.test(url.pathname));
+if (url.protocol !== 'https:' || !allowedTransport || url.port || url.username || url.password || url.hash || url.pathname === '/') fail('Unrecognized Mux storage URL: no file transferred.');
 const sent = await request(url, { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: bytes });
 if (!sent.ok) fail('Direct transfer did not acknowledge success. No retry.');
 let assetID;
