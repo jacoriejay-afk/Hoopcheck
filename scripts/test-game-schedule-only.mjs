@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {readFileSync} from "node:fs";
-import {fixtureFields,selectScheduleTick} from "../lib/live-score-schedule.ts";
-import {fixtureScheduleState} from "../lib/game-schedule/index.ts";
+import ts from "typescript";
+function loadTypescript(path) {
+  const source=readFileSync(new URL(path,import.meta.url),"utf8"), m={exports:{}};
+  new Function("exports",ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m.exports);
+  return m.exports;
+}
+const {fixtureFields,selectScheduleTick}=loadTypescript("../lib/live-score-schedule.ts");
+const {fixtureScheduleState}=loadTypescript("../lib/game-schedule/index.ts");
 test("schedule reuses eight regular reminder slots and requests Baku dates today through +7",()=>{
   const start=Date.parse("2026-12-31T20:07:00Z");
   const ticks=Array.from({length:96},(_,i)=>selectScheduleTick(new Date(start+i*900000))).filter(Boolean);
