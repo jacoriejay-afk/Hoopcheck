@@ -48,3 +48,15 @@ test("new fixture proposals hold nearby unresolved canonical opponents and bad d
  assert.equal(matchFixture({...f,tipoff:"invalid"},teams,leagues,[]).state,"review-required");
  assert.equal(matchFixture(f,teams,leagues,[{...unresolved,scheduledAt:"2026-12-17T15:00:00Z"}]).state,"new-candidate");
 });
+
+test("international worker overlaps independent provider reads but serializes canonical writes",()=>{
+ const source=readFileSync(new URL("../app/api/cron/hoopdata-international-stage/route.ts",import.meta.url),"utf8");
+ const parallel=source.indexOf("Promise.allSettled(jobs.map(async job=>");
+ const write=source.indexOf('db.rpc("hoopdata_stage_international_day"');
+ const publish=source.indexOf('db.rpc("hoopdata_publish_mapped_schedule_day"');
+ const serial=source.indexOf("for(const [index,outcome] of fetched.entries())");
+ assert.ok(parallel>=0&&serial>parallel&&write>serial&&publish>write);
+ assert.match(source,/if\(outcome\.status==="rejected"\)\{records\.push/);
+ assert.match(source,/Math\.min\(Date\.parse\(currentExpiry\),observed\.getTime\(\)\+86400000\)/);
+ assert.match(source,/Math\.min\(Date\.parse\(currentPublicationExpiry\),Date\.parse\(expiry\)\)/);
+});

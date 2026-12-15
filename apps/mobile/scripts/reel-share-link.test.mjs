@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkedReelOrder, reelSharePath, requestedReelId } from "../../../lib/hoopreels/share-link.ts";
+import { linkedReelOrder, reelSharePath, requestedReelId, reelRouteSelection } from "../../../lib/hoopreels/share-link.ts";
 import { nativeDestination } from "../src/native/deepLinks.ts";
 
 const first = "11111111-1111-4111-8111-111111111111";
@@ -10,8 +10,8 @@ test("native canonical Reel links retain only one validated stable post ID", () 
   assert.equal(nativeDestination("https://hoopcheck.online/reels?post="+first), "/reels?post="+first);
   assert.equal(nativeDestination("hoopcheck://reels?post="+second), "/reels?post="+second);
   assert.equal(nativeDestination("https://others.test/reels?post="+first), "/");
-  assert.equal(nativeDestination("/reels?post="+first+"&post="+second), "/reels");
-  assert.equal(nativeDestination("/reels?post=invalid"), "/reels");
+  assert.equal(nativeDestination("/reels?post="+first+"&post="+second), "/feed");
+  assert.equal(nativeDestination("/reels?post=invalid"), "/feed");
   assert.equal(requestedReelId([first,first]), null);
   assert.equal(requestedReelId([]), null);
 });
@@ -27,4 +27,15 @@ test("a Feed comment hint follows the validated post without accepting duplicate
  assert.equal(nativeDestination("/feed?post="+first+"&comments=1&comments=1"), "/feed?post="+first);
  assert.equal(nativeDestination("/feed?post=none&comments=1"), "/feed");
  assert.equal(nativeDestination("/feed#post-"+first), "/feed?post="+first);
+});
+
+test("explicit invalid Reel targets never become a general autoplay catalog", () => {
+  assert.deepEqual(reelRouteSelection([]), {kind:"catalog"});
+  assert.deepEqual(reelRouteSelection([first]), {kind:"post",id:first});
+  for (const values of [[""],["invalid"],[first,first],[first,second]]) {
+    assert.deepEqual(reelRouteSelection(values), {kind:"invalid"});
+  }
+  assert.equal(nativeDestination("/reels"), "/reels");
+  assert.equal(nativeDestination("/reels?post="), "/feed");
+  assert.equal(nativeDestination("hoopcheck://reels?post=invalid"), "/feed");
 });
