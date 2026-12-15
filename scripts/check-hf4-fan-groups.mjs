@@ -31,3 +31,9 @@ for (const [label, ok] of checks) {
 }
 if (failed) process.exitCode = 1;
 else process.stdout.write("\\nAll HF-4 / FAN-GRP-1 source checks passed.\\n");
+
+const ownProfile = read("app/profile/page.tsx");
+if (!/p\.account_type === "fan" \? "\/team-hub"/.test(ownProfile) ||
+    /p\.account_type === "fan" \? "\/fan-feed"/.test(ownProfile)) {
+  throw new Error("Profile Fan HQ shortcut must lead to the Fan HQ role home, not the old HoopFeed redirect.");
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {validateMediaManifest} from "../apps/mobile/src/native/accountExportMedia.ts";
+import {downloadExportMediaToSink,loadExportMedia,validateMediaManifest} from "../apps/mobile/src/native/accountExportMedia.ts";
 import {readApprovedOriginalMedia,readApprovedOriginalRange,readBoundedOriginalResponse,validMediaLocator} from "../lib/server/account-export-media.ts";
 const id="11111111-1111-4111-8111-111111111111",object="22222222-2222-4222-8222-222222222222";
 const locator={id,object_id:object,bucket:"hoopfeed-private-images",path:"owner/original.jpg",version:"v1",bytes:4,expires_at:new Date(Date.now()+60000).toISOString()};
@@ -99,4 +99,22 @@ test("review-required media manifests disclose neither partial inventory nor a f
  const stillPreparing=validateMediaManifest({id,complete:false,state:"pending_inventory",items:[],next_after:null},id,null);
  assert.equal(stillPreparing.pending_count,0);
  assert.equal(stillPreparing.denied_count,0);
+});
+
+test("export manifest and bytes require a non-redirected first-party response URL",async()=>{
+ const origin="https://hoopcheck.online", endpoint=origin+"/api/account/export-media",signal=new AbortController().signal;
+ const manifest={id,complete:false,state:"prepared",items:[{id:object,bytes:4}],next_after:null,pending_count:0,denied_count:0};
+ const good={ok:true,status:200,url:endpoint,redirected:false,headers:new Headers({"content-type":"application/octet-stream","content-length":"4"}),
+  json:async()=>manifest,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};
+ let writes=0;
+ const fetcher=(result)=>async(url,init)=>{assert.equal(url,endpoint);assert.equal(init.redirect,"error");assert.equal(init.cache,"no-store");return result;};
+ assert.deepEqual(await loadExportMedia(origin,"fixture",id,null,signal,fetcher(good)),manifest);
+ await downloadExportMediaToSink(origin,"fixture",id,manifest.items[0],signal,()=>{writes++;},async()=>{},()=>{},fetcher(good));
+ assert.equal(writes,1);
+ for(const mismatch of [{url:""},{url:"https://other.invalid/api/account/export-media"},{redirected:true}]){
+  const send=fetcher({...good,...mismatch,json:async()=>assert.fail("read JSON before origin proof"),arrayBuffer:async()=>assert.fail("read media before origin proof")});
+  await assert.rejects(loadExportMedia(origin,"fixture",id,null,signal,send),{message:"Media unavailable."});
+  await assert.rejects(downloadExportMediaToSink(origin,"fixture",id,manifest.items[0],signal,()=>{writes++;},async()=>{},()=>{},send),{message:"Media unavailable."});
+ }
+ assert.equal(writes,1);
 });

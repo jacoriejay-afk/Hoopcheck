@@ -1,4 +1,6 @@
 // Shared owner-export media contract; callers never provide storage locators.
+import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
+export type ExportMediaFetch = (url:string,init:Parameters<NativeJsonFetch>[1]) => Promise<Pick<Response,"ok"|"status"|"url"|"redirected"|"headers"|"json"|"arrayBuffer">>;
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export type ExportMediaItem={id:string;bytes:number};
 export type ExportMediaManifest={id:string;complete:false;state:"pending_inventory"|"prepared"|"review_required";items:ExportMediaItem[];next_after:string|null;pending_count:number;denied_count:number};
@@ -18,21 +20,21 @@ export function validateMediaManifest(v:unknown,job:string,after:string|null):Ex
  if(items.some((x,i)=>x.id<=(i?items[i-1].id:after??""))||!(v.next_after===null||items.length===50&&v.next_after===items.at(-1)?.id)||v.state!=="prepared"&&(items.length>0||v.next_after!==null||pendingCount!==0||deniedCount!==0))throw Error("Media manifest unavailable.");
  return {id:job,complete:false,state:v.state,items,next_after:v.next_after as string|null,pending_count:pendingCount,denied_count:deniedCount};
 }
-async function request(origin:string,token:string,body:Record<string,unknown>,signal:AbortSignal,fetcher:typeof fetch){
+async function request(origin:string,token:string,body:Record<string,unknown>,signal:AbortSignal,fetcher:ExportMediaFetch){
  const u=new URL(origin);
  if(u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash||!/^\S{1,16384}$/.test(token)||typeof body.job!=="string"||!uuid.test(body.job)||signal.aborted)throw Error("Media request unavailable.");
  u.pathname="/api/account/export-media";
  const r=await fetcher(u.toString(),{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(body),cache:"no-store",redirect:"error",signal});
- if(!r.ok||signal.aborted||(r.url&&r.url!==u.toString()))throw Error("Media unavailable.");
+ if(!r.ok||signal.aborted||r.redirected||r.url!==u.toString())throw Error("Media unavailable.");
  return r;
 }
-export async function loadExportMedia(origin:string,token:string,job:string,after:string|null,signal:AbortSignal,fetcher:typeof fetch=fetch){
+export async function loadExportMedia(origin:string,token:string,job:string,after:string|null,signal:AbortSignal,fetcher:ExportMediaFetch=fetch){
  if(after!==null&&!uuid.test(after))throw Error("Invalid media cursor.");
  const r=await request(origin,token,{action:"manifest",job,after},signal,fetcher);
  const v:unknown=await r.json();if(signal.aborted)throw Error("Media unavailable.");
  return validateMediaManifest(v,job,after);
 }
-export async function downloadExportMedia(origin:string,token:string,job:string,item:ExportMediaItem,signal:AbortSignal,fetcher:typeof fetch=fetch){
+export async function downloadExportMedia(origin:string,token:string,job:string,item:ExportMediaItem,signal:AbortSignal,fetcher:ExportMediaFetch=fetch){
  if(!uuid.test(item.id)||!validCount(item.bytes)||item.bytes<1||item.bytes>maxBytes)throw Error("Invalid media item.");
  if(item.bytes>singleLimit)throw Error("Use bounded range delivery.");
  const r=await request(origin,token,{action:"download",job,item:item.id},signal,fetcher);
@@ -42,7 +44,7 @@ export async function downloadExportMedia(origin:string,token:string,job:string,
  return new Uint8Array(bytes);
 }
 
-export async function downloadExportMediaToSink(origin:string,token:string,job:string,item:ExportMediaItem,signal:AbortSignal,write:(bytes:Uint8Array)=>Promise<void>|void,verify:()=>Promise<void>,progress:(done:number,total:number)=>void,fetcher:typeof fetch=fetch){
+export async function downloadExportMediaToSink(origin:string,token:string,job:string,item:ExportMediaItem,signal:AbortSignal,write:(bytes:Uint8Array)=>Promise<void>|void,verify:()=>Promise<void>,progress:(done:number,total:number)=>void,fetcher:ExportMediaFetch=fetch){
  if(!uuid.test(item.id)||!validCount(item.bytes)||item.bytes<1||item.bytes>maxBytes)throw Error("Invalid media item.");
  await verify();
  if(item.bytes<=singleLimit){

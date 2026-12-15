@@ -27,7 +27,6 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useDevicePreferences } from "../src/native/preferences";
 import { useEntryTheme } from "../src/theme";
-import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 
 export default function Settings() {
   const theme = useEntryTheme();
@@ -111,8 +110,6 @@ export default function Settings() {
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
-      {row("videocam-outline","Creator Studio",()=>router.push("/account/creator-studio"))}
-      {row("people-outline",nav("Connections"),()=>router.push("/connections"))}
     </>)}
     <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{gap:5}}>
       <Text accessibilityRole="header" style={{color:theme.accentText,...type("action",nativeText(language,"appearance")),paddingHorizontal:8}}>{nativeText(language,"appearance")}</Text>
@@ -132,10 +129,10 @@ export default function Settings() {
       </View>
     </View>
     <GlassAppearancePicker />
+    <AlternateIcons />
     {account?<AccountLanguageSetting key={account.user.id} owner={account.user.id}/>:null}
     {group(local("alertsMessages"),<>
       {row("notifications-outline",nav("Alerts"),()=>router.push("/notifications"))}
-      {row("chatbubble-outline","HoopChat",()=>router.push("/messages"))}
     </>)}
     {group(nativeText(language,"membership"),<>
       {row("card-outline",ft("Manage membership"),()=>router.push("/membership"),account?`${tier} membership`:undefined)}
@@ -148,26 +145,20 @@ export default function Settings() {
       {process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED==="true"?row("trash-outline",ft("Delete account"),()=>router.push("/account/delete")):null}
     </>)}
     <BlockedAccounts />
+    <AdminSafetyCenter />
+    <StaffAccessCheck />
     {group(local("helpLegal"),<>
       {row("help-circle-outline",local("support"),()=>router.push("/account/support"))}
       {row("information-circle-outline","About HoopCheck",()=>router.push("/about"))}
       {row("document-text-outline",nativeText(language,"privacy"),()=>router.push({pathname:"/account/policies",params:{kind:"privacy"}}))}
       {row("document-text-outline",nativeText(language,"terms"),()=>router.push({pathname:"/account/policies",params:{kind:"terms"}}))}
     </>)}
-    {account?.workspaces?.owner || account?.workspaces?.ambassador ? <View style={{gap:5}}>
-      <Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>Private workspaces</Text>
-      {account.workspaces.owner ? <Pressable testID="settings-owner-hq" accessibilityRole="button" onPress={()=>router.push("/account/owner-hq")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="shield-checkmark-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Owner HQ</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
-      {account.workspaces.ambassador ? <Pressable testID="settings-ambassador-hq" accessibilityRole="button" onPress={()=>router.push("/account/ambassador-hq")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="megaphone-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Ambassador HQ</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
-    </View> : null}
     {!account && !accountLoading && accountError ? <View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{accountError}</Text><Pressable accessibilityRole="button" onPress={retryAccount} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>{devicePrivacyText(language, "retryAccount")}</Text></Pressable></View> : null}
-    {account && NATIVE2_ENABLED.travelMode ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/travel-mode")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="globe-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Travel Mode</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
-    {account?.user.accountType==="player" && NATIVE2_ENABLED.highlightCamera ? <Pressable accessibilityRole="button" onPress={()=>router.push("/account/highlight-camera")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons name="videocam-outline" size={20} color={theme.accent}/><Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>HoopCam</Text><Ionicons name={chevron} size={16} color={theme.muted}/></Pressable> : null}
-    <AdminSafetyCenter />
-    <StaffAccessCheck />
-    <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:24,fontFamily:"HoopCheckDisplay"}}>{nativeText(language,"device")}</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ flex:1,minWidth:0,color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "haptics")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "haptics")} value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("hapticsSaveError"))} /></View>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}><Text style={{ flex:1,minWidth:0,color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "appLock")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "appLock")} disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
-    <Text style={{ color: theme.muted, lineHeight: 22 }}>{devicePrivacyText(language, "lockDescription")}</Text>
+    {group(nativeText(language,"device"),<>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingHorizontal:12, minHeight:52 }}><Text style={{ flex:1,minWidth:0,color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "haptics")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "haptics")} value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("hapticsSaveError"))} /></View>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingHorizontal:12, minHeight:52 }}><Text style={{ flex:1,minWidth:0,color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "appLock")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "appLock")} disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
+    <Text style={{ color: theme.muted, lineHeight: 22, paddingHorizontal:12, paddingBottom:10 }}>{devicePrivacyText(language, "lockDescription")}</Text>
+    </>)}
     <View style={{ gap: 10 }}>
       <Text accessibilityRole="header" style={{ color: theme.foreground, fontSize: 21, fontFamily: "HoopCheckDisplay" }}>{local("storage")}</Text>
       <Text style={{ color: theme.muted, lineHeight: 20 }}>{devicePrivacyText(language, "directoryCacheDescription")}</Text>
@@ -177,7 +168,6 @@ export default function Settings() {
       {cacheMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{devicePrivacyText(language, cacheMessage)}</Text> : null}
     </View>
     <PublicSystemLinksSetting />
-    <AlternateIcons />
     <Pressable accessibilityRole="button" accessibilityLabel={local("signOutDevice")} accessibilityState={{disabled:signingOut,busy:signingOut}} onPress={()=>void signOut()} disabled={signingOut}
       style={{minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
       <Text style={{...type("action",local("signOutDevice")),color:theme.accentText}}>{signingOut?ft("Loading…"):local("signOutDevice")}</Text>

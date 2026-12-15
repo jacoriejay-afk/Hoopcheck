@@ -67,3 +67,12 @@ test("revoked workspace request cannot consume a successful late response", asyn
    return Response.json({kind:"ambassador",owner});
  }),/cancelled/);
 });
+
+
+test("Ambassador referral sharing requires an active verified campaign and makes failure actionable", () => {
+ const source=readFileSync(new URL("../components/PrivateWorkspace.tsx",import.meta.url),"utf8");
+ assert.match(source,/if \(!owner \|\| !active \|\| !allowed \|\| data\?\.kind !== "ambassador" \|\|\s*!data\.dashboard\.active \|\|/);
+ assert.match(source,/Share\.share\(\{message:[^\n]*I may earn a commission if you subscribe/);
+ assert.match(source,/catch \{\s*setShareError\(\{owner,code\}\);/);
+ assert.match(source,/shareError\?\.owner===owner&&shareError\?\.code===data\.dashboard\.code\s*\? <Text accessibilityRole="alert"/);
+});

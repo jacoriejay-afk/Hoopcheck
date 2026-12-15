@@ -90,7 +90,11 @@ console.log('PASS: private ticket ownership, account-switch and sign-out invalid
 const adminSupport=read('app/admin/support/page.tsx');
 assert.match(adminSupport,/query=query\.eq\("category","team_request"\)\.eq\("subject",correctionSubject\)/);
 assert.match(adminSupport,/\.range\(index\*pageSize,index\*pageSize\+pageSize\)/);
-assert.match(adminSupport,/confirmSupportReviewReadback\(read\.data,id,status\)/);
+const supportTransition=read('lib/staff-support-transition.ts');
+assert.match(adminSupport,/confirmStaffSupportTransition\(id,status,/);
+assert.match(supportTransition,/confirmSupportReviewReadback\(read\.data,id,status\)/);
+assert.match(supportTransition,/write\.data!==true/);
+assert.match(read('app/admin/safety-center/page.tsx'),/confirmStaffSupportTransition\(ticket\.id,next,/);
 assert.match(adminSupport,/rpc\("is_current_user_admin_or_moderator"\)\.setHeader/);
 assert.match(adminSupport,/rpc\("admin_update_support_ticket",\{p_ticket_id:id,p_status:status\}\)\.setHeader/);
 assert.match(adminSupport,/No directory record was changed/);
