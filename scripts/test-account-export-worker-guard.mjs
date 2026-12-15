@@ -71,3 +71,41 @@ test("scheduler reports opted-in database holds and manual review instead of fal
  assert.equal((await simulate()).exit,0);
  assert.equal((await simulate({mediaEnabled:false,media:"disabled"})).exit,0);
 });
+
+
+test("export HTTP route refuses a wrong project before creating any authenticated client",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const ts=await import("typescript");
+ const source=readFileSync(new URL("../app/api/account/export-media/route.ts",import.meta.url),"utf8");
+ const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const ref="a".repeat(20),origin="https://"+ref+".supabase.co";
+ const fixture=async({url=origin,refValue=ref,destination=origin+"/auth/v1/user",rotate=false}={})=>{
+  const calls=[],dispatches=[];
+  const env={ACCOUNT_EXPORT_FULFILLMENT_ENABLED:"true",ACCOUNT_EXPORT_MEDIA_ENABLED:"true",ACCOUNT_EXPORT_EXPECTED_PROJECT_REF:refValue,NEXT_PUBLIC_SUPABASE_URL:url,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture"};
+  const createClient=(endpoint,key,options)=>{
+   calls.push(endpoint);
+   return {auth:{getUser:async()=>{
+    if(rotate)env.ACCOUNT_EXPORT_EXPECTED_PROJECT_REF="b".repeat(20);
+    await options.global.fetch(destination);
+    return {data:{user:null},error:null};
+   }}};
+  };
+  const deps=(name)=>{
+   if(name==="next/server")return {NextResponse:{json:(body,init)=>Response.json(body,init)}};
+   if(name==="@supabase/supabase-js")return {createClient};
+   if(name.endsWith("account-export-worker-guard.mjs"))return {exportWorkerOrigin};
+   if(name.endsWith("account-export-input"))return {readBoundedExportJson:request=>request.json()};
+   return {};
+  };
+  const exports={};
+  new Function("require","exports","process","fetch",compiled)(deps,exports,{env},async(input,init)=>{dispatches.push({input,redirect:init.redirect});return new Response("{}")});
+  const result=await exports.POST(new Request("https://hoopcheck.online/api/account/export-media",{method:"POST",headers:{"authorization":"Bearer fixture","content-type":"application/json"},body:JSON.stringify({action:"manifest",job:"11111111-1111-4111-8111-111111111111"})}));
+  return {status:result.status,calls,dispatches};
+ };
+ for(const config of [{url:"https://"+"b".repeat(20)+".supabase.co"},{url:origin+"/rest"},{refValue:"bad"}]){
+  assert.deepEqual(await fixture(config),{status:503,calls:[],dispatches:[]});
+ }
+ assert.deepEqual(await fixture({destination:"https://other.invalid/auth/v1/user"}),{status:503,calls:[origin],dispatches:[]});
+ assert.deepEqual(await fixture({rotate:true}),{status:503,calls:[origin],dispatches:[]});
+ assert.deepEqual(await fixture({url:origin+"/"}),{status:403,calls:[origin],dispatches:[{input:origin+"/auth/v1/user",redirect:"error"}]});
+});
