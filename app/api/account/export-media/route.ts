@@ -15,8 +15,9 @@ export async function POST(request:Request){
  const token=request.headers.get("authorization")?.match(/^Bearer ([^\s]{1,16384})$/i)?.[1];
  if(!token)return fail(401);
  if(new URL(request.url).search||!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))return fail(400);
- const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
- if(!url||!key)return fail(503);
+ const projectRef=process.env.ACCOUNT_EXPORT_EXPECTED_PROJECT_REF;
+ const source=exportWorkerOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL,projectRef),key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+ if(!source||!key)return fail(503);
  try{
   const deadline=AbortSignal.any([request.signal,AbortSignal.timeout(60000)]);
   let value:unknown;
@@ -28,8 +29,15 @@ export async function POST(request:Request){
   if(body.action==="manifest"&&(Object.keys(body).some(k=>!["action","job","after"].includes(k))||(body.after!==undefined&&body.after!==null&&(typeof body.after!=="string"||!uuid.test(body.after)))))return fail(400);
   if(body.action==="download"&&(Object.keys(body).some(k=>!["action","job","item"].includes(k))||typeof body.item!=="string"||!uuid.test(body.item)))return fail(400);
   if(body.action==="chunk"&&(process.env.ACCOUNT_EXPORT_MEDIA_RANGE_ENABLED!=="true"||Object.keys(body).some(k=>!["action","job","item","offset","etag"].includes(k))||typeof body.item!=="string"||!uuid.test(body.item)||typeof body.offset!=="number"||!Number.isSafeInteger(body.offset)||body.offset<0||!(body.etag===null||strongMediaEtag(body.etag))))return fail(400);
-  const scopedFetch:typeof fetch=(input,init)=>fetch(input,{...init,redirect:"error",signal:init?.signal?AbortSignal.any([init.signal,deadline]):deadline});
-  const scoped=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token},fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}});
+  const scopedFetch:typeof fetch=(input,init)=>{
+   const target=new URL(input instanceof Request?input.url:input);
+   if(target.origin!==source||target.username||target.password||target.hash||!enabled()||
+      process.env.ACCOUNT_EXPORT_EXPECTED_PROJECT_REF!==projectRef||
+      exportWorkerOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL,projectRef)!==source||
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!==key)throw Error("Export project unavailable.");
+   return fetch(input,{...init,redirect:"error",cache:"no-store",signal:init?.signal?AbortSignal.any([init.signal,deadline]):deadline});
+  };
+  const scoped=createClient(source,key,{global:{headers:{Authorization:"Bearer "+token},fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}});
   const activeMode=()=>enabled()&&(body.action!=="chunk"||process.env.ACCOUNT_EXPORT_MEDIA_RANGE_ENABLED==="true");
   async function owner(){
    if(deadline.aborted||!activeMode())return null;
@@ -53,14 +61,17 @@ export async function POST(request:Request){
    return NextResponse.json(data,{headers});
   }
   const serviceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const source=exportWorkerOrigin(url,process.env.ACCOUNT_EXPORT_EXPECTED_PROJECT_REF);
-  if(!serviceKey||!source)return fail(503);
-  const admin=createClient(source,serviceKey,{global:{fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}});
+  if(!serviceKey)return fail(503);
+  const privilegedFetch:typeof fetch=(input,init)=>{
+   if(process.env.SUPABASE_SERVICE_ROLE_KEY!==serviceKey)throw Error("Export credential unavailable.");
+   return scopedFetch(input,init);
+  };
+  const admin=createClient(source,serviceKey,{global:{fetch:privilegedFetch},auth:{persistSession:false,autoRefreshToken:false}});
   const read=(locator:{bucket:string;path:string},signal:AbortSignal,headers:Record<string,string>={})=>{
    if(!activeMode()||signal.aborted)throw Error("Media unavailable.");
    const target=new URL(source);
    target.pathname="/storage/v1/object/authenticated/"+encodeURIComponent(locator.bucket)+"/"+locator.path.split("/").map(encodeURIComponent).join("/");
-   return scopedFetch(target.toString(),{headers:{Authorization:"Bearer "+serviceKey,apikey:serviceKey,"Accept-Encoding":"identity",...headers},signal,cache:"no-store"});
+   return privilegedFetch(target.toString(),{headers:{Authorization:"Bearer "+serviceKey,apikey:serviceKey,"Accept-Encoding":"identity",...headers},signal,cache:"no-store"});
   };
   const id=body.item as string,job=body.job;
   const resolve=async()=>{
