@@ -6,6 +6,7 @@ import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import TeamOfficialPrivateImage from "../../components/TeamOfficialPrivateImage";
 import VerifiedClubRoster from "../../components/VerifiedClubRoster";
+import ClubReviewAlertPreference from "../../components/ClubReviewAlertPreference";
 import ArenaClubSetup from "../../components/ArenaClubSetup";
 import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 
@@ -177,6 +178,7 @@ export default function TeamDashboardPage() {
     </>}
 
     {approvedCount>0&&teamId&&<VerifiedClubRoster kind="club" teamId={teamId}/>}
+    {DIRECTORY_ACCEPTED&&process.env.NEXT_PUBLIC_TEAM_HQ_REVIEW_ALERTS_ACCEPTED==="true"&&userId&&teamId&&claims.some(c=>c.status==="approved"&&c.entity_id===teamId&&c.team_directory==="men")&&<ClubReviewAlertPreference key={userId+":"+teamId} owner={userId} teamId={teamId}/>}
     {approvedCount>0&&teamId&&userId&&teams.some(team=>team.id===teamId)&&<VerifiedAccountBoundary><ArenaClubSetup owner={userId} teamId={teamId}/></VerifiedAccountBoundary>}
     {!approvedCount ? <section className="dashboard-card" style={{ marginTop: 18 }}>
       <h2>{pendingCount ? "Your claim is under review" : "Represent a basketball team?"}</h2>

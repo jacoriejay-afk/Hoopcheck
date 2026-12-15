@@ -166,3 +166,23 @@ test("auto-approval uses a separate exact-ID RPC and is off by default",async()=
   if(calls.length)assert.deepEqual(calls[0],{p_post:f.options.postId,p_fence:lease.fence,p_asset:"asset_fixture",p_job:"moderation_fixture"});
  }
 });
+
+
+test("isolated auto-approval does not submit moderation when generated captions are missing",async()=>{
+ const f=fixture({state:"transferred"});
+ const status=await advanceReviewedReelModeration({...f.options,allowAutomation:true,provider:{...f.options.provider,async asset(post,upload,options){
+  assert.equal(post,postId);assert.equal(upload,"upload_fixture");assert.equal(options.requireGeneratedCaptions,true);return null;
+ }}});
+ assert.equal(status,"processing");
+ assert.ok(!f.calls.some(([name])=>name==="advance_reviewed_reel_work"||name==="moderate"));
+});
+test("isolated provider waits for the exact ready generated track, not embedded captions",async()=>{
+ const env={HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",HOOPREELS_ISOLATED_AUTO_PUBLISH:"true",MUX_TOKEN_ID:"test-id",MUX_TOKEN_SECRET:"test-secret"};
+ const heldCaption={id:"track_fixture",type:"text",text_type:"subtitles",text_source:"generated_vod",passthrough:"hoopcheck-isolated-reel-scan",status:"preparing"};
+ for(const [tracks,ready] of [[[],false],[[{...heldCaption,status:"ready",text_source:"embedded"}],false],[[heldCaption],false],[[{...heldCaption,status:"ready"}],true]]){
+  const p=createReviewedReelProvider({env,fetcher:async url=>Response.json({data:url.includes("/uploads/")?
+   {id:"upload_fixture",status:"asset_created",asset_id:"asset_fixture",new_asset_settings:{passthrough:"hc-reel:"+postId,playback_policies:["signed"]}}:
+   {id:"asset_fixture",status:"ready",passthrough:"hc-reel:"+postId,duration:8,playback_ids:[{id:"playback_fixture",policy:"signed"}],tracks}})});
+  assert.equal(Boolean(await p.asset(postId,"upload_fixture",{requireGeneratedCaptions:true})),ready);
+ }
+});
