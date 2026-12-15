@@ -48,6 +48,22 @@ async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(
     ]);
   }finally{clearTimeout(timer);cancel?.removeEventListener("abort",abort);}
 }
+/** Reference-only recipient inbox. Opening a post must recheck existing feed visibility. */
+export async function readReceivedFeedShares(client:SupabaseClient,userId:string,cancel?:AbortSignal):Promise<{postId:string;createdAt:string}[]>{
+  if(!uuid.test(userId))throw Error("Invalid share recipient");
+  return withFeedReadSession(client,userId,async(header,signal)=>{
+    const result=await client.from("hoopfeed_post_shares").select("id,post_id,recipient_id,created_at").eq("recipient_id",userId)
+      .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100).setHeader("Authorization",header).abortSignal(signal);
+    if(result.error||!Array.isArray(result.data)||result.data.length>100)throw Error("Shared posts unavailable");
+    const ids=new Set<string>(), posts=new Map<string,{postId:string;createdAt:string}>();
+    for(const row of result.data){
+      if(!row||typeof row.id!=="string"||!validCursor(row)||ids.has(row.id)||row.recipient_id!==userId||typeof row.post_id!=="string"||!uuid.test(row.post_id))throw Error("Shared posts unavailable");
+      ids.add(row.id);
+      if(!posts.has(row.post_id))posts.set(row.post_id,{postId:row.post_id,createdAt:row.created_at});
+    }
+    return [...posts.values()];
+  },cancel);
+}
 export async function readSharedFeedPost(client: SupabaseClient, userId: string, postId: string, now = new Date()): Promise<FeedPost | null> {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid shared post");
   return withFeedReadSession(client,userId,async (header,signal) => {

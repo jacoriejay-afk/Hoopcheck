@@ -3,6 +3,7 @@ import {Alert,ScrollView,Text,View} from "react-native";
 import {useRouter} from "expo-router";
 import {Button,GlassCard,Input} from "../../src/primitives";
 import {CourtWorkspaceIntro} from "../../components/CourtWorkspaceIntro";
+import {ClubReviewAlertPreference} from "../../components/ClubReviewAlertPreference";
 import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
 import {nativeDirection} from "../../src/native/languageCopy";
 import {useEntryTheme} from "../../src/theme";
@@ -85,6 +86,7 @@ function StaffContent({owner}:{owner:string}){
  <Input accessibilityLabel="Opening details" placeholder="Details (optional)" value={description} editable={!busy} multiline maxLength={2000} onChangeText={setDescription}/>
  <Button disabled={busy||title.trim().length<3} onPress={()=>void run({action:"roster_create",...scope,title,season,description})}>Create opening</Button>
  </View>}
+ {SCOPED&&!rosterOnly&&scope.directory==="men"&&process.env.EXPO_PUBLIC_TEAM_HQ_REVIEW_ALERTS_ACCEPTED==="true"&&<ClubReviewAlertPreference key={owner+":"+scope.clubId} owner={owner} teamId={scope.clubId}/>}
  {!rosterOnly&&<><Input accessibilityLabel="Organization staff email" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" maxLength={254} value={email} editable={!busy} onChangeText={setEmail}/>
  <Button disabled={busy||!email.trim()} onPress={()=>void run({action:"invite",...scope,email:email.trim()})}>Create invitation</Button>
  {created?<Text selectable style={copy}>{created}</Text>:null}
