@@ -6,7 +6,7 @@ import { useMotionSetting } from "../src/motion/Provider";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useEntryTheme } from "../src/theme";
 
-type Variant = "teams" | "leagues" | "players" | "profile" | "fixtures" | "feed";
+type Variant = "teams" | "leagues" | "players" | "profile" | "fixtures" | "feed" | "comments";
 
 function Bone({color,style}:{color:string;style:ViewStyle}){
   return <View style={[{backgroundColor:color,borderRadius:5},style]}/>;
@@ -34,6 +34,11 @@ export function ContentLoadingPlaceholder({label,variant}:{label:string;variant:
           <View style={{flexDirection:"row",gap:12,alignItems:"center"}}><Bone color={color} style={{width:58,height:58,borderRadius:29}}/><View style={{flex:1,gap:7}}><Bone color={color} style={{height:18,width:"63%"}}/><Bone color={color} style={{height:10,width:"38%"}}/></View></View>
           <View style={{flexDirection:"row",gap:10}}>{[0,1,2].map(i=><Bone key={i} color={color} style={{flex:1,height:22}}/>)}</View>
         </View>
+      </>:variant==="comments"?<>
+        {[0,1].map(i=><View key={i} style={{flexDirection:"row",gap:10,paddingVertical:7,alignItems:"flex-start"}}>
+          <Bone color={color} style={{width:30,height:30,borderRadius:15}}/>
+          <View style={{flex:1,gap:7}}><Bone color={color} style={{width:"32%",height:12}}/><Bone color={color} style={{width:i===0?"80%":"59%",height:12}}/></View>
+        </View>)}
       </>:variant==="feed"?<>
         {[0,1].map(i=><View key={i} style={{gap:10,paddingVertical:12,borderBottomWidth:1,borderColor:color}}>
           <View style={{flexDirection:"row",gap:10,alignItems:"center"}}><Bone color={color} style={{width:34,height:34,borderRadius:17}}/><Bone color={color} style={{height:14,width:"40%"}}/></View>
