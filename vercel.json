@@ -203,7 +203,9 @@
       "fix/hoopdata-provider-plan-isolation": false,
       "fix/team-hq-game-submission-scope": false,
       "fix/reel-isolated-worker-entrypoint": false,
-      "fix/hoopreels-completed-scan-evidence": false
+      "fix/hoopreels-completed-scan-evidence": false,
+      "fix/reel-wait-for-captions-before-scan": false,
+      "fix/reel-worker-install-ffmpeg": false
     }
   }
 }

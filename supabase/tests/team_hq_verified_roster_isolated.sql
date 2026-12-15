@@ -18,7 +18,7 @@ CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql 
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,is_adult boolean,moderation_status text,player_verified boolean,display_name text);
 CREATE TABLE public.teams(id uuid PRIMARY KEY,name text,active boolean);
 CREATE TABLE public.player_team_affiliations(id uuid PRIMARY KEY,user_id uuid,team_id uuid,verified boolean,relationship text,start_date date,end_date date,evidence_url text);
-CREATE TABLE public.profile_claim_requests(requester_id uuid,entity_type text,entity_id uuid,status text);
+CREATE TABLE public.profile_claim_requests(requester_id uuid,entity_type text,entity_id uuid,status text,team_directory text);
 CREATE TABLE public.admin_roles(user_id uuid,role text);
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid);
@@ -32,7 +32,7 @@ INSERT INTO public.profiles VALUES
 INSERT INTO public.teams VALUES(public.fixture_id(11),'Fixture Club',true),(public.fixture_id(12),'Other Club',true);
 INSERT INTO public.player_team_affiliations VALUES(public.fixture_id(21),public.fixture_id(1),public.fixture_id(11),true,'current',NULL,NULL,'private evidence'),
  (public.fixture_id(22),public.fixture_id(5),public.fixture_id(11),true,'current',NULL,NULL,'private evidence');
-INSERT INTO public.profile_claim_requests VALUES(public.fixture_id(2),'team',public.fixture_id(11),'approved'),(public.fixture_id(3),'team',public.fixture_id(12),'approved');
+INSERT INTO public.profile_claim_requests VALUES(public.fixture_id(2),'team',public.fixture_id(11),'approved','men'),(public.fixture_id(3),'team',public.fixture_id(12),'approved','men'),(public.fixture_id(3),'team',public.fixture_id(11),'approved','women');
 INSERT INTO public.admin_roles VALUES(public.fixture_id(4),'admin');
 DO $$ BEGIN
  IF has_table_privilege('authenticated','hoopcheck_club_roster_private.consent','SELECT')
@@ -58,7 +58,7 @@ DO $$ DECLARE r jsonb; dispute uuid; BEGIN
  r:=public.club_roster_execute('club',public.fixture_id(11));
  IF jsonb_array_length(r)<>1 OR r->0->>'player_name'<>'Fixture Player' OR r::text LIKE '%private evidence%' THEN RAISE EXCEPTION 'Consented roster mismatch';END IF;
  PERFORM set_config('test.actor',public.fixture_id(3)::text,true);
- BEGIN PERFORM public.club_roster_execute('club',public.fixture_id(11));RAISE EXCEPTION 'Foreign club access';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ BEGIN PERFORM public.club_roster_execute('club',public.fixture_id(11));RAISE EXCEPTION 'Foreign or same-ID women-only club claim access';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  PERFORM set_config('test.actor',public.fixture_id(1)::text,true);
  r:=public.club_roster_execute('dispute',public.fixture_id(21),'Fixture incorrect affiliation');
  IF r->>'status'<>'pending' THEN RAISE EXCEPTION 'Dispute failed';END IF;

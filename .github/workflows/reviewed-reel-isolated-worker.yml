@@ -51,8 +51,15 @@ jobs:
           test -n "$APPROVED_POST_ID"
           test "$POST_ID" = "$APPROVED_POST_ID"
           printf '%s' "$POST_ID" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-          command -v ffmpeg >/dev/null
-          command -v ffprobe >/dev/null
+      - name: Ensure video inspection tools are installed
+        run: |
+          set -eu
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg >/dev/null || { echo '::error::ffmpeg is unavailable; no Reel operation attempted.'; exit 1; }
+          command -v ffprobe >/dev/null || { echo '::error::ffprobe is unavailable; no Reel operation attempted.'; exit 1; }
       - name: Execute one fenced isolated Reel operation
         env:
           OPERATION: ${{ inputs.operation }}

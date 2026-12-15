@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -457,4 +457,21 @@ test('feed reads tolerate same-session token rotation, reject replacement sessio
   assert.equal(page.posts.length, 1);
   await assert.rejects(readFeedPage(rotatingClient(jwt(otherSid, 1)), uid, undefined, false, now), /Account changed/);
   await assert.rejects(readFeedPage(rotatingClient(jwt(sid, 1), otherUser), uid, undefined, false, now), /Account changed/);
+});
+
+test('received feed shares are recipient-only reference rows and reject mismatched owners', async()=>{
+  const calls=[];
+  const valid={id:id(4),post_id:id(1),recipient_id:uid,created_at:now.toISOString()};
+  const db=signedClient(async(input,options)=>{calls.push({url:new URL(String(input)),options});return Response.json([valid,{...valid,id:id(5)}]);});
+  assert.deepEqual(await readReceivedFeedShares(db,uid),[{postId:id(1),createdAt:now.toISOString()}]);
+  assert.equal(calls[0].url.pathname,'/rest/v1/hoopfeed_post_shares');
+  assert.equal(calls[0].url.searchParams.get('recipient_id'),'eq.'+uid);
+  assert.equal(calls[0].url.searchParams.get('select'),'id,post_id,recipient_id,created_at');
+  assert.equal(calls[0].url.searchParams.get('limit'),'100');
+  await assert.rejects(readReceivedFeedShares(signedClient(async()=>Response.json([{...valid,recipient_id:id(8)}])),uid));
+  await assert.rejects(readReceivedFeedShares(signedClient(async()=>Response.json([valid,valid])),uid));
+  await assert.rejects(readReceivedFeedShares(signedClient(async()=>Response.json([{...valid,post_id:'invalid'}])),uid));
+  const changed=signedClient(async()=>Response.json([valid]));let reads=0;
+  changed.auth.getSession=async()=>({data:{session:{user:{id:reads++===0?uid:id(9)},access_token:'fixture-viewer'}},error:null});
+  await assert.rejects(readReceivedFeedShares(changed,uid));
 });
