@@ -1,0 +1,39 @@
+name: Process Google Play production subscription notifications
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11,26,41,56 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-play-production-notifications
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.HOOPCHECK_PLAY_PRODUCTION_RTDN_RUN_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: hoopcheck-play-production
+    steps:
+      - name: Process one durable notification lease
+        env:
+          WORKER_KEY: ${{ secrets.HOOPCHECK_PLAY_PRODUCTION_RTDN_WORKER_KEY }}
+        run: |
+          set -eu
+          if ! printf '%s' "$WORKER_KEY" | grep -Eq '^[a-f0-9]{64}$'; then
+            echo '::error::Production Play notification worker credential unavailable.'
+            exit 1
+          fi
+          if ! status="$(curl --silent --show-error --max-time 45 --output /dev/null --write-out '%{http_code}' \
+            --request POST --header "Authorization: Bearer $WORKER_KEY" \
+            'https://hoopcheck.online/api/mobile/play/notifications/work')"; then
+            echo '::error::Play notification worker connection failed; no retry in this run.'
+            exit 1
+          fi
+          if [ "$status" != 204 ]; then
+            echo "::error::Play notification worker returned HTTP $status."
+            exit 1
+          fi
+          echo 'Play worker acknowledged one reconciliation attempt or an empty queue.'
