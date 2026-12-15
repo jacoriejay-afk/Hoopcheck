@@ -1,6 +1,6 @@
 import {readFile} from "node:fs/promises";
 import ts from "typescript";
-const allowed=new Set(["alert-preferences","announcement","runtime","push-delivery","push-registration","push-tap","push-worker","push-scheduler"].map(name=>new URL("../lib/admin-ops/"+name+".ts",import.meta.url).href));
+const allowed=new Set(["priority-alerts","alert-preferences","announcement","runtime","push-delivery","push-registration","push-tap","push-worker","push-scheduler"].map(name=>new URL("../lib/admin-ops/"+name+".ts",import.meta.url).href));
 allowed.add(new URL("../lib/admin-health/core.ts",import.meta.url).href);
 export async function load(url,context,nextLoad){
  if(!allowed.has(url))return nextLoad(url,context);
