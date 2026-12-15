@@ -36,3 +36,21 @@ test("a claimed slot is not charged or fetched again",async()=>{
  assert.equal(reserves,1);
  assert.equal(result.state,"already-claimed");
 });
+
+test("international plans are independently configured, with no fallback for missing providers in explicit mode",()=>{
+ const {resolveInternationalFixturePlan}=load("hoopdata-international-fixtures");
+ assert.equal(resolveInternationalFixturePlan("highlightly",{HOOPDATA_INTERNATIONAL_PLAN:"free"}),"free");
+ const env={HOOPDATA_INTERNATIONAL_PLAN:"paid",HOOPDATA_HIGHLIGHTLY_PLAN:"free",HOOPDATA_SPORTAPI_PLAN:"basic"};
+ assert.equal(resolveInternationalFixturePlan("highlightly",env),"free");
+ assert.equal(resolveInternationalFixturePlan("sportapi",env),"basic");
+ assert.equal(resolveInternationalFixturePlan("sportdb",env),null);
+ assert.equal(resolveInternationalFixturePlan("highlightly",{...env,HOOPDATA_HIGHLIGHTLY_PLAN:""}),null);
+ assert.equal(resolveInternationalFixturePlan("sportapi",{...env,HOOPDATA_SPORTAPI_PLAN:" basic "}),null);
+});
+test("all three international entry points resolve the individual provider plan",()=>{
+ for(const route of ["probe","stage","publish"]){
+  const source=readFileSync(new URL("../app/api/cron/hoopdata-international-"+route+"/route.ts",import.meta.url),"utf8");
+  assert.match(source,/resolveInternationalFixturePlan\(/);
+  assert.doesNotMatch(source,/process\.env\.HOOPDATA_INTERNATIONAL_PLAN/);
+ }
+});

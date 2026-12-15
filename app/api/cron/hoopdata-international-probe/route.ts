@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { fetchInternationalFixtureDay, fixtureProviders, type FixtureProvider } from "../../../../lib/hoopdata-international-fixtures";
+import { fetchInternationalFixtureDay, fixtureProviders, resolveInternationalFixturePlan, type FixtureProvider } from "../../../../lib/hoopdata-international-fixtures";
 import type { RightsGrant } from "../../../../lib/hoopdata-provider-rights";
 
 export const dynamic="force-dynamic";
@@ -21,7 +21,7 @@ export async function POST(request:NextRequest){
     const {provider,leagueId,date}=body as {provider:FixtureProvider;leagueId:string;date:string};
     const now=new Date(),day=Date.parse(date+"T00:00:00Z"),today=Date.parse(now.toISOString().slice(0,10)+"T00:00:00Z");
     if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date||day<today||day>today+30*86400000)return reply({error:"Choose a valid upcoming date within 30 days"},400);
-    const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY,plan=process.env.HOOPDATA_INTERNATIONAL_PLAN??"",raw=process.env.HOOPDATA_INTERNATIONAL_RIGHTS??"";
+    const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY,plan=resolveInternationalFixturePlan(provider,process.env),raw=process.env.HOOPDATA_INTERNATIONAL_RIGHTS??"";
     if(!url||!key||!plan||!raw||raw.length>100000)return reply({error:"Reviewed evaluation configuration required"},503);
     const grants:RightsGrant[]=JSON.parse(raw);
     if(!Array.isArray(grants)||grants.length<1||grants.length>1000)return reply({error:"Reviewed evaluation rights required"},503);

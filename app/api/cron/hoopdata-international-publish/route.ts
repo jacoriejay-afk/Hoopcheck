@@ -1,7 +1,7 @@
 import {timingSafeEqual} from "node:crypto";
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
-import {fixtureProviders,type FixtureProvider} from "../../../../lib/hoopdata-international-fixtures";
+import {fixtureProviders,resolveInternationalFixturePlan,type FixtureProvider} from "../../../../lib/hoopdata-international-fixtures";
 import {evaluateProviderRights,type RightsGrant} from "../../../../lib/hoopdata-provider-rights";
 export const dynamic="force-dynamic";
 export const maxDuration=30;
@@ -13,7 +13,7 @@ export async function POST(req:NextRequest){
  try{
  const input=await req.json(),provider=input?.provider as FixtureProvider,gameId=input?.gameId;
  if(!fixtureProviders.includes(provider)||typeof gameId!=="string"||! /^[1-9][0-9]{0,17}$/.test(gameId))return reply({error:"Invalid fixture"},400);
- const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY,plan=process.env.HOOPDATA_INTERNATIONAL_PLAN??"",raw=process.env.HOOPDATA_INTERNATIONAL_RIGHTS??"";
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY,plan=resolveInternationalFixturePlan(provider,process.env),raw=process.env.HOOPDATA_INTERNATIONAL_RIGHTS??"";
  if(!url||!key||!plan||!raw||raw.length>100000||provider==="sportdb"&&["free","basic"].includes(plan.trim().toLowerCase()))return reply({error:"Reviewed configuration required"},503);
  const grants:RightsGrant[]=JSON.parse(raw);if(!Array.isArray(grants)||grants.length<1||grants.length>1000)return reply({error:"Reviewed rights required"},503);
  const db=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});

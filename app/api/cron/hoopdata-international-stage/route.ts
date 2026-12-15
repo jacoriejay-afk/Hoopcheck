@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest,NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { fetchInternationalFixtureDay,type FixtureProvider } from "../../../../lib/hoopdata-international-fixtures";
+import { fetchInternationalFixtureDay,fixtureProviders,resolveInternationalFixturePlan,type FixtureProvider } from "../../../../lib/hoopdata-international-fixtures";
 import { fixtureJobs,fixtureCacheExpiry,fixturePublicationExpiry } from "../../../../lib/hoopdata-international-sync";
 import type { RightsGrant } from "../../../../lib/hoopdata-provider-rights";
 export const dynamic="force-dynamic";
@@ -14,13 +14,16 @@ export async function POST(req:NextRequest){
  const a=Buffer.from(req.headers.get("authorization")??""),b=Buffer.from("Bearer "+(secret??""));
  if(!secret||a.length!==b.length||!timingSafeEqual(a,b))return reply({error:"Unauthorized"},401);
  try{
-  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY,plan=process.env.HOOPDATA_INTERNATIONAL_PLAN??"",raw=process.env.HOOPDATA_INTERNATIONAL_RIGHTS??"";
-  if(!url||!key||!plan||!raw||raw.length>100000)return reply({error:"Configuration required"},503);
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY,raw=process.env.HOOPDATA_INTERNATIONAL_RIGHTS??"";
+  if(!url||!key||!raw||raw.length>100000)return reply({error:"Configuration required"},503);
   const grants:RightsGrant[]=JSON.parse(raw);
   if(!Array.isArray(grants)||grants.length<1||grants.length>1000)return reply({error:"Reviewed rights required"},503);
   const runAt=new Date();
   const slot=Math.floor(runAt.getTime()/21600000);
-  const eligible=grants.filter(g=>g.kind==="fixtures"&&g.plan===plan&&["highlightly","sportapi","sportdb"].includes(g.provider)).map(g=>({provider:g.provider as FixtureProvider,leagueId:g.competitionId})).filter(g=>fixtureCacheExpiry({...g,date:runAt.toISOString().slice(0,10)},plan,grants,runAt));
+  const eligible=grants.filter(g=>g.kind==="fixtures"&&fixtureProviders.includes(g.provider as FixtureProvider)).map(g=>({provider:g.provider as FixtureProvider,leagueId:g.competitionId})).filter(g=>{
+   const plan=resolveInternationalFixturePlan(g.provider,process.env);
+   return plan!==null&&fixtureCacheExpiry({...g,date:runAt.toISOString().slice(0,10)},plan,grants,runAt)!==null;
+  });
   const jobs=fixtureJobs(runAt,eligible);
   const db=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
   // Retention cleanup also runs when no eligible jobs remain.
@@ -30,7 +33,8 @@ export async function POST(req:NextRequest){
   const publicationEnabled=process.env.HOOPDATA_INTERNATIONAL_AUTOPUBLISH_ENABLED==="true";
   let canonicalWrites=false;
   for(const job of jobs){
-   if(!fixtureCacheExpiry(job,plan,grants,new Date()))continue;
+   const plan=resolveInternationalFixturePlan(job.provider,process.env);
+   if(!plan||!fixtureCacheExpiry(job,plan,grants,new Date()))continue;
    const signal=AbortSignal.timeout(16000);
    const result=await fetchInternationalFixtureDay({...job,key:process.env[keyNames[job.provider]],plan,grants},{
     now:()=>new Date(),fetcher:(input,init)=>fetch(input,{...init,signal:AbortSignal.any([signal,init?.signal??signal])}),
@@ -47,12 +51,12 @@ export async function POST(req:NextRequest){
     blockUntil:async(pool,until)=>{const {data,error}=await db.rpc("hoopdata_block_provider",{p_pool:pool,p_until:until}).abortSignal(signal);if(error||data!==true)throw Error("Cooldown unavailable");}
    });
    if(result.state!=="ok"){records.push({...job,state:result.state});continue;}
-   const observed=new Date(),expiry=fixtureCacheExpiry(job,plan,grants,observed);
+   const observed=new Date(),expiry=resolveInternationalFixturePlan(job.provider,process.env)===plan?fixtureCacheExpiry(job,plan,grants,observed):null;
    if(!expiry){records.push({...job,state:"rights-blocked"});continue;}
    const {data,error}=await db.rpc("hoopdata_stage_international_day",{p_provider:job.provider,p_league:job.leagueId,p_date:job.date,p_observed:observed.toISOString(),p_expires:expiry,p_rows:result.fixtures}).abortSignal(AbortSignal.timeout(5000));
    if(error||data!==true){records.push({...job,state:"stage-failed",fixtureCount:result.fixtures.length});continue;}
    if(!publicationEnabled){records.push({...job,state:"staged",fixtureCount:result.fixtures.length});continue;}
-   const publicationExpiry=fixturePublicationExpiry(job,plan,grants,new Date());
+   const publicationExpiry=resolveInternationalFixturePlan(job.provider,process.env)===plan?fixturePublicationExpiry(job,plan,grants,new Date()):null;
    if(!publicationExpiry){records.push({...job,state:"publication-rights-blocked",fixtureCount:result.fixtures.length});continue;}
    const pub=await db.rpc("hoopdata_publish_mapped_schedule_day",{p_provider:job.provider,p_league:job.leagueId,p_date:job.date,p_observed:observed.toISOString(),p_rights_until:publicationExpiry}).abortSignal(AbortSignal.timeout(5000));
    if(pub.error||!pub.data||typeof pub.data.published!=="number"){records.push({...job,state:"publication-failed",fixtureCount:result.fixtures.length});continue;}
