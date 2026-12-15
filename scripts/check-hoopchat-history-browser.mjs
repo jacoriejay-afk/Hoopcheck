@@ -193,7 +193,11 @@ try {
   }
   await back.click();
   await page.getByRole("button", {name: "All", exact: true}).click();
-  await page.getByRole("searchbox").fill("Fixture");
+  const searchbox=page.getByRole("searchbox");
+  await searchbox.fill("no-such-checked-conversation");
+  await inbox.getByRole("status").filter({hasText:"No matching conversations"}).waitFor();
+  assert.equal(await inbox.getByText("Your courtside is open",{exact:true}).count(),0);
+  await searchbox.fill("Fixture");
   await inbox.getByRole("button", { name: /Fixture Revoked/ }).click();
   await history.getByText("Conversation unavailable.", { exact: true }).waitFor();
   assert.equal(await history.locator("article").count(), 0);

@@ -53,7 +53,7 @@ import { supabase } from "../src/lib/supabase";
 import { requireOnline, useNetwork } from "../src/native/network";
 import {createChatRefreshCoordinator} from "../src/native/hoopChatRefresh";
 import { hoopChatAuthAction, withHoopChatDeadline } from "../src/native/hoopChatLoad";
-import { appendConversationPage, CHAT_HISTORY_PAGE_SIZE, matchesConversationSearch, readConversationPage, refreshConversationPage, type ContactMessage } from "../src/native/hoopChatHistory";
+import { appendConversationPage, CHAT_HISTORY_PAGE_SIZE, hasConversationSearch, matchesConversationSearch, readConversationPage, refreshConversationPage, type ContactMessage } from "../src/native/hoopChatHistory";
 import {nativeChatOutbox} from "../src/native/hoopChatOutbox";
 import {chatDeliveryMessage} from "../src/native/hoopChatOutboxCore";
 import { prepareConversationMessage, sendConversationMessage } from "../src/native/hoopChatSend";
@@ -347,6 +347,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   const effectiveFilter=mode==="all"&&(filter!=="unread"||hasUnread)?filter:"all";
   const isArchived=(id:string)=>mailbox.mailbox.archived.includes(id);
   const isPinned=(id:string)=>mailbox.mailbox.pins.includes(id);
+  const searchingInbox=hasConversationSearch(serverInboxEnabled,search,appliedServerQuery);
   const matchingThreads=visibleThreads.filter(row=>
     (effectiveFilter==="archived"?row.status==="accepted"&&isArchived(row.id)
       :!isArchived(row.id)&&inboxView(row.status,effectiveFilter,syncedCounts?.get(row.id))) &&
@@ -811,7 +812,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
       {loading&&!visibleThreads.length?<HoopCheckLoading compact label="Loading conversations…" />:null}
       {offline?<Text style={{color:theme.muted}}>Reconnect to view or send messages.</Text>:null}
-      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!search.trim()?<View style={{gap:7,paddingVertical:12,alignItems:"center",paddingHorizontal:16}}>
+      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:7,paddingVertical:12,alignItems:"center",paddingHorizontal:16}}>
         <Ionicons name="chatbubbles-outline" size={32} color={theme.muted}/>
         <Text style={{color:theme.foreground,fontWeight:"800"}}>
           {effectiveFilter==="unread"?words.noUnread:effectiveFilter==="archived"?words.noArchived:mode==="requests"||effectiveFilter==="requests"?words.noRequests:words.noChats}
@@ -825,7 +826,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           <TextInput accessibilityLabel="Search conversations by name or username" value={search} onChangeText={setSearch} maxLength={80} returnKeyType="search" onSubmitEditing={serverInboxEnabled?()=>navigateInbox("search"):undefined} placeholder={words.search} placeholderTextColor={theme.muted} style={{flex:1,minWidth:0,minHeight:46,paddingHorizontal:8,backgroundColor:"transparent",color:theme.foreground,...type("body",search||words.search)}} />
         </View>
         {serverInboxEnabled?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("search")}>Search all</Button><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("first")}>Clear search</Button></View>:null}
-        {effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&Boolean(search.trim())&&visibleThreads.length>0?<Text style={{color:theme.muted,paddingVertical:10}}>{ft("No matching results.")}</Text>:null}
+        {effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&searchingInbox?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,paddingVertical:10}}>{ft("No matching results.")}</Text>:null}
       </View>:null}</View>}
       footer={<View style={{gap:8}}>
 
