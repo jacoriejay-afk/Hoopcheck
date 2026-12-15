@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readFileSync,existsSync} from "node:fs";
 import ts from "typescript";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const js=ts.transpileModule(read("lib/roster-board.ts"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -20,11 +20,7 @@ test("draft and claimed-team role checks preserve authorization boundaries",()=>
  for(const role of ["fan","player","agent","team_manager"])assert.equal(canManageRoster(role,true,"normal",true),false);
  assert.equal(canManageRoster("manager",true,"blocked",true),false);assert.equal(canManageRoster("manager",false,"normal",true),false);assert.equal(canManageRoster("manager",true,"normal",false),false);
 });
-test("web mutations bind fresh verified session and exact team; no raw creator read or delete",()=>{
- const s=read("components/TeamRosterSpots.tsx");
- for(const fragment of ['getUser(s.access_token)','await stillCurrent(scope)','await approvedClaim(scope,teamId,c.signal)','.eq("id",spot.id).eq("team_id",teamId).eq("status","open")','.select(rosterFields).maybeSingle()','confirmed.id!==spot.id','onAuthStateChange','generation.current++'])assert.ok(s.includes(fragment),fragment);
- assert.ok(!s.includes(".delete("));assert.ok(!s.includes("SERVICE_ROLE"));
-});
+test("retired web roster research views are absent",()=>{for(const file of ["TeamRosterSpots","TeamPlayersHistory"])assert.equal(existsSync(new URL("../components/"+file+".tsx",import.meta.url)),false);});
 
 test("roster page fails closed on partial, duplicate, oversized or malformed results",()=>{
  const now=Date.parse("2026-12-04T00:00:00Z");
@@ -33,6 +29,5 @@ test("roster page fails closed on partial, duplicate, oversized or malformed res
  for(const invalid of [null,{},[row,row],[row,{...row,id:id(4),team_id:id(5)}],[{...row,expires_at:"2026-12-03T00:00:00Z"}],Array.from({length:21},(_,i)=>({...row,id:id(i+10)}))])assert.equal(parseRosterPage(invalid,id(2),now),null);
  assert.equal(parseRosterPage([],"bad",now),null);
  assert.equal(parseRosterPage([],id(2),NaN),null);
- const source=read("components/TeamRosterSpots.tsx");
- assert.ok(source.includes('if(parsed===null)throw Error("Roster response could not be verified")'));
+
 });
