@@ -195,7 +195,8 @@
       "integration/build25-yellow-native-schedule": false,
       "fix/deletion-auth-existing-catalog-upgrade": false,
       "fix/private-push-operational-scheduler": false,
-      "integration/build25-web-alert-read": false
+      "integration/build25-web-alert-read": false,
+      "fix/team-hq-logo-legacy-lookup-boundary": false
     }
   }
 }
