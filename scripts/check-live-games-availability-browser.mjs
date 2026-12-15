@@ -92,7 +92,25 @@ try {
   membership = "free";
   await page.reload();
   await exactHeading("MEMBERSHIP REQUIRED").waitFor();
-  console.log("PASS Live Games browser: access outage → schedule outage → genuine empty → verified Free gate");
+  membership = "pro";
+  await page.reload();
+  await scheduled.waitFor();
+  // Model an ordinary sign-out from a second tab, without navigating or
+  // refreshing the schedule tab. Both tabs share the browser session cookie.
+  const sibling = await context.newPage();
+  await sibling.route("**/*", route => route.fulfill({status:200,contentType:"text/html",body:"<!doctype html><title>Signed out fixture</title>"}));
+  await sibling.goto(`${base}/signed-out-fixture`);
+  await context.clearCookies({name:/^sb-ci-auth-token(?:\.\d+)?$/});
+  await sibling.evaluate(() => {
+    const channel = new BroadcastChannel("sb-ci-auth-token");
+    channel.postMessage({event:"SIGNED_OUT",session:null});
+    channel.close();
+  });
+  await page.locator("main.hc-live-hub-page").getByRole("link", {name:"Sign in",exact:true}).waitFor();
+  await page.getByTestId("scheduled-game-card").first().waitFor({state:"detached"});
+  assert.equal(new URL(page.url()).pathname,"/live-games");
+  await sibling.close();
+  console.log("PASS Live Games browser: availability, scoped reminder and cross-tab sign-out");
 } finally {
   await browser.close();
 }

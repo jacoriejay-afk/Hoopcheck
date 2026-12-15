@@ -21,6 +21,7 @@ function linkDependency(name) {
   const local = {
     "./dataCorrection.ts": "src/native/dataCorrection.ts",
     "./supportTopic.ts": "src/native/supportTopic.ts",
+    "./liveScheduleView.ts": "src/native/liveScheduleView.ts",
     "./hoopChatLink.ts": "src/native/hoopChatLink.ts",
     "../../../../lib/hoopgroups/private-group-notice-route.ts": "../../lib/hoopgroups/private-group-notice-route.ts",
     "../../../../lib/pre-sign/checks.ts": "../../lib/pre-sign/checks.ts",
@@ -402,6 +403,9 @@ test("protected native links preserve bounded post/search destinations without r
     [["fan-live"], "/fan-live", { gameId: id, section: "past", code: "secret" }, `/fan-live?gameId=${id}`],
     [["fan-live"], "/fan-live", { section: "results", side: "womens", token: "discard" }, "/fan-live?side=womens&section=past"],
     [["fan-live"], "/fan-live", { section: ["past","results"], token: "discard" }, "/fan-live"],
+    [["fan-live"], "/fan-live", { section: "my-teams", side: "womens", token: "discard" }, "/fan-live?side=womens&section=my-teams"],
+    [["fan-live"], "/fan-live", { section: ["my-teams","past"], token: "discard" }, "/fan-live"],
+    [["fan-live"], "/fan-live", { gameId: id, section: "my-teams" }, `/fan-live?gameId=${id}`],
     [["search"], "/search", { q: "x".repeat(200), token: "secret" }, "/search?q=" + "x".repeat(100)],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments, pathname, params });

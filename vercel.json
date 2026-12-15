@@ -192,6 +192,7 @@
       "fix/privacy-export-private-scheduler": false,
       "fix/deletion-auth-push-cascade": false,
       "integration/build25-yellow-closure": false,
+      "integration/build25-yellow-native-schedule": false,
       "fix/deletion-auth-existing-catalog-upgrade": false,
       "fix/private-push-operational-scheduler": false
     }

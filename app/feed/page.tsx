@@ -119,6 +119,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [msg,setMsg]=useState(""); const [refreshing,setRefreshing]=useState(false); const [mediaPickerOpen,setMediaPickerOpen]=useState(false); const [loading,setLoading]=useState(true); const [posting,setPosting]=useState(false); const [now,setNow]=useState(0); const pendingChecksRef = useRef<Set<string>>(new Set()); const textareaRef = useRef<HTMLTextAreaElement|null>(null); const touchStartY = useRef<number|null>(null);
   const publication = useRef<"idle" | "sending" | "unconfirmed">("idle");
   const [publicationUnconfirmed, setPublicationUnconfirmed] = useState(false);
+  const [publicationStorageUnavailable, setPublicationStorageUnavailable] = useState(false);
   const [accessCheckFailed, setAccessCheckFailed] = useState(false);
   const [feedLoadFailed,setFeedLoadFailed]=useState(false);
   const [attendanceHandoff,setAttendanceHandoff]=useState(false);
@@ -320,12 +321,12 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
 
   function chooseSegment(next: Segment) {
     setSegment(next); setVisibleLimit(30); setLinkedPostId(undefined);
-    if (user) localStorage.setItem(`hoopfeed-segment:${user.id}`, next);
+    try { if (user) localStorage.setItem(`hoopfeed-segment:${user.id}`, next); } catch { /* This preference is optional. */ }
   }
 
   function chooseSort(next: FeedSort) {
     setSort(next); setVisibleLimit(30); setLinkedPostId(undefined);
-    if (user) localStorage.setItem(`hoopfeed-sort:${user.id}`, next);
+    try { if (user) localStorage.setItem(`hoopfeed-sort:${user.id}`, next); } catch { /* This preference is optional. */ }
   }
 
   function showSystemPost(id: string) {
@@ -357,10 +358,22 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     setAdminRole(resolvedAdminRole);
     const memberActive= getHoopCheckEntitlements({ accountType:p?.account_type, subscription:s, isAdmin:resolvedAdminRole==="admin" }).canReadHoopFeed;
     if (p && memberActive) {
-      if(publicationReceiptsEnabled && localStorage.getItem(publicationStorageKey(u.id))){publication.current="unconfirmed";setPublicationUnconfirmed(true);}
-      const savedSegment = localStorage.getItem(`hoopfeed-segment:${u.id}`);
-      if (SEGMENTS.includes(savedSegment as Segment)) setSegment(savedSegment as Segment);
-      if (localStorage.getItem(`hoopfeed-sort:${u.id}`) === "Top") setSort("Top");
+      if(publicationReceiptsEnabled){
+        try {
+          if(localStorage.getItem(publicationStorageKey(u.id))){
+            publication.current="unconfirmed";setPublicationUnconfirmed(true);
+          }
+        } catch {
+          // An unreadable receipt is not proof that it is safe to post again.
+          // Keep the read-only feed available while publishing is locked.
+          publication.current="unconfirmed";setPublicationUnconfirmed(true);setPublicationStorageUnavailable(true);
+        }
+      }
+      try {
+        const savedSegment = localStorage.getItem(`hoopfeed-segment:${u.id}`);
+        if (SEGMENTS.includes(savedSegment as Segment)) setSegment(savedSegment as Segment);
+        if (localStorage.getItem(`hoopfeed-sort:${u.id}`) === "Top") setSort("Top");
+      } catch { /* Browse the feed with its defaults. */ }
       if(identityEnabled&&new URLSearchParams(window.location.search).get("tags")==="requests")setIdentityPanel({owner:u.id});
       setLoading(false);
       await Promise.all([load(u), loadFeedWorld(u.id, p).then(setWorld)]);
@@ -472,7 +485,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     try{
       const {data:{session}}=await supabase.auth.getSession();
       if(!session?.access_token||session.user.id!==user.id)throw Error("Sign in again.");
-      const key=publicationStorageKey(user.id),id=localStorage.getItem(key);
+      const key=publicationStorageKey(user.id);
+      let id:string|null;
+      try { id=localStorage.getItem(key); setPublicationStorageUnavailable(false); }
+      catch { setPublicationStorageUnavailable(true); throw Error("Publication storage is unavailable."); }
       if(!id){publication.current="idle";setMsg("No pending post.");setPublicationUnconfirmed(false);return;}
       const state=await resolvePublication(window.location.origin,session.access_token,id,cancelMissing);
       if((await supabase.auth.getSession()).data.session?.user.id!==user.id)throw Error("Your session changed.");
@@ -504,9 +520,17 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       const form=new FormData();
       if(publicationReceiptsEnabled){
         const key=publicationStorageKey(user.id);
-        if(localStorage.getItem(key)){publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("Check the previous publication before starting another post.");return;}
-        publicationId=crypto.randomUUID();
-        localStorage.setItem(key,publicationId);
+        try {
+          if(localStorage.getItem(key)){publication.current="unconfirmed";setPublicationUnconfirmed(true);setMsg("Check the previous publication before starting another post.");return;}
+          const id=crypto.randomUUID();
+          localStorage.setItem(key,id);
+          if(localStorage.getItem(key)!==id)throw Error("Publication storage did not save the receipt.");
+          publicationId=id;
+        } catch {
+          publication.current="unconfirmed";setPublicationUnconfirmed(true);setPublicationStorageUnavailable(true);
+          setMsg("Posting is paused until your browser can check the publication receipt. Your draft is kept.");
+          return;
+        }
         form.append("publication_id",publicationId);
       }
       form.append("kind","post");
@@ -573,7 +597,13 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         }catch{/* The private upload remains eligible for server cleanup. */}
         finally{clearTimeout(timer);}
       }
-      if(publicationId && !moderationStarted){const key=publicationStorageKey(user.id);if(localStorage.getItem(key)===publicationId)localStorage.removeItem(key);}
+      if(publicationId && !moderationStarted){
+        try { const key=publicationStorageKey(user.id);if(localStorage.getItem(key)===publicationId)localStorage.removeItem(key); }
+        catch {
+          publication.current="unconfirmed";setPublicationUnconfirmed(true);setPublicationStorageUnavailable(true);
+          setMsg("Posting is paused until your browser can check the publication receipt. Your draft is kept.");
+        }
+      }
       if(publication.current==="sending")publication.current="idle";
       setPosting(false);
     }
@@ -795,7 +825,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       {previews.length>0&&<div className="hf5-photo-grid" style={{marginTop:12}}>{previews.map((src,i)=><div key={i} className="hf5-photo-grid__item"><img src={src} alt={"Photo "+(i+1)+" preview"} /><button type="button" className="hf5-photo-grid__remove" onClick={()=>removePhoto(i)} aria-label={"Remove photo "+(i+1)}>✕</button></div>)}</div>}{videoPreview&&<div style={{marginTop:12}}><video src={videoPreview} controls playsInline style={{width:"100%",maxHeight:360,borderRadius:16}}/><button type="button" className="btn dark" style={{marginTop:8}} onClick={()=>{setVideo(null);if(videoPreview)URL.revokeObjectURL(videoPreview);setVideoPreview("");setMsg("");}}>Remove video</button><small>Video uploads require a caption for safety review.</small></div>}
       </div>
     </section>
-    {publicationReceiptsEnabled&&publicationUnconfirmed&&<div className="hc-feed-recovery" role="group" aria-label="Pending post"><p>A previous post is pending. Check its status before posting again.</p><div className="actions"><button type="button" className="btn" disabled={posting} onClick={()=>void recoverPublication()}>Check status</button><button type="button" className="btn dark" disabled={posting} onClick={()=>void recoverPublication(true)}>Cancel pending</button></div></div>}
+    {publicationReceiptsEnabled&&publicationUnconfirmed&&<div className="hc-feed-recovery" role="group" aria-label="Pending post"><p>{publicationStorageUnavailable?"Publication status is unavailable in this browser. Check again before posting.":"A previous post is pending. Check its status before posting again."}</p><div className="actions"><button type="button" className="btn" disabled={posting} onClick={()=>void recoverPublication()}>Check status</button><button type="button" className="btn dark" disabled={posting||publicationStorageUnavailable} onClick={()=>void recoverPublication(true)}>Cancel pending</button></div></div>}
     {msg && <p className="hc-feed-message" role="status">{msg}</p>}
     {feedLoadFailed&&<div className="hc-feed-recovery" role="status"><p>HoopFeed could not load. Retry to refresh posts.</p><button type="button" className="btn dark" disabled={refreshing} onClick={()=>{setRefreshing(true);void load(user).catch(()=>setFeedLoadFailed(true)).finally(()=>setRefreshing(false));}}>Retry feed</button></div>}
     {refreshing && <p className="hc-feed-pull-loading" role="status">Updating HoopFeed…</p>}

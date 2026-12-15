@@ -73,6 +73,7 @@ export default function Notifications() {
   const owner = useRef<string | null>(null);
   const marking = useRef(false);
   const paging = useRef(false);
+  const queuedPushRefresh = useRef<string|null>(null);
   const autoPage = useRef<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -104,6 +105,7 @@ export default function Notifications() {
   },[]);
   const load = useCallback(async () => {
     const current = ++generation.current;
+    queuedPushRefresh.current=null;
     setTotalUnread(null);
     owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); paging.current = false; marking.current=false;setBusy(false);setLoadingOlder(false); setHasMore(false); setRows([]); setLoading(true); setError(""); setFailed(false);
     try {
@@ -134,12 +136,25 @@ export default function Notifications() {
       if (current === generation.current) { setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again."); }
     } finally { if (current === generation.current) setLoading(false); }
   }, [offline,refreshUnread]);
+  const flushPushRefresh=useCallback(()=>{
+    const uid=queuedPushRefresh.current;
+    if(!uid)return;
+    if(!focused.current||owner.current!==uid){queuedPushRefresh.current=null;return;}
+    // A background push must not invalidate an in-flight read receipt,
+    // older-page fetch, or notification preference change.
+    if(marking.current||paging.current||pushLock.current!==null)return;
+    queuedPushRefresh.current=null;
+    void load();
+  },[load]);
   useEffect(() => subscribeChatPushRefresh(uid => {
-    if (focused.current && owner.current === uid) void load();
-  }), [load]);
+    if(focused.current&&owner.current===uid){
+      queuedPushRefresh.current=uid;
+      flushPushRefresh();
+    }
+  }), [flushPushRefresh]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
-    return () => { focused.current = false; generation.current++; owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
+    return () => { focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
   }, [load, setQuery, setFilter]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -147,7 +162,7 @@ export default function Notifications() {
       const action = hoopChatAuthAction(event, owner.current, session?.user.id ?? null);
       if (action === "ignore") return;
       setTotalUnread(null);
-      generation.current++; owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
+      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
       clearTimeout(timer);
       if (action === "clear") {
         setLoading(false); setFailed(true); setError("Sign in to view your alerts.");
@@ -178,7 +193,7 @@ export default function Notifications() {
     } catch (failure) {
       if (current === generation.current) setError(failure instanceof Error ? failure.message : "Older alerts could not load. Try again.");
     } finally {
-      if (current === generation.current) { paging.current = false; setLoadingOlder(false); }
+      if (current === generation.current) { paging.current = false; setLoadingOlder(false); flushPushRefresh(); }
     }
   }
   async function markAll() {
@@ -200,13 +215,14 @@ export default function Notifications() {
         void refreshUnread(userId,current);
       }
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "Alerts could not be marked as read."); }
-    finally { if(current===generation.current){marking.current = false; setBusy(false);} }
+    finally { if(current===generation.current){marking.current = false; setBusy(false); flushPushRefresh();} }
   }
   async function openNotice(item: Notice, navigate = true) {
     const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
     if ((navigate && !path) || (!navigate && item.read_at) || marking.current || paging.current || !owner.current || offline) return;
     const current = generation.current; const userId = owner.current;
     marking.current = true; setBusy(true); setError("");
+    let navigated=false;
     try {
       await requireOnline();
       const result=await withAlertDeadline(async signal=>{
@@ -220,9 +236,11 @@ export default function Notifications() {
         setTotalUnread(null);
         void refreshUnread(userId,current);
       }
-      if (navigate && path && current === generation.current && owner.current === userId) { haptic("tab"); router.push(nativeDestination(path) as "/dashboard"); }
+      if (navigate && path && current === generation.current && owner.current === userId) {
+        haptic("tab"); router.push(nativeDestination(path) as "/dashboard"); navigated=true;
+      }
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "Activity could not be opened."); }
-    finally { if(current===generation.current){marking.current = false; setBusy(false);} }
+    finally { if(current===generation.current){marking.current = false; setBusy(false); if(!navigated)flushPushRefresh();} }
   }
   async function updatePush(enabled:boolean|null){
     const uid=owner.current,rev=generation.current;
@@ -234,7 +252,9 @@ export default function Notifications() {
       if (enabled !== null) refreshNativeChatPush(value);
       setPushPreference(value);setPushMessage(enabled===null?"Preference checked.":value?"Preference saved. Device registration and provider acceptance are required for delivery.":"Push disabled and registered devices revoked.");
     }catch{if(rev===generation.current&&owner.current===uid){setPushPreference(null);setPushMessage("Push preference could not be verified.");}}
-    finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current) setPushBusy(false);}}
+    finally{
+      if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current){setPushBusy(false);flushPushRefresh();}}
+    }
   }
   const items = offline ? NO_NOTICES : rows;
   const hasFilters = filter !== "all" || Boolean(query.trim());

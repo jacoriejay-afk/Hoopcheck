@@ -62,6 +62,15 @@ async function verify(browser,theme,role='fan',paid=true){
     }
     return json(homeEmpty ? [] : games);
    }
+   if(table==='follow_relationships'){
+    assert.equal(canUseGames,true);assert.equal(method,'GET');
+    assert.equal(request.headers().authorization,'Bearer '+token);
+    assert.equal(url.searchParams.get('follower_id'),`eq.${uid}`);
+    assert.equal(url.searchParams.get('target_type'),'eq.team');
+    return route.fulfill({status:200,contentType:'application/json',headers:{
+     'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'0-0/1',
+    },body:JSON.stringify([{target_id:id(10)}])});
+   }
    if(table==='fan_live_game_reminders'){
     assert.equal(canUseGames,true);
     assert.equal(request.headers().authorization,'Bearer '+token);
@@ -157,6 +166,12 @@ async function verify(browser,theme,role='fan',paid=true){
    await page.getByRole('tab',{name:'Men',exact:true}).click();await page.getByText('Home Men',{exact:true}).waitFor();
   }else assert.equal(await page.getByRole('tab',{name:'Women',exact:true}).count(),0);
   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/live-directory-${theme}.png`,fullPage:true});
+  const checkScheduleReturn=canUseGames&&role==='fan'&&theme==='dark';
+  if(checkScheduleReturn){
+   await page.getByRole('tab',{name:'My Teams',exact:true}).click();
+   await page.waitForURL(url=>url.searchParams.get('section')==='my-teams');
+   await page.getByText('Home Men',{exact:true}).waitFor();
+  }
   await page.getByText('Home Men',{exact:true}).click();
   if(!paid){
    await page.getByRole('heading',{name:'Pick the winner',exact:true}).waitFor();
@@ -183,6 +198,12 @@ async function verify(browser,theme,role='fan',paid=true){
    await page.getByRole('tab',{name:'Predictions',exact:true}).click();
   }
   const home=page.getByRole('button',{name:'Home Men',exact:true});await home.waitFor();await home.click();await page.getByRole('button',{name:'Home Men ✓ Your pick',exact:true}).waitFor();
+  if(checkScheduleReturn){
+   await page.getByRole('button',{name:'Back to My Teams',exact:true}).click();
+   await page.waitForURL(url=>url.searchParams.get('section')==='my-teams'&&!url.searchParams.has('gameId'));
+   await page.getByRole('heading',{name:'My Teams',exact:true}).waitFor();
+   await page.getByText('Home Men',{exact:true}).waitFor();
+  }
   assert.deepEqual(errors,[]);
   console.log(`PASS ${theme} ${role} ${paid?'pro':'free'}: game listing, role gates, side preference, predictions${paid?', chat draft/error/send/report/mute/restore/block':''}`);
  }catch(error){console.log('Fixture failure:',page.url());console.log(await page.locator('body').innerText());console.log('ERRORS',errors);throw error;}finally{await context.close();}
