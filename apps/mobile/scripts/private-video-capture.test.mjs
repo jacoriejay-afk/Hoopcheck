@@ -22,7 +22,9 @@ test("private camera keeps existing capture bounds and never publishes or shares
  const screen=read("../components/PrivateVideoCapture.tsx"),camera=read("../components/HoopCheckCamera.native.tsx");
  assert.match(screen,/privateCaptureAllowed\(/);
  assert.match(screen,/HoopCheckCamera videoOnly/);
- assert.match(screen,/prepareCameraVideo\(capture\.video\.uri\)/);
+ assert.match(screen,/return retainVideo\(capture\.video\.uri\)/);
+ assert.match(screen,/function retainVideo\(source:string\)\{\s*try\{const video=prepareCameraVideo\(source\)/);
+ assert.match(screen,/if\(purpose!=="highlight"\|\|lock.current\|\|open!==null\|\|!current\(epoch\)\)return;/);
  assert.match(screen,/discardCameraFile\(previous\)/);
  assert.match(screen,/onAuthStateChange/);
  assert.match(screen,/if\(state!=="background"\)return;/);
