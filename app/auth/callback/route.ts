@@ -1,34 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GOOGLE_SIGNUP_COOKIE, GOOGLE_SIGNUP_PATH, GOOGLE_SIGNUP_ROLE } from "../../../lib/google-auth";
+import { GOOGLE_RETURN_COOKIE, GOOGLE_RETURN_COOKIE_PATH, GOOGLE_SIGNUP_COOKIE, GOOGLE_SIGNUP_PATH, GOOGLE_SIGNUP_ROLE, safeLoginReturn } from "../../../lib/google-auth";
 import { ambassadorDb, getActiveReferral, referralCookie } from "../../../lib/ambassador/server";
 import { requestMfaState } from "../../../lib/server/mfa-enforcement";
 import { createAuthClient } from "../../../lib/server/supabase-auth";
 
 export async function GET(request: NextRequest) {
   const login = new URL("/login", request.url);
+  // Next request cookies are already URL-decoded. Treat this as navigation
+  // only, and consume it without changing the provider callback registration.
+  const destination = safeLoginReturn(request.cookies.get(GOOGLE_RETURN_COOKIE)?.value ?? null, request.nextUrl.origin);
+  if (destination) login.searchParams.set("returnTo", destination);
+  const returnTo = destination || "/dashboard";
+  const redirect = (url: URL) => {
+    const response = NextResponse.redirect(url);
+    response.cookies.set(GOOGLE_RETURN_COOKIE, "", {
+      path: GOOGLE_RETURN_COOKIE_PATH, maxAge: 0, sameSite: "lax", secure: request.nextUrl.protocol === "https:",
+    });
+    return response;
+  };
   const code = request.nextUrl.searchParams.get("code");
   const failure = request.nextUrl.searchParams.get("error_code") || request.nextUrl.searchParams.get("error");
   if (failure || !code) {
     login.searchParams.set("google_error", failure || "failed");
-    return NextResponse.redirect(login);
+    return redirect(login);
   }
 
   const supabase = await createAuthClient(true);
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error || !data.session) {
     login.searchParams.set("google_error", error?.code || "failed");
-    return NextResponse.redirect(login);
+    return redirect(login);
   }
 
   const { data: auth } = await supabase.auth.getClaims(data.session.access_token);
   if (!auth?.claims) {
     await supabase.auth.signOut({ scope: "local" });
     login.searchParams.set("google_error", "failed");
-    return NextResponse.redirect(login);
+    return redirect(login);
   }
 
   if (auth.claims.role === GOOGLE_SIGNUP_ROLE) {
-    const response = NextResponse.redirect(new URL(GOOGLE_SIGNUP_PATH, request.url));
+    const response = redirect(new URL(GOOGLE_SIGNUP_PATH, request.url));
     response.cookies.set(GOOGLE_SIGNUP_COOKIE, "1", {
       httpOnly: true, path: "/", sameSite: "lax", secure: request.nextUrl.protocol === "https:",
     });
@@ -48,11 +60,15 @@ export async function GET(request: NextRequest) {
 
   try {
     const state = await requestMfaState(supabase, data.session.access_token);
-    if (state.required) return NextResponse.redirect(new URL("/auth/verify?returnTo=%2Fdashboard", request.url));
+    if (state.required) {
+      const verify = new URL("/auth/verify", request.url);
+      verify.searchParams.set("returnTo", returnTo);
+      return redirect(verify);
+    }
   } catch {
     await supabase.auth.signOut({ scope: "local" });
     login.searchParams.set("google_error", "verification");
-    return NextResponse.redirect(login);
+    return redirect(login);
   }
 
   const { data: profile } = await supabase.from("profiles")
@@ -60,8 +76,8 @@ export async function GET(request: NextRequest) {
   if (!profile) {
     await supabase.auth.signOut({ scope: "local" });
     login.searchParams.set("google_error", "failed");
-    return NextResponse.redirect(login);
+    return redirect(login);
   }
 
-  return NextResponse.redirect(new URL("/dashboard", request.url));
+  return redirect(new URL(returnTo, request.url));
 }

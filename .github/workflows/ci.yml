@@ -113,6 +113,9 @@ jobs:
       - name: Verify deletion request entry and fulfillment boundary
         run: node --test scripts/test-privacy-deletion-entry.mjs
 
+      - name: Verify Google sign-in destination and MFA handoff
+        run: node --test scripts/test-google-return.mjs
+
       - name: Verify shared privacy export response contract
         run: node --test scripts/test-export-shared-contract.mjs
 
