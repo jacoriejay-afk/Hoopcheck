@@ -1,22 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useAccountWorkspaceAccess } from "../../components/useAccountWorkspaceAccess";
 import Link from "next/link";
 
-type Access = { owner: boolean; staff: boolean; ambassador: boolean };
-
 export default function AccountWorkspaces({ userId }: { userId: string }) {
-  const [access, setAccess] = useState<Access | null>(null);
-
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void fetch("/api/account/workspaces", { cache: "no-store", signal: controller.signal })
-      .then(response => response.ok ? response.json() : null)
-      .then(result => { if (!controller.signal.aborted) setAccess(result); })
-      .catch(() => { if (!controller.signal.aborted) setAccess(null); });
-    return () => controller.abort();
-  }, [userId]);
+  const access=useAccountWorkspaceAccess(userId,Boolean(userId));
 
   if (!access || !(access.owner || access.staff || access.ambassador)) return null;
 

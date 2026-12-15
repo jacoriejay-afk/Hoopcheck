@@ -35,6 +35,7 @@ export async function GET() {
   ]);
 
   return NextResponse.json({
+    userId: user.id,
     owner: !owner.error && owner.data === true,
     staff: !staff.error && staff.data === true,
     ambassador: grant,
