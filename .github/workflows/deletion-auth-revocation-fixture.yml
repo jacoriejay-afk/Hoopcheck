@@ -1,7 +1,7 @@
 name: Deletion Auth catalog revocation synthetic fixture
 on:
   pull_request:
-    branches: ["qa/hoopcheck-master-acceptance"]
+    branches: ["qa/hoopcheck-master-acceptance", "main"]
     paths:
       - 'supabase/candidates/appstore_deletion_auth_session_revocation_review_only.sql'
       - 'supabase/tests/appstore_deletion_auth_session_revocation_fixture.sql'

@@ -28,6 +28,15 @@ INSERT INTO auth.users VALUES('11111111-1111-4111-8111-111111111111',now()+inter
 INSERT INTO auth.sessions VALUES('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111'),('66666666-6666-4666-8666-666666666666','22222222-2222-4222-8222-222222222222');
 INSERT INTO auth.refresh_tokens VALUES(1,'11111111-1111-4111-8111-111111111111','55555555-5555-4555-8555-555555555555',false),(2,'11111111-1111-4111-8111-111111111111',NULL,false),(3,'22222222-2222-4222-8222-222222222222','66666666-6666-4666-8666-666666666666',false),(4,'22222222-2222-4222-8222-222222222222',NULL,false);
 INSERT INTO auth.mfa_amr_claims(session_id) VALUES('55555555-5555-4555-8555-555555555555'),('66666666-6666-4666-8666-666666666666');
+CREATE SCHEMA hoopcheck_push_private;
+CREATE TABLE public.notifications(id uuid PRIMARY KEY,user_id uuid NOT NULL);
+CREATE TABLE hoopcheck_push_private.devices(id uuid PRIMARY KEY,owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,session_id uuid NOT NULL REFERENCES auth.sessions(id) ON DELETE CASCADE);
+CREATE TABLE hoopcheck_push_private.deliveries(notice_id uuid NOT NULL REFERENCES public.notifications(id) ON DELETE CASCADE,device_id uuid NOT NULL REFERENCES hoopcheck_push_private.devices(id) ON DELETE CASCADE,PRIMARY KEY(notice_id,device_id));
+CREATE TABLE hoopcheck_push_private.provider_tickets(ticket_id uuid PRIMARY KEY,notice_id uuid NOT NULL,device_id uuid NOT NULL,FOREIGN KEY(notice_id,device_id) REFERENCES hoopcheck_push_private.deliveries(notice_id,device_id) ON DELETE CASCADE);
+INSERT INTO public.notifications VALUES('77777777-7777-4777-8777-777777777771','11111111-1111-4111-8111-111111111111'),('77777777-7777-4777-8777-777777777772','22222222-2222-4222-8222-222222222222');
+INSERT INTO hoopcheck_push_private.devices VALUES('88888888-8888-4888-8888-888888888881','11111111-1111-4111-8111-111111111111','55555555-5555-4555-8555-555555555555'),('88888888-8888-4888-8888-888888888882','22222222-2222-4222-8222-222222222222','66666666-6666-4666-8666-666666666666');
+INSERT INTO hoopcheck_push_private.deliveries VALUES('77777777-7777-4777-8777-777777777771','88888888-8888-4888-8888-888888888881'),('77777777-7777-4777-8777-777777777772','88888888-8888-4888-8888-888888888882');
+INSERT INTO hoopcheck_push_private.provider_tickets VALUES('99999999-9999-4999-8999-999999999991','77777777-7777-4777-8777-777777777771','88888888-8888-4888-8888-888888888881'),('99999999-9999-4999-8999-999999999992','77777777-7777-4777-8777-777777777772','88888888-8888-4888-8888-888888888882');
 \ir ../candidates/appstore_deletion_auth_session_revocation_review_only.sql
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claims','{"role":"authenticated"}',false);
@@ -56,6 +65,28 @@ END$$;
 RESET ROLE;
 DO $$BEGIN IF (SELECT count(*) FROM auth.refresh_tokens)<>5 OR (SELECT count(*) FROM auth.sessions)<>2 THEN RAISE EXCEPTION 'partial effect escaped'; END IF; END$$;
 DELETE FROM auth.refresh_tokens WHERE id=5;
+INSERT INTO hoopcheck_push_private.devices VALUES('88888888-8888-4888-8888-888888888883','22222222-2222-4222-8222-222222222222','55555555-5555-4555-8555-555555555555');
+SET ROLE service_role;
+DO $fixture$BEGIN
+ BEGIN PERFORM public.revoke_approved_deletion_auth_sessions('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','44444444-4444-4444-8444-444444444444'); RAISE EXCEPTION 'foreign device erased'; EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Push ownership mismatch' THEN RAISE; END IF; END;
+END$fixture$;
+RESET ROLE;
+DO $fixture$BEGIN IF (SELECT count(*) FROM hoopcheck_push_private.devices)<>3 OR (SELECT count(*) FROM auth.sessions)<>2 THEN RAISE EXCEPTION 'partial effect escaped'; END IF; END$fixture$;
+DELETE FROM hoopcheck_push_private.devices WHERE id='88888888-8888-4888-8888-888888888883';
+INSERT INTO hoopcheck_push_private.deliveries VALUES('77777777-7777-4777-8777-777777777772','88888888-8888-4888-8888-888888888881');
+SET ROLE service_role;
+DO $fixture$BEGIN
+ BEGIN PERFORM public.revoke_approved_deletion_auth_sessions('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','44444444-4444-4444-8444-444444444444'); RAISE EXCEPTION 'foreign delivery erased'; EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Push ownership mismatch' THEN RAISE; END IF; END;
+END$fixture$;
+RESET ROLE;
+DELETE FROM hoopcheck_push_private.deliveries WHERE notice_id='77777777-7777-4777-8777-777777777772' AND device_id='88888888-8888-4888-8888-888888888881';
+CREATE TABLE public.unreviewed_push_child(id uuid PRIMARY KEY,device_id uuid REFERENCES hoopcheck_push_private.devices(id) ON DELETE CASCADE);
+SET ROLE service_role;
+DO $fixture$BEGIN
+ BEGIN PERFORM public.revoke_approved_deletion_auth_sessions('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','44444444-4444-4444-8444-444444444444'); RAISE EXCEPTION 'unknown cascade accepted'; EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Auth revocation catalog drift' THEN RAISE; END IF; END;
+END$fixture$;
+RESET ROLE;
+DROP TABLE public.unreviewed_push_child;
 UPDATE auth.users SET banned_until=NULL WHERE id='11111111-1111-4111-8111-111111111111';
 SET ROLE service_role;
 DO $$BEGIN
@@ -75,6 +106,12 @@ DO $$BEGIN
  OR (SELECT count(*) FROM auth.sessions WHERE user_id='22222222-2222-4222-8222-222222222222')<>1 OR (SELECT count(*) FROM auth.refresh_tokens WHERE user_id='22222222-2222-4222-8222-222222222222')<>2
  OR (SELECT count(*) FROM auth.mfa_amr_claims WHERE session_id='66666666-6666-4666-8666-666666666666')<>1 THEN RAISE EXCEPTION 'revocation scope mismatch'; END IF;
 END$$;
+DO $fixture$BEGIN
+ IF (SELECT count(*) FROM hoopcheck_push_private.devices)<>1 OR NOT EXISTS(SELECT 1 FROM hoopcheck_push_private.devices WHERE id='88888888-8888-4888-8888-888888888882')
+ OR (SELECT count(*) FROM hoopcheck_push_private.deliveries)<>1 OR NOT EXISTS(SELECT 1 FROM hoopcheck_push_private.deliveries WHERE device_id='88888888-8888-4888-8888-888888888882')
+ OR (SELECT count(*) FROM hoopcheck_push_private.provider_tickets)<>1 OR NOT EXISTS(SELECT 1 FROM hoopcheck_push_private.provider_tickets WHERE ticket_id='99999999-9999-4999-8999-999999999992')
+ OR (SELECT count(*) FROM public.notifications)<>2 THEN RAISE EXCEPTION 'Push cascade scope mismatch'; END IF;
+END$fixture$;
 INSERT INTO auth.refresh_tokens VALUES(6,'11111111-1111-4111-8111-111111111111',NULL,false);
 DO $$BEGIN IF hoopcheck_deletion_private.verify_frozen_session_absence('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','44444444-4444-4444-8444-444444444444') THEN RAISE EXCEPTION 'legacy refresh token omitted from proof'; END IF; END$$;
 \echo PASS: disabled, fenced, owner-scoped session and legacy refresh-token revocation, drift failure and idempotent retry
