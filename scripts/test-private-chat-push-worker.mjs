@@ -113,3 +113,15 @@ test("private push preflight emits only fixed redacted failure codes",async()=>{
  }
  assert.equal(pushDiagnosticCode(Object.assign(Error("secret fixture"),{code:"service_key_format"})),"worker_failed");
 });
+
+test("hosted worker diagnostics distinguish database initialization, sender gate and invalid batch limit without exposing secrets",async()=>{
+ const ref="abcdefghijklmnopqrst";
+ const env={HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED:"true",HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:"https://"+ref+".supabase.co",SUPABASE_SERVICE_ROLE_KEY:"e30."+Buffer.from(JSON.stringify({role:"service_role",ref})).toString("base64url")+".fixture",HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:"fixture-access"};
+ const fetcher=async()=>{assert.fail("must not contact provider");};
+ await assert.rejects(runPrivateChatPush({env,mode:"send",fetcher,createClient:()=>{throw Error("sensitive configuration");}}),e=>pushDiagnosticCode(e)==="database_client");
+ await assert.rejects(runPrivateChatPush({env,mode:"send",fetcher,createClient:()=>({})}),e=>pushDiagnosticCode(e)==="database_client");
+ for(const rpc of [async()=>({data:false}),async()=>({error:Error("sensitive database error")}),async()=>{throw Error("sensitive network error");}]){
+  await assert.rejects(runPrivateChatPush({env,mode:"send",fetcher,createClient:()=>({rpc})}),e=>pushDiagnosticCode(e)==="sender_gate");
+ }
+ await assert.rejects(runPrivateChatPushBatch({env:{...env,HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS:"21"},mode:"send",fetcher}),e=>pushDiagnosticCode(e)==="batch_limit");
+});
