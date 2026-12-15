@@ -179,6 +179,24 @@ export async function sendAttachmentMessage(
   bearer: string,
 ): Promise<void> {
   if (!hoopChatAttachmentsEnabled) throw Error("Attachments are unavailable in this app version.");
+  return deliverAttachmentMessage(client,message,io,signal,bearer);
+}
+
+export async function sendWebAttachmentMessage(
+  client: SupabaseClient, message: OutgoingAttachmentMessage,
+  io: AttachmentUploadIO, signal: AbortSignal, bearer: string,
+): Promise<void> {
+  if (process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_ATTACHMENTS_ENABLED !== "true" ||
+      process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_WEB_UPLOAD_ENABLED !== "true" ||
+      (message.attachment_kind !== "image" && message.attachment_kind !== "file"))
+    throw Error("Attachments are unavailable in this app version.");
+  return deliverAttachmentMessage(client,message,io,signal,bearer);
+}
+
+async function deliverAttachmentMessage(
+  client: SupabaseClient, message: OutgoingAttachmentMessage,
+  io: AttachmentUploadIO, signal: AbortSignal, bearer: string,
+): Promise<void> {
   if (signal.aborted || inFlight.has(message)) throw unconfirmed();
   if (typeof bearer !== "string" || !/^Bearer \S+$/.test(bearer) || bearer.length > 16391) throw Error("Invalid message request.");
   const { id, request_id, sender_id, body, attachment_path, attachment_mime, attachment_kind, attachment_size_bytes, attachment_duration_ms, moderation_status } = message;
