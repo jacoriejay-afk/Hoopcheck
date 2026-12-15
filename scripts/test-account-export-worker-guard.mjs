@@ -75,9 +75,13 @@ test("scheduler reports opted-in database holds and manual review instead of fal
 
 test("export HTTP route refuses a wrong project before creating any authenticated client",async()=>{
  const {readFileSync}=await import("node:fs");
- const {default:ts}=await import("typescript");
+ const {stripTypeScriptTypes}=await import("node:module");
  const source=readFileSync(new URL("../app/api/account/export-media/route.ts",import.meta.url),"utf8");
- const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ // The synthetic SQL fixture deliberately has no installed npm dependencies.
+ // Execute the actual stripped route with its existing injected dependency stubs.
+ const imports=[...source.matchAll(/^import\s*\{([^}]+)\}\s*from\s*"([^"]+)";\s*$/gm)];
+ assert.equal(imports.length,7,"all route imports must be explicitly injected");
+ const compiled=stripTypeScriptTypes(source.replace(/^import\s*\{([^}]+)\}\s*from\s*"([^"]+)";\s*$/gm,(_all,names,module)=>`const {${names}}=require(${JSON.stringify(module)});\n`).replace(/^export const dynamic=/m,"const dynamic=").replace(/^export async function POST\(/m,"exports.POST=async function POST("));
  const ref="a".repeat(20),origin="https://"+ref+".supabase.co";
  const fixture=async({url=origin,refValue=ref,destination=origin+"/auth/v1/user",rotate=false}={})=>{
   const calls=[],dispatches=[];
