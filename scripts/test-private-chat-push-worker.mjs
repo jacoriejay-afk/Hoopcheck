@@ -19,7 +19,7 @@ test("revoked recipient, disabled state, invalid token and uncertain delivery",a
 });
 
 import {createExpoPushProvider} from "./expo-private-chat-push-provider.mjs";
-import {runPrivateChatPush,runPrivateChatPushBatch} from "./run-private-chat-push.mjs";
+import {runPrivateChatPush,runPrivateChatPushBatch,pushDiagnosticCode} from "./run-private-chat-push.mjs";
 const ticket="44444444-4444-4444-8444-444444444444";
 test("Expo ticket adapter sends only generic content and persists a real ticket",async()=>{
  const f=mock(),calls=[];
@@ -94,4 +94,22 @@ test("private group recipient cannot disclose group metadata to the Android Expo
  }});
  assert.equal(await deliverPrivateChatPush(f.client,p),"sent");
  assert.deepEqual(f.calls[2],["finish_private_chat_push_ticket",{p_notice:id,p_device:device,p_fence:fence,p_ticket:ticket}]);
+});
+
+test("private push preflight emits only fixed redacted failure codes",async()=>{
+ const ref="abcdefghijklmnopqrst";
+ const key=(claims)=>"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".fixture";
+ const env={HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED:"true",HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:"https://"+ref+".supabase.co",SUPABASE_SERVICE_ROLE_KEY:key({role:"service_role",ref}),HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:"fixture-access"};
+ const cases=[
+  [{HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED:"false"},"worker_held"],
+  [{NEXT_PUBLIC_SUPABASE_URL:"https://wrong.invalid"},"project_url"],
+  [{SUPABASE_SERVICE_ROLE_KEY:"invalid-sensitive-fixture"},"service_key_format"],
+  [{SUPABASE_SERVICE_ROLE_KEY:key({role:"anon",ref})},"service_key_role"],
+  [{SUPABASE_SERVICE_ROLE_KEY:key({role:"service_role",ref:"xxxxxxxxxxxxxxxxxxxx"})},"service_key_project"],
+  [{HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:"invalid token"},"expo_token_format"],
+ ];
+ for(const [override,code] of cases){
+  await assert.rejects(runPrivateChatPush({env:{...env,...override},mode:"receipt",createClient:()=>{assert.fail("must not open database")}}),error=>pushDiagnosticCode(error)===code);
+ }
+ assert.equal(pushDiagnosticCode(Object.assign(Error("secret fixture"),{code:"service_key_format"})),"worker_failed");
 });
