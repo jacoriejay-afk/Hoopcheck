@@ -43,17 +43,22 @@ export default function FanTeamPosts({ teamId, teamType = "mens" }: { teamId:str
   const [games,setGames] = useState<(TeamGame & { schedule: ReturnType<typeof fixtureScheduleState> })[]>([]);
   const [groupName,setGroupName] = useState("");
   useEffect(() => {
-    let active=true;
+    let active=true,revision=0,viewerId:string|null=null;
+    let authTimer:number|undefined;
     const load=async()=>{
+      const request=++revision;
+      const current=()=>active&&request===revision;
+      try {
       const now=Date.now();
       const [{data:gameRows},{data:group},{data:userResult}]=await Promise.all([
         supabase.from("fan_live_games").select("id,opponent_name,status,scheduled_at,league_name").eq("team_id",teamId).in("status",["scheduled","postponed","suspended","cancelled","canceled","abandoned"]).gte("scheduled_at",new Date(now).toISOString()).order("scheduled_at",{ascending:true}).limit(10),
         supabase.from("team_fan_groups").select("group_name").eq("team_id",teamId).maybeSingle(),
         supabase.auth.getUser()
       ]);
-      if(!active)return;
+      if(!current())return;
       setGroupName(group?.group_name || "Fan Group");
       const viewer=userResult.user;
+      viewerId=viewer?.id||null;
       let postRows:any[]=[];
       if(viewer){
         const [{data:profile},{data:member},{data:moderator}]=await Promise.all([
@@ -61,23 +66,43 @@ export default function FanTeamPosts({ teamId, teamType = "mens" }: { teamId:str
           supabase.from("team_fan_group_members").select("team_id").eq("team_id",teamId).eq("user_id",viewer.id).maybeSingle(),
           supabase.from("team_fan_group_moderators").select("team_id").eq("team_id",teamId).eq("user_id",viewer.id).maybeSingle()
         ]);
+        if(!current())return;
         if(profile?.account_type==="fan" && (member || moderator)){
           const {data:rows}=await supabase.from("team_fan_group_posts")
             .select("id,team_id,author_id,body,image_url,is_pinned,created_at,profiles:profiles!team_fan_group_posts_author_id_fkey(display_name,avatar_url)")
             .eq("team_id",teamId).eq("status","published").order("is_pinned",{ascending:false}).order("created_at",{ascending:false}).limit(3);
+          if(!current())return;
           postRows=await Promise.all((rows||[]).map(async(p:any)=>{
             const {data:signed}=p.image_url?await supabase.storage.from("fan-group-images").createSignedUrl(p.image_url,600):{data:null};
             return {...p,image_src:signed?.signedUrl||null,profiles:Array.isArray(p.profiles)?p.profiles[0]:p.profiles};
           }));
         }
       }
-      if(!active)return;
+      if(!current())return;
       setPosts(postRows as TeamFanPost[]);
       setGames(((gameRows||[]) as TeamGame[]).filter(g=>fixtureScheduleState(g,now).upcoming).slice(0,5).map(g=>({...g,schedule:fixtureScheduleState(g,now)})));
+      } catch { if(current()){setPosts([]);setGames([]);setGroupName("");} }
     };
+    const refreshVisible=()=>{if(document.visibilityState==="visible")void load();};
     setPosts([]);setGames([]);setGroupName("");
-    void load(); const timer=window.setInterval(()=>void load(),scheduleRefreshMs);
-    return () => { active=false; window.clearInterval(timer); };
+    const {data:listener}=supabase.auth.onAuthStateChange((event,session)=>{
+      const next=session?.user.id||null;
+      if(event!=="SIGNED_OUT"&&!(event==="SIGNED_IN"&&next!==viewerId))return;
+      revision++;viewerId=next;
+      setPosts([]);setGames([]);setGroupName("");
+      if(authTimer!==undefined)window.clearTimeout(authTimer);
+      authTimer=window.setTimeout(()=>void load(),0);
+    });
+    void load();
+    const timer=window.setInterval(refreshVisible,scheduleRefreshMs);
+    document.addEventListener("visibilitychange",refreshVisible);
+    return () => {
+      active=false;revision++;
+      if(authTimer!==undefined)window.clearTimeout(authTimer);
+      listener.subscription.unsubscribe();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",refreshVisible);
+    };
   },[teamId,teamType]);
   if(!posts.length&&!games.length) return null;
   return <section className="dashboard-card" style={{marginTop:20,padding:20}}>

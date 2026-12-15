@@ -111,3 +111,14 @@ test("team profile community cards show scheduled fixtures instead of stale scor
   assert.ok(team.includes('from("team_fan_group_moderators")'));
   assert.ok(read("app/directory/page.tsx").includes('href={category.href}'));
 });
+
+
+test("team community preview retires stale private results on account change and pauses hidden refreshes",()=>{
+  const team=readFileSync(new URL("../components/FanTeamPosts.tsx",import.meta.url),"utf8");
+  assert.ok(team.includes('active&&request===revision'));
+  assert.ok(team.includes('revision++;viewerId=next;'));
+  assert.ok(team.includes('setPosts([]);setGames([]);setGroupName("");'));
+  assert.ok(team.includes('listener.subscription.unsubscribe()'));
+  assert.ok(team.includes('window.setInterval(refreshVisible,scheduleRefreshMs)'));
+  assert.ok(team.includes('document.removeEventListener("visibilitychange",refreshVisible)'));
+});
