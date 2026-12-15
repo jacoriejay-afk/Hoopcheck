@@ -1,4 +1,4 @@
-import { reelSharePath, requestedReelId } from "../../../../lib/hoopreels/share-link.ts";
+import { reelSharePath, reelRouteSelection } from "../../../../lib/hoopreels/share-link.ts";
 import {privateGroupNoticeEvent,privateGroupNoticeUrl} from "../../../../lib/hoopgroups/private-group-notice-route.ts";
 import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
 import {correctionRecordFromQuery,correctionSupportPath} from "./dataCorrection.ts";
@@ -123,7 +123,10 @@ export function nativeDestination(path: string): string {
       return "/notifications" + (tab === "chat" || tab === "requests" || tab === "activity" ? "?tab=" + tab : "");
     }
     if (url.pathname === "/connections") return "/connections";
-    if (url.pathname === "/reels") return reelSharePath(requestedReelId(url.searchParams.getAll("post"))) ?? "/reels";
+    if (url.pathname === "/reels") {
+      const selection=reelRouteSelection(url.searchParams.getAll("post"));
+      return selection.kind==="invalid"?"/feed":selection.kind==="post"?reelSharePath(selection.id)!:"/reels";
+    }
     if (parts.length===2&&parts[0]==="hoopgroups") {
       const slug=parseGroupInvite(parts[1]);
       if(["group","invitation","channel"].some(key=>url.searchParams.has(key)))return "/hoopgroups";
