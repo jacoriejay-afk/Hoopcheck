@@ -120,7 +120,7 @@ function RootLayout() {
       }
       if (currentRoute === "fan-live" && typeof routeParams.gameId === "string" && /^[0-9a-f-]{36}$/i.test(routeParams.gameId)) query.set("gameId", routeParams.gameId);
       if (currentRoute === "fan-live" && (routeParams.side === "mens" || routeParams.side === "womens")) query.set("side",routeParams.side);
-      if (currentRoute === "fan-live" && (routeParams.section === "past" || routeParams.section === "results")) query.set("section",routeParams.section);
+      if (currentRoute === "fan-live" && (routeParams.section === "past" || routeParams.section === "results" || routeParams.section === "my-teams")) query.set("section",routeParams.section);
       // Preserve only destination hints; the pending-destination parser validates UUIDs,
       // rejects ambiguous selectors, and never retains auth credentials.
       if (currentRoute === "messages" || pathname === "/hoopgroups") {

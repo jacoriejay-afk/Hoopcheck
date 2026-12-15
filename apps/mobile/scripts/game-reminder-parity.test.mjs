@@ -1,3 +1,4 @@
+import {nativeScheduleSection,nativeScheduleParams} from "../src/native/liveScheduleView.ts";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
@@ -49,8 +50,18 @@ test("reminder writes require eligible time, the current viewer and the exact co
 test("upcoming eligible fixtures show the private control, with all supported language labels",()=>{
  const screen=readFileSync(new URL("../app/fan-live.tsx",import.meta.url),"utf8");
  assert.match(screen,/active&&uid&&account\.features\.canUseLiveGameHub&&game\.status==="scheduled"&&game\.scheduled_at&&fixtureScheduleState\(game,clockMs\)\.upcoming\s*\?<GameReminder/);
- assert.match(screen,/params:past\?\{side,section:"past"\}:\{side\}/);
- assert.match(screen,/params: past \? \{ gameId: item\.id, side, section:"past" \} : \{ gameId: item\.id, side \}/);
+ assert.match(screen,/params:nativeScheduleParams\(side,section\)/);
+ assert.match(screen,/params: nativeScheduleParams\(side,section,item\.id\)/);
+ assert.match(screen,/requestedTab==="my-teams"&&!account\?\.features\.canUseLiveGameHub\?"upcoming":requestedTab/);
  assert.deepEqual(Object.keys(gameReminderCopy).sort(),Object.keys(nativeLanguageCopy).sort());
  assert.ok(Object.values(gameReminderCopy).every(row=>row.length===4&&row.every(Boolean)));
+});
+
+test("native game room navigation retains only the selected schedule context",()=>{
+ const section=nativeScheduleSection("my-teams");
+ const route=nativeScheduleParams("womens",section,game);
+ assert.deepEqual(route,{side:"womens",section:"my-teams",gameId:game});
+ assert.deepEqual(nativeScheduleParams("womens",section),{side:"womens",section:"my-teams"});
+ assert.equal(nativeScheduleSection(["past","my-teams"]),"upcoming");
+ assert.deepEqual(nativeScheduleParams("mens",nativeScheduleSection("results")),{side:"mens",section:"past"});
 });
