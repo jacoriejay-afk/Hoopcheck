@@ -1,7 +1,7 @@
 "use client";
 
 import HoopLoading from "../../../components/HoopLoading";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Logo from "../../../components/Logo";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
@@ -60,21 +60,44 @@ export default function AdminPrivacyRequestsPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { status: RequestStatus; admin_notes: string }>>({});
 
+  const requestGeneration = useRef(0);
+  const saving = useRef(false);
+  const sessionOwner = useRef<string | null>(null);
+
+  function clearSensitiveState() {
+    requestGeneration.current++;
+    sessionOwner.current = null;
+    setUserId(null);
+    setRows([]);
+    setEventsByRequest({});
+    setDrafts({});
+    setMessage("");
+  }
+
   async function load() {
+    const generation = ++requestGeneration.current;
     setLoading(true);
     setError("");
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
+    setRows([]);
+    setEventsByRequest({});
+    setDrafts({});
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (generation !== requestGeneration.current) return;
+    if (userError || !user) {
+      clearSensitiveState();
       window.location.href = "/login";
       return;
     }
-    setUserId(user.id);
     const { data: isAdmin, error: adminError } = await supabase.rpc("is_current_user_admin_or_moderator");
+    if (generation !== requestGeneration.current) return;
     if (adminError || !isAdmin) {
+      clearSensitiveState();
       window.location.href = "/dashboard";
       return;
     }
 
+    sessionOwner.current = user.id;
+    setUserId(user.id);
     let query = supabase
       .from("privacy_requests")
       .select("id,requester_id,request_type,details,status,admin_notes,assigned_to,created_at,updated_at,completed_at")
@@ -85,6 +108,7 @@ export default function AdminPrivacyRequestsPage() {
     if (filter === "completed") query = query.in("status", ["completed", "denied"]);
 
     const { data, error: loadError } = await query;
+    if (generation !== requestGeneration.current) return;
     if (loadError) {
       setError("Could not load privacy requests. Check the admin policy and try again.");
       setRows([]);
@@ -100,6 +124,7 @@ export default function AdminPrivacyRequestsPage() {
           .in("request_id", items.map((item) => item.id))
           .order("created_at", { ascending: false })
           .limit(1000);
+        if (generation !== requestGeneration.current) return;
         if (eventsError) {
           setError("Requests loaded, but the audit history could not be loaded.");
           setEventsByRequest({});
@@ -124,18 +149,46 @@ export default function AdminPrivacyRequestsPage() {
 
   useEffect(() => {
     void load();
+    return () => { requestGeneration.current++; };
   }, [filter]);
 
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || (sessionOwner.current && session?.user.id !== sessionOwner.current)) {
+        clearSensitiveState();
+        setLoading(false);
+        window.location.href = "/login";
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
   async function save(row: PrivacyRequest) {
-    if (!userId) return;
+    if (!userId || saving.current || sessionOwner.current !== userId) return;
     const draft = drafts[row.id];
     if (!draft) return;
+    saving.current = true;
+    const generation = requestGeneration.current;
     setSavingId(row.id);
     setMessage("");
     setError("");
-
+    try {
+    const {data:{user},error:authError} = await supabase.auth.getUser();
+    if (generation !== requestGeneration.current) return;
+    if (authError || user?.id !== userId) {
+      clearSensitiveState();
+      window.location.href = "/login";
+      return;
+    }
+    const {data:isAdmin,error:adminError} = await supabase.rpc("is_current_user_admin_or_moderator");
+    if (generation !== requestGeneration.current) return;
+    if (adminError || !isAdmin) {
+      clearSensitiveState();
+      window.location.href = "/dashboard";
+      return;
+    }
     const completed = draft.status === "completed" || draft.status === "denied";
-    const { error: updateError } = await supabase
+    const { data: updated, error: updateError } = await supabase
       .from("privacy_requests")
       .update({
         status: draft.status,
@@ -144,15 +197,23 @@ export default function AdminPrivacyRequestsPage() {
         updated_at: new Date().toISOString(),
         completed_at: completed ? (row.completed_at ?? new Date().toISOString()) : null,
       })
-      .eq("id", row.id);
+      .eq("id", row.id)
+      .eq("updated_at", row.updated_at)
+      .select("id");
 
-    if (updateError) {
-      setError("Could not save this request. " + updateError.message);
+    if (generation !== requestGeneration.current) return;
+    if (updateError || updated?.length !== 1 || updated[0]?.id !== row.id) {
+      setError("Request was not saved. Refresh to check access or a newer update before trying again.");
     } else {
       setMessage("Privacy request updated.");
       await load();
     }
-    setSavingId(null);
+    } catch {
+      if (generation === requestGeneration.current) setError("Could not save this request. Refresh before trying again.");
+    } finally {
+      saving.current = false;
+      setSavingId(null);
+    }
   }
 
   return (
@@ -176,12 +237,12 @@ export default function AdminPrivacyRequestsPage() {
 
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 18 }}>
           <label htmlFor="privacy-filter">Show</label>
-          <select id="privacy-filter" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ minWidth: 180 }}>
+          <select id="privacy-filter" disabled={savingId !== null} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ minWidth: 180 }}>
             <option value="active">Open and in progress</option>
             <option value="all">All requests</option>
             <option value="completed">Completed or denied</option>
           </select>
-          <button className="btn dark" onClick={() => void load()} disabled={loading}>Refresh</button>
+          <button className="btn dark" onClick={() => void load()} disabled={loading || savingId !== null}>Refresh</button>
         </div>
 
         {message && <div className="dashboard-card" role="status" style={{ marginTop: 16 }}>{message}</div>}
@@ -211,9 +272,9 @@ export default function AdminPrivacyRequestsPage() {
                   <select id={"status-" + row.id} value={draft.status} onChange={(e) => setDrafts((prev) => ({ ...prev, [row.id]: { ...draft, status: e.target.value as RequestStatus } }))}>
                     {statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                   </select>
-                  <label htmlFor={"notes-" + row.id}>Internal admin notes</label>
-                  <textarea id={"notes-" + row.id} value={draft.admin_notes} maxLength={5000} onChange={(e) => setDrafts((prev) => ({ ...prev, [row.id]: { ...draft, admin_notes: e.target.value } }))} placeholder="Record identity verification, actions taken, or reasons for denial." style={{ width: "100%", minHeight: 88 }} />
-                  <button className="btn" disabled={savingId === row.id} onClick={() => void save(row)}>{savingId === row.id ? "Saving…" : "Save request"}</button>
+                  <label htmlFor={"notes-" + row.id}>Workflow notes</label>
+                  <textarea id={"notes-" + row.id} value={draft.admin_notes} maxLength={5000} onChange={(e) => setDrafts((prev) => ({ ...prev, [row.id]: { ...draft, admin_notes: e.target.value } }))} placeholder="Record a minimal workflow note. Do not include identity documents, credentials, or sensitive personal information." style={{ width: "100%", minHeight: 88 }} />
+                  <button className="btn" disabled={savingId !== null || loading} onClick={() => void save(row)}>{savingId === row.id ? "Saving…" : "Save request"}</button>
                 </div>
                 <details style={{ marginTop: 14 }}>
                   <summary style={{ cursor: "pointer", fontWeight: 600 }}>Audit history ({(eventsByRequest[row.id] ?? []).length})</summary>
