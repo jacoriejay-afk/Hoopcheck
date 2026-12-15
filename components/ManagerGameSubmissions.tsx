@@ -13,18 +13,22 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
  const [limited,setLimited]=useState(false);
  useEffect(()=>{
   let alive=true;const ctl=new AbortController();let timedOut=false;
+  let observedUser:string|null|undefined;
   const timer=setTimeout(()=>{timedOut=true;ctl.abort();if(alive){setLoading(false);setMessage("Could not verify club access. Retry.");}},12000);
   owner.current=null;attempt.current=null;setSubmitting(false);setLimited(false);
   setKind("schedule");setOpponent("");setTip("");setScore("");setOtherScore("");setEvidence("");
   setLoading(true);setMessage("");setClub(null);setOpponents([]);setHistory([]);
   const auth=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(owner.current&&owner.current!==session?.user.id){owner.current=null;inFlight.current?.abort();inFlight.current=null;attempt.current=null;ctl.abort();setClub(null);setHistory([]);setOpponents([]);setLimited(false);setKind("schedule");setOpponent("");setTip("");setScore("");setOtherScore("");setEvidence("");setLoading(false);setSubmitting(false);setMessage("Session changed. Sign in and retry.");}
+   const nextUser=session?.user.id??null;
+   const previousUser=observedUser;observedUser=nextUser;
+   if((owner.current!==null&&owner.current!==nextUser)||(previousUser!==undefined&&previousUser!==nextUser)){clearTimeout(timer);owner.current=null;inFlight.current?.abort();inFlight.current=null;attempt.current=null;ctl.abort();setClub(null);setHistory([]);setOpponents([]);setLimited(false);setKind("schedule");setOpponent("");setTip("");setScore("");setOtherScore("");setEvidence("");setLoading(false);setSubmitting(false);setMessage("Session changed. Sign in and retry.");}
   });
   void(async()=>{
    try{
     const {data:{user},error:userError}=await supabase.auth.getUser();
     if(!alive||ctl.signal.aborted)return;
     if(userError||!user)throw Error("Sign in with an isolated verified manager account.");
+    if(observedUser!==undefined&&observedUser!==user.id){setMessage("Session changed. Sign in and retry.");return;}
     owner.current=user.id;
     const [profile,claim,team]=await Promise.all([
      supabase.from("profiles").select("account_type").eq("id",user.id).abortSignal(ctl.signal).maybeSingle(),
