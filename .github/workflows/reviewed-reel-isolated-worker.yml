@@ -59,6 +59,7 @@ jobs:
           POST_ID: ${{ inputs.post_id }}
           HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED: 'true'
           HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED: ${{ vars.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED }}
+          HOOPREELS_ISOLATED_AUTO_PUBLISH: ${{ vars.HOOPREELS_ISOLATED_AUTO_PUBLISH }}
           NEXT_PUBLIC_SUPABASE_URL: 'https://vcprqpjkyubzzcjatdpx.supabase.co'
           HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL: 'https://vcprqpjkyubzzcjatdpx.supabase.co'
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.REEL_ISOLATED_SERVICE_ROLE_KEY }}
@@ -89,8 +90,12 @@ jobs:
           }
           MUX_IDENTITY
           receipt="$(node scripts/run-reviewed-reel-worker.mjs "$OPERATION" "$POST_ID")"
+          if [ "$receipt" = 'reel_worker: machine_approved' ]; then
+            test "$HOOPREELS_ISOLATED_AUTO_PUBLISH" = true
+            test "$OPERATION" = moderation
+          fi
           case "$receipt" in
-            'reel_worker: transferred'|'reel_worker: processing'|'reel_worker: moderation_submitted'|'reel_worker: human_review'|'reel_worker: flagged')
+            'reel_worker: transferred'|'reel_worker: processing'|'reel_worker: moderation_submitted'|'reel_worker: human_review'|'reel_worker: flagged'|'reel_worker: machine_approved')
               printf '%s\n' "$receipt" ;;
             *)
               echo '::error::No accepted isolated Reel worker receipt; reconcile before retrying.'
