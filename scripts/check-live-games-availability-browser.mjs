@@ -19,6 +19,7 @@ try {
   const page = await context.newPage();
   let membership = "failed";
   let schedule = "failed";
+  let reminderRead = "failed";
   await page.route("**/api/membership", async route => {
     if (membership === "failed") return route.fulfill({status:503,json:{error:"fixture unavailable"}});
     const pro = {plan:"pro",status:"active",access_status:"active",current_period_end:new Date(Date.now()+86400000*30).toISOString(),cancel_at_period_end:false,billing_interval:"month",provider:"manual"};
@@ -40,6 +41,17 @@ try {
         const fixture={team_id:"11111111-1111-4111-8111-111111111111",opponent_team_id:null,opponent_name:"Fixture Visitors",league_name:"Fixture League",country:"France",scheduled_at:new Date(Date.now()+18*3600000).toISOString(),home_score:77,away_score:72};
         return route.fulfill({status:200,headers,json:[{...fixture,id:"22222222-2222-4222-8222-222222222222",status:"scheduled"},{...fixture,id:"33333333-3333-4333-8333-333333333333",status:"postponed",opponent_name:"Fixture Moved"}]});
       }
+    }
+    if (url.pathname.endsWith("/fan_live_game_reminders")) {
+      if (reminderRead==="failed") return route.fulfill({status:503,headers,json:{message:"Reminder fixture outage"}});
+      const saved={game_id:"22222222-2222-4222-8222-222222222222"};
+      if(request.method()==="DELETE"){
+        assert.equal(url.searchParams.get("user_id"),"eq."+uid);
+        assert.equal(url.searchParams.get("game_id"),"eq."+saved.game_id);
+        assert.equal(request.headers().authorization,"Bearer "+token);
+        return route.fulfill({status:200,headers,json:saved});
+      }
+      return route.fulfill({status:200,headers:{...headers,"content-range":"0-0/1"},json:[saved]});
     }
     if(url.pathname.endsWith("/teams"))return route.fulfill({status:200,headers,json:[{id:"11111111-1111-4111-8111-111111111111",name:"Fixture Hosts"}]});
     await route.fulfill({status:200,headers:{...headers,"content-range":"*/0"},json:[]});
@@ -64,6 +76,18 @@ try {
   await page.getByTestId("scheduled-game-card").filter({hasText:"Postponed"}).waitFor();
   assert.equal(await page.getByText(/77\s*[–:]\s*72/).count(),0);
   assert.equal(await page.getByRole("button",{name:"Live Now"}).count(),0);
+  const scheduled=page.getByTestId("scheduled-game-card").filter({hasText:"Fixture Visitors"});
+  await scheduled.getByRole("button",{name:"Reminder unavailable"}).waitFor();
+  assert.equal(await scheduled.getByRole("button",{name:"Reminder unavailable"}).isEnabled(),false);
+  assert.equal(await page.getByRole("heading",{name:"Game schedules are unavailable"}).count(),0);
+  reminderRead="saved";
+  await page.getByRole("button",{name:"Refresh schedule"}).click();
+  await scheduled.getByRole("button",{name:"Reminder set"}).waitFor();
+  assert.equal(await scheduled.getByRole("button",{name:"Reminder set"}).getAttribute("aria-pressed"),"true");
+  await scheduled.getByRole("button",{name:"Reminder set"}).click();
+  await scheduled.getByRole("button",{name:"Remind me"}).waitFor();
+  assert.equal(await scheduled.getByRole("button",{name:"Remind me"}).getAttribute("aria-pressed"),"false");
+
   assert.equal(await page.getByTestId("scheduled-game-card").filter({hasText:"Postponed"}).getByRole("button",{name:"Remind me"}).count(),0);
   membership = "free";
   await page.reload();

@@ -12,6 +12,7 @@ import { getGameAvailability, formatViewerLocalTime, getViewerUpcomingTimeBucket
 import { readScheduleDirectory } from "../../lib/game-schedule/directory-batches";
 import { followsFixture, scheduleFacetCounts, scheduleLabels, schedulePastDay, scheduleSearchKey } from "../../lib/game-schedule/browse";
 import { fixtureScheduleState, scheduleRefreshMs } from "../../lib/game-schedule";
+import { verifiedReminderIds } from "../../lib/game-schedule/reminders";
 import { HoopIcon } from "../../components/HoopCheckUI";
 import TeamLogo from "../../components/TeamLogo";
 import "./live-games-chat.css";
@@ -40,7 +41,7 @@ export default function LiveGamesPage() {
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Record<string, Team>>({});
   const [followedIds, setFollowedIds] = useState<string[]|null>(null);
-  const [reminders, setReminders] = useState<string[]>([]);
+  const [reminders, setReminders] = useState<string[]|null>(null);
   const [filter, setFilter] = useState<Filter>("upcoming");
   const [collapsedLeagues, setCollapsedLeagues] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -55,6 +56,8 @@ export default function LiveGamesPage() {
   const accountScope = useRef("");
   const verifiedScope=useRef("");
   const [reminding, setReminding] = useState<string | null>(null);
+  const reminderWrite=useRef(false);
+  const reminderRevision=useRef(0);
   const [clock, setClock] = useState(() => new Date());
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -67,7 +70,7 @@ export default function LiveGamesPage() {
     if (showLoader) setLoading(true);
     const clearGameData = () => {
       verifiedScope.current="";
-      setGames([]); setTeams({}); setFollowedIds(null); setReminders([]); setLastCheckedAt(null);
+      setGames([]); setTeams({}); setFollowedIds(null); setReminders(null); setLastCheckedAt(null);
     };
     const unavailable = () => {
       if (!current()) return;
@@ -126,10 +129,11 @@ export default function LiveGamesPage() {
         .gte("scheduled_at",new Date(Date.now()-(filter==="past"?48*3600000:0)).toISOString())
         .lte("scheduled_at",new Date(Date.now()+(filter==="past"?-1:7*86400000)).toISOString())
         .order("scheduled_at",{ascending:true}).order("id").limit(1000).setHeader("Authorization",bearer);
+      const reminderReadRevision=reminderRevision.current;
       const [followsResult, gamesResult, remindersResult] = await Promise.all([
         supabase.from("follow_relationships").select("target_id").eq("follower_id", user.id).eq("target_type", "team").limit(500).setHeader("Authorization",bearer),
         readGames(),
-        supabase.from("fan_live_game_reminders").select("game_id").eq("user_id", user.id).setHeader("Authorization",bearer),
+        supabase.from("fan_live_game_reminders").select("game_id",{count:"exact"}).eq("user_id", user.id).setHeader("Authorization",bearer),
       ]);
       if (!current()) return;
       if (gamesResult.error) { unavailable(); return; }
@@ -148,7 +152,9 @@ export default function LiveGamesPage() {
       const follows = (followsResult.data || []).map((row: {target_id:string}) => row.target_id);
       setFollowedIds(followsResult.error||follows.length>=500?null:follows);
       setGames(nextGames);
-      setReminders((remindersResult.data || []).map((row: {game_id:string}) => row.game_id));
+      if(!reminderWrite.current && reminderReadRevision===reminderRevision.current){
+        setReminders(verifiedReminderIds(remindersResult));
+      }
       stage = "optional";
       // A valid schedule does not depend on the optional team labels or chat presence.
       setLoading(false);
@@ -227,15 +233,28 @@ export default function LiveGamesPage() {
   }
 
   async function toggleReminder(gameId: string) {
-    if (!userId || reminding) return;
+    const scope=accountScope.current;
+    if (!userId || !allowed || reminders===null || reminderWrite.current || verifiedScope.current!==scope) return;
+    const stillCurrent=()=>accountScope.current===scope&&verifiedScope.current===scope;
+    reminderWrite.current=true; reminderRevision.current++;
     setReminding(gameId); setMessage("");
-    const existing = reminders.includes(gameId);
-    const result = existing
-      ? await supabase.from("fan_live_game_reminders").delete().eq("user_id", userId).eq("game_id", gameId)
-      : await supabase.from("fan_live_game_reminders").insert({ user_id: userId, game_id: gameId });
-    if (result.error) setMessage("We couldn't update that reminder. Please try again.");
-    else setReminders(current => existing ? current.filter(id => id !== gameId) : [...current, gameId]);
-    setReminding(null);
+    try {
+      const before=await supabase.auth.getSession(), session=before.data.session;
+      if(before.error||session?.user.id!==userId||!stillCurrent()) return;
+      const existing=reminders.includes(gameId), bearer="Bearer "+session.access_token;
+      const mutation=existing
+        ? supabase.from("fan_live_game_reminders").delete().eq("user_id",userId).eq("game_id",gameId)
+        : supabase.from("fan_live_game_reminders").insert({user_id:userId,game_id:gameId});
+      const result=await mutation.select("game_id").setHeader("Authorization",bearer).abortSignal(AbortSignal.timeout(7500)).maybeSingle();
+      const after=await supabase.auth.getSession();
+      if(!stillCurrent()||after.error||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token) return;
+      if(result.error||result.data?.game_id!==gameId) throw Error("Reminder not confirmed");
+      setReminders(current => current===null?null:existing ? current.filter(id => id !== gameId) : [...new Set([...current,gameId])]);
+    } catch {
+      if(stillCurrent()){setReminders(null);setMessage("We couldn't confirm that reminder. Refresh the schedule before trying again.");}
+    } finally {
+      reminderRevision.current++; reminderWrite.current=false; setReminding(null);
+    }
   }
 
   function GameCard({entry}:{entry:typeof prepared[number]}) {
@@ -253,7 +272,7 @@ export default function LiveGamesPage() {
       <div className="hc-live-card__meta"><span><HoopIcon name="calendar" size={15}/> {formatViewerLocalTime(game.scheduled_at)}{fixture.changed?" · Original time":""}</span></div>
       {!fixture.changed?<div className="hc-live-card__actions">
         <Link href={`/fan-live/room/${encodeURIComponent(game.id)}`} className={canJoin?"btn hc-live-join":"hc-live-room-view"}>{canJoin?"Join chat":"View room"}</Link>
-        {fixture.upcoming?<button type="button" className={`hc-remind-button ${reminders.includes(game.id)?"is-set":""}`} disabled={reminding===game.id} onClick={()=>void toggleReminder(game.id)}><HoopIcon name="bell" size={16}/> {reminders.includes(game.id)?"Reminder set":"Remind me"}</button>:null}
+        {fixture.upcoming?<button type="button" className={`hc-remind-button ${reminders?.includes(game.id)?"is-set":""}`} aria-pressed={reminders?.includes(game.id)} disabled={reminders===null||reminding!==null} onClick={()=>void toggleReminder(game.id)}><HoopIcon name="bell" size={16}/> {reminders===null?"Reminder unavailable":reminders.includes(game.id)?"Reminder set":"Remind me"}</button>:null}
       </div>:null}
     </article>;
   }
@@ -310,6 +329,7 @@ export default function LiveGamesPage() {
     </section>
     {loadIssue==="schedule"?<p role="alert">Refresh failed. These are the previously loaded fixtures, and times may have changed.</p>:null}
     {message && <p className="hc-live-hub-message" role="status">{message}</p>}
+    {filter!=="past"&&reminders===null&&!message?<p role="status">Saved reminders could not load. Refresh the schedule to try again.</p>:null}
 
     {(() => {
       const ordered=[...filtered].sort((a,b)=>filter==="past" ? b.fixture.tipoff-a.fixture.tipoff : a.fixture.tipoff-b.fixture.tipoff);

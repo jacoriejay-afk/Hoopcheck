@@ -52,3 +52,13 @@ test("public schedule entry points describe fixtures and preserve the destinatio
   assert.match(guest,/href="\/login\?returnTo=%2Flive-games"/);
   assert.equal((guest.match(/Game Schedule/gi)??[]).length,1);
 });
+
+test("reminder snapshots distinguish a verified empty list from outages and truncation",()=>{
+  const {verifiedReminderIds}=loadTypescript("../lib/game-schedule/reminders.ts");
+  const rows=[{game_id:"fixture"}];
+  assert.deepEqual(verifiedReminderIds({data:[],count:0,error:null}),[]);
+  assert.deepEqual(verifiedReminderIds({data:rows,count:1,error:null}),["fixture"]);
+  assert.equal(verifiedReminderIds({data:rows,count:2,error:null}),null);
+  assert.equal(verifiedReminderIds({data:rows,count:null,error:null}),null);
+  assert.equal(verifiedReminderIds({data:null,count:null,error:"read failed"}),null);
+});
