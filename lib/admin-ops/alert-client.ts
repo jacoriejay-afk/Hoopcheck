@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseAdminAlertFilter, type AdminAlertFilter } from "./alert-preferences.ts";
+import { parseAdminAlertFilter, matchesAdminAlertPreference, type AdminAlertFilter } from "./alert-preferences.ts";
+import { ACTIVE_TICKET_STATUSES, PRIORITY_TICKET_LEVELS, priorityAlerts, type PriorityAlert } from "./priority-alerts.ts";
+import { assuranceForVerifiedUser } from "../auth/mfa-core.ts";
 
 async function staffSession(client:SupabaseClient, uid:string, signal:AbortSignal) {
   const first = await client.auth.getSession();
@@ -9,7 +11,7 @@ async function staffSession(client:SupabaseClient, uid:string, signal:AbortSigna
   const active=await client.rpc("confirm_active_account_session").setHeader("Authorization",header).abortSignal(signal);
   const role = await client.rpc("is_current_user_admin_or_moderator").setHeader("Authorization",header).abortSignal(signal);
   const last = await client.auth.getSession();
-  if (signal.aborted || active.error || active.data!==true || actual.error || actual.data.user?.id !== uid || role.error || role.data !== true || last.error || last.data.session?.user.id !== uid || last.data.session.access_token !== token) throw Error("Staff access required");
+  if (signal.aborted || active.error || active.data!==true || actual.error || actual.data.user?.id !== uid || !actual.data.user.email_confirmed_at || assuranceForVerifiedUser(token,actual.data.user).required || role.error || role.data !== true || last.error || last.data.session?.user.id !== uid || last.data.session.access_token !== token) throw Error("Staff access required");
   return header;
 }
 export async function loadAdminAlertPreference(client:SupabaseClient,uid:string,signal:AbortSignal) {
@@ -47,4 +49,20 @@ export async function countPreferredAdminAlerts(client:SupabaseClient,uid:string
   if (await staffSession(client,uid,signal) !== header) throw Error("Staff session changed");
   if(a.error||a.count===null||(b&&(b.error||b.count===null)))throw Error("Priority count unavailable");
   return a.count+(b?.count??0);
+}
+
+/** Bounded metadata-only preview. All urgent items precede high-priority items;
+ * no ticket content or requester identity is included in this workspace. */
+export async function readPreferredAdminAlerts(client:SupabaseClient,uid:string,value:AdminAlertFilter,signal:AbortSignal):Promise<PriorityAlert[]>{
+ if(!parseAdminAlertFilter(value))throw Error("Invalid preference");
+ const header=await staffSession(client,uid,signal);
+ const base=()=>client.from("support_tickets").select("id,category,priority,status,created_at").in("status",ACTIVE_TICKET_STATUSES).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(20).setHeader("Authorization",header).abortSignal(signal);
+ const urgent=base().eq("priority","urgent");
+ let high=base().eq("priority","high");
+ if(value==="security"||value==="billing")high=high.eq("category",value);
+ const [a,b]=await Promise.all([urgent,value==="urgent"?Promise.resolve(null):high]);
+ if(await staffSession(client,uid,signal)!==header||a.error||!Array.isArray(a.data)||a.data.length>20||(b&&(b.error||!Array.isArray(b.data)||b.data.length>20)))throw Error("Priority queue unavailable");
+ const rows=[...a.data,...(b?.data??[])];
+ if(new Set(rows.map(row=>row.id)).size!==rows.length||rows.some(row=>!row||typeof row.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id)||typeof row.category!=="string"||row.category.length>64||!ACTIVE_TICKET_STATUSES.includes(row.status)||!PRIORITY_TICKET_LEVELS.includes(row.priority)||typeof row.created_at!=="string"||!Number.isFinite(Date.parse(row.created_at))||!matchesAdminAlertPreference(row,value)))throw Error("Invalid priority queue");
+ return priorityAlerts(rows).slice(0,20);
 }
