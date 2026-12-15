@@ -30,13 +30,13 @@ export default function SignInScreen() {
   const styles = createStyles(theme);
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [remember,setRemember]=useState(false),[accounts,setAccounts]=useState<string[]>([]);
-  useEffect(()=>{let active=true;void AsyncStorage.getItem(accountPickerKey).then(value=>{if(active)setAccounts(parseRememberedEmails(value));}).catch(()=>{});return()=>{active=false;};},[]);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   function updateBusy(value: boolean) { inFlight.current = value; setBusy(value); }
   const [showPassword, setShowPassword] = useState(false);
+  const [remember,setRemember]=useState(false),[accounts,setAccounts]=useState<string[]>([]);
+  useEffect(()=>{let active=true;void AsyncStorage.getItem(accountPickerKey).then(value=>{if(active)setAccounts(parseRememberedEmails(value));}).catch(()=>{});return()=>{active=false;};},[]);
 
   async function signIn() {
     if (inFlight.current) return;

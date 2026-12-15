@@ -91,6 +91,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
     if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
     if (name.endsWith("/auth/password-recovery")) return recoveryModule();
+    if (name.endsWith("/lib/remembered-accounts")) return compile("../../lib/remembered-accounts.ts", dependency=>{throw new Error("Unexpected account picker dependency "+dependency);});
     if (name.endsWith("/native/startupSplash")) return compile("src/native/startupSplash.ts", require);
     if (name.endsWith("/native/sessionBootstrap")) return { createSessionBootstrap: () => ({ retry() {}, dispose() {} }) };
     if (name.endsWith("/native/lockPolicy")) return { recordFreshSignIn: () => { calls.freshSignIns++; } };
@@ -192,6 +193,16 @@ test("password sign-in normalizes email and retains profile destination selectio
     assert.deepEqual(f.calls.replace, [destination]);
     assert.ok(f.nodes.some(n => n.type === "Input" && n.props.secureTextEntry));
   }
+});
+
+test("remembering an account is opt-in and stores only the normalized email after successful password authentication", async () => {
+  const storage = new Map();
+  const f = screen("app/sign-in.tsx",{state:[" Player@Example.com ","password",false,false,true],careerStorage:storage,supabase:{...profile("player"),auth:{signInWithPassword:async()=>({data:{user:{id:"user"}},error:null})}}});
+  await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
+  assert.deepEqual(JSON.parse(storage.get("hoopcheck.remembered-emails.v1")),["player@example.com"]);
+  const rejected = screen("app/sign-in.tsx",{state:["other@example.com","password",false,false,true],careerStorage:storage,supabase:{auth:{signInWithPassword:async()=>({error:new Error("Rejected")})}}});
+  await rejected.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
+  assert.deepEqual(JSON.parse(storage.get("hoopcheck.remembered-emails.v1")),["player@example.com"]);
 });
 
 test("career signup handoff preserves the role, identity, flag and pending-link gates", async () => {
