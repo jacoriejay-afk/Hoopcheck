@@ -39,7 +39,11 @@ export async function handleProductionPlayNotice(request:Request,action:"push"|"
    },
    fingerprint:t=>vault.fingerprint(t,"production"),
    enqueue:async (s,m,f)=>await rpc("play_enqueue_production_notice",{p_subscription:s,p_message:m,p_fingerprint:f})===true,
-   lease:async()=>await rpc("play_lease_production_notice") as ProductionPlayJob|null,
+   lease:async()=>{
+    // A disabled database gate is not an empty, successfully processed queue.
+    if(await rpc("play_production_rtdn_enabled")!==true)throw Error();
+    return await rpc("play_lease_production_notice") as ProductionPlayJob|null;
+   },
    accountId:provider.accountId,
    open:j=>vault.open({version:1,fingerprint:j.fingerprint,envelope:j.credentialEnvelope},j.owner,"production"),
    observe:provider.observeLifecycle,
