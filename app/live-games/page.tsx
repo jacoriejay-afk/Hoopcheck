@@ -7,6 +7,7 @@ import { useFanBasketballSide } from "../../components/FanBasketballSideSwitch";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
+import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 import CourtLines from "../../components/CourtLines";
 import { getGameAvailability, formatViewerLocalTime, getViewerUpcomingTimeBucket } from "../../lib/game-availability";
 import { readScheduleDirectory } from "../../lib/game-schedule/directory-batches";
@@ -38,6 +39,9 @@ type LoadIssue = "access" | "schedule" | null;
 
 
 export default function LiveGamesPage() {
+  return <VerifiedAccountBoundary><PrivateGameSchedule /></VerifiedAccountBoundary>;
+}
+function PrivateGameSchedule() {
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Record<string, Team>>({});
   const [followedIds, setFollowedIds] = useState<string[]|null>(null);
@@ -58,7 +62,7 @@ export default function LiveGamesPage() {
   const accountScope = useRef("");
   const verifiedScope=useRef("");
   const [reminding, setReminding] = useState<string | null>(null);
-  const reminderWrite=useRef(false);
+  const reminderWrite=useRef<AbortController|null>(null);
   const reminderRevision=useRef(0);
   const [clock, setClock] = useState(() => new Date());
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
@@ -69,6 +73,13 @@ export default function LiveGamesPage() {
     readTab();
     window.addEventListener("popstate", readTab);
     return () => window.removeEventListener("popstate", readTab);
+  }, []);
+
+  useEffect(() => () => {
+    accountScope.current = "";
+    verifiedScope.current = "";
+    reminderWrite.current?.abort();
+    reminderWrite.current = null;
   }, []);
 
   function selectTab(next: ScheduleTab) {
@@ -251,25 +262,31 @@ export default function LiveGamesPage() {
   async function toggleReminder(gameId: string) {
     const scope=accountScope.current;
     if (!userId || !allowed || reminders===null || reminderWrite.current || verifiedScope.current!==scope) return;
-    const stillCurrent=()=>accountScope.current===scope&&verifiedScope.current===scope;
-    reminderWrite.current=true; reminderRevision.current++;
+    const write=new AbortController();
+    reminderWrite.current=write; reminderRevision.current++;
+    const stillCurrent=()=>reminderWrite.current===write&&accountScope.current===scope&&verifiedScope.current===scope;
+    const timeout=window.setTimeout(()=>write.abort(),7500);
     setReminding(gameId); setMessage("");
     try {
       const before=await supabase.auth.getSession(), session=before.data.session;
       if(before.error||session?.user.id!==userId||!stillCurrent()) return;
+      if(write.signal.aborted) throw Error("Reminder not confirmed");
       const existing=reminders.includes(gameId), bearer="Bearer "+session.access_token;
       const mutation=existing
         ? supabase.from("fan_live_game_reminders").delete().eq("user_id",userId).eq("game_id",gameId)
         : supabase.from("fan_live_game_reminders").insert({user_id:userId,game_id:gameId});
-      const result=await mutation.select("game_id").setHeader("Authorization",bearer).abortSignal(AbortSignal.timeout(7500)).maybeSingle();
+      const result=await mutation.select("game_id").setHeader("Authorization",bearer).abortSignal(write.signal).maybeSingle();
       const after=await supabase.auth.getSession();
       if(!stillCurrent()||after.error||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token) return;
-      if(result.error||result.data?.game_id!==gameId) throw Error("Reminder not confirmed");
+      if(write.signal.aborted||result.error||result.data?.game_id!==gameId) throw Error("Reminder not confirmed");
       setReminders(current => current===null?null:existing ? current.filter(id => id !== gameId) : [...new Set([...current,gameId])]);
     } catch {
       if(stillCurrent()){setReminders(null);setMessage("We couldn't confirm that reminder. Refresh the schedule before trying again.");}
     } finally {
-      reminderRevision.current++; reminderWrite.current=false; setReminding(null);
+      window.clearTimeout(timeout);
+      if(reminderWrite.current===write){
+        reminderRevision.current++; reminderWrite.current=null; setReminding(null);
+      }
     }
   }
 
