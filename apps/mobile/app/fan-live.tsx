@@ -14,6 +14,7 @@ import { SectionList, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { GameChat } from "../components/GameChat";
+import { GameReminder } from "../components/GameReminder";
 import { GamePrediction } from "../components/GamePrediction";
 import { ArenaAttendance } from "../components/ArenaAttendance";
 import { ArenaSelfAttendance } from "../components/ArenaSelfAttendance";
@@ -290,6 +291,8 @@ export default function LiveGames() {
     {game ? <View style={{ flex: 1, paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
       <ScrollView style={{flexGrow:0,maxHeight:compactRoom?Math.max(95,height*.28):undefined}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={compactRoom}>
         <GlassSurface solid style={{ padding: 0, borderRadius: theme.radius.hero, borderWidth: 0 }}><GameFixtureCard game={game} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} featured active={active} compact={compactRoom} /></GlassSurface>
+      {active&&uid&&account.features.canUseLiveGameHub&&game.status==="scheduled"&&game.scheduled_at&&fixtureScheduleState(game,clockMs).upcoming
+        ?<GameReminder key={uid+":"+game.id} owner={uid} gameId={game.id} scheduledAt={game.scheduled_at}/>:null}
       </ScrollView>
       <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",columnGap:10,rowGap:4}}>
         {(["chat","predictions",...(hasAttendance?["attendance"] as const:[])] as const).map(value=><Pressable key={value} accessibilityRole="tab" aria-selected={currentPanel===value} accessibilityState={{selected:currentPanel===value}} onPress={()=>setPanel(value)} style={{flexGrow:1,flexBasis:width<290||fontScale>=1.4?"42%":"24%",minWidth:0,minHeight:44,justifyContent:"center",borderBottomWidth:currentPanel===value?3:1,borderColor:currentPanel===value?theme.accent:theme.border}}><Text style={{color:currentPanel===value?theme.accentText:theme.foreground,fontWeight:"800",textAlign:"center"}}>{value==="chat"?"Chat":value==="predictions"?"Predictions":"Check-in"}</Text></Pressable>)}
