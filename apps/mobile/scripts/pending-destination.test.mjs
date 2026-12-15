@@ -52,7 +52,10 @@ test("exact Reel, comments, private group notice and deletion-review intent surv
  const id="A1111111-1111-4111-8111-111111111111", lower=id.toLowerCase();
  for(const [input,output] of [
   ["/reels?post="+id,"/reels?post="+lower],
-  ["/reels?post="+id+"&post="+id,"/reels"],
+  ["/reels?post="+id+"&post="+id,"/feed"],
+  ["/reels?post=invalid","/feed"],
+  ["/reels?post=","/feed"],
+  ["/reels","/reels"],
   ["/feed?post="+id+"&comments=1","/feed?post="+lower+"&comments=1"],
   ["/feed?comments=1","/feed"],
   ["/messages?groupNotice="+id,"/messages?groupNotice="+lower],
