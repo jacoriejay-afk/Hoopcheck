@@ -1,4 +1,4 @@
-name: HoopReels verify isolated upload hostname
+name: HoopReels read-only upload recovery
 on:
   push:
     branches: [ops/hoopreels-mux-smoke-20261215]
@@ -14,8 +14,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Check hostname without sending a clip
+      - name: Read existing reservation for the exact isolated post
         env:
           MUX_TOKEN_ID: ${{ secrets.MUX_TOKEN_ID }}
           MUX_TOKEN_SECRET: ${{ secrets.MUX_TOKEN_SECRET }}
-        run: node ops/hoopreels-mux-smoke/upload-host.mjs
+        run: node ops/hoopreels-mux-smoke/recover-upload-readonly.mjs
