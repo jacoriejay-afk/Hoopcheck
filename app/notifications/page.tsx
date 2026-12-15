@@ -6,6 +6,7 @@ import {readChatPushPreference} from "../../apps/mobile/src/native/chatPush";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {refreshGroupAlertsForInbox,readNotifications,readUnreadNotificationCount,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath,appendNotificationPage,NOTIFICATION_PAGE_SIZE} from "../../apps/mobile/src/native/notifications";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { identityTagRequest } from "../../apps/mobile/src/native/identityTags";
 import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
@@ -23,6 +24,7 @@ type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"
 
 const pushEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
 export default function NotificationsPage(){
+  const router=useRouter();
   const {language,t,formatDate,formatNumber}=useLanguage();
   const emptyCopy=localizedAlerts(language);
   const ft=(label:string)=>nativeFeatureText(language,label);
@@ -110,7 +112,7 @@ export default function NotificationsPage(){
     }catch{if(rev===generation.current)setErrorMessage("Older alerts could not be loaded. Please retry.");}
     finally{if(rev===generation.current){locked.current=false;setLoadingOlder(false);}}
   }
-  async function markRead(notificationId?:string){
+  async function markRead(notificationId?:string, destination?:string){
     const uid=owner.current,rev=generation.current;
     if(locked.current||loadFailed||!uid)return;
     locked.current=true;setMarking(true);setErrorMessage("");
@@ -124,7 +126,8 @@ export default function NotificationsPage(){
         const updated=new Set(result.ids);
         setItems(v=>v.map(n=>updated.has(n.id)?{...n,read_at:n.read_at||result.readAt}:n));
         setTotalUnread(null);
-        void refreshUnread(uid,rev);
+        if(destination)router.push(destination);
+        else void refreshUnread(uid,rev);
       }
     }catch{if(rev===generation.current)setErrorMessage("Could not mark alerts as read. Please retry.");}
     finally{if(rev===generation.current){locked.current=false;setMarking(false);}}
@@ -187,7 +190,13 @@ export default function NotificationsPage(){
             <strong dir="auto">{noticeWords?.title??n.title}</strong><small dir="auto">{noticeWords?.body??n.body}</small>
         </>;
         return <article key={n.id} className={"hc-alert-card " + (!n.read_at ? "unread" : "")}>
-          {href?<Link href={href} className="hc-alert-card__main">{details}</Link>:<div className="hc-alert-card__main">{details}</div>}
+          {href?<Link href={href} className="hc-alert-card__main" onClick={event=>{
+            if(n.read_at||n.target_type==="private_group_event"||event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+            // Match the native inbox on an ordinary tap. Leave modified
+            // clicks alone, and let HoopChat verify private-group membership.
+            event.preventDefault();
+            void markRead(n.id,href);
+          }}>{details}</Link>:<div className="hc-alert-card__main">{details}</div>}
           {(!n.read_at||(href&&(n.target_type==="team"||n.target_type==="coach"||n.target_type==="league")))&&<div className="hc-alert-card__controls">{!n.read_at&&<button type="button" disabled={marking||loadingOlder} onClick={()=>void markRead(n.id)} aria-label={`${ft("Mark as read")}: ${n.title}`}>{ft("Mark as read")}</button>}{href&&(n.target_type==="team"||n.target_type==="coach"||n.target_type==="league")&&<WatchButton targetType={n.target_type} targetId={n.target_id} targetName={n.title}/>}</div>}
         </article>;
       }) : <div className="hc-alerts-empty">

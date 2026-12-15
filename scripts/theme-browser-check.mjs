@@ -1043,6 +1043,35 @@ try {
         assert.equal(await search.inputValue(), "");
         assert.equal(await filters.getByRole("button", { name: testLanguage === "es" ? /^Todas/ : /^All/ }).getAttribute("aria-pressed"), "true");
         assert.equal(await empty.getByRole("link").getAttribute("href"), "/teams");
+        if(theme==="dark"&&testLanguage==="en"){
+          const noticeId="dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+          let marked=0;
+          const endpoint=url=>url.origin==="https://ci.invalid"&&url.pathname==="/rest/v1/notifications";
+          const mock=async route=>{
+            const request=route.request(),url=new URL(request.url());
+            const headers={"access-control-allow-origin":new URL(page.url()).origin,"access-control-allow-methods":"GET,HEAD,PATCH,OPTIONS","access-control-allow-headers":request.headers()["access-control-request-headers"]||"*","access-control-expose-headers":"content-range"};
+            if(request.method()==="OPTIONS")return route.fulfill({status:204,headers});
+            assert.equal(url.searchParams.get("user_id"),"eq."+session.user.id);
+            assert.equal(request.headers().authorization,"Bearer "+session.access_token);
+            if(request.method()==="HEAD")return route.fulfill({status:200,headers:{...headers,"content-range":"*/"+(marked?0:1)}});
+            if(request.method()==="PATCH"){
+              assert.equal(url.searchParams.get("id"),"eq."+noticeId);
+              assert.equal(url.searchParams.get("read_at"),"is.null");
+              assert.ok(Number.isFinite(Date.parse(request.postDataJSON().read_at)));
+              marked++;
+              return route.fulfill({headers,json:[{id:noticeId}]});
+            }
+            return route.fulfill({headers,json:[{id:noticeId,target_type:"team",target_id:fallbackTeamFixture.id,notification_type:"update",title:"Synthetic alert to open",body:"An update for your followed club.",created_at:new Date().toISOString(),read_at:null}]});
+          };
+          await page.route(endpoint,mock);
+          await page.reload({waitUntil:"domcontentloaded"});
+          await page.getByRole("link",{name:/Synthetic alert to open/}).click();
+          await page.waitForURL(url=>url.pathname==="/teams/"+fallbackTeamFixture.id);
+          assert.equal(marked,1,"opening an unread alert confirms one scoped read receipt");
+          await page.unroute(endpoint,mock);
+          await page.goto(new URL("/notifications",page.url()).href,{waitUntil:"domcontentloaded"});
+          await empty.waitFor({state:"visible"});
+        }
       }
       if (requestedPath === "/teams/" + fallbackTeamFixture.id) {
         await page.getByRole("img", { name: fallbackTeamFixture.name + " initials placeholder; official team logo unavailable" }).first().waitFor({ state: "visible" });
