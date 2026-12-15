@@ -1,4 +1,4 @@
-name: HoopReels isolated Mux smoke
+name: HoopReels verify isolated upload hostname
 on:
   push:
     branches: [ops/hoopreels-mux-smoke-20261215]
@@ -14,10 +14,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Check one free Mux test asset
+      - name: Check hostname without sending a clip
         env:
           MUX_TOKEN_ID: ${{ secrets.MUX_TOKEN_ID }}
           MUX_TOKEN_SECRET: ${{ secrets.MUX_TOKEN_SECRET }}
-          MUX_SIGNING_KEY_ID: ${{ secrets.MUX_SIGNING_KEY_ID }}
-          MUX_SIGNING_PRIVATE_KEY: ${{ secrets.MUX_SIGNING_PRIVATE_KEY }}
-        run: node ops/hoopreels-mux-smoke/smoke.mjs
+        run: node ops/hoopreels-mux-smoke/upload-host.mjs
