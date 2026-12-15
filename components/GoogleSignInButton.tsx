@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useLanguage } from "./LanguageProvider";
 import { nativeText } from "../apps/mobile/src/native/languageCopy";
-import { GOOGLE_RETURN_COOKIE, GOOGLE_RETURN_COOKIE_PATH, googleAuthMessage, safeLoginReturn } from "../lib/google-auth";
+import { GOOGLE_RETURN_COOKIE, GOOGLE_RETURN_COOKIE_PATH, googleAuthMessage } from "../lib/google-auth";
+import { safeLoginReturn } from "../lib/auth/login-return";
 import { supabase, supabaseKey, supabaseUrl } from "../lib/supabase";
 
 export default function GoogleSignInButton({ disabled, returnTo }: { disabled?: boolean; returnTo?: string }) {

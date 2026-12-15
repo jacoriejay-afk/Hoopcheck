@@ -13,6 +13,7 @@ import { readScheduleDirectory } from "../../lib/game-schedule/directory-batches
 import { followsFixture, scheduleFacetCounts, scheduleLabels, schedulePastDay, scheduleSearchKey } from "../../lib/game-schedule/browse";
 import { fixtureScheduleState, scheduleRefreshMs } from "../../lib/game-schedule";
 import { verifiedReminderIds } from "../../lib/game-schedule/reminders";
+import { readScheduleTab, scheduleLoginHref, scheduleTabLocation, type ScheduleTab } from "../../lib/game-schedule/web-tab";
 import { HoopIcon } from "../../components/HoopCheckUI";
 import TeamLogo from "../../components/TeamLogo";
 import "./live-games-chat.css";
@@ -32,7 +33,6 @@ type Game = {
   country: string | null;
 };
 type Team = { id: string; name: string; logo_url?: string | null; logo_bg?: "transparent" | "light" | "dark" | null; country?: string | null; league_name?: string | null };
-type Filter = "upcoming" | "my-teams" | "past";
 type LoadIssue = "access" | "schedule" | null;
 
 
@@ -42,7 +42,9 @@ export default function LiveGamesPage() {
   const [teams, setTeams] = useState<Record<string, Team>>({});
   const [followedIds, setFollowedIds] = useState<string[]|null>(null);
   const [reminders, setReminders] = useState<string[]|null>(null);
-  const [filter, setFilter] = useState<Filter>("upcoming");
+  const [urlTab, setUrlTab] = useState<ScheduleTab | null>(null);
+  const filter = urlTab ?? "upcoming";
+  const tabReady = urlTab !== null;
   const [collapsedLeagues, setCollapsedLeagues] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [countryFocus, setCountryFocus] = useState("");
@@ -62,8 +64,22 @@ export default function LiveGamesPage() {
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const basketballSide = useFanBasketballSide();
+  useEffect(() => {
+    const readTab = () => setUrlTab(readScheduleTab(window.location.search));
+    readTab();
+    window.addEventListener("popstate", readTab);
+    return () => window.removeEventListener("popstate", readTab);
+  }, []);
+
+  function selectTab(next: ScheduleTab) {
+    const url = new URL(window.location.href);
+    window.history.replaceState(null, "", scheduleTabLocation(url.search, url.hash, next));
+    setUrlTab(next);
+    setCountryFocus(""); setLeagueFocus(""); setCollapsedLeagues([]);
+  }
 
   const load = useCallback(async (showLoader = false) => {
+    if (!tabReady) return;
     const generation = ++loadGeneration.current;
     const current = () => generation === loadGeneration.current;
     let stage: NonNullable<LoadIssue> | "optional" = "access";
@@ -174,7 +190,7 @@ export default function LiveGamesPage() {
 
     } catch { unavailable(); }
     finally { window.clearTimeout(watchdog); if (current()) setRefreshing(false); }
-  }, [basketballSide,filter]);
+  }, [basketballSide,filter,tabReady]);
 
   useEffect(() => {
     const generation = loadGeneration;
@@ -285,7 +301,7 @@ export default function LiveGamesPage() {
       <button type="button" className="btn" disabled={refreshing} onClick={() => void refreshNow()}>{refreshing ? "Checking…" : "Retry schedule"}</button>
     </section>
   </div></main>;
-  if (!userId) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><h1>Game Schedule</h1><p className="muted">Sign in to discover upcoming games and join game conversations.</p><Link href="/login?returnTo=%2Flive-games" className="btn">Sign in</Link></section></div></main>;
+  if (!userId) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><h1>Game Schedule</h1><p className="muted">Sign in to discover upcoming games and join game conversations.</p><Link href={scheduleLoginHref(filter)} className="btn">Sign in</Link></section></div></main>;
   if (!allowed) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><p className="eyebrow">PRO & PREMIUM MEMBERS</p><h1>MEMBERSHIP REQUIRED</h1><p className="muted">Find upcoming games and join eligible game conversations.</p><p className="muted">An active Pro or Premium membership is required to open the game schedule and join game chats.</p><Link href="/membership" className="btn">Explore Membership</Link></section></div></main>;
 
   return <main className="page-shell hc-live-hub-page">
@@ -299,7 +315,7 @@ export default function LiveGamesPage() {
     <section className="hc-live-hub-filters" aria-label="Browse the schedule">
       <div className="hc-live-hub-filter-tabs">
         {([{value:"upcoming",label:"Upcoming"},{value:"my-teams",label:"My Teams"},{value:"past",label:"Past fixtures"}] as const).map(option =>
-          <button key={option.value} type="button" className={filter===option.value ? "is-active" : ""} aria-pressed={filter===option.value} onClick={() => { setFilter(option.value); setCountryFocus(""); setLeagueFocus(""); setCollapsedLeagues([]); }}>{option.label}</button>
+          <button key={option.value} type="button" className={filter===option.value ? "is-active" : ""} aria-pressed={filter===option.value} onClick={() => selectTab(option.value)}>{option.label}</button>
         )}
       </div>
       <div className="hc-live-hub-filter-tools">

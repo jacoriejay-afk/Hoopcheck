@@ -49,7 +49,7 @@ test("public schedule entry points describe fixtures and preserve the destinatio
   assert.match(metadata,/title: "Basketball Game Schedule"/);
   assert.doesNotMatch(metadata,/live (?:&|and)|live games hub/i);
   const guest=read("app/live-games/page.tsx").match(/if \(!userId\) return <main[^\n]+/)?.[0]??"";
-  assert.match(guest,/href="\/login\?returnTo=%2Flive-games"/);
+  assert.match(guest,/href=\{scheduleLoginHref\(filter\)\}/);
   assert.equal((guest.match(/Game Schedule/gi)??[]).length,1);
 });
 
@@ -61,4 +61,18 @@ test("reminder snapshots distinguish a verified empty list from outages and trun
   assert.equal(verifiedReminderIds({data:rows,count:2,error:null}),null);
   assert.equal(verifiedReminderIds({data:rows,count:null,error:null}),null);
   assert.equal(verifiedReminderIds({data:null,count:null,error:"read failed"}),null);
+});
+
+
+test("schedule tab links round-trip through sign-in without forwarding unrelated query data", () => {
+  const { readScheduleTab, scheduleLoginHref, scheduleTabLocation } = loadTypescript("../lib/game-schedule/web-tab.ts");
+  const origin = "https://hoopcheck.online";
+  for (const [query, tab] of [["", "upcoming"], ["?tab=past", "past"], ["?tab=my-teams", "my-teams"], ["?tab=past&tab=my-teams", "upcoming"], ["?tab=unknown", "upcoming"]]) {
+    assert.equal(readScheduleTab(query), tab);
+    const login = new URL(scheduleLoginHref(tab), origin);
+    assert.equal(login.pathname, "/login");
+    assert.equal(readScheduleTab(new URL(login.searchParams.get("returnTo"), origin).search), tab);
+  }
+  assert.equal(scheduleTabLocation("?tab=upcoming&tab=my-teams", "#fixtures", "past"), "/live-games?tab=past#fixtures");
+  assert.equal(scheduleTabLocation("?tab=past", "", "upcoming"), "/live-games");
 });

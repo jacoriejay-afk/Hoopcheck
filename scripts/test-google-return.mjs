@@ -15,7 +15,8 @@ function load(path, mocks = {}) {
   );
   return loaded.exports;
 }
-const auth = load("../lib/google-auth.ts", { "./onboarding-boundary": load("../lib/onboarding-boundary.ts") });
+const auth = load("../lib/google-auth.ts");
+const safe = load("../lib/auth/login-return.ts", { "../onboarding-boundary": load("../lib/onboarding-boundary.ts") });
 const { GOOGLE_RETURN_COOKIE_PATH } = auth;
 const cookie = "hoopcheck-google-return";
 const origin = "https://hoopcheck.online";
@@ -25,6 +26,7 @@ function fixture({ required = false, newUser = false, profile = true, claims = t
   const { GET } = load("../app/auth/callback/route.ts", {
     "next/server": { NextResponse },
     "../../../lib/google-auth": auth,
+    "../../../lib/auth/login-return": safe,
     "../../../lib/ambassador/server": { getActiveReferral: async () => null },
     "../../../lib/server/mfa-enforcement": { requestMfaState: async () => { calls.push("mfa"); if (mfaError) throw new Error("MFA unavailable"); return { required }; } },
     "../../../lib/server/supabase-auth": { createAuthClient: async () => ({
@@ -81,7 +83,7 @@ test("cancellation and unverified or missing profiles stay on login", async () =
 
 test("only a bounded internal page is a valid login return", async () => {
   for (const value of ["https://example.org/", "//example.org/", "/auth/verify", "/signup", "/api/status", "/x/../login", "/" + "a".repeat(769)]) {
-    assert.equal(auth.safeLoginReturn(value, origin), "", value);
+    assert.equal(safe.safeLoginReturn(value, origin), "", value);
     assert.equal((await fixture().request(value)).target.href, origin + "/dashboard");
   }
 });

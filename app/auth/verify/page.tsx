@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import { safeLoginReturn } from "../../../lib/google-auth";
+import { safeLoginReturn } from "../../../lib/auth/login-return";
 import HoopLoading from "../../../components/HoopLoading";
 import { useMfaSession } from "../../../components/MfaSession";
 export default function VerifyPage() {

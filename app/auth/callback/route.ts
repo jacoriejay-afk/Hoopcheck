@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GOOGLE_RETURN_COOKIE, GOOGLE_RETURN_COOKIE_PATH, GOOGLE_SIGNUP_COOKIE, GOOGLE_SIGNUP_PATH, GOOGLE_SIGNUP_ROLE, safeLoginReturn } from "../../../lib/google-auth";
+import { GOOGLE_RETURN_COOKIE, GOOGLE_RETURN_COOKIE_PATH, GOOGLE_SIGNUP_COOKIE, GOOGLE_SIGNUP_PATH, GOOGLE_SIGNUP_ROLE } from "../../../lib/google-auth";
+import { safeLoginReturn } from "../../../lib/auth/login-return";
 import { ambassadorDb, getActiveReferral, referralCookie } from "../../../lib/ambassador/server";
 import { requestMfaState } from "../../../lib/server/mfa-enforcement";
 import { createAuthClient } from "../../../lib/server/supabase-auth";

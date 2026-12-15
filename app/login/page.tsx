@@ -11,7 +11,8 @@ import { useRouter } from "next/navigation";
 import AuthPasswordField from "../../components/AuthPasswordField";
 import { AuthCaptcha, useAuthCaptcha } from "../../components/AuthCaptcha";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
-import { googleAuthMessage, safeLoginReturn } from "../../lib/google-auth";
+import { googleAuthMessage } from "../../lib/google-auth";
+import { safeLoginReturn } from "../../lib/auth/login-return";
 import { supabase } from "../../lib/supabase";
 import { recoveryRequestMessage, requestRecoveryEmail } from "../../lib/auth/password-recovery";
 
