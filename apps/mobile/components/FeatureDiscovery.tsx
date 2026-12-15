@@ -8,6 +8,8 @@ import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
+import { discoveryText } from "../src/native/discoveryCopy";
+import { nativeDirection } from "../src/native/languageCopy";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { nativeVerifiedRosterEnabled } from "../src/native/verifiedClubRoster";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
@@ -24,7 +26,9 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
  const {language}=useNativeLanguage();
  const theme=useEntryTheme();
  const router=useRouter();
- const ft=(label:string)=>nativeFeatureText(language,label);
+ const ft=(label:string)=>discoveryText(language,label)??nativeFeatureText(language,label);
+ const direction=nativeDirection(language);
+ const textAlign=direction==="rtl"?"right":"left";
  if(loading||!account)return null;
  const role=account.user.accountType;
  const player=role==="player",fan=role==="fan",coach=role==="coach",agent=role==="agent"||role==="scout";
@@ -69,11 +73,11 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
  const term=query.trim().toLocaleLowerCase();
  const visible=rows.filter(item=>item.eligible!==false&&(!term||[item.title,ft(item.title),item.group,ft(item.group)].some(value=>value.toLocaleLowerCase().includes(term))));
  if(!visible.length)return null;
- return <View testID="feature-discovery" style={{gap:12}}>
-   <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:20,fontWeight:"700"}}>{ft("Explore")}</Text>
+ return <View testID="feature-discovery" style={{gap:12,direction}}>
+   <Text accessibilityRole="header" style={{textAlign,color:theme.foreground,fontSize:20,fontWeight:"700"}}>{ft("Explore")}</Text>
    {[...new Set(visible.map(item=>item.group))].map(group=><View key={group} style={{gap:6}}>
-     <Text accessibilityRole="header" style={{color:theme.muted,fontSize:14,fontWeight:"700"}}>{ft(group)}</Text>
-     {visible.filter(item=>item.group===group).map(item=>item.available?<CourtCardPress key={item.title} accessibilityRole="link" accessibilityLabel={ft(item.title)} onPress={()=>router.push(item.href)} style={({pressed})=>({minHeight:48,padding:12,borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:pressed?theme.accentSurface:theme.surface,justifyContent:"center"})}><Text style={{color:theme.foreground,fontSize:15,fontWeight:"700"}}>{ft(item.title)}</Text></CourtCardPress>:<View key={item.title} accessibilityRole="text" style={{minHeight:48,padding:12,borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,gap:4}}><Text style={{color:theme.foreground,fontSize:15,fontWeight:"700"}}>{ft(item.title)}</Text><Text style={{color:theme.muted,fontSize:12}}>{ft("Page unavailable")}</Text></View>)}
+     <Text accessibilityRole="header" style={{textAlign,color:theme.muted,fontSize:14,fontWeight:"700"}}>{ft(group)}</Text>
+     {visible.filter(item=>item.group===group).map(item=>item.available?<CourtCardPress key={item.title} accessibilityRole="link" accessibilityLabel={ft(item.title)} onPress={()=>router.push(item.href)} style={({pressed})=>({minHeight:48,padding:12,borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:pressed?theme.accentSurface:theme.surface,justifyContent:"center"})}><Text style={{textAlign,color:theme.foreground,fontSize:15,fontWeight:"700"}}>{ft(item.title)}</Text></CourtCardPress>:<View key={item.title} accessibilityRole="text" style={{minHeight:48,padding:12,borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,gap:4}}><Text style={{textAlign,color:theme.foreground,fontSize:15,fontWeight:"700"}}>{ft(item.title)}</Text><Text style={{textAlign,color:theme.muted,fontSize:12}}>{ft("Page unavailable")}</Text></View>)}
    </View>)}
  </View>;
 }
