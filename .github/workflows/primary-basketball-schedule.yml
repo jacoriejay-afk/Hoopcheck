@@ -1,6 +1,11 @@
 name: Sync primary basketball schedules
 on:
   workflow_dispatch:
+    inputs:
+      fixture_date:
+        description: "Optional upcoming Baku date (YYYY-MM-DD, today through +29)"
+        required: false
+        type: string
   schedule:
     - cron: "37 * * * *"
 permissions:
@@ -17,11 +22,29 @@ jobs:
       - name: Request one fixture date, never scores
         env:
           LIVE_SCORES_CRON_SECRET: ${{ secrets.LIVE_SCORES_CRON_SECRET }}
+          FIXTURE_DATE: ${{ inputs.fixture_date }}
         run: |
           set -eu
           test -n "$LIVE_SCORES_CRON_SECRET"
           body="$(mktemp)"
           trap 'rm -f "$body"' EXIT
-          code="$(curl --silent --show-error --max-time 45 --output "$body" --write-out '%{http_code}' -H "Authorization: Bearer $LIVE_SCORES_CRON_SECRET" 'https://hoopcheck.online/api/cron/live-basketball?schedule_only=true')"
-          test "$code" = 200
-          jq -e '.ok == true and .scheduleOnly == true and .scoreWrites == false and (.matchedGames | type == "number")' "$body" >/dev/null
+          set -- --get --data-urlencode "schedule_only=true"
+          if [ -n "$FIXTURE_DATE" ]; then
+            set -- "$@" --data-urlencode "fixture_date=$FIXTURE_DATE"
+          fi
+          code="$(curl --silent --show-error --max-time 45 --output "$body" --write-out '%{http_code}' -H "Authorization: Bearer $LIVE_SCORES_CRON_SECRET" "$@" 'https://hoopcheck.online/api/cron/live-basketball')"
+          if [ "$code" != 200 ]; then
+            echo "::error::Primary schedule endpoint returned HTTP $code; inspect configured mode, approved coverage and quota."
+            exit 1
+          fi
+          jq -es --arg requested "$FIXTURE_DATE" '
+            def count_ok: type == "number" and . >= 0 and . <= 9007199254740991 and floor == .;
+            length == 1 and (.[0] | .ok == true and .scheduleOnly == true and .scoreWrites == false and
+            (.fixtureDate | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")) and
+            ($requested == "" or .fixtureDate == $requested) and
+            (.providerGamesForDate | count_ok) and (.approvedGamesForDate | count_ok) and (.matchedGames | count_ok) and
+            .matchedGames <= .approvedGamesForDate and .approvedGamesForDate <= .providerGamesForDate)' "$body" >/dev/null
+          jq -c '{fixtureDate,providerGamesForDate,approvedGamesForDate,matchedGames,scoreWrites}' "$body"
+          if jq -e '.matchedGames == 0' "$body" >/dev/null; then
+            echo '::warning::No mapped fixtures committed for this date; coverage is not established.'
+          fi
