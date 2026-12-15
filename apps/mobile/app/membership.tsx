@@ -208,7 +208,7 @@ export default function MembershipScreen() {
         <Text accessibilityRole="header" style={{ ...text, fontSize: 21, fontWeight: "800" }}>{appleProduct(product.id)?.plan === "premium" ? "Premium" : "Pro"} · {periods[product.months]}</Text>
         <Text style={{ ...text, fontSize: 32, fontWeight: "800", fontVariant:["tabular-nums"] }}>{product.displayPrice} / {periods[product.months]}</Text>
         <Text style={muted}>{appleProduct(product.id)?.plan === "premium" ? "Premium membership includes Pro benefits and eligible Premium tools for your account." : "Access HoopFeed, full reviews and eligible member tools for your account."} Existing role, verification and moderation rules apply.</Text>
-        {product.trialDays ? <Text style={muted}>{ft("A 7-day free trial may be available for first-time payers who have not used a trial. Eligibility is checked before confirmation.")}</Text> : <Text style={muted}>No free trial. Billed every {periods[product.months]}.</Text>}
+        <Text style={muted}>Billed every {periods[product.months]}. Review your purchase before confirming.</Text>
         <Button disabled={busy || loading || !scopedAccount} onPress={() => reviewApple(product)}>{`Review ${appleProduct(product.id)?.plan === "premium" ? "Premium" : "Pro"}`}</Button>
       </GlassCard>) : null}
       {apple && prepared && scopedAccount ? <GlassCard style={{ gap: 12 }}>

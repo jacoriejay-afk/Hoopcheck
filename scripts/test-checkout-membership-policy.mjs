@@ -34,7 +34,7 @@ function fixture(options={}){
   if(name.endsWith('/stripe-trial-production-rollout'))return trialRollout;
   if(name.endsWith('/stripe-trial-sandbox-rollout'))return sandboxRollout;
   if(name.endsWith('/apple/proofs'))return{AppleBillingError};
-  if(name.endsWith('/apple/service'))return{applePreventsStripeCheckout:async(_,id)=>{assert.equal(id,owner);appleChecks++;if(options.appleUnavailable)throw Error('Fixture Apple verification unavailable');return options.apple??false;}};
+  if(name.endsWith('/apple/service'))return{playPreventsNewCheckout:async(_,id)=>{assert.equal(id,owner);if(options.playUnavailable)throw Error('Fixture Play verification unavailable');return options.play??false;},applePreventsStripeCheckout:async(_,id)=>{assert.equal(id,owner);appleChecks++;if(options.appleUnavailable)throw Error('Fixture Apple verification unavailable');return options.apple??false;}};
   throw Error(name);
  });
  return{post:()=>POST(new Request((options.requestOrigin??'https://isolated.test')+'/api/stripe/webhook/create-checkout',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify({plan:options.premium?'premium':'pro',interval:options.interval??'month'})})),counts:()=>({stripeReads,checkouts,appleChecks}),calls,operations};
@@ -125,4 +125,9 @@ test('sandbox unbound trial session expires and never discloses its checkout URL
  assert.equal(response.status,503);
  assert.equal((await response.json()).url,undefined);
  assert.deepEqual(f.operations,['history','reserve_stripe_trial','create','bind_stripe_trial_session','expire']);
+}));
+
+
+test('active or unverifiable Play billing blocks Stripe before provider calls',()=>configured(async()=>{
+ for(const [options,status] of [[{play:true},409],[{playUnavailable:true},503]]){const f=fixture(options);assert.equal((await f.post()).status,status);assert.deepEqual(f.counts(),{stripeReads:0,checkouts:0,appleChecks:0});}
 }));
