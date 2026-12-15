@@ -103,3 +103,18 @@ export function confirmCareerClaim(body:object,ack:{id:string;kind:string;status
  const matches=saved.missingClubs.filter(r=>r.id===ack.id),clean=(v:unknown)=>typeof v==="string"?v.trim()||null:null;
  return matches.length===1&&matches[0].status==="pending"&&years(matches[0])&&matches[0].historical_name===clean(input.name)&&matches[0].country===clean(input.country)&&matches[0].league_name===clean(input.league)&&matches[0].city===clean(input.city)&&matches[0].division===clean(input.division)&&matches[0].basketball_type===input.basketballType;
 }
+
+/** Home for each exact verified club, without assuming permission to submit. */
+export function verifiedClubReviewLinks(rows:readonly Claim[]) {
+ const result=new Map<string,{id:string;name:string;directory:"men"|"women"}>();
+ for(const row of rows){
+  if(row.verification_status!=="verified" || Boolean(row.team_id)===Boolean(row.womens_team_id))continue;
+  const id=row.team_id??row.womens_team_id;
+  const name=row.historicalClub?.name?.trim();
+  if(!id || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) || !name)continue;
+  const directory=row.womens_team_id?"women":"men";
+  const key=directory+":"+id.toLowerCase();
+  if(!result.has(key))result.set(key,{id,name,directory});
+ }
+ return [...result.values()];
+}

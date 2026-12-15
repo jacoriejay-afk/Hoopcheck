@@ -119,12 +119,14 @@ test("independent verification browser returns to verification after sign-in",()
 
 test("team review receipts are bound to the current account, team and auth generation",()=>{
  const screen=readFileSync(new URL("../app/teams/[id].tsx",import.meta.url),"utf8");
- assert.match(screen,/JSON\.stringify\(\[owner, account\?\.tier, account\?\.user\.accountType, id, revision, refreshId, authRevision\]\)/);
+ assert.match(screen,/JSON\.stringify\(\[owner, account\?\.tier, account\?\.user\.accountType, id, revision, refreshId, authRevision, tab\]\)/);
  assert.match(screen,/!offline && focused && owner && receipt\?\.scope === reviewScope/);
  assert.match(screen,/authGeneration\.current\+\+;\s*setReceipt\(null\)/);
  assert.match(screen,/\.setHeader\("Authorization","Bearer "\+token\)\.abortSignal\(controller\.signal\)/);
  assert.match(screen,/after\.data\.session\.access_token!==token\|\|!current\(\)/);
  assert.match(screen,/reviewsError \? <Text accessibilityRole="alert"/);
+ assert.match(screen,/if \(!id \|\| !owner \|\| offline \|\| !focused \|\| tab !== "Reviews"\) return;/);
+ assert.match(screen,/currentReceipt && currentReceipt\.canWrite \?/);
  assert.match(screen,/controller\.abort\(\);clearTimeout\(deadline\)/);
 });
 

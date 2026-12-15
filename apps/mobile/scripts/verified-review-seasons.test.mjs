@@ -49,6 +49,6 @@ test("legacy and exact-season forms both require a bound account before entry an
  assert.match(form,/useEffect\(\(\)=>\{\s*const \{data\}=supabase\.auth\.onAuthStateChange/);
  assert.match(form,/owner\.current=id;setIdentityReady\(true\)/);
  assert.match(form,/if\(!identityReady\)return <SafeAreaView/);
- assert.match(form,/if \(submitting\|\|invalidated\.current\|\|!owner\.current\) return/);
+ assert.match(form,/if \(submitLock\.current\|\|submitting\|\|invalidated\.current\|\|!owner\.current\) return/);
  assert.match(form,/!observeIdentity\(data\.session\?\.user\.id\) \|\| \(nativeExactSeasonReviewsEnabled/);
 });

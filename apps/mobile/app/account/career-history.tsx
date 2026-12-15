@@ -1,7 +1,7 @@
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {ScrollView,Text,TextInput,View} from "react-native";
-import {Stack} from "expo-router";
+import {Stack,useRouter} from "expo-router";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {Button} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
@@ -10,7 +10,7 @@ import {supabase} from "../../src/lib/supabase";
 import {VerifiedClubChanges} from "../../components/VerifiedClubChanges";
 import {VerifiedClubRoster} from "../../components/VerifiedClubRoster";
 import {nativeVerifiedRosterEnabled} from "../../src/native/verifiedClubRoster";
-import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,careerHistoryPage,confirmCareerClaim,verifiedCareerPassport,type Club,type History} from "../../src/native/careerClaims";
+import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,careerHistoryPage,confirmCareerClaim,verifiedCareerPassport,verifiedClubReviewLinks,type Club,type History} from "../../src/native/careerClaims";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
 import {countryFlag} from "../../src/countryFlag";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
@@ -22,7 +22,7 @@ export default function CareerClaimsScreen(){
  </SafeAreaView>;
 }
 function Intake({userId}:{userId:string}){
- const t=useEntryTheme();
+ const t=useEntryTheme(),router=useRouter();
  const [name,setName]=useState(""),[season,setSeason]=useState(""),[category,setCategory]=useState<"mens"|"womens">("mens");
  const [country,setCountry]=useState(""),[city,setCity]=useState(""),[league,setLeague]=useState(""),[division,setDivision]=useState("");
  const [results,setResults]=useState<Club[]>([]),[searched,setSearched]=useState(false),[more,setMore]=useState(false),[missing,setMissing]=useState(false),[offset,setOffset]=useState(0);
@@ -68,9 +68,15 @@ function Intake({userId}:{userId:string}){
  const field=(title:string,value:string,change:(v:string)=>void,maxLength=100,placeholder="")=><View style={{gap:5}}><Text style={{color:t.foreground,fontWeight:"600"}}>{title}</Text><TextInput accessibilityLabel={title} value={value} onChangeText={change} editable={!busy} maxLength={maxLength} placeholder={placeholder} placeholderTextColor={t.muted} style={{...t.type.ui,...t.type.body,minHeight:t.touch.prominent,borderWidth:1,borderColor:t.border,borderRadius:t.courtside.hero.radius,padding:t.spacing.md,color:t.foreground,backgroundColor:t.input}}/></View>;
  if(sessionInvalidated)return <Text accessibilityRole="alert" style={{color:t.muted,padding:16}}>Your session changed. Reopen career history.</Text>;
  const passport=history?verifiedCareerPassport(history.claims,history.hasMore||historyOffset>0):null;
+ const reviewClubs=history?verifiedClubReviewLinks(history.claims):[];
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:t.spacing.lg,paddingBottom:110,gap:t.spacing.lg,maxWidth:680,width:"100%",alignSelf:"center"}}>
   <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Your playing history</Text>
   <VerifiedClubRoster/>
+  {reviewClubs.length ? <View style={{gap:8,padding:t.spacing.md,backgroundColor:t.accentSurface,borderRadius:t.radius.card}}>
+    <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Review a club you played for</Text>
+    <Text style={{...t.type.body,color:t.foreground}}>Choose one of your verified clubs. HoopCheck checks which seasons you can review before you can write.</Text>
+    {reviewClubs.map(club=><Button key={club.directory+":"+club.id} secondary accessibilityLabel={"Open player reviews for "+club.name+(club.directory==="women"?" (women’s)":" (men’s)")} onPress={()=>router.push({pathname:club.directory==="women"?"/womens/[id]":"/teams/[id]",params:{id:club.id,tab:"reviews"}})}>{club.name+" · "+(club.directory==="women"?"Women’s":"Men’s")}</Button>)}
+  </View> : null}
   <Text style={{color:t.muted}}>Search by the club name and season you played, including renamed, relegated or archived clubs. Claims are private and require separate verification.</Text>
   <View style={{flexDirection:"row",gap:8}}><Button secondary={category!=="mens"} disabled={busy} onPress={()=>{setCategory("mens");reset();}}>Men’s</Button><Button secondary={category!=="womens"} disabled={busy} onPress={()=>{setCategory("womens");reset();}}>Women’s</Button></View>
   {field("Team name at the time",name,v=>{setName(v);reset();},160)}
