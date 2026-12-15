@@ -58,3 +58,37 @@ gateTest("ID-only FanFeed writers cannot alias women's clubs; the directory-boun
   gateAssert.equal(mayPublishTeamFanfeedDirectory(mode,null),mode==="legacy");
  }
 });
+
+
+import {requestClubReviewAlert} from "../lib/team-hq/review-alerts.ts";
+function alertFixture({directory="men",active=true,initial=null,wrongReceipt=false}={}){
+ let pref=initial, writes=0;
+ const session={user:{id},access_token:"token"};
+ const result=(data)=>({data,error:null});
+ const query=(table)=>{
+  const q={select:()=>q,eq:()=>q,limit:()=>q,setHeader:(k,v)=>{assert.equal(k,"Authorization");assert.equal(v,"Bearer token");return q;},abortSignal:()=>q,
+    upsert:(row)=>{writes++;assert.equal(row.user_id,id);assert.equal(row.team_id,other);pref=row.new_review;return q;},
+    single:async()=>result({user_id:id,team_id:wrongReceipt?id:other,new_review:pref}),
+    maybeSingle:async()=>result(pref===null?null:{user_id:id,team_id:other,new_review:pref}),
+    then:(resolve,reject)=>Promise.resolve(result(table==="rpc"?active:[{id,requester_id:id,entity_id:other,entity_type:"team",team_directory:directory,status:"approved"}])).then(resolve,reject)};
+  return q;
+ };
+ return {client:{auth:{getSession:async()=>result({session}),getUser:async()=>result({user:{id}})},rpc:(name)=>{assert.equal(name,"confirm_active_account_session");return query("rpc");},from:query},writes:()=>writes};
+}
+test("club review alert preferences preserve default and confirm exact write readback",async()=>{
+ const f=alertFixture(),signal=new AbortController().signal;
+ assert.equal(await requestClubReviewAlert(f.client,id,other,undefined,signal),true);
+ assert.equal(f.writes(),0);
+ assert.equal(await requestClubReviewAlert(f.client,id,other,false,signal),false);
+ assert.equal(await requestClubReviewAlert(f.client,id,other,undefined,signal),false);
+ assert.equal(f.writes(),1);
+});
+test("club review alerts reject inactive sessions, same-ID wrong directory and invalid receipts",async()=>{
+ const signal=new AbortController().signal;
+ for(const f of [alertFixture({active:false}),alertFixture({directory:"women"})]){
+  await assert.rejects(requestClubReviewAlert(f.client,id,other,true,signal));assert.equal(f.writes(),0);
+ }
+ const f=alertFixture({wrongReceipt:true});
+ await assert.rejects(requestClubReviewAlert(f.client,id,other,true,signal));
+ assert.equal(f.writes(),1);
+});
