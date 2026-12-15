@@ -37,8 +37,9 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
     setLoading(true);setError(null);setPeople([]);
     async function load(){
       try{
-        await token();
-        const result=await supabase.rpc("get_public_follow_list",{p_mode:"following",p_target_type:null,p_target_id:null,p_user_id:userId}).abortSignal(controller.signal);
+        const bearer=await token();
+        if(controller.signal.aborted||!active())return;
+        const result=await supabase.rpc("get_public_follow_list",{p_mode:"following",p_target_type:null,p_target_id:null,p_user_id:userId}).setHeader("Authorization","Bearer "+bearer).limit(100).abortSignal(controller.signal);
         await token();
         if(result.error||controller.signal.aborted)throw Error("Connections could not be loaded.");
         const rows=visibleConnections(result.data,role).filter(row=>row.target_type!=="team"&&row.target_id!==userId);
@@ -60,7 +61,8 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
       const bearer=await token();
       if(!live.current||!active())return;
       await sendFeedShare(origin,bearer,postId,recipient,controller.signal,firstPartyJsonFetch);
-      if(live.current&&active())setSent(old=>[...old,recipient]);
+      await token();
+      if(!controller.signal.aborted&&live.current&&active())setSent(old=>[...old,recipient]);
     }catch{if(live.current&&active())setError("shareUnconfirmed");}
     finally{clearTimeout(timer);delivery.current=null;sending.current=false;if(live.current&&active())setBusy(false);}
   }
