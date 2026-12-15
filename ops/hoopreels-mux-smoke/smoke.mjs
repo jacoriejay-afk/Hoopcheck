@@ -1,4 +1,4 @@
-import { createPrivateKey, sign } from 'node:crypto';
+import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 const id = process.env.MUX_TOKEN_ID?.trim();
@@ -20,8 +20,8 @@ function playbackToken(id, exp) {
   const payload = encode({ alg: 'RS256', typ: 'JWT', kid }) + '.' + encode({ sub: id, aud: 'v', exp, kid });
   return payload + '.' + sign('RSA-SHA256', Buffer.from(payload), signingKey).toString('base64url');
 }
-const bytes = readFileSync(new URL('./fixture.mp4', import.meta.url));
-if (bytes.length < 128 || bytes.length > 200000) fail('Unexpected fixture length.');
+const bytes = readFileSync(new URL('./spoken-fixture.mp4', import.meta.url));
+if (bytes.length !== 80989 || createHash('sha256').update(bytes).digest('hex') !== 'd50f5be2c7a4c72a5f5cb51e44294b46476b11782f71f8d6cab653542b620b51') fail('Unexpected spoken fixture.');
 const auth = 'Basic ' + Buffer.from(id + ':' + secret).toString('base64');
 const request = (url, opts = {}) => fetch(url, { ...opts, redirect: 'error', signal: AbortSignal.timeout(10000) });
 async function mux(path, opts = {}, expected = 200) {
@@ -37,6 +37,7 @@ if (me.organization_name !== 'HoopCheck' || me.environment_name !== 'HoopCheck T
 const upload = await mux('video/v1/uploads', { method: 'POST', body: JSON.stringify({
   test: true, timeout: 120, new_asset_settings: {
     test: true, video_quality: 'basic', playback_policies: ['signed'],
+    inputs: [{ generated_subtitles: [{ language_code: 'en', passthrough: 'hoopcheck-spoken-smoke' }] }],
   },
 }) }, 201);
 if (upload.test !== true || !validID(upload.id)) fail('No explicit test receipt: no file transferred.');
@@ -83,6 +84,24 @@ try {
   const expired = await request(playback + '?token=' + playbackToken(playbackId, now - 3600));
   if (![401,403].includes(expired.status)) fail('Expired signed playback denial not verified (HTTP ' + expired.status + ').');
   console.log('HoopCheck Test: valid signed HLS playlist retrieved; unsigned and expired access denied.');
+  for (let i = 0; i < 16; i++) {
+    asset = await mux('video/v1/assets/' + assetID);
+    if (asset.id !== assetID || asset.test !== true) {
+      exactTestAsset = false;
+      fail('Mismatched caption asset receipt: no further operation.');
+    }
+    const track = asset.tracks?.find(t => t.type === 'text' && t.text_type === 'subtitles' &&
+      t.text_source === 'generated_vod' && t.passthrough === 'hoopcheck-spoken-smoke');
+    if (track?.status === 'ready' && validID(track.id)) {
+      const signed = await request('https://stream.mux.com/' + playbackId + '/text/' + track.id + '.txt?token=' +
+        playbackToken(playbackId, Math.floor(Date.now()/1000)+90)).catch(() => fail('Signed transcript transport failed.'));
+      if (!signed.ok || !/basketball/i.test(await signed.text())) fail('Expected speech was not confirmed.');
+      console.log('HoopCheck Test: generated caption track and expected spoken words verified.');
+      break;
+    }
+    if (i === 15 || ['errored','skipped','deleted'].includes(track?.status)) fail('Generated captions did not become ready.');
+    await wait(3500);
+  }
 } finally {
   if (exactTestAsset) {
     await mux('video/v1/assets/' + assetID, { method: 'DELETE' }, 204);
