@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { test } from "node:test";
+const source=(p)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("feature discovery links resolve to existing web and native route files",()=>{
+ const web=source("app/directory/page.tsx"),native=source("apps/mobile/components/FeatureDiscovery.tsx");
+ for(const match of web.matchAll(/(?:"href"|href):\s*"([^"]+)"/g)){
+   const path=match[1].split("#")[0];
+   assert.ok(existsSync(new URL("../app"+path+"/page.tsx",import.meta.url)),path);
+ }
+ for(const match of native.matchAll(/(?:href|pathname):\s*"([^"]+)"/g)){
+   const path=match[1];
+   assert.ok([".tsx","/index.tsx"].some(suffix=>existsSync(new URL("../apps/mobile/app"+path+suffix,import.meta.url))),path);
+ }
+});
+test("workspace discovery is scoped to the current identity and verified grants",()=>{
+ const web=source("app/directory/page.tsx"),native=source("apps/mobile/components/FeatureDiscovery.tsx");
+ assert.match(web,/workspace\?\.id===userId/);
+ assert.match(web,/\/api\/account\/workspaces/);
+ assert.match(web,/if\(!grants\?\.\[access\]\)return false/);
+ assert.match(native,/eligible:!!account\.workspaces\?\.owner/);
+ assert.match(native,/eligible:!!account\.workspaces\?\.ambassador/);
+ assert.match(native,/item\.available\?<CourtCardPress/);
+});

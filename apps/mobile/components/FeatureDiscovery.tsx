@@ -1,4 +1,7 @@
-import { Text, View } from "react-native";
+import { Text, View, Platform } from "react-native";
+import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
+import { nativeCameraEnabled } from "../src/native/cameraCapture";
+import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useRouter, type Href } from "expo-router";
 import { CourtCardPress } from "./CourtCardPress";
 import { useEntryTheme } from "../src/theme";
@@ -32,7 +35,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Connections",href:"/connections",group:"Community",available:true},
   {title:"HoopReels",href:"/reels",group:"Create",available:account.features.canReadHoopFeed&&nativeCuratedReelsEnabled},
   {title:"Creator Studio",href:"/account/creator-studio",group:"Create",available:true},
-  {title:"HoopCam",href:"/account/highlight-camera",group:"Create",available:NATIVE2_ENABLED.highlightCamera,eligible:player},
+  {title:"HoopCam",href:{pathname:"/account/highlight-camera",params:{capture:"1"}},group:"Create",available:NATIVE2_ENABLED.highlightCamera&&privateCaptureAllowed("highlight",role,Platform.OS,nativeCameraEnabled)&&highlightRendererAvailable(),eligible:player},
   {title:"My Reel submissions",href:"/account/reel-submissions",group:"Create",available:nativeReelSubmissionsEnabled,eligible:player},
   {title:"Game Schedule",href:"/fan-live",group:"Basketball tools",available:account.features.canUseLiveGameHub},
   {title:"Arena Check-in",href:"/account/attendance",group:"Basketball tools",eligible:player||fan,available:
@@ -57,6 +60,8 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Ambassador HQ",href:"/account/ambassador-hq",group:"Workspaces",eligible:!!account.workspaces?.ambassador,available:true},
   {title:"Membership",href:"/membership",group:"Account",available:true},
   {title:"Settings",href:"/settings",group:"Account",available:true},
+  {title:"Edit profile",href:"/account/edit",group:"Account",available:true},
+  {title:"Security",href:"/account/security",group:"Account",available:true},
   {title:"Alerts",href:"/notifications",group:"Account",available:true},
   {title:"Privacy Center",href:"/account/privacy-center",group:"Account",available:true},
   {title:"Support",href:"/account/support",group:"Account",available:true},
