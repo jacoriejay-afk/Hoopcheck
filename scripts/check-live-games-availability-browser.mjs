@@ -45,6 +45,16 @@ try {
     if (url.pathname.endsWith("/fan_live_game_reminders")) {
       if (reminderRead==="failed") return route.fulfill({status:503,headers,json:{message:"Reminder fixture outage"}});
       const saved={game_id:"22222222-2222-4222-8222-222222222222"};
+      if(request.method()==="POST"){
+        assert.deepEqual(request.postDataJSON(),{user_id:uid,game_id:saved.game_id});
+        assert.equal(request.headers().authorization,"Bearer "+token);
+        return route.fulfill({status:409,headers,json:{code:"23505",message:"Reminder saved in another client"}});
+      }
+      if(url.searchParams.has("game_id")){
+        assert.equal(url.searchParams.get("user_id"),"eq."+uid);
+        assert.equal(url.searchParams.get("game_id"),"eq."+saved.game_id);
+        assert.equal(request.headers().authorization,"Bearer "+token);
+      }
       if(request.method()==="DELETE"){
         assert.equal(url.searchParams.get("user_id"),"eq."+uid);
         assert.equal(url.searchParams.get("game_id"),"eq."+saved.game_id);
@@ -87,6 +97,9 @@ try {
   await scheduled.getByRole("button",{name:"Reminder set"}).click();
   await scheduled.getByRole("button",{name:"Remind me"}).waitFor();
   assert.equal(await scheduled.getByRole("button",{name:"Remind me"}).getAttribute("aria-pressed"),"false");
+  await scheduled.getByRole("button",{name:"Remind me",exact:true}).click();
+  await scheduled.getByRole("button",{name:"Reminder set",exact:true}).waitFor();
+  assert.equal(await scheduled.getByRole("button",{name:"Reminder set",exact:true}).getAttribute("aria-pressed"),"true");
 
   assert.equal(await page.getByTestId("scheduled-game-card").filter({hasText:"Postponed"}).getByRole("button",{name:"Remind me"}).count(),0);
   membership = "free";

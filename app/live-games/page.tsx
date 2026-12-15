@@ -275,7 +275,12 @@ function PrivateGameSchedule() {
       const mutation=existing
         ? supabase.from("fan_live_game_reminders").delete().eq("user_id",userId).eq("game_id",gameId)
         : supabase.from("fan_live_game_reminders").insert({user_id:userId,game_id:gameId});
-      const result=await mutation.select("game_id").setHeader("Authorization",bearer).abortSignal(write.signal).maybeSingle();
+      let result=await mutation.select("game_id").setHeader("Authorization",bearer).abortSignal(write.signal).maybeSingle();
+      if(!existing&&result.error?.code==="23505"&&stillCurrent()&&!write.signal.aborted){
+        result=await supabase.from("fan_live_game_reminders").select("game_id")
+          .eq("user_id",userId).eq("game_id",gameId)
+          .setHeader("Authorization",bearer).abortSignal(write.signal).maybeSingle();
+      }
       const after=await supabase.auth.getSession();
       if(!stillCurrent()||after.error||after.data.session?.user.id!==userId||after.data.session.access_token!==session.access_token) return;
       if(write.signal.aborted||result.error||result.data?.game_id!==gameId) throw Error("Reminder not confirmed");
