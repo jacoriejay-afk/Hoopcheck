@@ -27,7 +27,7 @@ import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { readBasketballSide, readLinkedLiveGame, readLiveGames, saveBasketballSide } from "../src/native/liveGames";
 import { readWithDeadline } from "../src/native/readDeadline";
-import { liveScheduleView } from "../src/native/liveScheduleView";
+import { liveScheduleView, nativeScheduleParams, nativeScheduleSection } from "../src/native/liveScheduleView";
 import { lastCheckedLabel } from "../src/native/gameFreshness";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type Games = Awaited<ReturnType<typeof readLiveGames>>;
@@ -55,8 +55,9 @@ export default function LiveGames() {
   const {height,width,fontScale}=useWindowDimensions();
   useEffect(() => { if (account?.user.accountType === "player" && !account.features.canUseLiveGameChat) setPanel("predictions"); }, [account?.user.accountType, account?.features.canUseLiveGameChat]);
   const allowed = Boolean(uid && !offline && (account.features.canUseLiveGameHub || account.user.accountType === "player"));
-  const [past,setPast]=useState(requestedSection==="results"||requestedSection==="past");
-  const [myTeams,setMyTeams]=useState(false);
+  const requestedTab=nativeScheduleSection(requestedSection);
+  const section=requestedTab==="my-teams"&&!account?.features.canUseLiveGameHub?"upcoming":requestedTab;
+  const past=section==="past",myTeams=section==="my-teams";
   const [follows,setFollows]=useState<{scope:string; ids:Set<string>|null}|null>(null);
   const [followRetry,setFollowRetry]=useState(0);
   const scope = `${uid ?? ""}:${side}:${account?.features.canUseLiveGameHub ? "hub" : "predictions"}:${exactId ?? ""}:${past?"past":"upcoming"}`;
@@ -266,13 +267,13 @@ export default function LiveGames() {
       {!game ? <>
       <GlassSurface navigation branded style={{borderRadius:16,padding:12}}><Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:23}}>{past?"Past fixtures":privateFollowFilter?"My Teams":"Upcoming fixtures"}</Text><Text style={{color:theme.muted}}>{data?displayCount(sectionGames.length)+" fixtures · ":""}Times shown in your local time</Text></GlassSurface>
       <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:12}}>
-        {(["upcoming",...(account.features.canUseLiveGameHub?["following"] as const:[]),"past"] as const).map(value=>{
-          const selected=value===(past?"past":privateFollowFilter?"following":"upcoming");
+        {(["upcoming",...(account.features.canUseLiveGameHub?["my-teams"] as const:[]),"past"] as const).map(value=>{
+          const selected=value===section;
           return <Pressable key={value} accessibilityRole="tab" aria-selected={selected} accessibilityState={{selected}} onPress={()=>{
             if(selected)return;
-            setPast(value==="past");setMyTeams(value==="following");setFollows(null);setCountryFocus("");setLeagueFocus("");setExpandedGroups([]);setAllGroups(false);
+            router.setParams({section:value});setFollows(null);setCountryFocus("");setLeagueFocus("");setExpandedGroups([]);setAllGroups(false);
           }} style={{minHeight:44,maxWidth:"100%",justifyContent:"center",paddingHorizontal:8,borderBottomWidth:2,borderColor:selected?theme.accent:theme.border}}>
-            <Text style={{color:theme.foreground,fontWeight:"700"}}>{value==="past"?"Past fixtures":value==="following"?"My Teams":"Upcoming"}</Text>
+            <Text style={{color:theme.foreground,fontWeight:"700"}}>{value==="past"?"Past fixtures":value==="my-teams"?"My Teams":"Upcoming"}</Text>
           </Pressable>;
         })}
 
@@ -284,7 +285,7 @@ export default function LiveGames() {
       {error ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{error}</Text> : null}
       {scheduleView==="stale" ? <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: theme.muted }}>Could not refresh. Previously loaded fixtures may have changed.</Text><Button secondary disabled={refreshing} onPress={refresh}>Retry game refresh</Button></View> : null}
       {gameId ? <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:6}}>
-        <Button secondary style={compactRoom?{minHeight:44,alignSelf:"flex-start",paddingVertical:6}:undefined} onPress={() => router.replace({pathname:"/fan-live",params:past?{side,section:"past"}:{side}})}>All games</Button>
+        <Button secondary style={compactRoom?{minHeight:44,alignSelf:"flex-start",paddingVertical:6}:undefined} onPress={() => router.replace({pathname:"/fan-live",params:nativeScheduleParams(side,section)})}>{myTeams?"Back to My Teams":"All games"}</Button>
         {data&&game&&compactRoom?<Text testID="game-data-checked" style={{color:theme.muted,fontSize:12,flexShrink:1}}>{lastCheckedLabel(checkedAtMs!,clockMs)}</Text>:null}
       </View> : null}
     </View>
@@ -305,7 +306,7 @@ export default function LiveGames() {
     renderSectionFooter={({section})=>section.total>3?<Pressable accessibilityRole="button" onPress={()=>setExpandedGroups(current=>current.includes(section.title)?current.filter(item=>item!==section.title):[...current,section.title])}
       style={{minHeight:44,justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:theme.border,borderRadius:14,marginTop:8,backgroundColor:theme.surface}}>
       <Text style={{color:theme.accent,fontWeight:"800"}}>{expandedGroups.includes(section.title)?"Show 3 games":`Show all ${section.total} games`}</Text>
-    </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={refreshMarkTint} colors={[refreshMarkTint ?? theme.accent]} progressBackgroundColor={refreshMarkTint ?? theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: past ? { gameId: item.id, side, section:"past" } : { gameId: item.id, side } })}>
+    </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={refreshMarkTint} colors={[refreshMarkTint ?? theme.accent]} progressBackgroundColor={refreshMarkTint ?? theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: nativeScheduleParams(side,section,item.id) })}>
       <GameFixtureCard game={item} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} />
     </Pressable>} ListHeaderComponent={<View><BrandedRefreshFeedback refreshing={refreshing} label="Refreshing games"/>{showDiscovery?<View style={{gap:10,marginBottom:12}}>
       <Text style={{fontSize:24,fontFamily:"HoopCheckDisplay",color:theme.foreground}}>Browse the schedule</Text>

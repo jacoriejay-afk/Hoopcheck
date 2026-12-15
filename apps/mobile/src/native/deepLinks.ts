@@ -4,6 +4,7 @@ import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/che
 import {correctionRecordFromQuery,correctionSupportPath} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
 import { supportTopic } from "./supportTopic.ts";
+import { nativeScheduleSection } from "./liveScheduleView.ts";
 import { appRecoveryPath, recoveryLink } from "../../../../lib/auth/password-recovery.ts";
 
 /** A shared group slug is a navigation hint, never an access credential. */
@@ -108,8 +109,12 @@ export function nativeDestination(path: string): string {
       const id=games.length===1?conversationLinkId(games[0]):null,side=sides.length===1?sides[0]:null;
       if (id) query.set("gameId",id);
       if (side === "mens" || side === "womens") query.set("side",side);
-      const sections=url.searchParams.getAll("section");
-      if (!id && sections.length===1 && (sections[0]==="past" || sections[0]==="results")) query.set("section","past");
+      const sections=url.searchParams.getAll("section"),tabs=url.searchParams.getAll("tab");
+      // Accept a website tab in the absence of a native selector. Multiple
+      // selectors are ambiguous, and an exact room always takes precedence.
+      const hints=[...sections,...tabs];
+      const section=nativeScheduleSection(hints.length===1?hints[0]:null);
+      if (!id && section!=="upcoming") query.set("section",section);
       const suffix = query.toString();
       return "/fan-live" + (suffix ? "?" + suffix : "");
     }

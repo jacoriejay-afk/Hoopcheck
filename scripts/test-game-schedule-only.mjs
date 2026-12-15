@@ -76,3 +76,10 @@ test("schedule tab links round-trip through sign-in without forwarding unrelated
   assert.equal(scheduleTabLocation("?tab=upcoming&tab=my-teams", "#fixtures", "past"), "/live-games?tab=past#fixtures");
   assert.equal(scheduleTabLocation("?tab=past", "", "upcoming"), "/live-games");
 });
+
+test("web schedule uses the shared account boundary and retires reminder work on unmount", () => {
+  const web=readFileSync(new URL("../app/live-games/page.tsx",import.meta.url),"utf8");
+  assert.match(web,/<VerifiedAccountBoundary><PrivateGameSchedule \/><\/VerifiedAccountBoundary>/);
+  assert.match(web,/useEffect\(\(\) => \(\) => \{\s*accountScope.current = "";\s*verifiedScope.current = "";\s*reminderWrite.current\?\.abort\(\);\s*reminderWrite.current = null;/);
+  assert.match(web,/const stillCurrent=\(\)=>reminderWrite.current===write&&accountScope.current===scope&&verifiedScope.current===scope/);
+});

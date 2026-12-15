@@ -125,7 +125,7 @@ test("push preferences reset at account changes and stale requests cannot unlock
  assert.match(screen,/const pushLock=useRef<number\|null>\(null\)/);
  assert.match(screen,/pushLock\.current===rev\)return/);
  assert.match(screen,/pushLock\.current=rev;setPushBusy\(true\)/);
- assert.match(screen,/finally\{if\(pushLock\.current===rev\)\{pushLock\.current=null;if\(rev===generation\.current\) setPushBusy\(false\);\}\}/);
+ assert.match(screen,/finally\s*\{\s*if\(pushLock\.current===rev\)\{pushLock\.current=null;if\(rev===generation\.current\)\{setPushBusy\(false\);(?:flushPushRefresh\(\);)?\}\}|finally\{if\(pushLock\.current===rev\)\{pushLock\.current=null;if\(rev===generation\.current\) setPushBusy\(false\);\}\}/);
  assert.match(screen,/setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\)/);
  }
 });
@@ -187,4 +187,14 @@ test("group fan-out errors leave account-scoped stored alerts readable", async()
  controller.abort();
  assert.equal(await refreshGroupAlertsForInbox(db,scope),false);
  assert.deepEqual(calls,['/rest/v1/rpc/refresh_my_hoop_group_alerts','/rest/v1/notifications']);
+});
+
+test("native push refresh waits for active alert actions and is cleared on account transitions", () => {
+ const screen=readFileSync(new URL("../app/notifications.tsx",import.meta.url),"utf8");
+ assert.match(screen,/if\(!focused.current\|\|owner.current!==uid\)\{queuedPushRefresh.current=null;return;\}/);
+ assert.match(screen,/if\(marking.current\|\|paging.current\|\|pushLock.current!==null\)return;\s*queuedPushRefresh.current=null;\s*void load\(\);/);
+ assert.match(screen,/paging.current = false; setLoadingOlder\(false\); flushPushRefresh\(\);/);
+ assert.match(screen,/marking.current = false; setBusy\(false\); flushPushRefresh\(\);/);
+ assert.match(screen,/if\(!navigated\)flushPushRefresh\(\);/);
+ assert.match(screen,/queuedPushRefresh\.current=null;owner\.current = null;/);
 });
