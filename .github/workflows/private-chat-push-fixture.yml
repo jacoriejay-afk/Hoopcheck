@@ -10,6 +10,7 @@ on:
       - 'supabase/candidates/private_chat_push_expo_receipts_review_only.sql'
       - 'scripts/test-private-chat-push-worker.mjs'
       - '.github/workflows/private-chat-push-fixture.yml'
+      - '.github/workflows/private-chat-push-worker.yml'
 permissions:
   contents: read
 jobs:
