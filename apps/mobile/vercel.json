@@ -146,7 +146,8 @@
       "perf/alive-fast-a": false,
       "perf/alive-fast-b": false,
       "perf/alive-fast-d": false,
-      "fix/private-push-operational-scheduler": false
+      "fix/private-push-operational-scheduler": false,
+      "fix/team-hq-logo-legacy-lookup-boundary": false
     }
   }
 }
