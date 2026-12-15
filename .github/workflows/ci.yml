@@ -545,7 +545,12 @@ jobs:
 
       - name: Install Playwright and verify hosted Chrome
         run: |
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save --package-lock=false playwright
+          # Keep the browser harness outside the locked application dependency tree.
+          browser_tools="$(mktemp -d "${RUNNER_TEMP}/hoopcheck-browser.XXXXXX")"
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$browser_tools" --no-save --package-lock=false --ignore-scripts --omit=optional --no-audit --no-fund playwright@1.66.0
+          test ! -e node_modules/playwright && test ! -L node_modules/playwright
+          ln -s "$browser_tools/node_modules/playwright" node_modules/playwright
+          node -e 'if(require("playwright/package.json").version!=="1.66.0")process.exit(1);require("playwright")'
           google-chrome --version
 
       - name: Start production server
