@@ -47,7 +47,7 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
   return()=>{alive=false;clearTimeout(timer);ctl.abort();auth.data.subscription.unsubscribe();inFlight.current?.abort();inFlight.current=null;};
  },[teamId,refresh]);
  async function submit(){
-  if(!club||!owner.current||inFlight.current||!opponents.some(t=>t.id===opponent)||!evidence.trim()||evidence.trim().length>2000||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(tip))return;
+  if(!club||club.id!==teamId||!owner.current||inFlight.current||!opponents.some(t=>t.id===opponent)||!evidence.trim()||evidence.trim().length>2000||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(tip))return;
   const parsed=new Date(tip+":00Z");
   if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,16)!==tip){setMessage("Enter a valid UTC date and time.");return;}
   const a=kind==="result"&&/^\d{1,3}$/.test(score)?Number(score):null,b=kind==="result"&&/^\d{1,3}$/.test(otherScore)?Number(otherScore):null;
@@ -71,7 +71,7 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
   }catch{if(!confirmed&&inFlight.current===ctl&&owner.current===uid)setMessage("Submission could not be confirmed. Retry unchanged to check the same request; official scores are unchanged.");}
   finally{clearTimeout(timer);if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);}}
  }
- if(loading)return <p role="status">Checking verified club access…</p>;
+ if(loading||(club&&club.id!==teamId))return <p role="status">Checking verified club access…</p>;
  if(!club)return <section className="card"><p role="status">{message||"Verified manager access unavailable."}</p><button className="btn" onClick={()=>setRefresh(n=>n+1)}>Retry</button></section>;
  return <div style={{display:"grid",gap:16}}>
   <section className="card"><h2>{club.name}</h2><p>Same-league fixtures only. All information requires independent review.</p>
