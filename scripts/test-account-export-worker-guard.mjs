@@ -75,7 +75,7 @@ test("scheduler reports opted-in database holds and manual review instead of fal
 
 test("export HTTP route refuses a wrong project before creating any authenticated client",async()=>{
  const {readFileSync}=await import("node:fs");
- const ts=await import("typescript");
+ const {default:ts}=await import("typescript");
  const source=readFileSync(new URL("../app/api/account/export-media/route.ts",import.meta.url),"utf8");
  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const ref="a".repeat(20),origin="https://"+ref+".supabase.co";
