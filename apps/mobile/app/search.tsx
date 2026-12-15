@@ -88,14 +88,15 @@ export default function SearchScreen() {
   const { offline, revision } = useNetwork();
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   useEffect(() => { if (typeof q === "string") { setTerm(q); setCountry(routeCountry); setVerifiedOnly(false); setKind("all"); setFiltersOpen(false); setCountryTerm(""); } }, [q, routeCountry]);
-  useEffect(() => { publicResults.current.clear(); }, [scope, revision, offline]);
+  useEffect(() => { publicResults.current.clear(); setCountries([]); }, [scope, revision, offline]);
   useEffect(() => { setCountry(routeCountry); setVerifiedOnly(false); }, [scope, routeCountry]);
   useEffect(() => {
-    if (!focused) return;
+    // Country options are secondary: fetch only when their filter is opened.
+    if (!focused || !filtersOpen || offline) return;
     const controller = new AbortController();
     void readSearchCountries(supabase,controller.signal).then(list => { if (!controller.signal.aborted) setCountries(list); });
     return () => controller.abort();
-  }, [focused, scope]);
+  }, [focused, filtersOpen, offline, revision, scope]);
   useEffect(() => {
     if (!focused) return;
     if (query.length < 2 || offline) { setLoading(false); return; }

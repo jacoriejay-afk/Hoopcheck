@@ -20,7 +20,7 @@ export const motion = {
   shimmerWidth: 64,
   stagger: 16,
   maxStagger: 5,
-  searchDelay: 250,
+  searchDelay: 150,
   spring: { damping: 22, stiffness: 260, mass: 0.8, reduceMotion: ReduceMotion.System },
   easeOut: Easing.bezier(0.23, 1, 0.32, 1),
   timing: { duration: 160, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System },

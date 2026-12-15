@@ -98,8 +98,9 @@ export default function BottomNav() {
   },[signedIn,userId]);
   useEffect(()=>{
     let active=true,revision=0;
-    setBadge(null);
-    if(!signedIn||!userId)return;
+    // Preserve the current owner's verified badge while refreshing on route changes.
+    // The render-time owner fence still hides other accounts' data immediately.
+    if(!signedIn||!userId){setBadge(null);return;}
     const uid=userId;
     async function refresh(){
       if(document.visibilityState!=="visible")return;

@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createProductionDeletionTick, productionDeletionScopeComplete, resolveProductionDeletionPolicy} from "../lib/server/account-deletion-production-adapter.ts";
+import {productionDeletionScope} from "../lib/server/account-deletion-production-scope.ts";
+
+const policy = "reviewed-fixture-v1";
+const switchesOn = {
+  ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED: "true",
+  ACCOUNT_DELETION_WORKER_ENABLED: "true",
+  ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED: "true",
+};
+const never = async () => { throw Error("unexpected effect"); };
+const completeScope = () => ({
+  policyVersion: policy,
+  approveScope: never, freezeAllWrites: never, preserveBilling: never,
+  removeProviderMedia: never, removeRemainingRows: never, verifyFullErasure: never,
+  readUser: never,
+  guards: {assertLease: never, assertFrozen: never, assertReadyForAuthDeletion: never},
+  apple: {encryptionKey: Buffer.alloc(32).toString("base64"), config: {}},
+  completion: {key: Buffer.alloc(32), apiKey: "fixture", from: "privacy@hoopcheck.online"},
+});
+
+test("no reviewed scope is registered by default", () => {
+  assert.equal(productionDeletionScope, null);
+  assert.equal(productionDeletionScopeComplete(productionDeletionScope), false);
+});
+
+test("worker stays disabled unless every production switch is on", async () => {
+  const tick = createProductionDeletionTick(completeScope(), () => ({}));
+  assert.deepEqual(await tick(), {status: "disabled", completed: 0});
+  assert.equal(resolveProductionDeletionPolicy({}), null);
+  const partial = createProductionDeletionTick(completeScope(), () => ({
+    ACCOUNT_DELETION_WORKER_ENABLED: "true",
+    ACCOUNT_DELETION_APPROVED_POLICY_VERSION: policy,
+  }));
+  assert.deepEqual(await partial(), {status: "disabled", completed: 0});
+});
+
+test("switched on without an approved policy binding fails closed", async () => {
+  const tick = createProductionDeletionTick(completeScope(), () => ({...switchesOn}));
+  assert.deepEqual(await tick(), {status: "error", completed: 0});
+  const malformed = createProductionDeletionTick(completeScope(), () => ({
+    ...switchesOn, ACCOUNT_DELETION_APPROVED_POLICY_VERSION: "bad policy!",
+  }));
+  assert.deepEqual(await malformed(), {status: "error", completed: 0});
+});
+
+test("switched on without a complete reviewed scope fails closed", async () => {
+  const env = () => ({...switchesOn, ACCOUNT_DELETION_APPROVED_POLICY_VERSION: policy});
+  assert.deepEqual(await createProductionDeletionTick(null, env)(), {status: "error", completed: 0});
+  const incomplete = completeScope();
+  delete incomplete.verifyFullErasure;
+  assert.equal(productionDeletionScopeComplete(incomplete), false);
+  assert.deepEqual(await createProductionDeletionTick(incomplete, env)(), {status: "error", completed: 0});
+  const noGuard = completeScope();
+  delete noGuard.guards.assertReadyForAuthDeletion;
+  assert.deepEqual(await createProductionDeletionTick(noGuard, env)(), {status: "error", completed: 0});
+});
+
+test("scope policy must match the environment policy binding", async () => {
+  const env = () => ({...switchesOn, ACCOUNT_DELETION_APPROVED_POLICY_VERSION: "other-policy-v2"});
+  assert.deepEqual(await createProductionDeletionTick(completeScope(), env)(), {status: "error", completed: 0});
+});
+
+test("complete matching registration still fails closed without a bound project", async () => {
+  // The private scheduler re-reads the real environment itself and refuses
+  // registration without the expected project ref, service key and URL
+  // binding, so a fully switched-on tick in an unbound environment reports
+  // an error and makes no database call.
+  const names = [...Object.keys(switchesOn), "ACCOUNT_DELETION_APPROVED_POLICY_VERSION",
+    "ACCOUNT_DELETION_EXPECTED_PROJECT_REF", "ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY",
+    "NEXT_PUBLIC_SUPABASE_URL"];
+  const prior = names.map(k => process.env[k]);
+  try {
+    for (const k of names) delete process.env[k];
+    Object.assign(process.env, switchesOn, {ACCOUNT_DELETION_APPROVED_POLICY_VERSION: policy});
+    assert.deepEqual(await createProductionDeletionTick(completeScope())(), {status: "error", completed: 0});
+  } finally {
+    names.forEach((k, i) => prior[i] === undefined ? delete process.env[k] : process.env[k] = prior[i]);
+  }
+});
