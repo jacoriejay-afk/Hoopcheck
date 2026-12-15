@@ -126,6 +126,18 @@ try {
   assert.ok(tickets.every(ticket => ticket.requester_id === uid && ticket.category === "security"));
   assert.ok(tickets[1].description.includes("Comment ID: " + commentId));
   console.log("PASS web HoopFeed reports, caller scoping and removed-post denial");
+  await page.addInitScript(() => {
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (/^hoopfeed-(?:segment|sort):/.test(key)) throw new DOMException("Storage unavailable", "SecurityError");
+      return getItem.call(this, key);
+    };
+  });
+  await page.reload();
+  await page.getByText(fixturePost.body, {exact:true}).waitFor();
+  assert.equal(await page.getByText("HoopFeed could not load. Retry to refresh posts.", {exact:true}).count(), 0);
+  assert.deepEqual([posts, uploads, cleanup], [2, 2, 1], "blocked preferences must not send duplicate requests");
+  console.log("PASS web HoopFeed stays readable when optional browser preferences are unavailable");
 } finally {
   await browser.close();
 }
