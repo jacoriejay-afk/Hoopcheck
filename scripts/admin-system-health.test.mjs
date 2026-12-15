@@ -1,4 +1,6 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {parseWebStatus,probeWebApi,isFreshHealth,healthLabel} from '../lib/adminSystemHealth.ts';
+import test from 'node:test';import assert from 'node:assert/strict';import ts from 'typescript';import {readFileSync} from 'node:fs';
+const compiled=ts.transpileModule(readFileSync(new URL('../lib/admin-health/core.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {parseWebStatus,probeWebApi,isFreshHealth,healthLabel}=await import('data:text/javascript;base64,'+Buffer.from(compiled).toString('base64'));
 const now=Date.parse('2026-12-13T12:00:00Z'), observedAt=new Date(now).toISOString(), signal=new AbortController().signal;
 test('recognizes only fresh API reachability and announced maintenance',()=>{for(const status of ['reachable','maintenance_announced'])assert.equal(parseWebStatus({version:1,status,observedAt},now),status);assert.equal(parseWebStatus({version:1,status:'healthy',observedAt},now),'unknown');});
 test('rejects stale, future, malformed and unknown-version responses',()=>{for(const value of [null,{}, {version:2,status:'reachable',observedAt}, {version:1,status:'reachable',observedAt:new Date(now-91000).toISOString()}, {version:1,status:'reachable',observedAt:new Date(now+16000).toISOString()}])assert.equal(parseWebStatus(value,now),'unknown');});
