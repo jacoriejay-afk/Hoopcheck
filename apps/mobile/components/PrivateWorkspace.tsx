@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { ScrollView, Share, Text, View } from "react-native";
 import { Button } from "../src/primitives";
+import {OwnerOperations} from "./OwnerOperations";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useActiveScreen } from "../src/native/useActiveScreen";
@@ -67,7 +68,8 @@ export function PrivateWorkspace({kind}:{kind:WorkspaceKind}) {
         {data.stripe.incomplete||data.stripe.subscriptionsIncomplete||data.stripe.refundsIncomplete?<Text style={muted}>Partial results: reporting limit reached.</Text>:null}
         <Text style={muted}>Gross invoices by creation date, before fees, taxes and refunds. Refunds use refund creation date; these figures do not calculate net revenue or MRR.</Text>
       </>}
-      <Text style={muted}>Read-only overview. No payment, role or payout changes are performed here.</Text>
+      <Text style={muted}>Financial metrics are read-only. No payment, role or payout changes are performed here.</Text>
+      {owner&&active&&process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&<OwnerOperations key={owner} uid={owner}/>}
     </>:data?.kind==="ambassador"?<>
       <Text accessibilityRole="header" style={title}>CAMPAIGN</Text><Text style={body}>{data.dashboard.active?"Active campaign":data.dashboard.status}</Text>
       {row("Referral visits",data.dashboard.clicks)}{row("Verified signups",data.dashboard.signups)}{row("Paid conversions",data.dashboard.conversions)}
