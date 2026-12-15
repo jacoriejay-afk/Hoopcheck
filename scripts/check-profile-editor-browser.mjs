@@ -88,6 +88,12 @@ try {
   assert.equal(user.user_metadata.hoopcheck_social_links?.instagram,'https://instagram.com/qa_player');
   assert.equal(await page.locator('.hc-account-minimal-header').count(),1,'Account uses a compact identity header');
   assert.equal(await page.getByRole('radio',{name:'Violet'}).isChecked(),true,'Saved cover is still selected');
+  const extraDetails=page.locator('#profile-editor .hc-profile-edit-extra');
+  assert.equal(await extraDetails.getAttribute('open'),null,'Advanced details start collapsed');
+  assert.equal(await page.locator('#position').isVisible(),false,'Advanced fields are hidden initially');
+  assert.equal(await page.locator('#profile-editor-field-display_name').isVisible(),true,'Primary display name remains visible');
+  assert.equal(await page.locator('#profile-editor-field-bio').isVisible(),true,'Primary bio remains visible');
+  await extraDetails.locator('summary').click();
   await page.locator('#position').selectOption('PG');
   await page.locator('#player-height').fill('193 cm');
   await page.locator('#current-team .hc-shared-picker-trigger').click();

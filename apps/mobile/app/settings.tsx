@@ -45,6 +45,7 @@ export default function Settings() {
   const signOutLock=useRef(false);
   const [signingOut,setSigningOut]=useState(false);
   const [showBenefits,setShowBenefits]=useState(false);
+  const [switchOpen,setSwitchOpen]=useState(false);
   async function signOut(){
     if(signOutLock.current)return;
     signOutLock.current=true;setSigningOut(true);setError("");
@@ -110,6 +111,12 @@ export default function Settings() {
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
+      {row("person-circle-outline",nativeText(language,"switchAccount"),()=>setSwitchOpen(value=>!value),nativeText(language,"anotherAccount"))}
+      {switchOpen?<View style={{padding:12,gap:10}}>
+        <Text style={{color:theme.foreground}}>{nativeText(language,"switchConfirm")}</Text>
+        <Pressable accessibilityRole="button" accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>void signOut()} style={{minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{signingOut?nativeText(language,"signingIn"):nativeText(language,"switchContinue")}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchOpen(false)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
+      </View>:null}
     </>)}
     <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{gap:5}}>
       <Text accessibilityRole="header" style={{color:theme.accentText,...type("action",nativeText(language,"appearance")),paddingHorizontal:8}}>{nativeText(language,"appearance")}</Text>

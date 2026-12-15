@@ -45,7 +45,7 @@ test("Primary profile actions stay ahead of asynchronously loaded appearance and
 
 test("Profile editor organizes role-scoped fields without exposing private visibility controls", () => {
   const editor = read("../app/account/edit.tsx");
-  const markers = ['>Profile details</Text>', '>Who can see your profile?</Text>', 'fold("Basketball career"', 'fold("Basketball interests"'];
+  const markers = ['>Profile details</Text>', 'fold("Who can see your profile?"', 'fold("Basketball career"', 'fold("Basketball interests"'];
   let previous = -1;
   for (const marker of markers) {
     const next = editor.indexOf(marker);
@@ -54,6 +54,7 @@ test("Profile editor organizes role-scoped fields without exposing private visib
   }
   assert.match(editor, /profile\.account_type==="player"\?fold\("Basketball career"/);
   assert.match(editor, /profile\.account_type==="coach"\?fold\("Coaching career"/);
+  assert.match(editor, /fold\("Who can see your profile\?",<>/);
   assert.match(editor, /privateProfileRole\(profile\.account_type\).*?Your account uses a private profile/);
   assert.match(editor, /ProfilePhotoEditor[^\n]+userId=\{uid\} enabled=\{!pending&&!coverBusy\}/);
 });
