@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {timingSafeEqual} from "node:crypto";
 import ts from "typescript";
-function load(path,imports={}){
+function load(path,imports={},runtimeProcess=process){
  const exports={};
- new Function("exports","require",ts.transpileModule(readFileSync(new URL(path,import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(exports,key=>{
+ new Function("exports","require","process",ts.transpileModule(readFileSync(new URL(path,import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(exports,key=>{
   if(!Object.hasOwn(imports,key))throw Error(key);return imports[key];
- });
+ },runtimeProcess);
  return exports;
 }
 const products=load("../lib/billing/play-products.ts");
@@ -56,4 +56,32 @@ test("only fresh production account-bound acknowledged lifecycle evidence is act
  assert.equal(observeProductionPlayLifecycle({...fixture,subscriptionState:"SUBSCRIPTION_STATE_UNSPECIFIED"},fp,now),null);
  assert.equal(observeProductionPlayLifecycle({...fixture,testPurchase:{}},fp,now),null);
  assert.equal(observeProductionPlayLifecycle(fixture,"f".repeat(64),now),null);
+});
+
+test("registered production worker rejects disabled database queue and authenticates before leasing",async()=>{
+ const calls=[];let dbEnabled=false;
+ const env={HOOPCHECK_PLAY_PRODUCTION_RTDN_ENABLED:"true",HOOPCHECK_PLAY_PRODUCTION_RUNTIME_ENABLED:"true",NEXT_PUBLIC_SUPABASE_URL:"https://fixture.invalid",SUPABASE_SERVICE_ROLE_KEY:"fixture",HOOPCHECK_PLAY_TOKEN_ENCRYPTION_KEY:"a".repeat(64),HOOPCHECK_PLAY_TOKEN_INDEX_KEY:"c".repeat(64),HOOPCHECK_PLAY_PRODUCTION_RTDN_WORKER_KEY:key,HOOPCHECK_PLAY_PRODUCTION_RTDN_EMAIL:"fixture@example.invalid",HOOPCHECK_PLAY_PRODUCTION_RTDN_SUBJECT:"123",HOOPCHECK_PLAY_PRODUCTION_RTDN_SUBSCRIPTION:subscription};
+ const {handleProductionPlayNotice}=load("../lib/server/play/production-notification-registration.ts",{
+  "server-only":{},"@supabase/supabase-js":{createClient:()=>({rpc:async(name)=>{calls.push(name);return {data:name==="play_production_rtdn_enabled"?dbEnabled:null,error:null};}})},
+  "./push-auth":{authenticatePlayPush:async()=>{}}, "./production-notification":{createProductionPlayNotifications},
+  "./production-verification":{validPlayProduction:()=>true,createPlayProductionVerificationClient:()=>({accountId:()=>fp,observeLifecycle:async()=>observe})},
+  "./token-vault":{createPlayTokenVault:()=>({fingerprint:()=>fp,open:()=>token})}
+ },{env});
+ const request=k=>new Request("https://hoopcheck.online/api/mobile/play/notifications/work",{method:"POST",headers:{authorization:"Bearer "+k}});
+ assert.equal((await handleProductionPlayNotice(request("d".repeat(64)),"work")).status,401);assert.deepEqual(calls,[]);
+ assert.equal((await handleProductionPlayNotice(request(key),"work")).status,503);assert.deepEqual(calls,["play_production_rtdn_enabled"]);
+ dbEnabled=true;calls.length=0;
+ assert.equal((await handleProductionPlayNotice(request(key),"work")).status,204);assert.deepEqual(calls,["play_production_rtdn_enabled","play_lease_production_notice"]);
+});
+
+test("production notification scheduler is main-only, bounded and separately default-off",()=>{
+ const yaml=readFileSync(new URL("../.github/workflows/play-production-rtdn-worker.yml",import.meta.url),"utf8");
+ assert.match(yaml,/github.ref == 'refs\/heads\/main'/);
+ assert.match(yaml,/vars.HOOPCHECK_PLAY_RTDN_PRODUCTION_RUN_ENABLED == 'true'/);
+ assert.match(yaml,/vars.HOOPCHECK_PLAY_RTDN_PRODUCTION_SCHEDULE_ENABLED == 'true'/);
+ assert.match(yaml,/environment: hoopcheck-play-rtdn-production/);
+ assert.match(yaml,/secrets.PLAY_PRODUCTION_RTDN_WORKER_KEY/);
+ assert.match(yaml,/https:\/\/hoopcheck\.online\/api\/mobile\/play\/notifications\/work/);
+ assert.match(yaml,/for attempt in 1 2 3 4 5/);
+ assert.doesNotMatch(yaml,/pull_request|--location|--retry|--verbose/);
 });
