@@ -35,3 +35,14 @@ test("ordinary reminder ticks return before contacting the provider; both hubs s
   const native=read("apps/mobile/components/Scoreboard.tsx").split("export function GameFixtureCard")[1];
   assert.doesNotMatch(native,/home_score|ScoreValue|providerReceiptLabel/);
 });
+test("public schedule entry points describe fixtures and preserve the destination on email sign-in",()=>{
+  const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+  assert.match(read("app/HomeClient.tsx"),/href="\/live-games"><span>GAME SCHEDULE<\/span><span>SEE UPCOMING GAMES/);
+  assert.match(read("app/layout.tsx"),/href="\/live-games">Basketball game schedule<\/Link>/);
+  const metadata=read("app/live-games/layout.tsx");
+  assert.match(metadata,/title: "Basketball Game Schedule"/);
+  assert.doesNotMatch(metadata,/live (?:&|and)|live games hub/i);
+  const guest=read("app/live-games/page.tsx").match(/if \(!userId\) return <main[^\n]+/)?.[0]??"";
+  assert.match(guest,/href="\/login\?returnTo=%2Flive-games"/);
+  assert.equal((guest.match(/Game Schedule/gi)??[]).length,1);
+});

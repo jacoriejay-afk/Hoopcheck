@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Live & Upcoming Basketball Games",
-  description: "Follow live and upcoming basketball games, teams and leagues worldwide in the HoopCheck Live Games hub.",
+  title: "Basketball Game Schedule",
+  description: "Find upcoming basketball fixtures, local tip-off times and schedule changes for covered leagues on HoopCheck.",
   alternates: { canonical: "/live-games" },
 };
 

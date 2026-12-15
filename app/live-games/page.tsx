@@ -260,13 +260,13 @@ export default function LiveGamesPage() {
 
   if (loading) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><h1>Basketball Game Schedule</h1><p>Find upcoming fixtures and local tip-off times. Sign in with an eligible Pro or Premium membership to access the game schedule and game conversations.</p><Link href="/leagues">Explore basketball leagues</Link><HoopLoading label="Loading game schedule…" /></section></div></main>;
   if (loadIssue && (loadIssue==="access"||!lastCheckedAt)) return <main className="page-shell hc-live-hub-page"><div className="page-container">
-    <section className="hero-card" aria-label="Live Games availability">
+    <section className="hero-card" aria-label="Game schedule availability">
       <p className="eyebrow">GAME SCHEDULE</p><h1>{loadIssue === "access" ? "Game schedule access could not be verified" : "Game schedules are unavailable"}</h1>
       <p role="alert">{loadIssue === "access" ? "Check your connection and try again. Your membership and billing are unchanged." : "The schedule could not be loaded right now. This does not mean there are no upcoming games."}</p>
       <button type="button" className="btn" disabled={refreshing} onClick={() => void refreshNow()}>{refreshing ? "Checking…" : "Retry schedule"}</button>
     </section>
   </div></main>;
-  if (!userId) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><p className="eyebrow">GAME SCHEDULE</p><h1>GAME SCHEDULE</h1><p className="muted">Sign in to discover upcoming games and join game conversations.</p><Link href="/login" className="btn">Sign in</Link></section></div></main>;
+  if (!userId) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><h1>Game Schedule</h1><p className="muted">Sign in to discover upcoming games and join game conversations.</p><Link href="/login?returnTo=%2Flive-games" className="btn">Sign in</Link></section></div></main>;
   if (!allowed) return <main className="page-shell hc-live-hub-page"><div className="page-container"><section className="hero-card"><p className="eyebrow">PRO & PREMIUM MEMBERS</p><h1>MEMBERSHIP REQUIRED</h1><p className="muted">Find upcoming games and join eligible game conversations.</p><p className="muted">An active Pro or Premium membership is required to open the game schedule and join game chats.</p><Link href="/membership" className="btn">Explore Membership</Link></section></div></main>;
 
   return <main className="page-shell hc-live-hub-page">

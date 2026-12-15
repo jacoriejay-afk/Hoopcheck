@@ -209,7 +209,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 <Link href="/leagues">Basketball leagues</Link>
                 <Link href="/players">Basketball players</Link>
                 <Link href="/coaches">Basketball coaches</Link>
-                <Link href="/live-games">Live basketball games</Link>
+                <Link href="/live-games">Basketball game schedule</Link>
               </div>
               <div>
                 <strong>Account</strong>
