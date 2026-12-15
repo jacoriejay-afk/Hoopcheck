@@ -1,4 +1,5 @@
 import { GlassSurface } from "./GlassSurface";
+import {AdminSystemHealth} from "./AdminSystemHealth";
 import {AdminPushSettings} from "./AdminPushSettings";
 import {AdminAlertPreference} from "./AdminAlertPreference";
 import { Ionicons } from "@expo/vector-icons";
@@ -76,6 +77,7 @@ function StaffSafety({uid}:{uid:string}){
   if(!verified)return null;
   return <View style={{gap:8}}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontFamily:"HoopCheckDisplay",fontSize:21}}>Administration</Text>
+    <AdminSystemHealth key={uid} uid={uid}/>
     {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_ALERTS_ACCEPTED==="true"&&<AdminAlertPreference key={uid} uid={uid}/>}
     {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_PUSH_NATIVE_ENABLED==="true"&&process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_PUSH_PROVIDER_ACCEPTED==="true"&&<AdminPushSettings key={uid} uid={uid}/>}
     <GlassSurface navigation branded style={{borderRadius:18}}><Pressable testID="settings-staff-safety" accessibilityRole="button" accessibilityState={{expanded}} disabled={busy} onPress={()=>setExpanded(v=>!v)} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:12}}><Ionicons accessible={false} name="shield-checkmark-outline" size={22} color={t.accentText}/><Text style={{flex:1,minWidth:0,color:t.foreground,fontWeight:"700"}}>Admin & moderator safety center</Text><Ionicons accessible={false} name={expanded?"chevron-up":"chevron-down"} size={18} color={t.muted}/></Pressable></GlassSurface>
