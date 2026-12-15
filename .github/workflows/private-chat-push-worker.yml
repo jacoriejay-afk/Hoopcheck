@@ -50,7 +50,13 @@ jobs:
           HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PUSH_EXPO_ACCESS_TOKEN }}
         run: |
           set -eu
-          test -n "$SUPABASE_SERVICE_ROLE_KEY"
-          test -n "$HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN"
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Private chat push unavailable. Diagnostic: missing_service_role_key"
+            exit 1
+          fi
+          if [ -z "$HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN" ]; then
+            echo "::error::Private chat push unavailable. Diagnostic: missing_expo_access_token"
+            exit 1
+          fi
           node scripts/run-private-chat-push.mjs receipt
           node scripts/run-private-chat-push.mjs send
