@@ -37,13 +37,31 @@ export async function readAppleCatalog(scoped:SupabaseClient,db:SupabaseClient,u
   if(!data.enabled) return {owner:user,environment:null,products:[],canPurchase:false,reason:"New Apple purchases are not available yet. Existing memberships are unchanged."};
   return appleCatalog(scoped,db,user,servicesFactory());
 }
+// A known Play subscription must not be silently replaced by another provider.
+ // Expired projections are only clear when the provider observation is recent.
+ // Never gate this check on the Play activation switch: disabling a feature
+ // does not cancel an existing store subscription.
+export async function playPreventsNewCheckout(db:SupabaseClient,user:string,now=Date.now()) {
+  const {data,error}=await db.from("play_memberships").select("status,current_period_end,verified_at").eq("user_id",user).limit(21);
+  if(error || !Array.isArray(data) || data.length>20) throw new AppleBillingError("membership_unverified",503,"Existing Google Play billing could not be verified. No new purchase was started.");
+  for(const row of data){
+    const end=Date.parse(row.current_period_end), verified=Date.parse(row.verified_at);
+    if(!["active","trialing"].includes(row.status) || !Number.isFinite(end) || !Number.isFinite(verified) || verified>now+300000)
+      throw new AppleBillingError("membership_unverified",503,"Existing Google Play billing could not be verified. No new purchase was started.");
+    if(end>now)return true;
+    if(verified<now-36*60*60*1000 || verified<end)
+      throw new AppleBillingError("membership_unverified",503,"Refresh your existing Google Play subscription before starting another purchase.");
+  }
+  return false;
+}
 export async function appleCatalog(scoped:SupabaseClient,db:SupabaseClient,user:string,services:AppleServices) {
   await configuredApple(db,services);
-  const [profile,deletion,stripe,apple]=await Promise.all([
+  const [profile,deletion,stripe,apple,activePlay]=await Promise.all([
     scoped.from("profiles").select("account_type,moderation_status").eq("id",user).maybeSingle(),
     scoped.from("account_deletion_requests").select("status").eq("user_id",user).in("status",["pending","processing","failed"]).limit(1).maybeSingle(),
     scoped.from("subscriptions").select("plan,status,access_status,current_period_end,stripe_subscription_id,stripe_customer_id").eq("user_id",user).maybeSingle(),
     db.from("apple_memberships").select("original_transaction_id,status,current_period_end,verified_at").eq("user_id",user).eq("environment",services.environment).order("signed_at",{ascending:false}).limit(20),
+    playPreventsNewCheckout(db,user),
   ]);
   if(profile.error || deletion.error || stripe.error || apple.error || !profile.data) throw new AppleBillingError("account_unverified",503,"Your account and membership could not be verified.");
   const role=profile.data.account_type;
@@ -51,8 +69,8 @@ export async function appleCatalog(scoped:SupabaseClient,db:SupabaseClient,user:
   const allowed=canPurchaseAppleMembership(role) && !["suspended","banned","removed"].includes(profile.data.moderation_status||"") && !deletion.data;
   const activeApple=(apple.data??[]).some(row=>row.status==="billing_retry" || ["active","trialing"].includes(row.status) && Date.parse(row.current_period_end)>Date.now());
   const products=APPLE_PRODUCTS.filter(product=>!["coach","manager"].includes(role) || product.plan==="premium");
-  return{owner:user,environment:services.environment,products,canPurchase:allowed&&!activeStripe&&!activeApple,
-    reason:deletion.data?"Cancel your pending account deletion before purchasing membership.":!allowed?"Native membership purchases are unavailable for this account. Existing membership and restoration rules are unchanged.":activeStripe?"Manage your existing Stripe subscription before starting Apple billing.":activeApple?"Manage your existing Apple membership to change plans.":null,
+  return{owner:user,environment:services.environment,products,canPurchase:allowed&&!activeStripe&&!activeApple&&!activePlay,
+    reason:deletion.data?"Cancel your pending account deletion before purchasing membership.":!allowed?"Native membership purchases are unavailable for this account. Existing membership and restoration rules are unchanged.":activeStripe?"Manage your existing Stripe subscription before starting Apple billing.":activeApple?"Manage your existing Apple membership to change plans.":activePlay?"Manage your existing Google Play subscription before starting Apple billing.":null,
     stripe:stripe.data,apple:apple.data??[]};
 }
 type StripeHistoryClient=Pick<Stripe,"invoices"|"subscriptions">;
@@ -107,7 +125,11 @@ export async function purchaseIntent(scoped:SupabaseClient,db:SupabaseClient,use
   }
   let allowIntroductoryOffer=false,introductorySignature:string|null=null;
   let trialEligibility:"eligible"|"ineligible"|"unverified"="ineligible";
-  if(product.trialDays){
+  if(product.trialDays && services.environment==="Production"){
+    // Keep the explicit signed negative eligibility for StoreKit. Do not
+    // reserve a trial or consume history while the public trial is deferred.
+    introductorySignature=services.introductorySignature(product.id,false,identity.id);
+  }else if(product.trialDays){
     const history=await stripeIntroHistory(catalog.stripe);
     const priorPaid=history!=="clear";
     const result=await db.rpc("apple_reserve_trial",{p_user:user,p_app_transaction:identity.id,p_prior_ineligible:priorPaid});
@@ -116,6 +138,7 @@ export async function purchaseIntent(scoped:SupabaseClient,db:SupabaseClient,use
     trialEligibility=history==="unknown"?"unverified":allowIntroductoryOffer?"eligible":"ineligible";
     introductorySignature=services.introductorySignature(product.id,allowIntroductoryOffer,identity.id);
   }
+  if(await playPreventsNewCheckout(db,user))throw new AppleBillingError("apple_purchase_unavailable",409,"Manage your existing Google Play subscription before starting Apple billing.");
   return{owner:user,productId:product.id,environment:services.environment,appTransactionID:identity.id,allowIntroductoryOffer,introductorySignature,trialEligibility};
 }
 export async function synchronizeApple(db:SupabaseClient,user:string,signed:unknown,services:AppleServices=appleServices()) {
