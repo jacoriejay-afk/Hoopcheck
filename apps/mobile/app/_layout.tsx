@@ -192,6 +192,7 @@ function RootLayout() {
         <Stack.Screen name="account/travel-mode" options={{ title: "Travel Mode" }} />
         <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />
+        <Stack.Screen name="account/career-following" options={{ title: "Career following" }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "My Reel submissions" }} />
         <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam" }} />
         <Stack.Screen name="account/verification-video" options={{ title: "Verification Video" }} />
