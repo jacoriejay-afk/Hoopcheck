@@ -41,8 +41,11 @@ test("Legacy Reels cannot read or mount raw storage video while the provider is 
   assert.match(fixture, /Direct Reel route must fail closed/);
   assert.match(fixture, /No legacy Reel catalog requests/);
   const route=readFileSync(new URL("../app/reels.tsx", import.meta.url), "utf8");
-  assert.match(route, /const requested=requestedReelId\(Array\.isArray\(post\)\?post:post\?\[post\]:\[\]\)/,
-    "Only a single validated navigation hint can enter either branch");
+  assert.match(route, /const selection=reelRouteSelection\(Array\.isArray\(post\)\?post:post===undefined\?\[\]:\[post\]\)/,
+    "Only validated navigation hints can enter either branch");
+  assert.match(route, /if\(selection\.kind==="invalid"\) return <Redirect href="\/feed" \/>;/,
+    "Invalid explicit links must exit before the catalog branch");
+  assert.match(route, /const requested=selection\.kind==="post"\?selection\.id:null;/);
   assert.match(route, /nativeCuratedReelsEnabled\s*\? <FeedScreen key=\{requested\?\?"catalog"\} initialReels requestedReel=\{requested\} \/>\s*:\s*<Redirect href=\{requested\?\{pathname:"\/feed",params:\{post:requested\}\}:"\/feed"\} \/>/,
     "Disabled rollout never mounts the Reel viewer; the exact hint may only reach the ordinary Feed route");
   assert.match(viewer, /linkedReelOrder\(eligibleCuratedReels\(state\.posts, hiddenIds, excludedAuthors, now\), requestedReel\)/,
