@@ -216,3 +216,13 @@ test("fan feed signed links expire before the source post and fail closed near e
     Date.now = originalNow;
   }
 });
+
+{
+  const {readFileSync}=await import("node:fs");
+  const {default:assert}=await import("node:assert/strict");
+  const component=readFileSync(new URL("../components/HoopFeedPrivateMedia.tsx",import.meta.url),"utf8");
+  assert.match(component,/privateMedia\?userId:null,props\.postId,props\.reference,props\.active!==false/);
+  assert.match(component,/getUser\(session\.access_token\)/);
+  assert.match(component,/after\.data\.session\.access_token!==session\.access_token/);
+  assert.match(component,/controller\.abort\(\)/);
+}
