@@ -54,3 +54,15 @@ test("web bell uses the current owner's exact unread receipt and refreshes on pr
   assert.deepEqual(badge(),[]);
  }finally{if(tree)await act(()=>tree.unmount());}
 });
+
+test("web dock badge uses verified account count and clears on account switch",()=>{
+ const nav=readFileSync(new URL("../../../components/BottomNav.tsx",import.meta.url),"utf8");
+ const alerts=readFileSync(new URL("../../../app/notifications/page.tsx",import.meta.url),"utf8");
+ assert.match(nav,/badge\?\.owner===userId\?badge\.count:0/);
+ assert.match(nav,/identity\?\.owner===userId\?identity\.role:null/);
+ assert.match(nav,/verifiedAlertSession\(supabase,signal,uid\)/);
+ assert.match(nav,/readUnreadNotificationCount\(supabase,scope\)/);
+ assert.match(nav,/active&&current===revision/);
+ assert.match(nav,/window\.removeEventListener\("hoopcheck:alerts-changed",refresh\)/);
+ assert.match(alerts,/window\.dispatchEvent\(new Event\("hoopcheck:alerts-changed"\)\)/);
+});
