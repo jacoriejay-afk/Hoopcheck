@@ -18,7 +18,7 @@ function fixture({ first={}, second={}, profile={}, membership={}, teams={}, req
   generation:{current:0},
   supabase:{auth:{getSession:async()=>({...signed,...(calls++?second:first)}),getUser:async()=>({data:{user:{id:"owner"}},...verified})},from(table){
    reads.push(table);
-   const query={select(){return this},eq(){return this},in(column,ids){filters.push([table,column,ids]);return this},setHeader(){return this},or(){return this},order(){return this},limit(){return this},maybeSingle(){return this},then(done){done(options[table]);}};
+   const query={select(){return this},eq(){return this},in(column,ids){filters.push([table,column,ids]);return this},setHeader(name,value){assert.equal(name,"Authorization");assert.equal(value,"Bearer verified");return this},or(){return this},order(){return this},limit(){return this},maybeSingle(){return this},then(done){done(options[table]);}};
    return query;
   }},
   getEffectiveMembership:async()=>({data:{plan:"pro"},...membership}),

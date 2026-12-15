@@ -25,7 +25,7 @@ export default function HoopGroupsOwnerModeration({userId,spaceId,isOwner}:{
     setBusy(true);setFeedback("");
     try {
       const bearer=await token();
-      const response=await fetch("/api/hoopgroups/moderate",{
+      const response=await fetch("/api/hoopgroups/moderate?spaceId="+encodeURIComponent(spaceId),{
         headers:{"Authorization":"Bearer "+bearer},cache:"no-store"
       });
       if(!response.ok) throw new Error(response.status===503?"Community moderation is not active yet.":"Unable to load pending messages.");
@@ -36,17 +36,19 @@ export default function HoopGroupsOwnerModeration({userId,spaceId,isOwner}:{
     finally{if(revision===generation.current) setBusy(false);}
   }
   async function decide(postId:string,status:"approved"|"rejected") {
-    if(busy) return;
+    if(busy||!posts.some(post=>post.id===postId&&post.space_id===spaceId)) return;
     const revision=generation.current;
     setBusy(true);setFeedback("");
     try {
       const bearer=await token();
-      const response=await fetch("/api/hoopgroups/moderate",{
+      const response=await fetch("/api/hoopgroups/moderate?spaceId="+encodeURIComponent(spaceId),{
         method:"PATCH",headers:{"Authorization":"Bearer "+bearer,"Content-Type":"application/json"},
         body:JSON.stringify({id:postId,status}),cache:"no-store"
       });
       if(!response.ok) throw new Error(response.status===403?"You cannot moderate this group.":"Unable to save moderation.");
+      const result=await response.json();
       if(revision!==generation.current) return;
+      if(result.post?.id!==postId||result.post?.space_id!==spaceId||result.post?.moderation_status!==status)throw Error("Moderation result could not be confirmed. Refresh the queue.");
       setPosts(items=>items.filter(post=>post.id!==postId));
       setFeedback(status==="approved"?"Post approved. It will appear in the discussion.":"Post rejected.");
     } catch(error) {if(revision===generation.current) setFeedback(error instanceof Error?error.message:"Unable to moderate.");}
