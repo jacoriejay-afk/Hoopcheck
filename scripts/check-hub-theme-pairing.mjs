@@ -17,6 +17,17 @@ const womensFanGroupMirror = readFileSync("supabase/migrations/20261107110000_wo
 const themeAudit = readFileSync("app/hoopcheck-theme-audit.css", "utf8");
 const failures = [];
 
+// Keep fictional audit metrics off hosted production; the loopback CI server opts in.
+if (!auditPage.includes('process.env.HOOPCHECK_LOCAL_THEME_AUDIT !== "1"') ||
+    !auditPage.includes('process.env.VERCEL === "1"') || !auditPage.includes('notFound()')) {
+  failures.push("Internal audit page must be unavailable on hosted production.");
+}
+for (const path of ["app/account/AccountWorkspaces.tsx","app/admin/verification/page.tsx"]) {
+  const source = readFileSync(path,"utf8");
+  if (source.includes('href="/admin"') || !source.includes('href="/admin/directory"')) failures.push("Broken staff navigation: " + path);
+}
+
+
 const requiredCss = [
   ".hc-live-hub-page .hc-live-empty",
   ".hc-live-hub-page .hc-live-empty__icon",
