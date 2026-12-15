@@ -51,6 +51,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Watchlist",href:"/account/watchlist",group:"Basketball tools",available:true},
   {title:"Player Market",href:"/player-market",group:"Basketball tools",eligible:!!marketRole(role),available:PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready"},
   {title:"Verification Center",href:"/account/verification",group:"Career",eligible:player||coach,available:true},
+  {title:"Coach Placement",href:"/account/coach-placement",group:"Career",eligible:coach,available:true},
   {title:"Private career history",href:"/account/career-history",group:"Career",eligible:player,available:nativeCareerClaimsEnabled||nativeVerifiedRosterEnabled},
   {title:"Career Passport",href:{pathname:"/players/[id]",params:{id:account.user.id}},group:"Career",eligible:player,available:true},
   {title:"Pre-Sign Check",href:"/pre-sign",group:"Career",eligible:player,available:true},
