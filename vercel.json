@@ -200,7 +200,8 @@
       "fix/team-hq-logo-legacy-lookup-boundary": false,
       "fix/play-production-rtdn-protected-scheduler": false,
       "fix/hoopreels-cleanup-credential-fence": false,
-      "fix/hoopdata-provider-plan-isolation": false
+      "fix/hoopdata-provider-plan-isolation": false,
+      "fix/team-hq-game-submission-scope": false
     }
   }
 }

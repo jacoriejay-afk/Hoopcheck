@@ -5,7 +5,7 @@ CREATE FUNCTION public.hoopdata_submit_manager_game(p_team uuid,p_opponent uuid,
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $intake$
 DECLARE result_id uuid; result_status text;
 BEGIN
- IF auth.uid() IS NULL OR p_team IS NULL OR p_opponent IS NULL OR p_league IS NULL OR p_request IS NULL OR p_tipoff IS NULL OR p_kind IS NULL OR p_kind NOT IN ('schedule','result')
+ IF auth.uid() IS NULL OR public.confirm_active_account_session() IS DISTINCT FROM true OR hoopcheck_security.mfa_satisfied() IS DISTINCT FROM true OR p_team IS NULL OR p_opponent IS NULL OR p_league IS NULL OR p_request IS NULL OR p_tipoff IS NULL OR p_kind IS NULL OR p_kind NOT IN ('schedule','result')
   OR p_evidence IS NULL OR length(btrim(p_evidence)) NOT BETWEEN 1 AND 2000 THEN RETURN NULL; END IF;
  INSERT INTO public.hoopdata_manager_submissions(team_id,opponent_team_id,league_id,scheduled_at,kind,team_score,opponent_score,evidence,request_id)
  VALUES(p_team,p_opponent,p_league,p_tipoff,p_kind,p_team_score,p_opponent_score,btrim(p_evidence),p_request)

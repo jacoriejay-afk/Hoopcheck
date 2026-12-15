@@ -13,25 +13,31 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
  const [limited,setLimited]=useState(false);
  useEffect(()=>{
   let alive=true;const ctl=new AbortController();let timedOut=false;
+  let observedUser:string|null|undefined;
   const timer=setTimeout(()=>{timedOut=true;ctl.abort();if(alive){setLoading(false);setMessage("Could not verify club access. Retry.");}},12000);
+  owner.current=null;attempt.current=null;setSubmitting(false);setLimited(false);
+  setKind("schedule");setOpponent("");setTip("");setScore("");setOtherScore("");setEvidence("");
   setLoading(true);setMessage("");setClub(null);setOpponents([]);setHistory([]);
   const auth=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(owner.current&&owner.current!==session?.user.id){owner.current=null;inFlight.current?.abort();inFlight.current=null;attempt.current=null;ctl.abort();setClub(null);setHistory([]);setOpponents([]);setEvidence("");setLoading(false);setSubmitting(false);setMessage("Session changed. Sign in and retry.");}
+   const nextUser=session?.user.id??null;
+   const previousUser=observedUser;observedUser=nextUser;
+   if((owner.current!==null&&owner.current!==nextUser)||(previousUser!==undefined&&previousUser!==nextUser)){clearTimeout(timer);owner.current=null;inFlight.current?.abort();inFlight.current=null;attempt.current=null;ctl.abort();setClub(null);setHistory([]);setOpponents([]);setLimited(false);setKind("schedule");setOpponent("");setTip("");setScore("");setOtherScore("");setEvidence("");setLoading(false);setSubmitting(false);setMessage("Session changed. Sign in and retry.");}
   });
   void(async()=>{
    try{
     const {data:{user},error:userError}=await supabase.auth.getUser();
     if(!alive||ctl.signal.aborted)return;
     if(userError||!user)throw Error("Sign in with an isolated verified manager account.");
+    if(observedUser!==undefined&&observedUser!==user.id){setMessage("Session changed. Sign in and retry.");return;}
     owner.current=user.id;
     const [profile,claim,team]=await Promise.all([
      supabase.from("profiles").select("account_type").eq("id",user.id).abortSignal(ctl.signal).maybeSingle(),
-     supabase.from("profile_claim_requests").select("id").eq("requester_id",user.id).eq("entity_type","team").eq("entity_id",teamId).eq("status","approved").limit(1).abortSignal(ctl.signal),
+     supabase.from("profile_claim_requests").select("id").eq("requester_id",user.id).eq("entity_type","team").eq("entity_id",teamId).eq("team_directory","men").eq("status","approved").limit(1).abortSignal(ctl.signal),
      supabase.from("teams").select("id,name,league_id,basketball_type").eq("id",teamId).eq("active",true).abortSignal(ctl.signal).maybeSingle()
     ]);
     if(!alive||ctl.signal.aborted)return;
     const t=team.data as Club|null;
-    if(profile.error||claim.error||team.error||!["manager","club_admin"].includes(profile.data?.account_type??"")||!claim.data?.length||!t||!uuid.test(t.league_id)||!["mens","womens"].includes(t.basketball_type))throw Error("An active approved manager claim and same-side league are required.");
+    if(profile.error||claim.error||team.error||!["manager","club_admin"].includes(profile.data?.account_type??"")||!claim.data?.length||!t||!uuid.test(t.league_id)||t.basketball_type!=="mens")throw Error("An active approved men's directory manager claim and league are required.");
     const [op,rows]=await Promise.all([
      supabase.from("teams").select("id,name").eq("league_id",t.league_id).eq("basketball_type",t.basketball_type).eq("active",true).neq("id",t.id).order("name").order("id").limit(101).abortSignal(ctl.signal),
      supabase.from("hoopdata_manager_submissions").select("id,kind,scheduled_at,opponent_team_id,team_score,opponent_score,status,review_note").eq("submitted_by",user.id).eq("team_id",teamId).order("submitted_at",{ascending:false}).limit(25).abortSignal(ctl.signal)
@@ -45,7 +51,7 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
   return()=>{alive=false;clearTimeout(timer);ctl.abort();auth.data.subscription.unsubscribe();inFlight.current?.abort();inFlight.current=null;};
  },[teamId,refresh]);
  async function submit(){
-  if(!club||!owner.current||inFlight.current||!opponents.some(t=>t.id===opponent)||!evidence.trim()||evidence.trim().length>2000||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(tip))return;
+  if(!club||club.id!==teamId||!owner.current||inFlight.current||!opponents.some(t=>t.id===opponent)||!evidence.trim()||evidence.trim().length>2000||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(tip))return;
   const parsed=new Date(tip+":00Z");
   if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,16)!==tip){setMessage("Enter a valid UTC date and time.");return;}
   const a=kind==="result"&&/^\d{1,3}$/.test(score)?Number(score):null,b=kind==="result"&&/^\d{1,3}$/.test(otherScore)?Number(otherScore):null;
@@ -54,21 +60,22 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
   const fingerprint=JSON.stringify(payload);
   if(attempt.current?.fingerprint!==fingerprint)attempt.current={fingerprint,id:crypto.randomUUID()};
   const requestId=attempt.current.id,uid=owner.current,ctl=new AbortController();inFlight.current=ctl;setSubmitting(true);setMessage("");
-  const timer=setTimeout(()=>{ctl.abort();if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);setMessage("Submission could not be confirmed. Retry unchanged to check the same request.");}},12000);
+  let confirmed=false;
+  const timer=setTimeout(()=>{ctl.abort();if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);if(!confirmed)setMessage("Submission could not be confirmed. Retry unchanged to check the same request.");}},12000);
   try{
    const {data:{user},error:authError}=await supabase.auth.getUser();
    if(authError||user?.id!==uid||owner.current!==uid||ctl.signal.aborted)throw Error("Session unavailable");
    const {data,error}=await supabase.rpc("hoopdata_submit_manager_game",{...payload,p_request:requestId}).abortSignal(ctl.signal);
    if(owner.current!==uid||inFlight.current!==ctl)return;
    if(error||!data||!uuid.test(data.id)||!["pending","approved","rejected"].includes(data.status))throw Error("Proposal not confirmed");
-   attempt.current=null;setEvidence("");setTip("");setScore("");setOtherScore("");setOpponent("");
+   confirmed=true;attempt.current=null;setEvidence("");setTip("");setScore("");setOtherScore("");setOpponent("");
    setMessage(data.status==="pending"?"Proposal recorded for independent review. Official scores are unchanged.":"This proposal has already been reviewed.");
    const result=await supabase.from("hoopdata_manager_submissions").select("id,kind,scheduled_at,opponent_team_id,team_score,opponent_score,status,review_note").eq("submitted_by",uid).eq("team_id",teamId).order("submitted_at",{ascending:false}).limit(25).abortSignal(ctl.signal);
    if(inFlight.current===ctl&&owner.current===uid&&!result.error)setHistory((result.data??[]) as Proposal[]);
-  }catch{if(inFlight.current===ctl&&owner.current===uid)setMessage("Submission could not be confirmed. Retry unchanged to check the same request; official scores are unchanged.");}
+  }catch{if(!confirmed&&inFlight.current===ctl&&owner.current===uid)setMessage("Submission could not be confirmed. Retry unchanged to check the same request; official scores are unchanged.");}
   finally{clearTimeout(timer);if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);}}
  }
- if(loading)return <p role="status">Checking verified club access…</p>;
+ if(loading||(club&&club.id!==teamId))return <p role="status">Checking verified club access…</p>;
  if(!club)return <section className="card"><p role="status">{message||"Verified manager access unavailable."}</p><button className="btn" onClick={()=>setRefresh(n=>n+1)}>Retry</button></section>;
  return <div style={{display:"grid",gap:16}}>
   <section className="card"><h2>{club.name}</h2><p>Same-league fixtures only. All information requires independent review.</p>
