@@ -466,6 +466,7 @@ function SearchContent() {
       </div>
       {!query && <nav className="hc-search-browse" aria-label={t("browseDirectoriesLabel")}>
         <h2>{t("browseDirectoriesLabel")}</h2>
+        <Link className="btn" href="/directory">{t("explore")}</Link>
         <div>{directoryLinks.map(link => <Link key={link.href} href={link.href}><span className="hc-directory-tile-label">{link.label}</span>{link.count != null && <small>{numberFormat.format(link.count)}</small>}<span aria-hidden="true">↗︎</span></Link>)}</div>
       </nav>}
       {!query && Boolean(overview?.countries.length) && <section className="hc-search-recent">
