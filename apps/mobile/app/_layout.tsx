@@ -188,6 +188,7 @@ function RootLayout() {
         <Stack.Screen name="account/delete" options={{ title: "Delete account" }} />
         <Stack.Screen name="account/security" options={{ title: "Account security" }} />
         <Stack.Screen name="account/verification" options={{ title: "Verification Center" }} />
+        <Stack.Screen name="account/coach-placement" options={{ title: "Coach Placement" }} />
         <Stack.Screen name="account/travel-mode" options={{ title: "Travel Mode" }} />
         <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />

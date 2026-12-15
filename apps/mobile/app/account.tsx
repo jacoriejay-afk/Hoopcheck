@@ -279,6 +279,7 @@ export default function AccountScreen() {
           {NATIVE2_ENABLED.travelMode ? <AccountRow icon="globe-outline" title="Travel Mode" onPress={()=>router.push("/account/travel-mode")}/> : null}
         </AccountSection> : null}
         {account.user.accountType === "player" || account.user.accountType === "coach" ? <AccountSection title="Career">
+          {account.user.accountType === "coach" ? <AccountRow icon="briefcase-outline" title="Coach Placement" onPress={()=>router.push("/account/coach-placement")}/> : null}
           {(account.user.accountType === "player" || account.user.accountType === "coach") ? <AccountRow icon="id-card-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")}/> : null}
           {account.user.accountType === "player" ? <>{nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Verified affiliations and career records" onPress={()=>router.push("/account/career-history")}/> : nativeVerifiedRosterEnabled ? <AccountRow icon="document-text-outline" title="My verified affiliations" detail="Roster sharing and private disputes" onPress={()=>router.push("/account/career-history")}/> : null}</> : null}
           {account.user.accountType === "player" ? <><AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/></> : null}
