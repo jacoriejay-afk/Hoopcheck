@@ -18,6 +18,10 @@ test("workspace discovery is scoped to the current identity and verified grants"
  const workspace=source("components/useAccountWorkspaceAccess.ts");
  assert.match(web,/useAccountWorkspaceAccess\(userId,signedIn\)/);
  assert.match(workspace,/workspace\?\.id===userId/);
+ assert.match(workspace,/!controller\.signal\.aborted&&result\?\.userId===userId/);
+ const endpoint=source("app/api/account/workspaces/route.ts");
+ assert.match(endpoint,/userId:\s*user\.id,\s*owner:/);
+ assert.match(endpoint,/auth\.auth\.getUser\(token\)/);
  assert.match(workspace,/fetch\("\/api\/account\/workspaces"/);
  assert.match(workspace,/controller\.abort\(\)/);
  assert.doesNotMatch(workspace,/localStorage|analytics_events|trackEvent|directoryExperimentKey/);
