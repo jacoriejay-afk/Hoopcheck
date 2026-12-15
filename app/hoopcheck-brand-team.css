@@ -430,3 +430,8 @@ html.theme-light body main section.hc-team-look-hero:not(.hc-womens-branded-hero
 .hc-league-look-hero .hc-league-hero-id { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
 .hc-entity-profile-page .hc-team-look-hero h1 { letter-spacing:-.035em; line-height:1.12; overflow-wrap:anywhere; }
 .hc-profile-edit-extra > summary { cursor:pointer; font-weight:700; padding:12px 0; }
+
+/* Keep an opaque contrast-safe identity surface even when theme rules replace the hero gradient. */
+html body main section.hc-team-look-hero { background-color:#111827!important; }
+html body main section.hc-team-look-hero :is(.hc-team-hero-location,.hc-team-hero-chip) { color:#fff!important; }
+html body main section.hc-team-look-hero .hc-team-hero-chip { background-color:#29232a!important; }
