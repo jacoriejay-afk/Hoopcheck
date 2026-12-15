@@ -40,7 +40,7 @@ export default function FanTeamPosts({ teamId, teamType = "mens" }: { teamId:str
   const labels = fanTeamHubLabels[language] || fanTeamHubLabels.en;
   const ft = (key: Parameters<typeof fanFeedI18n>[0]) => fanFeedI18n(key, language);
   const [posts,setPosts] = useState<TeamFanPost[]>([]);
-  const [games,setGames] = useState<TeamGame[]>([]);
+  const [games,setGames] = useState<(TeamGame & { schedule: ReturnType<typeof fixtureScheduleState> })[]>([]);
   const [groupName,setGroupName] = useState("");
   useEffect(() => {
     let active=true;
@@ -73,7 +73,7 @@ export default function FanTeamPosts({ teamId, teamType = "mens" }: { teamId:str
       }
       if(!active)return;
       setPosts(postRows as TeamFanPost[]);
-      setGames(((gameRows||[]) as TeamGame[]).filter(g=>fixtureScheduleState(g,now).upcoming).slice(0,5));
+      setGames(((gameRows||[]) as TeamGame[]).filter(g=>fixtureScheduleState(g,now).upcoming).slice(0,5).map(g=>({...g,schedule:fixtureScheduleState(g,now)})));
     };
     setPosts([]);setGames([]);setGroupName("");
     void load(); const timer=window.setInterval(()=>void load(),scheduleRefreshMs);
@@ -85,7 +85,7 @@ export default function FanTeamPosts({ teamId, teamType = "mens" }: { teamId:str
       <div><p className="eyebrow">{labels.kicker}</p><h2 style={{marginBottom:4}}>{labels.title}</h2><p className="muted">{labels.description}</p></div>
       <Link href={"/team-hub/groups/" + teamId} className="btn">{labels.openFeed}</Link>
     </div>
-    {!!games.length&&<div style={{display:"grid",gap:10,marginTop:14}}><h3 style={{margin:0}}>{labels.games}</h3>{games.map(game=><article key={game.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"12px 14px",border:"1px solid var(--border)",borderRadius:12,background:"var(--paper)"}}><div><strong>{labels.versus+" "+game.opponent_name}</strong><p className="muted" style={{margin:"4px 0 0",fontSize:12}}>{game.league_name||"Basketball"}{game.scheduled_at?" · "+formatDate(game.scheduled_at,{dateStyle:"medium",timeStyle:"short"}):""}</p></div><strong style={{whiteSpace:"nowrap",fontSize:18}}>{fixtureScheduleState(game,Date.now()).changed?fixtureScheduleState(game,Date.now()).label:labels.upNext}</strong></article>)}</div>}
+    {!!games.length&&<div style={{display:"grid",gap:10,marginTop:14}}><h3 style={{margin:0}}>{labels.games}</h3>{games.map(game=><article key={game.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"12px 14px",border:"1px solid var(--border)",borderRadius:12,background:"var(--paper)"}}><div><strong>{labels.versus+" "+game.opponent_name}</strong><p className="muted" style={{margin:"4px 0 0",fontSize:12}}>{game.league_name||"Basketball"}{game.scheduled_at?" · "+formatDate(game.scheduled_at,{dateStyle:"medium",timeStyle:"short"}):""}</p></div><strong style={{whiteSpace:"nowrap",fontSize:18}}>{game.schedule.changed?game.schedule.label:labels.upNext}</strong></article>)}</div>}
     {!!posts.length&&<div style={{display:"grid",gap:14,marginTop:18}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><h3 style={{margin:0}}>{groupName + " posts"}</h3><Link href={"/team-hub/groups/" + teamId} style={{color:"var(--orange)",fontWeight:900}}>{labels.allUpdates} →</Link></div>{posts.map(post=><article key={post.id} style={{padding:"14px 0",borderTop:"1px solid var(--border)"}}><div style={{display:"flex",alignItems:"center",gap:10}}>{post.profiles?.avatar_url?<img src={post.profiles.avatar_url} alt="" style={{width:36,height:36,borderRadius:"50%",objectFit:"cover"}}/>:<div className="player-avatar-fallback">F</div>}<div><Link href={"/fans/"+post.author_id}><strong>{post.profiles?.display_name||ft("fan")}</strong></Link><p className="muted" style={{margin:0,fontSize:12}}>{new Date(post.created_at).toLocaleString()}</p></div></div>{post.body&&<p style={{whiteSpace:"pre-wrap",lineHeight:1.6}}>{post.body}</p>}{post.image_src&&<img src={post.image_src} alt="Fan Group post" style={{width:"100%",maxHeight:360,objectFit:"cover",borderRadius:12}}/>}{post.is_pinned&&<small className="muted">Pinned by a group moderator</small>}</article>)}</div>}
   </section>;
 }
