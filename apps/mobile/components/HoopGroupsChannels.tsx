@@ -30,7 +30,7 @@ import { createGroupOutbox } from "../src/native/hoopGroupsOutbox";
 import { readGroupUnread,markGroupVisibleRead,type GroupUnread } from "../src/native/hoopGroupsRead";
 import { prepareGroupSend, submitGroupSend, type GroupSend } from "../src/native/hoopGroupsSend";
 import {GroupAccessPanel} from "./GroupAccessPanel";
-import {readGroupDirectoryPage,type DirectoryMode} from "../src/native/groupDirectoryPage";
+import {groupDirectorySearching,readGroupDirectoryPage,type DirectoryMode} from "../src/native/groupDirectoryPage";
 import {resolveGroupChannelLink} from "../src/native/groupAlertLinks";
 import {readGroupChannelAccess,readGroupBlockedIds} from "../src/native/hoopGroupsChannelAccess";
 import { createGroupRefreshQueue } from "../src/native/hoopGroupsRefresh";
@@ -248,12 +248,12 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const replyParent=posts.find(p=>p.id===replyId&&p.moderation_status==="approved");
   function setDraft(value:string) {setDraftState(value&&channel?{channelId:channel.id,value}:null);}
   const managing=editing&&editingGroupId===selected?.id;
-  function navigateDirectory(direction:"search"|"next"|"previous",mode:"discover"|"recommended"|"joined"|"mine"=filter){
+  function navigateDirectory(direction:"search"|"clear"|"next"|"previous",mode:"discover"|"recommended"|"joined"|"mine"=filter){
     if(!directoryEnabled||offline||loading||busy||mutationLocked.current||draft.trim())return;
     const current=directoryInput.current;
     if(direction==="next"){if(!directoryNext)return;current.stack.push(directoryNext);}
     else if(direction==="previous"){if(current.stack.length<=1)return;current.stack.pop();}
-    else {current.stack=[null];current.query=query.trim().slice(0,80);current.mode=mode==="discover"?"all":mode;setFilter(mode);}
+    else {current.stack=[null];current.query=direction==="clear"?"":query.trim().slice(0,80);if(direction==="clear")setQuery("");current.mode=mode==="discover"?"all":mode;setFilter(mode);}
     ignoredDirectoryLink.current={invite:inviteSlug,discussion:discussionHint};current.slug=null;setDirectoryNext(null);setSpaceId("");setChannelId("");setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);setEditing(false);setRevision(v=>v+1);
   }
   const queueScope = member && channel && userId && (!privateAccessEnabled||!offline) ? channel.id : null;
@@ -748,10 +748,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     {!userId&&!loading?<Text style={{color:theme.muted}}>Sign in to discover HoopGroups.</Text>:null}
     {showDirectory&&Boolean(userId)&&!offline?<>
       <TextInput accessibilityLabel="Search HoopGroups" placeholder="Search group names and topics…" placeholderTextColor={theme.muted}
-        value={query} maxLength={directoryEnabled?80:100} onChangeText={setQuery}
+        value={query} maxLength={directoryEnabled?80:100} onChangeText={setQuery} returnKeyType="search"
+        onSubmitEditing={directoryEnabled?()=>navigateDirectory("search"):undefined}
         style={{minHeight:46,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input,
           borderColor:theme.glassBorder,borderWidth:1,borderRadius:14}} />
-      {directoryEnabled?<View style={{gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()} onPress={()=>navigateDirectory("search")}>Search all communities</Button><Text style={{color:theme.muted}}>Page {formatNativeNumber(language,directoryPage)}{directoryApplied?` · Search: ${directoryApplied}`:""}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()||directoryPage<=1} onPress={()=>navigateDirectory("previous")}>Previous page</Button><Button secondary disabled={loading||busy||!!draft.trim()||!directoryNext} onPress={()=>navigateDirectory("next")}>Next page</Button></View>{draft.trim()?<Text style={{color:theme.muted}}>Finish or clear the discussion draft before changing directory pages.</Text>:null}</View>:null}
+      {directoryEnabled?<View style={{gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()} onPress={()=>navigateDirectory("search")}>Search all communities</Button>{query.trim()||directoryApplied?<Button secondary disabled={loading||busy||!!draft.trim()} onPress={()=>navigateDirectory("clear")}>{ft("Clear")}</Button>:null}<Text style={{color:theme.muted}}>Page {formatNativeNumber(language,directoryPage)}{directoryApplied?` · Search: ${directoryApplied}`:""}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||busy||!!draft.trim()||directoryPage<=1} onPress={()=>navigateDirectory("previous")}>Previous page</Button><Button secondary disabled={loading||busy||!!draft.trim()||!directoryNext} onPress={()=>navigateDirectory("next")}>Next page</Button></View>{draft.trim()?<Text style={{color:theme.muted}}>Finish or clear the discussion draft before changing directory pages.</Text>:null}</View>:null}
       <GlassSurface navigation branded motionKey={filter} style={{borderRadius:20}}><View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:wrapTabs?"wrap":"nowrap",gap:3,padding:3}}>
         {(["discover","recommended","joined","mine"] as const).map(value=><Pressable key={value}
           accessibilityRole="tab" accessibilityState={{selected:filter===value}}
@@ -911,7 +912,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             padding:12,minHeight:72,maxHeight:136,textAlignVertical:"top",borderRadius:14}} />
         <Text style={{color:theme.muted,fontSize:11}}>Reviewed before publication · {formatNativeNumber(language,draft.length)}/{formatNativeNumber(language,1200)}</Text><Button disabled={busy||!draft.trim()||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button></View>
       </View>:null}
-    {showDirectory&&!loading&&!filtered.length&&!error&&!offline?<View style={{gap:6}}>{userId && filter==="discover" && !spaces.length && !query.trim() && !directoryApplied && directoryPage===1 && !directoryNext ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{color:theme.muted}}>
-      {filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities match this search."}
+    {showDirectory&&Boolean(userId)&&!loading&&!filtered.length&&!error&&!offline?<View style={{gap:6}}>{userId && filter==="discover" && !spaces.length && !query.trim() && !directoryApplied && directoryPage===1 && !directoryNext ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{color:theme.muted}}>
+      {groupDirectorySearching(directoryEnabled,query,directoryApplied)?ft("No matching results."):filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities are available yet."}
     </Text></View>:null}</View>}/></KeyboardAvoidingView>;
 }
