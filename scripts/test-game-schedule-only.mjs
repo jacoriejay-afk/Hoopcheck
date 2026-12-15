@@ -98,3 +98,16 @@ test("public and native shortcuts use the canonical schedule and distinct Fan HQ
   assert.ok(dashboard.includes('workspace === "fan" && currentAccount?.user.accountType === "fan"'));
   assert.ok(dashboard.includes('supportExpanded && !showFanWorkspace'));
 });
+
+
+test("team profile community cards show scheduled fixtures instead of stale scores",()=>{
+  const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+  const team=read("components/FanTeamPosts.tsx");
+  assert.doesNotMatch(team,/home_score|away_score|period_label|liveNow/);
+  assert.ok(team.includes('fixtureScheduleState(g,now).upcoming'));
+  assert.ok(team.includes('scheduleRefreshMs'));
+  assert.ok(team.includes('openFeed:"Open Fan Group"'));
+  assert.ok(team.includes('from("team_fan_group_members")'));
+  assert.ok(team.includes('from("team_fan_group_moderators")'));
+  assert.ok(read("app/directory/page.tsx").includes('href={category.href}'));
+});

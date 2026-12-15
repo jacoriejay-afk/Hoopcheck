@@ -59,7 +59,12 @@ test("web dock badge uses verified account count and clears on account switch",(
  const nav=readFileSync(new URL("../../../components/BottomNav.tsx",import.meta.url),"utf8");
  const alerts=readFileSync(new URL("../../../app/notifications/page.tsx",import.meta.url),"utf8");
  assert.match(nav,/badge\?\.owner===userId\?badge\.count:0/);
- assert.match(nav,/identity\?\.owner===userId\?identity\.role:null/);
+ // The unified feed no longer loads a role or disables navigation while it resolves.
+ assert.doesNotMatch(nav,/setIdentity|accountTypeLoading|feedResolving/);
+ assert.match(nav,/\["\/feed", "hoopFeed", "HoopFeed"\]/);
+ assert.match(nav,/const destination = href === "\/" \? "\/dashboard" : href;/);
+ assert.match(nav,/setBadge\(null\)/);
+ assert.match(nav,/\[signedIn,userId,pathname\]/);
  assert.match(nav,/verifiedAlertSession\(supabase,signal,uid\)/);
  assert.match(nav,/readUnreadNotificationCount\(supabase,scope\)/);
  assert.match(nav,/active&&current===revision/);
