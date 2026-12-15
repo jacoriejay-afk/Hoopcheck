@@ -273,7 +273,7 @@ const featureCategories: FeatureCategory[] = [
 const workspaceCategories: FeatureCategory[] = [
   {title:"Owner HQ",description:"Private owner workspace",href:"/owner-hq",icon:"O",color:"#FF5A1F",group:"Workspaces",access:"owner"},
   {title:"Ambassador HQ",description:"Ambassador workspace",href:"/ambassador-hq",icon:"A",color:"#FF5A1F",group:"Workspaces",access:"ambassador"},
-  {title:"Admin Control Center",description:"Authorized staff and moderation tools",href:"/admin",icon:"S",color:"#FF5A1F",group:"Workspaces",access:"staff"},
+  {title:"Admin Control Center",description:"Authorized staff and moderation tools",href:"/admin/directory",icon:"S",color:"#FF5A1F",group:"Workspaces",access:"staff"},
 ];
 type WorkspaceAccess = {owner:boolean;staff:boolean;ambassador:boolean};
 const groups = ["All", "Teams", "People", "Competitions", "Feedback", "Community", "Media", "Games", "Career & Trust", "Recruitment", "Workspaces", "Tools", "Account"] as const;
