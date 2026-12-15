@@ -33,7 +33,7 @@ export async function saveAdminAlertPreference(client:SupabaseClient,uid:string,
     if (insert.error || insert.data?.inbox_filter !== value) throw Error("Preference insert unconfirmed");
   } else if (update.data.inbox_filter !== value) throw Error("Preference update unconfirmed");
   const confirmed = await loadAdminAlertPreference(client,uid,signal);
-  if (confirmed !== value) throw Error("Preference changed on another device");
+  if (await staffSession(client,uid,signal)!==header || confirmed !== value) throw Error("Preference changed on another device");
   return confirmed;
 }
 export async function countPreferredAdminAlerts(client:SupabaseClient,uid:string,value:AdminAlertFilter,signal:AbortSignal) {
