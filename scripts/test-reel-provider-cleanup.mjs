@@ -76,3 +76,22 @@ test("a cancellation response alone does not prove upload removal",async()=>{
  const provider=createReelCleanupProvider({env,fetcher:async()=>responses.shift()});
  await assert.rejects(provider.remove({...j,asset_id:null}),/reconciliation/);
 });
+
+test("rotated Mux credentials stop cleanup before destructive dispatch",async()=>{
+ for(const credential of ["MUX_TOKEN_ID","MUX_TOKEN_SECRET"]){
+  const scope={...env},calls=[];
+  const p=createReelCleanupProvider({env:scope,fetcher:async(url,{method})=>{
+   calls.push(method);
+   if(url.includes("/assets/"))scope[credential]="rotated";
+   return json(url.includes("/uploads/")?upload:asset);
+  }});
+  await assert.rejects(p.remove(j),/reconciliation/);
+  assert.deepEqual(calls,["GET","GET"]);
+ }
+});
+test("rotated database credentials stop cleanup before provider dispatch or acknowledgement",async()=>{
+ const origin="https://abcdefghijklmnopqrst.supabase.co",scope={...env,NEXT_PUBLIC_SUPABASE_URL:origin,HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL:origin,SUPABASE_SERVICE_ROLE_KEY:"fixture-key"};
+ const calls=[];
+ await assert.rejects(run({env:scope,postId,createClient:()=>({rpc:async name=>{calls.push(name);scope.SUPABASE_SERVICE_ROLE_KEY="rotated";return {data:j};}}),providerFactory:()=>({remove:async()=>assert.fail("provider dispatch after credential rotation")})}),/authorization no longer current/);
+ assert.deepEqual(calls,["claim_reel_provider_cleanup"]);
+});

@@ -7,7 +7,7 @@ export async function run({env=process.env,postId,createClient,providerFactory=c
  const provider=providerFactory({env}),factory=createClient??(await import("@supabase/supabase-js")).createClient;
  const assertCurrent=async()=>{
   if(env.HOOPREELS_PROVIDER_CLEANUP_ENABLED!=="true"||env.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED!=="true"||
-     env.NEXT_PUBLIC_SUPABASE_URL!==origin||env.HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL!==origin)throw Error("Cleanup authorization no longer current");
+     env.NEXT_PUBLIC_SUPABASE_URL!==origin||env.HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL!==origin||env.SUPABASE_SERVICE_ROLE_KEY!==key)throw Error("Cleanup authorization no longer current");
  };
  return runReelCleanup({client:factory(origin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}),postId,provider,assertCurrent});
 }
