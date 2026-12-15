@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import SearchBar from "../../components/SearchBar";
 import { useAuthState } from "../../components/AuthProvider";
+import { useAccountWorkspaceAccess } from "../../components/useAccountWorkspaceAccess";
 import {directoryExperimentKey,parseDirectoryVariant,assignDirectoryVariant,effectiveDirectoryVariant,type DirectoryVariant} from "../../lib/directory-layout-experiment";
 
 type FeatureCategory = {title:string;description:string;href:string;icon:string;color:string;group:string;access?:string};
@@ -275,7 +276,6 @@ const workspaceCategories: FeatureCategory[] = [
   {title:"Ambassador HQ",description:"Ambassador workspace",href:"/ambassador-hq",icon:"A",color:"#FF5A1F",group:"Workspaces",access:"ambassador"},
   {title:"Admin Control Center",description:"Authorized staff and moderation tools",href:"/admin/directory",icon:"S",color:"#FF5A1F",group:"Workspaces",access:"staff"},
 ];
-type WorkspaceAccess = {owner:boolean;staff:boolean;ambassador:boolean};
 const groups = ["All", "Teams", "People", "Competitions", "Feedback", "Community", "Media", "Games", "Career & Trust", "Recruitment", "Workspaces", "Tools", "Account"] as const;
 
 function canDiscover(access:string|undefined,role:string){
@@ -306,17 +306,7 @@ export default function DirectoryPage() {
   const [identity,setIdentity]=useState<{id:string;role:string}|null>(null);
   const role=signedIn&&identity?.id===userId?identity.role:"";
   const showPlayers=!signedIn||Boolean(role&&role!=="fan");
-  const [workspace,setWorkspace]=useState<{id:string;access:WorkspaceAccess}|null>(null);
-  const grants=signedIn&&workspace?.id===userId?workspace.access:null;
-  useEffect(()=>{
-    setWorkspace(null);
-    if(!signedIn||!userId)return;
-    const controller=new AbortController();
-    void fetch("/api/account/workspaces",{cache:"no-store",signal:controller.signal}).then(response=>response.ok?response.json():null).then(result=>{
-      if(!controller.signal.aborted&&result)setWorkspace({id:userId,access:{owner:result.owner===true,staff:result.staff===true,ambassador:result.ambassador===true}});
-    }).catch(()=>{});
-    return ()=>controller.abort();
-  },[signedIn,userId]);
+  const grants=useAccountWorkspaceAccess(userId,signedIn);
   const experimentEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_EXPERIMENT_ENABLED==="true";
   const [consented,setConsented]=useState<DirectoryVariant|null>(null);
   useEffect(()=>{if(!experimentEnabled)return;try{setConsented(parseDirectoryVariant(window.localStorage.getItem(directoryExperimentKey)));}catch{}},[experimentEnabled]);

@@ -15,8 +15,13 @@ test("feature discovery links resolve to existing web and native route files",()
 });
 test("workspace discovery is scoped to the current identity and verified grants",()=>{
  const web=source("app/directory/page.tsx"),native=source("apps/mobile/components/FeatureDiscovery.tsx");
- assert.match(web,/workspace\?\.id===userId/);
- assert.match(web,/\/api\/account\/workspaces/);
+ const workspace=source("components/useAccountWorkspaceAccess.ts");
+ assert.match(web,/useAccountWorkspaceAccess\(userId,signedIn\)/);
+ assert.match(workspace,/workspace\?\.id===userId/);
+ assert.match(workspace,/fetch\("\/api\/account\/workspaces"/);
+ assert.match(workspace,/controller\.abort\(\)/);
+ assert.doesNotMatch(workspace,/localStorage|analytics_events|trackEvent|directoryExperimentKey/);
+ assert.doesNotMatch(web,/fetch\(/);
  assert.match(web,/if\(!grants\?\.\[access\]\)return false/);
  assert.match(native,/eligible:!!account\.workspaces\?\.owner/);
  assert.match(native,/eligible:!!account\.workspaces\?\.ambassador/);
