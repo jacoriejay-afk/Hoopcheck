@@ -38,23 +38,34 @@ export default function HomeDesktopIdentity({ enabled, stats }: { enabled: boole
     void (async()=>{
       await Promise.resolve();
       if (signal.aborted) return;
-      const [countryResult,womensCountryResult,teamResult,gameResult]=await Promise.all([
-        supabase.from("teams").select("country").eq("active",true).eq("basketball_type","mens").not("country","is",null).limit(5000).abortSignal(signal),
-        supabase.from("womens_teams").select("country").eq("active",true).not("country","is",null).limit(5000).abortSignal(signal),
-        supabase.from("teams").select("id,name,country,city,league_name,logo_url,logo_bg").eq("active",true).eq("basketball_type","mens").order("name").limit(1).abortSignal(signal).maybeSingle(),
-        supabase.from("fan_live_games").select("id,team_id,opponent_team_id,opponent_name,status,scheduled_at").in("status",["live","scheduled"]).order("scheduled_at",{ascending:true,nullsFirst:false}).limit(12).abortSignal(signal)
-      ]);
-      if(!active)return;
-      const counts=new Map<string,number>();
-      for(const row of [...(countryResult.data||[]),...(womensCountryResult.data||[])]){const country=(row.country||"").trim();if(country)counts.set(country,(counts.get(country)||0)+1);}
-      setCountryCounts([...counts.entries()].map(([country,count])=>({country,count})));
-      if(teamResult.data){setFeatured(teamResult.data as Team);}
-      const games=(gameResult.data||[]) as Game[];
-      const ids=[...new Set(games.flatMap(g=>[g.team_id,g.opponent_team_id].filter((v):v is string=>Boolean(v))))];
-      const {data: names}=ids.length?await supabase.from("teams").select("id,name").in("id",ids).abortSignal(signal):{data:[] as {id:string;name:string}[]};
-      if (!active) return;
-      const nameMap=new Map((names||[]).map(t=>[t.id,t.name]));
-      setTicker(games.map(g=>({id:g.id,home:nameMap.get(g.team_id)||"",away:(g.opponent_team_id?nameMap.get(g.opponent_team_id):null)||g.opponent_name||"",status:g.status,time:g.scheduled_at?new Date(g.scheduled_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):"—"})).filter(g=>g.home&&g.away));
+      // Independent panels should paint as their own reads finish. A slow
+      // country aggregation must not delay the featured team or schedule.
+      const countries=async()=>{
+        const [men,women]=await Promise.all([
+          supabase.from("teams").select("country").eq("active",true).eq("basketball_type","mens").not("country","is",null).limit(5000).abortSignal(signal),
+          supabase.from("womens_teams").select("country").eq("active",true).not("country","is",null).limit(5000).abortSignal(signal),
+        ]);
+        if(!active||signal.aborted)return;
+        const counts=new Map<string,number>();
+        for(const row of [...(men.data||[]),...(women.data||[])]){const country=(row.country||"").trim();if(country)counts.set(country,(counts.get(country)||0)+1);}
+        setCountryCounts([...counts.entries()].map(([country,count])=>({country,count})));
+      };
+      const spotlight=async()=>{
+        const result=await supabase.from("teams").select("id,name,country,city,league_name,logo_url,logo_bg").eq("active",true).eq("basketball_type","mens").order("name").limit(1).abortSignal(signal).maybeSingle();
+        if(active&&!signal.aborted&&result.data)setFeatured(result.data as Team);
+      };
+      const schedule=async()=>{
+        const result=await supabase.from("fan_live_games").select("id,team_id,opponent_team_id,opponent_name,status,scheduled_at").in("status",["live","scheduled"]).order("scheduled_at",{ascending:true,nullsFirst:false}).limit(12).abortSignal(signal);
+        if(!active||signal.aborted)return;
+        const games=(result.data||[]) as Game[];
+        const ids=[...new Set(games.flatMap(g=>[g.team_id,g.opponent_team_id].filter((v):v is string=>Boolean(v))))];
+        const {data:names}=ids.length?await supabase.from("teams").select("id,name").in("id",ids).abortSignal(signal):{data:[] as {id:string;name:string}[]};
+        if(!active||signal.aborted)return;
+        const nameMap=new Map((names||[]).map(t=>[t.id,t.name]));
+        setTicker(games.map(g=>({id:g.id,home:nameMap.get(g.team_id)||"",away:(g.opponent_team_id?nameMap.get(g.opponent_team_id):null)||g.opponent_name||"",status:g.status,time:g.scheduled_at?new Date(g.scheduled_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):"—"})).filter(g=>g.home&&g.away));
+      };
+      // Isolate failures too: unavailable optional panels cannot erase others.
+      await Promise.allSettled([countries(),spotlight(),schedule()]);
     })().catch(()=>{if(active){setCountryCounts([]);setTicker([]);}});
     return()=>{active=false;controller.abort();};
   },[enabled]);

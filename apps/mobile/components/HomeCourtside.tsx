@@ -3,7 +3,7 @@ import { CourtCardPress } from "./CourtCardPress";
 import { useHomeCourtCache } from "../src/native/HomeCourtCache";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
@@ -52,6 +52,8 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
     return () => clearInterval(ticker);
   }, [active]);
   const cache=useHomeCourtCache();
+  // A manual refresh invalidates the cache once, not for every subsequent focus.
+  const completedRefresh=useRef({revision:0,refreshVersion:0});
   const [snapshot,setSnapshot]=useState<HomeData|null>(null);
   const [reviewPromptVisible,setReviewPromptVisible]=useState(true);
   const uid=account?.user.id;
@@ -62,17 +64,20 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
   const scope=`${uid}:${role}:${gameAccess}:${feedAccess}:${fullGames}`;
   useFocusEffect(useCallback(() => {
     let active = true; const controller = new AbortController();
+    let refreshFinished=false;
+    function finishRefresh(){if(active&&!refreshFinished){refreshFinished=true;onRefreshFinished?.();}}
     const timeout = setTimeout(() => controller.abort(), 21000);
     // Keep the last verified snapshot while refreshing this same user and tier.
     // The scope check below prevents old account or membership data from leaking.
     async function load() {
-      if (!uid || !role) { clearTimeout(timeout); onRefreshFinished?.(); return; }
+      if (!uid || !role) { clearTimeout(timeout); finishRefresh(); return; }
       try {
         const before = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
         if (before.error || before.data.session?.user.id !== uid) throw Error("Session changed");
         const token = before.data.session.access_token;
         if(!active||controller.signal.aborted)return;
-        const recent=!revision&&!refreshVersion?cache.read(uid,scope,token,Date.now()):null;
+        const refreshRequested=completedRefresh.current.revision!==revision||completedRefresh.current.refreshVersion!==refreshVersion;
+        const recent=!refreshRequested?cache.read(uid,scope,token,Date.now()):null;
         if(recent){setSnapshot(recent);return;}
         const empty: HomeData = {scope,teams:undefined,games:undefined,posts:undefined,logos:{}};
         if (!active || controller.signal.aborted) return;
@@ -102,7 +107,12 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
           loadSection("posts", feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null)),
         ]);
         const verified=active&&!controller.signal.aborted&&teams&&(gameData!==null||!gameAccess)&&(postData!==null||!feedAccess);
-        if(verified)cache.write(uid,scope,token,{scope,teams,games:gameData,posts:postData,logos:{}},Date.now());
+        if(verified){
+          cache.write(uid,scope,token,{scope,teams,games:gameData,posts:postData,logos:{}},Date.now());
+          completedRefresh.current={revision,refreshVersion};
+        }
+        // Optional artwork must not keep the pull-to-refresh indicator spinning.
+        finishRefresh();
         const ids = teams?.slice(0, 2).map(item => item.target_id) ?? [];
         if (ids.length) {
           try {
@@ -122,7 +132,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
           } catch { /* Optional logo lookup never downgrades verified Home. */ }
         }
       } catch { if (active) setSnapshot({ scope, teams: null, logos: {}, games: null, posts: null }); }
-      finally { clearTimeout(timeout); if (active) onRefreshFinished?.(); }
+      finally { clearTimeout(timeout); finishRefresh(); }
     }
     void load();
     return () => { active = false; controller.abort(); clearTimeout(timeout); };
