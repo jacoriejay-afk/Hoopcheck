@@ -198,7 +198,8 @@
       "fix/private-push-operational-scheduler": false,
       "integration/build25-web-alert-read": false,
       "fix/team-hq-logo-legacy-lookup-boundary": false,
-      "fix/play-production-rtdn-protected-scheduler": false
+      "fix/play-production-rtdn-protected-scheduler": false,
+      "fix/hoopreels-cleanup-credential-fence": false
     }
   }
 }
