@@ -15,7 +15,7 @@ export function useAccountWorkspaceAccess(userId:string|null, signedIn:boolean) 
     void fetch("/api/account/workspaces",{cache:"no-store",signal:controller.signal})
       .then(response=>response.ok?response.json():null)
       .then(result=>{
-        if(!controller.signal.aborted&&result)setWorkspace({id:userId,access:{
+        if(!controller.signal.aborted&&result?.userId===userId)setWorkspace({id:userId,access:{
           owner:result.owner===true,staff:result.staff===true,ambassador:result.ambassador===true,
         }});
       }).catch(()=>{});
