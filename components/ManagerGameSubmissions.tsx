@@ -14,9 +14,11 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
  useEffect(()=>{
   let alive=true;const ctl=new AbortController();let timedOut=false;
   const timer=setTimeout(()=>{timedOut=true;ctl.abort();if(alive){setLoading(false);setMessage("Could not verify club access. Retry.");}},12000);
+  owner.current=null;attempt.current=null;setSubmitting(false);setLimited(false);
+  setKind("schedule");setOpponent("");setTip("");setScore("");setOtherScore("");setEvidence("");
   setLoading(true);setMessage("");setClub(null);setOpponents([]);setHistory([]);
   const auth=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(owner.current&&owner.current!==session?.user.id){owner.current=null;inFlight.current?.abort();inFlight.current=null;attempt.current=null;ctl.abort();setClub(null);setHistory([]);setOpponents([]);setEvidence("");setLoading(false);setSubmitting(false);setMessage("Session changed. Sign in and retry.");}
+   if(owner.current&&owner.current!==session?.user.id){owner.current=null;inFlight.current?.abort();inFlight.current=null;attempt.current=null;ctl.abort();setClub(null);setHistory([]);setOpponents([]);setLimited(false);setKind("schedule");setOpponent("");setTip("");setScore("");setOtherScore("");setEvidence("");setLoading(false);setSubmitting(false);setMessage("Session changed. Sign in and retry.");}
   });
   void(async()=>{
    try{
@@ -54,18 +56,19 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
   const fingerprint=JSON.stringify(payload);
   if(attempt.current?.fingerprint!==fingerprint)attempt.current={fingerprint,id:crypto.randomUUID()};
   const requestId=attempt.current.id,uid=owner.current,ctl=new AbortController();inFlight.current=ctl;setSubmitting(true);setMessage("");
-  const timer=setTimeout(()=>{ctl.abort();if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);setMessage("Submission could not be confirmed. Retry unchanged to check the same request.");}},12000);
+  let confirmed=false;
+  const timer=setTimeout(()=>{ctl.abort();if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);if(!confirmed)setMessage("Submission could not be confirmed. Retry unchanged to check the same request.");}},12000);
   try{
    const {data:{user},error:authError}=await supabase.auth.getUser();
    if(authError||user?.id!==uid||owner.current!==uid||ctl.signal.aborted)throw Error("Session unavailable");
    const {data,error}=await supabase.rpc("hoopdata_submit_manager_game",{...payload,p_request:requestId}).abortSignal(ctl.signal);
    if(owner.current!==uid||inFlight.current!==ctl)return;
    if(error||!data||!uuid.test(data.id)||!["pending","approved","rejected"].includes(data.status))throw Error("Proposal not confirmed");
-   attempt.current=null;setEvidence("");setTip("");setScore("");setOtherScore("");setOpponent("");
+   confirmed=true;attempt.current=null;setEvidence("");setTip("");setScore("");setOtherScore("");setOpponent("");
    setMessage(data.status==="pending"?"Proposal recorded for independent review. Official scores are unchanged.":"This proposal has already been reviewed.");
    const result=await supabase.from("hoopdata_manager_submissions").select("id,kind,scheduled_at,opponent_team_id,team_score,opponent_score,status,review_note").eq("submitted_by",uid).eq("team_id",teamId).order("submitted_at",{ascending:false}).limit(25).abortSignal(ctl.signal);
    if(inFlight.current===ctl&&owner.current===uid&&!result.error)setHistory((result.data??[]) as Proposal[]);
-  }catch{if(inFlight.current===ctl&&owner.current===uid)setMessage("Submission could not be confirmed. Retry unchanged to check the same request; official scores are unchanged.");}
+  }catch{if(!confirmed&&inFlight.current===ctl&&owner.current===uid)setMessage("Submission could not be confirmed. Retry unchanged to check the same request; official scores are unchanged.");}
   finally{clearTimeout(timer);if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);}}
  }
  if(loading)return <p role="status">Checking verified club access…</p>;
