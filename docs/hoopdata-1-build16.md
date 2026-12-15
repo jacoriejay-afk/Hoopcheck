@@ -47,3 +47,7 @@ Scope: development-only integration/build16-launch-candidate. No production cron
 11. Verify actual provider coverage, failure and retry behavior, budget under concurrency, canonical duplicate reconciliation, full regression tests, mobile acceptance and isolated staging rehearsal before merging further phases.
 
 Production activation and paid API changes require separate owner approval.
+
+
+### Manager fixture intake scope correction
+The legacy unscoped claim table cannot authorize club fixture intake. Require the accepted scoped Team HQ database foundation first. The review-only men's intake now checks the exact men's directory and men's league/opponent rows; active-session and MFA restrictive RLS gates apply to both direct table access and the invoker RPC. Women's submissions remain held until their own exact directory transport is implemented and accepted. Preserve the isolated-only page and independent fixture review. The modified review-only SQL supersedes its older digest and must be rehearsed again before any hosted apply. No production schema or fixture changes.
