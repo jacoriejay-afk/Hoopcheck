@@ -4,6 +4,7 @@ import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdenti
 import { BrandHeading } from "../components/BrandHeading";
 import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import {clubOverviewText} from "../../../lib/team-hq/premium-club-overview";
 import { LinearGradient } from "expo-linear-gradient";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
@@ -302,7 +303,7 @@ export default function AccountScreen() {
         <AccountSection title="Workspaces">
           {agentWorkspace ? <><AccountRow icon="briefcase-outline" title="Agents HQ" onPress={()=>router.push("/account/agents-hq")}/>
             <AccountRow icon="person-outline" title="Agent Studio" onPress={()=>router.push("/account/agent-studio")}/></> : null}
-          {canSeeClubOverview ? <AccountRow icon="briefcase-outline" title="Multi-team overview" onPress={()=>router.push("/account/club-admin-overview")}/> : null}
+          {canSeeClubOverview ? <AccountRow icon="briefcase-outline" title={clubOverviewText(language,"title")} onPress={()=>router.push("/account/club-admin-overview")}/> : null}
           {canManageClub ? <AccountRow icon="shield-checkmark-outline" title="Club staff" onPress={()=>router.push("/account/team-hq-staff")}/> : null}
           {canSetUpArena ? <AccountRow icon="location-outline" title="Arena club setup" onPress={()=>router.push("/account/arena-club-setup")}/> : null}
           {account.workspaces?.owner ? <AccountRow icon="briefcase-outline" title="Owner HQ" onPress={()=>router.push("/account/owner-hq")} last={!account.workspaces?.ambassador}/> : null}
