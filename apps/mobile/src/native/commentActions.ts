@@ -55,6 +55,11 @@ export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string
   const lock=key+":"+comment;
   if((!row&&!lazy)||!ids.includes(comment)||!post||!key||latest.current!==key||pendingReads.current.has(lock))return;
   pendingReads.current.add(lock);setPending(v=>({...v,[comment]:true}));setFailure("");
+  // Optimistic paint when the current state is already known: flip the row in
+  // the tap's own frame, then let the receipt confirm or the catch roll back.
+  // The lazy path (state not loaded yet) still reads first — there is no
+  // honest prior state to flip from.
+  if(row&&latest.current===key)setState(v=>({key,rows:{...(v.key===key?v.rows:EMPTY),[comment]:{comment_id:comment,checked:!row.checked,total:Math.max(0,row.total+(row.checked?-1:1))}}}));
   try{
    const next=await withFeedMutationDeadline(async signal=>{
     const ids=new Set([comment]);
@@ -65,7 +70,7 @@ export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string
     return receipt[0];
    },12000);
    if(latest.current===key)setState(v=>({key,rows:{...(v.key===key?v.rows:EMPTY),[comment]:next}}));
-  } catch {if(latest.current===key)setFailure(comment);}
+  } catch {if(latest.current===key){if(row)setState(v=>({key,rows:{...(v.key===key?v.rows:EMPTY),[comment]:row}}));setFailure(comment);}}
   finally {pendingReads.current.delete(lock);if(latest.current===key)setPending(v=>({...v,[comment]:false}));}
  }
  return {rows:state.key===key?state.rows:EMPTY,pending,failure,toggle};
