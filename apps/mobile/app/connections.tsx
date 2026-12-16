@@ -1,7 +1,8 @@
 import Svg, { Path } from "react-native-svg";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { useCallback, useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNativeAccount } from "../src/native/useNativeAccount";

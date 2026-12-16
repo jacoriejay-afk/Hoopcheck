@@ -16,6 +16,7 @@ async function fixture(role,{tier="pro",showPremium=false}={}){
  const paths=[],exports={};
  const stubs={
   "react-native":{ScrollView:"ScrollView",Text:"Text",View:"View"},
+  "../../components/AppText":{AppText:"Text"},
   "expo-router":{useRouter:()=>({push:value=>paths.push(value)})},
   "../../components/PremiumTalentWorkbench":{PremiumTalentWorkbench:"PremiumTalentWorkbench"},
   "../../src/primitives":{Button:"Button",GlassCard:"Card"},

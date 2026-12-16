@@ -1,6 +1,7 @@
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
-import {ScrollView,Text,TextInput,View} from "react-native";
+import { ScrollView, TextInput, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {Stack,useRouter} from "expo-router";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {Button} from "../../src/primitives";

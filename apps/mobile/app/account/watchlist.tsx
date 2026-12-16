@@ -1,6 +1,7 @@
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
-import {Alert,Pressable,ScrollView,Switch,Text,View} from "react-native";
+import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {useRouter} from "expo-router";
 import {Button,GlassCard} from "../../src/primitives";
 import {Ionicons} from "@expo/vector-icons";

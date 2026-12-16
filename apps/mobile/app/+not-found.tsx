@@ -1,5 +1,6 @@
 import { Stack, useRouter } from "expo-router";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BrandLogo } from "../components/BrandLogo";
 import { GlassCard, Button } from "../src/primitives";

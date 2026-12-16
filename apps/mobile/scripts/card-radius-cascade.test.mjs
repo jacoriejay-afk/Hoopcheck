@@ -58,7 +58,7 @@ test('the canonical token carries the card radius and the 20px hero override doe
     'visual-final must not re-point the card token at the 20px hero radius');
 });
 
-test('mobile theme agrees with the canonical 16px card radius', () => {
+test('editorial mobile surfaces are not tied to the web card radius', () => {
   const mobileTheme = read('../src/theme.ts');
-  assert.match(mobileTheme, /radius:\s*\{\s*control: 12, card: 16, hero: 20, pill: 999 \}/);
+  assert.match(mobileTheme, /radius:\s*\{\s*control: 3, card: 0, hero: 0, pill: 999 \}/);
 });
