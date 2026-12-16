@@ -51,6 +51,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     },
     'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route), setParams: params => navigations.push(params) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
+    './Sheet': { Sheet: ({open,children})=>open?React.createElement('Sheet',null,children):null },
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../src/native/reducedTransparency': { observeReducedTransparency },
     '../src/native/glassPreference': { glassMaterial },
@@ -68,7 +69,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
     '../../../lib/mobile-copy/messaging-copy': { messagingCopy },
     '../src/native/network': { useNetwork: () => ({ offline }) },
-    '../src/native/useNativeAccount': { useNativeAccount: () => ({ loading, account: accountType ? { user: { accountType }, features: {canReadHoopFeed: accountType==='player', canWriteHoopFeed: accountType==='player'} } : null }) },
+    '../src/native/useNativeAccount': { useNativeAccount: () => ({ loading, account: accountType ? { user: { id:"fixture-owner",accountType }, features: {canReadHoopFeed: accountType==='player', canWriteHoopFeed: accountType==='player'} } : null }) },
   };
   const compile = input => ts.transpileModule(input, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const load = (input, output) => vm.runInNewContext(compile(input), { exports:output, require: id => Object.hasOwn(stubs, id) ? stubs[id] : require(id) });
@@ -142,4 +143,17 @@ test("message dock announces the server-verified unread total",async()=>{
   assert.equal(tab.findByProps({testID:"hoopchat-dock-unread"}).findByType("Text").props.children,"99+");
   assert.equal(tree.root.findAllByProps({testID:"hoopchat-dock-unread"}).length,1);
   await act(async()=>tree.unmount());
+});
+
+test("Quick Court long hold opens shortcuts without navigating or opening capture",async()=>{
+ const {tree,navigations}=await render("player","/dashboard");
+ try{const home=tree.root.findByProps({testID:"orange-dock-home"});
+ await act(async()=>home.props.onLongPress());
+ assert.deepEqual(navigations,[]);
+ const sheet=tree.root.findByType("Sheet");
+ const links=sheet.findAllByType("Pressable");
+ assert.ok(links.length>0);
+ await act(async()=>links[0].props.onPress());
+ assert.deepEqual(navigations,["/feed"]);
+ }finally{await act(async()=>tree.unmount());}
 });

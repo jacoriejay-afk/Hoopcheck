@@ -13,6 +13,15 @@ test('native account projects only verified contract fields',()=>{
  assert.equal(JSON.stringify(account).includes('private@example.test'),false);
  assert.equal(account.user.accountType,'player');
 });
+test('league review discovery requires an explicit server writer grant and a verified paid player role',()=>{
+ const withGrant={...input,entitlements:{...input.entitlements,canWriteReviews:true}};
+ assert.equal(parseNativeAccount(withGrant).features.canWriteReviews,true);
+ assert.notEqual(parseNativeAccount(input).features.canWriteReviews,true);
+ assert.notEqual(parseNativeAccount({...withGrant,user:{...input.user,accountType:'fan'}}).features.canWriteReviews,true);
+ assert.notEqual(parseNativeAccount({...withGrant,entitlements:{...withGrant.entitlements,tier:'free'}}).features.canWriteReviews,true);
+ assert.notEqual(parseNativeAccount({...withGrant,entitlements:{...withGrant.entitlements,hasPaidMembership:false}}).features.canWriteReviews,true);
+ assert.notEqual(parseNativeAccount({...withGrant,entitlements:{...withGrant.entitlements,canWriteReviews:'true'}}).features.canWriteReviews,true);
+});
 test('malformed permissions cannot grant native feature access',()=>{
  for(const value of [null,{}, {...input,user:{...input.user,id:'../other'}}, {...input,entitlements:{...input.entitlements,tier:'owner'}}, {...input,entitlements:{...input.entitlements,canReadHoopFeed:'true'}}]) assert.throws(()=>parseNativeAccount(value));
 });

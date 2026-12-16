@@ -9,7 +9,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -29,6 +29,9 @@ import { nativeArenaClubEnabled } from "../src/native/arenaClubSetup";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/player-market/player-market-release";
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
+import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
+import { nativeCameraEnabled } from "../src/native/cameraCapture";
+import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { supabase } from "../src/lib/supabase";
 import { useActiveScreen } from "../src/native/useActiveScreen";
@@ -273,7 +276,7 @@ export default function AccountScreen() {
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           <AccountRow icon="videocam-outline" title="Creator Studio" onPress={()=>router.push("/account/creator-studio")}/>
-          {accountType === "player" && NATIVE2_ENABLED.highlightCamera ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
+          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
           {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="My Reel submissions" onPress={()=>router.push("/account/reel-submissions")}/> : null}
         </AccountSection>
         {<AccountSection title="Basketball tools">

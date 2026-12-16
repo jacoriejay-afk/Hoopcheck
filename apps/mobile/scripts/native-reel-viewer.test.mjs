@@ -45,7 +45,7 @@ test("viewer reports initial and subsequent player status without adding a secon
  assert.match(viewer,/observe\(player.status\)/);
  assert.match(viewer,/statusChange/);
  assert.match(viewer,/ct\("loadingVideo"\)/);
- assert.match(viewer,/shouldPlaySignedReel\(playing, AppState.currentState, reel.source.expiresAt, Date.now\(\)\)/);
+ assert.match(viewer,/shouldPlaySignedReel\(playing && !holding, AppState.currentState, reel.source.expiresAt, Date.now\(\)\)/);
  assert.equal((viewer.match(/useVideoPlayer\(/g)||[]).length,1);
 });
 
@@ -67,9 +67,12 @@ test("social Reel controls use only the selected authorized catalog and real pla
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/accessibilityLabel=\{ct\(playing\?"pauseReel":"playReel"\)\}/);
  assert.equal((viewer.match(/onPress=\{togglePlayback\}/g)||[]).length,2);
- assert.match(viewer,/playbackStatus==="readyToPlay"\?<Pressable accessible=\{false\} focusable=\{false\}/);
+ assert.match(viewer,/playbackStatus==="readyToPlay"\?<GestureDetector gesture=\{swipe\} touchAction="pan-y"><Pressable accessible=\{false\} focusable=\{false\}/);
  assert.match(viewer,/if\(now>=authorizationDeadline\|\|!shouldPlaySignedReel\(true,AppState.currentState,reel.source.expiresAt,now\)\)return/);
  assert.match(viewer,/setPlaying\(value=>!value\)/);
+ assert.match(viewer,/onLongPress=\{\(\)=>\{if\(playing\)\{haptic\("tab"\);setHolding\(true\);\}\}\}/);
+ assert.match(viewer,/onPressOut=\{\(\)=>setHolding\(false\)\}/);
+ assert.match(viewer,/eligibleCuratedReels\(\[target\], hiddenIds, excludedAuthors, dispatchTime\)/);
  assert.doesNotMatch(viewer,/toggleFeedCheck|tapToCheck|onDoubleTap/);
  assert.match(viewer,/accessibilityLabel=\{ct\("nextReel"\)\}/);
  assert.match(viewer,/disabled=\{index>=posts.length-1\}/);

@@ -113,7 +113,7 @@ export default function LeagueDetailScreen() {
             <LeagueClubs key={league.id} id={league.id} />
             <View style={styles.reviewsSection}>
               <Text style={styles.reviewsTitle}>Latest reviews</Text>
-              {account?.user.accountType==="player" && account.tier!=="free" && !offline ? <Button secondary onPress={()=>router.push({pathname:"/leagues/[id]/review",params:{id:league.id,leagueName:league.name}})}>Write a league review</Button>:null}
+              {account?.features.canWriteReviews===true && !offline ? <Button secondary onPress={()=>router.push({pathname:"/leagues/[id]/review",params:{id:league.id,leagueName:league.name}})}>Write a league review</Button>:null}
               <Text style={styles.reviewsSubtitle}>{offline ? "Reconnect to revalidate review access. Reviews are not saved offline." : "Approved reviews only · access follows your HoopCheck account permissions"}</Text>
               {reviewsLoading ? <Skeleton review /> : reviewsError ? <Text accessibilityRole="alert" style={styles.reviewsEmpty}>Review access could not be confirmed. Pull to refresh.</Text> : reviews.length ? reviews.map(review => (
                 <GlassCard key={review.id} style={styles.reviewCard}>

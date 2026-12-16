@@ -6,7 +6,7 @@ import { socialFeedbackText } from "../../lib/mobile-copy/social-feedback-copy";
 import { contentDeletionText } from "../../lib/mobile-copy/content-deletion-copy";
 
 import { deleteOwnedFeedComment, deleteOwnedFeedPost, repostFeedPost } from "../../apps/mobile/src/native/feedClient";
-import { splitFeedSocialText, splitFeedTopics } from "../../apps/mobile/src/native/feedExplore";
+import { cleanExploreSearch, splitFeedSocialText, splitFeedTopics } from "../../apps/mobile/src/native/feedExplore";
 import { canBrowsePlayers } from "../../apps/mobile/src/native/playerProfiles";
 import HoopFeedIdentityPanel from "../../components/HoopFeedIdentityPanel";
 import BookmarkCollections from "../../components/BookmarkCollections";
@@ -126,6 +126,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [body,setBody]=useState(""); const [typeFilter,setTypeFilter]=useState<TypeFilter>("All Posts"); const [photos,setPhotos]=useState<File[]>([]); const [previews,setPreviews]=useState<string[]>([]); const [composerMode,setComposerMode]=useState<"post"|"poll"|"news">("post"); const [composerExpanded,setComposerExpanded]=useState(false); const [pollDraft,setPollDraft]=useState<string[]>(["",""]); const [votes,setVotes]=useState<Record<string,VoteState>>({}); const [savedMap,setSavedMap]=useState<Record<string,boolean>>({}); const [carouselIdx,setCarouselIdx]=useState<Record<string,number>>({}); const [video,setVideo]=useState<File|null>(null); const [videoPreview,setVideoPreview]=useState("");
   const {language,t}=useLanguage();
   const [deleteIntent,setDeleteIntent]=useState<{owner:string;post:Post;comment?:Comment}|null>(null);
+  const [quickPost,setQuickPost]=useState<{owner:string;id:string}|null>(null);
   const [deleting,setDeleting]=useState(false);
   const deleteLock=useRef(false);
   const [user,setUser]=useState<any>(null); const [profile,setProfile]=useState<Profile|null>(null); const [adminRole,setAdminRole]=useState<string|null>(null); const [subscription,setSubscription]=useState<Subscription|null>(null);
@@ -161,11 +162,13 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       Boolean(world?.members.includes(post.author_id))),
   };
   const [topic,setTopic]=useState("");
+  const [feedQuery,setFeedQuery]=useState("");
   const [repostDraft,setRepostDraft]=useState<{postId:string;text:string}|null>(null);
   const [repostBusy,setRepostBusy]=useState(false);
   const [repostError,setRepostError]=useState("");
   const repostLock=useRef(false);
   const visiblePosts = segmentPosts[segment].filter(p=>{
+    if(feedQuery){const terms=feedQuery.toLowerCase().split(/\s+/).filter(Boolean);const body=(p.body??"").toLowerCase();const topics=new Set(splitFeedTopics(p.body??"").filter(part=>part.topic).map(part=>part.text.toLowerCase()));if(!terms.every(term=>term.startsWith("#")?topics.has(term):body.includes(term)))return false;}
     if(topic&&!splitFeedTopics(p.body??"").some(part=>part.topic&&part.text.toLowerCase()===topic.toLowerCase()))return false;
     const hasMedia=Boolean(p.image_url||(p.image_urls&&p.image_urls.length)||p.video_url);
     if(typeFilter==="Discussion"&&(hasMedia||p.post_kind==="poll"||p.post_kind==="news"))return false;
@@ -412,6 +415,8 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         if (SEGMENTS.includes(savedSegment as Segment)) setSegment(savedSegment as Segment);
         if (localStorage.getItem(`hoopfeed-sort:${u.id}`) === "Top") setSort("Top");
       } catch { /* Browse the feed with its defaults. */ }
+      const requestedSearch=cleanExploreSearch(new URLSearchParams(window.location.search).get("q")??"");
+      setFeedQuery(requestedSearch);if(requestedSearch){setSegment("All");setTypeFilter("All Posts");setVisibleLimit(30);}
       if(identityEnabled&&new URLSearchParams(window.location.search).get("tags")==="requests")setIdentityPanel({owner:u.id});
       setLoading(false);
       await Promise.all([load(u), loadFeedWorld(u.id, p).then(setWorld)]);
@@ -910,6 +915,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     {segment === "All" && ready && <HoopFeedToday
       poll={posts.find(post => post.post_kind === "poll" && votes[post.id]?.mine == null)}
       world={world} now={now} onPost={showSystemPost} canUseChat={getHoopCheckEntitlements({accountType:profile?.account_type, subscription, isAdmin}).canUseLiveGameChat} />}
+    {feedQuery&&<div role="group" aria-label="HoopFeed search"><span>{feedQuery}</span> <button type="button" className="btn" onClick={()=>{setFeedQuery("");const url=new URL(window.location.href);url.searchParams.delete("q");window.history.replaceState(null,"",url.pathname+url.search+url.hash);}}>Clear search</button></div>}
     {topic&&<div role="group" aria-label="Active topic filter">
       <span>{topic}</span> <button type="button" className="btn" onClick={()=>setTopic("")}>Clear topic</button>
     </div>}
@@ -926,7 +932,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         }} />}
       </FeedAuthorRow></header>
       {p.topic_tag==="Game Day"&&p.game_day_team&&p.game_day_opponent&&<div className="hc-feed-game-score"><span>{p.game_day_team}</span>{p.game_day_score_for!=null&&p.game_day_score_against!=null?<strong>{p.game_day_score_for} <i>—</i> {p.game_day_score_against}</strong>:<strong className="hc-feed-game-vs">VS</strong>}<span>{p.game_day_opponent}</span></div>}{p.body?.trim()&&<div className="hc-feed-post-body"><p>{socialText(p.body)}</p></div>}{p.post_kind==="poll"&&Array.isArray(p.poll_options)&&p.poll_options.length>0&&(()=>{const v=votes[p.id]||{counts:p.poll_options.map(()=>0),total:0,mine:null};const voted=v.mine!==null;return <div className="hf5-poll" role="group" aria-label="Poll">{p.poll_options.map((opt,oi)=>{const pct=v.total?Math.round((v.counts[oi]||0)/v.total*100):0;return voted?<div key={oi} className={"hf5-poll__result"+(v.mine===oi?" is-mine":"")}><button type="button" className="hf5-poll__bar-button" onClick={()=>void vote(p,oi)} aria-label={"Vote for "+opt}><span className="hf5-poll__fill" style={{width:pct+"%"}} /><span className="hf5-poll__label">{opt}{v.mine===oi?" ✓":""}</span><span className="hf5-poll__pct">{pct}%</span></button></div>:<button key={oi} type="button" className="hf5-poll__option" onClick={()=>void vote(p,oi)}>{opt}</button>;})}<small className="muted">{v.total} {v.total===1?"vote":"votes"}{voted?" · Tap another option to change your vote":""}</small></div>;})()}<FeedMediaArea>{p.image_url||mediaImgs.length?(mediaImgs.length===1?<HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[0]} kind="image" alt="HoopFeed post" className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} />:<div className="hf5-carousel"><HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[carouselPos]} kind="image" alt={"HoopFeed post photo "+(carouselPos+1)+" of "+mediaImgs.length} className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} /><span className="hf5-carousel__count">{carouselPos+1}/{mediaImgs.length}</span>{carouselPos>0&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--prev" aria-label="Previous photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos-1}))}>‹</button>}{carouselPos<mediaImgs.length-1&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--next" aria-label="Next photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos+1}))}>›</button>}<div className="hf5-carousel__dots">{mediaImgs.map((_,di)=><span key={di} className={"hf5-carousel__dot"+(di===carouselPos?" is-active":"")} />)}</div></div>):null}{p.video_url&&<HoopFeedPrivateMedia postId={p.id} reference={p.video_url} kind="video" className="hc-feed-post-image" ariaLabel="HoopFeed video"/>}</FeedMediaArea>
-      <FeedActionRow><button type="button" className={"hc-feed-action-pill hf5-check"+(mine[p.id]?" is-active":"")+(checkBursts[p.id]?" hc-feed-check-burst":"")} aria-label="Check this post" aria-pressed={Boolean(mine[p.id])} title="Check" onClick={()=>void toggleCheck(p)}><span className="hf5-up" aria-hidden="true">↑</span> {checks[p.id]}{checkBursts[p.id]&&<span className="hc-feed-check-pop" aria-hidden="true">↑</span>}</button><button type="button" className="hc-feed-action-pill hc-feed-action-pill--comment" onClick={() => {
+      <FeedActionRow><button type="button" className="hc-feed-action-pill" aria-label="Quick post actions" aria-expanded={quickPost!==null&&quickPost.owner===user.id&&quickPost.id===p.id} onContextMenu={event=>{event.preventDefault();event.stopPropagation();setQuickPost({owner:user.id,id:p.id});}} onClick={()=>setQuickPost(previous=>previous!==null&&previous.owner===user.id&&previous.id===p.id?null:{owner:user.id,id:p.id})}><span aria-hidden="true">•••</span></button><button type="button" className={"hc-feed-action-pill hf5-check"+(mine[p.id]?" is-active":"")+(checkBursts[p.id]?" hc-feed-check-burst":"")} aria-label="Check this post" aria-pressed={Boolean(mine[p.id])} title="Check" onClick={()=>void toggleCheck(p)}><span className="hf5-up" aria-hidden="true">↑</span> {checks[p.id]}{checkBursts[p.id]&&<span className="hc-feed-check-pop" aria-hidden="true">↑</span>}</button><button type="button" className="hc-feed-action-pill hc-feed-action-pill--comment" onClick={() => {
         setOpenComments(p.id); void loadComments(p.id);
       }} aria-label={comments[p.id] ? `View ${cs.length} comments` : "View comments"}><HoopIcon name="message-square" size={17} /><span>{cs.length || "Reply"}</span></button><button type="button" className="hc-feed-action-pill hc-feed-action-pill--share" disabled={posting} aria-label="Share post" onClick={()=>void sharePost(p)}><HoopIcon name="arrow-up-right" size={17} /><span>Share</span></button>{p.expires_at===null&&<button type="button" className="hc-feed-action-pill" aria-expanded={directShare?.postId===p.id} onClick={()=>setDirectShare(directShare?.postId===p.id?null:{postId:p.id})}><HoopIcon name="arrow-up-right" size={18}/><span>Send</span></button>}<button type="button" className={"hc-feed-action-pill hc-feed-action-pill--save"+(savedMap[p.id]?" is-active":"")} disabled={pendingBookmarks[p.id]} onClick={()=>void toggleSave(p)} aria-label={savedMap[p.id]?"Unsave post":"Save post"} aria-pressed={Boolean(savedMap[p.id])}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill={savedMap[p.id]?"currentColor":"none"} stroke="currentColor" strokeWidth="1.8"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>{savedMap[p.id]?"Saved":"Save"}</span></button>{attendanceCanWrite&&p.expires_at===null&&p.post_kind!=="poll"&&
         <button type="button" className="hc-feed-action-pill" disabled={repostBusy} aria-expanded={repostDraft?.postId===p.id}
@@ -939,6 +945,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         <summary aria-label="More post actions">•••</summary>
         <div className="hc-feed-post-more__menu"><button type="button" disabled={deleting} onClick={()=>setDeleteIntent({owner:user.id,post:p})}>{t("delete")}</button></div>
       </details>}{p.author_id!==user.id&&<HoopFeedReportAction key={user.id+":"+p.id} uid={user.id} postId={p.id} authorId={p.author_id} />}</FeedActionRow>
+      {quickPost!==null&&quickPost.owner===user.id&&quickPost.id===p.id&&<div className="actions hc-feed-quick-actions" role="group" aria-label="Quick post actions"><button type="button" className="btn dark" onClick={()=>{setQuickPost(null);setOpenComments(p.id);void loadComments(p.id);}}>Reply</button><button type="button" className="btn dark" disabled={posting} onClick={()=>{setQuickPost(null);void sharePost(p);}}>Share</button><button type="button" className="btn dark" disabled={pendingBookmarks[p.id]} onClick={()=>{setQuickPost(null);void toggleSave(p);}}>{savedMap[p.id]?"Unsave":"Save"}</button><button type="button" className="btn" onClick={()=>setQuickPost(null)}>Close</button></div>}
       {directShare?.postId===p.id&&user?.id&&access&&<HoopFeedDirectShare key={user.id+":"+p.id} owner={user.id} postId={p.id} onClose={()=>setDirectShare(null)} onPost={()=>{}}/>}
       {repostDraft?.postId===p.id&&<form className="card" onSubmit={event=>{event.preventDefault();void submitRepost();}}>
         <label>Add a quote <textarea maxLength={2000} value={repostDraft.text} disabled={repostBusy} onChange={event=>setRepostDraft({postId:p.id,text:event.target.value})}/></label>

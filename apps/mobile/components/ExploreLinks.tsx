@@ -47,7 +47,7 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
         style={({ pressed }) => ({
           flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 112, paddingHorizontal: 12, paddingVertical: 12, gap: 9 }
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minWidth:0, minHeight: 96, paddingHorizontal: 10, paddingVertical: 9, gap: 6 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
           borderTopWidth: StyleSheet.hairlineWidth, borderColor: pressed ? theme.accent : theme.border,
           backgroundColor: pressed ? theme.accentSurface : "transparent",
@@ -69,7 +69,7 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
         onPress={() => router.push({ pathname: "/account/network", params: { kind: item.kind } })}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center",
-          ...(compact ? { width: "48%" as const, flexGrow: 1, minHeight: 76, paddingHorizontal: 10, paddingVertical: 12, gap: 9 }
+          ...(compact ? { width: "48%" as const, flexGrow: 1, minWidth:0, minHeight: 72, paddingHorizontal: 10, paddingVertical: 9, gap: 6 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
           borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border,
           backgroundColor: pressed ? theme.accentSurface : "transparent",

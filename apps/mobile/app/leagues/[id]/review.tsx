@@ -4,7 +4,8 @@ import { OfflineBanner } from "../../../components/OfflineBanner";
 import { traceFlow } from "../../../src/native/telemetry";
 import { useEntryTheme } from "../../../src/theme";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
+import { AppText as Text } from "../../../components/AppText";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../../src/lib/supabase";
@@ -162,7 +163,7 @@ export default function LeagueReviewScreen() {
             <Text style={styles.anonymousTitle}>Submit anonymously</Text>
             <Text style={styles.anonymousHint}>Your public review will not display your name. HoopCheck still processes your account to verify eligibility and moderate submissions.</Text>
           </View>
-          <Switch accessibilityLabel="Submit anonymously" value={anonymous} onValueChange={setAnonymous} trackColor={{ false: "#C7D0DE", true: "#D69E18" }} />
+          <Switch accessibilityLabel="Submit anonymously" value={anonymous} onValueChange={setAnonymous} trackColor={{ false: theme.border, true: theme.accent }} />
         </View>
         {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
         <Pressable accessibilityRole="button" disabled={submitting || offline || canWrite !== true} onPress={() => void submitReview()} style={[styles.submit, submitting && styles.disabled]}>

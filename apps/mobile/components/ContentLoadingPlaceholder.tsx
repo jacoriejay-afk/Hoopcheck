@@ -21,7 +21,7 @@ export function ContentLoadingPlaceholder({label,variant}:{label:string;variant:
     cancelAnimation(opacity);opacity.set(1);
     if(reduced||!active)return;
     const start=setTimeout(()=>{
-      opacity.set(withRepeat(withTiming(0.72,{duration:motion.shimmer,easing:Easing.inOut(Easing.cubic),reduceMotion:ReduceMotion.System}),-1,true,undefined,ReduceMotion.System));
+      opacity.set(withRepeat(withTiming(0.52,{duration:motion.shimmer,easing:Easing.inOut(Easing.cubic),reduceMotion:ReduceMotion.System}),-1,true,undefined,ReduceMotion.System));
     },motion.skeletonDelay);
     return ()=>{clearTimeout(start);cancelAnimation(opacity);};
   },[active,opacity,reduced]);
@@ -52,7 +52,7 @@ export function ContentLoadingPlaceholder({label,variant}:{label:string;variant:
           <Bone color={color} style={{height:10,width:"36%"}}/>
           <View style={{flexDirection:"row",gap:14,alignItems:"center"}}><Bone color={color} style={{flex:1,height:14}}/><Bone color={color} style={{width:26,height:17}}/><Bone color={color} style={{flex:1,height:14}}/></View>
         </View>:
-        <View key={i} style={{minHeight:variant==="leagues"?86:64,backgroundColor:theme.surface,borderRadius:variant==="leagues"?theme.radius.card:0,padding:9,gap:10,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderColor:theme.border}}>
+        <View key={i} style={{minHeight:variant==="leagues"?86:64,backgroundColor:theme.surface,borderRadius:12,padding:9,gap:10,flexDirection:"row",alignItems:"center",borderWidth:1,borderColor:theme.border}}>
           <Bone color={color} style={{width:44,height:44,borderRadius:variant==="players"?22:9}}/>
           <View style={{flex:1,minWidth:0,gap:7}}><Bone color={color} style={{height:14,width:i%2===0?"62%":"76%"}}/><Bone color={color} style={{height:9,width:"47%"}}/>{variant==="leagues"?<Bone color={color} style={{height:9,width:"31%"}}/>:null}</View>
         </View>)}
