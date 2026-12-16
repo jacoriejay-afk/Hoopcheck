@@ -75,7 +75,7 @@ export default function LeagueReviewScreen() {
     if (submitting || invalidated.current || !owner.current) return;
     const submittedVersion = authVersion.current;
     setError("");
-    if (!leagueId) { setError("This coach could not be identified. Return to the league profile and try again."); return; }
+    if (!leagueId) { setError("This league could not be identified. Return to the league profile and try again."); return; }
     if (canWrite !== true) { setError("Your account is not eligible to review this league."); return; }
     if (!API_BASE_URL) { setError("Review submission is temporarily unavailable. Try again later."); return; }
     const draft = { ratings, title, body, anonymous };
@@ -97,6 +97,8 @@ export default function LeagueReviewScreen() {
       const {coach_id: _target,...fields}=buildCoachReviewPayload(leagueId,draft);
       const response = await traceFlow("posting", () => firstPartyJsonFetch(API_BASE_URL + "/api/reviews", {
         method: "POST",
+        cache: "no-store",
+        redirect: "error",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ ...fields, league_id:leagueId }),
       }));
