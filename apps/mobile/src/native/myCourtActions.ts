@@ -4,7 +4,7 @@
  */
 export const COURT_ACTIONS = [
   { id: "teams", label: "Check teams", href: "/teams", icon: "shield-checkmark-outline", tone: "orange" },
-  { id: "live", label: "Live games", href: "/fan-live", icon: "radio-outline", tone: "blue" },
+  { id: "live", label: "Game Schedule", href: "/fan-live", icon: "radio-outline", tone: "blue" },
   { id: "clubgroups", label: "Fan groups", href: "/team-hub/groups", icon: "people-outline", tone: "green" },
   { id: "chat", label: "HoopChat", href: "/messages", icon: "chatbubbles-outline", tone: "violet" },
   { id: "feed", label: "HoopFeed", href: "/feed", icon: "flame-outline", tone: "orange" },

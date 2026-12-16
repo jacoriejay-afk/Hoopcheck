@@ -11,7 +11,7 @@ type CourtPrefs = { name:string; accent:Accent; featured:ActionId; actions:Actio
 type Action = { id:ActionId; label:string; detail:string; href:string; icon:HoopIconName };
 const ACTIONS:Action[] = [
   {id:"hoopgroups",label:"HoopGroups",detail:"Basketball communities and conversations",href:"/hoopgroups",icon:"users"},
-  {id:"live",label:"Live Games",detail:"Watch and discuss basketball",href:"/live-games",icon:"basketball"},
+  {id:"live",label:"Game Schedule",detail:"Upcoming fixtures and game chat",href:"/live-games",icon:"basketball"},
   {id:"hoopfeed",label:"HoopFeed",detail:"Explore the basketball community",href:"/feed",icon:"message-square"},
   {id:"teams",label:"Check a Team",detail:"Research clubs and reviews",href:"/teams",icon:"shield-check"},
   {id:"players",label:"Find Players",detail:"Discover player profiles",href:"/players",icon:"user"},
