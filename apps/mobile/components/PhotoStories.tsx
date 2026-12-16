@@ -1,10 +1,9 @@
-import Animated, { FadeIn } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useHaptics } from "../src/native/haptics";
 import { HoopStoryRing } from "./HoopStoryRing";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback,useEffect,useRef,useState } from "react";
-import { Alert,AppState,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
+import { Alert,AppState,Image,Modal,PanResponder,Platform,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -23,9 +22,12 @@ const reviewStatusEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_REVIEW_L
 const reviewedPublicationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED==="true";
 const stagingEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_STAGING_ENABLED==="true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
-type Props={uid:string;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
-export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
+type Props={uid:string;initialStoryId?:string;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
+export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onBlock}:Props){
  const t=useEntryTheme();
+ const {height}=useWindowDimensions();
+ const initialEntry=useRef(initialStoryId);
+ const [readyId,setReadyId]=useState<string|null>(null),[paused,setPaused]=useState(false);
  const reduced = useMotionSetting();
  const haptic=useHaptics();
  const [rows,setRows]=useState<Story[]>([]),[next,setNext]=useState<StoryCursor|null>(null),[selected,setSelected]=useState<string|null>(null);
@@ -45,7 +47,7 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),12000);
   try{
    const page=await readPhotoStories(supabase,uid,abort.signal,cursor,new Date(),communityPhotoStoriesEnabled,reviewedPublicationEnabled);
-   if(alive.current&&!abort.signal.aborted){setRows(previous=>cursor?[...new Map([...previous,...page.stories].map(row=>[row.id,row])).values()]:page.stories);setNext(page.next);setNow(Date.now());}
+   if(alive.current&&!abort.signal.aborted){setRows(previous=>cursor?[...new Map([...previous,...page.stories].map(row=>[row.id,row])).values()]:page.stories);setNext(page.next);setNow(Date.now());if(!cursor&&initialEntry.current){const id=initialEntry.current;initialEntry.current=undefined;if(page.stories.some(row=>row.id===id&&storyVisible(row)))setSelected(id);}}
   }catch(error){if(alive.current){setRows([]);setSelected(null);setNext(null);setMessage(error instanceof Error?error.message:"Stories unavailable.");}}
   finally{clearTimeout(deadline);locked.current=false;if(alive.current)setBusy(false);}
  },[uid]);
@@ -153,21 +155,32 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
  const visible=rows.filter(row=>storyVisible(row,now)&&!blockedIds.includes(row.author_id));
  const current=visible.find(row=>row.id===selected);
  const storyIndex=current?visible.findIndex(row=>row.id===current.id):-1;
- return <Modal visible animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
+ const currentId=current?.id;
+ const previousId=currentId?adjacentStoryId(visible,currentId,-1,now):null;
+ const nextId=currentId?adjacentStoryId(visible,currentId,1,now):null;
+ function move(direction:-1|1){haptic("tab");setReadyId(null);setPaused(false);setSelected(direction===1?nextId:previousId);}
+ const swipe=PanResponder.create({onMoveShouldSetPanResponder:(_,g)=>!busy&&Math.abs(g.dx)>24&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,onPanResponderRelease:(_,g)=>{if(busy)return;if(g.dx<-45&&nextId)move(1);else if(g.dx>45&&previousId)move(-1);}});
+ useEffect(()=>{if(!currentId||current?.video_url||readyId!==currentId||paused||busy||reduced)return;const timer=setTimeout(()=>{setReadyId(null);setSelected(nextId);},6000);return()=>clearTimeout(timer);},[currentId,current?.video_url,readyId,paused,busy,reduced,nextId]);
+ useEffect(()=>{if(selected&&!currentId){setSelected(null);setReadyId(null);setPaused(false);}},[selected,currentId]);
+ if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={()=>{setSelected(null);setReadyId(null);setPaused(false);}}><SafeAreaView accessibilityViewIsModal style={{flex:1,backgroundColor:t.background}}>
+  <View style={{paddingHorizontal:12,paddingTop:6,gap:7}}><View accessibilityLabel={`Story ${storyIndex+1} of ${visible.length}`} style={{flexDirection:"row",gap:3}}>{visible.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:index<=storyIndex?t.accent:t.border}}/>)}</View>
+   <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text numberOfLines={1} style={{flex:1,color:t.foreground,fontWeight:"800",fontSize:16}}>{current.author_id===uid?"Your Story":current.profiles?.display_name||"HoopCheck member"}</Text><Button secondary onPress={()=>{setSelected(null);setReadyId(null);setPaused(false);}}>Close</Button></View>
+   <Text style={{color:t.muted,fontSize:12}}>{current.audience==="community"?"Community":"Followers"} · Expires {new Date(current.expires_at).toLocaleString()}</Text>
+  </View>
+  <ScrollView contentContainerStyle={{flexGrow:1,padding:8,gap:8}}>
+   <View {...swipe.panHandlers} style={{flex:1,justifyContent:"center"}}><FeedMedia key={current.id} userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={!!current.video_url} enabled={true} story height={Math.max(220,height*.56)} onStoryReady={setReadyId}/></View>
+   {current.body?<Text style={{color:t.foreground,paddingHorizontal:8}}>{current.body}</Text>:null}
+   <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:6}}><Button secondary disabled={!previousId||busy} onPress={()=>move(-1)}>Previous</Button>{!current.video_url&&!reduced?<Button secondary onPress={()=>setPaused(value=>!value)}>{paused?"Resume":"Pause"}</Button>:null}<Button secondary disabled={busy} onPress={()=>move(1)}>{nextId?"Next":"Done"}</Button></View>
+   <View onTouchStart={()=>setPaused(true)} style={{gap:5}}>{current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}</View>
+   {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
+  </ScrollView>
+ </SafeAreaView></Modal>;
+ return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
   <View style={{padding:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text><Button secondary onPress={close}>Close</Button></View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:12}}>
    <Text style={{color:t.muted}}>Photos are visible to the selected eligible audience for 24 hours. Expiration is not a promise that downloaded copies are erased.</Text>
-   {visible.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}}>{visible.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const active=current?.id===row.id;return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityState={{selected:active}} onPress={()=>{haptic("tab");setSelected(row.id);}} style={({pressed})=>({width:80,alignItems:"center",gap:5,minHeight:90,opacity:pressed?.72:1})}><HoopStoryRing selected={active} animate={index<8}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Text accessible={false} style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{Array.from(name.trim())[0]?.toUpperCase()||"H"}</Text></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;})}</ScrollView></View>:null}
-   {current?<View style={{gap:8}}><View accessibilityLabel={`Story ${storyIndex+1} of ${visible.length}`} style={{flexDirection:"row",gap:3}}>{visible.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:index<storyIndex?t.accent:t.border}}>{index===storyIndex?<Animated.View entering={reduced?undefined:FadeIn.duration(140)} style={{height:3,borderRadius:2,backgroundColor:t.accent}}/>:null}</View>)}</View><Text style={{color:t.foreground,fontWeight:"700"}}>{current.profiles?.display_name||"HoopCheck member"}</Text><Text style={{color:t.muted}}>{current.audience==="community"?"Community":"Followers"} · Expires {new Date(current.expires_at).toLocaleString()}</Text>
-    <FeedMedia key={current.id} userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={!!current.video_url} enabled={true}/>
-    {current.body?<Text style={{color:t.foreground}}>{current.body}</Text>:null}
-    {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-     <Button secondary disabled={busy||!adjacentStoryId(visible,current.id,-1,now)} onPress={()=>setSelected(adjacentStoryId(visible,current.id,-1))}>Previous Story</Button>
-     <Button secondary disabled={busy||!adjacentStoryId(visible,current.id,1,now)} onPress={()=>setSelected(adjacentStoryId(visible,current.id,1))}>Next Story</Button>
-    </View>
-    <Button secondary onPress={()=>setSelected(null)}>Back to Stories</Button>
-   </View>:!visible.length?<Text style={{color:t.muted}}>No accessible Stories on this page.</Text>:null}
+   {visible.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}}>{visible.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const active=selected===row.id;return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityState={{selected:active}} onPress={()=>{haptic("tab");setReadyId(null);setPaused(false);setSelected(row.id);}} style={({pressed})=>({width:80,alignItems:"center",gap:5,minHeight:90,opacity:pressed?.72:1})}><HoopStoryRing selected={active} animate={index<8}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Text accessible={false} style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{Array.from(name.trim())[0]?.toUpperCase()||"H"}</Text></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;})}</ScrollView></View>:null}
+   {!visible.length?<Text style={{color:t.muted}}>No accessible Stories on this page.</Text>:null}
    {canWrite?<View style={{gap:8,borderTopWidth:1,borderColor:t.border,paddingTop:12}}>
     <Text style={{color:t.foreground,fontWeight:"700"}}>Create a Story</Text>
     {photo?<Image accessibilityLabel="Selected Story photo" source={{uri:photo.uri}} resizeMode="contain" style={{height:220,width:"100%"}}/>:null}

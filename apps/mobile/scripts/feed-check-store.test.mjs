@@ -45,7 +45,7 @@ test("failure rolls back immediately but blocks blind retry until an authoritati
 
 test("feed media reserves its size before authorization or decoded dimensions",()=>{
   const src=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
-  assert.match(src,/video\?\{height\}:immersive\?\{width:"100%",aspectRatio:4\/5,maxHeight:600,minHeight:120\}:\{width:"100%",aspectRatio:4\/3,maxHeight:260,minHeight:120\}/);
+  assert.match(src,/video\|\|story\?\{height\}:immersive\?\{width:"100%",aspectRatio:4\/5,maxHeight:600,minHeight:120\}:\{width:"100%",aspectRatio:4\/3,maxHeight:260,minHeight:120\}/);
   assert.doesNotMatch(src,/setImageSize|setWidth|onLayout/);
   assert.match(src,/contentFit="contain"/);
 });
