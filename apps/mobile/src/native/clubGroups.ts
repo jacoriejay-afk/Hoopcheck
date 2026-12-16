@@ -45,13 +45,16 @@ export async function readClubGroupAccess(client: SupabaseClient, teamId: string
     };
   } finally { timer.clear(); }
 }
-export async function readClubGroupPosts(client: SupabaseClient, teamId: string, page = 0) {
+export async function readClubGroupPosts(client: SupabaseClient, teamId: string, page = 0, exactPost?: string) {
   validId(teamId);
+  if(exactPost)validId(exactPost);
   if (!Number.isSafeInteger(page) || page < 0 || page > 10000) throw new Error("Invalid group page");
   const timer = deadline();
   try {
-    const result = await client.from("team_fan_group_posts").select("id,team_id,author_id,body,image_url,is_pinned,created_at,profiles:profiles!team_fan_group_posts_author_id_fkey(display_name)")
-      .eq("team_id", teamId).eq("status", "published").order("is_pinned", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(page * pageSize, page * pageSize + pageSize).abortSignal(timer.signal);
+    let query = client.from("team_fan_group_posts").select("id,team_id,author_id,body,image_url,is_pinned,created_at,profiles:profiles!team_fan_group_posts_author_id_fkey(display_name)")
+      .eq("team_id", teamId).eq("status", "published").order("is_pinned", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(page * pageSize, page * pageSize + pageSize);
+    if(exactPost)query=query.eq("id",exactPost);
+    const result=await query.abortSignal(timer.signal);
     if (result.error) throw new Error("Group posts could not load.");
     const rows = (result.data ?? []) as unknown as GroupPost[];
     if (rows.some(row => !uuid.test(row.id) || row.team_id !== teamId)) throw new Error("Invalid group posts");

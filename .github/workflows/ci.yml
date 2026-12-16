@@ -603,7 +603,7 @@ jobs:
         shell: bash
         run: |
           OLD_HOST="$(printf 'hoopcheck.%s' 'com')"
-          if grep -RIn --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=coverage "$OLD_HOST" .; then
+          if grep -FRIn --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=coverage "$OLD_HOST" .; then
             echo "DOMAIN_REFERENCE_SEARCH=FAIL"
             exit 1
           else
