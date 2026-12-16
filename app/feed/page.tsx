@@ -1,4 +1,5 @@
 "use client";
+import {findReplyGif,ReplyGif,ReplyGifPicker} from "../../components/ReplyGif";
 import { DestructiveActionDialog } from "../../components/DestructiveActionDialog";
 import { useLanguage } from "../../components/LanguageProvider";
 import { socialFeedbackText } from "../../lib/mobile-copy/social-feedback-copy";
@@ -927,7 +928,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
           {cs.map(c => <article key={c.id} style={{ marginInlineStart: Math.min(c.depth * 12, 36) }}>
             {c.profiles?.avatar_url ? <img src={c.profiles.avatar_url} alt="" /> : <span className="player-avatar-fallback">HC</span>}
             <div><strong>{c.profiles?.display_name || "Member"}</strong> <small className="muted">{ago(c.created_at, now)}</small>
-              <p>{socialText(c.body)}</p>
+              {findReplyGif(c.body)?<ReplyGif body={c.body}/>:<p>{socialText(c.body)}</p>}
               {canReply && <button type="button" onClick={() => setReplyTargets(current => ({
                 ...current, [p.id]: { id: c.id, name: c.profiles?.display_name || "Member" },
               }))}>Reply</button>}
@@ -942,7 +943,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
             Replying to {replyTargets[p.id]?.name} ×</button>}
           {commentErrors[p.id] && <p role="alert">{commentErrors[p.id]} {!comments[p.id] &&
             <button type="button" onClick={() => { void loadComments(p.id); }}>Retry</button>}</p>}
-          <div><input aria-label="Write a comment" value={drafts[p.id] || ""} maxLength={1000}
+          <ReplyGifPicker value={drafts[p.id]??""} disabled={Boolean(sendingComments[p.id])} onSelect={value=>setDrafts(current=>({...current,[p.id]:value}))}/><div><input aria-label="Write a comment" value={drafts[p.id] || ""} maxLength={1000}
             onChange={event => setDrafts(current => ({ ...current, [p.id]: event.target.value }))}
             placeholder={replyTargets[p.id] ? "Write a reply…" : "Add a comment…"} />
             <button type="submit" disabled={!drafts[p.id]?.trim() || sendingComments[p.id]}>
