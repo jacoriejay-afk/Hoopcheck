@@ -8,6 +8,7 @@ import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {readWithDeadline} from "../../src/native/readDeadline";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
+import {firstPartyJsonFetch} from "../../src/native/firstPartyJsonFetch";
 import {HoopCheckLoading} from "../../components/HoopCheckLoading";
 import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core";
 import {creatorCategories,readCreatorStudio,saveCreatorStudio,validCreatorWebsite,validateCreatorDraft,type CreatorCategory,type CreatorDraft} from "../../src/native/creatorStudio";
@@ -65,7 +66,7 @@ function CreatorStudioContent({owner}:{owner:string}){
     try{
       const token=await verifiedToken(controller.signal);
       if(!current())return;
-      const state=await readCreatorStudio(origin,token,owner,controller.signal);
+      const state=await readCreatorStudio(origin,token,owner,controller.signal,firstPartyJsonFetch);
       await confirmToken(controller.signal,token);
       if(!current())return;
       setAccountNormal(state.moderationStatus==="normal");setReady(true);
@@ -104,7 +105,7 @@ function CreatorStudioContent({owner}:{owner:string}){
     try{
       const token=await verifiedToken(controller.signal);
       if(!current())return;
-      const result=await saveCreatorStudio(origin,token,owner,draft,controller.signal);
+      const result=await saveCreatorStudio(origin,token,owner,draft,controller.signal,firstPartyJsonFetch);
       await confirmToken(controller.signal,token);
       if(!current())return;
       setNotice(published?(result.publiclyVisible?"Creator showcase published.":"Your showcase was saved, but a moderation hold prevents public discovery."):"Creator draft saved privately.");

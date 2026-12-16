@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {readFileSync} from "node:fs";
 import {parseCreatorStudio,readCreatorStudio,saveCreatorStudio,validCreatorWebsite,validateCreatorDraft} from "../src/native/creatorStudio.ts";
 import {nativeDestination} from "../src/native/deepLinks.ts";
 import {rememberDestination,takeDestination} from "../src/native/pendingDestination.ts";
@@ -16,6 +17,13 @@ test("creator studio opens from the website and survives sign-in without query d
  assert.equal(takeDestination(),"/account/creator-studio");
  assert.equal(takeDestination(),null);
  assert.equal(nativeDestination("https://elsewhere.test/creator-studio"),"/");
+});
+
+test("the native screen uses the existing first-party Expo transport for reads and saves",()=>{
+  const source=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
+  assert.match(source,/import \{firstPartyJsonFetch\} from "\.\.\/\.\.\/src\/native\/firstPartyJsonFetch";/);
+  assert.match(source,/readCreatorStudio\(origin,token,owner,controller\.signal,firstPartyJsonFetch\)/);
+  assert.match(source,/saveCreatorStudio\(origin,token,owner,draft,controller\.signal,firstPartyJsonFetch\)/);
 });
 
 test("studio reads are owner-bound and strictly parsed",()=>{
