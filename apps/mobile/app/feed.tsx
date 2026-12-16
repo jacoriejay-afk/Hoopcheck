@@ -515,7 +515,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     lastLookahead.current={scope,key};
     void load(next);
   };
-  const pulseTopics = !exploring && !savedOnly && !reels ? loadedFeedTopics(posts) : [];
+  const pulseTopics = focused && canRead && blocksVerified && !exploring && !savedOnly && !reels ? loadedFeedTopics(displayPosts) : [];
   const sharePost = uid && focused && canRead && blocksVerified && !reels && sharePanel?.scope === scope ? displayPosts.find(post => post.id === sharePanel.id) : undefined;
   const collaborationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED==="true";
   const tagPost=tagPanel?.postId?displayPosts.find(post=>post.id===tagPanel.postId&&(post.author_id===uid||collaborationEnabled)&&post.expires_at===null&&!post.shared_post_id):undefined;
@@ -827,13 +827,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         <Button secondary disabled={loading} onPress={() => void load(next)}>{loading?ft("Loading…"):loadError?ft("Try again"):ft("Load more")}</Button>
       </View> : null}
     />
-      {newPosts && !composerExpanded ? <View pointerEvents="box-none" style={{position:"absolute",top:8,left:0,right:0,alignItems:"center"}}>
+      {newPosts && !composerExpanded ? <Animated.View entering={reduced?undefined:FadeInDown.duration(160)} pointerEvents="box-none" style={{position:"absolute",top:8,left:0,right:0,alignItems:"center"}}>
         <Pressable testID="feed-new-posts" accessibilityRole="button" accessibilityState={{disabled:refreshing,busy:refreshing}} disabled={refreshing}
           onPress={()=>{arrivalSelection.current={scope,known:new Set(displayPosts.map(post=>post.id))};feedList.current?.scrollToOffset({offset:0,animated:false});void refreshFeed();}}
           style={{minHeight:44,borderRadius:22,borderWidth:1,borderColor:theme.accent,paddingHorizontal:16,backgroundColor:theme.surface,justifyContent:"center",alignItems:"center"}}>
           <Text accessibilityLiveRegion="polite" style={{color:theme.accentText,fontWeight:"800",textAlign:"center"}}>{feedArrivalLabel(language)}</Text>
         </Pressable>
-      </View> : null}
+      </Animated.View> : null}
     </View>}
     {uid && tagVisible && tagPanel?<Modal key={scope+(tagPanel.postId??"inbox")} visible animationType="slide" onRequestClose={()=>setTagPanel(null)}><SafeAreaView style={{flex:1,backgroundColor:theme.background}}><IdentityTagPanel owner={uid} origin={origin} postId={tagPanel.postId} initialTab={tagPanel.initialTab} canCreate={Boolean(tagPost?.author_id===uid&&canWrite)} blockedIds={blockedCreators.ids} attachments={[{kind:"post",media_index:0,label:"Post"},...(collaborationEnabled?[{kind:"collaboration" as const,media_index:0,label:"Co-author"}]:[]),...(tagPost?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...(tagPost?(Array.isArray(tagPost.image_urls)&&tagPost.image_urls.length?tagPost.image_urls:tagPost.image_url?[tagPost.image_url]:[]).slice(0,4).flatMap((item,index)=>typeof item==="string"&&item?[{kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}]:[]):[])]} active={()=>tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead} onClose={()=>setTagPanel(null)} onPost={id=>{setTagPanel(null);router.push({pathname:"/feed",params:{post:id}});}} onProfile={id=>{setTagPanel(null);router.push({pathname:"/players/[id]",params:{id}});}}/></SafeAreaView></Modal>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && uid && focused && blocksVerified && collections?.scope === scope &&
