@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {recruitingBoard} from "../lib/player-market/recruiting-board.ts";
+import {recruitingBoard,recruitingBoardCopy,formatBoardCounts} from "../lib/player-market/recruiting-board.ts";
 const team={team_id:"authorized",team_name:"Team",country:null};
 const job=(id,team_id,status,deadline)=>({id,team_id,status,deadline,title:id});
 test("board only shows already-authorized jobs and exact selected applicant counts",()=>{
@@ -20,4 +20,16 @@ test("board remains separate from existing Player Market role rules and requests
  assert.match(native,/EXPO_PUBLIC_HOOPCHECK_PREMIUM_RECRUITING_BOARD==="true".*verifiedAccount.user.accountType==="manager".*verifiedAccount.tier==="premium"/);
  assert.match(web,/marketRole\(profile.data.account_type\)/);
  assert.match(native,/readMarketAccess\(supabase/);
+});
+
+test("all supported locales preserve page scope and interpolate every count",()=>{
+ for(const locale of ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"]){
+  const copy=recruitingBoardCopy(locale);
+  assert.ok(copy.title&&copy.deadlines&&copy.empty);
+  const opportunities=formatBoardCounts(copy.opportunities,{active:12,drafts:34},locale);
+  const applicants=formatBoardCounts(copy.applicants,{submitted:12,viewed:34,shortlisted:56},locale);
+  for(const value of [12,34])assert.ok(opportunities.includes(new Intl.NumberFormat(locale).format(value)));
+  for(const value of [12,34,56])assert.ok(applicants.includes(new Intl.NumberFormat(locale).format(value)));
+  assert.doesNotMatch(opportunities+applicants,/\{\w+\}/);
+ }
 });
