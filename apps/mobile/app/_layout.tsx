@@ -21,6 +21,7 @@ import { NativeAdminPush } from "../src/native/nativeAdminPush";
 import { NetworkProvider } from "../src/native/network";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
+import { AppOpening } from "../components/AppOpening";
 import { AppLock } from "../components/AppLock";
 import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
@@ -71,7 +72,7 @@ function RootLayout() {
   const sessionReady = session.ready;
   const signedIn = Boolean(session.userId);
   const pathname = usePathname();
-  const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
+  const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; fanGroup?: string | string[]; fanPost?: string | string[]; fanComment?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(
@@ -114,7 +115,8 @@ function RootLayout() {
       const intentFields = currentRoute === "feed" || currentRoute === "fan-feed" ? ["post","comments","focus","comment"] as const
         : currentRoute === "reels" ? ["post"] as const
         : pathname === "/account/privacy-center" ? ["request"] as const
-        : pathname.startsWith("/team-hub/groups/") ? ["post","comment"] as const : [];
+        : pathname.startsWith("/team-hub/groups/") ? ["post","comment"] as const
+        : /^\/(teams|womens)\/[^/]+$/.test(pathname) ? ["fanGroup","fanPost","fanComment"] as const : [];
       for (const field of intentFields) {
         const value = routeParams[field];
         if (typeof value === "string") query.append(field, value);
@@ -142,7 +144,7 @@ function RootLayout() {
       const suffix = query.toString();
       rememberDestination(pathname + (suffix ? `?${suffix}` : "")); router.replace("/sign-in");
     }
-  }, [sessionReady, signedIn, session.pendingSocialSignup, segments, router, pathname, routeParams.post, routeParams.comments, routeParams.request, routeParams.groupNotice, routeParams.q, routeParams.gameId, routeParams.side, routeParams.section, routeParams.group, routeParams.conversation, routeParams.thread, routeParams.invitation, routeParams.channel, routeParams.tab, routeParams.topic, routeParams.social, routeParams.kind, routeParams.reportReel]);
+  }, [sessionReady, signedIn, session.pendingSocialSignup, segments, router, pathname, routeParams.post, routeParams.comments, routeParams.focus, routeParams.comment, routeParams.parent, routeParams.fanGroup, routeParams.fanPost, routeParams.fanComment, routeParams.request, routeParams.groupNotice, routeParams.q, routeParams.gameId, routeParams.side, routeParams.section, routeParams.group, routeParams.conversation, routeParams.thread, routeParams.invitation, routeParams.channel, routeParams.tab, routeParams.topic, routeParams.social, routeParams.kind, routeParams.reportReel]);
 
   // Mount the navigator and hand off from the native splash at first layout.
   // Font loading and secure session restoration run independently.
@@ -230,7 +232,8 @@ function RootLayout() {
         <Stack.Screen name="leagues/[id]" options={{ title: "League profile" }} />
       </Stack>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
-      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} openingEligible={pathname === "/" || pathname === "/dashboard"} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+      {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ? <AppOpening ready={false} decorative /> : null}
     </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
 

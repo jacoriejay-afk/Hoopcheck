@@ -7,7 +7,8 @@ export function feedCommentUrl(post:string,comment:string) {
  return "https://hoopcheck.online/feed?comments=1&focus=1&post="+post.toLowerCase()+"&comment="+comment.toLowerCase()+"#post-"+post.toLowerCase();
 }
 export type CommentCheck={comment_id:string;total:number;checked:boolean};
-type Namespace="hoopfeed"|"hoopgroups"|"clubgroup";
+type Namespace="hoopfeed"|"hoopgroups"|"clubgroup"|"scoped_fan_group";
+type ScopedArgs={p_directory:"men"|"women";p_club:string;p_group:string};
 function parse(value:unknown,ids:Set<string>):CommentCheck[] {
  if(!Array.isArray(value)||value.length>ids.size) throw Error("Invalid comment state");
  const seen=new Set<string>();
@@ -17,8 +18,9 @@ function parse(value:unknown,ids:Set<string>):CommentCheck[] {
  });
 }
 const EMPTY:Record<string,CommentCheck>={};
-export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string|undefined,post:string|undefined,ids:readonly string[],active:boolean,lazy=false) {
- const key=active&&owner&&post?JSON.stringify([owner,post,[...new Set(ids)].filter(id=>commentIdPattern.test(id)).sort()]):"";
+export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string|undefined,post:string|undefined,ids:readonly string[],active:boolean,lazy=false,scope?:ScopedArgs) {
+ const scopeKey=scope&&["men","women"].includes(scope.p_directory)&&commentIdPattern.test(scope.p_club)&&commentIdPattern.test(scope.p_group)?JSON.stringify(scope):"";
+ const key=active&&owner&&post&&(ns!=="scoped_fan_group"||scopeKey)?JSON.stringify([owner,post,[...new Set(ids)].filter(id=>commentIdPattern.test(id)).sort(),ns,scopeKey]):"";
  const latest=useRef("");
  const pendingReads=useRef(new Set<string>());
  const [state,setState]=useState<{key:string;rows:Record<string,CommentCheck>}>({key:"",rows:EMPTY});
@@ -28,11 +30,11 @@ export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string
  const call=useCallback(async (name:string,args:Record<string,unknown>,wanted:Set<string>,signal:AbortSignal)=>{
   const before=await client.auth.getSession(), current=before.data.session;
   if(before.error||!current||current.user.id!==owner||latest.current!==key||signal.aborted)throw Error("Account changed");
-  const result=await client.rpc(name,args).setHeader("Authorization","Bearer "+current.access_token).abortSignal(signal);
+  const result=await client.rpc(name,{...args,...(ns==="scoped_fan_group"?JSON.parse(scopeKey):{})}).setHeader("Authorization","Bearer "+current.access_token).abortSignal(signal);
   const after=await client.auth.getSession();
   if(result.error||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==current.access_token||latest.current!==key||signal.aborted)throw Error("Comment action unconfirmed");
   return parse(result.data,wanted);
- },[client,key,owner]);
+ },[client,key,owner,ns,scopeKey]);
  useEffect(()=>{
   setPending({});setFailure("");
   if(!key||!post||lazy) return;
@@ -94,4 +96,18 @@ export async function readExactGroupComment(client:SupabaseClient,channel:string
  const row=data[0];
  if(!row||row.id!==comment||row.channel_id!==channel||row.reply_to_id!==parent||!commentIdPattern.test(row.author_id)||typeof row.body!=="string"||typeof row.created_at!=="string")return null;
  return {id:comment,author_id:row.author_id as string,body:row.body as string,created_at:row.created_at as string,reply_to_id:parent,was_reply:true,moderation_status:"approved"};
+}
+
+export async function readExactScopedFanComment(client:SupabaseClient,owner:string,scope:ScopedArgs,post:string,comment:string,signal:AbortSignal) {
+ return withFeedMutationDeadline(async deadline=>{
+  if(!["men","women"].includes(scope.p_directory)||![owner,scope.p_club,scope.p_group,post,comment].every(x=>commentIdPattern.test(x))||signal.aborted||deadline.aborted)return null;
+  const {data:{session},error}=await client.auth.getSession();
+  if(error||session?.user.id!==owner||signal.aborted||deadline.aborted)return null;
+  const {data,error:rpcError}=await client.rpc("scoped_fan_group_exact_comment",{...scope,p_post:post,p_comment:comment}).setHeader("Authorization","Bearer "+session.access_token).abortSignal(deadline);
+  const current=await client.auth.getSession();
+  if(signal.aborted||deadline.aborted||rpcError||current.error||current.data.session?.user.id!==owner||current.data.session?.access_token!==session.access_token||!Array.isArray(data)||data.length!==1)return null;
+  const row=data[0];
+  if(!row||row.id!==comment||row.post_id!==post||row.group_id!==scope.p_group||!commentIdPattern.test(row.author_id)||typeof row.body!=="string"||typeof row.created_at!=="string"||!Number.isFinite(Date.parse(row.created_at)))return null;
+  return {id:comment,authorId:row.author_id as string,body:row.body as string,createdAt:row.created_at as string};
+ },12000).catch(()=>null);
 }

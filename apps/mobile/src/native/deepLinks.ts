@@ -25,6 +25,12 @@ function oneLinkId(params:URLSearchParams,key:string){
   return values.length===1?conversationLinkId(values[0]):null;
 }
 
+function nativeScopedFanCommentSuffix(params:URLSearchParams,club:string){
+  if(process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED!=="true"||!conversationLinkId(club))return "";
+  const group=oneLinkId(params,"fanGroup"),post=oneLinkId(params,"fanPost"),comment=oneLinkId(params,"fanComment");
+  return group&&post&&comment?`?fanGroup=${group}&fanPost=${post}&fanComment=${comment}`:"";
+}
+
 export function nativeDestination(path: string): string {
   try {
     if (path.length > 8192) return "/";
@@ -86,9 +92,9 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/login" && !url.search && !url.hash) return "/sign-in";
     if (url.pathname === "/signup" && !url.search && !url.hash) return "/sign-up";
     if (url.pathname === "/feed/welcome") return "/feed-welcome";
-    if (parts.length === 3 && parts[0] === "womens" && parts[1] === "teams" && safeId.test(parts[2])) return `/womens/${parts[2]}`;
+    if (parts.length === 3 && parts[0] === "womens" && parts[1] === "teams" && safeId.test(parts[2])) return `/womens/${parts[2]}`+nativeScopedFanCommentSuffix(url.searchParams,parts[2]);
     if (parts.length === 3 && parts[0] === "womens" && parts[1] === "leagues" && safeId.test(parts[2])) return `/womens/leagues/${parts[2]}`;
-    if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`;
+    if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`+(["teams","womens"].includes(parts[0])?nativeScopedFanCommentSuffix(url.searchParams,parts[1]):"");
     if (url.pathname === "/messages") {
       const legacy=url.searchParams.getAll("thread"),canonical=url.searchParams.getAll("conversation");
       const notices=url.searchParams.getAll("groupNotice");

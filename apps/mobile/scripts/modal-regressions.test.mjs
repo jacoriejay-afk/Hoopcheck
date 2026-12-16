@@ -22,9 +22,9 @@ function load(name, state, overrides = {}) {
     './BrandLogo': { BrandLogo: () => null },
     './BrandLockup': { BrandLockup: () => null },
     './OrangeIdentityHeader': { orangeIdentity: { header: '#F54B0B', lightBackground: '#FCF6EF', headerInk: '#FFFFFF' } },
-    './AppOpening': { AppOpening: () => null },
+    './AppOpening': { AppOpening: 'AppOpening' },
     './HoopCheckLoading': { HoopCheckLoading: 'HoopCheckLoading' },
-    'react-native': { Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', Image: 'Image', ScrollView: 'ScrollView', Switch: 'Switch', useColorScheme: () => 'dark', AppState: { addEventListener: () => ({ remove() {} }) } },
+    'react-native': { Platform: { OS: 'ios' }, Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', Image: 'Image', ScrollView: 'ScrollView', Switch: 'Switch', useColorScheme: () => 'dark', AppState: { addEventListener: () => ({ remove() {} }) } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../src/native/preferences': { useDevicePreferences: () => state },
     '../src/native/themePreference': { themeIsDark },
@@ -74,7 +74,7 @@ test('app lock conceals content throughout hydration', async () => {
   for (const [authReady, ready] of [[false, false], [false, true], [true, false]]) {
     const tree = await render(load('AppLock', { ready, preferences: { appLock: false } }), { authReady, protectedScreen: true, userId: "user-a" });
     assert.equal(tree.root.findByType('Modal').props.visible, true);
-    assert.equal(tree.root.findByType('HoopCheckLoading').props.label, 'Preparing HoopCheck…');
+    assert.equal(tree.root.findByType('AppOpening').props.ready, false);
     await act(async () => tree.unmount());
   }
 });
@@ -201,7 +201,7 @@ test('startup failure shows an actionable retry while protected content stays co
   assert.equal(tree.root.findByType('Modal').props.visible, true);
   await act(async () => tree.root.findAllByType('Pressable')[0].props.onPress());
   assert.equal(retried, 1);
-  assert.equal(tree.root.findAllByType('HoopCheckLoading').length, 0);
+  assert.equal(tree.root.findAllByType('AppOpening').length, 0);
   await act(async () => tree.unmount());
 });
 
@@ -210,7 +210,7 @@ test('foreground after five minutes relocks and background invalidates an in-fli
   const pending = deferred(); let calls = 0;
   const { backgroundRequiresLock } = await import('../src/native/lockPolicy.ts');
   const Component = load('AppLock', { ready: true, preferences: { appLock: true } }, {
-    'react-native': { Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', AppState: { addEventListener: (_, fn) => { notify = fn; return { remove() {} }; } } },
+    'react-native': { Platform: { OS: 'ios' }, Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', AppState: { addEventListener: (_, fn) => { notify = fn; return { remove() {} }; } } },
     '../src/native/lockPolicy': { lockScreenRequired, consumeFreshSignIn: () => false, backgroundRequiresLock },
     'expo-secure-store': { getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} },
     'expo-local-authentication': { authenticateAsync: () => ++calls === 1 ? Promise.resolve({ success: true }) : pending.promise },

@@ -1,11 +1,11 @@
 # Individual comment Checks and exact links: review only
 
-The candidate adds comment Checks and exact comment lookup for existing HoopFeed (including Reel discussions on the same Feed threads), HoopGroups channel replies, standalone FanFeed comments, and club Fan Group comments. It does not change existing post Checks, visibility/expiry, reply relationships, publication/moderation, or channel membership. Hosted application is not authorized by this file.
+The candidate adds comment Checks and exact comment lookup for existing HoopFeed (including Reel discussions on the same Feed threads), HoopGroups channel replies, standalone FanFeed comments, standard club Fan Group comments, and the separately gated scoped private Fan Group history. It does not change existing post Checks, visibility/expiry, reply relationships, publication/moderation, or channel membership. Hosted application is not authorized by this file.
 
 - Read state: `<surface>_comment_check_state(p_post,p_comment_ids)` returns at most 100 visible input IDs as `{comment_id,total,checked}`. Invisible/missing targets are omitted. Mutation `<surface>_set_comment_check(p_post,p_comment,p_checked)` uses explicit desired state (idempotent), and returns matching state or no row when not allowed. `<surface>_exact_comment(p_post,p_comment)` returns at most one comment whose requested parent is visible in the same scope. Surfaces: `hoopfeed`, `hoopgroups`, `fanfeed`, `clubgroup`.
 - The read role is non-login, non-owner of source relations, cannot bypass RLS, and inherits existing authenticated visibility. Review the exact target roles/ACLs/policies and exclusive use of a non-exposed private schema. Do not replace these checks with a service-role query. Feed mutation matches eligible Player Pro/Premium membership; FanFeed and club group mutation is fan-scoped, with existing group membership/published status remaining authoritative. No identities of other Check authors are returned; invisible blocked actors are not counted.
 - The original review-only bundle must be evaluated against the current exact target schema, followed by authorized signed HTTP and iOS/Android link/reauthorization checks before client flags are enabled. Validate accepted-vs-held Reels and group scopes separately. Do not expose a fallback on grant, RLS, membership or moderation denial. No writes, workers or provider functions are activated by the client changes.
-- Both relation edges are real foreign keys: physical removal of a comment or Check owner's profile cascades the owned reaction. Moderation/hiding expires access but does not erase unrelated authors' records. Existing privacy export enumerates selected authored records and prior scopes do **not** include these new reactions. Any launch claiming complete account exports requires a separately reviewed owner-scoped reaction projection; no premature completion claims. Also verify erasure dependencies against actual finalizer and residual proof, not just this FK fixture.
+- Both relation edges are real foreign keys: physical removal of a comment or Check owner's profile cascades the owned reaction. Moderation/hiding expires access but does not erase unrelated authors' records. The review-only v5 account-export package adds an owner-scoped Check projection without disclosing other accounts’ identities or private comment content. Existing v4 behavior remains until that package passes isolated acceptance and is separately approved for rollout. Also verify erasure dependencies against actual finalizer and residual proof, not just this FK fixture.
 - Offline disposable test: from repo root run `HOOPCHECK_DISPOSABLE_PGLITE_MODULE=/path/to/pinned/pglite/dist/index.js node scripts/test-comment-checks-isolated.mjs`; the run creates no hosted project. The fixture exercises four surfaces, owner/denial/private role, state retries, revoked login, and FK erasure. It does not replace target schema or signed transport proof.
 # Comment Checks and direct sharing
 
@@ -32,6 +32,11 @@ isolated acceptance with the actual existing visibility policies. Do not apply a
 review-only SQL file as part of a source merge. Include the new actor-owned Check
 records in the reviewed privacy inventory before production enablement.
 
-The legacy fan-feed URL now redirects to HoopFeed. The separately flagged scoped
-fan group history uses a different membership and storage contract; its existing
-access boundary must not be replaced with the standard club group lookup.
+The legacy fan-feed URL redirects to HoopFeed. Scoped fan group history uses separate
+`NEXT_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED` and
+`EXPO_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED` flags in addition to its
+existing scoped membership and history flags. The pinned, directory-qualified
+club scope and active membership must be verified before an exact lookup. Test
+both directory paths and the existing mapped and published history sources.
+The scoped SQL rehearsal does not grant client use by itself. Validate the
+exact reviewed target package and authorization before enabling any flag.

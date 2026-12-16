@@ -6,8 +6,9 @@ import { takeDestination } from "../../src/native/pendingDestination";
 import { recordFreshSignIn } from "../../src/native/lockPolicy";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppOpening } from "../../components/AppOpening";
 import { HoopCheckLoading } from "../../components/HoopCheckLoading";
 import { BrandLogo } from "../../components/BrandLogo";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -49,6 +50,8 @@ export default function AuthCallback() {
     void complete();
     return () => { active = false; };
   }, [code, error_description, oauthError, router]);
+
+  if (!failed && Platform.OS !== "web") return <View style={{ flex: 1 }}><AppOpening ready={false} label={accountStatusText(language, message)} /></View>;
 
   return <SafeAreaView style={styles.container}>
     {!failed ? <HoopCheckLoading label={accountStatusText(language, message)} /> : <View style={[styles.errorCard, { direction: nativeDirection(language) }]}><BrandLogo /><Text accessibilityRole="header" style={styles.title}>{accountStatusText(language, "signInUnavailable")}</Text><Text accessibilityRole="alert" style={styles.message}>{accountStatusText(language, message)}</Text><Pressable accessibilityRole="button" onPress={() => router.replace("/sign-in")} style={styles.retry}><Text style={styles.retryText}>{nativeText(language, "signIn")}</Text></Pressable></View>}

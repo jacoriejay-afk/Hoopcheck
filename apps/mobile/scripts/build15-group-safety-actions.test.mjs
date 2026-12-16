@@ -44,8 +44,11 @@ test("refresh verifies membership and does not restore a stale blocked member sn
 test("group catalog and linked discussions cannot cross replacement of a verified token",()=>{
  const auth=source.slice(source.indexOf("async function safetyToken()"),source.indexOf("useFocusEffect",source.indexOf("async function safetyToken()")));
  assert.match(auth,/latest\.data\.session\.access_token!==token/);
- const link=source.slice(source.indexOf("const linked=(groupAlertsEnabled||fromChat)"),source.indexOf("setSpaces(spaces)"));
- assert.match(link,/await safetyToken\(\)!==token\|\|!alive\|\|controller\.signal\.aborted/);
+ const start=source.indexOf("const linked=(groupAlertsEnabled||fromChat||");
+ assert.ok(start>=0,"linked discussions resolve only from authorized hints");
+ const link=source.slice(start,source.indexOf("setSpaces(spaces)",start));
+ assert.match(link,/\(groupAlertsEnabled\|\|fromChat\|\|\(commentActionsEnabled&&commentHint&&commentParent\)\)&&discussionHint/);
+ assert.match(link,/await resolveGroupChannelLink\(supabase,userId,discussionHint,header,controller\.signal\)[\s\S]*?await safetyToken\(\)!==token\|\|!alive\|\|controller\.signal\.aborted[\s\S]*?setChannelId\(linked\.channel\.id\)/);
 });
 
 test("native HoopGroups uses shared role discovery for plural community categories",()=>{

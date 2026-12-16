@@ -32,3 +32,24 @@ test("comment links survive native ingress and the sign-in handoff without retai
   else process.env.EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS=old;
  }
 });
+
+test("scoped fan comment links preserve only the authorized directory target across sign-in",()=>{
+ const old=process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED;
+ process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED="true";
+ try {
+  for(const directory of ["teams","womens"]){
+   const base="/"+directory+"/"+post;
+   const suffix="?fanGroup="+channel+"&fanPost="+post+"&fanComment="+comment;
+   const target=base+suffix;
+   assert.equal(nativeDestination("https://hoopcheck.online"+target+"&token=discard"),target);
+   rememberDestination(target+"&token=discard");
+   assert.equal(takeDestination(),target);
+   assert.equal(nativeDestination(target+"&fanGroup="+post),base);
+   assert.equal(nativeDestination(base+"?fanGroup="+channel),base);
+  }
+  assert.equal(nativeDestination("/womens/teams/"+post+"?fanGroup="+channel+"&fanPost="+post+"&fanComment="+comment),"/womens/"+post+"?fanGroup="+channel+"&fanPost="+post+"&fanComment="+comment);
+ } finally {
+  if(old===undefined)delete process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED;
+  else process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED=old;
+ }
+});

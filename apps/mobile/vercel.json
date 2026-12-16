@@ -2,6 +2,7 @@
   "git": {
     "deploymentEnabled": {
       "fix/comment-checks-exact-sharing": false,
+      "fix/native-consistent-app-opening": false,
       "design/hoopcheck-mobile-reference": false,
       "qa/step1-alerts-session": false,
       "qa/step1-story-publish-session": false,
