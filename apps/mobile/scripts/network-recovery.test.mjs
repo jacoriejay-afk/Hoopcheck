@@ -20,7 +20,7 @@ function setup() {
       getSession: async () => ({ data: { session: state.owner ? { user: { id: state.owner }, access_token: state.token } : null }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     } } },
-    './cache': { clearPublicCache: async () => {}, readCache: async () => ({ savedAt: 1, data: ['old'] }), writeCache: async (...args) => { state.writes.push(args); } },
+    './cache': { clearPublicCache: async () => {}, readCache: async () => ({ savedAt: 1, data: ['old'] }), writeCache: async (...args) => { state.writes.push(args); await state.pendingWrite; } },
   };
   new Function('require','exports',code)(id => stubs[id] ?? require(id), exports);
   return { state, ...exports };
@@ -70,4 +70,26 @@ test('public cache rejects a same-owner replacement token before publishing or w
   await act(async()=>{result=await reader.read('teams:page',async()=>{state.token='new-token';return {data:['stale'],error:null};});});
   assert.equal(result.data,null);assert.match(result.error.message,/Account changed/);assert.equal(state.writes.length,0);
  }finally{await act(async()=>tree.unmount());}
+});
+
+test('fresh directory data returns even while optional public-cache storage is pending', async () => {
+  const { state, useCachedRead } = setup();
+  let reader, tree;
+  function Consumer() { reader = useCachedRead(); return null; }
+  await act(async () => { tree = create(React.createElement(Consumer)); });
+  let finishStorage;
+  state.pendingWrite = new Promise(resolve => { finishStorage = resolve; });
+  const fresh = { data: ['fresh'], error: null };
+  let pendingRead;
+  try {
+    await act(async () => {
+      pendingRead = reader.read('teams:page', async () => fresh);
+      const result = await Promise.race([pendingRead, new Promise(resolve => setImmediate(() => resolve('still waiting')))]);
+      assert.deepEqual(result, fresh);
+    });
+    assert.deepEqual(state.writes, [['a:teams:page', ['fresh']]]);
+  } finally {
+    finishStorage();
+    await act(async () => { await pendingRead; tree.unmount(); });
+  }
 });

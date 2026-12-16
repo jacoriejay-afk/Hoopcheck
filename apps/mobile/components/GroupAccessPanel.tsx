@@ -1,3 +1,4 @@
+import {DestructiveActionSheet} from "./DestructiveActionSheet";
 import {searchSurfaceText} from "../../../lib/mobile-copy/search-surface-copy";
 import {communityDialogText,type CommunityDialogKey} from "../../../lib/mobile-copy/community-dialog-copy";
 import {nativeDirection} from "../src/native/languageCopy";
@@ -6,7 +7,7 @@ import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {formatNativeDate,formatNativeNumber} from "../src/native/languageFormat";
 import {groupAccessText,type GroupAccessLabel} from "../../../lib/mobile-copy/group-access-copy";
 import {useEffect,useRef,useState} from "react";
-import {Alert,Text,TextInput,View} from "react-native";
+import {Text,TextInput,View} from "react-native";
 import {randomUUID} from "expo-crypto";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
@@ -22,6 +23,9 @@ export function GroupAccessPanel({uid,space,onChanged,invitationHint=null,channe
  const t=useEntryTheme(),{snapshot,busy,notice,run,rosterNext,rosterPage,pageRoster,alertPrefs,toggleAlert}=useGroupAccess(supabase,uid,space,onChanged,invitationHint,channel,alertsEnabled);
  const [name,setName]=useState(""),[description,setDescription]=useState(""),[member,setMember]=useState("");
  useEffect(()=>{if(alertsEnabled&&invitationHint)void run();},[invitationHint,alertsEnabled]);
+ const accessScope=JSON.stringify([uid,space,channel]);
+ const [pendingChange,setPendingChange]=useState<{scope:string;label:string;action:GroupAccessAction;actionLabel:string}|null>(null);
+ const changeLock=useRef(false);
  const [rosterSearch,setRosterSearch]=useState("");
  const intent=useRef<{key:string;id:string}|null>(null);
  async function create(action:"create_private_group"|"create_private_channel"){
@@ -31,7 +35,14 @@ export function GroupAccessPanel({uid,space,onChanged,invitationHint=null,channe
  }
  const selected=snapshot?.members.find(m=>m.user_id===member&&m.role!=="owner");
  const button=(label:GroupAccessLabel,action:GroupAccessAction)=><Button secondary disabled={busy} onPress={()=>void run(action)}>{gt(label)}</Button>;
- const confirm=(label:string,action:GroupAccessAction)=>Alert.alert(label,ct("confirmMembership"),[{text:ft("Cancel"),style:"cancel"},{text:ct("confirm"),style:"destructive",onPress:()=>void run(action)}]);
+ const confirm=(label:string,action:GroupAccessAction)=>setPendingChange({scope:accessScope,label,action,actionLabel:gt(action.action==="ban_member"?"Ban member":"Remove member")});
+ async function applyChange(){
+  const change=pendingChange;
+  if(!change||change.scope!==accessScope||busy||changeLock.current||!snapshot?.is_owner||selected?.user_id!==change.action.target)return;
+  changeLock.current=true;
+  try{await run(change.action);}finally{changeLock.current=false;setPendingChange(value=>value===change?null:value);}
+ }
+
  return <View style={{direction:dir,gap:8,paddingVertical:10,borderTopWidth:1,borderColor:t.border}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>{gt("Community access & invitations")}</Text>
   <Text style={{color:t.muted}}>Private communities require an invitation. Private channels require individual access.</Text>
@@ -53,5 +64,8 @@ export function GroupAccessPanel({uid,space,onChanged,invitationHint=null,channe
   {snapshot.banned.map(m=><View key={m.user_id}><Text style={{color:t.muted}}>{m.name} · banned</Text>{button("Lift ban",{action:"unban",target:m.user_id})}</View>)}</>:null}
   {snapshot.can_moderate?<><Text style={{color:t.foreground,fontWeight:"800"}}>{gt("Pending moderation")}</Text>{snapshot.queue.length?snapshot.queue.map(p=><View key={p.id} style={{gap:4}}><Text style={{color:t.foreground}}>{p.body}</Text>{button("Approve",{action:"moderate",target:p.id,status:"approved"})}{button("Reject",{action:"moderate",target:p.id,status:"rejected"})}</View>):<Text style={{color:t.muted}}>{ct("nonePending")}</Text>}</>:null}
   </>:null}
+  <DestructiveActionSheet open={!!pendingChange&&pendingChange.scope===accessScope&&snapshot?.is_owner===true}
+   title={pendingChange?.label??""} body={ct("confirmMembership")} actionLabel={pendingChange?.actionLabel??ct("confirm")}
+   cancelLabel={ft("Cancel")} busyLabel={ct("checking")} busy={busy} onCancel={()=>setPendingChange(null)} onConfirm={()=>void applyChange()}/>
  </View>;
 }
