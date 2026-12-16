@@ -10,7 +10,7 @@ import { Skeleton } from "./Motion";
 const roleKeys = ["player", "coach", "manager", "agent", "scout", "fan"] as const;
 
 /** Current server-verified permissions only. This preview never grants access or changes a plan. */
-export function MembershipPreview() {
+export function MembershipPreview({ showPlanComparison = false }: { showPlanComparison?: boolean } = {}) {
   const t = useEntryTheme();
   const { language } = useNativeLanguage();
   const { width, fontScale } = useWindowDimensions();
@@ -28,8 +28,24 @@ export function MembershipPreview() {
     ["switch", account.features.canSwitchBasketballSide], ["groups", account.features.canUseFanGroups],
   ] as const;
   const role = roleKeys.find(key => key === (account.user.accountType === "club_admin" ? "manager" : account.user.accountType));
+  const comparison = role === "player" ? [
+    { name: "Pro", body: copy("playerPro") }, { name: "Premium", body: copy("playerPremium") },
+  ] : role === "fan" ? [
+    { name: "Pro", body: copy("fanPro") }, { name: "Premium", body: copy("fanPremium") },
+  ] : account.user.accountType === "coach" || account.user.accountType === "manager" ? [
+    { name: "Premium", body: copy("coachPremium") },
+  ] : [];
   const tier = account.tier === "free" ? copy("free") : account.tier === "premium" ? "Premium" : "Pro";
   return <View style={{ direction: nativeDirection(language), gap: t.spacing.md }}>
+    {showPlanComparison && comparison.length > 0 ? <View style={{ gap: t.spacing.sm }}>
+      <SectionHeader>{comparison.length > 1 ? copy("compare") : "HoopCheck Premium"}</SectionHeader>
+      <View style={{ flexDirection: stack ? "column" : "row", flexWrap: "wrap", gap: t.spacing.sm }}>
+        {comparison.map(plan => <View key={plan.name} style={{ flexGrow: 1, flexBasis: stack ? "auto" : 150, minWidth: 0, gap: t.spacing.xs, padding: t.spacing.md, borderRadius: 16, borderWidth: 1, borderColor: plan.name === "Premium" ? t.accent : t.border, backgroundColor: t.surface }}>
+          <Text accessibilityRole="header" style={{ color: t.foreground, ...t.type.body, fontWeight: "800" }}>{plan.name}</Text>
+          <Text style={{ color: t.muted, ...t.type.body }}>{plan.body}</Text>
+        </View>)}
+      </View>
+    </View> : null}
     <SectionHeader>{copy("title")}</SectionHeader>
     <View style={{ flexDirection:"row",flexWrap:"wrap",gap:t.spacing.xs }}>
       <Text style={{ color:t.foreground,...t.type.caption,fontWeight:"700" }}>{tier}</Text>

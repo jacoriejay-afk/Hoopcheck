@@ -180,7 +180,7 @@ export default function MembershipScreen() {
         {membership?.current_period_end ? <Text style={muted}>{ft(membership.cancel_at_period_end ? "Access ends" : "Current period ends")} {formatNativeDate(language,membership.current_period_end)}</Text> : null}
       </GlassCard></Reveal>
       {android&&membership?.provider==="google_play"?<Button secondary onPress={()=>void Linking.openURL("https://play.google.com/store/account/subscriptions?package=online.hoopcheck.app").catch(()=>setMessage("Open Google Play to manage your subscription."))}>Manage Google Play subscription</Button>:null}
-      <MembershipPreview />
+      <MembershipPreview showPlanComparison />
       {(apple&&products.length>0||android&&playRows.length>0)&&<Text style={muted}>{billingDisclosure(language,"store")}</Text>}
       {loading ? <Text accessibilityRole="progressbar" style={muted}>{apple&&store.supported?"Checking membership and Apple prices…":"Checking membership…"}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={text}>{accountStatusText(language, error)}</Text> : null}
@@ -207,7 +207,7 @@ export default function MembershipScreen() {
       {apple && !prepared && scopedAccount && scopedAccount.user.accountType !== "fan" ? products.filter(product=>product.months===billingMonths).map(product => <GlassCard key={product.id} style={{ gap: 12, borderStartWidth: 3, borderStartColor: appleProduct(product.id)?.plan === "premium" ? theme.button : theme.border }}>
         <Text accessibilityRole="header" style={{ ...text, fontSize: 21, fontWeight: "800" }}>{appleProduct(product.id)?.plan === "premium" ? "Premium" : "Pro"} · {periods[product.months]}</Text>
         <Text style={{ ...text, fontSize: 32, fontWeight: "800", fontVariant:["tabular-nums"] }}>{product.displayPrice} / {periods[product.months]}</Text>
-        <Text style={muted}>{appleProduct(product.id)?.plan === "premium" ? "Premium membership includes Pro benefits and eligible Premium tools for your account." : "Access HoopFeed, full reviews and eligible member tools for your account."} Existing role, verification and moderation rules apply.</Text>
+        <Text style={muted}>{scopedAccount.user.accountType === "player" ? membershipAccessText(language, appleProduct(product.id)?.plan === "premium" ? "playerPremium" : "playerPro") : scopedAccount.user.accountType === "coach" || scopedAccount.user.accountType === "manager" ? membershipAccessText(language, "coachPremium") : "Access is based on your account role."} Existing role, verification and moderation rules apply.</Text>
         <Text style={muted}>Billed every {periods[product.months]}. Review your purchase before confirming.</Text>
         <Button disabled={busy || loading || !scopedAccount} onPress={() => reviewApple(product)}>{`Review ${appleProduct(product.id)?.plan === "premium" ? "Premium" : "Pro"}`}</Button>
       </GlassCard>) : null}

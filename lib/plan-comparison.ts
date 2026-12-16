@@ -8,7 +8,12 @@ export const PLAN_PRICES = {
   premium: { month: "$9.99", "6_month": "$53.95", year: "$101.90" },
 } as const;
 export const BILLING_LABELS = { month: "billed monthly", "6_month": "billed every 6 months", year: "billed annually" } as const;
-export const PLAN_PERKS: Record<MembershipAudience, readonly { label: string; minimum: "pro" | "premium" }[]> = {
+const playerWebPerks = [
+  { label: "Career Passport editing and export (website)", minimum: "premium", copyKey: "passportWeb" },
+  { label: "Contract reminder export (website)", minimum: "premium", copyKey: "remindersWeb" },
+] as const;
+
+export const PLAN_PERKS: Record<MembershipAudience, readonly { label: string; minimum: "pro" | "premium"; copyKey?: "passportWeb" | "remindersWeb" }[]> = {
   fan: [
     { label: "Follow all teams", minimum: "pro" },
     { label: "Fan HoopFeed and team updates", minimum: "pro" },
@@ -24,6 +29,7 @@ export const PLAN_PERKS: Record<MembershipAudience, readonly { label: string; mi
     { label: "Coach research", minimum: "pro" },
     { label: "Team research", minimum: "pro" },
     { label: "League research", minimum: "pro" },
+    ...playerWebPerks,
   ],
 };
 

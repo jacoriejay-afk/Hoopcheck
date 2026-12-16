@@ -264,3 +264,17 @@ test("plan fit is informational and does not expose unavailable fan checkout", (
   assert.match(page, /!loading && !error && userId && accountType/);
   assert.ok(page.includes('key={userId + ":" + accountType}'));
 });
+
+test("Player Premium names its web extras without selling future recruiting or mixing roles", () => {
+  const html = render({ currentTier: "pro", showPlanFit: true });
+  assert.match(html, /Everything in Pro, plus Career Passport editing and export and contract reminder export on the website/);
+  const rows = html.match(/<article[\s\S]*?<\/article>/g);
+  assert.match(rows[1], /aria-label="Not included"[^>]*>[^<]*<\/span><span>Career Passport editing and export/);
+  assert.match(rows[2], /aria-label="Included"[^>]*>[^<]*<\/span><span>Career Passport editing and export/);
+  assert.doesNotMatch(html, /Get Recruited|Recruiting Network/i);
+  assert.doesNotMatch(render({ premiumOnly: true }), /Career Passport|contract reminder/i);
+  assert.doesNotMatch(render({ showPlayerPerks: false }), /Career Passport|contract reminder/i);
+  const fan = render({ audience: "fan" });
+  assert.match(fan, /Everything in Pro, plus full team ratings and reviews/);
+  assert.doesNotMatch(fan, /Career Passport|Choose Premium/);
+});
