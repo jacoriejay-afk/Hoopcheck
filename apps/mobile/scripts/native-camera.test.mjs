@@ -36,10 +36,10 @@ test("dedicated preview is opt-in, explicit capture and separate moderated compo
  assert.match(composer,/cameraOpen && enabled && nativeCameraEnabled && Platform.OS !== "web"/);
  assert.match(ui,/<CameraView/);assert.match(ui,/onCameraReady/);
  assert.match(ui,/onPressOut=\{\(\)=>\{if\(held.current\)stop\(\);\}\}/);
- assert.match(ui,/videoQuality="1080p"/);assert.match(ui,/codec:"avc1"/);
+ assert.doesNotMatch(ui,/videoQuality=|codec\s*:/);
  assert.match(ui,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
  assert.match(ui,/base64:false,skipProcessing:false/);
- assert.match(ui,/state==="background"/);assert.match(ui,/useFocusEffect/);
+ assert.match(ui,/state==="background"/);assert.match(ui,/interrupted.current=true;stop\(true\)/);assert.match(ui,/useFocusEffect/);
  assert.doesNotMatch(ui,/publishMediaPost|supabase|fetch\(/);
  assert.match(composer,/Review your capture and add a caption before posting/);
 });

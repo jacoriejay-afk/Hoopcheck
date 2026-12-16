@@ -5,6 +5,7 @@
       "main": false,
       "fix/final-mobile-feature-visibility": false,
       "fix/player-market-discovery-scope": false,
+      "fix/hoopcam-recording-stability": false,
       "fix/native-screen-typography-consistency": false,
       "fix/native-editorial-design": false,
       "fix/comment-checks-exact-sharing": false,
