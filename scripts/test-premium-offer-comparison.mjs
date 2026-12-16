@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {compareOfferCash,emptyOffer,formatOfferMoney,offerMinorUnits,summarizeOffer,unresolvedOfferQuestions,validFirstPaymentDate} from "../lib/pre-sign/offer-comparison.ts";
+import {compareOfferCash,describeOfferComparison,emptyOffer,formatOfferMoney,offerMinorUnits,offerText,summarizeOffer,unresolvedOfferQuestions,validFirstPaymentDate} from "../lib/pre-sign/offer-comparison.ts";
 
 test("compares take-home inputs after entered costs only, including explicit zero",()=>{
  const a={...emptyOffer,cash:"4500.10",costs:"0",housing:"writtenIncluded"};
@@ -47,4 +47,11 @@ test("one-offer review keeps bonuses outside guaranteed results and suggests onl
  assert.ok(questions.some(q=>q.includes("first guaranteed payment")));
  assert.ok(questions.some(q=>q.includes("housing")));
  assert.doesNotMatch(questions.join(" "),/3600|600|9000|2027-02-30/);
+});
+
+test("localized offer copy preserves cash comparisons and generic questions",()=>{
+ const a={...emptyOffer,cash:"100",costs:"0"},b={...emptyOffer,cash:"50",costs:"0"};
+ for(const locale of ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"]) {assert.ok(offerText(locale,"title"));assert.equal(summarizeOffer(a,locale).afterCosts,10000);assert.ok(unresolvedOfferQuestions(a,locale).length);assert.doesNotMatch(describeOfferComparison(a,b,locale),/\{offer\}|\{amount\}/);}
+ assert.equal(offerText("es","currency"),"Moneda");assert.deepEqual(summarizeOffer(a,"es").unresolved,["Alojamiento","Vuelos de regreso","Calendario de pagos"]);
+ assert.equal(offerText("unsupported","currency"),offerText("en","currency"));
 });
