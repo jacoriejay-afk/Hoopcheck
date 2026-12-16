@@ -29,7 +29,7 @@ test("Alerts stay in the header, Messages in the dock, camera gated and all Feed
  assert.match(tab,/mainDockDestinations\.filter/);
  assert.match(tab,/privateCaptureAllowed\("highlight"/);
  assert.match(feed,/nativeCuratedReelsEnabled/); assert.doesNotMatch(feed,/accessibilityLabel="Open messages"/);
- assert.match(feed,/NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"/);
+ assert.match(feed,/privateCaptureAllowed\("highlight"/);
 });
 
 test("Shared Orange Glass chrome and owner-selected navigation use one material",()=>{
