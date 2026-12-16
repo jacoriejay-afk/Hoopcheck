@@ -140,9 +140,11 @@ test("web Stories are separately default off, scoped to the live account, and us
  test("web and native expose guarded Story navigation and recheck session before dispatch",()=>{
  const web=readFileSync(new URL("../../../components/HoopFeedPhotoStories.tsx",import.meta.url),"utf8");
  const native=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
- for(const ui of [web,native]){
-  assert.match(ui,/onPress=\{\(\)=>move\(-1\)\}/);assert.match(ui,/onPress=\{\(\)=>move\(1\)\}/);
-  assert.match(ui,/adjacentStoryId\(visible,currentId,1,now\)/);assert.match(ui,/setSelected\(direction===1\?nextId:previousId\)/);
+ assert.match(native,/onPress=\{\(\)=>move\(-1\)\}/);assert.match(native,/onPress=\{\(\)=>move\(1\)\}/);
+ assert.match(native,/adjacentStoryId\(visible,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
+ for(const direction of [-1,1]){
+  assert.ok(web.includes("!adjacentStoryId(visible,current.id,"+direction+",now)"));
+  assert.ok(web.includes("onClick={()=>setSelected(adjacentStoryId(visible,current.id,"+direction+"))}"));
  }
  assert.match(web,/if\(live\.current&&request\.current===controller\)\{setRows\(\[\]\);setSelected\(null\);setCursor\(null\);\}/);
  assert.match(native,/currentSession\.data\.session\.access_token!==data\.session\.access_token/);
@@ -167,6 +169,9 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.ok(feed.includes("!photoStoriesEnabled||!uid||!canRead||!blocksVerified"));
  assert.ok(ui.includes('presentationStyle="fullScreen"'));
  assert.ok(ui.includes("readyId!==currentId||paused||busy||reduced"));
+ assert.ok(ui.includes("onStoryReady={setReadyId}"));
+ const media=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
+ assert.ok(media.includes("story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.(postId)"));
  assert.ok(cam.includes("await publishPhotoStory("));
  assert.ok(cam.includes("storyUnconfirmed||publicationBlocked||originReviewRequired"));
  });

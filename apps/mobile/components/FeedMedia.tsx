@@ -16,7 +16,7 @@ import { authorizedFeedMediaGrant } from "../src/native/feedClient";
 import { useEntryTheme } from "../src/theme";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 const project = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
-export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, video = false, enabled, preload = false, loop = false, height = 300, immersive = false, story = false, onStoryReady }: { userId: string; height?: number; postId: string; reference: string; video?: boolean; enabled: boolean; preload?: boolean; loop?: boolean; immersive?: boolean; story?: boolean; onStoryReady?:()=>void }) {
+export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, video = false, enabled, preload = false, loop = false, height = 300, immersive = false, story = false, onStoryReady }: { userId: string; height?: number; postId: string; reference: string; video?: boolean; enabled: boolean; preload?: boolean; loop?: boolean; immersive?: boolean; story?: boolean; onStoryReady?:(postId:string)=>void }) {
   const theme = useEntryTheme();
   const reduced=useMotionSetting();
   const {language}=useNativeLanguage();
@@ -68,7 +68,7 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
   const viewerOpen=immersive&&!video&&enabled&&viewerIdentity===mediaIdentity;
   useEffect(()=>{ if (viewerIdentity!==null && (!enabled || !immersive || video || viewerIdentity!==mediaIdentity)) setViewerIdentity(null); },[enabled,immersive,video,mediaIdentity,viewerIdentity]);
   const closeViewer=()=>setViewerIdentity(null);
-  useEffect(()=>{if(story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.();},[story,video,enabled,uri,loadedUri,error,onStoryReady]);
+  useEffect(()=>{if(story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.(postId);},[story,video,enabled,uri,loadedUri,error,onStoryReady,postId]);
   // Reserve the same box before authorization, while decoding, and on failure.
   // Fit the full photo inside rather than resizing a recycled row after onLoad.
   return <View style={{ ...(video||story?{height}:immersive?{width:"100%",aspectRatio:4/5,maxHeight:600,minHeight:120}:{width:"100%",aspectRatio:4/3,maxHeight:260,minHeight:120}), backgroundColor: theme.elevatedSurface, borderRadius: immersive?0:16, overflow: "hidden", justifyContent: "center" }}>

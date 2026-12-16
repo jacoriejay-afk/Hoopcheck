@@ -2,7 +2,7 @@ import { useMotionSetting } from "../src/motion/Provider";
 import { useHaptics } from "../src/native/haptics";
 import { HoopStoryRing } from "./HoopStoryRing";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
-import { useCallback,useEffect,useMemo,useRef,useState } from "react";
+import { useCallback,useEffect,useRef,useState } from "react";
 import { Alert,AppState,Image,Modal,PanResponder,Platform,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../src/primitives";
@@ -158,9 +158,8 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const currentId=current?.id;
  const previousId=currentId?adjacentStoryId(visible,currentId,-1,now):null;
  const nextId=currentId?adjacentStoryId(visible,currentId,1,now):null;
- const move=useCallback((direction:-1|1)=>{haptic("tab");setReadyId(null);setPaused(false);setSelected(direction===1?nextId:previousId);},[haptic,nextId,previousId]);
- const swipe=useMemo(()=>PanResponder.create({onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>24&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,onPanResponderRelease:(_,g)=>{if(g.dx<-45&&nextId)move(1);else if(g.dx>45&&previousId)move(-1);}}),[move,nextId,previousId]);
- const mediaReady=useCallback(()=>{if(currentId)setReadyId(currentId);},[currentId]);
+ function move(direction:-1|1){haptic("tab");setReadyId(null);setPaused(false);setSelected(direction===1?nextId:previousId);}
+ const swipe=PanResponder.create({onMoveShouldSetPanResponder:(_,g)=>!busy&&Math.abs(g.dx)>24&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,onPanResponderRelease:(_,g)=>{if(busy)return;if(g.dx<-45&&nextId)move(1);else if(g.dx>45&&previousId)move(-1);}});
  useEffect(()=>{if(!currentId||current?.video_url||readyId!==currentId||paused||busy||reduced)return;const timer=setTimeout(()=>{setReadyId(null);setSelected(nextId);},6000);return()=>clearTimeout(timer);},[currentId,current?.video_url,readyId,paused,busy,reduced,nextId]);
  useEffect(()=>{if(selected&&!currentId){setSelected(null);setReadyId(null);setPaused(false);}},[selected,currentId]);
  if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={()=>{setSelected(null);setReadyId(null);setPaused(false);}}><SafeAreaView accessibilityViewIsModal style={{flex:1,backgroundColor:t.background}}>
@@ -169,7 +168,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
    <Text style={{color:t.muted,fontSize:12}}>{current.audience==="community"?"Community":"Followers"} · Expires {new Date(current.expires_at).toLocaleString()}</Text>
   </View>
   <ScrollView contentContainerStyle={{flexGrow:1,padding:8,gap:8}}>
-   <View {...swipe.panHandlers} style={{flex:1,justifyContent:"center"}}><FeedMedia key={current.id} userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={!!current.video_url} enabled={true} story height={Math.max(220,height*.56)} onStoryReady={mediaReady}/></View>
+   <View {...swipe.panHandlers} style={{flex:1,justifyContent:"center"}}><FeedMedia key={current.id} userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={!!current.video_url} enabled={true} story height={Math.max(220,height*.56)} onStoryReady={setReadyId}/></View>
    {current.body?<Text style={{color:t.foreground,paddingHorizontal:8}}>{current.body}</Text>:null}
    <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:6}}><Button secondary disabled={!previousId||busy} onPress={()=>move(-1)}>Previous</Button>{!current.video_url&&!reduced?<Button secondary onPress={()=>setPaused(value=>!value)}>{paused?"Resume":"Pause"}</Button>:null}<Button secondary disabled={busy} onPress={()=>move(1)}>{nextId?"Next":"Done"}</Button></View>
    <View onTouchStart={()=>setPaused(true)} style={{gap:5}}>{current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}</View>
