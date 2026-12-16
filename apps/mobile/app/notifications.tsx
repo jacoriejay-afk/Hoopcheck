@@ -2,9 +2,8 @@ import { BrandMoment } from "../components/BrandMoment";
 import {privateGroupNoticeCopy} from "../../../lib/mobile-copy/private-group-notification-copy";
 import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
 import { publishAlertsBadge } from "../src/native/NativeAlertsBadge";
-import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
-import { courtChrome } from "../src/native/courtChrome";
 import {localizedAlerts,alertCategory,alertDirection,loadedAlertLabel} from "../../../lib/alerts/localized-copy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
@@ -13,7 +12,6 @@ import {formatNativeDate,formatNativeNumber} from "../src/native/languageFormat"
 import { refreshNativeChatPush, subscribeChatPushRefresh } from "../src/native/nativeChatPush";
 import {readChatPushPreference} from "../src/native/chatPush";
 import { useHaptics } from "../src/native/haptics";
-import { GlassSurface } from "../components/GlassSurface";
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import MessagesScreen from "./messages";
 import { hoopChatAuthAction } from "../src/native/hoopChatLoad";
@@ -49,7 +47,7 @@ const NoticeRow = memo(function NoticeRow({ item, language, busy, loadingOlder, 
   const ft=(label:string)=>nativeFeatureText(language,label);
       const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
       const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
-      return <View style={{paddingHorizontal:6,borderStartWidth:item.read_at?1:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><Pressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void onOpen(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
+      return <View style={{paddingHorizontal:6,borderStartWidth:item.read_at?0:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><Pressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void onOpen(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
         <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={item.read_at?"notifications-outline":"notifications"} size={16} color={theme.accent}/><Text style={{ color: theme.accent, fontWeight: "700",fontSize:11 }}>{item.read_at ? "" : "● "}{alertCategory(language,item.notification_type,item.target_type)}</Text></View>
         <Text style={{ color: theme.foreground, writingDirection:"auto", fontSize: 16, fontWeight: item.read_at ? "600" : "800" }}>{noticeWords?.title??item.title}</Text>
         <Text style={{ color: theme.foreground,writingDirection:"auto" }}>{noticeWords?.body??item.body}</Text>
@@ -277,10 +275,10 @@ export default function Notifications() {
     void loadOlder();
   }
   const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
-  return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground, direction }}>
+  return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
     <OrangeIdentityHeader includeTopInset />
-    <GlassSurface navigation branded court style={{marginHorizontal:10,marginTop:4,marginBottom:5,paddingHorizontal:12,paddingTop:10,paddingBottom:6,gap:8}}>
-      <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:courtChrome.keyline}}/><View style={{flex:1}}><BrandHeading accessibilityRole="header" size="page" tone={courtChrome.ink}>{ft("Alerts")}</BrandHeading><Text style={{color:courtChrome.quiet,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
+    <View style={{marginTop:4,paddingHorizontal:16,paddingTop:14,gap:8}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:theme.accent}}/><View style={{flex:1}}><BrandHeading accessibilityRole="header" size="hero">{ft("Alerts")}</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap:"wrap", gap: 7 }}>
         {([
           { id: "activity", label: "Activity" },
@@ -292,21 +290,19 @@ export default function Notifications() {
           onPress={() => { haptic("tab"); setSection(tab.id); router.setParams({ tab: tab.id }); }}
           style={({pressed}) => ({
             minHeight: 44, flexGrow:1, flexBasis:75, minWidth:0, paddingHorizontal:6, paddingVertical:4, alignItems: "center", justifyContent: "center",
-            borderRadius: 12, borderWidth: section === tab.id ? 1 : 0,
-            borderColor: courtChrome.keyline,
-            backgroundColor: section === tab.id ? courtChrome.pressed : "transparent",
+            borderBottomWidth:2, borderBottomColor:section===tab.id?theme.accent:"transparent",
             opacity: pressed ? .8 : 1,
           })}>
-          <Text style={{ color: courtChrome.ink,
+          <Text style={{ color: section===tab.id?theme.foreground:theme.muted,
             fontSize: 13, fontWeight: "800",textAlign:"center",flexShrink:1 }}>{tabText(tab.id)}</Text>
         </Pressable>)}
       </View>
-    </GlassSurface>
+    </View>
     {section !== "activity"
       ? <MessagesScreen embedded mode={section === "chat" ? "conversations" : "requests"} />
       : <FlashList style={{flex:1}} ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>
       <View testID="alerts-activity-board" style={{flexDirection:"row",alignItems:"center",gap:stackActivityAction?7:10,flexWrap:stackActivityAction?"wrap":"nowrap",borderBottomWidth:1,borderBottomColor:theme.border,paddingVertical:7}}>
-        <View accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:49,minHeight:48,paddingHorizontal:5,justifyContent:"center",alignItems:"center",backgroundColor:theme.accentSurface,borderStartWidth:3,borderStartColor:theme.accent}}>
+        <View accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:49,minHeight:48,paddingHorizontal:5,justifyContent:"center",alignItems:"center",borderBottomWidth:2,borderBottomColor:theme.accent}}>
           <Ionicons accessible={false} name="notifications-outline" size={22} color={theme.accentText}/>
         </View>
         <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:stackActivityAction?undefined:1,flexGrow:1,flexBasis:stackActivityAction?"70%":undefined,minWidth:0,fontWeight:"700"}}>{loading ? copy.checking : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
@@ -315,7 +311,7 @@ export default function Notifications() {
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
       {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Private HoopChat push preference</Text><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</View>:null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12 }}>{copy[value]}</Text></Pressable>)}</View>
-      <View style={{flexDirection:"row",alignItems:"center",gap:8,borderWidth:1,borderColor:theme.glassBorder,borderRadius:12,paddingHorizontal:10}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:8,borderBottomWidth:1,borderBottomColor:theme.border,paddingHorizontal:10}}>
         <Ionicons name="search-outline" size={18} color={theme.muted}/>
         <TextInput accessibilityLabel={ft("Search loaded alerts")} placeholder={ft("Search loaded alerts")} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minWidth:0,minHeight:44,color:theme.foreground,fontSize:14,textAlign:direction==="rtl"?"right":"left"}}/>
         {query.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={ft("Clear")} onPress={()=>setQuery("")} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close-circle-outline" size={19} color={theme.muted}/></Pressable> : null}

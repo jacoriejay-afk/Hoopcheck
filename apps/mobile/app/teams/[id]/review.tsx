@@ -225,7 +225,7 @@ const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.cre
   starTextSelected: { color: theme.accentText },
   textArea: { minHeight: 150, paddingTop: 13 },
   charCount: { color: theme.muted, fontSize: 12, alignSelf: "flex-end", marginTop: -10, marginBottom: 18 },
-  anonymousRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.card, padding: 14, marginBottom: 16 },
+  anonymousRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "transparent", borderColor: theme.border, borderBottomWidth: 1, borderRadius: 0, padding: 14, marginBottom: 16 },
   anonymousCopy: { flex: 1, minWidth: 0 },
   anonymousTitle: { color: theme.foreground, fontSize: 14, fontWeight: "800" },
   anonymousHint: { color: theme.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },

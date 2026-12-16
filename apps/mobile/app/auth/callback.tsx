@@ -61,7 +61,7 @@ export default function AuthCallback() {
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background, justifyContent: "center", alignItems: "center", padding: 24 },
-  errorCard:{width:"100%",maxWidth:480,alignItems:"center",gap:12,padding:20,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.hero,backgroundColor:theme.surface},
+  errorCard:{width:"100%",maxWidth:480,alignItems:"center",gap:12,padding:20,borderBottomWidth: 1,borderColor:theme.border,borderRadius: 0,backgroundColor: "transparent"},
   title:{fontFamily:"HoopCheckDisplay",fontSize:28,lineHeight:34,color:theme.foreground,textAlign:"center"},
   message: { color: theme.muted, textAlign: "center", lineHeight:22 },
   retry: { minHeight:52, justifyContent:"center", alignItems:"center", width:"100%", backgroundColor: theme.button, paddingVertical: 14, paddingHorizontal: 20, borderRadius: theme.radius.control, marginTop: 20 },

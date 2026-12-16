@@ -12,9 +12,10 @@ const source=readFileSync(new URL("../components/DirectoryIdentity.tsx",import.m
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const stubs={
   "react-native":{View:"View"},
+  "./AppText":{AppText:"MonogramText"},
   "expo-image":{Image:"Image"},
   "../src/directoryArtworkCache":{directoryArtworkCachePolicy},
-  "react-native-svg":{__esModule:true,default:"Svg",Path:"Path",Text:"SvgText"},
+  "react-native-svg":{__esModule:true,default:"MonogramText",Path:"Path",Text:"SvgText"},
   "../src/primitives":{Chip:"Chip"},
   "../src/theme":{useEntryTheme:()=>({crest:{panel:"#111",border:"#444",ink:"#fff"},button:"#ff873c",roles:{women:"#aaa",leagues:"#bbb"},type:{fontFamily:"System"}})},
   "../src/crest":{crestColor:()=>"#222",crestInitials:name=>name.slice(0,2)},
@@ -27,22 +28,22 @@ test("directory crest renders an honest fallback immediately, times out, and ret
   const props={name:"League",kind:"leagues",logoUrl:"https://media.test/a.png"};
   await act(async()=>{tree=create(React.createElement(exports.DirectoryCrest,props));});
   try{
-    assert.equal(tree.root.findAllByType("Svg").length,1);
+    assert.equal(tree.root.findAllByType("MonogramText").length,1);
     assert.equal(tree.root.findByType("Image").props.style.opacity,0);
     assert.equal(tree.root.findAllByProps({accessibilityLabel:"League initials badge"}).length,1);
     await act(async()=>t.mock.timers.tick(8000));
     assert.equal(tree.root.findAllByType("Image").length,0);
-    assert.equal(tree.root.findAllByType("Svg").length,1);
+    assert.equal(tree.root.findAllByType("MonogramText").length,1);
     await act(async()=>tree.update(React.createElement(exports.DirectoryCrest,{...props,logoUrl:"https://media.test/b.png"})));
     await act(async()=>tree.root.findByType("Image").props.onLoad());
-    assert.equal(tree.root.findAllByType("Svg").length,0);
+    assert.equal(tree.root.findAllByType("MonogramText").length,0);
     assert.equal(tree.root.findByType("Image").props.style.opacity,1);
     assert.equal(tree.root.findAllByProps({accessibilityLabel:"League logo"}).length,1);
     await act(async()=>t.mock.timers.tick(8000));
     assert.equal(tree.root.findAllByType("Image").length,1);
     await act(async()=>tree.update(React.createElement(exports.DirectoryCrest,{...props,name:"Another league",logoUrl:"https://media.test/b.png"})));
     assert.equal(tree.root.findByType("Image").props.style.opacity,0);
-    assert.equal(tree.root.findAllByType("Svg").length,1);
+    assert.equal(tree.root.findAllByType("MonogramText").length,1);
     await act(async()=>tree.root.findByType("Image").props.onError());
     assert.equal(tree.root.findAllByType("Image").length,0);
   }finally{await act(async()=>tree.unmount());}
@@ -51,7 +52,7 @@ test("unsafe artwork URLs never mount a network image",async()=>{
   for(const logoUrl of ["http://media.test/logo.png","https://user:password@media.test/logo.png","invalid",null]){
     let tree;
     await act(async()=>{tree=create(React.createElement(exports.DirectoryCrest,{name:"Club",logoUrl}));});
-    try{assert.equal(tree.root.findAllByType("Image").length,0);assert.equal(tree.root.findAllByType("Svg").length,1);}
+    try{assert.equal(tree.root.findAllByType("Image").length,0);assert.equal(tree.root.findAllByType("MonogramText").length,1);}
     finally{await act(async()=>tree.unmount());}
   }
 });

@@ -14,7 +14,6 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { AlertBell } from "../components/AlertBell";
 import { GlassSurface } from "../components/GlassSurface";
 import { BrandLockup } from "../components/BrandLockup";
-import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
 import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -106,12 +105,12 @@ export default function DashboardScreen() {
     }
   }
 
-  const panel = { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: theme.cardRadius };
+  const panel = { backgroundColor: "transparent", borderColor: theme.border };
 
   return (
-    <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
+    <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.background }]}>
       {/* Keep navigation in a separate safe-area row. */}
-      <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }]}>
+      <SafeAreaView edges={["top"]} style={[styles.pinnedHeader, { backgroundColor: theme.background }]}>
           <GlassSurface navigation branded fixedBackdrop court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
@@ -167,7 +166,7 @@ export default function DashboardScreen() {
           {showFanWorkspace ? <RoleHub /> : null}
           <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
           <View style={{gap:8}}>
-            <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
+            <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading size="page" accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
             <ReferenceCategories grid />
           </View>
           {currentAccount ? <>
@@ -231,7 +230,7 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 16, fontWeight: "800" },
   detail: { fontSize: 14, lineHeight: 19, marginTop: 2 },
   sectionTitle: { fontSize: 18, fontWeight: "700", marginTop: 18, marginBottom: 8 },
-  account: { borderWidth: 1, overflow: "hidden" },
+  account: { borderTopWidth: StyleSheet.hairlineWidth },
   identity: { padding: 14, gap: 4 },
   role: { fontSize: 14, textTransform: "capitalize" },
   accountLink: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },

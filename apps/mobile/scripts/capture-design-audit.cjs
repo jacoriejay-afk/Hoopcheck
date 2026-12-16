@@ -9,6 +9,9 @@ const output = process.env.DESIGN_SCREENSHOTS || '/tmp/hoopcheck-route-audit';
 const ids = {player:'11111111-1111-4111-8111-111111111111',team:'22222222-2222-4222-8222-222222222222',league:'33333333-3333-4333-8333-333333333333',coach:'44444444-4444-4444-8444-444444444444'};
 const peerId='55555555-5555-4555-8555-555555555555', threadId='66666666-6666-4666-8666-666666666666';
 const syntheticDate='2026-11-20T17:00:00Z';
+const richerSocial=process.env.DESIGN_RICH_SOCIAL==='true';
+const shotPost='77777777-7777-4777-8777-777777777777';
+const shotAlert='88888888-8888-4888-8888-888888888888';
 const expectReelsOff=process.env.DESIGN_EXPECT_REELS_DISABLED==='true';
 function walk(dir) { return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(dir,e.name)):[path.join(dir,e.name)]); }
 function routeFor(file) {
@@ -52,6 +55,8 @@ const rows={
   for(const variant of variants){
    for(const entry of entries){
     const role=roleFor(entry.route), guest=anonymous.has(entry.route), exp=Math.floor(Date.now()/1000)+3600;
+    const feedFixture=richerSocial&&entry.route==='/feed';
+    const alertsFixture=richerSocial&&entry.route==='/notifications';
     const user={id:ids.player,aud:'authenticated',role:'authenticated',email:'fixture@example.test',user_metadata:{account_type:role}};
     const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',exp,role:'authenticated'})).toString('base64url')+'.fixture';
     const context=await browser.newContext({viewport:{width:variant.width,height:variant.height},colorScheme:variant.theme==='light'?'light':'dark',serviceWorkers:'block'});
@@ -68,7 +73,7 @@ const rows={
       const authorized=!guest&&request.request().headers().authorization==='Bearer '+token;
       const receipt=(value)=>{readReceipts.push(method+' '+url.pathname);return json(value);};
       if(method==='OPTIONS'&&['api.test','fixture.supabase.co'].includes(url.hostname))return json({});
-      if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap'&&method==='GET'&&authorized)return json({user:{id:user.id,displayName:'Olympia Fixture',accountType:role},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:role==='fan'}});
+      if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap'&&method==='GET'&&authorized)return json({user:{id:user.id,displayName:'Olympia Fixture',accountType:role},entitlements:{tier:feedFixture?'pro':'free',hasPaidMembership:feedFixture,canReadHoopFeed:feedFixture,canWriteHoopFeed:feedFixture,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:role==='fan'}});
       if(url.hostname==='fixture.supabase.co'&&url.pathname==='/auth/v1/user'&&method==='GET'&&authorized)return json(user);
       if(url.hostname==='api.test'&&entry.route==='/account/network'&&method==='GET'&&!url.search&&!request.request().headers().authorization){
        if(url.pathname==='/api/network/agents')return receipt({people:[{id:peerId,account_type:'agent',display_name:'Olivia Court Agency',country:'France',agency_name:'Olympia Basketball',experience_summary:'International player representation',identity_checked:false,professionally_reviewed:false}]});
@@ -90,6 +95,8 @@ const rows={
        const rpc=url.pathname.startsWith('/rest/v1/rpc/')?url.pathname.split('/').pop():null;
        if(rpc&&method==='POST'){
         const args=request.request().postDataJSON()||{};
+        if(feedFixture&&rpc==='get_hoopfeed_check_totals'&&Array.isArray(args.post_ids)&&args.post_ids.length===1&&args.post_ids[0]===shotPost)
+         return receipt([{post_id:shotPost,checks_count:8,checked_by_me:false}]);
         if(rpc==='get_own_profile'&&Object.keys(args).length===0)return receipt({id:user.id,account_type:role,preferred_language:variant.language,first_name:'Olympia',last_name:'Fixture',username:'olympia',display_name:'Olympia Fixture',years_pro:5,bio:'Synthetic profile',hometown:'Town',nationality:'US',position:'PG',height:'193 cm',current_country:'France',current_team:'Olympia Basketball Club',free_agent:false,current_country_public:false,profile_visibility:'players_only'});
         if(rpc==='get_public_follow_list'&&args.p_user_id===user.id&&['following','followers'].includes(args.p_mode))return receipt([]);
         if(rpc==='get_own_review_count'&&role==='player'&&args.p_expected_owner===user.id)return receipt({owner_id:user.id,count:0});
@@ -105,6 +112,11 @@ const rows={
        if(method==='GET'&&url.pathname.startsWith('/rest/v1/')){
         const table=url.pathname.split('/').pop();
         const eq=(field,value)=>url.searchParams.get(field)==='eq.'+value;
+        if(feedFixture&&table==='feed_posts'&&eq('status','approved'))
+         return receipt([{id:shotPost,shared_post_id:null,is_pinned:false,author_id:peerId,body:'First open run of the week. What are you working on this season?',image_url:null,image_urls:[],video_url:null,post_kind:'discussion',post_location:'Paris',poll_options:null,created_at:syntheticDate,expires_at:null,profiles:{display_name:'Olympia teammate',account_type:'player',avatar_url:null}}]);
+        if(feedFixture&&['feed_post_archives','feed_post_bookmarks'].includes(table)&&eq('user_id',user.id))return receipt([]);
+        if(alertsFixture&&table==='notifications'&&eq('user_id',user.id))
+         return receipt([{id:shotAlert,user_id:user.id,notification_type:'feed_comment',target_type:'feed_post',target_id:shotPost,title:'New comment on your post',body:'Olympia teammate replied to your open run post.',created_at:syntheticDate,read_at:null}]);
         if(table==='coach_team_assignments'&&entry.route==='/coaches/'+ids.coach&&eq('coach_id',ids.coach)&&eq('active','true'))return receipt([{id:ids.coach,team_id:ids.team,role:'Head coach',season:'2026–27',start_date:'2026-09-01',end_date:null}]);
         if(table==='team_league_memberships'&&entry.route==='/leagues/'+ids.league&&eq('league_id',ids.league)){
          const fields=url.searchParams.get('select');
@@ -144,7 +156,10 @@ const rows={
      page.on('pageerror',e=>faults.push(String(e.message).slice(0,240)));
      await page.goto(new URL(entry.route,base).href,{waitUntil:'domcontentloaded',timeout:15000});
      await page.evaluate(()=>Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,2000))]));
-     await page.waitForTimeout(1200);
+     if (feedFixture || alertsFixture) {
+      const fixtureWord=feedFixture?'First open run of the week.':'New comment on your post';
+      await page.getByText(fixtureWord,{exact:false}).first().waitFor({state:'visible',timeout:8000});
+     } else await page.waitForTimeout(1200);
      const rendered=new URL(page.url()).pathname;
      record.rendered=rendered;
      record.overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1);

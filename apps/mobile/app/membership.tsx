@@ -173,7 +173,7 @@ export default function MembershipScreen() {
   // The owner-bound status response, never a device purchase callback, can show
   // a newly restored Play entitlement before the next account bootstrap.
   const tier=membership?.provider==="google_play"?playReceiptTier(membership):scopedAccount?.tier;
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ direction: nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:16, gap: 14, paddingBottom: 110 }}>
       <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:orangeIdentity.header,padding:20,gap:8,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
       <Reveal><GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800" }}>{tier === "premium" ? "Premium" : tier === "pro" ? "Pro" : tier === "free" ? membershipAccessText(language,"free") : membershipAccessText(language,"status")}</Text>

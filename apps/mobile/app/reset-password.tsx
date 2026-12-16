@@ -1,3 +1,4 @@
+import { BrandHeading } from "../components/BrandHeading";
 import { GlassCard, Input, Button } from "../src/primitives";
 import { BrandLogo } from "../components/BrandLogo";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
@@ -103,7 +104,7 @@ export default function ResetPasswordScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding:16 }}>
         <GlassCard style={styles.container}>
           <View style={{alignItems:"center",marginBottom:18}}><BrandLogo /></View>
-          <Text accessibilityRole="header" style={[styles.title, { fontFamily: "HoopCheckDisplay", fontWeight: "400" }]}>Choose a new password</Text>
+          <BrandHeading accessibilityRole="header" size="hero">Choose a new password</BrandHeading>
           <Text style={styles.subtitle}>Use at least 8 characters. This updates the password for your HoopCheck account.</Text>
           {phase === "checking" ? <Text accessibilityRole="progressbar" style={styles.subtitle}>Validating recovery link…</Text> : null}
           {phase === "confirm" ? <Button onPress={() => void confirmLink()} disabled={busy} style={styles.button}><Text style={styles.buttonText}>Continue to reset password</Text></Button> : null}
@@ -129,10 +130,9 @@ export default function ResetPasswordScreen() {
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background }, flex: { flex: 1 },
   container: { width: "100%", maxWidth: 480, alignSelf: "center", justifyContent: "center", padding: 20, borderRadius: theme.radius.hero },
-  title: { fontSize: 28, fontWeight: "800", color: theme.foreground },
   subtitle: { color: theme.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20 },
   label: { color: theme.foreground, fontWeight: "700", marginBottom: 8, marginTop: 14 },
-  input: { minHeight: 50, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.control, backgroundColor: theme.input, paddingHorizontal: 14, color: theme.foreground, fontSize: 16 },
+  input: { minHeight: 50, borderColor: theme.border, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: "transparent", paddingHorizontal: 14, color: theme.foreground, fontSize: 16 },
   button: { minHeight: 52, borderRadius: theme.radius.control, backgroundColor: theme.button, alignItems: "center", justifyContent: "center", marginTop: 24 },
   linkTarget: { minHeight:44, justifyContent:"center", marginTop:8 },
   link: { color: theme.accentText, fontWeight: "700", textAlign: "center", fontSize:14, textDecorationLine:"underline" },

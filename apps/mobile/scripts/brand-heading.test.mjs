@@ -48,13 +48,13 @@ test("heading roles reserve the bundled display face and keep quiet labels semib
     "../src/theme": {useEntryTheme:()=>theme}, "../src/editorialType": {useEditorialType},
   });
   const render = (size, children="Court report", props={}) => BrandHeading({size,children,...props});
-  for (const role of ["hero","page"]) {
+  for (const role of ["hero","page","section","navigation"]) {
     const style = render(role).props.style[1];
     assert.equal(style.fontFamily,"HoopCheckDisplay");
     assert.equal(style.textTransform,"uppercase");
     assert.equal(style.fontSize,theme.type.brandHeading[role]);
   }
-  for (const [role,face] of [["section","HCBarlowCondensed"],["label","HCBarlowSemi"],["navigation","HCBarlowSemi"]]) {
+  for (const [role,face] of [["label","HCBarlowSemi"]]) {
     const style = render(role).props.style[1];
     assert.equal(style.fontFamily,face);
     assert.equal(style.fontSize,theme.type.brandHeading[role]);

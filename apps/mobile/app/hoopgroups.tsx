@@ -1,4 +1,3 @@
-import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { composerText, type FeedComposerKey } from "../../../lib/mobile-copy/feed-composer-copy";
@@ -34,7 +33,7 @@ export default function HoopGroups() {
       <Button secondary onPress={()=>router.replace("/hoopgroups")}>{ft("Browse HoopGroups")}</Button>
     </ScrollView>
   </SafeAreaView>;
-  return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+  return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={chatDiscussionHint ?? groupAlertId(channel)} commentParent={groupAlertId(params.parent)} commentHint={groupAlertId(params.comment)} fromChat={Boolean(chatDiscussionHint)}
       header={!inviteSlug&&!chatDiscussionHint?<View style={{gap:14}}><GroupMasthead eyebrow="HOOPGROUPS" title={ct("groupFind")} description={ct("groupTagline")}/>
         <GroupSwitchLink label="Team Fan Groups" detail="Find the fan group for a club." onPress={()=>router.push("/team-hub/groups")}/></View>:null}/>:
@@ -42,7 +41,7 @@ export default function HoopGroups() {
       paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:14,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
         <GroupMasthead eyebrow="HOOPGROUPS" title={ct("groupFind")} description="Independent groups are not available yet. Team Fan Groups are listed separately."/>
         <GroupSwitchLink label="Team Fan Groups" detail="Find the fan group for a club." onPress={()=>router.push("/team-hub/groups")}/>
-        <View style={{padding:14,gap:7,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.card,backgroundColor:theme.surface}}>
+        <View style={{paddingVertical:16,gap:7,borderTopWidth:1,borderTopColor:theme.border}}>
           <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:18}}>
             Community spaces are preparing for launch
           </Text>

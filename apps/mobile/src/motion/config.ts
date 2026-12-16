@@ -2,8 +2,8 @@ import { Easing, ReduceMotion } from "react-native-reanimated";
 
 // Transform/opacity only. All animated surfaces share the same UI-thread policy.
 export const motion = {
-  screenTransition: 220,
-  entryTransition: 220,
+  screenTransition: 195,
+  entryTransition: 180,
   pressFeedback: 90,
   tabSettle: 170,
   tabGlyphSettle: 130,

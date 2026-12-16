@@ -34,7 +34,7 @@ export function OrangeIdentityHeader({ includeTopInset = false, onBack, children
   // Fit against the actual space left by actions instead of the outer window.
   const showWordmark = brandWidth >= Math.ceil(markSize * 4.15 + 8);
   const control = { minWidth: 44, minHeight: 44, alignItems: "center" as const, justifyContent: "center" as const };
-  return <View testID="orange-identity-header" style={{ backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground, paddingTop: includeTopInset ? insets.top : 0, paddingLeft: Math.max(12, insets.left), paddingRight: Math.max(12, insets.right) }}>
+  return <View testID="orange-identity-header" style={{ backgroundColor: theme.background, paddingTop: includeTopInset ? insets.top : 0, paddingLeft: Math.max(12, insets.left), paddingRight: Math.max(12, insets.right) }}>
     <GlassSurface navigation branded fixedBackdrop court style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", minHeight: 54, gap: 4, borderRadius:28, paddingHorizontal:8, width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center" }}>
       {onBack ? <CourtPress accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")} onPress={onBack} style={control}><Ionicons name={rtl?"chevron-forward":"chevron-back"} size={23} color="#FFFFFF"/></CourtPress> : null}
       <CourtPress accessibilityRole="button" testID="orange-header-home" accessibilityLabel={nativeNavigationText(language,"Home")} onPress={()=>router.navigate("/dashboard")} style={{minHeight:44,minWidth:44,justifyContent:"center",flex:1}}><View onLayout={measureBrand} style={{width:"100%",overflow:"hidden"}}>
