@@ -8,17 +8,21 @@ import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
 import {nativeDirection} from "../../src/native/languageCopy";
 import {supabase} from "../../src/lib/supabase";
 import {readWithDeadline} from "../../src/native/readDeadline";
+import {placementMilestoneDate} from "../../../../lib/coach-placement/follow-up";
+import {requestNativeAccount} from "../../src/native/accountClient";
+import {CoachPlacementFollowUp} from "../../components/CoachPlacementFollowUp";
 
 const roles=["Head Coach","Assistant Coach","Associate Head Coach","Player Development Coach","Strength & Conditioning Coach","Other"];
 type Team={id:string;name:string;country:string|null;league_name:string|null};
-type Placement={id:string;team_id:string;status:string;requested_role:string|null;reviewer_note:string|null};
+type Placement={id:string;team_id:string;status:string;requested_role:string|null;reviewer_note:string|null;created_at?:string;reviewed_at?:string|null};
 export default function CoachPlacement(){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
  if(!account)return <View style={{padding:16,gap:12}}><Text style={{color:t.foreground}}>{loading?"Checking account…":"Account access unavailable."}</Text><Button secondary onPress={retry}>Retry</Button></View>;
  if(account.user.accountType!=="coach")return <View style={{padding:16,gap:12}}><Text style={{color:t.foreground}}>This area is for coach accounts.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></View>;
- return <PlacementContent key={account.user.id+":"+account.tier} owner={account.user.id} eligible={account.hasPaidMembership&&(account.tier==="pro"||account.tier==="premium")}/>;
+ return <PlacementContent key={account.user.id+":"+account.tier} owner={account.user.id} premium={account.hasPaidMembership&&account.tier==="premium"} eligible={account.hasPaidMembership&&(account.tier==="pro"||account.tier==="premium")}/>;
 }
-function PlacementContent({owner,eligible}:{owner:string;eligible:boolean}){
+function PlacementContent({owner,eligible,premium}:{owner:string;eligible:boolean;premium:boolean}){
+ const tracker=premium&&process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_COACH_TRACKER==="true";
  const t=useEntryTheme(),router=useRouter(),{language}=useNativeLanguage();
  const [verified,setVerified]=useState<boolean|null>(null),[history,setHistory]=useState<Placement[]|null>(null),[clubs,setClubs]=useState<Team[]>([]);
  const [query,setQuery]=useState(""),[results,setResults]=useState<Team[]>([]),[selected,setSelected]=useState<Team|null>(null),[role,setRole]=useState(roles[0]),[note,setNote]=useState("");
@@ -40,7 +44,10 @@ function PlacementContent({owner,eligible}:{owner:string;eligible:boolean}){
   return result.data.coach_verified===true;
  }
  async function readHistory(token:string,signal:AbortSignal){
-  const result=await supabase.from("coach_team_requests").select("id,team_id,status,requested_role,reviewer_note").eq("user_id",owner).setHeader("Authorization","Bearer "+token).order("created_at",{ascending:false}).limit(20).abortSignal(signal);
+  const historyQuery=tracker
+    ? supabase.from("coach_team_requests").select("id,team_id,status,requested_role,reviewer_note,created_at,reviewed_at")
+    : supabase.from("coach_team_requests").select("id,team_id,status,requested_role,reviewer_note");
+  const result=await historyQuery.eq("user_id",owner).setHeader("Authorization","Bearer "+token).order("created_at",{ascending:false}).limit(20).abortSignal(signal);
   if(result.error||!result.data)throw Error("History unavailable");
   const rows=result.data as Placement[],ids=[...new Set(rows.map(row=>row.team_id).filter(Boolean))];
   let teams:Team[]=[];
@@ -99,6 +106,13 @@ function PlacementContent({owner,eligible}:{owner:string;eligible:boolean}){
    if(active(signal)){setNote("");setSelected(null);setResults([]);setMessage("Request submitted for admin review.");}
   },"Request could not be confirmed. Refresh your requests before trying again.");
  }
+ async function mayExportFollowUp(signal:AbortSignal){
+  if(!tracker||!verified||invalid)return false;
+  const token=await identity(signal);
+  const account=await readWithDeadline(()=>requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",token,signal));
+  await identity(signal,token);
+  return active(signal)&&account.user.id===owner&&account.user.accountType==="coach"&&account.hasPaidMembership&&account.tier==="premium";
+ }
  const text={color:t.foreground};
  if(invalid)return <Text accessibilityRole="alert" style={{...text,padding:16}}>Your session changed. Reopen coach placement.</Text>;
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:110,direction:nativeDirection(language)}} keyboardShouldPersistTaps="handled">
@@ -117,6 +131,7 @@ function PlacementContent({owner,eligible}:{owner:string;eligible:boolean}){
    <Button disabled={busy||!selected||uncertain} onPress={submit}>Request team placement</Button>
   </GlassCard>:null}
   {message?<Text accessibilityRole="alert" style={text}>{message}</Text>:null}
-  {history?<GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{...t.type.section,...text}}>Your requests</Text>{history.length?history.map(row=><View key={row.id}><Text style={text}>{clubs.find(team=>team.id===row.team_id)?.name??"Team"} · {row.requested_role??"Coach"} · {row.status}</Text>{row.reviewer_note?<Text style={{color:t.muted}}>{row.reviewer_note}</Text>:null}</View>):<Text style={{color:t.muted}}>No requests yet.</Text>}</GlassCard>:null}
+  {tracker&&verified&&history?<CoachPlacementFollowUp canExport={mayExportFollowUp}/>:null}
+  {history?<GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{...t.type.section,...text}}>Your requests</Text>{history.length?history.map(row=><View key={row.id}><Text style={text}>{clubs.find(team=>team.id===row.team_id)?.name??"Team"} · {row.requested_role??"Coach"} · {row.status}</Text>{tracker&&placementMilestoneDate(row.created_at,language)?<Text style={{color:t.muted}}>Submitted {placementMilestoneDate(row.created_at,language)}</Text>:null}{tracker&&placementMilestoneDate(row.reviewed_at,language)?<Text style={{color:t.muted}}>Reviewed {placementMilestoneDate(row.reviewed_at,language)}</Text>:null}{row.reviewer_note?<Text style={{color:t.muted}}>{row.reviewer_note}</Text>:null}</View>):<Text style={{color:t.muted}}>No requests yet.</Text>}</GlassCard>:null}
  </ScrollView>;
 }
