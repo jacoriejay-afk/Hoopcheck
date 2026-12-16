@@ -1,3 +1,4 @@
+import { nativeNavigationText } from "../src/native/navigationCopy";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {nativeDirection} from "../src/native/languageCopy";
 import {socialFeedbackText,type SocialFeedbackKey} from "../../../lib/mobile-copy/social-feedback-copy";
@@ -49,8 +50,10 @@ import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamD
 
 export function PrivateVideoCapture({purpose,direct=false}:{purpose:PrivateCapturePurpose;direct?:boolean}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
+ const {language}=useNativeLanguage();
+ const offerUpgrade=purpose==="highlight"&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
  if(loading&&!account)return <View style={{flex:1,padding:20,backgroundColor:t.background}}><Text style={{color:t.foreground}}>Checking account…</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
- if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
+ if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text>{offerUpgrade?<Button onPress={()=>router.push("/membership")}>{nativeNavigationText(language,"Membership")}</Button>:null}<Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
  if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
  return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} role={account.user.accountType} paidMembership={account.hasPaidMembership===true} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={account.features.canWriteHoopFeed===true}/>;
 }
@@ -62,7 +65,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
  const t=useEntryTheme(),router=useRouter();
  const {height,width,fontScale}=useWindowDimensions();
  const {stackActions}=socialSurfaceLayout(width,height,fontScale);
- const previewWidth=Math.min(280,Math.max(120,width-72),Math.max(160,height*.48)*9/16),previewHeight=previewWidth*16/9;
+ const previewWidth=Math.min(360,Math.max(120,width-40),Math.max(160,height*.62)*9/16),previewHeight=previewWidth*16/9;
  const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
  const [spotlight,setSpotlight]=useState<HoopCamPoint[]|undefined>(undefined);
  const [floatingText,setFloatingText]=useState<HoopCamFloatingText|undefined>(undefined);
@@ -415,7 +418,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>{feedback("uploadPrivate")}</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
    {purpose==="highlight"?<View style={{gap:8}}>
-    {uri?<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>:<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>}
+    {!uri?<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>:null}
     <Button secondary disabled={busy||open!==null} onPress={confirmDeleteDraft}>{ct("deleteSavedDraft")}</Button>
     <Text style={{color:t.muted}}>{ct("draftLocalNotice")}</Text>
    </View>:null}

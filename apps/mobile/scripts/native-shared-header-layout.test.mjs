@@ -15,7 +15,7 @@ function component(name, { width = 320, fontScale = 1.7, language = "ar" } = {})
     "react-native": { View: "View", Pressable: "Pressable", useWindowDimensions: () => ({ width, fontScale }) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ left: 15, right: 11, top: 50 }) },
     "@expo/vector-icons": { Ionicons: "Ionicons" },
-    "expo-router": { useRouter: () => ({ navigate() {} }) },
+    "expo-router": { useRouter: () => ({ navigate() {} }), usePathname: () => "/dashboard" },
     "../src/native/secondaryChrome": { chromeMaximumWidth: 638 },
     "../src/native/courtChrome": { courtChrome: { ink: "#fff" } },
     "../src/theme": { useEntryTheme: () => ({ dark: false, background: "#fff", spacing: { xs: 4, sm: 8 }, touch: { prominent: 50 }, courtside: { navigation: { touchTarget: 44, iconSize: 23 } } }) },
@@ -45,9 +45,9 @@ test("320 dp RTL header fits the original mark independently of the action and s
   assert.equal(tree.root.findByProps({ testID: "orange-identity-header" }).props.style.paddingTop, 50);
   assert.ok(tree.root.findByType("BrandMark"));
   const measure = width => act(async () => layout().props.onLayout({ nativeEvent: { layout: { width } } }));
-  await measure(119);
+  await measure(107);
   assert.equal(tree.root.findAllByType("BrandLockup").length, 0);
-  await measure(121);
+  await measure(108);
   assert.ok(tree.root.findByType("BrandLockup"));
   assert.ok(tree.root.findByType("CameraAction"));
   assert.ok(tree.root.findByType("AlertBell"));

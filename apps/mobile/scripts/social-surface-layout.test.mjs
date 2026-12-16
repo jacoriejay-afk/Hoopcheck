@@ -33,7 +33,7 @@ test("HoopCam and HoopReels keep large text readable without changing media auth
  const camera=read("../components/PrivateVideoCapture.tsx"),reels=read("../components/CuratedReels.tsx");
  assert.match(camera,/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"/);
  assert.match(camera,/flexDirection:stackActions\?"column":"row"/);
- assert.match(camera,/privateCaptureAllowed\(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled\)/);
+ assert.match(camera,/privateCaptureAllowed\(purpose,account\.user\.accountType,Platform\.OS,nativeCameraEnabled,undefined,account\.hasPaidMembership===true\)/);
  assert.match(reels,/direction:nativeDirection\(language\)/);
  assert.equal((reels.match(/flexDirection:stackActions\?"column":"row"/g)||[]).length,2);
  assert.match(reels,/useCaching: false/);
@@ -55,7 +55,7 @@ test("short HoopCam capture uses a horizontal rail without changing the permissi
  assert.match(camera,/shutterSize=shortViewport\?68:84/);
  assert.match(camera,/flexDirection:shortViewport\?"row":"column"/);
  assert.match(camera,/!permission\?\.granted \? <SafeAreaView style=\{\{flex:1\}\}><ScrollView/);
- assert.match(camera,/if\(mode==="picture"\)photo\(\);else if\(running.current\)stop\(\);/);
+ assert.match(camera,/if\(mode==="picture"\)photo\(\);else if\(recordingLease.current\)stop\(\);else if\(!held.current\)void startVideo\(\);/);
 });
 
 test("Reel player budgets against actual viewport and Android uses a composited texture",()=>{

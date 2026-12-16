@@ -31,7 +31,7 @@ function fixture({enabled=true,platform="ios",rendererAvailable=true,timer=setTi
   if(name==="./hoopCamEdit")return compile("hoopCamEdit.ts",()=>{throw Error("unexpected editor import");});
   throw Error("unexpected module "+name);
  },{},timer);
- const scope=(extra={})=>({owner,role:"player",purpose:"highlight",consent:true,stillCurrent:async()=>true,...extra});
+ const scope=(extra={})=>({owner,role:"player",paidMembership:true,purpose:"highlight",consent:true,stillCurrent:async()=>true,...extra});
  return {bridge,scope,files,shares,deleted,control,render:()=>bridge.renderPrivateHighlight(source,scope())};
 }
 test("verified owner may explicitly share only the branded output; discard clears it",async()=>{
@@ -67,9 +67,9 @@ test("concurrent sharing attempts cannot open duplicate share sheets",async()=>{
 test("denied current session and unavailable share capability remain fail closed",async()=>{
  const f=fixture(),r=await f.render();await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope({stillCurrent:async()=>false})));f.control.availability=async()=>false;await assert.rejects(f.bridge.sharePrivateHighlight(r,f.scope()));assert.equal(f.shares.length,0);
 });
-test("disabled release, missing renderer, wrong role and missing consent cannot render",async()=>{
+test("disabled release, missing renderer, unknown role, unpaid player and missing consent cannot render",async()=>{
  for(const options of [{enabled:false},{rendererAvailable:false},{platform:"web"}]){const f=fixture(options);await assert.rejects(f.render());assert.equal(f.control.raw,null);}
- const f=fixture();for(const extra of [{role:"fan"},{purpose:"verification"},{consent:false}])await assert.rejects(f.bridge.renderPrivateHighlight(source,f.scope(extra)));assert.equal(f.control.raw,null);
+ const f=fixture();for(const extra of [{role:"unknown"},{paidMembership:false},{purpose:"verification"},{consent:false}])await assert.rejects(f.bridge.renderPrivateHighlight(source,f.scope(extra)));assert.equal(f.control.raw,null);
 });
 test("render cancellation cleans output while preserving original",async()=>{
  const f=fixture();let checks=0;await assert.rejects(f.bridge.renderPrivateHighlight(source,f.scope({stillCurrent:async()=>++checks===1})));assert.equal(f.files.has(source),true);assert.equal(f.files.has(f.control.raw.uri),false);assert.equal(f.deleted.length,1);

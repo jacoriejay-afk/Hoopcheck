@@ -27,7 +27,7 @@ test("Explore is downstream of existing account, expiry, block and saved gates",
   assert.match(feed,/data=\{displayPosts\}/);
   assert.match(feed,/const exploring = !reels && !savedOnly && explore\.owner === uid/);
   assert.match(feed,/\["all","explore","saved","reels"\]/);
-  assert.match(feed,/ListHeaderComponent=\{!focusedPost && !reels && !savedOnly && !exploring/);
+  assert.match(feed,/ListHeaderComponent=\{!immersive && !focusedPost && !reels && !savedOnly && !exploring/);
 });
 
 test("server Explore sanitizes terms and distinguishes public post text from creator names",()=>{

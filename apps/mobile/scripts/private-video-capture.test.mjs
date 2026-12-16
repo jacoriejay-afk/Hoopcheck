@@ -101,19 +101,19 @@ test("private submission bounds non-cooperative native operations while preservi
  assert.match(submit,/finally\{[\s\S]*?lock\.current=false/);
 });
 
-// Source contract: native recording must never target a replaced camera or
-// reopen on the tap following a completed hold gesture. Device acceptance is
-// still required for the native Hermes/TurboModule crash.
+// The recording lease and the press identity are independent: native
+// operations stay bound to their originating preview, while a long-press
+// release cannot become a second tap-to-start event.
 test("camera recording guards stale views, permission races and repeated close",()=>{
  const camera=read("../components/HoopCheckCamera.native.tsx");
- assert.ok(camera.includes("recordingView.current=view"));
- assert.ok(camera.includes("camera.current!==view"));
- assert.ok(camera.includes("recordingView.current=null"));
- assert.ok(camera.includes("audioPermissionPending.current||AppState.currentState"));
- assert.ok(camera.includes("finally {audioPermissionPending.current=false;}"));
- assert.ok(camera.includes("if(!mounted.current||closed.current)return"));
- assert.ok(camera.includes("if(pressWasHold.current)return"));
- assert.ok(camera.includes("onPressIn={()=>{pressWasHold.current=false;}}"));
- assert.ok(camera.includes("disabled={!recording&&(!ready||busy)}"));
- assert.ok(camera.includes("disabled={busy} selected={torch}"));
+ assert.match(camera,/const lease=createCameraRecordingLease\(\(\)=>\{if\(camera.current===view\)view.stopRecording\(\);\}/);
+ assert.match(camera,/recordingLease.current=lease/);
+ assert.match(camera,/if\(recordingLease.current===lease\)\{\s*recordingLease.current=null/);
+ assert.match(camera,/audioRequest.current\|\|AppState.currentState!=="active"/);
+ assert.match(camera,/finally \{audioRequest.current=false;/);
+ assert.match(camera,/if\(closing.current\)return;/);
+ assert.match(camera,/onPressIn=\{\(\)=>\{pressWasHold.current=false;\}\}/);
+ assert.match(camera,/if\(pressWasHold.current\)return;/);
+ assert.match(camera,/disabled=\{!ready\|\|audioPending\|\|stopping\|\|\(busy&&!recording\)\}/);
+ assert.match(camera,/disabled=\{busy\} selected=\{torch\}/);
 });
