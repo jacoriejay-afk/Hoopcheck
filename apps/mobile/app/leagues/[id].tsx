@@ -6,7 +6,7 @@ import { EntitySchedule } from "../../components/EntitySchedule";
 import { LeagueClubs } from "../../components/EntityCompetition";
 import { EntityHero } from "../../components/EntityHero";
 import { DetailFacts } from "../../components/DetailFacts";
-import { GlassCard } from "../../src/primitives";
+import { Button, GlassCard } from "../../src/primitives";
 import { useCachedRead, useNetwork } from "../../src/native/network";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Skeleton } from "../../components/Motion";
@@ -16,7 +16,7 @@ import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { readWithDeadline } from "../../src/native/readDeadline";
 import { ScrollView, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../src/lib/supabase";
 
@@ -25,6 +25,7 @@ type League = { id: string; name: string; country: string | null; level: string 
 
 export default function LeagueDetailScreen() {
   const theme = useEntryTheme();
+  const router=useRouter();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
   const styles = createStyles(theme);
@@ -111,6 +112,7 @@ export default function LeagueDetailScreen() {
             <LeagueClubs key={league.id} id={league.id} />
             <View style={styles.reviewsSection}>
               <Text style={styles.reviewsTitle}>Latest reviews</Text>
+              {account?.user.accountType==="player" && account.tier!=="free" && !offline ? <Button secondary onPress={()=>router.push({pathname:"/leagues/[id]/review",params:{id:league.id,leagueName:league.name}})}>Write a league review</Button>:null}
               <Text style={styles.reviewsSubtitle}>{offline ? "Reconnect to revalidate review access. Reviews are not saved offline." : "Approved reviews only · access follows your HoopCheck account permissions"}</Text>
               {reviewsLoading ? <Skeleton review /> : reviewsError ? <Text accessibilityRole="alert" style={styles.reviewsEmpty}>Review access could not be confirmed. Pull to refresh.</Text> : reviews.length ? reviews.map(review => (
                 <GlassCard key={review.id} style={styles.reviewCard}>

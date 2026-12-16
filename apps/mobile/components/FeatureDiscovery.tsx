@@ -20,7 +20,7 @@ import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/play
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 
-type Feature = { title:string; href:Href; group:string; available:boolean; eligible?:boolean };
+type Feature = { title:string; href:Href; group:string; available:boolean; eligible?:boolean; aliases?:string[] };
 export function FeatureDiscovery({ query="" }: {query?:string}) {
  const {account,loading}=useNativeAccount();
  const {language}=useNativeLanguage();
@@ -47,6 +47,11 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
     process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true"||
     process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true"||
     process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true"},
+  {title:"HoopWorld",href:"/account/hoopworld",group:"Basketball tools",available:true,aliases:["world","globe","countries","global basketball"]},
+  {title:"HoopCheck Intelligence",href:"/account/intelligence",group:"Basketball tools",available:process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED==="true",aliases:["intelligence","basketball guidance","contract research","scam protection"]},
+  {title:"Find a league to review",href:"/leagues",group:"Career",eligible:player,available:true,aliases:["league reviews","write league review"]},
+  {title:"Business Opportunities",href:"/account/business-opportunities",group:"Account",available:true,aliases:["sponsorship","partners","ambassadors","business inquiry"]},
+  {title:"Verification Video",href:"/account/verification-video",group:"Career",eligible:player||coach,available:NATIVE2_ENABLED.verificationVideo},
   {title:"Travel Mode",href:"/account/travel-mode",group:"Basketball tools",available:NATIVE2_ENABLED.travelMode},
   {title:"Watchlist",href:"/account/watchlist",group:"Basketball tools",available:true},
   {title:"Player Market",href:"/player-market",group:"Basketball tools",eligible:!!marketRole(role),available:PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready"},
@@ -72,7 +77,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Support",href:"/account/support",group:"Account",available:true},
  ];
  const term=query.trim().toLocaleLowerCase();
- const visible=rows.filter(item=>item.eligible!==false&&(!term||[item.title,ft(item.title),item.group,ft(item.group)].some(value=>value.toLocaleLowerCase().includes(term))));
+ const visible=rows.filter(item=>item.eligible!==false&&(!term||[item.title,ft(item.title),item.group,ft(item.group),...(item.aliases??[])].some(value=>value.toLocaleLowerCase().includes(term))));
  if(!visible.length)return null;
  return <View testID="feature-discovery" style={{gap:12,direction}}>
    <Text accessibilityRole="header" style={{textAlign,color:theme.foreground,fontSize:20,fontWeight:"700"}}>{ft("Explore")}</Text>
