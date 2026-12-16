@@ -5,7 +5,7 @@ import { MfaChallenge } from "./MfaChallenge";
 import { useMfaSession } from "../src/native/mfa";
 import { Onboarding } from "./Onboarding";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Modal, Pressable, Text, View } from "react-native";
+import { AppState, Modal, Platform, Pressable, Text, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { backgroundRequiresLock, consumeFreshSignIn, lockScreenRequired } from "../src/native/lockPolicy";
@@ -14,8 +14,8 @@ import { useDevicePreferences } from "../src/native/preferences";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 
-type Props = { authReady: boolean; openingEligible?: boolean; protectedScreen: boolean; userId: string | null; startupError?: string | null; retryStartup?: () => void; allowOnboarding?: boolean };
-export function AppLock({ authReady, openingEligible = false, protectedScreen, userId, startupError, retryStartup, allowOnboarding = true }: Props) {
+type Props = { authReady: boolean; protectedScreen: boolean; userId: string | null; startupError?: string | null; retryStartup?: () => void; allowOnboarding?: boolean };
+export function AppLock({ authReady, protectedScreen, userId, startupError, retryStartup, allowOnboarding = true }: Props) {
   const { ready, preferences, restoreError, retryRestore } = useDevicePreferences();
   const theme = useEntryTheme();
   const security = useMfaSession();
@@ -96,7 +96,7 @@ export function AppLock({ authReady, openingEligible = false, protectedScreen, u
   if (!needsLock && !needsOnboarding) return null;
   return <Modal visible={true} animationType="none" onRequestClose={() => {}}>{authReady && ready && userId && security.phase === "challenge" && security.state?.owner === userId ? <MfaChallenge key={userId} state={security.state} onVerified={security.retry} /> : !needsLock ? <Onboarding key={userId ?? "guest"} signedIn={Boolean(userId)} /> : <View style={{ flex: 1, justifyContent: "center", backgroundColor: theme.background, padding: 20, gap: 16 }}>
     {bootstrapping ? <>
-      {recoveryMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{recoveryMessage}</Text> : <HoopCheckLoading label="Preparing HoopCheck…" />}
+      {recoveryMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{recoveryMessage}</Text> : Platform.OS === "web" ? <HoopCheckLoading label="Preparing HoopCheck…" /> : <AppOpening ready={false} />}
       {recoveryMessage ? <Pressable accessibilityRole="button" onPress={() => { if (startupError) retryStartup?.(); if (restoreError) void retryRestore(); if (security.phase === "error") security.retry(); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>Try again</Text></Pressable> : null}
       {recoveryMessage ? <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={() => void normalSignIn()} style={{ minHeight: 48, justifyContent: "center" }}><Text accessibilityLiveRegion="polite" style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>{busy ? "Preparing sign-in…" : "Use normal sign-in"}</Text></Pressable> : null}
     </> : <>
@@ -107,6 +107,5 @@ export function AppLock({ authReady, openingEligible = false, protectedScreen, u
     <Pressable accessibilityRole="button" disabled={busy} onPress={() => void normalSignIn()} style={{ minHeight: 48 }}><Text style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>Use normal sign-in</Text></Pressable>
     </>}
     {message ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
-    <AppOpening ready={!bootstrapping || Boolean(recoveryMessage)} disabled={!openingEligible} />
   </View>}</Modal>;
 }
