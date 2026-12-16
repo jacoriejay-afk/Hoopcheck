@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "fix/apple-id-token-intent-exchange": false,
       "fix/market-premium-hosted-owner": false,
       "fix/hoopstories-mobile-completion": false,
       "fix/player-market-premium-gateway": false,
