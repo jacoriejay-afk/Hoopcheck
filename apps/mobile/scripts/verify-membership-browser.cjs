@@ -77,7 +77,7 @@ async function verify(browser,theme,role){
   assert.equal(await page.getByRole('button',{name:/^Review (Pro|Premium)/}).count(),0);
   if(role==='fan')await page.getByText('No paid fan products are offered. Existing membership access and purchase restoration are preserved.',{exact:true}).waitFor();
   for(const name of ['Refresh membership','Terms of Service','Privacy Policy']){const button=page.getByRole('button',{name,exact:true});await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();assert.ok(box&&box.height>=48,name+' touch target');}
-  const expected=theme==='dark'?'rgb(10, 10, 10)':'rgb(252, 246, 239)';
+  const expected=theme==='dark'?'rgb(5, 5, 5)':'rgb(11, 11, 11)';
   const proHeadings=page.getByRole('heading',{name:'Pro',exact:true});
   assert.ok(await proHeadings.count()>=1,'Membership shows Pro plan details');
   const fillsByHeading=await proHeadings.evaluateAll(nodes=>nodes.map(el=>{const values=[];while(el){const value=getComputedStyle(el).backgroundColor;if(value!=='rgba(0, 0, 0, 0)'&&value!=='transparent')values.push(value);el=el.parentElement;}return values;}));

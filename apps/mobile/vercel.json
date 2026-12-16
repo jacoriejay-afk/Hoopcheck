@@ -1,4 +1,5 @@
 {
+  "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
       "fix/native-screen-typography-consistency": false,
