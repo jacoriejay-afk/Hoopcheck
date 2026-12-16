@@ -276,7 +276,7 @@ export default function AccountScreen() {
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           <AccountRow icon="videocam-outline" title="Creator Studio" onPress={()=>router.push("/account/creator-studio")}/>
-          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
+          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
           {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="My Reel submissions" onPress={()=>router.push("/account/reel-submissions")}/> : null}
         </AccountSection>
         {<AccountSection title="Basketball tools">
