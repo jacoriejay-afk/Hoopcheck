@@ -63,7 +63,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  const t=useEntryTheme(),router=useRouter();
  const {height,width,fontScale}=useWindowDimensions();
  const {stackActions}=socialSurfaceLayout(width,height,fontScale);
- const previewWidth=Math.min(280,Math.max(120,width-72),Math.max(160,height*.48)*9/16),previewHeight=previewWidth*16/9;
+ const previewWidth=Math.min(360,Math.max(120,width-40),Math.max(160,height*.62)*9/16),previewHeight=previewWidth*16/9;
  const [preset,setPreset]=useState<HoopCamPreset>("none"),[caption,setCaption]=useState(""),[filter,setFilter]=useState<HoopCamFilter>("original");
  const [spotlight,setSpotlight]=useState<HoopCamPoint[]|undefined>(undefined);
  const [floatingText,setFloatingText]=useState<HoopCamFloatingText|undefined>(undefined);
@@ -416,7 +416,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
    </>:submitted?<Text style={{color:t.foreground}}>{feedback("uploadPrivate")}</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
    {purpose==="highlight"?<View style={{gap:8}}>
-    {uri?<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>:<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>}
+    {!uri?<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>:null}
     <Button secondary disabled={busy||open!==null} onPress={confirmDeleteDraft}>{ct("deleteSavedDraft")}</Button>
     <Text style={{color:t.muted}}>{ct("draftLocalNotice")}</Text>
    </View>:null}
