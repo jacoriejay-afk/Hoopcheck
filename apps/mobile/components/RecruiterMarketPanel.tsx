@@ -1,4 +1,5 @@
-import {recruitingBoard} from "../../../lib/player-market/recruiting-board";
+import {recruitingBoard,recruitingBoardCopy,formatBoardCounts} from "../../../lib/player-market/recruiting-board";
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {useEffect,useRef,useState} from "react";
 import {ScrollView,Text,View} from "react-native";
 import {Button,GlassCard,Input} from "../src/primitives";
@@ -6,6 +7,8 @@ import {useEntryTheme} from "../src/theme";
 import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel,marketPageSize,validRecruiterPage,marketNextPageAllowed,confirmRecruiterMutation} from "../../../lib/player-market/player-market-client";
 export function RecruiterMarketPanel({transport,direction="ltr",showPremiumBoard=false}:{transport:MarketTransport;direction?:"ltr"|"rtl";showPremiumBoard?:boolean}){
  const t=useEntryTheme(),label={color:t.foreground,fontSize:16},muted={color:t.muted,fontSize:14};
+ const {language}=useNativeLanguage();
+ const boardText=recruitingBoardCopy(language);
  const [teams,setTeams]=useState<MarketRecruiterTeam[]>([]),[jobs,setJobs]=useState<MarketRecruiterJob[]>([]),[applicants,setApplicants]=useState<MarketRecruiterApplicant[]>([]);
  const [team,setTeam]=useState(""),[title,setTitle]=useState(""),[position,setPosition]=useState(""),[description,setDescription]=useState(""),[deadline,setDeadline]=useState(""),[selected,setSelected]=useState("");
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
@@ -49,10 +52,10 @@ export function RecruiterMarketPanel({transport,direction="ltr",showPremiumBoard
  <View style={{backgroundColor:t.entityHero.background,borderRadius:t.radius.hero,padding:18,gap:8,borderLeftWidth:4,borderLeftColor:t.button}}><Text style={{color:t.accentSoft,fontWeight:"800",fontSize:11,letterSpacing:2}}>CLUB RECRUITMENT</Text><Text accessibilityRole="header" style={{...t.type.display,color:t.entityHero.ink}}>Recruiter HQ</Text><Text style={{...muted,color:t.entityHero.muted}}>Authorized teams only. New vacancies remain drafts until verification and moderation.</Text></View>
  {error?<><Text accessibilityRole="alert" style={label}>{error}</Text><Button secondary disabled={busy} onPress={()=>setRevision(v=>v+1)}>Refresh and check status</Button></>:null}{notice?<Text accessibilityLiveRegion="polite" style={label}>{notice}</Text>:null}{loading?<Text style={muted}>Loading…</Text>:null}
  {board?<GlassCard style={{gap:8}}>
-  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Recruiting board</Text>
-  <Text style={muted}>Authorized opportunities on this page: {board.active} active, {board.drafts} drafts.</Text>
-  {board.dueSoon.length?<><Text style={label}>Deadlines in the next seven days</Text>{board.dueSoon.map(job=><Button secondary key={job.id} disabled={busy} onPress={()=>selectJob(job.id)}>{`${job.position} · ${job.title} · ${new Date(job.deadline).toLocaleDateString()}`}</Button>)}</>:<Text style={muted}>No upcoming deadlines in this page of active opportunities.</Text>}
-  {board.selectedTitle?<Text style={muted}>{board.selectedTitle}: {board.stages.submitted} new, {board.stages.viewed} viewed, {board.stages.shortlisted} shortlisted on this applicant page.</Text>:null}
+  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{boardText.title}</Text>
+  <Text style={muted}>{formatBoardCounts(boardText.opportunities,board,language)}</Text>
+  {board.dueSoon.length?<><Text style={label}>{boardText.deadlines}</Text>{board.dueSoon.map(job=><Button secondary key={job.id} disabled={busy} onPress={()=>selectJob(job.id)}>{`${job.position} · ${job.title} · ${new Date(job.deadline).toLocaleDateString(language)}`}</Button>)}</>:<Text style={muted}>{boardText.empty}</Text>}
+  {board.selectedTitle?<Text style={muted}>{board.selectedTitle}: {formatBoardCounts(boardText.applicants,board.stages,language)}</Text>:null}
  </GlassCard>:null}
  {!loading&&!error&&<><GlassCard style={{gap:12}}><Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Draft an opportunity</Text><View style={{gap:8}}>{teams.map(x=><Button key={x.team_id} secondary={team!==x.team_id} onPress={()=>setTeam(x.team_id)}>{x.team_name}</Button>)}</View><Input value={title} maxLength={120} accessibilityLabel="Job title" placeholder="Job title" onChangeText={setTitle}/><Input value={position} maxLength={40} accessibilityLabel="Position" placeholder="Position" onChangeText={setPosition}/><Input value={description} maxLength={4000} multiline accessibilityLabel="Job description" placeholder="Description" onChangeText={setDescription}/><Input value={deadline} maxLength={10} accessibilityLabel="Deadline UTC YYYY-MM-DD" placeholder="YYYY-MM-DD" onChangeText={setDeadline}/><Button disabled={busy||!teams.length} onPress={saveDraft}>Save draft</Button></GlassCard>
  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>My opportunities</Text>{!jobs.length?<Text style={muted}>No opportunities on this page.</Text>:null}{jobs.map(j=><GlassCard key={j.id} style={{gap:10}}><Text style={{...label,fontSize:20,fontWeight:"700"}}>{j.title}</Text><Text style={muted}>{j.team_name} · {j.status}</Text><Button secondary disabled={busy} onPress={()=>selectJob(j.id)}>View applicants</Button>{(j.status==="draft"||j.status==="active")&&<Button secondary disabled={busy} onPress={()=>void mutate({action:"close_job",jobId:j.id,filled:false},"Opportunity closed.")}>Close opportunity</Button>}{j.status==="active"&&<Button disabled={busy} onPress={()=>void mutate({action:"close_job",jobId:j.id,filled:true},"Opportunity marked filled.")}>Mark filled</Button>}</GlassCard>)}
