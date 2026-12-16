@@ -59,8 +59,16 @@ test("web dock badge uses verified account count and clears on account switch",(
  const nav=readFileSync(new URL("../../../components/BottomNav.tsx",import.meta.url),"utf8");
  const alerts=readFileSync(new URL("../../../app/notifications/page.tsx",import.meta.url),"utf8");
  assert.match(nav,/badge\?\.owner===userId\?badge\.count:0/);
- // The unified feed no longer loads a role or disables navigation while it resolves.
- assert.doesNotMatch(nav,/setIdentity|accountTypeLoading|feedResolving/);
+ // Role resolution is optional and only selects the player camera dock; it must never block the unified feed or expose another account’s role.
+ assert.doesNotMatch(nav,/accountTypeLoading|feedResolving|\/fan-feed/);
+ assert.match(nav,/const accountType=signedIn&&identity\?\.owner===userId\?identity\.role:null/);
+ assert.match(nav,/setIdentity\(null\)/);
+ assert.match(nav,/if\(!userId\|\|!signedIn\|\|!onFeed\)return/);
+ assert.match(nav,/\.eq\("id",userId\)/);
+ assert.match(nav,/if\(active\)setIdentity\(\{owner:userId,role:/);
+ assert.match(nav,/\[signedIn,userId,onFeed\]/);
+ assert.match(nav,/const socialDock=onFeed&&accountType==="player"/);
+ assert.match(nav,/\(socialDock\?feedItems:items\)\.map/);
  assert.match(nav,/\["\/feed", "hoopFeed", "HoopFeed"\]/);
  assert.match(nav,/const destination = href === "\/" \? "\/dashboard" : href;/);
  assert.match(nav,/setBadge\(null\)/);
