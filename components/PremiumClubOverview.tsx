@@ -2,7 +2,7 @@
 import {useEffect,useState} from "react";
 import {supabase} from "../lib/supabase";
 import {useLanguage} from "./LanguageProvider";
-import {clubOverviewText,parseClubOverview,type ClubOverviewCopyKey,type ClubOverviewRow} from "../lib/team-hq/premium-club-overview";
+import {clubOverviewSessionAction,clubOverviewText,parseClubOverview,type ClubOverviewCopyKey,type ClubOverviewRow} from "../lib/team-hq/premium-club-overview";
 export default function PremiumClubOverview({owner}:{owner:string}){
  const {language,formatNumber}=useLanguage();
  const copy=(key:ClubOverviewCopyKey)=>clubOverviewText(language,key);
@@ -11,7 +11,13 @@ export default function PremiumClubOverview({owner}:{owner:string}){
  useEffect(()=>{
   let live=true;
   const abort=new AbortController();
-  const {data}=supabase.auth.onAuthStateChange(event=>{if(event!=="INITIAL_SESSION"){live=false;abort.abort();setClubs(null);setError(false);}});
+  const timeout=window.setTimeout(()=>{if(live){abort.abort();setError(true);}},15000);
+  const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+   const action=clubOverviewSessionAction(event,session?.user.id??null,owner);
+   if(!live||action==="keep")return;
+   live=false;abort.abort();window.clearTimeout(timeout);setClubs(null);setError(false);
+   if(action==="reload")setRetry(n=>n+1);
+  });
   void(async()=>{
    try{
     const initial=await supabase.auth.getSession(),s=initial.data.session;
@@ -21,10 +27,12 @@ export default function PremiumClubOverview({owner}:{owner:string}){
     if(!r.ok)throw Error("Unavailable");
     const value=parseClubOverview(await r.json(),owner);
     const final=await supabase.auth.getSession();
-    if(live&&!final.error&&final.data.session?.access_token===s.access_token&&value)setClubs(value);
+    if(live&&!abort.signal.aborted&&!final.error&&final.data.session?.access_token===s.access_token&&value)setClubs(value);
+    else if(live&&!abort.signal.aborted)setError(true);
    }catch{if(live)setError(true);}
+   finally{window.clearTimeout(timeout);}
   })();
-  return()=>{live=false;abort.abort();data.subscription.unsubscribe();};
+  return()=>{live=false;abort.abort();window.clearTimeout(timeout);data.subscription.unsubscribe();};
  },[owner,retry]);
  if(!clubs&&!error)return null;
  return <section className="dashboard-card" aria-label={copy("premium")} style={{marginTop:12}}>
