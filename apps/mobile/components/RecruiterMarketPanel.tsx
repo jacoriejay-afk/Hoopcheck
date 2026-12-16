@@ -53,7 +53,7 @@ export function RecruiterMarketPanel({transport,direction="ltr",showPremiumBoard
  {error?<><Text accessibilityRole="alert" style={label}>{error}</Text><Button secondary disabled={busy} onPress={()=>setRevision(v=>v+1)}>Refresh and check status</Button></>:null}{notice?<Text accessibilityLiveRegion="polite" style={label}>{notice}</Text>:null}{loading?<Text style={muted}>Loading…</Text>:null}
  {board?<GlassCard style={{gap:8}}>
   <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{boardText.title}</Text>
-  <Text style={muted}>{formatBoardCounts(boardText.opportunities,board,language)}</Text>
+  <Text style={muted}>{formatBoardCounts(boardText.opportunities,{active:board.active,drafts:board.drafts},language)}</Text>
   {board.dueSoon.length?<><Text style={label}>{boardText.deadlines}</Text>{board.dueSoon.map(job=><Button secondary key={job.id} disabled={busy} onPress={()=>selectJob(job.id)}>{`${job.position} · ${job.title} · ${new Date(job.deadline).toLocaleDateString(language)}`}</Button>)}</>:<Text style={muted}>{boardText.empty}</Text>}
   {board.selectedTitle?<Text style={muted}>{board.selectedTitle}: {formatBoardCounts(boardText.applicants,board.stages,language)}</Text>:null}
  </GlassCard>:null}
