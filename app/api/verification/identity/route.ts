@@ -108,7 +108,10 @@ export async function GET(req:Request){
   const {data:{user},error:userError}=await supabase.auth.getUser(token);
   if(userError||!user)return NextResponse.json({error:"Invalid session"},{status:401});
 
-  const {data:profile,error:profileLookupError}=await supabase.from("profiles")
+  // The provider session pointer is private: authenticated clients cannot select it.
+  // Use the server client only after verifying the bearer, and scope it to that user.
+  const admin=getAdminSupabase();
+  const {data:profile,error:profileLookupError}=await admin.from("profiles")
     .select("account_type,stripe_identity_verification_session_id")
     .eq("id",user.id).maybeSingle();
 
@@ -119,11 +122,10 @@ export async function GET(req:Request){
   if(!profile || !["player","coach"].includes(profile.account_type || ""))
     return NextResponse.json({error:"Only player and coach accounts can check identity verification."},{status:403});
   if(!profile.stripe_identity_verification_session_id)
-    return NextResponse.json({status:"not_started",verified:false});
+    return NextResponse.json({status:"not_started",verified:false},{headers:{"Cache-Control":"private, no-store"}});
 
   // Never trust a session ID stored on the profile by itself. Confirm that the
   // server-side session registry binds this exact Stripe session to this user.
-  const admin=getAdminSupabase();
   const {data:savedSession,error:savedSessionError}=await admin
     .from("identity_verification_sessions")
     .select("user_id")
@@ -186,5 +188,5 @@ export async function GET(req:Request){
     return NextResponse.json({error:"Verification status was checked but HoopCheck could not save the session status."},{status:500});
   }
 
-  return NextResponse.json({status,verified});
+  return NextResponse.json({status,verified},{headers:{"Cache-Control":"private, no-store"}});
 }
