@@ -6,6 +6,7 @@ import { randomUUID } from "expo-crypto";
 import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "expo-secure-store";
 import { supabase } from "../lib/supabase";
 import { useNetwork } from "./network";
+import {adminPushSupported,revokeAdminPushBeforeSignOut} from "./adminPushDevice";
 import { readChatPushPreference, syncChatPushDevice } from "./chatPush";
 import { withAlertDeadline } from "./notifications";
 import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, isGenericChatPush, reconcileChatPush } from "./chatPushLifecycle";
@@ -38,8 +39,10 @@ export function subscribeChatPushRefresh(refresh: (owner: string) => void) {
 }
 
 export async function revokeNativeChatPushBeforeSignOut() {
-  if (!accepted || Platform.OS === "web") return undefined;
+  if (Platform.OS === "web") return undefined;
   const resume = suspendRegistration?.();
+  if(adminPushSupported)await revokeAdminPushBeforeSignOut();
+  if (!accepted) return resume;
   await withAlertDeadline(async signal => {
     const id = await getItemAsync(installKey);
     const result = await supabase.auth.getSession();

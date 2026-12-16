@@ -17,6 +17,7 @@ import { Platform } from "react-native";
 import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
 import { NativeChatPush } from "../src/native/nativeChatPush";
+import { NativeAdminPush } from "../src/native/nativeAdminPush";
 import { NetworkProvider } from "../src/native/network";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
@@ -147,6 +148,7 @@ function RootLayout() {
   return (
     <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
+      <NativeAdminPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
       <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
       <Stack
         screenOptions={({ route }) => ({

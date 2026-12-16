@@ -19,7 +19,12 @@ test("Feed and Groups tabs wrap on compact budgets and both overlays/forms keep 
  assert.match(feed,/maxHeight:"80%",flexShrink:1/);
  assert.match(feed,/keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(share,/type\("name",ct\("sharePost"\)\),flex:1,minWidth:0/);
- assert.match(share,/maxWidth:"42%"/);
+ // Icon-only send actions retain accessible names and fixed touch targets;
+ // long translated names wrap independently of the send control.
+ assert.match(share,/accessibilityLabel=\{\(row\.display_name\|\|"HoopCheck"\)\+" · "\+ct\(sent\.includes\(row\.target_id\)\?"sent":"send"\)\}/);
+ assert.match(share,/flex:1,minWidth:0,fontSize:16,fontWeight:"600"\}\} numberOfLines=\{2\}/);
+ assert.match(share,/width:44,height:44,borderRadius:14/);
+ assert.match(share,/sent\.includes\(row\.target_id\)\?"checkmark":"paper-plane-outline"/);
  assert.match(groups,/hoopgroups-keyboard-frame/);
  assert.match(groups,/flexBasis:wrapTabs\?"46%":0/);
  assert.match(groups,/selected&&member&&channel&&\(!offline/);

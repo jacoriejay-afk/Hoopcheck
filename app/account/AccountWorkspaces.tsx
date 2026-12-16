@@ -14,7 +14,7 @@ export default function AccountWorkspaces({ userId }: { userId: string }) {
       <nav className="hc-social-profile-nav" aria-label="Workspace shortcuts">
         {access.owner && <Link href="/owner-hq" prefetch={false}>Open Owner HQ</Link>}
         {access.ambassador && <Link href="/ambassador-hq" prefetch={false}>Open Ambassador HQ</Link>}
-        {access.staff && <Link href="/admin" prefetch={false}>Admin Control Center</Link>}
+        {access.staff && <Link href="/admin/directory" prefetch={false}>Admin Control Center</Link>}
         {access.owner && <Link href="/admin/ambassadors" prefetch={false}>Ambassador administration</Link>}
         {access.staff && <Link href="/admin/reviews">Manage reviews</Link>}
         {access.staff && <Link href="/admin/hoopgroups">HoopGroups moderation</Link>}
