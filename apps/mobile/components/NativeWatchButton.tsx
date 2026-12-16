@@ -66,9 +66,9 @@ function FollowControl({owner,targetType,targetId,prominent}:{owner:string;targe
  const visibleFollow=followIntent??(entry?.follow===true);
  return <View style={{direction:nativeDirection(language),gap:6,maxWidth:"100%",minWidth:0,flexShrink:1}}>
   <Button secondary={!prominent} style={prominent ? { minHeight: 44, paddingVertical: 7, borderRadius: 7 } : undefined} disabled={busy} onPress={()=>{if(!ready||unavailable){reload();return;}if(entry?.follow){void run({kind:"update",id:entry.id,key:"follow",value:false});return;}void run({kind:"follow-target",targetType,targetId});}}>{label(busy&&followIntent===null?"checking":!ready?"load":visibleFollow?"following":"follow")}</Button>
-  {followIntent!==null?<Text accessibilityLiveRegion="polite" style={{color:prominent?"#FFF":t.muted}}>{label("checking")}</Text>:null}
+  {followIntent!==null?<Text accessibilityLiveRegion="polite" style={{color:t.muted,fontSize:12}}>{label("checking")}</Text>:null}
   {unavailable&&ready&&!busy?<Button secondary onPress={reload}>{label("load")}</Button>:null}
   {ready&&!busy&&!unavailable&&entry?.follow?<Button secondary onPress={()=>router.push("/account/watchlist")}>{label("manage")}</Button>:null}
-  {unavailable?<Text accessibilityRole="alert" style={{color:prominent ? "#FFF" : t.muted}}>{label("unavailable")}</Text>:null}
+  {unavailable?<Text accessibilityRole="alert" style={{color:t.muted}}>{label("unavailable")}</Text>:null}
  </View>;
 }
