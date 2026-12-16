@@ -317,24 +317,26 @@ function SearchContent() {
     countryFilter,
   ].filter(Boolean) as string[])).sort(), [players, coaches, teams, womensTeams, leagues, womensLeagues, countryFilter, overview]);
 
+  const rankPlayers=(items:Player[])=>rankSearch(items,query,item=>({primary:[item.display_name??"",item.username??""],secondary:[item.current_team??"",item.current_country??"",item.country??""]}));
+  const rankDirectory=<T extends {name:string;country:string|null}>(items:T[])=>rankSearch(items,query,item=>({primary:[item.name],secondary:[item.country??""]}));
   const visiblePlayers = resultsCurrent && roleReady && !isFanAccount && (typeFilter === "all" || typeFilter === "players")
-    ? players.filter((x) => (!verifiedOnly || x.player_verified === true) && (!countryFilter || x.country === countryFilter || x.current_country === countryFilter))
+    ? rankPlayers(players.filter((x) => (!verifiedOnly || x.player_verified === true) && (!countryFilter || x.country === countryFilter || x.current_country === countryFilter)))
     : [];
   const visibleCoaches = resultsCurrent && (typeFilter === "all" || typeFilter === "coaches")
-    ? coaches.filter((x) => !countryFilter || x.country === countryFilter)
+    ? rankDirectory(coaches.filter((x) => !countryFilter || x.country === countryFilter))
     : [];
   const visibleTeams = resultsCurrent && (typeFilter === "all" || typeFilter === "mens-teams")
-    ? teams.filter((x) => !countryFilter || x.country === countryFilter)
+    ? rankDirectory(teams.filter((x) => !countryFilter || x.country === countryFilter))
     : [];
   const visibleWomensTeams = resultsCurrent && (typeFilter === "all" || typeFilter === "womens-teams")
-    ? womensTeams.filter((x) => !countryFilter || x.country === countryFilter)
+    ? rankDirectory(womensTeams.filter((x) => !countryFilter || x.country === countryFilter))
     : [];
   const visibleLeagues = resultsCurrent && (typeFilter === "all" || typeFilter === "leagues")
-    ? leagues.filter((x) => !countryFilter || x.country === countryFilter)
+    ? rankDirectory(leagues.filter((x) => !countryFilter || x.country === countryFilter))
     : [];
 
   const visibleWomensLeagues = resultsCurrent && (typeFilter === "all" || typeFilter === "womens-leagues")
-    ? womensLeagues.filter(x => !countryFilter || x.country === countryFilter) : [];
+    ? rankDirectory(womensLeagues.filter(x => !countryFilter || x.country === countryFilter)) : [];
 
   const featureMatches = useMemo(()=> {
     const term=searchInput.trim();

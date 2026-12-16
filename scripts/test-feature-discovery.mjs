@@ -31,3 +31,13 @@ test("workspace discovery is scoped to the current identity and verified grants"
  assert.match(native,/eligible:!!account\.workspaces\?\.ambassador/);
  assert.match(native,/item\.available\?<CourtCardPress/);
 });
+
+test("global search reuses role-filtered feature catalog and stable local ranking",()=>{
+ const web=source("app/search/page.tsx"),native=source("apps/mobile/components/FeatureDiscovery.tsx");
+ assert.match(web,/useAccountWorkspaceAccess\(userId,signedIn\)/);
+ assert.match(web,/Boolean\(grants\?\.\[access\]\)/);
+ assert.match(web,/canDiscover\(access,currentRole\?\.accountType/);
+ assert.match(native,/eligible:canBrowsePlayers\(role\)/);
+ assert.match(native,/item\.eligible!==false/);
+ assert.match(native,/rankSearch\(eligible,term/);
+});

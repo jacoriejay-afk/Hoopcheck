@@ -7,6 +7,7 @@ import { useRouter, type Href } from "expo-router";
 import { CourtCardPress } from "./CourtCardPress";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { discoveryText } from "../src/native/discoveryCopy";
@@ -34,6 +35,14 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
  const role=account.user.accountType;
  const player=role==="player",fan=role==="fan",coach=role==="coach",agent=role==="agent"||role==="scout";
  const rows:Feature[]=[
+  ...(query.trim() ? [
+    {title:"Professional Teams",href:"/teams" as Href,group:"Basketball tools",available:true},
+    {title:"Women’s teams",href:"/womens" as Href,group:"Basketball tools",available:true},
+    {title:"Coaches",href:"/coaches" as Href,group:"Basketball tools",available:true},
+    {title:"Leagues",href:"/leagues" as Href,group:"Basketball tools",available:true},
+    {title:"Women’s leagues",href:"/womens/leagues" as Href,group:"Basketball tools",available:true},
+    {title:"Players",href:"/players" as Href,group:"Basketball tools",available:true,eligible:canBrowsePlayers(role)},
+  ] : []),
   {title:"HoopFeed",href:"/feed",group:"Community",available:account.features.canReadHoopFeed},
   {title:"HoopChat",href:"/messages",group:"Community",available:true},
   {title:"HoopGroups",href:"/hoopgroups",group:"Community",available:true},
