@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "fix/player-market-premium-gateway": false,
       "fix/mobile-experience-dec16": false,
       "fix/final-mobile-feature-visibility": false,
       "fix/player-market-discovery-scope": false,
