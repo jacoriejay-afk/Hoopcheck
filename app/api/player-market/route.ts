@@ -3,6 +3,7 @@ import {createClient} from "@supabase/supabase-js";
 import {executeMarketRequest} from "../../../lib/player-market-api.mjs";
 import {MarketBodyError,readMarketRequest,createMarketServerFetch} from "../../../lib/server/player-market-http.mjs";
 import {playerMarketQaDeployment} from "../../../lib/player-market/player-market-qa.mjs";
+import {getActiveMembershipTier} from "../../../lib/membership-tier";
 import {native2MediaSessionAllowed} from "../../../lib/native2/media-session";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -43,7 +44,11 @@ export async function POST(request:Request){
   if(jwt!==token||signal.aborted)return null;
   const {data,error}=await client.auth.getUser(jwt);
   if(error||!data.user||!await native2MediaSessionAllowed(client,jwt,data.user))return null;
-  const profile=await client.from("profiles").select("id,account_type,is_adult,moderation_status").eq("id",data.user.id).maybeSingle();
+  const [profile,membership]=await Promise.all([
+   client.from("profiles").select("id,account_type,is_adult,moderation_status").eq("id",data.user.id).maybeSingle(),
+   client.from("membership_entitlements").select("plan,status,current_period_end").eq("user_id",data.user.id).maybeSingle(),
+  ]);
+  if(membership.error||getActiveMembershipTier(membership.data)!=="premium")return null;
   if(profile.error||profile.data?.id!==data.user.id||profile.data.is_adult!==true||profile.data.moderation_status!=="normal"||typeof profile.data.account_type!=="string")return null;
   return {authenticated:true as const,role:profile.data.account_type,owner:data.user.id};
  }

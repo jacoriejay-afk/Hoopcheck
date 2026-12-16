@@ -24,7 +24,7 @@ export default function PlayerMarketScreen(){
  if(availability==="unconfigured")return <MarketStatus title="Player Market is temporarily unavailable" detail="The app could not connect to the recruiting service."/>;
  return <MarketAccount/>;
 }
-function MarketStatus({title,detail,retry,signIn}:{title:string;detail?:string;retry?:()=>void;signIn?:boolean}){
+function MarketStatus({title,detail,retry,signIn,premium}:{title:string;detail?:string;retry?:()=>void;signIn?:boolean;premium?:boolean}){
  const theme=useEntryTheme(),router=useRouter();
  const {language}=useNativeLanguage();
  const direction=nativeDirection(language);
@@ -35,12 +35,13 @@ function MarketStatus({title,detail,retry,signIn}:{title:string;detail?:string;r
   {detail?<Text style={{color:theme.muted}}>{ft(detail)}</Text>:null}
   {retry?<Button secondary onPress={retry}>{ft("Try again")}</Button>:null}
   {signIn?<Button onPress={()=>router.push("/sign-in")}>{ft("Sign in")}</Button>:null}
+  {premium?<Button onPress={()=>router.push("/membership")}>{ft("Membership")}</Button>:null}
   <Button secondary onPress={()=>router.replace("/players")}>{ft("Player directory")}</Button>
   </ScrollView>
  </SafeAreaView>;
 }
 function MarketAccount(){
- const theme=useEntryTheme();
+ const theme=useEntryTheme(),router=useRouter();
  const {language}=useNativeLanguage();
  const direction=nativeDirection(language);
  const {offline}=useNetwork();
@@ -79,6 +80,7 @@ function MarketAccount(){
  if(access.kind==="loading")return <MarketStatus title="Checking market access…"/>;
  if(access.kind==="signed-out")return <MarketStatus title="Sign in to use Player Market" signIn/>;
  if(access.kind==="ineligible")return <MarketStatus title="Player Market isn’t available for this account type" detail="Recruiting is available to eligible players, coaches, agents, scouts and team managers."/>;
+ if(access.kind==="premium-required")return <MarketStatus title="Player Market requires Premium" premium/>;
  if(access.kind==="error"||!account||!transport)return <MarketStatus title="Could not verify market access" detail="This isn’t a decision about your eligibility." retry={()=>setRevision(n=>n+1)}/>;
- return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.background}}><View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel direction={direction} transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel direction={direction} transport={transport} showPremiumBoard={process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_RECRUITING_BOARD==="true"&&verifiedAccount?.user.id===account.id&&verifiedAccount.user.accountType==="manager"&&verifiedAccount.hasPaidMembership&&verifiedAccount.tier==="premium"}/>:<PlayerMarketPanel direction={direction} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View></SafeAreaView>;
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.background}}><View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button><Button secondary onPress={()=>router.push("/account/network?kind=agents")}>{nativeFeatureText(language,"Agents & Scouts")}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel direction={direction} transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel direction={direction} transport={transport} showPremiumBoard={process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_RECRUITING_BOARD==="true"&&verifiedAccount?.user.id===account.id&&verifiedAccount.user.accountType==="manager"&&verifiedAccount.hasPaidMembership&&verifiedAccount.tier==="premium"}/>:<PlayerMarketPanel direction={direction} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View></SafeAreaView>;
 }
