@@ -6,4 +6,5 @@ export function createMarketTransport(input:{
  getSession:()=>Promise<{userId:string;token:string}|null>;
  fetcher:(url:string,init:{method:"POST";headers:Record<string,string>;body:string;redirect:"error";cache:"no-store";signal:AbortSignal})=>Promise<Pick<Response,"ok"|"status"|"url"|"redirected"|"json">>;
  platform:"web"|"native";
+ qa?:{enabled:boolean;supabaseUrl?:string;apiOrigin?:string};
 }):MarketTransport;

@@ -1,4 +1,5 @@
 "use client";
+import {groupCommentUrl,readExactGroupComment,useCommentChecks} from "../../apps/mobile/src/native/commentActions";
 import {DestructiveActionDialog} from "../../components/DestructiveActionDialog";
 
 import {findReplyGif,ReplyGif,ReplyGifPicker} from "../../components/ReplyGif";
@@ -39,6 +40,12 @@ function validateGroupPostRows(value:unknown,replies:boolean):Post[]{
 }
 
 const enabled = process.env.NEXT_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true";
+const commentActionsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_COMMENT_ACTIONS==="true";
+function parsedCommentIntent() {
+ if(!commentActionsEnabled||typeof window==="undefined")return null;
+ const q=new URLSearchParams(window.location.search),channel=groupAlertId(q.get("channel")),parent=groupAlertId(q.get("parent")),comment=groupAlertId(q.get("comment"));
+ return channel&&parent&&comment?{channel,parent,comment}:null;
+}
 const groupAlertsEnabled=process.env.NEXT_PUBLIC_HOOPGROUPS_ALERTS_ENABLED==="true";
 const privateAccessEnabled=process.env.NEXT_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED==="true";
 const directoryEnabled=privateAccessEnabled&&process.env.NEXT_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED==="true";
@@ -150,7 +157,7 @@ export default function HoopGroupsPage() {
     const discovered=(spaceResult.data || []) as Space[];
     const channelRows=(channelResult.data||[]) as Channel[];
     const memberIds=(memberResult.data||[]).map(item=>item.space_id);
-    const target=groupAlertsEnabled&&!isGroupPage?groupAlertId(new URLSearchParams(window.location.search).get("channel")):null;
+    const target=(groupAlertsEnabled||parsedCommentIntent())&&!isGroupPage?groupAlertId(new URLSearchParams(window.location.search).get("channel")):null;
     let linked:Awaited<ReturnType<typeof resolveGroupChannelLink>>=null;
     if(target){
       try{linked=await withHoopChatDeadline(async signal=>{const header=await verifiedHeader(user.id,signal);return resolveGroupChannelLink(supabase,user.id,target,header,signal);});}catch{/* Show generic unavailable state. */}
@@ -174,6 +181,8 @@ export default function HoopGroupsPage() {
     if(isGroupPage){setReturnTo(requestedSlug?groupPath(requestedSlug):"/hoopgroups");return;}
     const params=new URLSearchParams(window.location.search),invite=groupAlertId(params.get("invitation")),discussion=groupAlertId(params.get("channel"));
     if(groupAlertsEnabled&&invite){setInvitationHint(invite);setReturnTo("/hoopgroups?invitation="+invite);return;}
+    const commentIntent=parsedCommentIntent();
+    if(commentIntent){const url=groupCommentUrl(commentIntent.channel,commentIntent.parent,commentIntent.comment);if(url)setReturnTo(new URL(url).pathname+new URL(url).search);return;}
     if(groupAlertsEnabled&&discussion){setReturnTo("/hoopgroups?channel="+discussion);return;}
     const query=params.get("group");
     if(query && /^[a-z0-9-]{3,60}$/.test(query))
@@ -330,10 +339,13 @@ export default function HoopGroupsPage() {
               throw Error("Channel access changed.");
             }
           }
+          const validated=validateGroupPostRows(data??[],repliesEnabled);
+          const intent=parsedCommentIntent();
+          const exact=intent?.channel===currentChannel&&!validated.some(row=>row.id===intent.comment&&row.reply_to_id===intent.parent&&row.moderation_status==="approved")?await readExactGroupComment(supabase,currentChannel,intent.parent,intent.comment,header,signal).catch(()=>null):null;
           const after=await verifiedHeader(userId,signal);
           if(after!==header||!current()||signal.aborted)throw Error("Session changed. Refresh messages.");
           if(current()&&!isHidden()&&!signal.aborted)setUnreadSnapshot(counts?{scope,value:counts}:null);
-          return visibleGroupPosts(validateGroupPostRows(data??[],repliesEnabled),userId,blocked).reverse();
+          return [...(exact&&!blocked.has(exact.author_id)?[exact]:[]),...visibleGroupPosts(validated,userId,blocked).reverse()];
         },undefined,request);
         if(current()&&running===request&&!isHidden()){setPostSnapshot({scope,value:rows});setPostError("");startRealtime();}
       }catch{if(current()&&running===request){stopRealtime();setUnreadSnapshot(null);setPostSnapshot(null);setPostError("Messages or membership could not be verified. Refresh to retry.");}}
@@ -511,11 +523,26 @@ export default function HoopGroupsPage() {
         
       </aside>
       <section className={"hc-hoopgroups-chat "+(chatPrefs.density==="compact"?"is-compact ":"")+(chatPrefs.style==="plain"?"is-plain ":"")+(chatPrefs.scale==="large"?"is-large":"")} aria-label="Community channel"><header><div className="hc-hoopgroups-channel-title"><strong>{channel?`# ${channel.name}`:"Discussion"}</strong><small>{joined?"Member discussion · Posts reviewed":"Join to read and post"}</small></div><div className="hc-hoopgroups-chat-tools"><HoopGroupsChatSettings userId={userId} spaceId={selected?.id||""} onChange={setChatPrefs}/><button type="button" className="hc-hoopgroups-refresh" aria-label="Refresh messages" title="Refresh messages" onClick={()=>void refresh()} disabled={!joined || !channel || busy || postLoading}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.5 7a7 7 0 0 1 11.5 1l2 4M4 12l2 4a7 7 0 0 0 11.5 1"/></svg><span>{postLoading?"Loading":"Refresh"}</span></button>{readStateEnabled&&joined&&channel&&<button type="button" disabled={busy||postLoading||Boolean(postError)||!posts.length} onClick={()=>void markVisibleRead()}>Mark loaded messages read</button>}</div></header>
-        <div className="hc-hoopgroups-messages" role="log" aria-label="Community discussion" aria-live="polite" aria-relevant="additions text">{joined ? posts.length ? posts.map(post => <article className={post.author_id===userId?"hc-group-message is-own":"hc-group-message"} key={post.id} id={"group-post-"+post.id}><div className="hc-hoopgroups-post-head"><span className="hc-hoopgroups-post-avatar" aria-hidden="true">{post.author_id===userId?"YOU":"HC"}</span><div><strong>{post.author_id===userId?"You":"Community member"}</strong><small>{new Date(post.created_at).toLocaleString()}</small></div></div>{repliesEnabled&&post.was_reply&&(()=>{const parent=post.reply_to_id?approvedPostsById.get(post.reply_to_id):undefined;return parent?<button type="button" onClick={()=>document.getElementById("group-post-"+parent.id)?.scrollIntoView({block:"nearest"})}>Reply to: {parent.body.slice(0,100)}</button>:<small>Original message unavailable</small>;})()}{findReplyGif(post.body)?<ReplyGif body={post.body}/>:<p>{post.body}</p>}{process.env.NEXT_PUBLIC_HOOPGROUPS_WITHDRAW_ENABLED==="true"&&scope&&post.author_id===userId&&["pending","approved"].includes(post.moderation_status)&&<button type="button" disabled={busy||postLoading||Boolean(postError)} onClick={()=>setWithdrawTarget({scope,id:post.id})}>Remove my post</button>}{repliesEnabled&&post.moderation_status==="approved"&&<button type="button" disabled={busy} onClick={()=>setReplySnapshot({scope,value:post.id})}>Reply</button>}{post.moderation_status!=="approved" ? <small className="hc-group-pending">Pending review · Only you can see this</small> : post.author_id!==userId && <div className="actions"><button type="button" disabled={busy||postLoading||Boolean(postError)} onClick={()=>void report(post)}>Report</button><button type="button" disabled={busy||postLoading||Boolean(postError)} onClick={()=>void block(post)}>Block member</button></div>}</article>) : <p>{postError|| (postLoading?"Loading discussion…":"No approved discussion posts yet.")}</p> : <p>Join this group to see community posts.</p>}</div>
+        <div className="hc-hoopgroups-messages" role="log" aria-label="Community discussion" aria-live="polite" aria-relevant="additions text">{joined ? posts.length ? posts.map(post => <article className={post.author_id===userId?"hc-group-message is-own":"hc-group-message"} key={post.id} id={"group-post-"+post.id} ref={node=>{const intent=parsedCommentIntent();if(node&&intent&&intent.channel===channel?.id&&intent.comment===post.id&&intent.parent===post.reply_to_id&&post.moderation_status==="approved")node.scrollIntoView({block:"nearest"});}}><div className="hc-hoopgroups-post-head"><span className="hc-hoopgroups-post-avatar" aria-hidden="true">{post.author_id===userId?"YOU":"HC"}</span><div><strong>{post.author_id===userId?"You":"Community member"}</strong><small>{new Date(post.created_at).toLocaleString()}</small></div></div>{repliesEnabled&&post.was_reply&&(()=>{const parent=post.reply_to_id?approvedPostsById.get(post.reply_to_id):undefined;return parent?<button type="button" onClick={()=>document.getElementById("group-post-"+parent.id)?.scrollIntoView({block:"nearest"})}>Reply to: {parent.body.slice(0,100)}</button>:<small>Original message unavailable</small>;})()}{findReplyGif(post.body)?<ReplyGif body={post.body}/>:<p>{post.body}</p>}{process.env.NEXT_PUBLIC_HOOPGROUPS_WITHDRAW_ENABLED==="true"&&scope&&post.author_id===userId&&["pending","approved"].includes(post.moderation_status)&&<button type="button" disabled={busy||postLoading||Boolean(postError)} onClick={()=>setWithdrawTarget({scope,id:post.id})}>Remove my post</button>}{commentActionsEnabled&&post.moderation_status==="approved"&&post.reply_to_id&&channel?<GroupReplyActions key={userId+":"+post.id} owner={userId} channel={channel.id} parent={post.reply_to_id} comment={post.id}/>:null}{repliesEnabled&&post.moderation_status==="approved"&&<button type="button" disabled={busy} onClick={()=>setReplySnapshot({scope,value:post.id})}>Reply</button>}{post.moderation_status!=="approved" ? <small className="hc-group-pending">Pending review · Only you can see this</small> : post.author_id!==userId && <div className="actions"><button type="button" disabled={busy||postLoading||Boolean(postError)} onClick={()=>void report(post)}>Report</button><button type="button" disabled={busy||postLoading||Boolean(postError)} onClick={()=>void block(post)}>Block member</button></div>}</article>) : <p>{postError|| (postLoading?"Loading discussion…":"No approved discussion posts yet.")}</p> : <p>Join this group to see community posts.</p>}</div>
         {withdrawTarget&&scope===withdrawTarget.scope&&joined&&posts.some(p=>p.id===withdrawTarget.id&&p.author_id===userId)&&<DestructiveActionDialog title="Remove your discussion post?" body="The post will be hidden from the discussion. Other members’ replies are not deleted." actionLabel="Confirm removal" cancelLabel="Keep post" busyLabel="Removing…" busy={busy} onCancel={()=>setWithdrawTarget(null)} onConfirm={()=>void withdrawPost(withdrawTarget.id)}/>}
         {feedback && <p role="status">{feedback}</p>}
         {joined && channel && <form className="hc-hoopgroups-compose" onSubmit={event=>{event.preventDefault();void send();}}><label htmlFor="hc-group-post">Join the discussion <span className="hc-group-compose-topic"># {channel.name}</span></label>{repliesEnabled&&replyId&&<div><small>{replyParent?"Replying to: "+replyParent.body.slice(0,120):"Original message unavailable"}</small><button type="button" disabled={busy} onClick={()=>setReplySnapshot(null)}>Clear reply</button></div>}<ReplyGifPicker value={draft} onSelect={setDraft} disabled={busy}/><textarea id="hc-group-post" value={draft} maxLength={1200} rows={3} onChange={event=>setDraft(event.target.value)} placeholder="What’s on your mind?" /><div className="hc-group-compose-footer"><small>Reviewed before publication · {draft.length}/1200</small><button type="submit" className="btn" disabled={busy || !draft.trim()}>Post for approval</button></div></form>}
       </section>
     </div>}</>}
   </div></main>;
+}
+
+function GroupReplyActions({owner,channel,parent,comment}:{owner:string;channel:string;parent:string;comment:string}){
+ const [notice,setNotice]=useState("");
+ const checks=useCommentChecks(supabase,"hoopgroups",owner,parent,[comment],true,true);
+ const row=checks.rows[comment];
+ async function share(){
+  const url=groupCommentUrl(channel,parent,comment);if(!url)return;
+  try{if(navigator.share)await navigator.share({title:"HoopCheck",url});else{await navigator.clipboard.writeText(url);setNotice("Comment link copied.");}}catch(error){if(!(error instanceof DOMException&&error.name==="AbortError"))setNotice("Could not share comment.");}
+ }
+ return <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+  <button type="button" aria-label="Check comment" aria-pressed={row?.checked} disabled={checks.pending[comment]} onClick={()=>void checks.toggle(comment)}>✓ {row?.total||""}</button>
+  <button type="button" aria-label="Share comment" onClick={()=>void share()}>Share</button>
+  {(notice||checks.failure)&&<small role="status">{notice||"Check not confirmed."}</small>}
+ </div>;
 }

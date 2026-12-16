@@ -1,6 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
+      "fix/comment-checks-exact-sharing": false,
+      "feat/player-market-courtside-private-qa": false,
       "fix/native-consistent-app-opening": false,
       "integration/build25-reminder-conflict-recovery": false,
       "review/player-club-reviews-native": false,
