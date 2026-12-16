@@ -27,7 +27,7 @@ export type NativeAccount = {
   tier: "free" | "pro" | "premium";
   hasPaidMembership: boolean;
   workspaces?: { owner: boolean; ambassador: boolean };
-  features: { canReadHoopFeed: boolean; canWriteHoopFeed: boolean; canUseLiveGameHub: boolean; canUseLiveGameChat: boolean; canSwitchBasketballSide: boolean; canUseFanGroups: boolean };
+  features: { canWriteReviews?: boolean; canReadHoopFeed: boolean; canWriteHoopFeed: boolean; canUseLiveGameHub: boolean; canUseLiveGameChat: boolean; canSwitchBasketballSide: boolean; canUseFanGroups: boolean };
 };
 // Session ownership is stable across Supabase access-token refreshes. Never use
 // access-token equality as an account-identity check after an async request.
@@ -118,6 +118,8 @@ export function parseNativeAccount(input: unknown): NativeAccount {
     if (typeof rights[key] !== "boolean") throw new Error("Invalid account permissions");
     features[key] = rights[key];
   }
+  // Optional on older backends. Never infer write access from role or price alone.
+  if (rights.canWriteReviews === true && user.accountType === "player" && rights.hasPaidMembership && (rights.tier === "pro" || rights.tier === "premium")) features.canWriteReviews = true;
   const workspace = data.workspaces as Record<string, unknown> | undefined;
   const workspaces = { owner: workspace?.owner === true, ambassador: workspace?.ambassador === true };
   return { workspaces, user: { id: user.id, displayName: typeof user.displayName === "string" ? user.displayName.slice(0, 200) : "", accountType: user.accountType }, tier: rights.tier as NativeAccount["tier"], hasPaidMembership: rights.hasPaidMembership, features };

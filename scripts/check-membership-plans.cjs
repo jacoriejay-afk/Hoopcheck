@@ -31,14 +31,16 @@ test("coach and manager comparison offers Premium, not Pro", () => {
   assert.match(html, /coaches and team managers/i);
 });
 
-test("priced Player choices retain approved prices while unpriced Fan tiers cannot be purchased", () => {
+test("Player prices and clearly labeled standard references preserve unavailable fan checkout", () => {
   const player = render({ audience: "player", billingTerm: "year" });
   assert.match(player, /Choose Pro/);
   assert.match(player, /Choose Premium/);
   assert.match(player, /USD\s*50\.90/);
   assert.match(player, /USD\s*101\.90/);
   const fan = render({ audience: "fan", billingTerm: "year" });
-  assert.match(fan, /Not yet priced/);
+  assert.match(fan, /Standard plan reference only; new fan purchases are unavailable/);
+  assert.match(fan, /USD\s*50\.90/);
+  assert.match(fan, /USD\s*101\.90/);
   assert.match(fan, /Fan membership comparison/);
   assert.doesNotMatch(fan, /\$50\.90|\$101\.90|\$4\.99|\$9\.99/);
   assert.doesNotMatch(fan, /Choose Pro|Choose Premium/);

@@ -48,6 +48,7 @@ export function FeedCheckAction({ checked, count, pulseKey, disabled, busy, onPr
   }, [checked, count, pulseKey, reduced, scale, countLift]);
   const animated = useAnimatedStyle(() => ({ transform: [{translateY:-Math.max(0,scale.get()-1)*45},{ scale: scale.get() * pressScale.get() }] }));
   const animatedCount=useAnimatedStyle(()=>({transform:[{translateY:countLift.get()}]}));
+  const burst=useAnimatedStyle(()=>{const progress=Math.max(0,Math.min(1,(scale.get()-1)/.12));return {opacity:progress*.75,transform:[{scale:1+progress*.55}]};});
   const selected = checked === true;
   const available = checked !== undefined && count !== undefined;
   return <Pressable accessibilityRole="button"
@@ -71,6 +72,7 @@ export function FeedCheckAction({ checked, count, pulseKey, disabled, busy, onPr
       opacity: pressed ? .76 : disabled ? .6 : 1,
     })}>
     <Animated.View pointerEvents="none" style={animated}>
+      <Animated.View pointerEvents="none" accessible={false} style={[{position:"absolute",top:0,left:0,width:22,height:22,borderWidth:1.5,borderRadius:11,borderColor:theme.accent},burst]}/>
       <Ionicons name={selected ? "arrow-up-circle" : "arrow-up-circle-outline"}
         color={selected ? theme.accent : theme.muted} size={22} />
     </Animated.View>

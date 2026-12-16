@@ -160,8 +160,8 @@ export default function SearchScreen() {
     const { row } = item;
     const path = searchResultPath(group.kind, row.id);
     return <CourtCardPress testID="directory-search-result" style={({ pressed }) => ({
-      minHeight:54,opacity:!path ? .6 : 1,paddingVertical:8,paddingHorizontal:3,flexDirection:"row",alignItems:"center",gap:10,
-      borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,backgroundColor:pressed?theme.accentSurface:"transparent",
+      minHeight:60,opacity:!path ? .6 : 1,paddingVertical:8,paddingHorizontal:10,flexDirection:"row",alignItems:"center",gap:10,minWidth:0,marginBottom:6,
+      borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:12,backgroundColor:pressed?theme.accentSurface:theme.surface,
     })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}>
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:33,height:33,alignItems:"center",justifyContent:"center",}}>
         <Ionicons accessible={false} name={marks[group.kind]} size={19} color={theme.accentText}/>

@@ -63,14 +63,22 @@ export default function ManagerGameSubmissions({teamId}:{teamId:string}){
   let confirmed=false;
   const timer=setTimeout(()=>{ctl.abort();if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);if(!confirmed)setMessage("Submission could not be confirmed. Retry unchanged to check the same request.");}},12000);
   try{
-   const {data:{user},error:authError}=await supabase.auth.getUser();
-   if(authError||user?.id!==uid||owner.current!==uid||ctl.signal.aborted)throw Error("Session unavailable");
-   const {data,error}=await supabase.rpc("hoopdata_submit_manager_game",{...payload,p_request:requestId}).abortSignal(ctl.signal);
-   if(owner.current!==uid||inFlight.current!==ctl)return;
-   if(error||!data||!uuid.test(data.id)||!["pending","approved","rejected"].includes(data.status))throw Error("Proposal not confirmed");
+   const initial=await supabase.auth.getSession(),session=initial.data.session,token=session?.access_token;
+   if(initial.error||session?.user.id!==uid||!token||!/^\S{1,16384}$/.test(token)||owner.current!==uid||inFlight.current!==ctl||ctl.signal.aborted)throw Error("Session unavailable");
+   const {data:{user},error:authError}=await supabase.auth.getUser(token);
+   const assertCurrent=async()=>{
+    const now=await supabase.auth.getSession();
+    if(now.error||now.data.session?.user.id!==uid||now.data.session.access_token!==token||owner.current!==uid||inFlight.current!==ctl||ctl.signal.aborted)throw Error("Session unavailable");
+   };
+   if(authError||user?.id!==uid)throw Error("Session unavailable");
+   await assertCurrent();
+   const {data,error}=await supabase.rpc("hoopdata_submit_manager_game",{...payload,p_request:requestId}).setHeader("Authorization","Bearer "+token).abortSignal(ctl.signal);
+   await assertCurrent();
+   if(error||!data||typeof data!=="object"||Array.isArray(data)||Object.keys(data).length!==2||typeof data.id!=="string"||!uuid.test(data.id)||!["pending","approved","rejected"].includes(data.status))throw Error("Proposal not confirmed");
    confirmed=true;attempt.current=null;setEvidence("");setTip("");setScore("");setOtherScore("");setOpponent("");
    setMessage(data.status==="pending"?"Proposal recorded for independent review. Official scores are unchanged.":"This proposal has already been reviewed.");
-   const result=await supabase.from("hoopdata_manager_submissions").select("id,kind,scheduled_at,opponent_team_id,team_score,opponent_score,status,review_note").eq("submitted_by",uid).eq("team_id",teamId).order("submitted_at",{ascending:false}).limit(25).abortSignal(ctl.signal);
+   const result=await supabase.from("hoopdata_manager_submissions").select("id,kind,scheduled_at,opponent_team_id,team_score,opponent_score,status,review_note").eq("submitted_by",uid).eq("team_id",teamId).order("submitted_at",{ascending:false}).limit(25).setHeader("Authorization","Bearer "+token).abortSignal(ctl.signal);
+   await assertCurrent();
    if(inFlight.current===ctl&&owner.current===uid&&!result.error)setHistory((result.data??[]) as Proposal[]);
   }catch{if(!confirmed&&inFlight.current===ctl&&owner.current===uid)setMessage("Submission could not be confirmed. Retry unchanged to check the same request; official scores are unchanged.");}
   finally{clearTimeout(timer);if(inFlight.current===ctl){inFlight.current=null;setSubmitting(false);}}

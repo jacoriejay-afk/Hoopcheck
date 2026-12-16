@@ -1,13 +1,11 @@
+import { arenaApiEndpoint } from "./arenaApiEndpoint.ts";
 import type {NativeJsonFetch} from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 import {arenaPublicLogo} from "./arenaLogo.ts";
 export const nativeArenaSelfEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true";
 export const arenaSelfEndpoint="https://hoopcheck.online/api/native2/arena-self-checkin";
 export function arenaSelfUrl(origin:string){
- const url=new URL(origin);
- if(url.protocol!=="https:"||url.username||url.password||url.port||url.pathname!=="/"||url.search||url.hash)throw Error("Self check-in unavailable");
- url.pathname="/api/native2/arena-self-checkin";
- return url.href;
+ return arenaApiEndpoint("arena-self-checkin", origin);
 }
 const configuredOrigin=()=>process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

@@ -9,7 +9,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -29,6 +29,9 @@ import { nativeArenaClubEnabled } from "../src/native/arenaClubSetup";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/player-market/player-market-release";
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
+import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
+import { nativeCameraEnabled } from "../src/native/cameraCapture";
+import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { supabase } from "../src/lib/supabase";
 import { useActiveScreen } from "../src/native/useActiveScreen";
@@ -271,16 +274,19 @@ export default function AccountScreen() {
           {account.user.accountType==="player"?<CourtCardPress accessibilityRole="link" accessibilityLabel="HoopJourney · Career Passport" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></CourtCardPress>:null}
         </View>
         <AccountSection title="Create">
+          <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           <AccountRow icon="videocam-outline" title="Creator Studio" onPress={()=>router.push("/account/creator-studio")}/>
-          {accountType === "player" && NATIVE2_ENABLED.highlightCamera ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
+          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
           {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="My Reel submissions" onPress={()=>router.push("/account/reel-submissions")}/> : null}
         </AccountSection>
-        {account.features.canUseLiveGameHub || canUseAttendance || canUseMarket || NATIVE2_ENABLED.travelMode ? <AccountSection title="Basketball tools">
+        {<AccountSection title="Basketball tools">
+          <AccountRow icon="globe-outline" title="HoopWorld" onPress={()=>router.push("/account/hoopworld")}/>
+          {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED==="true" ? <AccountRow icon="bulb-outline" title="HoopCheck Intelligence" onPress={()=>router.push("/account/intelligence")}/> : null}
           {account.features.canUseLiveGameHub ? <AccountRow icon="calendar-outline" title="Game Schedule" onPress={()=>router.push("/fan-live")}/> : null}
           {canUseAttendance ? <AccountRow icon="location-outline" title="Arena Check-in" onPress={()=>router.push("/account/attendance")}/> : null}
           {canUseMarket ? <AccountRow icon="briefcase-outline" title="Player Market" onPress={()=>router.push("/player-market")}/> : null}
           {NATIVE2_ENABLED.travelMode ? <AccountRow icon="globe-outline" title="Travel Mode" onPress={()=>router.push("/account/travel-mode")}/> : null}
-        </AccountSection> : null}
+        </AccountSection>}
         {account.user.accountType === "player" || account.user.accountType === "coach" ? <AccountSection title="Career">
           {account.user.accountType === "coach" ? <AccountRow icon="briefcase-outline" title="Coach Placement" onPress={()=>router.push("/account/coach-placement")}/> : null}
           {(account.user.accountType === "player" || account.user.accountType === "coach") ? <AccountRow icon="id-card-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")}/> : null}

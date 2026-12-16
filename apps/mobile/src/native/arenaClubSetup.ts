@@ -1,3 +1,4 @@
+import { arenaApiEndpoint } from "./arenaApiEndpoint.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 export const nativeArenaClubEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_CLUB_STATUS_ENABLED==="true";
 export const arenaClubEndpoint="https://hoopcheck.online/api/native2/arena-club-status";
@@ -22,7 +23,8 @@ export function parseClubSetup(value:unknown,teamId:string):{games:ClubSetupGame
 export async function readArenaClubSetup(teamId:string,token:string,signal:AbortSignal,request:typeof fetch=fetch){
  if(!uuid.test(teamId)||!token||token.length>8192||/\s/.test(token)||signal.aborted)throw Error("Unavailable");
  const id=teamId.toLowerCase();
- const result=await awaitAbortable(()=>request(arenaClubEndpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({teamId:id}),signal,cache:"no-store",redirect:"error"}),signal,"Unavailable");
- if(!result.ok||result.redirected||result.url!==arenaClubEndpoint||signal.aborted)throw Error("Unavailable");
+ const endpoint=arenaApiEndpoint("arena-club-status");
+ const result=await awaitAbortable(()=>request(endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({teamId:id}),signal,cache:"no-store",redirect:"error"}),signal,"Unavailable");
+ if(!result.ok||result.redirected||result.url!==endpoint||signal.aborted)throw Error("Unavailable");
  return parseClubSetup(await awaitAbortable(()=>result.json(),signal,"Unavailable"),id);
 }
