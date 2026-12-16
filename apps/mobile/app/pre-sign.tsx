@@ -1,3 +1,6 @@
+import { PremiumOfferCompare } from "../components/PremiumOfferCompare";
+import { useNativeAccount } from "../src/native/useNativeAccount";
+import { useActiveScreen } from "../src/native/useActiveScreen";
 import { GlassSurface } from "../components/GlassSurface";
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -33,6 +36,8 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
   const theme = useEntryTheme();
   const router = useRouter();
   const reduced = useMotionSetting();
+  const { account } = useNativeAccount();
+  const active = useActiveScreen();
   const [reviewed, setReviewed] = useState<CheckId[]>([]);
   const [ready,setReady]=useState(!storageKey),[busy,setBusy]=useState(false),[storageError,setStorageError]=useState(""),[revision,setRevision]=useState(0);
   const mounted=useRef(false),locked=useRef(false);
@@ -83,6 +88,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
         }, fillStyle]} />
       </View></GlassSurface>
       {team?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>{team.directory==="women"?"Women’s":"Men’s"} club research</Text><Text style={{color:theme.muted}}>Research the selected club using its available profile and review information. Existing account permissions apply; missing information is not verification.</Text><Button secondary onPress={()=>router.push(team.directory==="women"?{pathname:"/womens/[id]",params:{id:team.id}}:{pathname:"/teams/[id]",params:{id:team.id}})}>Open selected club</Button><Button secondary onPress={()=>router.replace("/pre-sign")}>General checklist</Button></GlassCard>:null}
+      {process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_OFFER_COMPARE==="true"&&active&&owner&&account?.user.id===owner&&account.user.accountType==="player"&&account.hasPaidMembership&&account.tier==="premium"?<PremiumOfferCompare key={owner}/>:null}
       {preSignChecks.map(check => {
         const checked = reviewed.includes(check.id);
         const research=preSignNativeResearch(check,team,courtsideFeatures.teamRosterHistory,process.env.EXPO_PUBLIC_HOOPCHECK_API_URL??"");
