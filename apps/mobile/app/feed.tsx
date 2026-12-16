@@ -76,7 +76,6 @@ import { useEntryTheme } from "../src/theme";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useNativeAccount } from "../src/native/useNativeAccount";
-import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { useNativeDraft } from "../src/native/drafts";
 import { useNetwork, requireOnline } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
