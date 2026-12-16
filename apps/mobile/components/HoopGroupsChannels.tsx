@@ -55,6 +55,8 @@ function validateGroupPostRows(value:unknown,replies:boolean):Post[]{
  });
 }
 
+import {DestructiveActionSheet} from "./DestructiveActionSheet";
+const ownerWithdrawalEnabled=process.env.EXPO_PUBLIC_HOOPGROUPS_WITHDRAW_ENABLED==="true";
 const groupAlertsEnabled=process.env.EXPO_PUBLIC_HOOPGROUPS_ALERTS_ENABLED==="true";
 const privateAccessEnabled=process.env.EXPO_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED==="true";
 const directoryEnabled=privateAccessEnabled&&process.env.EXPO_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED==="true";
@@ -126,6 +128,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const [draftState,setDraftState]=useState<{channelId:string;value:string}|null>(null);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
+  const [withdrawTarget,setWithdrawTarget]=useState<{owner:string;channel:string;id:string}|null>(null);
   const mutationLocked=useRef(false);
   const groupMutationController=useRef<AbortController|null>(null);
   const pendingCreation=useRef<{draft:string;slug:string}|null>(null);
@@ -611,6 +614,21 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     }
   }
 
+  async function withdrawPost(id:string){
+    if(!ownerWithdrawalEnabled||!userId||offline||busy||!member||!channel||postLoading||postError||mutationLocked.current||!posts.some(p=>p.id===id&&p.author_id===userId&&["pending","approved"].includes(p.moderation_status)))return;
+    const activeChannel=channel.id;
+    mutationLocked.current=true;setBusy(true);setError("");
+    try{
+      await runGroupWrite(async(token,signal)=>{
+        const {data,error}=await supabase.rpc("withdraw_own_hoop_group_post",{p_space:channel.space_id,p_channel:activeChannel,p_post:id}).setHeader("Authorization","Bearer "+token).abortSignal(signal);
+        if(error||data!==id)throw Error("Removal unconfirmed.");
+      });
+      setPostSnapshot(current=>current?.channelId===activeChannel?{...current,posts:current.posts.filter(p=>p.id!==id)}:current);
+      setReplySnapshot(current=>current?.channelId===activeChannel&&current.id===id?null:current);
+      setWithdrawTarget(null);setPostRefresh(v=>v+1);setError("Post removed from the discussion.");
+    }catch{setError("Removal could not be confirmed. Refresh and try again.");}
+    finally{mutationLocked.current=false;setBusy(false);}
+  }
   async function removeSaved(message: GroupSend) {
     if (!outbox || delivery.current || mutationLocked.current) return;
     mutationLocked.current = true;
@@ -723,6 +741,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
               <Text style={{color:theme.accentText}} numberOfLines={2}>{parent.body.slice(0,100)}</Text>
             </Pressable> : <Text style={{color:theme.muted}}>Original message unavailable</Text>) : null}
           <Text style={{...theme.type.body,color:theme.foreground,fontSize:16,lineHeight:24}}>{post.body}</Text>
+          {ownerWithdrawalEnabled&&own&&(approved||post.moderation_status==="pending")&&channel?<Button secondary disabled={busy||postLoading||Boolean(postError)} onPress={()=>setWithdrawTarget({owner:userId,channel:channel.id,id:post.id})}>Remove my post</Button>:null}
           {!approved?<Text style={{color:theme.accentText,fontSize:12}}>Pending review · visible only to you</Text>:null}
           {approved && repliesEnabled?<View style={{borderTopWidth:1,borderColor:theme.border,flexDirection:"row",flexWrap:"wrap",gap:8}}>
             <Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
@@ -914,5 +933,5 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       </View>:null}
     {showDirectory&&Boolean(userId)&&!loading&&!filtered.length&&!error&&!offline?<View style={{gap:6}}>{userId && filter==="discover" && !spaces.length && !query.trim() && !directoryApplied && directoryPage===1 && !directoryNext ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{color:theme.muted}}>
       {groupDirectorySearching(directoryEnabled,query,directoryApplied)?ft("No matching results."):filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities are available yet."}
-    </Text></View>:null}</View>}/></KeyboardAvoidingView>;
+    </Text></View>:null}</View>}/><DestructiveActionSheet open={Boolean(withdrawTarget&&withdrawTarget.owner===userId&&withdrawTarget.channel===channel?.id&&member&&posts.some(p=>p.id===withdrawTarget.id&&p.author_id===userId))} title="Remove your discussion post?" body="The post will be hidden from the discussion. Other members’ replies are not deleted." actionLabel="Confirm removal" cancelLabel="Keep post" busyLabel="Removing…" busy={busy} onCancel={()=>setWithdrawTarget(null)} onConfirm={()=>{if(withdrawTarget)void withdrawPost(withdrawTarget.id);}}/></KeyboardAvoidingView>;
 }
