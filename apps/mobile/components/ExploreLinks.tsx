@@ -2,7 +2,9 @@ import { CourtCardPress } from "./CourtCardPress";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
 import { nativeFeatureText } from "../src/native/featureCopy";
-import { Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { AppText as Text } from "./AppText";
+import { BrandHeading } from "./BrandHeading";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme } from "../src/theme";
@@ -39,7 +41,7 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
   return <View style={{gap:18,direction:nativeDirection(language)}}>
     {grouped && account ? <HoopWorld /> : null}
     {priority.length && !hideCoreDirectories ? <Text accessibilityRole="header" style={{ width: "100%", color: theme.muted, fontSize: 12, fontWeight: "700" }}>{ft("Suggested for your role")}</Text> : null}
-    {sections.filter(section => section.items.length > 0).map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:theme.type.ui.fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-.4}}>{ft(section.title)}</Text>:null}<View style={gridStyle}>
+    {sections.filter(section => section.items.length > 0).map(section=><View key={section.title || "all"} style={{gap:8}}>{section.title?<BrandHeading accessibilityRole="header" size="page">{ft(section.title)}</BrandHeading>:null}<View style={gridStyle}>
     {section.items.map((item) =>
       <CourtCardPress key={item.href} accessibilityRole="link" accessibilityLabel={ft(item.title)}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.href)}
@@ -47,17 +49,16 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
           flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center",
           ...(compact ? { width: "48%" as const, flexGrow: 1, minWidth:0, minHeight: 96, paddingHorizontal: 10, paddingVertical: 9, gap: 6 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
-          borderRadius: theme.radius.card,
-          borderWidth: 1, borderColor: pressed ? theme.accent : theme.border,
-          backgroundColor: pressed ? theme.accentSurface : theme.surface,
+          borderTopWidth: StyleSheet.hairlineWidth, borderColor: pressed ? theme.accent : theme.border,
+          backgroundColor: pressed ? theme.accentSurface : "transparent",
         })}>
-        <View style={{width:compact?38:42,height:compact?38:42,borderRadius:12,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?24:24} color={item.href==="/womens"&&compact?theme.brand.women:theme.accent}/></View>
+        <View style={{width:compact?38:42,height:compact?38:42,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?24:24} color={theme.accent}/></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 15 : undefined,
             fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{ft(item.title)}</Text>
           {!compact || priority.includes(item.href) ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{ft(item.detail)}</Text> : null}
         </View>
-        {!compact ? <Ionicons name={nativeDirection(language)==="rtl"?"chevron-back":"chevron-forward"} size={17} color={theme.muted} /> : null}
+        {!compact ? <Ionicons name={nativeDirection(language)==="rtl"?"arrow-back":"arrow-forward"} size={17} color={theme.muted} /> : null}
       </CourtCardPress>)}</View></View>)}
     {!publicOnly ? <View style={{gap:8}}>{grouped?<Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:19}}>{ft("Professional network & safety")}</Text>:null}<View style={gridStyle}>{([
       { kind: "agents", title: "Agents & Scouts", detail: "Discover professional showcases", icon: "briefcase-outline" },
@@ -70,15 +71,15 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
           flexDirection: "row", alignItems: "center",
           ...(compact ? { width: "48%" as const, flexGrow: 1, minWidth:0, minHeight: 72, paddingHorizontal: 10, paddingVertical: 9, gap: 6 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
-          borderRadius: theme.radius.control, borderCurve: "continuous" as const, borderWidth: 1, borderColor: theme.border,
-          backgroundColor: pressed ? theme.accentSurface : theme.surface,
+          borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border,
+          backgroundColor: pressed ? theme.accentSurface : "transparent",
         })}>
-        <View style={{width:compact?34:42,height:compact?34:42,borderRadius:10,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={compact ? 20 : 23} color={theme.accent} /></View>
+        <View style={{width:compact?34:42,height:compact?34:42,alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={compact ? 20 : 23} color={theme.accent} /></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text numberOfLines={compact ? 2 : undefined} style={{ color: theme.foreground, fontSize: compact ? 14 : undefined, fontWeight: compact ? "700" : undefined, ...(!compact ? theme.type.section : {}) }}>{ft(item.title)}</Text>
           {!compact ? <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>{ft(item.detail)}</Text> : null}
         </View>
-        {!compact ? <Ionicons name={nativeDirection(language)==="rtl"?"chevron-back":"chevron-forward"} size={17} color={theme.foreground} /> : null}
+        {!compact ? <Ionicons name={nativeDirection(language)==="rtl"?"arrow-back":"arrow-forward"} size={17} color={theme.foreground} /> : null}
       </CourtCardPress>)}</View></View> : null}
   </View>;
 }

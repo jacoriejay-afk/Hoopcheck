@@ -11,7 +11,8 @@ import { MembershipExitFeedback } from "../components/MembershipExitFeedback";
 import { MembershipPreview } from "../components/MembershipPreview";
 import { Reveal } from "../components/Motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { AppState, Linking, Platform, Pressable, ScrollView, View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, GlassCard } from "../src/primitives";
@@ -172,9 +173,9 @@ export default function MembershipScreen() {
   // The owner-bound status response, never a device purchase callback, can show
   // a newly restored Play entitlement before the next account bootstrap.
   const tier=membership?.provider==="google_play"?playReceiptTier(membership):scopedAccount?.tier;
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ direction: nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:12, gap: 10, paddingBottom: 90 }}>
-      <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:orangeIdentity.header,padding:14,gap:5,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,fontSize:24,lineHeight:30,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
+      <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:orangeIdentity.header,padding:14,gap:5,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,fontSize:28,lineHeight:34,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
       <Reveal><GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800" }}>{tier === "premium" ? "Premium" : tier === "pro" ? "Pro" : tier === "free" ? membershipAccessText(language,"free") : membershipAccessText(language,"status")}</Text>
         <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : membership.provider==="google_play"?"Google Play":"HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : scopedAccount?.hasPaidMembership ? membershipAccessText(language,"verified") : scopedAccount?.tier==="free"&&!loading&&!error?membershipAccessText(language,"freeVerified"):membershipAccessText(language,"refresh")}</Text>
         {membership?.current_period_end ? <Text style={muted}>{ft(membership.cancel_at_period_end ? "Access ends" : "Current period ends")} {formatNativeDate(language,membership.current_period_end)}</Text> : null}

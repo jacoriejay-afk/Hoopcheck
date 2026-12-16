@@ -22,7 +22,8 @@ test("compact V3 removes oversized editorial captions without dropping data feat
   assert.match(read("../app/_layout.tsx"), /name="fan-live" options=\{\{ title: "Game Schedule"/);
   assert.match(live, /<GameFixtureCard game=\{item\}/);
   assert.doesNotMatch(feed, /CourtsideBanner/, "Build 11 removes redundant HoopFeed hero");
-  assert.match(feed, /GlassSurface/, "Compact feed still uses the shared glass navigation");
+  assert.match(feed, /<OrangeIdentityHeader/, "Feed keeps the real shared header");
+  assert.match(feed, /borderBottomColor:selected\?theme.accent:"transparent"/);
   assert.match(feed, /canReadHoopFeed/);
   assert.match(live, /canUseLiveGameChat/);
   assert.match(groups, /readClubGroups/);

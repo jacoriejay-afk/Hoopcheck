@@ -1,5 +1,5 @@
+import { BrandHeading } from "../components/BrandHeading";
 import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
-import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useEditorialType } from "../src/editorialType";
 import { useHaptics } from "../src/native/haptics";
 import { MembershipPreview } from "../components/MembershipPreview";
@@ -21,7 +21,8 @@ import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
 import { clearPublicCache } from "../src/native/cache";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, View, useWindowDimensions } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -38,7 +39,7 @@ export default function Settings() {
   const local=(key:Parameters<typeof settingsAlertText>[1])=>settingsAlertText(language,key);
   const direction=nativeDirection(language);
   const {fontScale}=useWindowDimensions();
-  const chevron=direction==="rtl"?"chevron-back":"chevron-forward";
+  const chevron=direction==="rtl"?"arrow-back":"arrow-forward";
   const router = useRouter();
   const { preferences, update } = useDevicePreferences();
   const { account, loading: accountLoading, error: accountError, retry: retryAccount } = useNativeAccount();
@@ -103,11 +104,11 @@ export default function Settings() {
     </Pressable>;
   }
   function group(title:string,children:ReactNode){
-    return <View style={{gap:4}}><Text accessibilityRole="header" style={{color:theme.accentText,...type("action",title),paddingHorizontal:8,paddingBottom:2}}>{title}</Text>
-      <View style={{backgroundColor:theme.surface,borderRadius:theme.radius.card,overflow:"hidden"}}>{children}</View></View>;
+    return <View style={{gap:4}}><BrandHeading accessibilityRole="header" size="page" style={{paddingBottom:4}}>{title}</BrandHeading>
+      <View style={{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}}>{children}</View></View>;
   }
   const tier=account?.tier==="premium"?"Premium":account?.tier==="pro"?"Pro":"Free";
-  return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}} contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
+  return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}

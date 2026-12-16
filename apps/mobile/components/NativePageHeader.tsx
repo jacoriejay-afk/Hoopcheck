@@ -31,10 +31,10 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack, 
         onPress={onBack} style={({ pressed }) => ({ width: navigation.touchTarget, height: navigation.touchTarget, alignItems: "center", justifyContent: "center", opacity: pressed ? .65 : 1 })}>
         <Ionicons accessible={false} name={rtl?"chevron-forward":"chevron-back"} size={navigation.iconSize} color={courtChrome.ink} />
       </Pressable></View> : null}
-      {branded ? <View accessibilityRole="header" accessibilityLabel={localizedTitle} style={{ flex: 1, minWidth: 0 }}><BrandLogo markFirst fit bright /></View> : <BrandHeading size="navigation" tone={courtChrome.ink} accessibilityRole="header" accessibilityLabel={localizedTitle}
-        style={{ flex: 1, minWidth: 0, textAlign: onArena ? "center" : onBack ? (rtl?"right":"left") : "center" }}>{localizedTitle}</BrandHeading>}
-      {trailing}
-      {onArena && onBack ? <View style={{ width: navigation.touchTarget }} /> : null}
+      {branded ? <View accessibilityRole="header" accessibilityLabel={localizedTitle} style={{ flex: 1, minWidth: 0 }}><BrandLogo markFirst fit bright /></View> : <BrandHeading size="navigation" tone={courtChrome.ink} accessibilityRole="header" accessibilityLabel={localizedTitle} textBreakStrategy="balanced" lineBreakStrategyIOS="standard"
+        style={{ flex: 1, minWidth: 0, writingDirection: rtl ? "rtl" : "ltr", textAlign: onArena ? "center" : onBack ? (rtl?"right":"left") : "center" }}>{localizedTitle}</BrandHeading>}
+      {trailing ? <View style={{ flexShrink: 1, maxWidth: "40%", minWidth: 0 }}>{trailing}</View> : null}
+      {onArena && onBack && !trailing ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: navigation.touchTarget, flexShrink: 0 }} /> : null}
     </GlassSurface>
   </View>;
 });

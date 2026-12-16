@@ -49,7 +49,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
    if(url.hostname==='media.test' && url.pathname==='/logo.png')return route.fulfill({contentType:'image/png',body:png});
    return route.abort();
   });
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  const page=await context.newPage();page.on('pageerror',e=>errors.push({url:page.url(),error:e.stack||e.message}));
   await page.addInitScript(()=>{const key='hoopcheck:device-preferences:v1';if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({haptics:false,appLock:false,onboardingDone:false}));});
   // Fresh launch: the sole startup presentation must dismiss and release input.
   await page.goto(base);await page.getByRole('button',{name:'Skip',exact:true}).click();

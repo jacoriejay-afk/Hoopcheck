@@ -1,11 +1,11 @@
 import { CourtCardPress } from "./CourtCardPress";
+import { AppText as Text } from "./AppText";
 import { DirectoryListSeparator } from "./DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import {directoryCountryLabel,directoryDiscoveryText,type directoryDiscoveryKeys} from "../../../lib/mobile-copy/directory-discovery-copy";
 import {countryFlag} from "../src/countryFlag";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import { BrandHeading } from "./BrandHeading";
-import { orangeIdentity } from "./OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { publicDirectoryShare } from "../src/native/directoryQuickActions";
@@ -20,7 +20,7 @@ import { RecentSearches, useRecentSearches } from "../components/RecentSearches"
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -129,7 +129,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
         {reviewMode?<BrandHeading accessibilityRole="header" size="page">{ft("Find team reviews")}</BrandHeading>:null}
         <Text style={styles.subtitle}>{copy("browse")}</Text>
         <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginTop:8}}>
-          {([false,true] as const).map(side=><Pressable key={String(side)} accessibilityRole="link" accessibilityState={{selected:side===women}} onPress={()=>{if(side!==women)router.replace({pathname:side?"/womens":"/teams",params:reviewMode?{view:"reviews"}:{}});}} style={[styles.sideSwitch,side===women&&{backgroundColor:theme.accentSurface,borderColor:theme.accent}]}>
+          {([false,true] as const).map(side=><Pressable key={String(side)} accessibilityRole="link" accessibilityState={{selected:side===women}} onPress={()=>{if(side!==women)router.replace({pathname:side?"/womens":"/teams",params:reviewMode?{view:"reviews"}:{}});}} style={[styles.sideSwitch,side===women&&{borderColor:theme.accent}]}>
             <Text style={{color:side===women?theme.accentText:theme.foreground,fontWeight:"700"}}>{ft(side?"Women’s teams":"Men’s teams")}</Text>
           </Pressable>)}
           {women?<Pressable accessibilityRole="link" style={styles.sideSwitch} onPress={()=>router.push("/womens/leagues")}><Text style={{color:theme.foreground,fontWeight:"700"}}>{ft("Women’s leagues")}</Text></Pressable>:null}
@@ -180,24 +180,24 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
-  header: { paddingHorizontal: 2, paddingTop: 5, paddingBottom: 10, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground },
+  safe: { flex: 1, backgroundColor: theme.background },
+  header: { paddingHorizontal: 2, paddingTop: 5, paddingBottom: 10, backgroundColor: theme.background },
   kicker: { color: theme.accent, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
   title: { color: theme.foreground, fontSize: 24, lineHeight: 29, fontFamily: "HoopCheckDisplay", textTransform: "uppercase", marginTop: 5 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },
-  sideSwitch: { minHeight:44, borderWidth:1, borderColor:theme.border, borderRadius:8, paddingHorizontal:12, justifyContent:"center" },
+  sideSwitch: { minHeight:44, borderBottomWidth:2, borderColor:theme.border, paddingHorizontal:12, justifyContent:"center" },
   womensLinkText: { color: theme.accent, fontWeight: "700", textDecorationLine: "underline" },
   searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
-  input: { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.input, borderRadius: theme.radius.control, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
-  searchButton: { backgroundColor: theme.button, borderRadius: 13, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
+  input: { flex: 1, minWidth: 0, height: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
+  searchButton: { backgroundColor: theme.button, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
   searchButtonText: { color: theme.onButton, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
   list: { padding: 14, paddingBottom: 12 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, minHeight: 68, paddingVertical: 9, paddingHorizontal: 10, borderWidth: 1, borderColor: theme.border, borderStartWidth: 3, borderStartColor: theme.accent, borderRadius: 12, gap: 10, minWidth: 0 },
+  card: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 10, paddingHorizontal: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10, minWidth: 0 },
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },
   cardBody: { flex: 1, minWidth: 0, gap: 3 },
-  teamName: { color: theme.foreground, fontSize: 15, lineHeight: 20, fontWeight: "800", flexShrink: 1 },
+  teamName: { color: theme.foreground, fontSize: 19, lineHeight: 24, fontWeight: "800", flexShrink: 1 },
   meta: { color: theme.muted, fontSize: 12, lineHeight: 16, flexShrink: 1, minWidth: 0 },
   league: { color: theme.muted, fontSize: 12, fontWeight: "700", marginTop: 5 },
   openProfile: { color: theme.accent, fontSize: 12, fontWeight: "900", marginTop: 8 },

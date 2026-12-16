@@ -6,7 +6,6 @@ import {countryFlag} from "../src/countryFlag";
 import {searchSurfaceText,type SearchSurfaceKey} from "../../../lib/mobile-copy/search-surface-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import { useEditorialType } from "../src/editorialType";
-import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { Ionicons } from "@expo/vector-icons";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -17,7 +16,8 @@ import { ReferenceCategories, ReferenceSearchField } from "../components/Referen
 import { ExploreLinks } from "../components/ExploreLinks";
 import { FeatureDiscovery } from "../components/FeatureDiscovery";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -160,10 +160,10 @@ export default function SearchScreen() {
     const { row } = item;
     const path = searchResultPath(group.kind, row.id);
     return <CourtCardPress testID="directory-search-result" style={({ pressed }) => ({
-      minHeight:60,opacity:!path ? .6 : 1,paddingVertical:8,paddingHorizontal:10,flexDirection:"row",alignItems:"center",gap:10,minWidth:0,marginBottom:6,
-      borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:12,backgroundColor:pressed?theme.accentSurface:theme.surface,
+      minHeight:60,opacity:!path ? .6 : 1,paddingVertical:8,paddingHorizontal:3,flexDirection:"row",alignItems:"center",gap:10,minWidth:0,
+      borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,backgroundColor:pressed?theme.accentSurface:"transparent",
     })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}>
-      <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:36,height:36,borderRadius:9,alignItems:"center",justifyContent:"center",borderStartWidth:2,borderStartColor:theme.accent,backgroundColor:theme.accentSurface}}>
+      <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:33,height:33,alignItems:"center",justifyContent:"center",}}>
         <Ionicons accessible={false} name={marks[group.kind]} size={19} color={theme.accentText}/>
       </View>
       <View style={{flex:1,minWidth:0,gap:4}}>
@@ -174,7 +174,7 @@ export default function SearchScreen() {
       {path ? <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={16} color={theme.accentText}/> : null}
     </CourtCardPress>;
   }
-  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark || !account ? theme.background : orangeIdentity.lightBackground, direction }}>
+  return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
     <FlashList
       style={{flex:1, maxWidth:700, width:"100%", alignSelf:"center"}}
       data={listRows}
@@ -197,16 +197,16 @@ export default function SearchScreen() {
         inputLabel={copy("Search basketball directory")} placeholder={copy("Team, country, league, coach or @username")}
         clearLabel={copy("Clear search")} onClear={()=>{setTerm("");setKind("all");setCountry("");setVerifiedOnly(false);setFiltersOpen(false);setCountryTerm("");}}/>
       {query.length >= 2 ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-        {(["all", ...Object.keys(labels).filter(value => value !== "players" || includePlayers)] as (SearchKind | "all")[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: selectedKind === value }} aria-pressed={selectedKind===value} onPress={() => setKind(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: 8, borderWidth:1,borderColor:selectedKind===value?theme.accent:theme.border, backgroundColor: selectedKind === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: selectedKind === value ? theme.accentText : theme.onChip, ...theme.type.caption }}>{value === "all" ? state("all") : copy(labels[value])}</Text></Pressable>)}
+        {(["all", ...Object.keys(labels).filter(value => value !== "players" || includePlayers)] as (SearchKind | "all")[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: selectedKind === value }} aria-pressed={selectedKind===value} onPress={() => setKind(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderBottomWidth:2,borderColor:selectedKind===value?theme.accent:theme.border, backgroundColor: selectedKind === value ? theme.accentSurface : "transparent", opacity: pressed ? .7 : 1 })}><Text style={{ color: selectedKind === value ? theme.accentText : theme.onChip, ...theme.type.caption }}>{value === "all" ? state("all") : copy(labels[value])}</Text></Pressable>)}
       </View> : null}
-      {query.length >= 2 ? <Pressable accessibilityRole="button" accessibilityState={{expanded:filtersOpen}} aria-expanded={filtersOpen} onPress={()=>setFiltersOpen(value=>!value)} style={{minHeight:44,maxWidth:"100%",alignSelf:"flex-start",flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:12,borderWidth:1,borderColor:theme.border,borderRadius:10}}><Ionicons accessible={false} name="options-outline" size={18} color={theme.accentText}/><Text style={{color:theme.foreground,...theme.type.caption,flexShrink:1,minWidth:0}}>{directoryDiscoveryText(language,"filters")}{country ? " · "+countryLabel(country) : ""}{verifiedOnly ? " · "+directoryDiscoveryText(language,"verified") : ""}</Text></Pressable> : null}
+      {query.length >= 2 ? <Pressable accessibilityRole="button" accessibilityState={{expanded:filtersOpen}} aria-expanded={filtersOpen} onPress={()=>setFiltersOpen(value=>!value)} style={{minHeight:44,maxWidth:"100%",alignSelf:"flex-start",flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Ionicons accessible={false} name="options-outline" size={18} color={theme.accentText}/><Text style={{color:theme.foreground,...theme.type.caption,flexShrink:1,minWidth:0}}>{directoryDiscoveryText(language,"filters")}{country ? " · "+countryLabel(country) : ""}{verifiedOnly ? " · "+directoryDiscoveryText(language,"verified") : ""}</Text></Pressable> : null}
       {filtersOpen && query.length >= 2 && includePlayers && (selectedKind==="all" || selectedKind==="players") ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: verifiedOnly }} aria-pressed={verifiedOnly} onPress={() => setVerifiedOnly(value => !value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: 8, borderWidth:1,borderColor:verifiedOnly?theme.accent:theme.border, backgroundColor: verifiedOnly ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: verifiedOnly ? theme.accentText : theme.onChip, ...theme.type.caption }}>{directoryDiscoveryText(language,"verified")}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: verifiedOnly }} aria-pressed={verifiedOnly} onPress={() => setVerifiedOnly(value => !value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderBottomWidth:2,borderColor:verifiedOnly?theme.accent:theme.border, backgroundColor: verifiedOnly ? theme.accentSurface : "transparent", opacity: pressed ? .7 : 1 })}><Text style={{ color: verifiedOnly ? theme.accentText : theme.onChip, ...theme.type.caption }}>{directoryDiscoveryText(language,"verified")}</Text></Pressable>
       </View> : null}
       {filtersOpen && query.length >= 2 && countryOptions.length > 0 ? <View style={{gap:7}}>
         <Input accessibilityLabel={directoryDiscoveryText(language,"findCountries")} placeholder={directoryDiscoveryText(language,"findCountries")} value={countryTerm} onChangeText={value=>{setCountryTerm(value);setCountryLimit(8);}} maxLength={100}/>
         <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-        {["", ...visibleCountries.slice(0,countryLimit)].map(value => <Pressable key={value || "all-countries"} accessibilityRole="button" accessibilityState={{ selected: country === value }} aria-pressed={country===value} onPress={() => setCountry(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderRadius: 8, borderWidth:1,borderColor:country===value?theme.accent:theme.border, backgroundColor: country === value ? theme.accentSurface : theme.surface, opacity: pressed ? .7 : 1 })}><Text style={{ color: country === value ? theme.accentText : theme.onChip, ...theme.type.caption }}>{value === "" ? directoryDiscoveryText(language,"allCountries") : countryLabel(value)}</Text></Pressable>)}
+        {["", ...visibleCountries.slice(0,countryLimit)].map(value => <Pressable key={value || "all-countries"} accessibilityRole="button" accessibilityState={{ selected: country === value }} aria-pressed={country===value} onPress={() => setCountry(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderBottomWidth:2,borderColor:country===value?theme.accent:theme.border, backgroundColor: country === value ? theme.accentSurface : "transparent", opacity: pressed ? .7 : 1 })}><Text style={{ color: country === value ? theme.accentText : theme.onChip, ...theme.type.caption }}>{value === "" ? directoryDiscoveryText(language,"allCountries") : countryLabel(value)}</Text></Pressable>)}
         </View>
         {visibleCountries.length > countryLimit ? <Button secondary onPress={()=>setCountryLimit(value=>value+8)}>{directoryDiscoveryText(language,"moreCountries")}</Button> : null}
       </View> : null}

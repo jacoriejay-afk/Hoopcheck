@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
-import {ScrollView,Share,Text,View} from "react-native";
+import { ScrollView, Share, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {Stack,useRouter} from "expo-router";
 import {Button} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
