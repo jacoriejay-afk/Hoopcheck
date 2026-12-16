@@ -100,3 +100,20 @@ test("private submission bounds non-cooperative native operations while preservi
  assert.match(read("../../../lib/mobile-copy/social-feedback-copy.ts"),/The upload couldn’t be confirmed\. Do not retry immediately\./);
  assert.match(submit,/finally\{[\s\S]*?lock\.current=false/);
 });
+
+// Source contract: native recording must never target a replaced camera or
+// reopen on the tap following a completed hold gesture. Device acceptance is
+// still required for the native Hermes/TurboModule crash.
+test("camera recording guards stale views, permission races and repeated close",()=>{
+ const camera=read("../components/HoopCheckCamera.native.tsx");
+ assert.ok(camera.includes("recordingView.current=view"));
+ assert.ok(camera.includes("camera.current!==view"));
+ assert.ok(camera.includes("recordingView.current=null"));
+ assert.ok(camera.includes("audioPermissionPending.current||AppState.currentState"));
+ assert.ok(camera.includes("finally {audioPermissionPending.current=false;}"));
+ assert.ok(camera.includes("if(!mounted.current||closed.current)return"));
+ assert.ok(camera.includes("if(pressWasHold.current)return"));
+ assert.ok(camera.includes("onPressIn={()=>{pressWasHold.current=false;}}"));
+ assert.ok(camera.includes("disabled={!recording&&(!ready||busy)}"));
+ assert.ok(camera.includes("disabled={busy} selected={torch}"));
+});
