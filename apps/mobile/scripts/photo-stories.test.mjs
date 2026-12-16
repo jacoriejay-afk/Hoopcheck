@@ -141,8 +141,8 @@ test("web Stories are separately default off, scoped to the live account, and us
  const web=readFileSync(new URL("../../../components/HoopFeedPhotoStories.tsx",import.meta.url),"utf8");
  const native=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  for(const ui of [web,native]){
-  assert.match(ui,/Previous Story/);assert.match(ui,/Next Story/);
-  assert.match(ui,/setSelected\(adjacentStoryId\(visible,current\.id,1\)\)/);
+  assert.match(ui,/onPress=\{\(\)=>move\(-1\)\}/);assert.match(ui,/onPress=\{\(\)=>move\(1\)\}/);
+  assert.match(ui,/adjacentStoryId\(visible,currentId,1,now\)/);assert.match(ui,/setSelected\(direction===1\?nextId:previousId\)/);
  }
  assert.match(web,/if\(live\.current&&request\.current===controller\)\{setRows\(\[\]\);setSelected\(null\);setCursor\(null\);\}/);
  assert.match(native,/currentSession\.data\.session\.access_token!==data\.session\.access_token/);
@@ -154,7 +154,19 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.match(ui,/visible\.map\(\(row,index\)=>\{const name=/);
  assert.match(ui,/<HoopStoryRing selected=\{active\} animate=\{index<8\}>/);
  assert.match(ui,/accessibilityState=\{\{selected:active\}\}/);
- assert.match(ui,/onPress=\{\(\)=>\{haptic\("tab"\);setSelected\(row\.id\);\}\}/);
+ assert.match(ui,/haptic\("tab"\);setReadyId\(null\);setPaused\(false\);setSelected\(row\.id\)/);
  assert.match(ui,/const current=visible.find/);
  assert.match(ui,/<FeedMedia key=\{current.id\} userId=\{uid\}/);
 });
+
+ test("HoopStories uses an authorized rail, full-screen viewer and guarded camera publication",()=>{
+ const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8"),home=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8"),feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8"),ui=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8"),cam=readFileSync(new URL("../components/MediaPostComposer.tsx",import.meta.url),"utf8");
+ assert.ok(rail.includes("readPhotoStories(supabase,uid,abort.signal"));
+ assert.ok(rail.includes("page?.owner===uid"));
+ assert.ok(home.includes("photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed"));
+ assert.ok(feed.includes("!photoStoriesEnabled||!uid||!canRead||!blocksVerified"));
+ assert.ok(ui.includes('presentationStyle="fullScreen"'));
+ assert.ok(ui.includes("readyId!==currentId||paused||busy||reduced"));
+ assert.ok(cam.includes("await publishPhotoStory("));
+ assert.ok(cam.includes("storyUnconfirmed||publicationBlocked||originReviewRequired"));
+ });
