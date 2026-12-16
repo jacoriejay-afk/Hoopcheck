@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {clubOverviewMax,overviewClubIds,overviewCount,parseClubOverview,clubOverviewText} from "../lib/team-hq/premium-club-overview.ts";
+import {clubOverviewMax,overviewClubIds,overviewCount,parseClubOverview,clubOverviewText,clubOverviewSessionAction} from "../lib/team-hq/premium-club-overview.ts";
 const id="12345678-1234-1234-1234-123456789abc";
 const club={id,name:"Approved club",fanMembers:12,publishedWeek:1,pendingJoins:null,openReports:null};
 test("verified ID set is capped, normalized, deduplicated and fail-closed",()=>{
@@ -36,4 +36,19 @@ test("all supported languages have Club Admin overview copy and locale variants 
  for(const locale of locales)for(const key of keys)assert.ok(clubOverviewText(locale,key).trim());
  assert.equal(clubOverviewText("es-MX","title"),clubOverviewText("es","title"));
  assert.equal(clubOverviewText("xx","title"),clubOverviewText("en","title"));
+});
+
+test("token rotation invalidates old counts and reloads only the same owner",()=>{
+ assert.equal(clubOverviewSessionAction("INITIAL_SESSION",null,"a"),"keep");
+ for(const event of ["TOKEN_REFRESHED","USER_UPDATED","SIGNED_IN","MFA_CHALLENGE_VERIFIED"]){
+  assert.equal(clubOverviewSessionAction(event,"a","a"),"reload");
+  assert.equal(clubOverviewSessionAction(event,"b","a"),"clear");
+  assert.equal(clubOverviewSessionAction(event,null,"a"),"clear");
+ }
+ assert.equal(clubOverviewSessionAction("SIGNED_OUT","a","a"),"clear");
+ for(const name of ["../components/PremiumClubOverview.tsx","../apps/mobile/app/account/club-admin-overview.tsx"]){
+  const source=readFileSync(new URL(name,import.meta.url),"utf8");
+  assert.match(source,/clubOverviewSessionAction\(event,session\?\.user\.id\?\?null,owner\)/);
+  assert.match(source,/if\(action==="reload"\)set(?:Retry|Revision)/);
+ }
 });
