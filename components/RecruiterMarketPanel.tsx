@@ -1,8 +1,11 @@
 "use client";
-import {recruitingBoard} from "../lib/player-market/recruiting-board";
+import {recruitingBoard,recruitingBoardCopy,formatBoardCounts} from "../lib/player-market/recruiting-board";
+import {useLanguage} from "./LanguageProvider";
 import {useEffect,useRef,useState} from "react";
 import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel,marketPageSize,validRecruiterPage,marketNextPageAllowed,confirmRecruiterMutation} from "../lib/player-market-client";
 export default function RecruiterMarketPanel({transport,showPremiumBoard=false}:{transport:MarketTransport;showPremiumBoard?:boolean}){
+ const {language}=useLanguage();
+ const boardText=recruitingBoardCopy(language);
  const [teams,setTeams]=useState<MarketRecruiterTeam[]>([]),[jobs,setJobs]=useState<MarketRecruiterJob[]>([]),[applicants,setApplicants]=useState<MarketRecruiterApplicant[]>([]);
  const [team,setTeam]=useState(""),[title,setTitle]=useState(""),[position,setPosition]=useState(""),[description,setDescription]=useState(""),[deadline,setDeadline]=useState(""),[selected,setSelected]=useState("");
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
@@ -43,11 +46,11 @@ export default function RecruiterMarketPanel({transport,showPremiumBoard=false}:
  const board=showPremiumBoard&&!loading&&!error?recruitingBoard(teams,jobs,selected,applicants,boardClock):null;
  return <section className="dashboard-card" aria-label="Recruiter HQ"><h1>Recruiter HQ</h1><p>Manage recruiting opportunities for authorized teams. Drafts require independent vacancy verification and moderation before publication.</p>
  {error&&<><p role="alert">{error}</p><button type="button" className="btn dark" disabled={busy} onClick={()=>setRevision(v=>v+1)}>Refresh and check status</button></>}{notice&&<p role="status">{notice}</p>}{loading&&<p role="status">Loading recruiting workspace…</p>}
- {board?<section className="dashboard-card" aria-label="Premium recruiting board">
-  <p className="eyebrow">TEAM MANAGER PREMIUM</p><h2>Recruiting board</h2>
-  <p>Authorized opportunities on this page: {board.active} active, {board.drafts} drafts.</p>
-  {board.dueSoon.length?<><h3>Deadlines in the next seven days</h3>{board.dueSoon.map(job=><button key={job.id} className="btn dark" type="button" disabled={busy} onClick={()=>selectJob(job.id)}>{job.position} · {job.title} · {new Date(job.deadline).toLocaleDateString()}</button>)}</>:<p>No upcoming deadlines in this page of active opportunities.</p>}
-  {board.selectedTitle?<p>{board.selectedTitle}: {board.stages.submitted} new, {board.stages.viewed} viewed, {board.stages.shortlisted} shortlisted on this applicant page.</p>:null}
+ {board?<section className="dashboard-card" aria-label={boardText.title}>
+  <p className="eyebrow">Premium</p><h2>{boardText.title}</h2>
+  <p>{formatBoardCounts(boardText.opportunities,board,language)}</p>
+  {board.dueSoon.length?<><h3>{boardText.deadlines}</h3>{board.dueSoon.map(job=><button key={job.id} className="btn dark" type="button" disabled={busy} onClick={()=>selectJob(job.id)}>{job.position} · {job.title} · {new Date(job.deadline).toLocaleDateString(language)}</button>)}</>:<p>{boardText.empty}</p>}
+  {board.selectedTitle?<p>{board.selectedTitle}: {formatBoardCounts(boardText.applicants,board.stages,language)}</p>:null}
  </section>:null}
  {!loading&&!error&&<><form onSubmit={e=>{e.preventDefault();const stamp=Date.parse(deadline+"T23:59:59Z");if(!teams.some(t=>t.team_id===team)||!Number.isFinite(stamp)||stamp<=Date.now()){setError("Select an authorized team and a future deadline.");return;}void mutate({action:"draft_job",teamId:team,title,position,description,deadline:new Date(stamp).toISOString()},"Draft saved for review.");}}>
  <h2>Draft an opportunity</h2><label>Authorized team<select required value={team} onChange={e=>setTeam(e.target.value)}><option value="">Choose team</option>{teams.map(t=><option key={t.team_id} value={t.team_id}>{t.team_name}</option>)}</select></label>
