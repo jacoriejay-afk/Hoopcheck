@@ -10,6 +10,7 @@ import { PageShell } from "../../../../components/LayoutSystem";
 import HoopLoading from "../../../../components/HoopLoading";
 import { useLanguage } from "../../../../components/LanguageProvider";
 import "../../../../app/hoopfeed-shared.css";
+import "./fan-home-court.css";
 
 type Summary = { group_name: string; member_count: number; join_mode: "open" | "approval"; is_member: boolean; has_pending_request: boolean };
 type GroupPost = { id: string; team_id: string; author_id: string; body: string; image_url: string | null; image_src?: string | null; is_pinned: boolean; created_at: string; profiles?: { display_name: string | null; avatar_url: string | null } | null };
@@ -184,7 +185,15 @@ export default function TeamFanGroupPage() {
 
   return <PageShell><main className="page-shell hc-feed-page hc-team-fan-group-page"><div className="page-container">
     <nav className="actions" aria-label="Fan group navigation"><Link className="btn" href={teamProfileHref}>Team page</Link><Link className="btn" href="/team-hub">Your teams</Link></nav>
-    <section className="hero-card hc-feed-hero"><p className="eyebrow">FAN HQ · OFFICIAL COMMUNITY</p><h1>{summary.group_name}</h1><p className="muted">{teamName} supporters, together in one official fan space.</p><p className="hc-feed-expiry-note">{Number(summary.member_count || 0).toLocaleString()} MEMBERS <span>Group posts stay here permanently.</span></p></section>
+    <section className="hc-fan-home-court" aria-labelledby="fan-home-court-title">
+      <div className="hc-fan-home-court__lines" aria-hidden="true" />
+      <div className="hc-fan-home-court__content">
+        <p className="eyebrow">FAN HQ · OFFICIAL COMMUNITY</p>
+        <h1 id="fan-home-court-title">{summary.group_name}</h1>
+        <p>{teamName} supporters, together in one official fan space.</p>
+        <p className="hc-fan-home-court__roster"><strong>{formatNumber(Number(summary.member_count || 0))}</strong> members</p>
+      </div>
+    </section>
     <ClubBrandStudio directory={teamBasketballSide==="womens"?"women":"men"} clubId={teamId} />
     {!summary.is_member && (!isModerator || isFan) && <section className="dashboard-card hc-feed-shared-card hc-team-fan-group-locked"><h2>{isModerator ? "Join to post or comment" : "Join to see the conversation"}</h2><p className="muted">Fans can post and comment after joining the group.</p>{summary.join_mode === "open" ? <button className="btn" disabled={busy} onClick={() => void act("join")}>Join Fan Group</button> : <button className="btn" disabled={busy || summary.has_pending_request} onClick={() => void act("join")}>{summary.has_pending_request ? "Request Pending" : "Request to Join"}</button>}</section>}
     {(summary.is_member || isModerator) && <>
