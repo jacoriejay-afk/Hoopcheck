@@ -152,9 +152,9 @@ test("social story rings only render authorized visible rows and preserve the gu
  const ui=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  assert.match(ui,/const visible=rows.filter\(row=>storyVisible\(row,now\)&&!blockedIds.includes\(row.author_id\)\)/);
  assert.match(ui,/visible\.map\(\(row,index\)=>\{const name=/);
+ assert.match(ui,/<HoopStoryRing selected=\{active\} animate=\{index<8\}>/);
  assert.match(ui,/accessibilityState=\{\{selected:active\}\}/);
  assert.match(ui,/onPress=\{\(\)=>\{haptic\("tab"\);setSelected\(row\.id\);\}\}/);
- assert.match(ui,/<HoopStoryRing selected=\{active\} animate=\{index<8\}>/);
  assert.match(ui,/const current=visible.find/);
  assert.match(ui,/<FeedMedia key=\{current.id\} userId=\{uid\}/);
 });
