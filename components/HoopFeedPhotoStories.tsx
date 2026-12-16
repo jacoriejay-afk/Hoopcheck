@@ -172,7 +172,7 @@ function StoriesPanel({uid,close}:{uid:string;close:()=>void}){
         <button type="button" disabled={busy||!adjacentStoryId(visible,current.id,1,now)} onClick={()=>setSelected(adjacentStoryId(visible,current.id,1))}>Next Story</button>
       </div>
       <button type="button" onClick={()=>setSelected(null)}>Back to Stories</button>
-    </div>:visible.length?visible.map(row=><button key={row.id} type="button" onClick={()=>setSelected(row.id)}>{row.profiles?.display_name||"HoopCheck member"} · View Story</button>):<p role="status">{busy?"Checking Stories…":"No accessible photo Stories on this page."}</p>}
+    </div>:visible.length?<div className="hc-social-story-strip">{visible.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";return <button className="hc-social-story-button" key={row.id} type="button" aria-label={`View Story by ${name}`} onClick={()=>setSelected(row.id)}><span className={"hc-social-story-ring"+(index<8?" is-spinning":"")} aria-hidden="true"><span className="hc-social-story-center">{Array.from(name.trim())[0]?.toUpperCase()||"H"}</span></span><span className="hc-social-story-name">{name}</span></button>;})}</div>:<p role="status">{busy?"Checking Stories…":"No accessible photo Stories on this page."}</p>}
     {cursor&&<button type="button" disabled={busy} onClick={()=>void refresh(cursor)}>Load more Stories</button>}
   </div>;
 }
