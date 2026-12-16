@@ -19,6 +19,7 @@ import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { verifiedSocialCount } from "../src/native/socialProfileStats";
 import { Skeleton } from "../components/Motion";
+import { countryFlag } from "../src/countryFlag";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
@@ -148,10 +149,10 @@ export default function AccountScreen() {
       }
     }
     void loadIdentity();
-    void readOwnProfile(supabase,uid).then(value=>{if(active)setPrivateBrief(value);}).catch(()=>{if(active)setPrivateBrief(null);});
+    void readOwnProfile(supabase,uid).then(value=>{if(active)setPrivateBrief(value);}).catch(()=>{if(active)setPrivateBrief(previous=>previous?.id===uid?previous:null);});
     void readOwnAppearance(supabase, uid)
       .then(value => { if (active) setAppearance({ owner: uid, value }); })
-      .catch(() => { if (active) setAppearance(null); });
+      .catch(() => { if (active) setAppearance(previous=>previous?.owner===uid?previous:null); });
     return () => { active = false; clearTimeout(deadline); controller.abort(); };
   }, [account?.user.id, activeScreen, appearanceRevision]);
   useEffect(()=>{
@@ -241,6 +242,7 @@ export default function AccountScreen() {
                 {ownIdentity?.username ? <Text style={{...type("label",ownIdentity.username),color:theme.muted}}>@{ownIdentity.username}</Text> : null}
                 <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:7}}>
                   <Text style={{...type("label",role),color:theme.muted,textTransform:"capitalize"}}>{role}</Text>
+                  {brief?.nationality.trim()?<Text style={{...type("label",brief.nationality),color:theme.foreground}}>{[countryFlag(brief.nationality),brief.nationality].filter(Boolean).join(" ")}</Text>:null}
                   {brief?.account_type==="player"&&brief.position.trim()?<Text style={{...type("label",brief.position),color:theme.muted}}>· {brief.position}</Text>:null}
                   {brief?.account_type==="player"&&!brief.free_agent&&brief.current_team.trim()?<Text style={{...type("label",brief.current_team),color:theme.muted}}>· {brief.current_team}</Text>:null}
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
@@ -276,7 +278,7 @@ export default function AccountScreen() {
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           <AccountRow icon="videocam-outline" title="Creator Studio" onPress={()=>router.push("/account/creator-studio")}/>
-          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
+          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
           {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="My Reel submissions" onPress={()=>router.push("/account/reel-submissions")}/> : null}
         </AccountSection>
         {<AccountSection title="Basketball tools">

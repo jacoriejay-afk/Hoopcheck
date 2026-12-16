@@ -47,7 +47,7 @@ export default function DashboardScreen() {
   const router = useRouter();
   const { workspace } = useLocalSearchParams<{workspace?:string}>();
   const theme = useEntryTheme();
-  const {height}=useWindowDimensions(),insets=useSafeAreaInsets();
+  const {height,width}=useWindowDimensions(),insets=useSafeAreaInsets();
   const direction=nativeDirection(language);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -122,7 +122,7 @@ export default function DashboardScreen() {
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:51,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:8}}>
-              <View style={{ flex:1, minWidth:0 }}><BrandLockup size={30} ink="#FFFFFF" monochrome /></View>
+              <View style={{ flex:1, minWidth:0 }}><BrandLockup size={width<360?29:width<400?36:40} ink="#FFFFFF" animated /></View>
               <AlertBell onOpen={()=>setMenuOpen(false)} />
               <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}

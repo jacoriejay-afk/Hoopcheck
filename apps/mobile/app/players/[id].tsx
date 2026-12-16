@@ -1,5 +1,8 @@
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
+import { SwipePanel } from "../../components/SwipePanel";
+import { nativeFeatureText } from "../../src/native/featureCopy";
+import { countryFlag } from "../../src/countryFlag";
 import { BrandHeading } from "../../components/BrandHeading";
 import { DetailFacts } from "../../components/DetailFacts";
 import { OwnAffiliations } from "../../components/OwnAffiliations";
@@ -35,6 +38,7 @@ import { identityTagsEnabled } from "../../src/native/identityTags";
 import { mentionLookupEnabled } from "../../src/native/mentionSuggestions";
 
 // The native bottom-sheet input integrates with mobile keyboards; RN Web does not expose its focus API.
+const profileTabs=["Career Passport","Overview","Career"] as const;
 const ProfileReportInput=Platform.OS==="web"?TextInput:BottomSheetTextInput;
 
 export default function PlayerDetailScreen() {
@@ -55,6 +59,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
   const { account } = useNativeAccount();
   const router = useRouter();
   const haptic = useHaptics();
+  const [profileTab,setProfileTab]=useState<(typeof profileTabs)[number]>("Career Passport");
   const { revision, offline } = useNetwork();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshId, setRefreshId] = useState(0);
@@ -189,6 +194,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                     <View style={{flex:compactHero?undefined:1,minWidth:0,alignSelf:compactHero?"stretch":"auto",gap:4}}>
                       <BrandHeading accessibilityRole="header" size="hero" accessibilityLabel={name}>{name}</BrandHeading>
                       <Text style={{...theme.type.metadata,color:theme.muted}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
+                      {player.country?<Text style={{...theme.type.metadata,color:theme.foreground}}>{[countryFlag(player.country),player.country].filter(Boolean).join(" ")}</Text>:null}
                     </View>
                   </View>
                   {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color={theme.accentText}/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:theme.accentText,fontWeight:"800"}}>VERIFIED</Text></View> : null}
@@ -205,12 +211,15 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
               <ShareSheet title={name} path={`/players/${player.id}`} />
               {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/verification")}>Verification Center</Button> : null}
             </View>
-            <GlassCard style={styles.card}>
+            <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:fontScale>1.3?"wrap":"nowrap",borderBottomWidth:1,borderColor:theme.border}}>{profileTabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:profileTab===item}} onPress={()=>{if(item!==profileTab){haptic("tab");setProfileTab(item);}}} style={{minHeight:48,flex:1,minWidth:fontScale>1.3?110:0,justifyContent:"center",alignItems:"center",borderBottomWidth:2,borderBottomColor:profileTab===item?theme.accent:"transparent"}}><Text style={{color:profileTab===item?theme.accentText:theme.muted,fontWeight:"700",textAlign:"center",fontSize:13}}>{nativeFeatureText(language,item)}</Text></Pressable>)}</View>
+            <SwipePanel tabs={profileTabs} value={profileTab} onChange={setProfileTab} style={{minHeight:180}}>
+            <View style={{display:profileTab==="Career Passport"?"flex":"none"}}><GlassCard style={styles.card}>
               <BrandHeading accessibilityRole="header">Career Passport</BrandHeading>
               <PlayerPassport player={player} />
               {nativeCareerClaimsEnabled && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
               {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
-            </GlassCard>
+            </GlassCard></View>
+            <View style={{display:profileTab==="Overview"?"flex":"none"}}>
             {activeScreen && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <PlayerProfileReadiness player={player} onEdit={() => router.push("/account/edit")} onVerify={() => router.push("/account/verification")} /> : null}
             <GlassCard style={styles.card}>
               <Text style={styles.sectionTitle}>Player details</Text>
@@ -227,9 +236,11 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
               {player.player_verified_at ? <Text style={styles.body}>Verified {new Date(player.player_verified_at).toLocaleDateString()}</Text> : null}
               <Text style={styles.body}>Verification reflects your HoopCheck profile. Playing awards and performance records are not supplied by this profile.</Text>
             </GlassCard>
+            </View><View style={{display:profileTab==="Career"?"flex":"none"}}>
             <OwnAffiliations key={`${viewerId}:${player.id}`} profileId={player.id} />
             <PlayerCareer key={`${viewerId}:${player.id}`} playerId={player.id} viewer={viewer} />
             {activeScreen && player.id === viewerId && account?.user.id === viewerId && account.user.accountType === "player" && account.tier === "premium" ? <PrivateContractCountdown key={viewerId} /> : null}
+            </View></SwipePanel>
             {player.id !== viewerId ? <GlassCard style={styles.reportCard}>
               <Text style={styles.sectionTitle}>Safety and reporting</Text>
               <Button secondary disabled={blockBusy} onPress={()=>setConfirmBlock(v=>!v)}>Block account</Button>

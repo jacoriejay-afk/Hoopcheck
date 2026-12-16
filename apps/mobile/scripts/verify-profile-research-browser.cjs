@@ -63,8 +63,8 @@ async function verify(browser,theme,role){
   if(role==='player'){
    assert.equal(await page.getByRole('tab',{name:'Roster',exact:true}).count(),0);
    assert.equal(calls.filter(path=>/player_career_stops|team_roster_spots/.test(path)).length,0);
-   await page.goto(base+'/players/'+player);await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
-   await page.getByText('Professional player verified',{exact:true}).scrollIntoViewIfNeeded();await require('./compact-layout.cjs').capture(page,{path:`${output}/verification-${theme}.png`,fullPage:true});
+   await page.goto(base+'/players/'+player);await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
+   await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Professional player verified',{exact:true}).scrollIntoViewIfNeeded();await require('./compact-layout.cjs').capture(page,{path:`${output}/verification-${theme}.png`,fullPage:true});
   }
   const ownerIdentity=page.waitForResponse(response=>new URL(response.url()).pathname==='/rest/v1/profiles'&&response.request().method()==='GET'&&response.ok());
   await page.goto(base+'/account');await ownerIdentity;

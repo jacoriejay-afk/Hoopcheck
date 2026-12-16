@@ -90,6 +90,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   const locked = useRef(false);
   const recordingLease = useRef<ReturnType<typeof createCameraRecordingLease>|null>(null);
   const held = useRef(false);
+  const pressWasHold = useRef(false);
   const closing = useRef(false);
   const interrupted = useRef(false);
   const audioRequest = useRef(false);
@@ -185,11 +186,11 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   async function startVideo(fromHold=false) {
     const view=camera.current;
     if(!alive.current||closing.current||audioRequest.current||AppState.currentState!=="active"||
-      locked.current||!ready||!cameraCycle.current.canCapture(previewRevision)||!view)return;
+      locked.current||mode!=="video"||!ready||!cameraCycle.current.canCapture(previewRevision)||!view)return;
     if(audio&&!microphone?.granted){setMessage(ct("microphoneRequired"));return;}
     feedback();locked.current=true;held.current=fromHold;interrupted.current=false;
     setBusy(true);setStopping(false);setRecording(true);setMessage("");
-    const lease=createCameraRecordingLease(()=>view.stopRecording(),()=>{
+    const lease=createCameraRecordingLease(()=>{if(camera.current===view)view.stopRecording();},()=>{
       if(recordingLease.current!==lease)return;
       lease.finish();recordingLease.current=null;held.current=false;locked.current=false;
       if(!alive.current)return;
@@ -228,10 +229,10 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       }
     }
   }
-  function setCameraMode(value:CameraMode){if(locked.current||mode===value||fixedMode)return;resetPreview();setTorch(false);setMode(value);}
-  function flip(){if(locked.current)return;resetPreview();setZoom(0);setFlash("off");setTorch(false);setFacing(f=>f==="back"?"front":"back");}
+  function setCameraMode(value:CameraMode){if(locked.current||audioRequest.current||closing.current||mode===value||fixedMode)return;resetPreview();setTorch(false);setMode(value);}
+  function flip(){if(locked.current||audioRequest.current||closing.current)return;resetPreview();setZoom(0);setFlash("off");setTorch(false);setFacing(f=>f==="back"?"front":"back");}
   async function toggleAudio(){
-    if(locked.current||audioRequest.current||closing.current)return;
+    if(!alive.current||locked.current||audioRequest.current||closing.current)return;
     if(audio){setAudio(false);return;}
     audioRequest.current=true;setAudioPending(true);
     try {const allowed=microphone?.granted?microphone:await requestMicrophone();if(!alive.current||closing.current)return;setAudio(allowed.granted);if(!allowed.granted)setMessage(ct("microphoneDenied"));else setMessage("");}
@@ -264,11 +265,11 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
             {mode==="picture"?<>
               <IconControl name={flash==="off"?"flash-off-outline":"flash-outline"} label={ct(flash==="off"?"flashOff":flash==="auto"?"flashAuto":"flashOn")} onPress={()=>{feedback();setFlash(f=>f==="off"?"auto":f==="auto"?"on":"off");}} disabled={busy||facing==="front"} selected={flash!=="off"}/>
               <IconControl name="timer-outline" label={timer?seconds("timerSeconds",timer):ct("timerOff")} onPress={()=>{feedback();setTimer(t=>t===0?3:t===3?10:0);}} disabled={busy} selected={timer>0}/>
-            </>:<>{!verification&&facing==="back"?<IconControl name={torch?"flashlight":"flashlight-outline"} label={ct(torch?"torchOn":"torchOff")} onPress={()=>{feedback();setTorch(v=>!v);}} disabled={busy} selected={torch}/>:null}<IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy||audioPending} selected={audio}/></>}
+            </>:<>{!verification&&facing==="back"?<IconControl name={torch?"flashlight":"flashlight-outline"} label={ct(torch?"torchOn":"torchOff")} onPress={()=>{if(locked.current)return;feedback();setTorch(v=>!v);}} disabled={busy} selected={torch}/>:null}<IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy||audioPending} selected={audio}/></>}
           </GlassSurface></View>
           <View pointerEvents="box-none" style={{alignItems:"center",gap:shortViewport?5:12,paddingHorizontal:16,paddingBottom:shortViewport?6:16}}>
             {!fixedMode?<GlassSurface navigation darkChrome solid={verification} style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8,borderRadius:24,padding:4}}><CameraControl label={ct("photo")} onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label={ct("video")} onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/></GlassSurface>:null}
-            <Pressable accessibilityRole="button" accessibilityLabel={ct(mode==="picture"?"takePhoto":recording?"stopRecording":"recordVideo")} disabled={!ready||audioPending||stopping||(busy&&!recording)} onPress={()=>{if(mode==="picture")photo();else if(recordingLease.current)stop();else if(!held.current)void startVideo();}} onLongPress={mode==="video"?()=>{if(!recordingLease.current)void startVideo(true);}:undefined} delayLongPress={250} onPressOut={()=>{if(held.current)stop();}} style={({pressed})=>({width:shutterSize,height:shutterSize,borderRadius:shutterSize/2,borderWidth:5,borderColor:recording?"transparent":"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:pressed?.94:1}]})}>
+            <Pressable accessibilityRole="button" accessibilityLabel={ct(mode==="picture"?"takePhoto":recording?"stopRecording":"recordVideo")} disabled={!ready||audioPending||stopping||(busy&&!recording)} onPressIn={()=>{pressWasHold.current=false;}} onPress={()=>{if(pressWasHold.current)return;if(mode==="picture")photo();else if(recordingLease.current)stop();else if(!held.current)void startVideo();}} onLongPress={mode==="video"?()=>{if(!recordingLease.current){pressWasHold.current=true;void startVideo(true);}}:undefined} delayLongPress={250} onPressOut={()=>{if(held.current)stop();}} style={({pressed})=>({width:shutterSize,height:shutterSize,borderRadius:shutterSize/2,borderWidth:5,borderColor:recording?"transparent":"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:pressed?.94:1}]})}>
               {recording?<RecordingRing size={shutterSize} stopping={stopping}/>:null}
               <View style={{width:recording?30:shutterSize-20,height:recording?30:shutterSize-20,borderRadius:recording?7:(shutterSize-20)/2,backgroundColor:mode==="video"?tokens.brand.orange:"#fff"}}/>
             </Pressable>

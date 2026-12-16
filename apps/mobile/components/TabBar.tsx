@@ -63,12 +63,13 @@ export const TabBar=memo(function TabBar(){
   if(hidden||keyboard||hideMainDock(path))return null;
 
   // Keep the native camera slot discoverable without granting capture access.
-  const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled)&&highlightRendererAvailable();
+  const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true)&&highlightRendererAvailable();
+  const cameraUpgrade=!loading&&!offline&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
   const selected=mainDockSelection(path);
   const localized=(label:string)=>nativeNavigationText(language,label);
   const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
   return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
-    <GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+    <GlassSurface navigation branded fixedBackdrop court motionKey={selected??path} testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
         {mainDockDestinations.filter(item=>item.id!=="camera"||Platform.OS!=="web").map(item=>{
           const cameraUnavailable=item.id==="camera"&&!showCamera;
@@ -76,12 +77,12 @@ export const TabBar=memo(function TabBar(){
           const label=localized(item.label);
           const number=new Intl.NumberFormat(language);
           const badge=item.id==="messages"&&unread>0?(unread>99?number.format(99)+"+":number.format(unread)):null;
-          return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraUnavailable?localized("Page unavailable"):undefined} accessibilityState={{selected:current}} aria-selected={current}
+          return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraUnavailable?localized(cameraUpgrade?"Membership":"Page unavailable"):undefined} accessibilityState={{selected:current}} aria-selected={current}
             accessibilityActions={item.id!=="camera"&&account&&!offline&&!loading?[{name:"quickCourt",label:"Quick Court"}]:undefined}
             onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="quickCourt"&&account&&!offline&&!loading&&item.id!=="camera")setQuick({owner:account.user.id,path,id:item.id});}}
             delayLongPress={420} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
             onPress={()=>{
-              if(cameraUnavailable){Alert.alert(label,localized("Page unavailable"));return;}
+              if(cameraUnavailable){if(cameraUpgrade){haptic("tab");router.push("/membership");return;}Alert.alert(label,localized("Page unavailable"));return;}
               if(path===mainDockRoutes[item.id])return;
               haptic("tab");
               if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});

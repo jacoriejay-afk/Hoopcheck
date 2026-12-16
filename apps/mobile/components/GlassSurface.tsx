@@ -68,7 +68,7 @@ export function GlassSurface({
     ? glassMaterial(material, reduceTransparency)
     : glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, chromeCanSample);
   const opaque = policy.opaque;
-  const dark = true;
+  const dark = court || darkChrome || theme.dark;
   const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
   const courtColors = theme.dark ? courtChrome.dark : courtChrome.light;
   const fill = court ? courtColors[0] : darkChrome ? "#09090B" : theme.surface;
@@ -78,7 +78,7 @@ export function GlassSurface({
   const tint = policy.brandTint && !court ? theme.glassBrandTint : undefined;
   const chromeLayers = branded && navigation && !solid && material !== "solid"
     && (Platform.OS !== "ios" || !reduceTransparency) && (fixedBackdrop || translucentContent);
-  const reflection = chromeReflectionColors(court || dark, material);
+  const reflection = chromeReflectionColors(dark, material);
   const liveBackdrop = chromeCanSample && !opaque && Platform.OS === "ios";
   const nativeGlass = native && liveBackdrop
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
@@ -88,7 +88,7 @@ export function GlassSurface({
     borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
   }, court ? {borderColor:courtChrome.border} : null, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
-      glassEffectStyle={material === "tinted" || (branded && material === "system") ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
+      glassEffectStyle={material === "tinted" ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
       style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :
       liveBackdrop ? <BlurView pointerEvents="none" accessible={false}
         intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
@@ -100,7 +100,7 @@ export function GlassSurface({
       <LinearGradient colors={["transparent",reflection.sheen,"transparent"]} locations={[0,.42,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
       <LinearGradient colors={["transparent",reflection.orange,"transparent"]} locations={[0,.63,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1}}/>
     </View> : null}
-    {liveBackdrop && branded && material === "system" && motionKey !== undefined && !court ? <ChromeReflection motionKey={motionKey} /> : null}
+    {liveBackdrop && branded && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} /> : null}
     {children}
   </View>;
 }
@@ -125,6 +125,6 @@ function ChromeReflectionMotion({ motionKey }: { motionKey: string | number }) {
     return { opacity: Math.sin(Math.PI * progress) * .24, transform: [{ translateX: (progress - .5) * 180 }, { skewX: "-24deg" }] };
   });
   return <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{position:"absolute",top:0,bottom:0,left:"28%",width:"44%"},reflectionStyle]}>
-    <LinearGradient colors={["transparent","#FFFFFF","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
+    <LinearGradient colors={["transparent","#FF5A1F","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
   </Animated.View>;
 }

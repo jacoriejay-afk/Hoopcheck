@@ -6,16 +6,17 @@ import vm from "node:vm";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 const src=read("../src/native/privateVideoCapture.ts"),exports={};
 vm.runInNewContext(ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{assert.equal(id,"../lib/native2/contracts");return {NATIVE2_ENABLED:{highlightCamera:false,verificationVideo:false}};}});
-test("both private recording features remain off and require player account and native camera",()=>{
+test("highlight capture requires paid membership; verification remains player-only",()=>{
  const enabled={highlightCamera:true,verificationVideo:true};
  for(const p of ["highlight","verification"]){
   assert.equal(exports.privateCaptureAllowed(p,"player","ios",true),false);
-  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled),true);
-  assert.equal(exports.privateCaptureAllowed(p,"fan","ios",true,enabled),false);
+  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled,false),p==="verification");
+  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled,true),true);
+  assert.equal(exports.privateCaptureAllowed(p,"fan","ios",true,enabled,true),p==="highlight");
   assert.equal(exports.privateCaptureAllowed(p,"player","web",true,enabled),false);
   assert.equal(exports.privateCaptureAllowed(p,"player","windows",true,enabled),false);
-  assert.equal(exports.privateCaptureAllowed(p,"player","android",true,enabled),true);
-  assert.equal(exports.privateCaptureAllowed(p,"player","ios",false,enabled),false);
+  assert.equal(exports.privateCaptureAllowed(p,"player","android",true,enabled,true),true);
+  assert.equal(exports.privateCaptureAllowed(p,"player","ios",false,enabled,true),false);
  }
 });
 test("private camera keeps existing capture bounds and never publishes or shares raw footage",()=>{
@@ -98,4 +99,21 @@ test("private submission bounds non-cooperative native operations while preservi
  assert.match(submit,/attempted\.current\?feedback\("uploadUnconfirmed"\)/);
  assert.match(read("../../../lib/mobile-copy/social-feedback-copy.ts"),/The upload couldn’t be confirmed\. Do not retry immediately\./);
  assert.match(submit,/finally\{[\s\S]*?lock\.current=false/);
+});
+
+// The recording lease and the press identity are independent: native
+// operations stay bound to their originating preview, while a long-press
+// release cannot become a second tap-to-start event.
+test("camera recording guards stale views, permission races and repeated close",()=>{
+ const camera=read("../components/HoopCheckCamera.native.tsx");
+ assert.match(camera,/const lease=createCameraRecordingLease\(\(\)=>\{if\(camera.current===view\)view.stopRecording\(\);\}/);
+ assert.match(camera,/recordingLease.current=lease/);
+ assert.match(camera,/if\(recordingLease.current===lease\)\{\s*recordingLease.current=null/);
+ assert.match(camera,/audioRequest.current\|\|AppState.currentState!=="active"/);
+ assert.match(camera,/finally \{audioRequest.current=false;/);
+ assert.match(camera,/if\(closing.current\)return;/);
+ assert.match(camera,/onPressIn=\{\(\)=>\{pressWasHold.current=false;\}\}/);
+ assert.match(camera,/if\(pressWasHold.current\)return;/);
+ assert.match(camera,/disabled=\{!ready\|\|audioPending\|\|stopping\|\|\(busy&&!recording\)\}/);
+ assert.match(camera,/disabled=\{busy\} selected=\{torch\}/);
 });
