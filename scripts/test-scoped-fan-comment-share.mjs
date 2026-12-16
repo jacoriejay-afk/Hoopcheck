@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {scopedFanCommentTarget,scopedFanCommentArgs,scopedFanCommentUrl} from "../lib/social/scoped-fan-comment-link.ts";
@@ -25,4 +26,9 @@ test("comment actions stay separately gated on mounted member histories",async()
   assert.match(source,/target\.group!==membership\.groupId\.toLowerCase\(\)/);
   assert.match(source,/readExactScopedFanComment\(supabase,userId/);
  }
+});
+
+test("Metro watches the narrow shared comment-link module directory",()=>{
+ const metro=readFileSync(new URL("../apps/mobile/metro.config.js",import.meta.url),"utf8");
+ assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/social"\)/);
 });
