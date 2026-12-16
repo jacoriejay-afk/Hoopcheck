@@ -720,7 +720,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   function renderSpace(space:Space){return         <Pressable key={space.id} accessibilityRole="button"
           accessibilityLabel={`Open ${space.name} group`}
           onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
-          style={({pressed})=>({minHeight:88,borderWidth:1,borderColor:theme.border,borderRadius:14,backgroundColor:theme.surface,padding:12,flexDirection:"row",alignItems:"center",gap:10,opacity:pressed?.7:1})}>
+          style={({pressed})=>({minHeight:88,borderBottomWidth: 1,borderColor:theme.border,borderRadius: 0,backgroundColor: "transparent",padding:12,flexDirection:"row",alignItems:"center",gap:10,opacity:pressed?.7:1})}>
           <View style={{width:42,height:42,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:theme.input,borderBottomWidth:2,borderColor:accent(space.accent_color)}}><Text accessible={false} style={{fontSize:22}}>{emblem(space.icon_key)}</Text></View>
           <View style={{minWidth:0,flex:1,gap:3}}>
             <Text style={{color:theme.accentText,fontSize:10,fontWeight:"800",letterSpacing:.6}}>{space.category.toUpperCase()} · {space.owner_id===userId?"Your group":joined.includes(space.id)?"Joined":"Discover"}</Text>
@@ -921,7 +921,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </View>:null}
         </>:null}
       </View>
-      {member&&channel?<View style={{gap:10,padding:12,borderRadius:16,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
+      {member&&channel?<View style={{gap:10,padding:12,borderRadius: 0,borderBottomWidth: 1,borderColor:theme.border,backgroundColor: "transparent"}}>
         <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{flex:1,gap:3}}><Text style={{color:theme.foreground,fontSize:20,fontWeight:"800"}}># {channel.name}</Text><Text style={{color:theme.muted,fontSize:11}}>Members only · moderated · 20-second slow mode</Text></View><Pressable accessibilityRole="button" accessibilityLabel={ct("refreshMessages")} disabled={postLoading||busy||offline} onPress={()=>setPostRefresh(value=>value+1)} style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center",borderRadius:12,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accent,fontSize:22,fontWeight:"700"}}>↻</Text></Pressable></View>
         {readStateEnabled?<Button secondary disabled={busy||postLoading||Boolean(postError)||!posts.length} onPress={()=>void markVisibleRead()}>Mark loaded messages read</Button>:null}
         {postLoading?<HoopCheckLoading compact label="Loading channel messages…" />:null}
@@ -930,7 +930,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     </>}
 </View>}
     footer={<View style={{direction,gap:9}}>
-       {selected&&member&&channel&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))?<View style={{gap:10,padding:12,borderRadius:16,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
+       {selected&&member&&channel&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))?<View style={{gap:10,padding:12,borderRadius: 0,borderBottomWidth: 1,borderColor:theme.border,backgroundColor: "transparent"}}>
         {!posts.length&&(!postLoading&&!postError&&postSnapshot?.channelId===channel.id?<Text style={{color:theme.muted,marginVertical:12}}>No approved messages yet.</Text>:null)}
         {repliesEnabled&&replyId?<View><Text style={{color:theme.muted}}>{replyParent?"Replying to: "+replyParent.body.slice(0,120):"Original message unavailable"}</Text><Button secondary disabled={busy} onPress={()=>setReplySnapshot(null)}>Clear reply</Button></View>:null}
         {saved?<View accessibilityLiveRegion="polite" style={{gap:6}}>

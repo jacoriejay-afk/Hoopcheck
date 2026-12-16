@@ -39,7 +39,7 @@ export function GlassSurface({
   const theme = useEntryTheme();
   const material = theme.glass.material;
   const chromeCanSample = navigation && fixedBackdrop && !translucentContent && !solid && material !== "solid";
-  const contentCanBlend = translucentContent && !solid && material !== "solid";
+  const contentCanBlend = navigation && translucentContent && !solid && material !== "solid";
   // The safe initial state is opaque until the OS accessibility setting loads.
   const [reduceTransparency, setReduceTransparency] = useState(true);
   useEffect(() => {
@@ -68,9 +68,9 @@ export function GlassSurface({
     ? glassMaterial(material, reduceTransparency)
     : glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, chromeCanSample);
   const opaque = policy.opaque;
-  const dark = darkChrome || theme.dark;
+  const dark = true;
   const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
-  const courtColors = dark ? courtChrome.dark : courtChrome.light;
+  const courtColors = theme.dark ? courtChrome.dark : courtChrome.light;
   const fill = court ? courtColors[0] : darkChrome ? "#09090B" : theme.surface;
   const strength = courtChromeOpacity(opaque, material);
   const wash = (hex: string) => `rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${strength})`;

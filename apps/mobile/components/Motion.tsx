@@ -1,15 +1,38 @@
 import { useMotionSetting } from "../src/motion/Provider";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { LinearGradient } from "expo-linear-gradient";
-import { AppState, Text, View, type ViewStyle } from "react-native";
+import { AppState, Platform, Text, View, type ViewStyle } from "react-native";
 import { BrandMark } from "./BrandLockup";
-import Animated, { cancelAnimation, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { useEntryTheme } from "../src/theme";
 
+function WebReveal({ children, delay, reduced }: { children: ReactNode; delay: number; reduced: boolean }) {
+  // Reanimated web's custom entering keyframe cleanup needs a saved layout
+  // snapshot, which is absent if Expo Router unmounts the view mid-entry.
+  // Animate only opacity and translation here; neither needs a layout snapshot.
+  const progress = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    if (reduced) {
+      cancelAnimation(progress);
+      progress.set(1);
+    } else {
+      progress.set(withDelay(delay, withTiming(1, { duration: motion.fade, easing: motion.easeOut })));
+    }
+    return () => cancelAnimation(progress);
+  }, [delay, progress, reduced]);
+  const style = useAnimatedStyle(() => {
+    const value = reduced ? 1 : progress.get();
+    return { opacity: .84 + .16 * value, transform: [{ translateY: 5 * (1 - value) }] };
+  });
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 export function Reveal({ children, index = 0 }: { children: ReactNode; index?: number }) {
   const reduced = useMotionSetting();
-  return <Animated.View entering={reduced ? undefined : FadeIn.duration(motion.fade).easing(motion.easeOut).delay(Math.min(index, motion.maxStagger) * motion.stagger)}>{children}</Animated.View>;
+  const delay = Math.min(index, motion.maxStagger) * motion.stagger;
+  if (Platform.OS === "web") return <WebReveal delay={delay} reduced={reduced}>{children}</WebReveal>;
+  return <Animated.View entering={reduced ? undefined : FadeIn.duration(motion.fade).easing(motion.easeOut).withInitialValues({opacity:.84,transform:[{translateY:5}]}).delay(delay)}>{children}</Animated.View>;
 }
 
 const Shimmer = createContext<SharedValue<number> | null>(null);

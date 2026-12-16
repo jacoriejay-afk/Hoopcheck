@@ -12,8 +12,8 @@ test("Approved Design 10 uses the authentic monochrome brand, orange masthead an
   assert.match(header,/header: "#F54B0B"/);
   // The owner-approved social feed uses neutral theme surfaces, while the
   // shared orange masthead and its contrast contract remain unchanged.
-  assert.match(feed,/accessibilityRole="tablist"[\s\S]*?backgroundColor:theme\.surface/);
-  assert.match(feed,/backgroundColor:selected\?theme\.chip:"transparent"/);
+  assert.match(feed,/accessibilityRole="tablist"[^\n]*borderBottomWidth:StyleSheet.hairlineWidth/);
+  assert.match(feed,/borderBottomColor:selected\?theme\.accent:"transparent"/);
   assert.match(feed,/color:selected\?theme\.accentText:theme\.muted/);
   function luminance(color){return [0,2,4].reduce((l,start,index)=>{const val=parseInt(color.slice(start,start+2),16)/255;return l+[.2126,.7152,.0722][index]*(val<=.04045?val/12.92:((val+.055)/1.055)**2.4);},0);}
   const bar=header.match(/header: "#([A-F0-9]{6})"/)[1], sub=header.match(/subnav: "#([A-F0-9]{6})"/)[1], control=header.match(/controlBackground: "#([A-F0-9]{6})"/)[1];
@@ -41,7 +41,7 @@ test("Shared Orange Glass chrome and owner-selected navigation use one material"
  assert.match(home,/<HomeWelcomeBanner member=/);
  assert.match(read("../app/account.tsx"),/<OrangeIdentityHeader includeTopInset \/>/);
  assert.doesNotMatch(read("../app/account.tsx"),/<GlassSurface navigation branded court/);
- assert.match(read("../app/notifications.tsx"),/<GlassSurface navigation branded court/);
+ assert.match(read("../app/notifications.tsx"),/borderBottomColor:section===tab.id\?theme.accent:"transparent"/);
  assert.match(read("../app/index.tsx"),/<GlassSurface navigation branded fixedBackdrop court/);
 });
 

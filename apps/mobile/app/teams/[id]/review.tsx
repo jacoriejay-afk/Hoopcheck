@@ -5,7 +5,8 @@ import { traceFlow } from "../../../src/native/telemetry";
 import { useEntryTheme } from "../../../src/theme";
 import { useEffect, useRef, useState } from "react";
 import {confirmedReviewSubmission,nativeExactSeasonReviewsEnabled,nativeReviewTarget,readNativeVerifiedSeasons,type ReviewDirectory} from "../../../src/native/verifiedReviewSeasons";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
+import { AppText as Text } from "../../../components/AppText";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../../src/lib/supabase";
@@ -224,7 +225,7 @@ const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.cre
   starTextSelected: { color: theme.accentText },
   textArea: { minHeight: 150, paddingTop: 13 },
   charCount: { color: theme.muted, fontSize: 12, alignSelf: "flex-end", marginTop: -10, marginBottom: 18 },
-  anonymousRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.card, padding: 14, marginBottom: 16 },
+  anonymousRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "transparent", borderColor: theme.border, borderBottomWidth: 1, borderRadius: 0, padding: 14, marginBottom: 16 },
   anonymousCopy: { flex: 1, minWidth: 0 },
   anonymousTitle: { color: theme.foreground, fontSize: 14, fontWeight: "800" },
   anonymousHint: { color: theme.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },
