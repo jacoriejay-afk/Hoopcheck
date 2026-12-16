@@ -88,7 +88,7 @@ export function GlassSurface({
     borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
   }, court ? {borderColor:courtChrome.border} : null, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
-      glassEffectStyle={material === "tinted" || (branded && material === "system") ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
+      glassEffectStyle={material === "tinted" ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
       style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :
       liveBackdrop ? <BlurView pointerEvents="none" accessible={false}
         intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
@@ -100,7 +100,7 @@ export function GlassSurface({
       <LinearGradient colors={["transparent",reflection.sheen,"transparent"]} locations={[0,.42,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
       <LinearGradient colors={["transparent",reflection.orange,"transparent"]} locations={[0,.63,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1}}/>
     </View> : null}
-    {liveBackdrop && branded && material === "system" && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} /> : null}
+    {liveBackdrop && branded && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} /> : null}
     {children}
   </View>;
 }
