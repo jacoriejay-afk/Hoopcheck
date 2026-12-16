@@ -229,3 +229,25 @@
  .hc-groups-v3 .hc-hoopgroups-compose{padding:10px 12px}
 }
 @media(prefers-reduced-motion:reduce){.hc-groups-v3 .hc-group-directory-card{transition:none}.hc-groups-v3 .hc-group-directory-card:hover{transform:none}}
+
+/* Keep the community cover's foreground and surface paired. The root light
+   typography contract paints titles dark, so a dark cover cannot inherit it. */
+html.theme-light main.hc-hoopgroups-page.hc-groups-v3 :is(.hc-group-cover,.hc-group-directory-cover) {
+  background-color:#fff8f3;
+  background-image:linear-gradient(115deg,color-mix(in srgb,var(--hc-group-accent,#ff5a1f) 14%,#fff5ec),#fff8f3);
+  color:#171717;
+}
+html.theme-light main.hc-hoopgroups-page.hc-groups-v3 :is(.hc-group-cover,.hc-group-directory-cover)>span {
+  background:#fff3ea;
+  border-color:#d6b8a8;
+}
+html.theme-light main.hc-hoopgroups-page.hc-groups-v3 :is(.hc-group-cover,.hc-group-directory-cover) small {
+  color:#67331c;
+}
+@media (forced-colors:active) {
+  html:is(.theme-light,.theme-dark) main.hc-hoopgroups-page.hc-groups-v3 :is(.hc-group-cover,.hc-group-directory-cover) {
+    background:Canvas;
+    border-color:CanvasText;
+    color:CanvasText;
+  }
+}
