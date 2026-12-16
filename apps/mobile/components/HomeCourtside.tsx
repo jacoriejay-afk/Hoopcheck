@@ -149,7 +149,11 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
     <Button secondary onPress={retry}>Retry account verification</Button>
   </View>;
   const followTeams=data?.teams??[];
-  return <View style={{gap:16,marginBottom:8}}>
+  return <View style={{gap:12,marginBottom:8}}>
+    <View style={{flexDirection:"row",gap:8}}>
+      <CourtCardPress accessibilityRole="link" accessibilityLabel="HoopFeed" onPress={()=>router.push("/feed")} style={{flex:1,minWidth:0,minHeight:54,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,flexDirection:"row",alignItems:"center",gap:8,paddingHorizontal:8}}><Ionicons name="chatbubbles-outline" size={22} color={t.accentText}/><Text style={{flex:1,color:t.foreground,fontWeight:"700"}}>HoopFeed</Text></CourtCardPress>
+      <CourtCardPress accessibilityRole="link" accessibilityLabel="HoopReels" onPress={()=>router.push("/reels")} style={{flex:1,minWidth:0,minHeight:54,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,flexDirection:"row",alignItems:"center",gap:8,paddingHorizontal:8}}><Ionicons name="play-circle-outline" size={22} color={t.accentText}/><Text style={{flex:1,color:t.foreground,fontWeight:"700"}}>HoopReels</Text></CourtCardPress>
+    </View>
     {!data?null:<>
       <ArenaHeading title="From HoopFeed" cta="Open HoopFeed" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:

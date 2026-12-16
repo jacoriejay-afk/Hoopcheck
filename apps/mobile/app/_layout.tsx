@@ -152,10 +152,10 @@ function RootLayout() {
     <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
       <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
       <NativeAdminPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
-      <StatusBar style={nativeStatusBarStyle(pathname,true)} />
+      <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : "slide_from_right",
+          animation: reduced ? "none" : peerRoutes.has(route.name) ? "fade" : entryRoutes.has(route.name) ? "slide_from_bottom" : "slide_from_right",
           gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {

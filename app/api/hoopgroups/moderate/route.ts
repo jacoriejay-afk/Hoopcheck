@@ -65,13 +65,13 @@ export async function PATCH(request:Request) {
     if(!uuid.test(id)||!["approved","rejected","removed"].includes(status))
       return NextResponse.json({error:"Invalid moderation action."},{status:400,headers});
     const db=serviceClient();
-    const {data:post,error:postError}=await db.from("hoop_group_posts")
-      .select("id,channel_id").eq("id",id).maybeSingle();
-    if(postError) throw new Error("Post lookup failed");
-    if(!post) return NextResponse.json({error:"Message not found."},{status:404,headers});
     const channels=await ownerChannels(db,auth.user.id,spaceId);
-    if(!channels.some(channel=>channel.id===post.channel_id))
-      return NextResponse.json({error:"You do not moderate this community."},{status:403,headers});
+    const denied=()=>NextResponse.json({error:"You do not moderate this community."},{status:403,headers});
+    if(!channels.length)return denied();
+    const {data:post,error:postError}=await db.from("hoop_group_posts")
+      .select("id,channel_id").eq("id",id).in("channel_id",channels.map(channel=>channel.id)).maybeSingle();
+    if(postError) throw new Error("Post lookup failed");
+    if(!post||!channels.some(channel=>channel.id===post.channel_id))return denied();
     // The RPC independently checks owner/group scope and logs every transition.
     const {data,error}=await db.rpc("moderate_hoop_group_post",{
       p_post_id:id,p_actor_id:auth.user.id,p_new_status:status

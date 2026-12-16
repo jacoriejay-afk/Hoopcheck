@@ -1,3 +1,4 @@
+import { nativeNavigationText } from "../src/native/navigationCopy";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {nativeDirection} from "../src/native/languageCopy";
 import {socialFeedbackText,type SocialFeedbackKey} from "../../../lib/mobile-copy/social-feedback-copy";
@@ -6,7 +7,6 @@ import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import {HoopCamPhotoStudio} from "./HoopCamPhotoStudio";
 import {choosePhoto,chooseVideo,type Photo} from "../src/native/mediaSelection";
-import { orangeIdentity } from "./OrangeIdentityHeader";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -50,12 +50,14 @@ import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamD
 
 export function PrivateVideoCapture({purpose,direct=false}:{purpose:PrivateCapturePurpose;direct?:boolean}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
+ const {language}=useNativeLanguage();
+ const offerUpgrade=purpose==="highlight"&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
  if(loading&&!account)return <View style={{flex:1,padding:20,backgroundColor:t.background}}><Text style={{color:t.foreground}}>Checking account…</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
- if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text><Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
+ if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text>{offerUpgrade?<Button onPress={()=>router.push("/membership")}>{nativeNavigationText(language,"Membership")}</Button>:null}<Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
  if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
- return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={account.features.canWriteHoopFeed===true}/>;
+ return <CaptureContent key={account.user.id+":"+purpose} owner={account.user.id} role={account.user.accountType} paidMembership={account.hasPaidMembership===true} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={account.features.canWriteHoopFeed===true}/>;
 }
-function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpose:PrivateCapturePurpose;direct:boolean;canWriteFeed:boolean}){
+function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:{owner:string;role:string;paidMembership:boolean;purpose:PrivateCapturePurpose;direct:boolean;canWriteFeed:boolean}){
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
@@ -178,7 +180,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    let trim;
    try{trim=parseHoopCamTrim(trimStart,trimEnd);}catch{if(current(epoch))setMessage(ct("trimInvalid"));return;}
    try{validateHoopCamEdit({preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight});}catch(error){if(current(epoch))setMessage(error instanceof Error?error.message:"Invalid trim");return;}
-   const scope={owner,role:"player",purpose,consent,stillCurrent,signal:controller.signal,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
+   const scope={owner,role,paidMembership,purpose,consent,stillCurrent,signal:controller.signal,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
    if(action==="render"){
     const result=await renderPrivateHighlight(local,scope);
     if(!current(epoch)||draft.current!==local){discardPrivateHighlight(result);return;}
@@ -319,7 +321,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
    const after=await readWithDeadline(()=>supabase.auth.getSession());
    return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&brandedRef.current===receipt;
   };
-  const video=await privateHighlightPublicationVideo(receipt,{owner,role:"player",purpose,consent,stillCurrent});
+  const video=await privateHighlightPublicationVideo(receipt,{owner,role,paidMembership,purpose,consent,stillCurrent});
   return {video,token};
  }
  const failure=useCallback(()=>{setMessage(socialFeedbackText(language,"previewError"));},[language]);
@@ -341,7 +343,7 @@ function CaptureContent({owner,purpose,direct,canWriteFeed}:{owner:string;purpos
  if(photo&&purpose==="highlight")return <><HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
   openingCamera={busy||open!==null} cameraError={message} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={()=>{clear();router.navigate("/feed");}}/>{cameraModal}</>;
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage(reelEditorText(language,"publishedSafety"));if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id)router.push({pathname:"/feed",params:tagAfter?{post:id,tagPost:"1"}:{post:id}});}}/>;
- return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:purpose==="highlight"&&!t.dark?orangeIdentity.lightBackground:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
+ return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
   {purpose==="highlight"?<GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
    <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground}}>{uri?"HoopCam Studio":"HoopCam"}</Text><Text style={{color:t.muted,fontSize:12}}>{branded?"Branded preview":ct("video")+" · "+ct("permissionIntro")}</Text></View><Ionicons name={branded?"checkmark-circle-outline":"videocam-outline"} size={24} color={t.accent}/></View>
   </GlassSurface>:<Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{socialAccessText(language,"verification")}</Text>}

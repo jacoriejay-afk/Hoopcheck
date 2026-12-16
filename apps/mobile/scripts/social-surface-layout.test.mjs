@@ -33,7 +33,7 @@ test("HoopCam and HoopReels keep large text readable without changing media auth
  const camera=read("../components/PrivateVideoCapture.tsx"),reels=read("../components/CuratedReels.tsx");
  assert.match(camera,/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"/);
  assert.match(camera,/flexDirection:stackActions\?"column":"row"/);
- assert.match(camera,/privateCaptureAllowed\(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled\)/);
+ assert.match(camera,/privateCaptureAllowed\(purpose,account\.user\.accountType,Platform\.OS,nativeCameraEnabled,undefined,account\.hasPaidMembership===true\)/);
  assert.match(reels,/direction:nativeDirection\(language\)/);
  assert.equal((reels.match(/flexDirection:stackActions\?"column":"row"/g)||[]).length,2);
  assert.match(reels,/useCaching: false/);

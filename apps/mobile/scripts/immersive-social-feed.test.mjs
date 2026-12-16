@@ -5,7 +5,7 @@ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 test("focused posts use one exact protected query and hide navigation only in focused mode",()=>{
   const feed=read("../app/feed.tsx");
   assert.match(feed,/params:\{post:post.id,focus:"1"\}/);
-  assert.match(feed,/useNativeChromeHidden\(focusedPost\)/);
+  assert.match(feed,/useNativeChromeHidden\(focusedPost \|\| \(immersive && canRead\)\)/);
   assert.match(feed,/focusedPost \? posts\.filter\(post=>post\.id===linkedId\)/);
   assert.match(feed,/focusedPost \? Promise\.resolve\(\{posts:\[\] as FeedPost\[\],next:null\}\)/);
   assert.match(feed,/&& linkedId \? readSharedFeedPost\(supabase, uid, linkedId\)/);

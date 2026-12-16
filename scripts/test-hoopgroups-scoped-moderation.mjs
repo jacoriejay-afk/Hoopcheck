@@ -25,3 +25,14 @@ test('valid selected-group action retains audited RPC and returns scoped receipt
 test('legacy unscoped web moderation stays functional',async()=>{const f=fixture();const res=await f.PATCH(request(undefined,{id:postA,status:'removed'}));assert.equal(res.status,200);assert.equal(f.rpc.length,1);});
 test('malformed, duplicate or empty group scope does not reach service queries',async()=>{for(const scope of ['','invalid',a+'&spaceId='+b]){const f=fixture();assert.equal((await f.GET(request(scope))).status,400);assert.equal((await f.PATCH(request(scope,{id:postA,status:'approved'}))).status,400);assert.equal(f.calls.length,0);assert.equal(f.rpc.length,0);}});
 test('feature disabled and unauthenticated requests do not reach data or RPC',async()=>{for(const opts of [{enabled:false},{authenticated:false}]){const f=fixture(opts);const code=opts.enabled===false?503:401;assert.equal((await f.GET(request(a))).status,code);assert.equal((await f.PATCH(request(a,{id:postA,status:'approved'}))).status,code);assert.equal(f.calls.length,0);assert.equal(f.rpc.length,0);}});
+test('PATCH never queries a post until moderator scope is confirmed',async()=>{
+ const unauthorized=fixture();
+ assert.equal((await unauthorized.PATCH(request(foreign,{id:postF,status:'approved'}))).status,403);
+ assert.equal(unauthorized.calls.some(c=>c.table==='hoop_group_posts'),false);
+ const scoped=fixture();
+ const wrong=await scoped.PATCH(request(b,{id:postF,status:'approved'}));
+ const missing=await scoped.PATCH(request(b,{id:id(999),status:'approved'}));
+ assert.deepEqual([wrong.status,await wrong.json()],[missing.status,await missing.json()]);
+ assert.ok(scoped.calls.filter(c=>c.table==='hoop_group_posts').every(c=>c.ops.some(o=>o[0]==='in'&&o[1]==='channel_id'&&o[2].length===1&&o[2][0]===cb)));
+ assert.equal(scoped.rpc.length,0);
+});

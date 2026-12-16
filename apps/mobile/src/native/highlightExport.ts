@@ -11,7 +11,7 @@ import {legacyHoopCamOverlayText,validateHoopCamEdit,encodeHoopCamDrawing,encode
 type NativeHighlightRenderer={supportsUnicodeOverlay?:()=>boolean;supportsRotatedOverlay?:()=>boolean;render(inputUri:string,outputUri:string):Promise<unknown>;renderEdited?:(inputUri:string,outputUri:string,preset:string,caption:string)=>Promise<unknown>;renderStyled?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string)=>Promise<unknown>;renderTrimmed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number)=>Promise<unknown>;renderRetimedOptions?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderRetimed?:(inputUri:string,outputUri:string,preset:string,caption:string,filter:string,startMs:number,endMs:number,speed:number)=>Promise<unknown>;renderDecorated?:(inputUri:string,outputUri:string,options:string[])=>Promise<unknown>;renderAnnotated?:(inputUri:string,outputUri:string,options:string[],drawing:string[])=>Promise<unknown>;renderTextOverlay?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[])=>Promise<unknown>;renderSpotlight?:(inputUri:string,outputUri:string,options:string[],drawing:string[],floatingText:string[],spotlight:string[])=>Promise<unknown>};
 const renderer=requireOptionalNativeModule<NativeHighlightRenderer>("HoopcheckHighlightRenderer");
 const unavailable=()=>Error("Branded highlight export unavailable");
-type Scope={owner:string;role:string;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>;edit?:HoopCamEdit;signal?:AbortSignal};
+type Scope={owner:string;role:string;paidMembership:boolean;purpose:string;consent:boolean;stillCurrent:()=>Promise<boolean>;edit?:HoopCamEdit;signal?:AbortSignal};
 const trustedReceipts=new WeakMap<HighlightRenderReceipt,string>();
 const sharingReceipts=new WeakSet<HighlightRenderReceipt>();
 // Every edit mode shares one in-flight native job. JS cancellation does not
@@ -40,7 +40,7 @@ async function renderBounded(task:()=>Promise<unknown>,destination:string,signal
 }
 
 async function allowed(scope:Scope){
- if(scope.signal?.aborted||!scope.owner||!highlightExportAllowed({purpose:scope.purpose,role:scope.role,platform:Platform.OS,
+ if(scope.signal?.aborted||!scope.owner||!highlightExportAllowed({purpose:scope.purpose,role:scope.role,paidMembership:scope.paidMembership,platform:Platform.OS,
  releaseEnabled:nativeHighlightExportEnabled,consent:scope.consent,rendererAvailable:!!renderer})||!await scope.stillCurrent()||scope.signal?.aborted)throw unavailable();
 }
 export function hoopCamUnicodeAvailable(){try{return highlightRendererAvailable()&&renderer?.supportsUnicodeOverlay?.()===true;}catch{return false;}}
