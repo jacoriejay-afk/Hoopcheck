@@ -10,7 +10,6 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { MembershipExitFeedback } from "../components/MembershipExitFeedback";
 import { MembershipPreview } from "../components/MembershipPreview";
 import { Reveal } from "../components/Motion";
-import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -176,7 +175,7 @@ export default function MembershipScreen() {
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }}>
     <ScrollView contentContainerStyle={{ direction: nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:16, gap: 14, paddingBottom: 110 }}>
       <View style={{backgroundColor:theme.entityHero.background,borderRadius:18,borderBottomWidth:4,borderBottomColor:orangeIdentity.header,padding:20,gap:8,overflow:"hidden"}}><CourtsideHeroLight/><Text style={{color:theme.accentSoft,fontSize:11,fontWeight:"800",letterSpacing:2}}>HOOPCHECK MEMBERSHIP</Text><Text accessibilityRole="header" style={{...theme.type.display,color:theme.entityHero.ink}}>{ft("Your membership")}</Text><Text style={{color:theme.entityHero.muted,fontSize:14,lineHeight:21}}>{ft("Compare plans and manage your membership.")}</Text></View>
-      <Reveal><GlassCard style={{gap:8}}><View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:8}}>{tier==="premium"||tier==="pro"?<Reveal key={tier}><Ionicons accessible={false} name={tier==="premium"?"trophy-outline":"checkmark-circle-outline"} size={24} color={theme.accentText}/></Reveal>:null}<Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800",flexShrink:1 }}>{tier === "premium" ? "Premium" : tier === "pro" ? "Pro" : tier === "free" ? membershipAccessText(language,"free") : membershipAccessText(language,"status")}</Text></View>
+      <Reveal><GlassCard style={{gap:8}}><View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:8}}>{tier==="premium"||tier==="pro"?<Text accessible={false} style={{color:theme.accentText,fontSize:24,fontWeight:"800"}}>{tier==="premium"?"◆":"✓"}</Text>:null}<Text accessibilityRole="header" style={{ ...text, fontSize: 24, fontWeight: "800",flexShrink:1 }}>{tier === "premium" ? "Premium" : tier === "pro" ? "Pro" : tier === "free" ? membershipAccessText(language,"free") : membershipAccessText(language,"status")}</Text></View>
         <Text style={muted}>{membership ? `${membership.provider === "apple" ? "Apple" : membership.provider === "stripe" ? "Stripe" : membership.provider==="google_play"?"Google Play":"HoopCheck"} · ${membership.status.replaceAll("_", " ")}` : scopedAccount?.hasPaidMembership ? membershipAccessText(language,"verified") : scopedAccount?.tier==="free"&&!loading&&!error?membershipAccessText(language,"freeVerified"):membershipAccessText(language,"refresh")}</Text>
         {membership?.current_period_end ? <Text style={muted}>{ft(membership.cancel_at_period_end ? "Access ends" : "Current period ends")} {formatNativeDate(language,membership.current_period_end)}</Text> : null}
       </GlassCard></Reveal>
