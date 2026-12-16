@@ -32,7 +32,27 @@ test('membership preview reflects only verified rights, clears on identity loss,
   assert.equal(tree.root.findAllByType('View')[0].props.style.direction,nativeDirection(locale));
  }
  language='ar';
- account=null;await act(async()=>{tree.update(React.createElement(exports.MembershipPreview));});
+ for (const [role, expected, hidden] of [
+  ['player','playerPremium','fanPremium'],
+  ['fan','fanPremium','playerPremium'],
+  ['coach','coachPremium','playerPremium'],
+  ['manager','coachPremium','playerPremium'],
+  ['agent','noPremiumExtra','playerPremium'],
+  ['scout','noPremiumExtra','playerPremium'],
+  ['club_admin','noPremiumExtra','coachPremium'],
+  ['ambassador','roleNotMembership','fanPremium'],
+  ['admin','roleNotMembership','playerPremium'],
+ ]) {
+  account={...account,user:{id:role,accountType:role}};
+  await act(async()=>tree.update(React.createElement(exports.MembershipPreview,{showPlanComparison:true})));
+  const labels=tree.root.findAllByType('Text').map(node=>node.props.children);
+  assert.ok(labels.includes(membershipAccessText('ar',expected)),role);
+  assert.ok(!labels.includes(membershipAccessText('ar',hidden)),role);
+  if (role === "player") assert.ok(labels.includes(membershipAccessText("ar", "countdownMobile")));
+  if (role === "fan") assert.ok(labels.includes(membershipAccessText("ar", "fanReviewsAndTrust")));
+  assert.equal(tree.root.findAllByType('Button').length,0);
+ }
+ account=null;await act(async()=>tree.update(React.createElement(exports.MembershipPreview,{showPlanComparison:true})));
  assert.equal(tree.root.findAllByType('Text').filter(node=>node.props.children===membershipAccessText(language,'included')).length,0);
  assert.equal(tree.root.findAllByType('Button')[0].props.children,membershipAccessText(language,'retry'));
  assert.equal(tree.root.findByProps({accessibilityRole:'alert'}).props.children,membershipAccessText(language,'unavailable'));
@@ -41,7 +61,7 @@ test('membership preview reflects only verified rights, clears on identity loss,
 });
 
 test("each supported language has independently localized membership copy, with safe unknown-language fallback",()=>{
- const keys=["title","description","read","post","games","chat","switch","groups","included","excluded","unavailable","retry","free","status","verified","freeVerified","refresh"];
+ const keys=["title","description","read","post","games","chat","switch","groups","included","excluded","unavailable","retry","free","status","verified","freeVerified","refresh","compare","playerPro","playerPremium","passportWeb","remindersWeb","fanPro","fanPremium","coachPremium","countdownMobile","fanReviewsAndTrust","noPremiumExtra","roleNotMembership"];
  assert.equal(Object.keys(nativeLanguageCopy).length,19);
  for(const language of Object.keys(nativeLanguageCopy)) {
    for(const key of keys) {
