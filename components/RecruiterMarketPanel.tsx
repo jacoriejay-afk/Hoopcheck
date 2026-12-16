@@ -48,7 +48,7 @@ export default function RecruiterMarketPanel({transport,showPremiumBoard=false}:
  {error&&<><p role="alert">{error}</p><button type="button" className="btn dark" disabled={busy} onClick={()=>setRevision(v=>v+1)}>Refresh and check status</button></>}{notice&&<p role="status">{notice}</p>}{loading&&<p role="status">Loading recruiting workspace…</p>}
  {board?<section className="dashboard-card" aria-label={boardText.title}>
   <p className="eyebrow">Premium</p><h2>{boardText.title}</h2>
-  <p>{formatBoardCounts(boardText.opportunities,board,language)}</p>
+  <p>{formatBoardCounts(boardText.opportunities,{active:board.active,drafts:board.drafts},language)}</p>
   {board.dueSoon.length?<><h3>{boardText.deadlines}</h3>{board.dueSoon.map(job=><button key={job.id} className="btn dark" type="button" disabled={busy} onClick={()=>selectJob(job.id)}>{job.position} · {job.title} · {new Date(job.deadline).toLocaleDateString(language)}</button>)}</>:<p>{boardText.empty}</p>}
   {board.selectedTitle?<p>{board.selectedTitle}: {formatBoardCounts(boardText.applicants,board.stages,language)}</p>:null}
  </section>:null}
