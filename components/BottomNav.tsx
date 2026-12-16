@@ -19,7 +19,8 @@ const items = [
   ["/profile", "account", "Account"],
 ] as const;
 
-type TabLabel = (typeof items)[number][2];
+const feedItems = [items[0],items[1],["/feed#hoopcam","hoopFeed","HoopCam"] as const,items[3],items[4]] as const;
+type TabLabel = (typeof items)[number][2] | "HoopCam";
 
 /* These icons are deliberately self-contained inline SVGs. They do not depend
    on icon fonts, external sprites, CSS masks, or runtime-fetched assets. */
@@ -53,6 +54,8 @@ function TabIcon({ label }: { label: TabLabel }) {
           <path d="M3 12h18M12 3v18M5.6 5.6c5 3.5 5 9.3 0 12.8M18.4 5.6c-5 3.5-5 9.3 0 12.8" />
         </svg>
       );
+    case "HoopCam":
+      return <svg {...svgProps}><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="3.5"/></svg>;
     case "Search":
       return (
         <svg {...svgProps}>
@@ -130,9 +133,10 @@ export default function BottomNav() {
   if (!signedIn || pathname.startsWith("/admin")) return null;
 
   const activeTab = getWebTabOwner(pathname);
+  const socialDock=pathname==="/feed"&&accountType==="player";
   return (
     <nav className="bottom-nav hc-bottom-tab-bar hc-mobile-tabbar-repair hc-lm2f-bottom-nav hc-liquid-glass-nav hc-unified-tabbar" aria-label="Mobile navigation">
-      {items.map(([href, translationKey, label]) => {
+      {(socialDock?feedItems:items).map(([href, translationKey, label]) => {
         const destination = href === "/" ? "/dashboard" : href === "/feed" && accountType === "fan" ? "/fan-feed" : href;
         const feedResolving = href === "/feed" && accountTypeLoading;
         const active = activeTab === label;
@@ -140,13 +144,13 @@ export default function BottomNav() {
           <Link
             key={href}
             href={destination}
-            className={active ? "hc-lm2f-tab hc-smooth-press active" : "hc-lm2f-tab hc-smooth-press"}
+            className={"hc-lm2f-tab hc-smooth-press"+(active?" active":"")+(label==="HoopCam"?" hc-social-camera-tab":"")}
             aria-current={active ? "page" : undefined}
             aria-disabled={feedResolving ? true : undefined}
-            onClick={feedResolving ? (event) => event.preventDefault() : undefined}
+            onClick={label==="HoopCam"?(event)=>{event.preventDefault();window.dispatchEvent(new Event("hoopcheck:open-feed-camera"));}:feedResolving ? (event) => event.preventDefault() : undefined}
           >
             <span className="hc-lm2f-tab-icon" style={{position:"relative"}}><TabIcon label={label} />{label==="Alerts"&&unread>0?<span aria-label={String(unread)+" "+t("alerts")} style={{position:"absolute",insetInlineEnd:-12,top:-6,minWidth:18,height:18,borderRadius:999,padding:"0 4px",background:"#ff5a1f",color:"#171717",fontSize:10,fontWeight:800,lineHeight:"18px",textAlign:"center"}}>{unread>99?"99+":unread}</span>:null}</span>
-            <span className="hc-lm2f-tab-label">{translationKey === "hoopFeed" ? (accountType === "fan" ? "FAN HQ" : "HoopFeed") : t(translationKey)}</span>
+            <span className="hc-lm2f-tab-label">{label==="HoopCam"?"HoopCam":translationKey === "hoopFeed" ? (accountType === "fan" ? "FAN HQ" : "HoopFeed") : t(translationKey)}</span>
             {active && <span className="hc-lm2f-active-indicator" aria-hidden="true" />}
           </Link>
         );
