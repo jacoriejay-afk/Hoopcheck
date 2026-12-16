@@ -68,7 +68,7 @@ export const TabBar=memo(function TabBar(){
   const localized=(label:string)=>nativeNavigationText(language,label);
   const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
   return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
-    <GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+    <GlassSurface navigation branded fixedBackdrop court motionKey={selected??path} testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
         {mainDockDestinations.filter(item=>item.id!=="camera"||Platform.OS!=="web").map(item=>{
           const cameraUnavailable=item.id==="camera"&&!showCamera;
