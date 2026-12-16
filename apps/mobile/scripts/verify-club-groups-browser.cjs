@@ -97,6 +97,7 @@ async function verify(browser,theme,role='fan',moderator=false){
    assert.equal(await page.getByRole('textbox',{name:'Club group post',exact:true}).count(),0);
    await page.getByRole('button',{name:'Pin post',exact:true}).click();await page.getByText(/^Pinned · /).waitFor();assert.equal(pinned,true);
    await page.getByRole('button',{name:'Remove post',exact:true}).click();assert.equal(removed,false);await page.getByRole('button',{name:'Keep post',exact:true}).click();assert.equal(removed,false);
+   await page.getByRole('button',{name:'Confirm remove post',exact:true}).waitFor({state:'hidden'});
    await page.getByRole('button',{name:'Remove post',exact:true}).click();await page.getByRole('button',{name:'Confirm remove post',exact:true}).click();await page.getByText('No club group posts yet.',{exact:true}).waitFor();assert.equal(removed,true);
    console.log('PASS appointed moderator: read/pin/confirmed remove with no fan posting grant');return;
   }
