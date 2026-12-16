@@ -37,8 +37,7 @@ export default function MembershipComparison({ audience, currentTier, billingTer
         <span>◇ Team research</span><span>◉ Community & updates</span><span>✓ Clear plan comparison</span>
       </div>
     </div>
-    {showPlanFit && !professional && !blockedFeature && <div className="dashboard-card" style={{marginBottom:12}}>
-      <h3>Find your plan fit</h3>
+    {showPlanFit && !professional && !blockedFeature && <details className="dashboard-card hc-compact-plan-details" style={{marginBottom:12}}><summary>Find your plan fit</summary>
       <label htmlFor={goalId}>Which listed benefit matters most to you?</label>
       <select id={goalId} value={goal} onChange={event=>setGoal(event.target.value)} style={{display:"block",width:"100%",marginTop:8}}>
         <option value="">Select a benefit</option>
@@ -49,21 +48,21 @@ export default function MembershipComparison({ audience, currentTier, billingTer
         {fit === null ? <p>Choose a benefit to compare the lowest listed tier.</p> : alreadyCovered ? <p><strong>Your current tier already meets this listed requirement.</strong> No upgrade is suggested for this choice.</p> : audience === "fan" ? <p><strong>{fit === "premium" ? "Fan Premium" : "Fan Pro"} is the listed match.</strong> Paid fan products are not currently available for purchase.</p> : <p><strong>{fit === "premium" ? "Premium" : "Pro"} is the lowest listed tier for this benefit.</strong> Check your verified billing options below or in your membership management area.</p>}
       </div>
       <small>Based on your selection only. Account role, verification, product availability and existing access rules still apply. Nothing is purchased or changed here.</small>
-    </div>}
-    {audience!=="fan"&&<p className="legal-note">{billingDisclosure(language,"reference")}</p>}
+    </details>}
+    <p className="legal-note">{billingDisclosure(language,"reference")}{audience==="fan" ? " Standard plan reference only; new fan purchases are unavailable." : ""}</p>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))",gap:12}}>
       {(["free","pro","premium"] as const).filter(tier => !premiumOnly || tier !== "pro").map(tier => <article key={tier} className={currentTier===tier ? "plan-card hc-membership-plan is-current" : "plan-card hc-membership-plan"} >
         <div className="eyebrow">{premiumOnly ? "COACH & TEAM MANAGER" : player || audience === "fan" ? audience.toUpperCase() : "HOOPCHECK"} MEMBERSHIP</div>
         <h3>{tier[0].toUpperCase()+tier.slice(1)} {currentTier===tier && <small aria-label="Your current membership">· CURRENT</small>}</h3>
-        <p className="price"><strong>{tier==="free" ? "Free" : audience==="fan" ? "Not yet priced" : formatUsdReference(language,PLAN_PRICES[tier][billingTerm])}</strong> {tier!=="free" && audience!=="fan" && <span>{BILLING_LABELS[billingTerm]}</span>}</p>
+        <p className="price"><strong>{tier==="free" ? "Free" : formatUsdReference(language,PLAN_PRICES[tier][billingTerm])}</strong> {tier!=="free" && <span>{BILLING_LABELS[billingTerm]}</span>}</p>
         {!blockedFeature && (tier === "premium" && premiumNote || tier === "pro" && proNote) && <p className="hc-plan-difference" style={{fontWeight:700,fontSize:13}}>{tier === "premium" ? premiumNote : proNote}</p>}
-        <ul style={{listStyle:"none",padding:0}}>
+        <details className="hc-compact-plan-details"><summary>Included features</summary><ul style={{listStyle:"none",padding:0}}>
           {perks.map(perk => { const included=isAtLeastTier(tier,perk.minimum);const newlyIncluded=included&&!isAtLeastTier(currentTier,perk.minimum);
             return <li key={perk.label} style={{display:"flex",gap:8,padding:"9px 0",borderBottom:"1px solid var(--hc-border, #7773)",fontWeight:newlyIncluded?700:400}}>
               <span aria-label={included?"Included":"Not included"}>{included?"✓":"—"}</span><span>{perkLabel(perk)}</span>
             </li>;
           })}
-        </ul>
+        </ul></details>
         {onSelect && audience!=="fan" && tier!=="free" && tier!==currentTier && <button type="button" className="btn plan-button" disabled={purchaseDisabled} onClick={()=>onSelect(tier)}>Choose {tier==="pro"?"Pro":"Premium"}</button>}
       </article>)}
     </div>

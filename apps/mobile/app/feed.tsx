@@ -99,7 +99,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const pollOrdinal=(key:"answer"|"removeAnswer",index:number)=>feedCopy(key).replace("{n}",formatNativeNumber(language,index+1));
   const type=useEditorialType();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comment?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comment?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string; q?: string }>();
   const linkedId = (!initialReels || !requestedReel) && typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const focusedPost = Boolean(!initialReels && linkedId && params.focus === "1");
   useNativeChromeHidden(focusedPost);
@@ -139,6 +139,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setSavedMode({ owner: uid, enabled: params.collection === "saved" });
     setExplore({ owner: uid, active: params.collection === "mine", search: "", applied: "", filter: "all", target: params.collection === "mine" ? "mine" : "posts" });
   }, [params.collection, linkedId, initialReels, uid, canRead]);
+  const searchEntry=useRef<{owner:string;query:string}|null>(null);
+  useEffect(()=>{
+    const search=typeof params.q==="string"?cleanExploreSearch(params.q):"";
+    if(!search||linkedId||initialReels||params.collection||params.compose==="1"){searchEntry.current=null;return;}
+    if(!uid||!canRead)return;
+    if(searchEntry.current?.owner===uid&&searchEntry.current.query===search)return;
+    searchEntry.current={owner:uid,query:search};
+    setReels(false);setSavedMode({owner:uid,enabled:false});setExplore({owner:uid,active:true,search,applied:search,filter:"all",target:"posts"});
+  },[params.q,params.collection,params.compose,linkedId,initialReels,uid,canRead]);
   const exploreSearch = exploring ? explore.applied : "";
   const exploreFilter = exploring ? explore.filter : "all";
   const exploreTarget = exploring ? explore.target : "posts";
@@ -758,7 +767,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>{official?<Pressable accessibilityRole="link" accessibilityLabel="Official HoopCheck brand account" onPress={()=>router.push("/about")} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",officialHoopCheckIdentity.name),fontWeight:"800"}}>{officialHoopCheckIdentity.name}</Text><Text style={{color:theme.accentText,fontWeight:"700"}}>✓ Official · {officialHoopCheckIdentity.handle}</Text></Pressable>:<Text style={{ ...textStyle, ...type("name",post.profiles?.display_name || "HoopCheck member") }}>{post.profiles?.display_name || "HoopCheck member"}</Text>}<Text style={{ color: theme.muted, ...type("label",formatNativeRelativeTime(language,post.created_at,now)) }}>{formatNativeRelativeTime(language,post.created_at,now)}</Text></View>
             {uid ? <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} onPress={()=>{setSharePanel(null);setPostMenu(current=>current?.scope===scope&&current.id===post.id?null:{scope,id:post.id});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="ellipsis-horizontal" size={23} color={theme.muted}/></Pressable>:null}
           </View>
-          {postMenu?.scope===scope&&postMenu.id===post.id?<Animated.View entering={reduced||!cell?undefined:FadeInDown.duration(140)} style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:8,borderBottomWidth:1,borderColor:theme.border}}><Pressable accessibilityRole="button" onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:post.id});}} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setPostMenu(null);if(reels){router.push({pathname:"/feed",params:{post:post.id,comments:"1"}});return;}setOpenComments(previous=>({...previous,[post.id]:true}));if(!page||page.error)void loadComments(post.id);}} style={touch}><Text style={linkStyle}>{feedCopy("comments")}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={ft("Close")} onPress={()=>setPostMenu(null)} style={touch}><Ionicons name="close" size={18} color={theme.muted}/></Pressable></Animated.View>:null}
+          {postMenu?.scope===scope&&postMenu.id===post.id?<Animated.View entering={reduced||!cell?undefined:FadeInDown.duration(140)} style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:8,borderRadius:12,borderWidth:1,borderColor:theme.border,backgroundColor:theme.elevatedSurface}}><Pressable accessibilityRole="button" onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:post.id});}} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setPostMenu(null);if(reels){router.push({pathname:"/feed",params:{post:post.id,comments:"1"}});return;}setOpenComments(previous=>({...previous,[post.id]:true}));if(!page||page.error)void loadComments(post.id);}} style={touch}><Text style={linkStyle}>{feedCopy("comments")}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={ft("Close")} onPress={()=>setPostMenu(null)} style={touch}><Ionicons name="close" size={18} color={theme.muted}/></Pressable></Animated.View>:null}
           {!focusedPost && postMenu?.scope===scope && postMenu.id===post.id ? <Pressable accessibilityRole="button" style={touch} onPress={()=>{setPostMenu(null);router.push({pathname:"/feed",params:{post:post.id,focus:"1"}});}}><Text style={linkStyle}>{ft("Open post")}</Text></Pressable> : null}
           {courtsideFeatures.playerHighlightCollection && canWrite && account.user.accountType === "player" && post.author_id === uid && post.expires_at === null && typeof post.is_pinned === "boolean" && postMenu?.scope === scope && postMenu.id === post.id ?
             <Button secondary disabled={Boolean(pending[`pin:${post.id}`])} onPress={() => void action(`pin:${post.id}`, async () => {

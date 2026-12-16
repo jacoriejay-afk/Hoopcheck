@@ -8,21 +8,19 @@ import { useMotionSetting } from "../src/motion/Provider";
 import { motion } from "../src/motion/config";
 import { useEntryTheme } from "../src/theme";
 
-// Metro requires a static asset reference for bundled image resolution.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const appIcon = require("../assets/app-icon.png");
-
+/* eslint-disable @typescript-eslint/no-require-imports -- Metro needs static bundled asset references. */
 const choices = [
-  { name: "Classic", label: "Classic", plate: "#33363A" },
-  { name: "Blackout", label: "Blackout", plate: "#101014" },
-  { name: "Orange", label: "Orange", plate: "#FF793D" },
-  { name: "Whiteout", label: "Whiteout", plate: "#F4F4F4" },
-  { name: "Gold", label: "Gold Edition", plate: "#D4AF37" },
-  { name: "Chrome", label: "Chrome", plate: "#BFC5CC" },
-  { name: "ElectricBlue", label: "Electric Blue", plate: "#387CFF" },
-  { name: "Stealth", label: "Stealth", plate: "#080808" },
-  { name: "Court", label: "Court Edition", plate: "#AC713B" },
+  { name: "Classic", label: "Classic", asset: require("../assets/app-icon.png") },
+  { name: "Blackout", label: "Blackout", asset: require("../assets/alternate-icons/Blackout.png") },
+  { name: "Orange", label: "Orange", asset: require("../assets/alternate-icons/Orange.png") },
+  { name: "Whiteout", label: "Whiteout", asset: require("../assets/alternate-icons/Whiteout.png") },
+  { name: "Gold", label: "Gold Edition", asset: require("../assets/alternate-icons/Gold.png") },
+  { name: "Chrome", label: "Chrome", asset: require("../assets/alternate-icons/Chrome.png") },
+  { name: "ElectricBlue", label: "Electric Blue", asset: require("../assets/alternate-icons/ElectricBlue.png") },
+  { name: "Stealth", label: "Stealth", asset: require("../assets/alternate-icons/Stealth.png") },
+  { name: "Court", label: "Court Edition", asset: require("../assets/alternate-icons/Court.png") },
 ] as const;
+/* eslint-enable @typescript-eslint/no-require-imports */
 type IconName = (typeof choices)[number]["name"];
 const native = Platform.OS === "ios" ? requireOptionalNativeModule<{
   isSupported: () => Promise<boolean>; current: () => Promise<IconName>; select: (name: IconName) => Promise<IconName>;
@@ -73,7 +71,7 @@ export function AlternateIcons() {
   return <>
     <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accent, fontSize: 17 }}>App icon · {choices.find(choice => choice.name === selected)?.label ?? "Classic"}</Text></Pressable>
     <Sheet title="App icon" open={open} onClose={() => setOpen(false)}>
-      {choices.map(({ name, label, plate }) => <Pressable key={name} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: selected === name, disabled: busy || selected === name }} disabled={busy || selected === name} onPress={() => void select(name)} style={({ pressed }) => ({ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? .75 : 1 })}><View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: plate, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center", overflow: "hidden" }}><Image accessible={false} alt="" source={appIcon} resizeMode="contain" style={{ width: name === "Classic" ? 42 : 36, height: name === "Classic" ? 42 : 36 }} /></View><Text style={{ flex: 1, color: selected === name ? theme.accent : theme.foreground }}>{label}{selected === name ? " · selected" : ""}</Text>{selected === name ? <Animated.View accessible={false} entering={reduced ? undefined : FadeIn.duration(motion.fade)}><Ionicons name="checkmark-circle" size={22} color={theme.accent} /></Animated.View> : null}</Pressable>)}
+      {choices.map(({ name, label, asset }) => <Pressable key={name} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: selected === name, disabled: busy || selected === name }} disabled={busy || selected === name} onPress={() => void select(name)} style={({ pressed }) => ({ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? .75 : 1 })}><View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 44, height: 44, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center", overflow: "hidden" }}><Image accessible={false} alt="" source={asset} resizeMode="cover" style={{ width: 44, height: 44 }} /></View><Text style={{ flex: 1, color: selected === name ? theme.accent : theme.foreground }}>{label}{selected === name ? " · selected" : ""}</Text>{selected === name ? <Animated.View accessible={false} entering={reduced ? undefined : FadeIn.duration(motion.fade)}><Ionicons name="checkmark-circle" size={22} color={theme.accent} /></Animated.View> : null}</Pressable>)}
       {error ? <Text accessibilityRole="alert" style={{ color: theme.error }}>{error}</Text> : null}
     </Sheet>
   </>;

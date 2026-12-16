@@ -19,8 +19,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { FlashList } from "@shopify/flash-list";
 import type { NativeLanguage } from "../src/native/languageCopy";
 import { Platform, Pressable, RefreshControl, TextInput, View, useWindowDimensions } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { AppText as Text } from "../components/AppText";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";

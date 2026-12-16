@@ -10,7 +10,8 @@ import {Button} from "../../src/primitives";
 import {readWithDeadline} from "../../src/native/readDeadline";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
 const enabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true";
-const endpoint="https://hoopcheck.online/api/native2/arena-personal-checkin";
+import { arenaApiEndpoint } from "../../src/native/arenaApiEndpoint";
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 type Entry={id:string;attendedOn:string;gameLabel:string;venueLabel:string;recordedAt:string;consent?:boolean};
 type Cursor={beforeAt:string;beforeId:string};
 export default function PersonalAttendance(){
@@ -40,9 +41,9 @@ function Journal({owner,canWrite}:{owner:string;canWrite:boolean}){
    const initial=await readWithDeadline(()=>supabase.auth.getSession()),token=initial.data.session?.access_token;
    if(initial.error||initial.data.session?.user.id!==owner||!token||token.length>8192||/\s/.test(token)||!current()||controller.signal.aborted)throw Error("Session changed");
    attempted=action==="record";
-   const target=action==="record"?endpoint:"https://hoopcheck.online/api/native2/arena-personal-privacy";
+   const target=arenaApiEndpoint(action==="record"?"arena-personal-checkin":"arena-personal-privacy");
    const payload=action==="record"?{action,attendedOn:day,gameLabel:game.trim(),venueLabel:venue.trim(),consent:true}:action==="delete"?{action,id}:action==="export"&&cursor?{action:"export",...cursor}:{action:"export"};
-   const response=await awaitAbortable(()=>fetch(target,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store",redirect:"error",signal:controller.signal}),controller.signal,"Personal check-in unavailable");
+   const response=await awaitAbortable(()=>firstPartyJsonFetch(target,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store",redirect:"error",signal:controller.signal}),controller.signal,"Personal check-in unavailable");
    if(!response.ok||response.redirected||response.url!==target)throw Error("Unavailable");
    const data=await awaitAbortable(()=>response.json(),controller.signal,"Personal check-in unavailable");
    const confirmed=await readWithDeadline(()=>supabase.auth.getSession());

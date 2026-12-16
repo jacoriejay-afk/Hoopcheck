@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from "react";
-import {Platform,Text} from "react-native";
+import {Platform} from "react-native";
+import {AppText as Text} from "./AppText";
+import {useRouter} from "expo-router";
 import {createClient} from "@supabase/supabase-js";
 import {File,Paths} from "expo-file-system";
 import {randomUUID} from "expo-crypto";
@@ -29,7 +31,9 @@ export function NativeClubClaim({teamId,directory}:{teamId:string;directory:"men
  return <ClaimPanel key={owner+":"+directory+":"+teamId} owner={owner} teamId={teamId} directory={directory}/>;
 }
 function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directory:"men"|"women"}){
- const t=useEntryTheme(),active=useActiveScreen(),{offline}=useNetwork();
+ const t=useEntryTheme(),active=useActiveScreen(),{offline}=useNetwork(),router=useRouter();
+ const [claimStatus,setClaimStatus]=useState<ClaimStatus|null>(null);
+ const canOpenStaff=process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true"&&(directory==="men"||process.env.EXPO_PUBLIC_TEAM_HQ_SCOPED_STAFF_ACCEPTED==="true");
  const [email,setEmail]=useState(""),[evidence,setEvidence]=useState<Evidence|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false);
  const alive=useRef(false),locked=useRef(false),pending=useRef<AbortController|null>(null),generation=useRef(0),attempt=useRef<{path:string;email:string}|null>(null);
  const target:ClaimTarget={owner,entityType:"team",entityId:teamId,directory:SCOPED?directory:null,scoped:SCOPED};
@@ -38,13 +42,13 @@ function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directo
   const {data}=supabase.auth.onAuthStateChange((event,session)=>{
    if(event==="INITIAL_SESSION")return;
    if(session?.user.id!==owner||event==="USER_UPDATED"||event==="SIGNED_OUT"){
-    generation.current++;pending.current?.abort();pending.current=null;locked.current=false;setBusy(false);setEvidence(null);setEmail("");setMessage("");attempt.current=null;setUncertain(false);
+    generation.current++;pending.current?.abort();pending.current=null;locked.current=false;setBusy(false);setEvidence(null);setEmail("");setMessage("");setClaimStatus(null);attempt.current=null;setUncertain(false);
    }else if(pending.current)pending.current.abort();
   });
   return()=>{alive.current=false;generation.current++;pending.current?.abort();pending.current=null;data.subscription.unsubscribe();};
  },[owner]);
- useEffect(()=>{if(!active)pending.current?.abort();},[active]);
- function statusText(status:ClaimStatus){return status==="approved"?"Claim approved. Open Team HQ for your available permissions.":status==="rejected"?"Claim rejected. Contact support for clarification.":"Claim pending. HoopCheck staff must verify both pieces of evidence.";}
+ useEffect(()=>{if(!active){pending.current?.abort();setClaimStatus(null);}},[active]);
+ function statusText(status:ClaimStatus){return status==="approved"?"Claim approved.":status==="rejected"?"Claim rejected. Contact support for clarification.":"Claim pending. HoopCheck staff must verify both pieces of evidence.";}
  async function choose(){
   if(!active||offline||locked.current||uncertain)return;
   locked.current=true;setBusy(true);setMessage("");setEvidence(null);const epoch=generation.current;
@@ -70,7 +74,7 @@ function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directo
   if(!active||offline||locked.current||submit&&uncertain)return;
   const normalized=officialClaimEmail(email),chosen=evidence;
   if(submit&&(!normalized||!chosen)){setMessage("Official organization email and a valid supporting document are both required.");return;}
-  locked.current=true;setBusy(true);setMessage("");const c=new AbortController();pending.current=c;
+  locked.current=true;setBusy(true);setMessage("");setClaimStatus(null);const c=new AbortController();pending.current=c;
   const timer=setTimeout(()=>c.abort(),30000),bound=<T,>(fn:()=>PromiseLike<T>)=>awaitAbortable(fn,c.signal,"Claim could not be confirmed. Check status before retrying.");
   try{
    const before=await bound(()=>supabase.auth.getSession()),session=before.data.session;
@@ -95,12 +99,12 @@ function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directo
      insert:async()=>bound(()=>client.from("profile_claim_requests").insert({...(SCOPED?{team_directory:directory}:{}),entity_type:"team",entity_id:teamId,requester_id:owner,organization_email:normalized,verification_method:"document",proof_document_path:proof.path,status:"pending"}).abortSignal(c.signal)),
      readExact:async()=>{const r=await bound(()=>query(true).eq("proof_document_path",proof.path).limit(1).abortSignal(c.signal).maybeSingle());if(r.error)throw Error();return r.data;}
     });
-    await current();attempt.current=null;setUncertain(false);setEvidence(null);setEmail("");setMessage(statusText(result.status));
+    await current();attempt.current=null;setUncertain(false);setEvidence(null);setEmail("");setClaimStatus(result.status);setMessage(statusText(result.status));
    }else{
     const proof=attempt.current;
     const r=await bound(()=>(proof?query(true).eq("proof_document_path",proof.path).limit(1):query().order("created_at",{ascending:false}).limit(1)).abortSignal(c.signal).maybeSingle());
     await current();if(r.error)throw Error();
-    if(r.data){const row=confirmClaimReceipt(r.data,target,proof??undefined);attempt.current=null;setUncertain(false);setMessage(statusText(row.status));}
+    if(r.data){const row=confirmClaimReceipt(r.data,target,proof??undefined);attempt.current=null;setUncertain(false);setClaimStatus(row.status);setMessage(statusText(row.status));}
     else setMessage(proof?"Previous submission is unconfirmed. Do not resend the document; contact support.":"No claim found for this account and club.");
    }
   }catch{if(alive.current&&pending.current===c)setMessage(attempt.current?"Submission could not be confirmed. Check claim status before retrying.":"Claim access could not be verified. Check your connection and eligibility.");}
@@ -114,6 +118,7 @@ function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directo
   <Text style={{color:t.muted}}>{evidence?"Document verified · "+Math.ceil(evidence.bytes.byteLength/1024)+" KB":"PDF, JPG, PNG or WebP · up to 10 MB"}</Text>
   <Button disabled={busy||offline||!active||uncertain||!evidence||!officialClaimEmail(email)} onPress={()=>void run(true)}>Submit both items for review</Button>
   <Button secondary disabled={busy||offline||!active} onPress={()=>void run(false)}>Check claim status</Button>
+  {active&&!offline&&!busy&&canOpenStaff&&claimStatus==="approved"?<Button secondary onPress={()=>router.push("/account/team-hq-staff")}>Open club staff</Button>:null}
   {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
  </GlassCard>;
 }

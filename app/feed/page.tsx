@@ -6,7 +6,7 @@ import { socialFeedbackText } from "../../lib/mobile-copy/social-feedback-copy";
 import { contentDeletionText } from "../../lib/mobile-copy/content-deletion-copy";
 
 import { deleteOwnedFeedComment, deleteOwnedFeedPost, repostFeedPost } from "../../apps/mobile/src/native/feedClient";
-import { splitFeedSocialText, splitFeedTopics } from "../../apps/mobile/src/native/feedExplore";
+import { cleanExploreSearch, splitFeedSocialText, splitFeedTopics } from "../../apps/mobile/src/native/feedExplore";
 import { canBrowsePlayers } from "../../apps/mobile/src/native/playerProfiles";
 import HoopFeedIdentityPanel from "../../components/HoopFeedIdentityPanel";
 import BookmarkCollections from "../../components/BookmarkCollections";
@@ -162,11 +162,13 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       Boolean(world?.members.includes(post.author_id))),
   };
   const [topic,setTopic]=useState("");
+  const [feedQuery,setFeedQuery]=useState("");
   const [repostDraft,setRepostDraft]=useState<{postId:string;text:string}|null>(null);
   const [repostBusy,setRepostBusy]=useState(false);
   const [repostError,setRepostError]=useState("");
   const repostLock=useRef(false);
   const visiblePosts = segmentPosts[segment].filter(p=>{
+    if(feedQuery){const terms=feedQuery.toLowerCase().split(/\s+/).filter(Boolean);const body=(p.body??"").toLowerCase();const topics=new Set(splitFeedTopics(p.body??"").filter(part=>part.topic).map(part=>part.text.toLowerCase()));if(!terms.every(term=>term.startsWith("#")?topics.has(term):body.includes(term)))return false;}
     if(topic&&!splitFeedTopics(p.body??"").some(part=>part.topic&&part.text.toLowerCase()===topic.toLowerCase()))return false;
     const hasMedia=Boolean(p.image_url||(p.image_urls&&p.image_urls.length)||p.video_url);
     if(typeFilter==="Discussion"&&(hasMedia||p.post_kind==="poll"||p.post_kind==="news"))return false;
@@ -413,6 +415,8 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         if (SEGMENTS.includes(savedSegment as Segment)) setSegment(savedSegment as Segment);
         if (localStorage.getItem(`hoopfeed-sort:${u.id}`) === "Top") setSort("Top");
       } catch { /* Browse the feed with its defaults. */ }
+      const requestedSearch=cleanExploreSearch(new URLSearchParams(window.location.search).get("q")??"");
+      setFeedQuery(requestedSearch);if(requestedSearch){setSegment("All");setTypeFilter("All Posts");setVisibleLimit(30);}
       if(identityEnabled&&new URLSearchParams(window.location.search).get("tags")==="requests")setIdentityPanel({owner:u.id});
       setLoading(false);
       await Promise.all([load(u), loadFeedWorld(u.id, p).then(setWorld)]);
@@ -911,6 +915,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     {segment === "All" && ready && <HoopFeedToday
       poll={posts.find(post => post.post_kind === "poll" && votes[post.id]?.mine == null)}
       world={world} now={now} onPost={showSystemPost} canUseChat={getHoopCheckEntitlements({accountType:profile?.account_type, subscription, isAdmin}).canUseLiveGameChat} />}
+    {feedQuery&&<div role="group" aria-label="HoopFeed search"><span>{feedQuery}</span> <button type="button" className="btn" onClick={()=>{setFeedQuery("");const url=new URL(window.location.href);url.searchParams.delete("q");window.history.replaceState(null,"",url.pathname+url.search+url.hash);}}>Clear search</button></div>}
     {topic&&<div role="group" aria-label="Active topic filter">
       <span>{topic}</span> <button type="button" className="btn" onClick={()=>setTopic("")}>Clear topic</button>
     </div>}
