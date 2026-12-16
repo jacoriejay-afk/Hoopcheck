@@ -376,3 +376,10 @@ export function clubOverviewText(locale:string,key:ClubOverviewCopyKey):string {
  const language=Object.hasOwn(clubOverviewCopy,baseLocale)?baseLocale as keyof typeof clubOverviewCopy:"en";
  return clubOverviewCopy[language][clubOverviewKeys.indexOf(key)];
 }
+
+/** A token rotation invalidates the old receipt, even for the same account. */
+export function clubOverviewSessionAction(event:string,sessionOwner:string|null,owner:string):"keep"|"reload"|"clear"{
+ if(event==="INITIAL_SESSION")return "keep";
+ if(sessionOwner!==owner||event==="SIGNED_OUT")return "clear";
+ return event==="TOKEN_REFRESHED"||event==="USER_UPDATED"||event==="SIGNED_IN"||event==="MFA_CHALLENGE_VERIFIED"?"reload":"clear";
+}
