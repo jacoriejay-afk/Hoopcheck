@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
-import { AppState, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraMode, type CameraType, type FlashMode } from "expo-camera";
@@ -74,7 +74,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     alive.current=false;
     if (delay.current) clearTimeout(delay.current);
     delay.current=null;stop();
-    closeRef.current();
+    if (!running.current) closeRef.current();
   },[stop]);
   useEffect(()=>{
     alive.current=true;
@@ -137,7 +137,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     setBusy(true);setRecording(true);setMessage(ct("recordingStatus"));
     let raw:string|undefined,accepted=false;
     try {
-      const result=await view.recordAsync({maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES,...(Platform.OS==="ios"?{codec:"avc1" as const}:{})});
+      const result=await view.recordAsync({maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES});
       raw=result?.uri;
       if(!raw||!alive.current)throw Error("Recording was interrupted.");
       const video=prepareCameraVideo(raw);
@@ -149,6 +149,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       if(raw&&!accepted)discardCameraFile(raw);
       running.current=false;held.current=false;stopRequested.current=false;locked.current=false;
       if(alive.current){setRecording(false);setBusy(false);}
+      else if(!accepted)closeRef.current();
     }
   }
   function resetPreview(){const epoch=cameraCycle.current.reset();setPreviewRevision(epoch);setReady(false);setPreviewFailed(false);setMessage("");}
@@ -172,7 +173,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
         <CameraControl label={ct("closeCamera")} onPress={cancel}/>
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
       </ScrollView></SafeAreaView>:<>
-        <CameraView key={mode+":"+facing+":"+previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} enableTorch={!verification&&facing==="back"&&mode==="video"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} videoQuality="1080p" onCameraReady={()=>{if(alive.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewFailed(false);}}} onMountError={()=>{if(alive.current&&cameraCycle.current.fail(previewRevision)){setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />
+        <CameraView key={mode+":"+facing+":"+previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} enableTorch={!verification&&facing==="back"&&mode==="video"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} videoQuality="720p" onCameraReady={()=>{if(alive.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewFailed(false);}}} onMountError={()=>{if(alive.current&&cameraCycle.current.fail(previewRevision)){setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />
         {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!locked.current} onMoveShouldSetResponder={()=>!locked.current} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
         <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <View pointerEvents="box-none" style={{flexDirection:"row",direction:nativeDirection(language),alignItems:"center",justifyContent:"space-between",padding:shortViewport?6:12,gap:6}}>
