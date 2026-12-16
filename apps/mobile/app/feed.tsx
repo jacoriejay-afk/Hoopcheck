@@ -65,6 +65,7 @@ import { ScopedFeedCheck } from "../components/ScopedFeedCheck";
 import { createFeedCheckStore } from "../src/native/feedCheckStore";
 import { FeedSaveAction } from "../components/FeedSaveAction";
 import { FeedReport } from "../components/FeedReport";
+import { HoopStoriesRail } from "../components/HoopStoriesRail";
 import { PhotoStories } from "../components/PhotoStories";
 import { photoStoriesEnabled } from "../src/native/photoStories";
 import { cleanExploreSearch, exploreFilters, matchesFeedExplore, splitFeedTopics, splitFeedSocialText, loadedFeedTopics, type ExploreFilter, type ExploreTarget } from "../src/native/feedExplore";
@@ -99,7 +100,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const pollOrdinal=(key:"answer"|"removeAnswer",index:number)=>feedCopy(key).replace("{n}",formatNativeNumber(language,index+1));
   const type=useEditorialType();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comment?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string; q?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comment?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string; q?: string; stories?: string }>();
   const linkedId = (!initialReels || !requestedReel) && typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const focusedPost = Boolean(!initialReels && linkedId && params.focus === "1");
   useNativeChromeHidden(focusedPost);
@@ -174,6 +175,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const viewer = useRef({ uid, canRead, scope, focused });
   useLayoutEffect(() => { viewer.current = { uid, canRead, scope, focused }; }, [uid, canRead, scope, focused]);
   const [storyOwner, setStoryOwner] = useState<string | null>(null);
+  const [initialStoryId,setInitialStoryId]=useState<string|undefined>(undefined);
+  const storyEntry=useRef<string|null>(null);
   useFocusEffect(refreshOnFocus);
   const [rows, setRows] = useState<{ scope: string; posts: FeedPost[] }>({ scope: "", posts: [] });
   const arrivalSelection=useRef<{scope:string;known:Set<string>}|null>(null);
@@ -503,6 +506,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setAutoOpened(linkedId); setOpenComments(previous => ({ ...previous, [linkedId]: true })); void loadComments(linkedId);
   }, [params.comments, linkedId, reels, autoOpened, rows, scope, loadComments]);
   const blocksVerified = focused && blockedCreators.owner === uid && blockedCreators.ready && !blockedCreators.failed;
+  useEffect(()=>{
+    const entry=typeof params.stories==="string"?params.stories:"";
+    if(!entry){storyEntry.current=null;return;}
+    if(!photoStoriesEnabled||!uid||!canRead||!blocksVerified||linkedId||initialReels)return;
+    const key=uid+":"+entry;if(storyEntry.current===key)return;storyEntry.current=key;
+    setReels(false);setSavedMode({owner:uid,enabled:false});setExplore({owner:uid,active:false,search:"",applied:"",filter:"all",target:"posts"});
+    setInitialStoryId(isFeedId(entry)?entry:undefined);setStoryOwner(uid);
+    router.setParams({stories:undefined});
+  },[params.stories,uid,canRead,blocksVerified,linkedId,initialReels,router]);
   const posts = canRead && blocksVerified && rows.scope === scope ? rows.posts.filter(post =>
     post.post_kind !== "story" &&
     (!post.expires_at || Date.parse(post.expires_at) > now) &&
@@ -701,8 +713,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     {!focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedOnly && blocksVerified &&
       <Button secondary onPress={() => setCollections({scope})}>Manage saved collections</Button>}
-    {!focusedPost && photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setStoryOwner(uid)}>Photo Stories</Button></View> : null}
-    {photoStoriesEnabled && uid && storyOwner===uid && focused && canRead && blocksVerified && !reels ? <PhotoStories key={uid} uid={uid} canWrite={canWrite} blockedIds={blockedCreators.ids} onClose={()=>setStoryOwner(null)} onBlock={async id=>{await blockAccount(id);}} /> : null}
+    {!focusedPost && photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesRail key={uid} uid={uid} canWrite={canWrite} blockedIds={blockedCreators.ids} onOpen={id=>{setInitialStoryId(id);setStoryOwner(uid);}}/></View> : null}
+    {photoStoriesEnabled && uid && storyOwner===uid && focused && canRead && blocksVerified && !reels ? <PhotoStories key={uid} uid={uid} initialStoryId={initialStoryId} canWrite={canWrite} blockedIds={blockedCreators.ids} onClose={()=>{setStoryOwner(null);setInitialStoryId(undefined);}} onBlock={async id=>{await blockAccount(id);}} /> : null}
     {exploring ? <View style={{paddingHorizontal:14,paddingVertical:6,gap:6}} testID="hoopfeed-explore">
       <TextInput accessibilityLabel={feedLabel("search")} placeholder={feedLabel(exploreTarget==="creators"?"searchCreator":exploreTarget==="mine"?"searchMine":"searchTopics")} placeholderTextColor={theme.muted} maxLength={100} value={explore.search} onChangeText={search=>setExplore(current=>current.owner===uid?{...current,search}:current)} returnKeyType="search" onSubmitEditing={()=>setExplore(current=>({...current,applied:cleanExploreSearch(current.search)}))} style={{color:theme.foreground,backgroundColor:theme.input,minHeight:44,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,paddingHorizontal:12}} />
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{(["posts","creators","mine"] as const).map(target=><Button key={target} secondary={exploreTarget!==target} onPress={()=>setExplore(current=>({...current,target,applied:cleanExploreSearch(current.search)}))}>{target==="posts"?"Post text":target==="mine"?"My posts":"Creator name"}</Button>)}<Button secondary onPress={()=>setExplore(current=>({...current,applied:cleanExploreSearch(current.search)}))}>{ft("Search")}</Button></View>
