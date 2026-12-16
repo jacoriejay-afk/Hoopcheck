@@ -26,13 +26,14 @@ test("web checklist persists by reviewer and restores an uncertain write without
   "next/navigation":{useSearchParams:()=>new URLSearchParams(query)},
   "../../components/ContractRedFlagCheck":{default:() => null},
   "../../components/PreSignPayHistory":{default:() => null},
+  "../../components/PremiumOfferCompare":{default:() => null},
   "../../lib/pre-sign/checks":checks,
   "../../apps/mobile/src/native/preSignProgress":progress,
   "../../lib/supabase":{supabase:{auth:{onAuthStateChange(cb){notify=()=>cb(owner?"SIGNED_IN":"SIGNED_OUT",owner?{user:{id:owner}}:null);notify();return {data:{subscription:{unsubscribe(){}}}};}}}},
  };
  const source=readFileSync(new URL("../../../app/pre-sign/page.tsx",import.meta.url),"utf8");
  const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const exports={};vm.runInNewContext(code,{exports,require:id=>stubs[id]??require(id),window:{localStorage},URLSearchParams});
+ const exports={};vm.runInNewContext(code,{exports,require:id=>stubs[id]??require(id),window:{localStorage},URLSearchParams,process:{env:{NEXT_PUBLIC_HOOPCHECK_PREMIUM_OFFER_COMPARE:"false"}}});
  let tree;const mount=()=>act(async()=>{tree=create(React.createElement(exports.default));});
  const checkbox=()=>tree.root.findAllByType("input")[0];
  const clickButton=text=>act(async()=>tree.root.findAllByType("button").find(b=>b.props.children===text).props.onClick());
