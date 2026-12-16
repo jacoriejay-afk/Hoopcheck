@@ -12,10 +12,10 @@ function localUri(uri: string) {
   if (!/^(file:|content:|blob:|data:image\/)/.test(uri)) throw new Error("Choose media from your device library.");
   return uri;
 }
-export type PhotoCrop = "square" | "portrait" | "landscape";
+export type PhotoCrop = "square" | "portrait" | "landscape" | "cover";
 export function centerCrop(width: number, height: number, preset: PhotoCrop) {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) throw new Error("Invalid photo dimensions.");
-  const [w, h] = preset === "square" ? [1, 1] : preset === "portrait" ? [4, 5] : [4, 3];
+  const [w, h] = preset === "square" ? [1, 1] : preset === "portrait" ? [4, 5] : preset === "cover" ? [3, 1] : [4, 3];
   const cropWidth = Math.min(width, Math.max(1, Math.floor(height * w / h)));
   const cropHeight = Math.min(height, Math.max(1, Math.floor(width * h / w)));
   return { originX: Math.floor((width - cropWidth) / 2), originY: Math.floor((height - cropHeight) / 2), width: cropWidth, height: cropHeight };
@@ -82,6 +82,10 @@ export async function choosePhoto(avatar = false) {
   // photo-library permission is needed for the image-only flow.
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: avatar, ...(avatar ? { aspect: [1, 1] as [number, number] } : {}), quality: 1, exif: false, base64: false });
   return result.canceled ? null : preparePhoto(result.assets[0], avatar);
+}
+export async function chooseCoverPhoto() {
+  const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:Platform.OS!=="web",aspect:[3,1],quality:1,exif:false,base64:false});
+  return result.canceled?null:preparePhoto(result.assets[0],false,false,"cover");
 }
 export async function chooseVideo(): Promise<Video | null> {
   // SDK 54 may need access to the original iOS video. Limited library access is
