@@ -7,7 +7,7 @@ import React from "react";
 import {act,create} from "react-test-renderer";
 import ts from "typescript";
 import * as market from "../../../lib/player-market/player-market-client.ts";
-import {recruitingBoard} from "../../../lib/player-market/recruiting-board.ts";
+import * as board from "../../../lib/player-market/recruiting-board.ts";
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const require=createRequire(import.meta.url);
 const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
@@ -17,7 +17,7 @@ const applicant=(n,jobId)=>({id:id(200+n),opportunity_id:jobId,player_id:id(400+
 function component(native){
  const Button=({onPress,children,...props})=>React.createElement("button",{...props,onClick:onPress},children);
  const Input=props=>React.createElement("input",props);
- const stubs={"../lib/player-market/recruiting-board":{recruitingBoard},"../../../lib/player-market/recruiting-board":{recruitingBoard},"../lib/player-market-client":market,"../../../lib/player-market/player-market-client":market,
+ const stubs={"../lib/player-market/recruiting-board":board,"../../../lib/player-market/recruiting-board":board,"./LanguageProvider":{useLanguage:()=>({language:"en"})},"../src/native/NativeLanguageProvider":{useNativeLanguage:()=>({language:"en"})},"../lib/player-market-client":market,"../../../lib/player-market/player-market-client":market,
   "react-native":{View:"div",Text:"span",ScrollView:"div"},"../src/primitives":{Button,Input,GlassCard:"article"},"../src/theme":{useEntryTheme:()=>({type:{},radius:{},entityHero:{}})}};
  const path=native?"../components/RecruiterMarketPanel.tsx":"../../../components/RecruiterMarketPanel.tsx";
  const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),"utf8"),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
