@@ -8,6 +8,7 @@ test("feed gestures open existing scoped tools, not new mutation paths",()=>{
  assert.match(native,/viewer\.current\.scope!==scope\|\|!viewer\.current\.canRead/);
  assert.match(native,/setPostMenu\(\{scope,id:post\.id\}\)/);
  assert.match(native,/delayLongPress=\{420\}/);
- assert.match(web,/quickPost\?\.owner===user\.id&&quickPost\.id===p\.id/);
+ assert.match(web,/quickPost!==null&&quickPost\.owner===user\.id&&quickPost\.id===p\.id/);
+ assert.match(web,/previous!==null&&previous\.owner===user\.id&&previous\.id===p\.id/);
  assert.match(web,/aria-label="Quick post actions"/);
 });
