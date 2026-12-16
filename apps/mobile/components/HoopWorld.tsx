@@ -34,7 +34,7 @@ export function HoopWorld() {
     const q=worldSearchCountry(highlight.region,highlight.country);
     if(q)router.push({pathname:"/search",params:{q,worldCountry:q}});
   }
-  return <View testID="hoopworld" style={{direction,borderRadius:18,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,padding:16,gap:12}}>
+  return <View testID="hoopworld" style={{direction,borderRadius: 0,borderBottomWidth: 1,borderColor:theme.border,backgroundColor: "transparent",padding:16,gap:12}}>
     <View style={{flexDirection:"row",gap:10,alignItems:"center"}}>
       <View style={{alignItems:"center",justifyContent:"center",width:42,height:42,borderStartWidth:3,borderStartColor:theme.accent,backgroundColor:theme.accentSurface}}><Ionicons accessible={false} name="globe-outline" size={23} color={theme.accentText}/></View>
       <View style={{flex:1,minWidth:0,gap:3}}><BrandHeading accessibilityRole="header">HoopWorld</BrandHeading><Text style={{color:theme.muted,fontSize:13}}>{copy("globeDescription")}</Text></View>

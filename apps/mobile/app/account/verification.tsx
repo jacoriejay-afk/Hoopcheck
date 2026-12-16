@@ -3,7 +3,8 @@ import { nativeDirection } from "../../src/native/languageCopy";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
 import { Button, GlassCard } from "../../src/primitives";
@@ -123,10 +124,8 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
   return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
-    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Verification Center")}</Text>
-      <Text style={{color:t.accentText,fontWeight:"800"}}>HOOPCHECK VERIFIED</Text>
+    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Identity verification")}</Text>
     <GlassCard>
-      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>{ft("Identity verification")}</Text>
       <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website checks eligibility and accepts documents. You can check the current identity status here after completing the secure process.</Text>
       <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{active && status ? verificationStatusLabel(status) : checking ? "Checking identity status…" : "Status not checked"}</Text>
       <Button secondary disabled={!active || busy || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>

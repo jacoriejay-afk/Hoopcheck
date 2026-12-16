@@ -2,7 +2,8 @@ import { GroupMasthead, GroupSwitchLink } from "../../../components/GroupCourtsi
 import { Skeleton } from "../../../components/Motion";
 import { EntityArtwork } from "../../../components/EntityArtwork";
 import { useEffect, useState } from "react";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, TextInput, View } from "react-native";
+import { AppText as Text } from "../../../components/AppText";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button, PressableCard } from "../../../src/primitives";
 import { useEntryTheme } from "../../../src/theme";

@@ -45,20 +45,18 @@ test("all five requested screens use the shared design language", () => {
   const groups = read("../app/team-hub/groups/index.tsx");
   const player = read("../app/players/[id].tsx");
   assert.match(home, /ArenaHeading/);
-  assert.match(home, /LinearGradient/);
+  assert.match(home, /borderBottomWidth:StyleSheet.hairlineWidth/);
   assert.match(groups, /<GroupMasthead/);
   assert.doesNotMatch(live, /CourtsideBanner/);
   assert.doesNotMatch(live, /GAME CENTER/, "Use the shared Live Games header");
   assert.doesNotMatch(feed, /CourtsideBanner/, "Build 11 uses compact feed tabs instead of a hero");
-  assert.match(feed, /GlassSurface/, "Feed tabs preserve shared glass UI");
+  assert.match(feed, /<OrangeIdentityHeader/, "Feed uses shared glass only in the header");
   assert.match(banner, /HOOPCHECK/);
   assert.match(banner, /HoopCheckDisplay/);
   assert.doesNotMatch(player, /LinearGradient/);
   assert.match(player, /fontFamily: "HoopCheckDisplay"[^\n]*color: theme.foreground/);
   assert.match(player, /hero: \{backgroundColor: theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border/);
-  assert.match(player, /<CourtsideHeroLight/);
-  assert.match(player, /<BrandHeading accessibilityRole="header" size="page" tone="#FFF6EE" accessibilityLabel=\{name\}>\{name\}/);
-  assert.match(player, /backgroundColor:theme\.entityHero\.background/);
+  assert.match(player, /<BrandHeading accessibilityRole="header" size="hero" accessibilityLabel=\{name\}>\{name\}/);
   assert.match(player, /ProfileAvatar/);
 });
 
