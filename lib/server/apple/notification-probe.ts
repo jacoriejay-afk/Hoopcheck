@@ -68,7 +68,7 @@ export async function runNotificationProbe(){
   try{status=await deadline(client.getTestNotificationStatus(token),6000,"apple_delivery_unconfirmed");}
   catch{continue;}
   if(status.sendAttempts?.some(a=>a.sendAttemptResult==="SUCCESS")){
-   try{if(await verifyProbeNotification(status.signedPayload))return;}
+   try{if(await deadline(verifyProbeNotification(status.signedPayload),20000,"apple_signature_unconfirmed"))return;}
    catch{/* Do not return signed payload or raw verification error. */}
    throw new ProbeError("apple_signature_unconfirmed");
   }
