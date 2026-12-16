@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {test} from "node:test";
+import {clubCoverMaxBytes,clubStyles,parseClubBranding,validClubBrandId,validClubDirectory} from "../apps/mobile/src/club-branding/model.ts";
+const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+const id="11111111-1111-4111-8111-111111111111";
+test("branding accepts exact club identities and the bounded shared read projection",()=>{
+ const row={revision:id,style:"courtside",intro:"Home of the club",hasCover:true,canEdit:false};
+ assert.deepEqual(parseClubBranding({...row,requester_id:id}),row);
+ for(const invalid of [{revision:"../../secret"},{style:"arbitrary-css"},{intro:"x".repeat(281)},{hasCover:1},{revision:null}])assert.equal(parseClubBranding({...row,...invalid}),null);
+ assert.ok(validClubBrandId(id));
+ assert.ok(!validClubBrandId("../teams"));
+ assert.ok(validClubDirectory("women")&&!validClubDirectory("womens_teams"));
+ assert.equal(clubCoverMaxBytes,98304);assert.equal(clubStyles.length,3);
+});
+test("brand publishing is held and bound to the exact claimant, directory, and revision",()=>{
+ const route=read("app/api/club-branding/route.ts"),sql=read("supabase/candidates/club_branding_review_only.sql");
+ assert.match(route,/HOOPCHECK_CLUB_BRANDING_ACCEPTED!=="true"/);
+ assert.match(route,/NEXT_PUBLIC_TEAM_HQ_DIRECTORY_ACCEPTED!=="true"/);
+ assert.match(route,/claim\?\.requester_id!==actor/);
+ assert.match(route,/await member\(e,request\)!==actor/);
+ assert.match(route,/assuranceForVerifiedUser\(token,user\)\.required/);
+ assert.match(route,/result\.results\[0\]\.flagged\)return message/);
+ assert.match(route,/\.resize\(960,320/);
+ assert.match(sql,/c\.team_directory=p_directory AND c\.entity_id=p_club/);
+ assert.match(sql,/c\.requester_id=p_actor AND c\.status='approved'/);
+ assert.match(sql,/IS DISTINCT FROM p_expected THEN RETURN NULL/);
+ assert.match(sql,/ON DELETE CASCADE/);
+ assert.match(sql,/GRANT EXECUTE ON FUNCTION [^;]+ TO service_role/);
+ assert.match(sql,/REVOKE ALL ON public\.club_branding,public\.club_branding_limits FROM PUBLIC,anon,authenticated,service_role/);
+});

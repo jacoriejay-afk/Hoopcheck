@@ -9,6 +9,7 @@ import {supabase} from "../../../lib/supabase";
 import {useLanguage} from "../../../components/LanguageProvider";
 import Surface from "../../../components/Surface";
 import HoopLoading from "../../../components/HoopLoading";
+import ClubBrandStudio from "../../../components/ClubBrandStudio";
 import ClaimedTeamLogoEditor from "../../../components/ClaimedTeamLogoEditor";
 import ClaimProfileButton from "../../../components/ClaimProfileButton";
 import TeamProfileHero from "../../../components/TeamProfileHero";
@@ -146,7 +147,8 @@ export default function WomensTeam(){
  <div id="womens-team-fan-group-panel" role="tabpanel" aria-labelledby="womens-team-fan-group-tab" hidden={activeSection!=="fan-group"} style={{display:activeSection==="fan-group"?undefined:"none"}}><div id="fan-hq"><TeamFanGroupEntry teamId={team.id} directory="women" /></div></div>
  {canReview && <div className="entity-actions"><Link href={"/womens/" + team.id + "/review"} className="btn">Write a Review</Link></div>}
  <ClaimProfileButton entityType="team" entityId={team.id} entityName={team.name} directory="women" />
- <ClaimedTeamLogoEditor teamId={team.id} teamName={team.name} teamTable="womens_teams" onSaved={(logoUrl, logoBg) => setTeam((current:any) => current ? { ...current, logo_url: logoUrl, logo_bg: logoBg } : current)} />
+ <ClubBrandStudio directory="women" clubId={team.id} edit />
+        <ClaimedTeamLogoEditor teamId={team.id} teamName={team.name} teamTable="womens_teams" onSaved={(logoUrl, logoBg) => setTeam((current:any) => current ? { ...current, logo_url: logoUrl, logo_bg: logoBg } : current)} />
  <div id="womens-team-overview-panel" role="tabpanel" aria-labelledby="womens-team-overview-tab" hidden={activeSection!=="overview"} style={{display:activeSection==="overview"?undefined:"none"}} className="hc-team-profile-overview-grid">
    <section className="hc-team-profile-about" aria-labelledby="hc-womens-team-about-title">
      <p className="hc-team-profile-kicker">CLUB OVERVIEW</p>

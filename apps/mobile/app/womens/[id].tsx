@@ -1,3 +1,5 @@
+import { useNativeAccount } from "../../src/native/useNativeAccount";
+import { ClubBrandStudio } from "../../components/ClubBrandStudio";
 import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
@@ -31,6 +33,8 @@ export default function WomensTeamScreen() {
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
   const router = useRouter();
+  const {account}=useNativeAccount();
+  const owner=account?.user.id;
   const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const [panel, setPanel] = useState<{ id: string | undefined; value: TeamReferenceTab }>();
@@ -94,6 +98,7 @@ export default function WomensTeamScreen() {
       <OfflineBanner savedAt={savedAt} />
       {loading ? <Skeleton profile /> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>
         <TeamReferenceHero team={current} women />
+        <ClubBrandStudio directory="women" clubId={current.id} owner={owner} />
         <TeamReferenceTabs showRoster={false} value={tab} onChange={value => setPanel({ id, value })} />
         <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
         {tab === "Overview" ? <>
