@@ -5,10 +5,12 @@
   background: radial-gradient(ellipse at 100% 0%, #482719 0%, transparent 70%), #161316;
 }
 .hc-fan-home-court__content { z-index: 1; min-width: 0; padding: clamp(20px, 5vw, 52px); }
-.hc-fan-home-court__content .eyebrow { color: #ffac78; }
+.hc-team-fan-group-page .hc-fan-home-court__content .eyebrow { color: #ffac78 !important; }
 .hc-fan-home-court__content h1 { color: #fffaf7; font-size: clamp(2rem, 6vw, 4rem); line-height: 1.05; text-wrap: balance; overflow-wrap: anywhere; }
 .hc-fan-home-court__content > p:not(.eyebrow) { color: #e1d3ce; overflow-wrap: anywhere; }
 .hc-fan-home-court__roster { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .45em; border: 1px solid #78412a; border-radius: 999px; background: #211716; padding: .35em .85em; }
 .hc-fan-home-court__roster strong { color: #fffaf7; font-variant-numeric: tabular-nums; }
-.hc-fan-home-court__lines { position: absolute; inset-inline-end: -30px; inset-block-start: -35px; width: clamp(145px, 32vw, 300px); aspect-ratio: 1; border: 1px solid #78412a; border-radius: 20%; transform: rotate(-12deg); pointer-events: none; }
-.hc-fan-home-court__lines::after { content: ""; position: absolute; inset: 24%; border: 1px solid #78412a; border-radius: 50%; }
+.hc-fan-home-court__lines { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hc-fan-home-court__lines::before, .hc-fan-home-court__lines::after { content: ""; position: absolute; border: 1px solid #78412a; aspect-ratio: 1; transform: rotate(-12deg); }
+.hc-fan-home-court__lines::before { inset-inline-end: -30px; inset-block-start: -35px; width: clamp(145px, 32vw, 300px); border-radius: 20%; }
+.hc-fan-home-court__lines::after { inset-inline-end: clamp(5px, 6vw, 45px); inset-block-start: 0; width: clamp(75px, 16vw, 160px); border-radius: 50%; }
