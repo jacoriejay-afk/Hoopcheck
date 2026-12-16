@@ -366,7 +366,7 @@ export default function DirectoryPage() {
       {experimentEnabled?<section className="dashboard-card" aria-label="Optional directory layout experiment"><p>Try an optional directory layout experiment. Your browser stores only the chosen variant. No experiment telemetry or account identifiers are collected. Both layouts contain the same categories and permissions.</p>{consented?<><p role="status">Assigned layout: {layout==="compact"?"Compact grid":"Standard list"}</p><button type="button" className="btn" onClick={optOut}>Leave experiment</button></>:<button type="button" className="btn" onClick={optIn}>Join layout experiment</button>}</section>:null}
       <section className="hc-directory-list" aria-label="HoopCheck categories" style={layout==="compact"?{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:8}:undefined}>
         {visible.length ? visible.map((category) => (
-          <Link className="hc-directory-row" href={category.href === "/feed" && role === "fan" ? "/fan-feed" : category.href} prefetch={category.access ? false : undefined} key={category.title}>
+          <Link className="hc-directory-row" href={category.href} prefetch={category.access ? false : undefined} key={category.title}>
             <span className="hc-directory-emblem" style={{ "--emblem-color": category.color } as React.CSSProperties} aria-hidden="true">
               {category.icon}
             </span>

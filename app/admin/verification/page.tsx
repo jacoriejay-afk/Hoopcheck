@@ -56,7 +56,7 @@ export default function VerificationAdminPage(){
  if(loading)return <main className="page-shell admin-light-shell"><HoopLoading label="Loading HoopCheck…" /></main>;
  if(!authorized)return <main className="page-shell"><div className="page-container"><h1>Access denied</h1><Link href="/dashboard" className="btn">Back to Dashboard</Link></div></main>;
  return <main className="page-shell"><div className="page-container">
-  <header className="topbar"><Link href="/" className="brand">HOOPCHECK</Link><nav className="topnav"><Link href="/admin">Admin</Link><Link href="/account">Account</Link></nav></header>
+  <header className="topbar"><Link href="/" className="brand">HOOPCHECK</Link><nav className="topnav"><Link href="/admin/directory">Admin</Link><Link href="/account">Account</Link></nav></header>
   <section className="hero-card"><p className="eyebrow">ADMIN · PLAYER VERIFICATION</p><h1>Verify professional players.</h1><p className="muted">Review requests and control who receives the Verified Player badge.</p></section>
   <section className="dashboard-card" style={{marginTop:24}}>
    <select className="input" value={filter} onChange={e=>setFilter(e.target.value as any)}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select>

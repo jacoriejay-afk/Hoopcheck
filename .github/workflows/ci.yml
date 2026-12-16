@@ -554,6 +554,8 @@ jobs:
           google-chrome --version
 
       - name: Start production server
+        env:
+          HOOPCHECK_LOCAL_THEME_AUDIT: "1"
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/hoopcheck-next.log 2>&1 &
           echo $! > /tmp/hoopcheck-next.pid

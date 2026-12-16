@@ -10,7 +10,7 @@ import FanPredictionXp from "../../components/FanPredictionXp";
 import FanBasketballSideSwitch, { useFanBasketballSide } from "../../components/FanBasketballSideSwitch";
 import { useLanguage } from "../../components/LanguageProvider";
 import { teamHubCopy } from "./i18n";
-import {fixtureScheduleState} from "../../lib/game-schedule";
+import {fixtureScheduleState, scheduleRefreshMs} from "../../lib/game-schedule";
 import { formatPregameCountdown } from "../../lib/game-availability";
 import "../fan-feed/fan-feed.css";
 import "./team-hub-responsive.css";
@@ -76,8 +76,9 @@ export default function TeamHubPage(){
         const merged=Array.from(new Map([...(homeRows.data||[]),...(awayRows.data||[])].map(row=>[row.id,row])).values())
           .filter(g=>fixtureScheduleState(g,now).upcoming)
           .sort((a,b)=>Date.parse(a.scheduled_at||"")-Date.parse(b.scheduled_at||""));
-        const homeIds=Array.from(new Set(merged.map(g=>g.team_id)));
         const names:Record<string,string>=Object.fromEntries((teamQuery.data||[]).map(team=>[team.id,team.name]));
+        // Followed club names are already loaded; look up only unknown opponents.
+        const homeIds=Array.from(new Set(merged.map(g=>g.team_id))).filter(id=>!Object.hasOwn(names,id));
         if(homeIds.length){
           const [mainNames,womensNames]=await Promise.all([
             supabase.from("teams").select("id,name").in("id",homeIds),
@@ -98,7 +99,14 @@ export default function TeamHubPage(){
     }
   },[basketballSide]);
 
-  useEffect(()=>{void load();const id=window.setInterval(()=>{setClock(new Date());void load();},30000);return()=>{window.clearInterval(id);requestSequence.current++;};},[load]);
+  useEffect(()=>{
+    const refreshVisible=()=>{if(document.visibilityState==="visible"){setClock(new Date());void load();}};
+    void load();
+    const clockId=window.setInterval(()=>{if(document.visibilityState==="visible")setClock(new Date());},30000);
+    const id=window.setInterval(refreshVisible,scheduleRefreshMs);
+    document.addEventListener("visibilitychange",refreshVisible);
+    return()=>{document.removeEventListener("visibilitychange",refreshVisible);window.clearInterval(clockId);window.clearInterval(id);requestSequence.current++;};
+  },[load]);
 
   useEffect(()=>{
     let timer:number|undefined;
@@ -125,7 +133,7 @@ export default function TeamHubPage(){
     {!!message&&<p className="hc-feed-message" role="status">{message}</p>}
     {signedIn&&<nav className="actions" aria-label={labels.title}><Link className="btn" href="/live-games">{labels.nextGames}</Link><Link className="btn" href="/feed">{labels.fanFeed}</Link><Link className="btn" href={directoryHref}>{labels.discover}</Link></nav>}
     <section style={{display:"grid",gap:16,marginTop:18}}>{signedIn&&teams.map(team=>{
-      const teamGames=games.filter(g=>g.team_id===team.id||g.opponent_team_id===team.id).slice(0,3);
+      const teamGames=games.filter(g=>g.team_id===team.id||g.opponent_team_id===team.id).filter(g=>fixtureScheduleState(g,clock.getTime()).upcoming).slice(0,3);
       const teamHref=(basketballSide==="womens"?"/womens/":"/teams/")+team.id;
       return <article key={team.id} className="dashboard-card hc-feed-ticket" style={{padding:20}}>
         <div className="hc-followed-team-heading"><TeamLogo name={team.name} logoUrl={team.logo_url} logoBg={team.logo_bg} size={52} className="hc-live-team-logo" /><div className="hc-followed-team-identity"><h2 style={{margin:"0 0 4px"}}>{team.name}</h2><p className="muted" style={{margin:0}}>{[team.league_name,team.city,team.country].filter(Boolean).join(" · ")||labels.basketballTeam}</p></div><Link className="btn" href={teamHref}>{labels.teamPage}</Link></div>
