@@ -8,7 +8,7 @@ import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {firstPartyJsonFetch} from "../../src/native/firstPartyJsonFetch";
 import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
 import {nativeDirection} from "../../src/native/languageCopy";
-import {clubOverviewText,parseClubOverview,type ClubOverviewCopyKey,type ClubOverviewRow} from "../../../../lib/team-hq/premium-club-overview";
+import {clubOverviewSessionAction,clubOverviewText,parseClubOverview,type ClubOverviewCopyKey,type ClubOverviewRow} from "../../../../lib/team-hq/premium-club-overview";
 
 export default function ClubAdminOverviewScreen(){
  const t=useEntryTheme(),{account}=useNativeAccount(), active=useActiveScreen();
@@ -27,10 +27,12 @@ function ClubOverview({owner}:{owner:string}){
   let live=true;
   const c=new AbortController();
   const timeout=setTimeout(()=>{c.abort();if(live)setMessage("timeout");},15000);
-  const {data}=supabase.auth.onAuthStateChange(event=>{
-   if(event!=="INITIAL_SESSION"&&event!=="TOKEN_REFRESHED"){
-    live=false;c.abort();setRows(null);setMessage("changed");
-   }
+  const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+   const action=clubOverviewSessionAction(event,session?.user.id??null,owner);
+   if(!live||action==="keep")return;
+   live=false;c.abort();clearTimeout(timeout);setRows(null);
+   setMessage(action==="reload"?"checking":"changed");
+   if(action==="reload")setRevision(n=>n+1);
   });
   void(async()=>{
    try{
