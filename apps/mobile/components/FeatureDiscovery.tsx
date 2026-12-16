@@ -53,7 +53,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Connections",href:"/connections",group:"Community",available:true},
   {title:"HoopReels",href:"/reels",group:"Create",available:account.features.canReadHoopFeed&&nativeCuratedReelsEnabled},
   {title:"Creator Studio",href:"/account/creator-studio",group:"Create",available:true},
-  {title:"HoopCam",href:{pathname:"/account/highlight-camera",params:{capture:"1"}},group:"Create",available:NATIVE2_ENABLED.highlightCamera&&privateCaptureAllowed("highlight",role,Platform.OS,nativeCameraEnabled)&&highlightRendererAvailable(),eligible:player},
+  {title:"HoopCam",href:{pathname:"/account/highlight-camera",params:{capture:"1"}},group:"Create",available:NATIVE2_ENABLED.highlightCamera&&privateCaptureAllowed("highlight",role,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable(),eligible:account.hasPaidMembership===true},
   {title:"My Reel submissions",href:"/account/reel-submissions",group:"Create",available:nativeReelSubmissionsEnabled,eligible:player},
   {title:"Game Schedule",href:"/fan-live",group:"Basketball tools",available:account.features.canUseLiveGameHub},
   {title:"Arena Check-in",href:"/account/attendance",group:"Basketball tools",eligible:player||fan,available:
