@@ -1,4 +1,3 @@
-import Animated, { FadeIn } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useHaptics } from "../src/native/haptics";
 import { HoopStoryRing } from "./HoopStoryRing";
