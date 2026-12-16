@@ -1,0 +1,91 @@
+name: Isolated signed Premium Player Market smoke
+
+on:
+  push:
+    branches: [qa/market-signed-acceptance-dec16]
+    paths: [.github/workflows/player-market-signed-isolated-qa.yml]
+
+permissions: {}
+
+concurrency:
+  group: isolated-player-market-signed-smoke
+  cancel-in-progress: false
+
+jobs:
+  signed-market:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/qa/market-signed-acceptance-dec16'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: hoopcheck-reels-isolated
+    steps:
+      - name: Verify signed Pro denial and Premium access, then remove test accounts
+        shell: bash
+        env:
+          ISOLATED_ADMIN: ${{ secrets.REEL_ISOLATED_SERVICE_ROLE_KEY }}
+          ISOLATED_PUBLISHABLE: 'sb_publishable_TCtTSxL_vHYfDgK9Q_OvAg_ZunV_cJr'
+        run: |
+          node --input-type=module <<'MARKET_SMOKE'
+          const origin = 'https://vcprqpjkyubzzcjatdpx.supabase.co';
+          const admin = process.env.ISOLATED_ADMIN;
+          const pub = process.env.ISOLATED_PUBLISHABLE;
+          const owns = [];
+          const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          function check(ok, message) { if (!ok) throw new Error(message); }
+          async function call(path, { auth='public', token, body, method = 'GET', prefer } = {}) {
+            const headers = { apikey: auth === 'admin' ? admin : pub, accept: 'application/json' };
+            if (auth === 'admin') headers.authorization = 'Bearer ' + admin;
+            if (token) headers.authorization = 'Bearer ' + token;
+            if (body !== undefined) headers['content-type'] = 'application/json';
+            if (prefer) headers.prefer = prefer;
+            const r = await fetch(origin + path, {method, headers, redirect:'error', signal:AbortSignal.timeout(7500), ...(body === undefined ? {} : {body: JSON.stringify(body)})});
+            const data = await r.json().catch(() => null);
+            return {ok:r.ok, status:r.status, data};
+          }
+          try {
+            check(process.env.GITHUB_REPOSITORY === 'jacoriejay-afk/Hoopcheck' && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF === 'refs/heads/qa/market-signed-acceptance-dec16', 'Wrong execution context');
+            check(admin && pub && admin !== pub && pub.startsWith('sb_publishable_'), 'Missing isolated bindings');
+            const keyParts = admin.split('.');
+            if (keyParts.length === 3) {
+              const k = JSON.parse(Buffer.from(keyParts[1], 'base64url'));
+              check(k.ref === 'vcprqpjkyubzzcjatdpx' && k.role === 'service_role', 'Isolated admin project does not match');
+            } else check(admin.startsWith('sb_secret_'), 'Unexpected isolated admin key format');
+            const adminCheck = await call('/auth/v1/admin/users?page=1&per_page=1', {auth:'admin'});
+            check(adminCheck.ok, 'Isolated Auth Admin binding was denied: ' + adminCheck.status);
+            for (const plan of ['pro','premium']) {
+              const suffix = crypto.randomUUID().replaceAll('-','').slice(0,12);
+              const email = 'hc-market-gate-' + suffix + '@example.invalid';
+              const password = crypto.randomUUID() + 'Az!7';
+              const created = await call('/auth/v1/admin/users', {auth:'admin',method:'POST',body:{
+                email,password,email_confirm:true,user_metadata:{birthdate:'1999-02-01',account_type:'player', gender:'prefer_not_to_say',username:'hcmkt_' + suffix, position:'PG', full_name:'Market QA', agreed_to_terms:true,terms_accepted_at:new Date().toISOString(),terms_version:'isolated-qa'}
+              }});
+              check(created.ok && uuid.test(created.data?.id), 'Isolated fixture signup failed: ' + created.status);
+              const id = created.data.id;
+              owns.push(id);
+              const grant = await call('/rest/v1/subscriptions', {auth:'admin',method:'POST',prefer:'return=minimal',body:{user_id:id, plan,status:'active',access_status:plan,current_period_end:new Date(Date.now()+600000).toISOString()}});
+              check(grant.ok, 'Isolated membership fixture failed: ' + grant.status);
+              const login = await call('/auth/v1/token?grant_type=password', {method:'POST',body:{email,password}});
+              check(login.ok && login.data?.user?.id === id && typeof login.data?.access_token === 'string', 'Isolated sign-in failed: ' + login.status);
+              const token = login.data.access_token;
+              const who = await call('/auth/v1/user', {token});
+              check(who.ok && who.data?.id === id, 'Auth session identity mismatch');
+              const visible = await call('/rest/v1/rpc/player_market_execute',{method:'POST',token,body:{p_operation:{action:'jobs',position:'',offset:0}}});
+              if (plan === 'pro') check(visible.status === 403 && visible.data?.code === '42501' && visible.data?.message === 'Player Market requires an active Premium membership','Pro did not receive the expected Premium denial: ' + visible.status);
+              else check(visible.ok && Array.isArray(visible.data) && visible.data.length === 0,'Premium player did not open the empty market: ' + visible.status);
+              console.log('PASS signed-in ' + plan + (plan === 'pro' ? ' denied by Premium gate' : ' accepted with empty market'));
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : '';
+            console.error(/^(Wrong execution|Missing isolated|Isolated |Unexpected isolated|Auth session|Pro did|Premium player)/.test(msg) ? msg : 'Isolated smoke failed without emitting provider response');
+            process.exitCode = 1;
+          } finally {
+            for (const id of owns.reverse()) {
+              try {
+                const del = await call('/rest/v1/subscriptions?user_id=eq.' + id,{auth:'admin',method:'DELETE'});
+                const user = await call('/auth/v1/admin/users/' + id,{auth:'admin',method:'DELETE', body:{should_soft_delete:false}});
+                const confirm = await call('/auth/v1/admin/users/' + id,{auth:'admin'});
+                check(del.ok && user.ok && confirm.status === 404, 'cleanup failed');
+              } catch { console.error('Fixture cleanup could not be confirmed'); process.exitCode = 1; }
+            }
+            if (owns.length && !process.exitCode) console.log('PASS synthetic Auth users and memberships removed');
+          }
+          MARKET_SMOKE

@@ -219,7 +219,8 @@
       "fix/reel-isolated-worker-entrypoint": false,
       "fix/hoopreels-completed-scan-evidence": false,
       "fix/reel-wait-for-captions-before-scan": false,
-      "fix/reel-worker-install-ffmpeg": false
+      "fix/reel-worker-install-ffmpeg": false,
+      "qa/market-signed-acceptance-dec16": false
     }
   }
 }
