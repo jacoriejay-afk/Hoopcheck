@@ -42,8 +42,9 @@ jobs:
               const k=JSON.parse(Buffer.from(parts[1],'base64url'));
               check(k.ref === 'vcprqpjkyubzzcjatdpx' && k.role === 'service_role','Isolated project guard failed');
             } else check(admin.startsWith('sb_secret_'),'Unexpected isolated binding');
-            const password=process.env.MARKET_WEB_QA_PASSWORD;
-            check(typeof password==='string'&&password.length>=28,'Missing temporary fixture secret');
+            const baseSecret=process.env.MARKET_WEB_QA_PASSWORD;
+          const password=baseSecret ? baseSecret.slice(0,42)+'aB!8' : '';
+            check(typeof password==='string'&&password.length>=28 && password.length<=60,'Missing temporary fixture secret');
             const existing=await call('/auth/v1/admin/users?page=1&per_page=50',{auth:'admin'});
             check(existing.ok&&Array.isArray(existing.data?.users)&&existing.data.users.length<50,'Could not inspect isolated fixture state');
             check(!existing.data.users.some(x=>x.email===fixture),'Fixture exists; stop without mutating accounts');
