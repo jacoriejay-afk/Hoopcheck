@@ -1,4 +1,5 @@
-import {ScrollView,Text,View} from "react-native";
+import { ScrollView, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {Stack,useRouter} from "expo-router";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";

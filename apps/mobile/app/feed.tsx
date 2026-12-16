@@ -1,4 +1,5 @@
 import {Share} from "react-native";
+import { AppText as Text } from "../components/AppText";
 import {feedCommentUrl,readExactFeedComment,useCommentChecks} from "../src/native/commentActions";
 import {findReplyGif,ReplyGif,ReplyGifPicker} from "../components/ReplyGif";
 import { DestructiveActionSheet } from "../components/DestructiveActionSheet";
@@ -44,7 +45,7 @@ import { CommunityWordmark } from "../components/BrandLockup";
 import { GlassSurface } from "../components/GlassSurface";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, Platform, useWindowDimensions } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, TextInput, View, Platform, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";

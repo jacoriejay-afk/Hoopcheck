@@ -5,7 +5,8 @@ import { firstPartyTextFormFetch } from "../../../src/native/firstPartyJsonFetch
 import { GroupMasthead } from "../../../components/GroupCourtside";
 import { EntityArtwork } from "../../../components/EntityArtwork";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, TextInput, View, type ViewToken } from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, TextInput, View, type ViewToken } from "react-native";
+import { AppText as Text } from "../../../components/AppText";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useNativeDraft } from "../../../src/native/drafts";
 import { Button, GlassCard } from "../../../src/primitives";

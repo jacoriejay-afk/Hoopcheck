@@ -1,5 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import { useEntryTheme } from "../../src/theme";
 import { Button } from "../../src/primitives";
 import { legalDocuments } from "../../src/native/legalDocuments";

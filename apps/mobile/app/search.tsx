@@ -17,7 +17,8 @@ import { ReferenceCategories, ReferenceSearchField } from "../components/Referen
 import { ExploreLinks } from "../components/ExploreLinks";
 import { FeatureDiscovery } from "../components/FeatureDiscovery";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useLocalSearchParams, useRouter } from "expo-router";

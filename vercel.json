@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "fix/native-screen-typography-consistency": false,
       "fix/comment-checks-exact-sharing": false,
       "feat/player-market-courtside-private-qa": false,
       "fix/native-consistent-app-opening": false,
