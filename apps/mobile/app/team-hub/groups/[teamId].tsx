@@ -103,9 +103,9 @@ export default function ClubGroup() {
     <FlatList data={current?.posts ?? []} keyExtractor={post => post.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 14, alignSelf: "center", maxWidth: 700, width: "100%" }} viewabilityConfig={viewability} onViewableItemsChanged={onViewable} initialNumToRender={4} windowSize={5} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}
       ListHeaderComponent={<View style={{ gap: 14 }}>
         <Button secondary onPress={() => router.push("/team-hub/groups")}>All club groups</Button>
-        <GroupMasthead eyebrow="CLUB COMMUNITY" title={access?.name || "Team Fan Group"}
-          description={access ? `${access.teamName} supporters · ${access.memberCount === null ? "Member count unavailable" : `${access.memberCount} members`}` : undefined}
-          emblem={access ? <EntityArtwork name={access.name} kind="teams" size={48} /> : undefined} />
+        <GroupMasthead variant="fanCourt" eyebrow="CLUB COMMUNITY" title={access?.name || "Team Fan Group"}
+          description={access ? `${access.teamName} supporters · ${access.memberCount === null ? "Member count unavailable" : `${access.memberCount.toLocaleString()} members`}` : undefined}
+          emblem={access ? <EntityArtwork name={access.teamName} kind="teams" size={48} /> : undefined} />
         {access ? <><Button secondary onPress={() => router.push(access.teamPath as "/teams")}>Club profile</Button>
           {!canJoin && !access.moderator ? <Text style={copy}>Club group conversations are available to fan accounts and appointed moderators.</Text> : null}
           {canJoin ? <Button secondary={access.member} disabled={busy} onPress={() => { if (access.member && access.moderator) setConfirmLeave(true); else void act(access.member ? "leave" : "join"); }}>{access.member ? "Leave club group" : "Join club group"}</Button> : null}

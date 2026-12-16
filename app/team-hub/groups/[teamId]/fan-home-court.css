@@ -1,0 +1,32 @@
+.hc-team-fan-group-page .hc-fan-home-court {
+  isolation: isolate; position: relative; overflow: hidden; display: grid;
+  border: 1px solid #78412a; border-block-end: 3px solid #ff5a1f; border-radius: 16px;
+  margin-block: 12px 20px; color: #fffaf7;
+  background: radial-gradient(ellipse at 100% 0%, #482719 0%, transparent 70%), #161316;
+}
+.hc-fan-home-court__content { z-index: 1; min-width: 0; padding: clamp(20px, 5vw, 52px); }
+.hc-team-fan-group-page .hc-fan-home-court__content .eyebrow { color: #ffac78; }
+.hc-fan-home-court__content h1 { color: #fffaf7; font-size: clamp(2rem, 6vw, 4rem); line-height: 1.05; text-wrap: balance; overflow-wrap: anywhere; }
+.hc-fan-home-court__content > p:not(.eyebrow) { color: #e1d3ce; overflow-wrap: anywhere; }
+.hc-fan-home-court__roster { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .45em; border: 1px solid #78412a; border-radius: 999px; background: #211716; padding: .35em .85em; }
+.hc-fan-home-court__roster strong { color: #fffaf7; font-variant-numeric: tabular-nums; }
+.hc-fan-home-court__lines { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hc-fan-home-court__lines::before, .hc-fan-home-court__lines::after { content: ""; position: absolute; border: 1px solid #78412a; aspect-ratio: 1; transform: rotate(-12deg); }
+.hc-fan-home-court__lines::before { inset-inline-end: -30px; inset-block-start: -35px; width: clamp(145px, 32vw, 300px); border-radius: 20%; }
+.hc-fan-home-court__lines::after { inset-inline-end: clamp(5px, 6vw, 45px); inset-block-start: 0; width: clamp(75px, 16vw, 160px); border-radius: 50%; }
+
+/* The light palette uses its own court surface, so the app's light-mode
+   foreground overrides stay readable on the official group masthead. */
+html.theme-light .hc-team-fan-group-page .hc-fan-home-court {
+  color: #171717;
+  border-color: #ad6a4e;
+  border-block-end-color: #ff5a1f;
+  background: radial-gradient(ellipse at 100% 0%, #ffdbc7 0%, transparent 72%), #fff8f3;
+}
+html.theme-light .hc-fan-home-court__content .eyebrow { color: #78351b; }
+html.theme-light .hc-fan-home-court__content h1,
+html.theme-light .hc-fan-home-court__roster strong { color: #171717; }
+html.theme-light .hc-fan-home-court__content > p:not(.eyebrow) { color: #43352f; }
+html.theme-light .hc-fan-home-court__roster { border-color: #b88973; background: #fff1e7; }
+html.theme-light .hc-fan-home-court__lines::before,
+html.theme-light .hc-fan-home-court__lines::after { border-color: #d9a78e; }
