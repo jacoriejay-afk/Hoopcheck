@@ -3,7 +3,7 @@ import {Image,StyleSheet,Text,View} from "react-native";
 import {fetch as expoFetch} from "expo/fetch";
 import {ownCoverPhoto} from "../../../lib/auth/profile-cover-photo";
 import {supabase} from "../src/lib/supabase";
-import {choosePhoto,expoPhotoBody,type Photo} from "../src/native/mediaSelection";
+import {chooseCoverPhoto,expoPhotoBody,type Photo} from "../src/native/mediaSelection";
 import {useEntryTheme} from "../src/theme";
 import {Button} from "../src/primitives";
 import {useActiveScreen} from "../src/native/useActiveScreen";
@@ -22,7 +22,7 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
   useEffect(()=>{onBusy?.(busy);},[busy,onBusy]);
   async function run(kind:"choose"|"save"|"remove"){
     if(working.current||!active||!owner||disabled)return;working.current=true;setBusy(true);setMessage("");const gen=generation.current;
-    try{if(kind==="choose"){const photo=await choosePhoto();if(gen===generation.current&&photo)setDraft(photo);}
+    try{if(kind==="choose"){const photo=await chooseCoverPhoto();if(gen===generation.current&&photo)setDraft(photo);}
       else{const body=kind==="save"&&draft?await expoPhotoBody(draft):undefined;if(gen!==generation.current)return;
       const uri=await change(kind,body);if(gen===generation.current){setSaved({owner,uri});setDraft(null);onSaved?.();setMessage(kind==="save"?"Cover photo saved.":"Cover photo removed.");}}
     }catch(error){if(gen===generation.current)setMessage(error instanceof Error?error.message:"Cover photo unavailable.");}
@@ -31,5 +31,5 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
   if(!enabled||!active||!owner)return null;
   const uri=saved?.owner===owner?saved.uri:null;
   if(!edit)return uri?<Image accessible={false} source={{uri}} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",borderRadius:t.radius.card}]}/>:null;
-  return <View style={{gap:8}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Cover photo (optional)</Text><Text style={{color:t.muted}}>Private to your member account. Remove it to return to your cover color.</Text>{draft||uri?<Image accessibilityLabel="Cover photo preview" source={{uri:draft?.uri||uri||""}} resizeMode="cover" style={{width:"100%",aspectRatio:3,borderRadius:t.radius.card}}/>:null}<Button secondary disabled={busy||disabled} onPress={()=>void run("choose")}>Choose or replace cover photo</Button>{draft?<><Button disabled={busy||disabled} onPress={()=>void run("save")}>Apply cover photo</Button><Button secondary disabled={busy||disabled} onPress={()=>setDraft(null)}>Discard selected photo</Button></>:null}{uri?<Button secondary disabled={busy||disabled} onPress={()=>void run("remove")}>Remove cover photo</Button>:null}{message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}</View>;
+  return <View style={{gap:8}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Cover photo (optional)</Text><Text style={{color:t.muted}}>Private to your member account. Remove it to return to your cover color.</Text>{draft||uri?<Image accessibilityLabel="Cover photo preview" source={{uri:draft?.uri||uri||""}} resizeMode="cover" style={{width:"100%",aspectRatio:3,borderRadius:t.radius.card}}/>:null}<Button secondary disabled={busy||disabled} onPress={()=>void run("choose")}>Choose or crop cover photo</Button>{draft?<><Button disabled={busy||disabled} onPress={()=>void run("save")}>Apply cover photo</Button><Button secondary disabled={busy||disabled} onPress={()=>setDraft(null)}>Discard selected photo</Button></>:null}{uri?<Button secondary disabled={busy||disabled} onPress={()=>void run("remove")}>Remove cover photo</Button>:null}{message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}</View>;
 }
