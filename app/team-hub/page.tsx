@@ -76,8 +76,9 @@ export default function TeamHubPage(){
         const merged=Array.from(new Map([...(homeRows.data||[]),...(awayRows.data||[])].map(row=>[row.id,row])).values())
           .filter(g=>fixtureScheduleState(g,now).upcoming)
           .sort((a,b)=>Date.parse(a.scheduled_at||"")-Date.parse(b.scheduled_at||""));
-        const homeIds=Array.from(new Set(merged.map(g=>g.team_id)));
         const names:Record<string,string>=Object.fromEntries((teamQuery.data||[]).map(team=>[team.id,team.name]));
+        // Followed club names are already loaded; look up only unknown opponents.
+        const homeIds=Array.from(new Set(merged.map(g=>g.team_id))).filter(id=>!Object.hasOwn(names,id));
         if(homeIds.length){
           const [mainNames,womensNames]=await Promise.all([
             supabase.from("teams").select("id,name").in("id",homeIds),

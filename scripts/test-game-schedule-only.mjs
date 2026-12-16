@@ -122,3 +122,11 @@ test("team community preview retires stale private results on account change and
   assert.ok(team.includes('window.setInterval(refreshVisible,scheduleRefreshMs)'));
   assert.ok(team.includes('document.removeEventListener("visibilitychange",refreshVisible)'));
 });
+
+
+test("Fan HQ skips redundant club name reads for already loaded followed clubs",()=>{
+  const hub=readFileSync(new URL("../app/team-hub/page.tsx",import.meta.url),"utf8");
+  assert.ok(hub.includes('filter(id=>!Object.hasOwn(names,id))'));
+  assert.ok(hub.includes('if(homeIds.length)'));
+  assert.ok(hub.includes('if(!current())return;'));
+});
