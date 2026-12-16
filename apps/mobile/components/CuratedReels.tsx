@@ -161,7 +161,13 @@ export function CuratedReels({ owner, origin, requestedReel = null, hiddenIds, e
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
   const reelId=reel?.id;
-  const step=(delta:number)=>{if(state.kind!=="ready"||state.deadline<=Date.now()||AppState.currentState!=="active"||!currentController.current||currentController.current.signal.aborted)return;const target=posts[index+delta];if(target&&eligibleCuratedReels([target],hiddenIds,excludedAuthors,Date.now()).length)setSelected(target.id);};
+  // Recheck authorization at gesture dispatch, never during render.
+  const step = useCallback((delta: number) => {
+    const dispatchTime = Date.now();
+    if (state.kind !== "ready" || state.deadline <= dispatchTime || AppState.currentState !== "active" || !currentController.current || currentController.current.signal.aborted) return;
+    const target = posts[index + delta];
+    if (target && eligibleCuratedReels([target], hiddenIds, excludedAuthors, dispatchTime).length) setSelected(target.id);
+  }, [state, posts, index, hiddenIds, excludedAuthors]);
   useEffect(()=>{if(reelId)setSelected(reelId);setShareError(false);},[reelId]);
   async function shareReel(){
     try {
