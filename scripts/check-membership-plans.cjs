@@ -225,8 +225,10 @@ test("membership loading does not flash purchase choices during subscription ref
       "Account switching and async refreshes must invalidate older loads");
     assert.ok(page.includes("setLoading(true);") && page.includes("setSubscription(null);"),
       "Refresh must clear stale purchasable entitlements");
-    assert.ok(page.includes('!loading && !error && userId && !isActive && pricedAccount'),
-      "Loading or unknown account must not display purchase cards");
+    assert.ok(page.includes('!loading && (!error || error === "billingUnconfirmed") && userId && !isActive && pricedAccount'),
+      "Only the verified account and billing-recovery state may display plan cards");
+    assert.match(page, /const canBuy = !loading && !error && Boolean\(userId && pricedAccount\) && !stripeOngoing && !appleOngoing/,
+      "Billing recovery must never allow a purchase before a successful refresh");
     assert.ok(page.includes('disabled={!canBuy || Boolean(busy)}'),
       "Pending actions must disable checkout buttons");
     assert.ok(page.includes('disabled={loading || Boolean(busy)}'),
