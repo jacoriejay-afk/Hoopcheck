@@ -19,6 +19,7 @@ import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { verifiedSocialCount } from "../src/native/socialProfileStats";
 import { Skeleton } from "../components/Motion";
+import { countryFlag } from "../src/countryFlag";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
@@ -241,6 +242,7 @@ export default function AccountScreen() {
                 {ownIdentity?.username ? <Text style={{...type("label",ownIdentity.username),color:theme.muted}}>@{ownIdentity.username}</Text> : null}
                 <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:7}}>
                   <Text style={{...type("label",role),color:theme.muted,textTransform:"capitalize"}}>{role}</Text>
+                  {brief?.nationality.trim()?<Text style={{...type("label",brief.nationality),color:theme.foreground}}>{[countryFlag(brief.nationality),brief.nationality].filter(Boolean).join(" ")}</Text>:null}
                   {brief?.account_type==="player"&&brief.position.trim()?<Text style={{...type("label",brief.position),color:theme.muted}}>· {brief.position}</Text>:null}
                   {brief?.account_type==="player"&&!brief.free_agent&&brief.current_team.trim()?<Text style={{...type("label",brief.current_team),color:theme.muted}}>· {brief.current_team}</Text>:null}
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
