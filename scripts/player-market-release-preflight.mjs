@@ -34,6 +34,7 @@ export function checkedMarketRelease(read = path => readFileSync(fileURLToPath(n
    native:gate("apps/mobile/src/native/playerMarketTransport.ts","MARKET_CLIENT_ACCEPTED"),
    databaseCode:gate(route,"MARKET_DATABASE_ACCEPTED"),
    serverEnvironment:"Not checked",
+   webEnvironment:"Not checked",
   },
   integrity,
  };
