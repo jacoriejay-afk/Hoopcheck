@@ -8,9 +8,10 @@ test("the checked-in Player Market gates and exact rehearsal artifacts are repor
  const report = checkedMarketRelease();
  assert.equal(report.status,"HOLD");
  assert.equal(report.sourceGates.native,false);
- assert.equal(report.sourceGates.web,false);
+ assert.equal(report.sourceGates.web,true);
  assert.equal(report.sourceGates.navigation,true);
  assert.equal(report.sourceGates.serverEnvironment,"Not checked");
+ assert.equal(report.sourceGates.webEnvironment,"Not checked");
  assert.equal(report.integrity.length,3);
 });
 test("preflight fails closed on changed artifacts or unrecognizable gates and never announces activation",()=>{
