@@ -6,16 +6,17 @@ import vm from "node:vm";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 const src=read("../src/native/privateVideoCapture.ts"),exports={};
 vm.runInNewContext(ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{assert.equal(id,"../lib/native2/contracts");return {NATIVE2_ENABLED:{highlightCamera:false,verificationVideo:false}};}});
-test("both private recording features remain off and require player account and native camera",()=>{
+test("highlight capture requires paid membership; verification remains player-only",()=>{
  const enabled={highlightCamera:true,verificationVideo:true};
  for(const p of ["highlight","verification"]){
   assert.equal(exports.privateCaptureAllowed(p,"player","ios",true),false);
-  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled),true);
-  assert.equal(exports.privateCaptureAllowed(p,"fan","ios",true,enabled),false);
+  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled,false),p==="verification");
+  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled,true),true);
+  assert.equal(exports.privateCaptureAllowed(p,"fan","ios",true,enabled,true),p==="highlight");
   assert.equal(exports.privateCaptureAllowed(p,"player","web",true,enabled),false);
   assert.equal(exports.privateCaptureAllowed(p,"player","windows",true,enabled),false);
-  assert.equal(exports.privateCaptureAllowed(p,"player","android",true,enabled),true);
-  assert.equal(exports.privateCaptureAllowed(p,"player","ios",false,enabled),false);
+  assert.equal(exports.privateCaptureAllowed(p,"player","android",true,enabled,true),true);
+  assert.equal(exports.privateCaptureAllowed(p,"player","ios",false,enabled,true),false);
  }
 });
 test("private camera keeps existing capture bounds and never publishes or shares raw footage",()=>{
