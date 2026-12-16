@@ -182,7 +182,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await court.getByRole('heading',{name:'MY COURT',exact:true}).filter({visible:true}).waitFor();
   assert.equal(await page.getByRole('img',{name:'HoopCheck™',exact:true}).count(),1,'Dashboard renders one official brand header');
   await court.getByRole('link',{name:'Check teams',exact:true}).waitFor();
-  await court.getByRole('link',{name:'Live games',exact:true}).waitFor();
+  await court.getByRole('link',{name:'Game Schedule',exact:true}).waitFor();
   await court.getByRole('link',{name:'Fan groups',exact:true}).waitFor();
   await court.getByRole('button',{name:'Customize My Court',exact:true}).click();
   await court.getByRole('checkbox',{name:'Leagues',exact:true}).waitFor();

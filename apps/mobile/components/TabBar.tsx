@@ -78,8 +78,8 @@ export const TabBar=memo(function TabBar(){
               if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
               else router.navigate(mainDockRoutes[item.id]);
             }}
-            style={({pressed})=>({flex:1,minWidth:0,minHeight:49,alignItems:"center",justifyContent:"center",borderRadius:24,backgroundColor:current?courtChrome.pressed:"transparent",opacity:pressed?.72:1})}>
-            {({pressed})=><><Animated.View style={{width:36,height:36,borderRadius:18,backgroundColor:item.id==="camera"&&!cameraUnavailable?theme.button:"transparent",alignItems:"center",justifyContent:"center",
+            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,alignItems:"center",justifyContent:"center",borderRadius:24,backgroundColor:current?courtChrome.pressed:"transparent",opacity:pressed?.72:1})}>
+            {({pressed})=><><Animated.View style={{width:item.id==="camera"?52:36,height:item.id==="camera"?48:36,borderRadius:item.id==="camera"?18:18,backgroundColor:item.id==="camera"&&!cameraUnavailable?theme.button:"transparent",alignItems:"center",justifyContent:"center",
               ...(!reduced?{transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:settleEase}:{})}}>
               <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced} ink={item.id==="camera"&&!cameraUnavailable?theme.onButton:courtChrome.ink} quiet={item.id==="camera"&&!cameraUnavailable?theme.onButton:courtChrome.quiet}/>
               {badge?<View testID="hoopchat-dock-unread" pointerEvents="none" accessible={false} style={{position:"absolute",top:-1,end:-4,minWidth:17,borderRadius:9,paddingHorizontal:3,backgroundColor:theme.button,alignItems:"center"}}>
