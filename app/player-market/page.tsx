@@ -1,17 +1,20 @@
 "use client";
+import "../../components/player-market-court.css";
 import {useEffect,useMemo,useState} from "react";
 import Link from "next/link";
 import {getEffectiveMembership} from "../../lib/billing/client-membership";
 import {getActiveMembershipTier} from "../../lib/membership-tier";
 import {supabase} from "../../lib/supabase";
 import {PLAYER_MARKET_NAVIGATION_ACCEPTED,marketRole} from "../../lib/player-market-release";
-import {MARKET_CLIENT_ACCEPTED,webMarketTransport} from "../../lib/player-market-web-transport";
+import {webMarketAvailable,webMarketTransport} from "../../lib/player-market-web-transport";
 import PlayerMarketPanel from "../../components/PlayerMarketPanel";
 import RecruiterMarketPanel from "../../components/RecruiterMarketPanel";
 import MarketAlertsPanel from "../../components/MarketAlertsPanel";
 export default function Page(){
+ const [marketAvailable,setMarketAvailable]=useState(false);
+ useEffect(()=>setMarketAvailable(webMarketAvailable()),[]);
  if(!PLAYER_MARKET_NAVIGATION_ACCEPTED)return <main className="page-shell hc-unified-market hc-unified-pro"><div className="page-container"><section className="hero-card"><p className="eyebrow">GLOBAL RECRUITMENT</p><h1>Player Market</h1><p>Player Market is not available yet.</p><Link className="btn dark" href="/players">Return to player directory</Link></section></div></main>;
- if(!MARKET_CLIENT_ACCEPTED)return <main className="page-shell hc-unified-market hc-unified-pro"><div className="page-container"><section className="hero-card" aria-label="Player Market availability"><p className="eyebrow">GLOBAL RECRUITMENT</p><h1>Player Market</h1><p role="status">Recruiting is not available on the website yet. You can still browse the player directory.</p><Link className="btn dark" href="/players">Browse players</Link></section></div></main>;
+ if(!marketAvailable)return <main className="page-shell hc-unified-market hc-unified-pro"><div className="page-container"><section className="hero-card" aria-label="Player Market availability"><p className="eyebrow">GLOBAL RECRUITMENT</p><h1>Player Market</h1><p role="status">Recruiting is not available on the website yet. You can still browse the player directory.</p><Link className="btn dark" href="/players">Browse players</Link></section></div></main>;
  return <MarketAccount/>;
 }
 type MarketAccess = "checking" | "sign-in" | "ineligible" | "unavailable" | "ready";

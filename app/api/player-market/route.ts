@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
 import {executeMarketRequest} from "../../../lib/player-market-api.mjs";
 import {MarketBodyError,readMarketRequest,createMarketServerFetch} from "../../../lib/server/player-market-http.mjs";
+import {playerMarketQaDeployment} from "../../../lib/player-market/player-market-qa.mjs";
 import {native2MediaSessionAllowed} from "../../../lib/native2/media-session";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -11,7 +12,15 @@ const deny=(status:number,error:string)=>NextResponse.json({ok:false,error},{sta
 // environment switch remains an independent emergency stop.
 const MARKET_DATABASE_ACCEPTED:boolean=true;
 export async function POST(request:Request){
- const enabled=MARKET_DATABASE_ACCEPTED&&process.env.PLAYER_MARKET_ENABLED==="true";
+ const privateQa=process.env.PLAYER_MARKET_PRIVATE_QA==="true";
+ const qaMatches=()=>playerMarketQaDeployment({
+  enabled:process.env.VERCEL_ENV==="preview",
+  supabaseUrl:process.env.NEXT_PUBLIC_SUPABASE_URL,
+  deployment:process.env.VERCEL_URL,
+  requestUrl:request.url,
+ });
+ const preview=process.env.VERCEL_ENV==="preview";
+ const enabled=MARKET_DATABASE_ACCEPTED&&process.env.PLAYER_MARKET_ENABLED==="true"&&(preview||privateQa?privateQa&&qaMatches():true);
  if(!enabled)return deny(503,"Player Market is not available yet.");
  const token=request.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
  if(!token||token.length>8192)return deny(401,"Sign in to continue.");
