@@ -149,10 +149,10 @@ export default function AccountScreen() {
       }
     }
     void loadIdentity();
-    void readOwnProfile(supabase,uid).then(value=>{if(active)setPrivateBrief(value);}).catch(()=>{if(active)setPrivateBrief(null);});
+    void readOwnProfile(supabase,uid).then(value=>{if(active)setPrivateBrief(value);}).catch(()=>{if(active)setPrivateBrief(previous=>previous?.id===uid?previous:null);});
     void readOwnAppearance(supabase, uid)
       .then(value => { if (active) setAppearance({ owner: uid, value }); })
-      .catch(() => { if (active) setAppearance(null); });
+      .catch(() => { if (active) setAppearance(previous=>previous?.owner===uid?previous:null); });
     return () => { active = false; clearTimeout(deadline); controller.abort(); };
   }, [account?.user.id, activeScreen, appearanceRevision]);
   useEffect(()=>{
