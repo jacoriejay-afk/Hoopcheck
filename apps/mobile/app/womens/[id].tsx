@@ -15,7 +15,8 @@ import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, type TeamReferenceTab } from "../../components/team-reference";
+import { SwipePanel } from "../../components/SwipePanel";
+import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, teamTabs, type TeamReferenceTab } from "../../components/team-reference";
 import { ClubPlayerReviews, ClubPlayerReviewCard } from "../../components/ClubPlayerReviews";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Skeleton } from "../../components/Motion";
@@ -100,7 +101,7 @@ export default function WomensTeamScreen() {
         <TeamReferenceHero team={current} women />
         <ClubBrandStudio directory="women" clubId={current.id} owner={owner} />
         <TeamReferenceTabs showRoster={false} value={tab} onChange={value => setPanel({ id, value })} />
-        <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
+        <SwipePanel tabs={teamTabs.filter(value=>value!=="Roster")} value={tab} onChange={value=>setPanel({id,value})} style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
         {tab === "Overview" ? <>
           <TeamReferenceActions id={current.id} name={current.name} women />
           <ClubPlayerReviews onOpen={()=>setPanel({id,value:"Reviews"})}/>
@@ -123,7 +124,7 @@ export default function WomensTeamScreen() {
              <OfficialReply clubId={current.id} directory="women" reviewId={review.id} />
            </ClubPlayerReviewCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
         </ClubPlayerReviews> : null}
-        </View>
+        </SwipePanel>
       </>}
     </ScrollView>
   </SafeAreaView>;
