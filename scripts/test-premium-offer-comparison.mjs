@@ -10,6 +10,9 @@ test("compares take-home inputs after entered costs only, including explicit zer
  assert.deepEqual(summarizeOffer(a,"en").unresolved,["Return flights","Payment schedule"]);
  assert.equal(summarizeOffer({...a,months:"5"},"en").monthly,90002);
  assert.equal(summarizeOffer({...a,months:"0"},"en").monthly,null);
+ assert.equal(summarizeOffer({...a,cash:"4500",months:"٥"},"ar").monthly,90000);
+ assert.equal(summarizeOffer({...a,cash:"4500",months:"۵"},"ar").monthly,90000);
+ assert.equal(summarizeOffer({...a,cash:"4500",months:"٦١"},"ar").monthly,null);
  assert.equal(compareOfferCash(a,{...b,costs:""},"en").status,"missing-amounts");
  assert.equal(compareOfferCash(a,{...b,currency:"EUR"},"en").status,"different-currencies");
  assert.match(formatOfferMoney(-2500,"USD","en"),/-USD\s*25\.00/);

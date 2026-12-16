@@ -12,13 +12,16 @@ export const emptyOffer:OfferInput={currency:"USD",cash:"",costs:"",months:"",co
 function format(currency:OfferCurrency,locale:string){
  return new Intl.NumberFormat(locale,{style:"currency",currency,currencyDisplay:"code"});
 }
+function normalizeOfferDigits(value:string):string {
+ return value.replace(/[٠-٩۰-۹]/g,digit=>{
+  const cp=digit.codePointAt(0)!;
+  return String(cp-(cp>=0x6f0?0x6f0:0x660));
+ });
+}
 export function offerMinorUnits(raw:string,currency:OfferCurrency,locale:string):number|null{
  if(!offerCurrencies.includes(currency)||typeof raw!=="string")return null;
  try{
-  let text=raw.trim().replace(/[٠-٩۰-۹]/g,digit=>{
-   const cp=digit.codePointAt(0)!;
-   return String(cp-(cp>=0x6f0?0x6f0:0x660));
-  });
+  let text=normalizeOfferDigits(raw.trim());
   const decimal=new Intl.NumberFormat(locale).formatToParts(1.1).find(p=>p.type==="decimal")?.value??".";
   // Do not interpret the locale's thousands separator as a decimal point.
   if(decimal!=="."&&text.includes("."))return null;
@@ -35,7 +38,8 @@ export function summarizeOffer(offer:OfferInput,locale:string){
  const cash=offerMinorUnits(offer.cash,offer.currency,locale);
  const costs=offerMinorUnits(offer.costs,offer.currency,locale);
  const afterCosts=cash===null||costs===null?null:cash-costs;
- const months=/^(?:[1-9]|[1-5][0-9]|60)$/.test(offer.months.trim())?Number(offer.months.trim()):null;
+ const monthText=normalizeOfferDigits(offer.months.trim());
+ const months=/^(?:[1-9]|[1-5][0-9]|60)$/.test(monthText)?Number(monthText):null;
  return {cash,costs,afterCosts,monthly:afterCosts===null||months===null?null:Math.round(afterCosts/months),
   unresolved:offerTerms.filter(([key])=>offer[key]==="unknown").map(([,label])=>label)};
 }
