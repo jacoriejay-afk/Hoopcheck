@@ -10,10 +10,12 @@ import { supabase } from "../src/lib/supabase";
 import { requireOnline } from "../src/native/network";
 import { clubGroupAction, readGroupComments, type GroupComment } from "../src/native/clubGroups";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
-export function GroupComments({ postId, teamId, userId, canWrite, focusComment }: { postId: string; teamId: string; userId: string; canWrite: boolean; focusComment?:string }) {
+const commentActionsEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS === "true";
+export function GroupComments({ postId, teamId, userId, canWrite, focusComment:requestedComment }: { postId: string; teamId: string; userId: string; canWrite: boolean; focusComment?:string }) {
+  const focusComment = commentActionsEnabled ? requestedComment : undefined;
   const theme = useEntryTheme();
   const [rows, setRows] = useState<GroupComment[]>([]);
-  const checks = useCommentChecks(supabase,"clubgroup",userId,postId,rows.map(row=>row.id),true);
+  const checks = useCommentChecks(supabase,"clubgroup",userId,postId,rows.map(row=>row.id),commentActionsEnabled);
   const [page, setPage] = useState(0);
   const [more, setMore] = useState(false);
   const [revision, setRevision] = useState(0);

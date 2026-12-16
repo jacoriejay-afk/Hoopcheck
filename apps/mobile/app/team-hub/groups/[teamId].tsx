@@ -18,13 +18,14 @@ import { useActiveScreen } from "../../../src/native/useActiveScreen";
 import { requireOnline, useNetwork } from "../../../src/native/network";
 import { clubGroupAction, readClubGroupAccess, readClubGroupPosts, type GroupAction, type GroupPost } from "../../../src/native/clubGroups";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
+const commentActionsEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS === "true";
 type Access = Awaited<ReturnType<typeof readClubGroupAccess>>;
 type Snapshot = { scope: string; access: Access; posts: GroupPost[]; page: number; more: boolean };
 export default function ClubGroup() {
   const theme = useEntryTheme();
   const router = useRouter();
   const { teamId: parameter, post, comment } = useLocalSearchParams<{ teamId?: string; post?:string; comment?:string }>();
-  const target = useMemo(() => clubCommentTarget(post,comment),[post,comment]);
+  const target = useMemo(() => commentActionsEnabled ? clubCommentTarget(post,comment) : null,[post,comment]);
   const teamId = typeof parameter === "string" ? parameter : "";
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();

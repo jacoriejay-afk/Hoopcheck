@@ -15,6 +15,8 @@ import "./fan-home-court.css";
 import { clubCommentTarget, clubCommentUrl, exactClubComment } from "../../../../lib/social/club-comment-link";
 import { useCommentChecks } from "../../../../apps/mobile/src/native/commentActions";
 
+const commentActionsEnabled = process.env.NEXT_PUBLIC_HOOPCHECK_COMMENT_ACTIONS === "true";
+
 type Summary = { group_name: string; member_count: number; join_mode: "open" | "approval"; is_member: boolean; has_pending_request: boolean };
 type GroupPost = { id: string; team_id: string; author_id: string; body: string; image_url: string | null; image_src?: string | null; is_pinned: boolean; created_at: string; profiles?: { display_name: string | null; avatar_url: string | null } | null };
 type GroupComment = { id: string; post_id: string; author_id: string; body: string; created_at: string; profiles?: { display_name: string | null } | null };
@@ -23,7 +25,7 @@ type Member = { user_id: string; joined_at: string; moderator_type?: string | nu
 function ClubCommentRows({rows,owner,team,post,canCheck,onShareError}:{
   rows:GroupComment[];owner:string;team:string;post:string;canCheck:boolean;onShareError:()=>void;
 }) {
-  const checks=useCommentChecks(supabase,"clubgroup",owner,post,rows.map(row=>row.id),true);
+  const checks=useCommentChecks(supabase,"clubgroup",owner,post,rows.map(row=>row.id),commentActionsEnabled);
   return <>{rows.map(row=>{
     const receipt=checks.rows[row.id];
     const url=clubCommentUrl(team,post,row.id);
@@ -79,7 +81,7 @@ export default function TeamFanGroupPage() {
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
     const links=new URLSearchParams(window.location.search);
-    const target=clubCommentTarget(links.get("post"),links.get("comment"));
+    const target=commentActionsEnabled?clubCommentTarget(links.get("post"),links.get("comment")):null;
     const isCurrent = () => requestVersion.current === version;
     const { data: { user: currentUser } } = await supabase.auth.getUser();
     if (!isCurrent()) return;
