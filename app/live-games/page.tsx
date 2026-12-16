@@ -1,4 +1,6 @@
 "use client";
+import { fanBriefingCopy, followedTeamBriefing } from "../../lib/game-schedule/fan-briefing";
+import { useLanguage } from "../../components/LanguageProvider";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -42,6 +44,8 @@ export default function LiveGamesPage() {
   return <VerifiedAccountBoundary><PrivateGameSchedule /></VerifiedAccountBoundary>;
 }
 function PrivateGameSchedule() {
+  const {language} = useLanguage();
+  const [briefingOwner,setBriefingOwner]=useState<string|null>(null);
   const [games, setGames] = useState<Game[]>([]);
   const [teams, setTeams] = useState<Record<string, Team>>({});
   const [followedIds, setFollowedIds] = useState<string[]|null>(null);
@@ -97,6 +101,7 @@ function PrivateGameSchedule() {
     if (showLoader) setLoading(true);
     const clearGameData = () => {
       verifiedScope.current="";
+      setBriefingOwner(null);
       setGames([]); setTeams({}); setFollowedIds(null); setReminders(null); setLastCheckedAt(null);
     };
     const unavailable = () => {
@@ -147,6 +152,7 @@ function PrivateGameSchedule() {
       const entitlements = getHoopCheckEntitlements({ accountType: profile?.account_type, subscription });
       const isAllowed = entitlements.canUseLiveGameHub;
       setAllowed(isAllowed);
+      if(profile?.account_type!=="fan"||entitlements.tier!=="premium")setBriefingOwner(null);
       if (!isAllowed) { clearGameData(); setLoadIssue(null); setLoading(false); return; }
       stage = "schedule";
 
@@ -178,6 +184,7 @@ function PrivateGameSchedule() {
       const nextGames = rawGames.filter(game => sideIds.has(game.team_id) || sideIds.has(game.opponent_team_id || ""));
       const follows = (followsResult.data || []).map((row: {target_id:string}) => row.target_id);
       setFollowedIds(followsResult.error||follows.length>=500?null:follows);
+      setBriefingOwner(profile?.account_type==="fan"&&entitlements.tier==="premium"&&rawGames.length<1000?user.id:null);
       setGames(nextGames);
       if(!reminderWrite.current && reminderReadRevision===reminderRevision.current){
         setReminders(verifiedReminderIds(remindersResult));
@@ -238,6 +245,11 @@ function PrivateGameSchedule() {
       ? Number.isFinite(fixture.tipoff)&&fixture.tipoff<clock.getTime()
       : fixture.upcoming&&(filter!=="my-teams"||(followedIds!==null&&followsFixture(game,followed))));
   },[clock,filter,followedIds,prepared]);
+  const briefing = useMemo(() => {
+    if (process.env.NEXT_PUBLIC_HOOPCHECK_PREMIUM_FAN_BRIEFING !== "true" || !userId || briefingOwner !== userId || filter !== "my-teams" || loadIssue || followedIds === null) return null;
+    return followedTeamBriefing(games,new Set(followedIds),clock.getTime(),language);
+  },[briefingOwner,clock,filter,followedIds,games,language,loadIssue,userId]);
+  const [briefingTitle,briefingNote,briefingEmpty]=fanBriefingCopy(language);
   const discoveryShortcuts = useMemo(() => {
     const result = scheduleFacetCounts(selectedWindow.map(({game,home})=>scheduleLabels(game,home)),countryFocus);
     const top = (items:[string,number][])=>items.map(([name,games])=>({name,games}));
@@ -334,6 +346,10 @@ function PrivateGameSchedule() {
       <button type="button" className="btn dark" disabled={refreshing} onClick={()=>void refreshNow()}>{refreshing?"Checking…":"Refresh schedule"}</button></div>
       <p className="muted" role="status">{lastCheckedAt?"Schedule last checked "+lastCheckedAt.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):"Schedule not checked yet."}</p>
     </section>
+    {briefing ? <section className="dashboard-card" aria-label={briefingTitle}>
+      <p className="eyebrow">FAN PREMIUM</p><h2>{briefingTitle}</h2><p className="muted">{briefingNote}</p>
+      {briefing.length ? <ul>{briefing.map(day => <li key={day.key}><strong>{day.label}</strong> · {new Intl.NumberFormat(language).format(day.count)} · {[teams[day.first.team_id]?.name,teams[day.first.opponent_team_id || ""]?.name || day.first.opponent_name].filter(Boolean).join(" / ")}</li>)}</ul> : <p>{briefingEmpty}</p>}
+    </section> : null}
     <section className="hc-live-hub-filters" aria-label="Browse the schedule">
       <div className="hc-live-hub-filter-tabs">
         {([{value:"upcoming",label:"Upcoming"},{value:"my-teams",label:"My Teams"},{value:"past",label:"Past fixtures"}] as const).map(option =>
