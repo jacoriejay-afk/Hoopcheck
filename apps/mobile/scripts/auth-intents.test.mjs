@@ -117,3 +117,17 @@ test('MFA management retains its verified owner when another account sign-in is 
  pending.resolve(Response.json({access_token:jwt(next),refresh_token:'fixture-b',expires_in:3600,token_type:'bearer',user:user(next)}));await signingIn;
  assert.ok((await enrolling).error);assert.equal(enrollRequests,0);assert.equal((await client.auth.getSession()).data.session.user.id,next);
 });
+
+test('native Apple exchange preserves the prompt intent and rejects stale or duplicate completion',async()=>{
+ const intents=createAuthIntents();let calls=0;
+ const auth={signInWithPassword:async()=>({error:null}),signUp:async()=>{},signOut:async()=>({error:null}),setSession:async()=>{},exchangeCodeForSession:async()=>{},signInWithIdToken:async function(value){assert.equal(this,auth);calls++;return {data:{user:{id:value}},error:null};}};
+ bindAuthIntents(auth,intents);
+ const begin=auth[Symbol.for('hoopcheck.id-token-prompt')];
+ const first=begin(),intent=intents.read();
+ assert.equal((await first('fixture')).data.user.id,'fixture');assert.equal(intents.read(),intent);
+ assert.ok((await first('fixture')).error);
+ const second=begin();await auth.signInWithPassword();assert.ok((await second('fixture')).error);
+ const third=begin();await auth.signOut();assert.ok((await third('fixture')).error);
+ const fourth=begin();begin();assert.ok((await fourth('fixture')).error);
+ assert.equal(calls,1);
+});
