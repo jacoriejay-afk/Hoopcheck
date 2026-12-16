@@ -27,12 +27,14 @@ export function OrangeIdentityHeader({ includeTopInset = false, onBack, children
   const { width } = useWindowDimensions();
   const { language } = useNativeLanguage();
   const rtl = nativeDirection(language) === "rtl";
-  const markSize = width < 360 ? 27 : 32;
+  const preferredMarkSize = width < 360 ? 32 : 40;
   const [brandWidth, setBrandWidth] = useState(0);
   const measureBrand = (event: LayoutChangeEvent) => setBrandWidth(event.nativeEvent.layout.width);
   // The lockup renders an original 1× shield, an 8 dp gap, and a 3.15× wordmark.
   // Fit against the actual space left by actions instead of the outer window.
-  const showWordmark = brandWidth >= Math.ceil(markSize * 4.15 + 8);
+  const fittedMarkSize = Math.floor((brandWidth - 8) / 4.15);
+  const showWordmark = fittedMarkSize >= 24;
+  const markSize = showWordmark ? Math.min(preferredMarkSize, fittedMarkSize) : Math.min(preferredMarkSize, Math.max(24, brandWidth || 24));
   const control = { minWidth: 44, minHeight: 44, alignItems: "center" as const, justifyContent: "center" as const };
   return <View testID="orange-identity-header" style={{ backgroundColor: theme.background, paddingTop: includeTopInset ? insets.top : 0, paddingLeft: Math.max(12, insets.left), paddingRight: Math.max(12, insets.right) }}>
     <GlassSurface navigation branded fixedBackdrop court style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", minHeight: 54, gap: 4, borderRadius:28, paddingHorizontal:8, width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center" }}>
