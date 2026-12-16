@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+import PremiumClubOverview from "../../components/PremiumClubOverview";
 import HoopLoading from "../../components/HoopLoading";
 import TeamOfficialPrivateImage from "../../components/TeamOfficialPrivateImage";
 import VerifiedClubRoster from "../../components/VerifiedClubRoster";
@@ -18,6 +19,7 @@ type Post = { id: string; team_id: string; author_id: string; body: string; imag
 
 export default function TeamDashboardPage() {
   const [userId, setUserId] = useState("");
+  const [clubAdmin,setClubAdmin]=useState(false);
   const [claims, setClaims] = useState<Claim[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -62,6 +64,7 @@ export default function TeamDashboardPage() {
       if (!active) return;
       if (profileError || !profile || !["coach", "manager", "club_admin", "admin"].includes(profile.account_type)) { window.location.replace("/dashboard"); return; }
       setUserId(user.id);
+      setClubAdmin(profile.account_type==="club_admin");
       await load(user.id);
       if (active) setLoading(false);
     })();
@@ -146,6 +149,7 @@ export default function TeamDashboardPage() {
       <p className="muted">Manage your claimed team profile and publish official updates for supporters.</p>
       {process.env.NEXT_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true"&&<Link className="btn" href="/team-dashboard/staff">Manage club staff</Link>}
     </section>
+    {process.env.NEXT_PUBLIC_HOOPCHECK_PREMIUM_CLUB_OVERVIEW==="true"&&clubAdmin&&userId?<VerifiedAccountBoundary><PremiumClubOverview key={userId} owner={userId}/></VerifiedAccountBoundary>:null}
     {message && <p className="hc-claim-message" role="status">{message}</p>}
     {approvedCount > 0 && <>
       <section className="dashboard-card" aria-label="Club command center" style={{ marginTop: 12 }}>
