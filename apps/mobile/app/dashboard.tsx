@@ -6,6 +6,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { BrandHeading } from "../components/BrandHeading";
 import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
+import {PublicAnnouncement} from "../components/PublicAnnouncement";
 import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
 import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
@@ -20,7 +21,7 @@ import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, Scro
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../src/lib/supabase";
@@ -42,6 +43,7 @@ export default function DashboardScreen() {
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const router = useRouter();
+  const { workspace } = useLocalSearchParams<{workspace?:string}>();
   const theme = useEntryTheme();
   const {height}=useWindowDimensions(),insets=useSafeAreaInsets();
   const direction=nativeDirection(language);
@@ -68,6 +70,7 @@ export default function DashboardScreen() {
   const { account: currentAccount, retry: retryAccount } = useNativeAccount();
   // Display the verified profile role, not editable auth metadata.
   const accountType = currentAccount?.user.accountType.replaceAll("_", " ") || "";
+  const showFanWorkspace = workspace === "fan" && currentAccount?.user.accountType === "fan";
 
   // Avoid an unscoped, mount-only identity request. The account provider
   // already validates the current session and clears old account data.
@@ -155,10 +158,12 @@ export default function DashboardScreen() {
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
+            {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
             <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier} : undefined} />
             {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
           </View>
           <View style={styles.members}>
+          {showFanWorkspace ? <RoleHub /> : null}
           <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
           <View style={{gap:8}}>
             <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
@@ -166,7 +171,7 @@ export default function DashboardScreen() {
           </View>
           {currentAccount ? <>
           <Pressable accessibilityRole="button" accessibilityLabel="Account tools & support" accessibilityState={{expanded:supportExpanded}} onPress={()=>setSupportExpanded(open=>!open)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Account tools &amp; support</Text><Ionicons name={supportExpanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>
-          {supportExpanded ? <RoleHub /> : null}
+          {supportExpanded && !showFanWorkspace ? <RoleHub /> : null}
           </> : null}
           {currentAccount && groupsEnabled ? <View>
             <Pressable accessibilityRole="link" testID="home-hoopgroups" accessibilityLabel="Open HoopGroups communities" onPress={()=>router.push("/hoopgroups")} style={({pressed})=>({minHeight:52,flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>

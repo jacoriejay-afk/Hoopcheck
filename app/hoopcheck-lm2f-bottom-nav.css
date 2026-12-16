@@ -204,3 +204,5 @@
     -webkit-text-fill-color: var(--hc-nav-active-fg) !important;
   }
 }
+
+@media(max-width:767px){html body nav.hc-lm2f-bottom-nav>a.hc-social-camera-tab{background:#f45115!important;color:#fff!important;border-radius:17px!important;max-width:72px!important;justify-self:center!important;box-shadow:0 4px 12px #f4511533!important;}html body nav.hc-lm2f-bottom-nav>a.hc-social-camera-tab .hc-lm2f-tab-label{color:#fff!important;-webkit-text-fill-color:#fff!important;}}
