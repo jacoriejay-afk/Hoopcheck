@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
+import PremiumTalentWorkbench from "../../components/PremiumTalentWorkbench";
 
 type Role = "agent" | "scout";
 
@@ -40,7 +41,6 @@ export default function AgentsHQPage() {
         }
         if (!active) return;
         if (authError || !auth.user || auth.user.id !== owner) throw authError || new Error("Account identity changed");
-        const user = auth.user;
         const { data, error: profileError } = await supabase.from("profiles")
           .select("account_type").eq("id", owner).maybeSingle();
         if (!active) return;
@@ -68,6 +68,7 @@ export default function AgentsHQPage() {
       <h1>Agents HQ</h1>
       <p className="muted">Discover basketball talent, research teams and manage professional connections. Player and club management controls are kept separate.</p>
     </header>
+    {process.env.NEXT_PUBLIC_HOOPCHECK_PREMIUM_TALENT_WORKBENCH==="true"?<PremiumTalentWorkbench role={role}/>:null}
     <section className="hc-dashboard-grid" aria-label="Agent and scout tools">
       <article className="dashboard-card"><h2>Find players</h2><p className="muted">Search public player profiles by name and country.</p><Link className="btn" href="/players">Explore players</Link></article>
       <article className="dashboard-card"><h2>Research teams</h2><p className="muted">Explore clubs and their public profiles across leagues.</p><Link className="btn" href="/directory">Team directory</Link></article>
