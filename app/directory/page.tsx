@@ -10,6 +10,7 @@ import { useAccountWorkspaceAccess } from "../../components/useAccountWorkspaceA
 import {directoryExperimentKey,parseDirectoryVariant,assignDirectoryVariant,effectiveDirectoryVariant,type DirectoryVariant} from "../../lib/directory-layout-experiment";
 
 import { categories, featureCategories, workspaceCategories, canDiscover } from "../../lib/directory/web-feature-catalog";
+import { useWebMarketNavigationReady } from "../../components/useWebMarketNavigationReady";
 import { rankSearch, searchAliases } from "../../lib/directory/search-relevance";
 
 const groups = ["All", "Teams", "People", "Competitions", "Feedback", "Community", "Media", "Games", "Career & Trust", "Recruitment", "Workspaces", "Tools", "Account"] as const;
@@ -22,6 +23,7 @@ export default function DirectoryPage() {
   const role=signedIn&&identity?.id===userId?identity.role:"";
   const showPlayers=!signedIn||Boolean(role&&role!=="fan");
   const grants=useAccountWorkspaceAccess(userId,signedIn);
+  const marketAvailable=useWebMarketNavigationReady();
   const experimentEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_EXPERIMENT_ENABLED==="true";
   const [consented,setConsented]=useState<DirectoryVariant|null>(null);
   useEffect(()=>{if(!experimentEnabled)return;try{setConsented(parseDirectoryVariant(window.localStorage.getItem(directoryExperimentKey)));}catch{}},[experimentEnabled]);
@@ -43,13 +45,13 @@ export default function DirectoryPage() {
     const eligible = [...categories,...featureCategories,...workspaceCategories].filter((category) => {
       const access=category.access;
       if(access==="owner"||access==="staff"||access==="ambassador"){if(!grants?.[access])return false;}
-      else if (!canDiscover(access,role)) return false;
+      else if (!canDiscover(access,role,marketAvailable)) return false;
       if (category.href === "/players" && !showPlayers) return false;
       const matchesGroup = group === "All" || category.group === group;
       return matchesGroup;
     });
     return normalized ? rankSearch(eligible,normalized,c=>({primary:[c.title,...searchAliases(c.title)],secondary:[c.description,c.group]}),true) : eligible;
-  }, [group, query, showPlayers, role, grants]);
+  }, [group, query, showPlayers, role, grants, marketAvailable]);
 
   return (
     <main className="hc-directory-page hc-unified-pro">
@@ -85,7 +87,7 @@ export default function DirectoryPage() {
             </span>
             <span className="hc-directory-copy">
               <strong>{category.title}</strong>
-              <small>{category.description}{category.href==="/player-market" ? " · Check current availability" : ""}</small>
+              <small>{category.description}</small>
             </span>
             <span className="hc-directory-arrow" aria-hidden="true">›</span>
           </Link>

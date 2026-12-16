@@ -6,6 +6,8 @@
  * already be staged in the local Auth/PostgREST stack. Reads consume quotas.
  * This is a session/read boundary probe, not full mutation or release acceptance.
  */
+import { validMarketResponse } from "../lib/player-market/player-market-transport.mjs";
+
 const AUTH="http://127.0.0.1:54917";
 const REST="http://127.0.0.1:54918";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,7 +45,10 @@ function denied(r){return r.status===401||r.status===403||(r.status===400&&r.dat
 function databaseDenied(r){return r.status===403&&r.data?.code==="42501";}
 function sessionRevoked(r){return databaseDenied(r)&&r.data?.message==="Account session is unavailable";}
 function mfaRequired(r){return databaseDenied(r)&&r.data?.hint==="mfa_required";}
-function rows(r){return r.status===200&&Array.isArray(r.data);}
+// Use the same exact response contract as the first-party HTTP route and clients.
+function sees(r,action,key,id) {
+ return r.status===200&&validMarketResponse(action,r.data)&&r.data.filter(row=>row[key]===id).length===1;
+}
 async function run(env){
  const c=config(env);
  const rpc=(token,operation)=>request(REST+"/rpc/player_market_execute",token,{p_operation:operation});
@@ -55,10 +60,10 @@ async function run(env){
   console.log("PASS Auth verified "+n);
  }
  const player=await rpc(c.tokens.PLAYER_AAL2,jobs);
- need(rows(player)&&player.data.some(j=>j.id===c.job),"Player cannot read the expected visible job");
+ need(sees(player,"jobs","id",c.job),"Player cannot read the expected visible job");
  console.log("PASS eligible player sees approved fixture job");
  const recruiter=await rpc(c.tokens.RECRUITER,teams);
- need(rows(recruiter)&&recruiter.data.some(t=>t.id===c.team||t.team_id===c.team),"Recruiter cannot read expected authorized team");
+ need(sees(recruiter,"recruiter_teams","team_id",c.team),"Recruiter cannot read expected authorized team");
  console.log("PASS recruiter sees authorized fixture team");
  for(const [label,token,operation] of [
   ["guest",undefined,jobs],["fan",c.tokens.FAN,jobs],
@@ -93,7 +98,17 @@ function selfTest(){
   need(!sessionRevoked(wrong)&&!mfaRequired(wrong),"Unrelated denial counted as specific session evidence");
  }
  need(!databaseDenied({status:403,data:{code:"PGRST301"}}),"Invalid JWT counted as role evidence");
- console.log("PASS offline configuration and denial guards; no HTTP performed");
+ const team={team_id:id(6),team_name:"Disposable team",country:null};
+ const job={id:id(5),team_name:team.team_name,country:null,title:"Fixture vacancy",position:"Guard",
+  description:"Disposable fixture",deadline:"2027-01-01T00:00:00Z",recruiter_username:null,
+  recruiter_display_name:null,recruiter_role:"manager"};
+ need(sees({status:200,data:[job]},"jobs","id",id(5)),"Valid fixture job was rejected");
+ need(sees({status:200,data:[team]},"recruiter_teams","team_id",id(6)),"Valid fixture team was rejected");
+ for(const data of [[{id:id(5)}],[job,job],[{...job,private_notes:"must not escape"}]]) {
+  need(!sees({status:200,data},"jobs","id",id(5)),"Incompatible jobs response counted as functional acceptance");
+ }
+ need(!sees({status:200,data:[{id:id(6)}]},"recruiter_teams","team_id",id(6)),"Obsolete team shape counted as functional acceptance");
+ console.log("PASS offline configuration, denial guards and exact response shapes; no HTTP performed");
 }
 try{if(process.argv.includes("--self-test"))selfTest();else await run(process.env);}
 catch{console.error("FAIL Player Market probe; inspect local fixture setup and redacted acceptance logs. No tokens or response bodies printed.");process.exitCode=1;}

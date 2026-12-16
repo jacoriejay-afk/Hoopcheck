@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const pins = Object.freeze({
  "docs/player-market-security/sb1-v33-live-catalog-roundtrip-rehearsal-only.sql": "9df4a481bc803330379a6f529aef16cb9e2589d8110abce613d4fd884b77a43c",
  "docs/player-market-v33/player_market_v33_live_catalog_roundtrip_rehearsal_only.sql": "1b6973cf62e80eb2391810b5bc63955db0477d9b96547b5a2957950776dbfe38",
- "scripts/player-market-signed-http-probe.mjs": "f4799d249b93ca191f9aec62b6b37a947e0141e91f4c10f295fe201c89098309",
+ "scripts/player-market-signed-http-probe.mjs": "18a00ae8f2f1c09a964a049f1b49033564b05d081a9562eeb160fc376b492b71",
 });
 
 export function checkedMarketRelease(read = path => readFileSync(fileURLToPath(new URL("../" + path, import.meta.url)))) {

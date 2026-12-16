@@ -113,7 +113,13 @@ test("accepted database gate preserves all four web/native entry point guards an
   const guard=source.search(pattern), account=source.indexOf("return <MarketAccount/>");
   assert.ok(guard>=0&&account>guard,"Unavailable market must not mount the account panel");
  }
- assert.match(read("app/players/page.tsx"),/\{PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Link/);
+ const lookup=read("components/useWebMarketNavigationReady.ts");
+ assert.match(lookup,/setReady\(PLAYER_MARKET_NAVIGATION_ACCEPTED&&webMarketAvailable\(\)\)/);
+ const players=read("app/players/page.tsx");
+ assert.match(players,/marketAvailable&&signedIn&&marketIdentity!==null&&marketIdentity\.owner===userId&&Boolean\(marketRole\(marketIdentity.role\)\)/);
+ assert.match(players,/\{canFindMarket&&<Link/);
+ assert.match(read("lib/directory/web-feature-catalog.ts"),/case "market":return marketAvailable&&/);
+ for(const surface of ["app/directory/page.tsx","app/search/page.tsx"])assert.match(read(surface),/canDiscover\(access,[^;]+marketAvailable\)/);
  assert.match(read("apps/mobile/app/players.tsx"),/\{PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability\(\)==="ready"&&<Button/);
 });
 

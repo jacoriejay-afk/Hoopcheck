@@ -265,7 +265,7 @@ export const workspaceCategories: FeatureCategory[] = [
   {title:"Ambassador HQ",description:"Ambassador workspace",href:"/ambassador-hq",icon:"A",color:"#FF5A1F",group:"Workspaces",access:"ambassador"},
   {title:"Admin Control Center",description:"Authorized staff and moderation tools",href:"/admin/directory",icon:"S",color:"#FF5A1F",group:"Workspaces",access:"staff"},
 ];
-export function canDiscover(access:string|undefined,role:string){
+export function canDiscover(access:string|undefined,role:string,marketAvailable=false){
   if(!access)return true;
   if(access==="intelligence")return process.env.NEXT_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED==="true";
   if(!role)return false;
@@ -276,7 +276,7 @@ export function canDiscover(access:string|undefined,role:string){
     case "professional":return role==="player"||role==="coach";
     case "career":return role==="player"&&process.env.NEXT_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true";
     case "reel":return role==="player"&&process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true";
-    case "market":return ["player","coach","agent","scout","manager"].includes(role);
+    case "market":return marketAvailable&&["player","coach","agent","scout","manager"].includes(role);
     case "coach":return role==="coach";
     case "agent":return role==="agent"||role==="scout";
     case "team":return ["coach","manager","club_admin"].includes(role);

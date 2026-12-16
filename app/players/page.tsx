@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import DirectoryLayout from "../../components/DirectoryLayout";
-import {PLAYER_MARKET_NAVIGATION_ACCEPTED} from "../../lib/player-market-release";
+import { marketRole } from "../../lib/player-market-release";
+import { useAuthState } from "../../components/AuthProvider";
+import { useWebMarketNavigationReady } from "../../components/useWebMarketNavigationReady";
 import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import FollowButton from "../../components/FollowButton";
@@ -30,6 +32,10 @@ type Player = {
 };
 
 export default function PlayersPage() {
+  const { signedIn, userId } = useAuthState();
+  const marketAvailable = useWebMarketNavigationReady();
+  const [marketIdentity,setMarketIdentity]=useState<{owner:string;role:string}|null>(null);
+  const canFindMarket=marketAvailable&&signedIn&&marketIdentity!==null&&marketIdentity.owner===userId&&Boolean(marketRole(marketIdentity.role));
   const [players, setPlayers] = useState<Player[]>([]);
   const [roleReady, setRoleReady] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -52,13 +58,14 @@ export default function PlayersPage() {
         const { data: profile, error } = await supabase.from("profiles").select("account_type").eq("id", user.id).maybeSingle();
         if (!active) return;
         if (error || !profile || profile.account_type === "fan") { window.location.replace("/dashboard"); return; }
+        setMarketIdentity({owner:user.id,role:profile.account_type});
         setRoleReady(true);
       } catch {
         if (active) window.location.replace("/dashboard");
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [userId]);
 
   const withTimeout = <T,>(promise: PromiseLike<T>, ms = 8000, fallback?: T) =>
     Promise.race([
@@ -118,7 +125,7 @@ export default function PlayersPage() {
     <main className="page-shell hc-player-directory-page">
       <div className="page-container">
         <DirectoryLayout current="players" />
-        {PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Link className="btn dark" href="/player-market">Player Market</Link>}
+        {canFindMarket&&<Link className="btn dark" href="/player-market">Player Market</Link>}
 
         <section className="dashboard-card" style={{ marginTop: 18 }}>
           <div className="research-search">

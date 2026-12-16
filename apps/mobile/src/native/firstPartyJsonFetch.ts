@@ -7,13 +7,13 @@ import type { ScopedPhotoReadFetch } from "../../../../lib/team-hq/scoped-group-
 // This adapter never changes a URL, follows a redirect, or retries a mutation.
 import type { NativeJsonFetch, NativeTextFormFetch, NativeMediaFetch } from "./firstPartyJsonTypes.ts";
 
-export const firstPartyJsonFetch: NativeJsonFetch = (url, init) =>
+export const firstPartyJsonFetch = ((url, init) =>
   expoFetch(url, {
     ...init,
     redirect: "error",
     credentials: "omit",
     headers: { ...init.headers, "Cache-Control": "no-store" },
-  });
+  })) satisfies NativeJsonFetch;
 
 // Only for the text-only FormData constructed by feedClient. File/Blob upload
 // compatibility is independently gated; do not route photo/video here.
