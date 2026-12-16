@@ -1,0 +1,59 @@
+name: Seed one isolated Player Market web fixture
+on:
+  push:
+    branches: [qa/market-signed-acceptance-dec16]
+    paths: [.github/workflows/player-market-web-fixture-isolated.yml]
+permissions: {}
+jobs:
+  seed:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/qa/market-signed-acceptance-dec16'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: hoopcheck-reels-isolated
+    steps:
+      - shell: bash
+        env:
+          ISOLATED_ADMIN: ${{ secrets.REEL_ISOLATED_SERVICE_ROLE_KEY }}
+          MARKET_WEB_QA_PASSWORD: ${{ secrets.MARKET_WEB_QA_PASSWORD }}
+          ISOLATED_PUBLISHABLE: 'sb_publishable_TCtTSxL_vHYfDgK9Q_OvAg_ZunV_cJr'
+        run: |
+          node --input-type=module <<'MARKET_FIXTURE'
+          const origin = 'https://vcprqpjkyubzzcjatdpx.supabase.co';
+          const admin = process.env.ISOLATED_ADMIN;
+          const pub = process.env.ISOLATED_PUBLISHABLE;
+          const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          function check(ok, message) { if (!ok) throw new Error(message); }
+          async function call(path, { auth='public', token, body, method = 'GET', prefer } = {}) {
+            const headers = { apikey: auth === 'admin' ? admin : pub, accept: 'application/json' };
+            if (auth === 'admin') headers.authorization = 'Bearer ' + admin;
+            if (token) headers.authorization = 'Bearer ' + token;
+            if (body !== undefined) headers['content-type'] = 'application/json';
+            if (prefer) headers.prefer = prefer;
+            const r = await fetch(origin + path, {method, headers, redirect:'error', signal:AbortSignal.timeout(7500), ...(body === undefined ? {} : {body: JSON.stringify(body)})});
+            const data = await r.json().catch(() => null);
+            return {ok:r.ok, status:r.status, data};
+          }
+          const fixture = 'hc-market-web-qa-20261216@example.invalid';
+          try {
+            check(process.env.GITHUB_REPOSITORY === 'jacoriejay-afk/Hoopcheck' && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF === 'refs/heads/qa/market-signed-acceptance-dec16','Wrong execution context');
+            check(admin && pub && pub.startsWith('sb_publishable_'),'Missing isolated bindings');
+            const parts = admin.split('.');
+            if (parts.length === 3) {
+              const k=JSON.parse(Buffer.from(parts[1],'base64url'));
+              check(k.ref === 'vcprqpjkyubzzcjatdpx' && k.role === 'service_role','Isolated project guard failed');
+            } else check(admin.startsWith('sb_secret_'),'Unexpected isolated binding');
+            const password=process.env.MARKET_WEB_QA_PASSWORD;
+            check(typeof password==='string'&&password.length>=28,'Missing temporary fixture secret');
+            const existing=await call('/auth/v1/admin/users?page=1&per_page=50',{auth:'admin'});
+            check(existing.ok&&Array.isArray(existing.data?.users)&&existing.data.users.length<50,'Could not inspect isolated fixture state');
+            check(!existing.data.users.some(x=>x.email===fixture),'Fixture exists; stop without mutating accounts');
+            const created=await call('/auth/v1/admin/users',{auth:'admin',method:'POST',body:{
+              email:fixture,password,email_confirm:true,user_metadata:{birthdate:'1999-02-01',account_type:'player',gender:'prefer_not_to_say',username:'hcmarketwebqa',position:'PG',full_name:'Market Web QA',agreed_to_terms:true,terms_accepted_at:new Date().toISOString(),terms_version:'isolated-qa'}
+            }});
+            check(created.ok&&uuid.test(created.data?.id),'Isolated fixture signup failed: '+created.status);
+            console.log('PASS created one isolated website test Player');
+          } catch(err) {
+            console.error(err instanceof Error && /^(Wrong |Missing |Isolated |Unexpected |Could not|Fixture exists)/.test(err.message) ? err.message : 'Isolated fixture setup failed');
+            process.exitCode=1;
+          }
+          MARKET_FIXTURE
