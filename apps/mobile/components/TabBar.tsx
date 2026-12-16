@@ -63,7 +63,7 @@ export const TabBar=memo(function TabBar(){
   if(hidden||keyboard||hideMainDock(path))return null;
 
   // Keep the native camera slot discoverable without granting capture access.
-  const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled)&&highlightRendererAvailable();
+  const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true)&&highlightRendererAvailable();
   const selected=mainDockSelection(path);
   const localized=(label:string)=>nativeNavigationText(language,label);
   const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
