@@ -64,8 +64,11 @@ test("secondary social feedback is complete across the supported locales without
   assert.notEqual(socialFeedbackText(language,"uploadUnconfirmed"),socialFeedbackText(language,"uploadPrivate"));
  }
  const feed=read("../app/feed.tsx"),share=read("../components/FeedSharePanel.tsx"),camera=read("../components/PrivateVideoCapture.tsx");
- assert.match(feed,/Alert\.alert\(feedback\("deleteTitle"\), feedback\("deleteBody"\)/);
- assert.match(feed,/style: "destructive".*action\(`delete:\$\{post\.id\}`/);
+ assert.match(feed,/<DestructiveActionSheet open=\{[^}]*deleteIntent\.scope===scope&&focused&&canRead\}/);
+ assert.match(feed,/title=\{deleteIntent\?\.commentId\?[^}]*:feedback\("deleteTitle"\)\}/);
+ assert.match(feed,/body=\{deleteIntent\?\.commentId\?[^}]*:feedback\("deleteBody"\)\}/);
+ assert.match(feed,/onConfirm=\{\(\)=>void commitDeletion\(\)\}/);
+ assert.match(feed,/await deleteOwnedFeedPost\(supabase,uid,postId\)/);
  assert.doesNotMatch(share,/setError\([^;\n]*\.message/);
  assert.match(share,/preview\|\|"HoopFeed post"/);
  assert.match(share,/visibleConnections\(result\.data,role\)/);
