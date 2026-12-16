@@ -1,0 +1,41 @@
+name: Isolated HoopGroups text moderation
+on:
+  workflow_dispatch:
+    inputs:
+      approved_source:
+        description: Exact reviewed main commit for one isolated synthetic run
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-isolated-groups-text-scan
+  cancel-in-progress: false
+jobs:
+  scan-synthetic-text:
+    if: github.ref == 'refs/heads/main' && github.sha == inputs.approved_source && vars.HOOPGROUPS_ISOLATED_AUTO_MODERATION_RUN_ALLOWED == 'true'
+    environment: hoopcheck-groups-isolated
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the reviewed revision
+        env:
+          EXPECTED_SOURCE: ${{ inputs.approved_source }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+      - name: Verify fail-closed worker contract offline
+        run: node --test scripts/test-hoopgroups-auto-moderation.mjs
+      - name: Run one restricted scan
+        env:
+          HOOPGROUPS_ISOLATED_AUTO_MODERATION_ENABLED: 'true'
+          HOOPGROUPS_AUTO_MODERATION_EXPECTED_PROJECT_REF: vcprqpjkyubzzcjatdpx
+          SUPABASE_URL: https://vcprqpjkyubzzcjatdpx.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.HOOPGROUPS_ISOLATED_SUPABASE_SERVICE_ROLE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.HOOPGROUPS_ISOLATED_OPENAI_MODERATION_KEY }}
+        run: node scripts/run-hoopgroups-auto-moderation.mjs
