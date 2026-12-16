@@ -10,8 +10,8 @@ test("owner-approved Arena UI and secure opening survive role + chat reconciliat
   assert.match(dash,/<HomeCourtside refreshVersion=\{refreshVersion\} onRefreshFinished=\{finishRefresh\}\/>/);
   assert.match(dash,/<RoleHub \/>/);
   assert.match(home,/ArenaHeading/);
-  assert.match(layout,/openingEligible/);
-  assert.match(opening,/useWindowDimensions/);
+  assert.match(layout,/<AppOpening ready=\{false\} decorative \/>/);
+  assert.match(opening,/hoopcheck-mark\.png/);
   for(const route of ["messages","feed-welcome","hoopgroups"]) {
     assert.ok(layout.includes('name="'+route+'"'),route+" registered");
     assert.ok(layout.includes('"'+route+'"'),route+" protected by sign-in redirect");

@@ -21,6 +21,7 @@ import { NativeAdminPush } from "../src/native/nativeAdminPush";
 import { NetworkProvider } from "../src/native/network";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
+import { AppOpening } from "../components/AppOpening";
 import { AppLock } from "../components/AppLock";
 import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
@@ -229,7 +230,8 @@ function RootLayout() {
         <Stack.Screen name="leagues/[id]" options={{ title: "League profile" }} />
       </Stack>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
-      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} openingEligible={pathname === "/" || pathname === "/dashboard"} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+      {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ? <AppOpening ready={false} decorative /> : null}
     </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
 

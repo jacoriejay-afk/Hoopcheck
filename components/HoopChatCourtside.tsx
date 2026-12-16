@@ -763,7 +763,7 @@ export default function HoopChatCourtside(){
           {chatAttachmentsEnabled&&process.env.NEXT_PUBLIC_HOOPCHECK_HOOPCHAT_WEB_UPLOAD_ENABLED==="true"?<HoopChatWebUpload key={historyScope+":"+sessionRevision} owner={userId} thread={selected.id} peer={peerId(selected)} disabled={sending} onSent={()=>{void loadHistory(userId,selected.id,undefined,true);void load(true);}}/>:null}
           <form className="hc-courtside-compose" onSubmit={event=>void send(event)}>
             {structuredReplies&&replyTarget?.scope===historyScope?<div><span>{replyId?"Reply linked to a message":"Reply target unavailable"}</span><button type="button" disabled={sending} onClick={()=>setReplyTarget(null)}>{copy.removeReply}</button></div>:null}
-            {typingEnabled&&peerTyping?<p aria-live="polite">{peerName(selected)} is typing…</p>:null}
+            {typingEnabled&&peerTyping?<div className="hc-live-typing" role="status" aria-live="polite"><span className="hc-live-typing-ball" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M6 5c6 4 6 10 0 14M18 5c-6 4-6 10 0 14"/></svg></span><span className="hc-live-typing-dots" aria-hidden="true"><i/><i/><i/></span><span>{peerName(selected)} is typing…</span></div>:null}
             <label htmlFor="hc-courtside-compose">Message {peerName(selected)}</label>
             <textarea id="hc-courtside-compose" value={currentDraft} maxLength={2000} rows={2}
               dir="auto" placeholder="Message…" onChange={event=>setDraft(event.target.value)}/>
