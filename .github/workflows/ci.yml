@@ -581,6 +581,9 @@ jobs:
       - name: Verify profile editing and team review checklist
         run: node scripts/check-profile-editor-browser.mjs
 
+      - name: Verify private identity-status access and session ownership
+        run: node --test scripts/test-identity-status-session.mjs
+
       - name: Verify Verification Center recovery, submission and readback
         run: node scripts/check-verification-browser.mjs
 
