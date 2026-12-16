@@ -1,6 +1,6 @@
 import { Text, View, Pressable, useWindowDimensions } from "react-native";
 import { useState } from "react";
-import { PLAN_PRICES } from "../../../lib/plan-comparison";
+import { APPLE_PRODUCTS } from "../../../lib/billing/apple-products";
 import { billingDisclosure, formatUsdReference } from "../../../lib/billing/regional-display";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { membershipAccessText } from "../../../lib/mobile-copy/membership-access-copy";
@@ -51,9 +51,7 @@ export function MembershipPreview({ showPlanComparison = false }: { showPlanComp
       <View style={{ flexDirection: stack ? "column" : "row", flexWrap: "wrap", gap: t.spacing.sm }}>
         {comparison.map(plan => <View key={plan.name} style={{ flexGrow: 1, flexBasis: stack ? "auto" : 150, minWidth: 0, gap: t.spacing.xs, padding: t.spacing.md, borderRadius: 16, borderWidth: 1, borderColor: plan.name === "Premium" ? t.accent : t.border, backgroundColor: t.surface }}>
           <Text accessibilityRole="header" style={{ color: t.foreground, ...t.type.body, fontWeight: "800" }}>{plan.name}</Text>
-          <Text style={{color:t.foreground,fontSize:17,fontWeight:"800",flexShrink:1}}>{formatUsdReference(language,PLAN_PRICES[plan.name==="Premium"?"premium":"pro"].month)} / {nativeFeatureText(language,"month")}</Text>
-          <Text style={{color:t.muted,...t.type.caption,flexShrink:1}}>{formatUsdReference(language,PLAN_PRICES[plan.name==="Premium"?"premium":"pro"]["6_month"])} · {nativeFeatureText(language,"6 months")}</Text>
-          <Text style={{color:t.muted,...t.type.caption,flexShrink:1}}>{formatUsdReference(language,PLAN_PRICES[plan.name==="Premium"?"premium":"pro"].year)} · {nativeFeatureText(language,"year")}</Text>
+          {APPLE_PRODUCTS.filter(product=>product.plan===(plan.name==="Premium"?"premium":"pro")).map(product=><Text key={product.id} style={{color:product.months===1?t.foreground:t.muted,...t.type.caption,...(product.months===1?{fontSize:17,fontWeight:"800" as const}:{}),flexShrink:1}}>{formatUsdReference(language,"$"+(product.usdMinor/100).toFixed(2))} · {nativeFeatureText(language,product.months===1?"month":product.months===6?"6 months":"year")}</Text>)}
           {expanded?<><Text style={{ color: t.muted, ...t.type.body }}>{plan.body}</Text>{"extra" in plan ? <Text style={{ color: t.muted, ...t.type.body }}>{plan.extra}</Text> : null}</>:null}
         </View>)}
       </View>

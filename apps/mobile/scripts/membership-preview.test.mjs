@@ -1,4 +1,4 @@
-import { PLAN_PRICES } from "../../../lib/plan-comparison.ts";
+import { APPLE_PRODUCTS } from "../../../lib/billing/apple-products.ts";
 import { billingDisclosure, formatUsdReference } from "../../../lib/billing/regional-display.ts";
 import { nativeFeatureText } from "../src/native/featureCopy.ts";
 import { membershipAccessText } from "../../../lib/mobile-copy/membership-access-copy.ts";
@@ -18,7 +18,7 @@ test('membership preview reflects only verified rights, clears on identity loss,
  let account={user:{id:'owner',accountType:'fan'},tier:'free',features:{canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:true}};
  let language='en';
  const exports={};
- const stubs={'../../../lib/plan-comparison':{PLAN_PRICES},'../../../lib/billing/regional-display':{billingDisclosure,formatUsdReference},'../src/native/featureCopy':{nativeFeatureText},'../../../lib/mobile-copy/membership-access-copy':{membershipAccessText},'../src/native/languageCopy':{nativeText,nativeDirection},'../src/native/NativeLanguageProvider':{useNativeLanguage:()=>({language})},'react-native':{Text:'Text',View:'View',Pressable:'Pressable',useWindowDimensions:()=>({width:320,fontScale:1.5})},'../src/theme':{useEntryTheme:()=>({spacing:{xs:4,sm:8,md:12},type:{caption:{},body:{}}})},'../src/native/useNativeAccount':{useNativeAccount:()=>({account,loading:false,error:'private upstream code: do not show',retry:()=>{}})},'../src/primitives':{Button:'Button',SectionHeader:'Header'},'./Motion':{Skeleton:'Skeleton'}};
+ const stubs={'../../../lib/billing/apple-products':{APPLE_PRODUCTS},'../../../lib/billing/regional-display':{billingDisclosure,formatUsdReference},'../src/native/featureCopy':{nativeFeatureText},'../../../lib/mobile-copy/membership-access-copy':{membershipAccessText},'../src/native/languageCopy':{nativeText,nativeDirection},'../src/native/NativeLanguageProvider':{useNativeLanguage:()=>({language})},'react-native':{Text:'Text',View:'View',Pressable:'Pressable',useWindowDimensions:()=>({width:320,fontScale:1.5})},'../src/theme':{useEntryTheme:()=>({spacing:{xs:4,sm:8,md:12},type:{caption:{},body:{}}})},'../src/native/useNativeAccount':{useNativeAccount:()=>({account,loading:false,error:'private upstream code: do not show',retry:()=>{}})},'../src/primitives':{Button:'Button',SectionHeader:'Header'},'./Motion':{Skeleton:'Skeleton'}};
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  vm.runInNewContext(code,{exports,require:id=>stubs[id]||require(id)});
  let tree;await act(async()=>{tree=create(React.createElement(exports.MembershipPreview));});

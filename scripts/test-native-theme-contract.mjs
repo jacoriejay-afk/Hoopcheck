@@ -78,7 +78,7 @@ for (const [file, style] of [
 }
 
 // TeamDirectoryScreen intentionally uses continuous rows, not individually rounded cards.
-assert.match(read("apps/mobile/components/TeamDirectoryScreen.tsx"), /card: \{[^}]*borderBottomWidth: StyleSheet\.hairlineWidth, borderColor: theme\.border/);
+assert.match(read("apps/mobile/components/TeamDirectoryScreen.tsx"), /card: \{[^}]*borderWidth: 1, borderColor: theme\.border, borderStartWidth: 3, borderStartColor: theme\.accent, borderRadius: 12/);
 for (const material of ["system", "clear", "tinted", "solid"]) {
   assert.equal(getEntryTheme(false, false, material).glass.material, material);
   assert.equal(getEntryTheme(true, true, material).background, midnight.background);
