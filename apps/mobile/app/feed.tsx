@@ -69,6 +69,9 @@ import { PhotoStories } from "../components/PhotoStories";
 import { photoStoriesEnabled } from "../src/native/photoStories";
 import { cleanExploreSearch, exploreFilters, matchesFeedExplore, splitFeedTopics, splitFeedSocialText, loadedFeedTopics, type ExploreFilter, type ExploreTarget } from "../src/native/feedExplore";
 import { supabase } from "../src/lib/supabase";
+import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
+import { nativeCameraEnabled } from "../src/native/cameraCapture";
+import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useEntryTheme } from "../src/theme";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useActiveScreen } from "../src/native/useActiveScreen";
@@ -681,7 +684,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={24} color={theme.foreground}/>
       </Pressable>
       <BrandHeading accessibilityRole="header">HoopFeed</BrandHeading>
-    </View> : <><OrangeIdentityHeader>{account.user.accountType==="player"&&NATIVE2_ENABLED.highlightCamera&&Platform.OS!=="web"?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null}</OrangeIdentityHeader>
+    </View> : <><OrangeIdentityHeader>{privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null}</OrangeIdentityHeader>
     <View style={{paddingHorizontal:13,paddingTop:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
         <BrandHeading accessibilityRole="header" size="hero">HoopFeed</BrandHeading>
