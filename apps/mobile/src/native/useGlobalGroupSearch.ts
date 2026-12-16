@@ -25,5 +25,5 @@ export function useGlobalGroupSearch(client:SupabaseClient,owner:string|undefine
   })().catch(()=>{}).finally(()=>clearTimeout(deadline));},180);
   return ()=>{clearTimeout(timer);clearTimeout(deadline);controller.abort();};
  },[client,owner,term,allowed]);
- return allowed&&snapshot?.owner===owner&&snapshot.term===term?snapshot.rows:empty;
+ return allowed&&snapshot&&snapshot.owner===owner&&snapshot.term===term?snapshot.rows:empty;
 }
