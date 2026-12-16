@@ -1,3 +1,4 @@
+import { clubCommentTarget } from "../../../../../lib/social/club-comment-link";
 import { ClubBrandStudio } from "../../../components/ClubBrandStudio";
 import { DestructiveActionSheet } from "../../../components/DestructiveActionSheet";
 import { firstPartyTextFormFetch } from "../../../src/native/firstPartyJsonFetch";
@@ -17,12 +18,14 @@ import { useActiveScreen } from "../../../src/native/useActiveScreen";
 import { requireOnline, useNetwork } from "../../../src/native/network";
 import { clubGroupAction, readClubGroupAccess, readClubGroupPosts, type GroupAction, type GroupPost } from "../../../src/native/clubGroups";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
+const commentActionsEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS === "true";
 type Access = Awaited<ReturnType<typeof readClubGroupAccess>>;
 type Snapshot = { scope: string; access: Access; posts: GroupPost[]; page: number; more: boolean };
 export default function ClubGroup() {
   const theme = useEntryTheme();
   const router = useRouter();
-  const { teamId: parameter } = useLocalSearchParams<{ teamId?: string }>();
+  const { teamId: parameter, post, comment } = useLocalSearchParams<{ teamId?: string; post?:string; comment?:string }>();
+  const target = useMemo(() => commentActionsEnabled ? clubCommentTarget(post,comment) : null,[post,comment]);
   const teamId = typeof parameter === "string" ? parameter : "";
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -31,7 +34,7 @@ export default function ClubGroup() {
   const uid = account?.user.id;
   const canBrowse = Boolean(uid && active && !offline);
   const canJoin = account?.features.canUseFanGroups === true;
-  const scope = `${uid ?? ""}:${teamId}`;
+  const scope = `${uid ?? ""}:${teamId}:${target?.post??""}:${target?.comment??""}`;
   const viewer = useRef({ scope, active: canBrowse });
   useLayoutEffect(() => { viewer.current = { scope, active: canBrowse }; }, [scope, canBrowse]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -57,12 +60,12 @@ export default function ClubGroup() {
     setLoading(true); setError("");
     try {
       const access = await readClubGroupAccess(supabase, teamId, uid);
-      const result = canReadPosts(access) ? await readClubGroupPosts(supabase, teamId, page) : { posts: [], more: false };
+      const result = canReadPosts(access) ? await readClubGroupPosts(supabase, teamId, page, target?.post) : { posts: [], more: false };
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.active) return;
       setSnapshot(previous => ({ scope, access, posts: page && previous?.scope === scope ? [...new Map([...previous.posts, ...result.posts].map(post => [post.id, post])).values()] : result.posts, page, more: result.more }));
     } catch { if (current === generation.current) { setSnapshot(null); setError("Group access or posts could not load. Refresh to try again."); } }
     finally { if (current === generation.current) setLoading(false); }
-  }, [uid, canBrowse, teamId, scope, canReadPosts]);
+  }, [uid, canBrowse, teamId, scope, canReadPosts,target]);
   useEffect(() => {
     setSnapshot(null); setOpenComments({}); setNotice(""); setError(""); setConfirmRemoval(null); setConfirmLeave(false);
     if (canBrowse) void load();
@@ -127,9 +130,9 @@ export default function ClubGroup() {
         </View>
         {report?.scope === scope && report.postId === post.id ? <View style={{ gap: 8 }}><TextInput accessibilityLabel="Group post report reason" value={report.text} maxLength={500} onChangeText={value => setReport({ scope, postId: post.id, text: value })} style={{ ...copy, minHeight: 48, padding: 12, backgroundColor: theme.input }} /><Button secondary disabled={busy || report.text.trim().length < 3} onPress={() => void act("report_post", { postId: post.id, text: report.text }).then(ok => { if (ok) setReport(null); })}>Send group report</Button><Button secondary onPress={() => setReport(null)}>Cancel group report</Button></View> : null}
 
-        {openComments[post.id] ? <GroupComments key={`${uid}:${post.id}`} userId={uid!} teamId={teamId} postId={post.id} canWrite={participates} /> : null}
+        {openComments[post.id] || target?.post===post.id ? <GroupComments key={`${uid}:${post.id}:${target?.comment??""}`} userId={uid!} teamId={teamId} postId={post.id} canWrite={participates} focusComment={target?.post===post.id?target.comment:undefined} /> : null}
       </GlassCard>}
-      ListFooterComponent={current?.more ? <Button secondary disabled={loading || busy} onPress={() => void load(current.page + 1)}>More group posts</Button> : access && canReadPosts(access) && !current?.posts.length && !loading ? <Text style={{ color: theme.muted }}>No club group posts yet.</Text> : null}
+      ListFooterComponent={current?.more ? <Button secondary disabled={loading || busy} onPress={() => void load(current.page + 1)}>More group posts</Button> : access && canReadPosts(access) && !current?.posts.length && !loading ? <Text style={{ color: theme.muted }}>{target ? "This shared comment is unavailable." : "No club group posts yet."}</Text> : null}
     />
     <DestructiveActionSheet open={Boolean(confirmRemoval&&access?.moderator&&canBrowse)}
       title="Remove this post?" body="The post will no longer be visible in this club fan group."
