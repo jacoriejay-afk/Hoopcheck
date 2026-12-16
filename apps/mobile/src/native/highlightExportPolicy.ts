@@ -5,8 +5,8 @@ export const HIGHLIGHT_END_SECONDS = 2;
 export const HIGHLIGHT_BRAND_REVISION = "hoopcheck-wordmark-20261124";
 export const nativeHighlightExportEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED === "true";
 
-export function highlightExportAllowed(input:{purpose:unknown;role:unknown;platform:string;releaseEnabled:boolean;consent:boolean;rendererAvailable:boolean}) {
-  return input.purpose==="highlight" && input.role==="player" && ["ios","android"].includes(input.platform) &&
+export function highlightExportAllowed(input:{purpose:unknown;role:unknown;paidMembership:boolean;platform:string;releaseEnabled:boolean;consent:boolean;rendererAvailable:boolean}) {
+  return input.purpose==="highlight" && input.paidMembership===true && ["player","fan","coach","agent","scout","manager","club_admin"].includes(String(input.role)) && ["ios","android"].includes(input.platform) &&
     input.releaseEnabled===true && input.consent===true && input.rendererAvailable===true;
 }
 
