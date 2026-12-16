@@ -20,6 +20,7 @@ import { useAuthState } from "../../components/AuthProvider";
 import { useAccountWorkspaceAccess } from "../../components/useAccountWorkspaceAccess";
 import { categories, featureCategories, workspaceCategories, canDiscover } from "../../lib/directory/web-feature-catalog";
 import { rankSearch, searchAliases } from "../../lib/directory/search-relevance";
+import { useGlobalGroupSearch } from "../../apps/mobile/src/native/useGlobalGroupSearch";
 import "./search.css";
 import TeamDirectoryRow from "../../components/TeamDirectoryRow";
 import { useLanguage, type Language } from "../../components/LanguageProvider";
@@ -349,6 +350,9 @@ function SearchContent() {
     });
     return rankSearch(eligible,term,c=>({primary:[c.title,nativeFeatureText(language,c.title),...searchAliases(c.title)],secondary:[c.description,c.group]}),true).slice(0,8);
   },[searchInput,typeFilter,countryFilter,verifiedOnly,roleReady,isFanAccount,grants,currentRole?.accountType,language]);
+  const groupMatches=useGlobalGroupSearch(supabase,userId,searchInput,signedIn&&roleReady&&typeFilter==="all"&&!countryFilter&&!verifiedOnly&&process.env.NEXT_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED==="true"&&process.env.NEXT_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED==="true"&&process.env.NEXT_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED==="true");
+  const feedTerm=searchInput.trim().slice(0,100);
+  const feedSearchLink=signedIn&&roleReady&&typeFilter==="all"&&!countryFilter&&!verifiedOnly&&feedTerm.length>=2&&!feedTerm.startsWith("@") ? "/feed?"+new URLSearchParams({q:feedTerm}) : null;
   const totalResults = (roleReady && !isFanAccount ? visiblePlayers.length : 0) + visibleCoaches.length + visibleTeams.length + visibleWomensTeams.length + visibleLeagues.length + visibleWomensLeagues.length;
 
   const directoryLinks = [
@@ -377,7 +381,8 @@ function SearchContent() {
   ].filter(group => group.rows.length > 0);
   const currentSuggestions=query===searchInput.trim()&&query===settledQuery&&!loading&&resultsCurrent?suggestionGroups:[];
   const shortcutGroup={label:t("explore"),rows:featureMatches.map(c=>({href:c.href,title:nativeFeatureText(language,c.title),detail:c.description}))};
-  const dropdownGroups=[...(shortcutGroup.rows.length?[shortcutGroup]:[]),...currentSuggestions];
+  const groupSuggestions={label:"HoopGroups",rows:groupMatches.map(g=>({href:"/hoopgroups/"+encodeURIComponent(g.slug),title:g.name,detail:g.category}))};
+  const dropdownGroups=[...(shortcutGroup.rows.length?[shortcutGroup]:[]),...(groupSuggestions.rows.length?[groupSuggestions]:[]),...currentSuggestions];
   const rows = dropdownGroups.flatMap(group => group.rows);
   const showDropdown = suggestionsOpen && !!searchInput.trim() && rows.length > 0;
   const activeSuggestion = showDropdown ? rows[selectedSuggestion] : undefined;
@@ -484,6 +489,8 @@ function SearchContent() {
         </form>
       </div>
       {featureMatches.length>0 && <section className="hc-search-browse" aria-label={t("explore")}><h2>{t("explore")}</h2><div>{featureMatches.map(c=><Link key={c.title} href={c.href} prefetch={c.access?false:undefined} onClick={rememberQuery}><span className="hc-directory-tile-label">{nativeFeatureText(language,c.title)}</span><small>{c.description}</small><span aria-hidden="true">›</span></Link>)}</div></section>}
+      {groupMatches.length>0&&<section className="hc-search-browse" aria-label="HoopGroups"><h2>HoopGroups</h2><div>{groupMatches.map(g=><Link key={g.slug} href={"/hoopgroups/"+encodeURIComponent(g.slug)} prefetch={false} onClick={rememberQuery}><span className="hc-directory-tile-label">{g.name}</span><small>{g.category}</small><span aria-hidden="true">›</span></Link>)}</div></section>}
+      {feedSearchLink&&<div className="actions"><Link className="btn dark" href={feedSearchLink} prefetch={false} onClick={rememberQuery}>{nativeFeatureText(language,"HoopFeed")} · {t("search")}: {feedTerm}</Link></div>}
       {!query && <nav className="hc-search-browse" aria-label={t("browseDirectoriesLabel")}>
         <h2>{t("browseDirectoriesLabel")}</h2>
         <Link className="btn" href="/directory">{t("explore")}</Link>
@@ -551,7 +558,7 @@ function SearchContent() {
           {loading && <HoopLoading variant="inline" label={t("searchingHoopCheck")} />}
           {error && <div className="state-card error" role="alert"><p>{searchSurfaceText(language,error)}</p></div>}
 
-          {!loading && resultsCurrent && !error && totalResults === 0 && featureMatches.length===0 && (
+          {!loading && resultsCurrent && !error && totalResults === 0 && featureMatches.length===0 && groupMatches.length===0 && (
             <div className="state-card">
               <div className="eyebrow">{t("noMatches")}</div>
               <h3>{t("nothingFound")}</h3>

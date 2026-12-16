@@ -1,5 +1,7 @@
 import { Text, View, Platform } from "react-native";
 import { rankSearch, searchAliases } from "../../../lib/directory/search-relevance";
+import { useGlobalGroupSearch } from "../src/native/useGlobalGroupSearch";
+import { supabase } from "../src/lib/supabase";
 import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import { highlightRendererAvailable } from "../src/native/highlightExport";
@@ -31,6 +33,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
  const ft=(label:string)=>discoveryText(language,label)??nativeFeatureText(language,label);
  const direction=nativeDirection(language);
  const textAlign=direction==="rtl"?"right":"left";
+ const groupMatches=useGlobalGroupSearch(supabase,account?.user.id,query,!loading&&process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED==="true"&&process.env.EXPO_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED==="true"&&process.env.EXPO_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED==="true");
  if(loading||!account)return null;
  const role=account.user.accountType;
  const player=role==="player",fan=role==="fan",coach=role==="coach",agent=role==="agent"||role==="scout";
@@ -84,9 +87,13 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
  const term=query.trim().toLocaleLowerCase();
  const eligible=rows.filter(item=>item.eligible!==false);
  const visible=term?rankSearch(eligible,term,item=>({primary:[item.title,ft(item.title),...searchAliases(item.title)],secondary:[item.group,ft(item.group)]}),true).slice(0,8):eligible;
- if(!visible.length)return null;
+ const feedTerm=query.trim().slice(0,100);
+ const searchFeed=account.features.canReadHoopFeed&&feedTerm.length>=2&&!feedTerm.startsWith("@");
+ if(!visible.length&&!groupMatches.length&&!searchFeed)return null;
  return <View testID="feature-discovery" style={{gap:12,direction}}>
    <Text accessibilityRole="header" style={{textAlign,color:theme.foreground,fontSize:20,fontWeight:"700"}}>{ft("Explore")}</Text>
+   {groupMatches.length>0&&<View style={{gap:6}}><Text accessibilityRole="header" style={{color:theme.muted,fontSize:14,fontWeight:"700"}}>HoopGroups</Text>{groupMatches.map(g=><CourtCardPress key={g.slug} accessibilityRole="link" onPress={()=>router.push({pathname:"/hoopgroups",params:{group:g.slug}})} style={{minHeight:48,padding:10,borderWidth:1,borderColor:theme.border,borderRadius:12,backgroundColor:theme.surface}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{g.name}</Text><Text style={{color:theme.muted,fontSize:12}}>{g.category}</Text></CourtCardPress>)}</View>}
+   {searchFeed&&<CourtCardPress accessibilityRole="link" onPress={()=>router.push({pathname:"/feed",params:{q:feedTerm}})} style={{minHeight:48,padding:10,borderWidth:1,borderColor:theme.accent,borderRadius:12,backgroundColor:theme.surface}}><Text style={{color:theme.foreground,fontWeight:"700"}}>HoopFeed · {ft("Search")}: {feedTerm}</Text></CourtCardPress>}
    {[...new Set(visible.map(item=>item.group))].map(group=><View key={group} style={{gap:6}}>
      <Text accessibilityRole="header" style={{textAlign,color:theme.muted,fontSize:14,fontWeight:"700"}}>{ft(group)}</Text>
      {visible.filter(item=>item.group===group).map(item=>item.available?<CourtCardPress key={item.title} accessibilityRole="link" accessibilityLabel={ft(item.title)} onPress={()=>router.push(item.href)} style={({pressed})=>({minHeight:48,padding:12,borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:pressed?theme.accentSurface:theme.surface,justifyContent:"center"})}><Text style={{textAlign,color:theme.foreground,fontSize:15,fontWeight:"700"}}>{ft(item.title)}</Text></CourtCardPress>:<View key={item.title} accessibilityRole="text" style={{minHeight:48,padding:12,borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,gap:4}}><Text style={{textAlign,color:theme.foreground,fontSize:15,fontWeight:"700"}}>{ft(item.title)}</Text><Text style={{textAlign,color:theme.muted,fontSize:12}}>{ft("Page unavailable")}</Text></View>)}

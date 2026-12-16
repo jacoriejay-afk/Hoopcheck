@@ -95,7 +95,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const pollOrdinal=(key:"answer"|"removeAnswer",index:number)=>feedCopy(key).replace("{n}",formatNativeNumber(language,index+1));
   const type=useEditorialType();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string; q?: string }>();
   const linkedId = (!initialReels || !requestedReel) && typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const focusedPost = Boolean(!initialReels && linkedId && params.focus === "1");
   useNativeChromeHidden(focusedPost);
@@ -135,6 +135,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setSavedMode({ owner: uid, enabled: params.collection === "saved" });
     setExplore({ owner: uid, active: params.collection === "mine", search: "", applied: "", filter: "all", target: params.collection === "mine" ? "mine" : "posts" });
   }, [params.collection, linkedId, initialReels, uid, canRead]);
+  const searchEntry=useRef<{owner:string;query:string}|null>(null);
+  useEffect(()=>{
+    const search=typeof params.q==="string"?cleanExploreSearch(params.q):"";
+    if(!search||linkedId||initialReels||params.collection||params.compose==="1"){searchEntry.current=null;return;}
+    if(!uid||!canRead)return;
+    if(searchEntry.current?.owner===uid&&searchEntry.current.query===search)return;
+    searchEntry.current={owner:uid,query:search};
+    setReels(false);setSavedMode({owner:uid,enabled:false});setExplore({owner:uid,active:true,search,applied:search,filter:"all",target:"posts"});
+  },[params.q,params.collection,params.compose,linkedId,initialReels,uid,canRead]);
   const exploreSearch = exploring ? explore.applied : "";
   const exploreFilter = exploring ? explore.filter : "all";
   const exploreTarget = exploring ? explore.target : "posts";
