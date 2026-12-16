@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {exactPublicProspect,talentDraftText,talentRoleForTier} from "../lib/network/premium-talent.ts";
+import {exactPublicProspect,talentDraftText,talentRoleForTier,talentText} from "../lib/network/premium-talent.ts";
 const id="12345678-1234-1234-1234-123456789abc";
 const source={id,username:"baller",display_name:"Player Name",position:"Guard",current_team:"Club",email:"private@example.invalid",phone:"private phone"};
 test("active paid tier and exact role are both required",()=>{
@@ -37,4 +37,12 @@ test("both pilot flags default off and the workbench neither stores drafts nor g
  assert.match(native,/EXPO_PUBLIC_HOOPCHECK_PREMIUM_TALENT_WORKBENCH==="true".*account\.tier==="premium"/);
  assert.match(nativeDraft,/signal\.aborted/);
  assert.match(nativeDraft,/if\(file\.exists\)file\.delete/);
+});
+
+test("talent copy and exports follow selected language without changing the public projection",()=>{
+ const profile=exactPublicProspect([source],"baller");
+ for(const locale of ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"]) {assert.ok(talentText(locale,"agent"));assert.ok(talentText(locale,"scout"));assert.match(talentDraftText("scout",[profile],{[id]:"note"},locale),/Player Name/);}
+ assert.equal(talentText("es","add"),"Añadir perfil público");
+ assert.match(talentDraftText("scout",[profile],{[id]:"note"},"es"),/Nota privada de ojeador: note/);
+ assert.equal(talentText("unsupported","add"),talentText("en","add"));
 });
