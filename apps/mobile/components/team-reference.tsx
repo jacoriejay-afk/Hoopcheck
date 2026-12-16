@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useHaptics } from "../src/native/haptics";
 import { useRouter } from "expo-router";
 import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -71,10 +72,11 @@ export function TeamReferenceTabs({ value, onChange, showRoster = true }: { valu
   const theme = useEntryTheme();
   const { language } = useNativeLanguage();
   const {width,fontScale}=useWindowDimensions();
+  const haptic=useHaptics();
   const twoColumns=width<350||fontScale>1.24;
   return <View accessibilityRole="tablist" style={{ direction: nativeDirection(language), flexDirection:"row", flexWrap:twoColumns?"wrap":"nowrap", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, backgroundColor: "transparent" }}>
     {teamTabs.filter(label => showRoster || label !== "Roster").map(label => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: value === label }} aria-selected={value===label}
-      onPress={() => onChange(label)} style={({ pressed }) => ({
+      onPress={() => {if(value!==label){haptic("tab");onChange(label);}}} style={({ pressed }) => ({
         minHeight:48, flexBasis:twoColumns?"50%":0,flexGrow:twoColumns?0:1,minWidth:0,paddingHorizontal:7,paddingVertical:6, alignItems: "center", justifyContent: "center",
         borderBottomWidth: 2, borderBottomColor: value === label ? theme.button : "transparent", backgroundColor:pressed?theme.accentSurface:"transparent",
       })}>
