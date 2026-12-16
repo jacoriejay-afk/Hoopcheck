@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {compareOfferCash,emptyOffer,formatOfferMoney,offerMinorUnits,summarizeOffer} from "../lib/pre-sign/offer-comparison.ts";
+import {compareOfferCash,emptyOffer,formatOfferMoney,offerMinorUnits,summarizeOffer,unresolvedOfferQuestions,validFirstPaymentDate} from "../lib/pre-sign/offer-comparison.ts";
 
 test("compares take-home inputs after entered costs only, including explicit zero",()=>{
  const a={...emptyOffer,cash:"4500.10",costs:"0",housing:"writtenIncluded"};
@@ -33,4 +33,15 @@ test("offer inputs are session-only and the existing pre-sign checklist remains 
  assert.match(webTool,/confirm_active_account_session/);
  assert.match(webTool,/assuranceForVerifiedUser/);
  for(const src of [webTool,nativeTool])assert.doesNotMatch(src,/localStorage|sessionStorage|AsyncStorage|\.insert\(/);
+});
+
+test("one-offer review keeps bonuses outside guaranteed results and suggests only generic questions",()=>{
+ const offer={...emptyOffer,cash:"3600",costs:"600",conditionalBonus:"9000",firstPaymentDate:"2027-02-30"};
+ assert.equal(summarizeOffer(offer,"en").afterCosts,300000);
+ assert.equal(validFirstPaymentDate(offer.firstPaymentDate),false);
+ assert.equal(validFirstPaymentDate("2028-02-29"),true);
+ const questions=unresolvedOfferQuestions(offer,"en");
+ assert.ok(questions.some(q=>q.includes("first guaranteed payment")));
+ assert.ok(questions.some(q=>q.includes("housing")));
+ assert.doesNotMatch(questions.join(" "),/3600|600|9000|2027-02-30/);
 });

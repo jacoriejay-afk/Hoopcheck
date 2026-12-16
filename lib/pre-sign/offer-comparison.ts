@@ -1,3 +1,4 @@
+import {CONTRACT_REVIEW_PROMPTS} from "./contract-review-prompts.ts";
 /** Session-only estimate. No FX, tax guesses, contract verification or network traffic. */
 export const offerCurrencies=["USD","EUR","GBP","AZN","TRY","PLN","CHF","CAD","AUD","SEK","NOK","DKK","JPY","KRW","AED","SAR","BHD","KWD","JOD"] as const;
 export type OfferCurrency=typeof offerCurrencies[number];
@@ -5,8 +6,8 @@ export const offerCoverage=["unknown","writtenIncluded","writtenNotIncluded"] as
 export type OfferCoverage=typeof offerCoverage[number];
 export const offerTerms=[["housing","Housing"],["flights","Return flights"],["paymentDates","Payment schedule"]] as const;
 export const offerCoverageLabel={unknown:"Not confirmed",writtenIncluded:"Confirmed in writing",writtenNotIncluded:"Not included in writing"};
-export type OfferInput={currency:OfferCurrency;cash:string;costs:string;months:string;housing:OfferCoverage;flights:OfferCoverage;paymentDates:OfferCoverage};
-export const emptyOffer:OfferInput={currency:"USD",cash:"",costs:"",months:"",housing:"unknown",flights:"unknown",paymentDates:"unknown"};
+export type OfferInput={currency:OfferCurrency;cash:string;costs:string;months:string;conditionalBonus:string;firstPaymentDate:string;housing:OfferCoverage;flights:OfferCoverage;paymentDates:OfferCoverage};
+export const emptyOffer:OfferInput={currency:"USD",cash:"",costs:"",months:"",conditionalBonus:"",firstPaymentDate:"",housing:"unknown",flights:"unknown",paymentDates:"unknown"};
 
 function format(currency:OfferCurrency,locale:string){
  return new Intl.NumberFormat(locale,{style:"currency",currency,currencyDisplay:"code"});
@@ -51,4 +52,21 @@ export function formatOfferMoney(minor:number,currency:OfferCurrency,locale:stri
 export function describeOfferComparison(a:OfferInput,b:OfferInput,locale:string){
  const result=compareOfferCash(a,b,locale);
  return result.status==="different-currencies"?"Different currencies: compare each amount separately.":result.status==="missing-amounts"?"Enter both cash amounts and costs to compare, including 0 when you know a cost is zero.":result.higher?"Offer "+result.higher.toUpperCase()+" has "+formatOfferMoney(result.difference,result.currency,locale)+" more cash after the costs entered.":"Same cash after the costs entered.";
+}
+
+export function validFirstPaymentDate(value:string):boolean{
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const at=new Date(value+"T00:00:00Z");
+ return Number.isFinite(at.valueOf())&&at.getUTCFullYear()>=1900&&at.toISOString().slice(0,10)===value;
+}
+
+/** Copyable questions are generic: never echo contract amounts, names, or entered dates. */
+export function unresolvedOfferQuestions(offer:OfferInput,locale:string):string[]{
+ const result:string[]=[];
+ const facts=summarizeOffer(offer,locale);
+ if(facts.cash===null)result.push("What cash compensation is guaranteed after deductions, and which bonuses are conditional?");
+ if(offer.paymentDates!=="writtenIncluded"||!validFirstPaymentDate(offer.firstPaymentDate))result.push("When is the first guaranteed payment due, and what are the remaining payment dates?");
+ if(offer.housing==="unknown"||offer.flights==="unknown"||facts.costs===null)result.push("Who pays for housing, return flights, and any other expenses, and how does reimbursement work?");
+ if(!result.length)result.push(CONTRACT_REVIEW_PROMPTS.find(item=>item.id==="term")!.question);
+ return result.slice(0,3);
 }
