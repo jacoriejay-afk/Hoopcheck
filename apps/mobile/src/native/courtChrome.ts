@@ -11,7 +11,7 @@ export const courtChrome = {
 } as const;
 
 export const courtChromeOpacity = (opaque: boolean, material: string) =>
-  opaque ? 1 : material === "clear" ? .79 : material === "tinted" ? .88 : .84;
+  opaque ? 1 : material === "clear" ? .48 : material === "tinted" ? .76 : .64;
 
 /** Reflections stay outside the reading area; the rim carries the HoopCheck orange. */
 export function chromeReflectionColors(dark: boolean, material: string) {
