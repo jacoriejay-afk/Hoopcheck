@@ -67,6 +67,12 @@
   "overrides": {
     "expo-font": "14.0.12",
     "postcss": "8.5.33",
+    "expo-router": {
+      "semver": "7.8.6"
+    },
+    "react-native-worklets": {
+      "semver": "7.8.6"
+    },
     "metro": {
       "image-size": "file:../../vendor/image-size"
     },
