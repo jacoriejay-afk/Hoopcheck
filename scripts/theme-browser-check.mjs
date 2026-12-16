@@ -1196,7 +1196,11 @@ try {
         if (destination !== "/feed") errors.push("fan-feed: legacy route must redirect to unified HoopFeed: " + destination);
       }
       if (requestedPath.startsWith("/team-hub/groups/")) {
-        await page.locator("main.hc-team-fan-group-page .hc-feed-hero").waitFor({ state: "visible", timeout: 15000 });
+        const clubMasthead = page.locator("main.hc-team-fan-group-page .hc-fan-home-court");
+        await clubMasthead.waitFor({ state: "visible", timeout: 15000 });
+        assert.equal(await clubMasthead.getByRole("heading", { level: 1 }).textContent(), teamFixture.name + " Fan Group");
+        assert.equal(await clubMasthead.locator(".hc-fan-home-court__roster strong").innerText(), new Intl.NumberFormat(testLanguage).format(12));
+        assert.equal(await clubMasthead.locator(".hc-fan-home-court__lines").getAttribute("aria-hidden"), "true");
         await page.locator("main.hc-team-fan-group-page .hc-team-fan-group-composer textarea").waitFor({ state: "visible", timeout: 15000 });
         await page.locator("main.hc-team-fan-group-page .hc-feed-empty").waitFor({ state: "visible", timeout: 15000 });
         const lockedTarget = (await page.locator("main.hc-team-fan-group-page .hc-team-group-posting-target").innerText()).trim();
