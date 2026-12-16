@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "fix/market-premium-hosted-owner": false,
       "fix/hoopstories-mobile-completion": false,
       "fix/player-market-premium-gateway": false,
       "fix/mobile-experience-dec16": false,
