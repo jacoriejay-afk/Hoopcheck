@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(path, import.meta.url),"utf8");
-test("Approved Design 10 uses the authentic monochrome brand, orange masthead and legible controls",()=>{
+test("Approved Design 10 uses the authentic animated brand, orange masthead and legible controls",()=>{
   const home=read("../app/dashboard.tsx"), feed=read("../app/feed.tsx"), header=read("../components/OrangeIdentityHeader.tsx");
-  assert.match(home,/<BrandLockup size=\{30\} ink="#FFFFFF" monochrome \/>/);
+  assert.match(home,/<BrandLockup size=\{width<360\?29:width<400\?36:40\} ink="#FFFFFF" animated \/>/);
   assert.match(feed,/<OrangeIdentityHeader>/);
-  assert.match(header,/<BrandLockup size=\{markSize\} ink="#FFFFFF" monochrome \/>/);
+  assert.match(header,/<BrandLockup size=\{markSize\} ink="#FFFFFF" animated \/>/);
   assert.match(header,/header: "#F54B0B"/);
   // The owner-approved social feed uses neutral theme surfaces, while the
   // shared orange masthead and its contrast contract remain unchanged.
@@ -36,7 +36,7 @@ test("Shared Orange Glass chrome and owner-selected navigation use one material"
  const home=read("../app/dashboard.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),dock=read("../components/TabBar.tsx"),glass=read("../components/GlassSurface.tsx");
  assert.match(home,/<GlassSurface navigation branded fixedBackdrop court=/);
  assert.match(header,/<GlassSurface navigation branded fixedBackdrop court/);
- assert.match(dock,/<GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome"/);
+ assert.match(dock,/<GlassSurface navigation branded fixedBackdrop court motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
  assert.match(glass,/courtColors/);
  assert.match(home,/<HomeWelcomeBanner member=/);
  assert.match(read("../app/account.tsx"),/<OrangeIdentityHeader includeTopInset \/>/);
