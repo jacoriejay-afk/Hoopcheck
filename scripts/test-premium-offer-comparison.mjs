@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {compareOfferCash,emptyOffer,formatOfferMoney,offerMinorUnits,summarizeOffer} from "../lib/pre-sign/offer-comparison.ts";
+
+test("compares take-home inputs after entered costs only, including explicit zero",()=>{
+ const a={...emptyOffer,cash:"4500.10",costs:"0",housing:"writtenIncluded"};
+ const b={...emptyOffer,cash:"5000",costs:"1000"};
+ assert.deepEqual(compareOfferCash(a,b,"en"),{status:"comparable",difference:50010,higher:"a",currency:"USD"});
+ assert.deepEqual(summarizeOffer(a,"en").unresolved,["Return flights","Payment schedule"]);
+ assert.equal(summarizeOffer({...a,months:"5"},"en").monthly,90002);
+ assert.equal(summarizeOffer({...a,months:"0"},"en").monthly,null);
+ assert.equal(compareOfferCash(a,{...b,costs:""},"en").status,"missing-amounts");
+ assert.equal(compareOfferCash(a,{...b,currency:"EUR"},"en").status,"different-currencies");
+ assert.match(formatOfferMoney(-2500,"USD","en"),/-USD\s*25\.00/);
+});
+test("uses currency minor units, supports localized decimal input and rejects ambiguous grouping",()=>{
+ assert.equal(offerMinorUnits("۱۲٫۵۰۰","KWD","ar"),12500);
+ assert.equal(offerMinorUnits("12,50","EUR","de"),1250);
+ assert.equal(offerMinorUnits("1.234","EUR","de"),null);
+ assert.equal(offerMinorUnits("100.5","JPY","en"),null);
+ for(const input of ["1,000","$50","-1","1e3","  ","123456789"])assert.equal(offerMinorUnits(input,"USD","en"),null);
+});
+test("offer inputs are session-only and the existing pre-sign checklist remains separate",()=>{
+ const web=readFileSync(new URL("../app/pre-sign/page.tsx",import.meta.url),"utf8");
+ const native=readFileSync(new URL("../apps/mobile/app/pre-sign.tsx",import.meta.url),"utf8");
+ const webTool=readFileSync(new URL("../components/PremiumOfferCompare.tsx",import.meta.url),"utf8");
+ const nativeTool=readFileSync(new URL("../apps/mobile/components/PremiumOfferCompare.tsx",import.meta.url),"utf8");
+ assert.match(web,/NEXT_PUBLIC_HOOPCHECK_PREMIUM_OFFER_COMPARE==="true"&&owner/);
+ assert.match(web,/checks.map/);
+ assert.match(native,/PREMIUM_OFFER_COMPARE==="true".*account\.user\.accountType==="player".*account\.tier==="premium"/);
+ assert.match(native,/preSignChecks\.map/);
+ assert.match(webTool,/confirm_active_account_session/);
+ assert.match(webTool,/assuranceForVerifiedUser/);
+ for(const src of [webTool,nativeTool])assert.doesNotMatch(src,/localStorage|sessionStorage|AsyncStorage|\.insert\(/);
+});
