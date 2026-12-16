@@ -1,10 +1,15 @@
 "use client";
+import {recruitingBoard,recruitingBoardCopy,formatBoardCounts} from "../lib/player-market/recruiting-board";
+import {useLanguage} from "./LanguageProvider";
 import {useEffect,useRef,useState} from "react";
 import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel,marketPageSize,validRecruiterPage,marketNextPageAllowed,confirmRecruiterMutation} from "../lib/player-market-client";
-export default function RecruiterMarketPanel({transport}:{transport:MarketTransport}){
+export default function RecruiterMarketPanel({transport,showPremiumBoard=false}:{transport:MarketTransport;showPremiumBoard?:boolean}){
+ const {language}=useLanguage();
+ const boardText=recruitingBoardCopy(language);
  const [teams,setTeams]=useState<MarketRecruiterTeam[]>([]),[jobs,setJobs]=useState<MarketRecruiterJob[]>([]),[applicants,setApplicants]=useState<MarketRecruiterApplicant[]>([]);
  const [team,setTeam]=useState(""),[title,setTitle]=useState(""),[position,setPosition]=useState(""),[description,setDescription]=useState(""),[deadline,setDeadline]=useState(""),[selected,setSelected]=useState("");
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
+ const [boardClock,setBoardClock]=useState(0);
  const locked=useRef(false),mutationRequest=useRef<AbortController|null>(null);
  useEffect(()=>()=>{mutationRequest.current?.abort();mutationRequest.current=null;locked.current=false;},[transport]);
  const [jobOffset,setJobOffset]=useState(0),[applicantOffset,setApplicantOffset]=useState(0);
@@ -21,7 +26,7 @@ export default function RecruiterMarketPanel({transport}:{transport:MarketTransp
    if(!validRecruiterPage(c.data,selected))throw Error("Invalid applicant scope");
    rows=c.data;
   }else if(selected){setSelected("");setApplicantOffset(0);}
-  if(live){setTeams(a.data);setJobs(b.data);setApplicants(rows);}
+  if(live){setTeams(a.data);setJobs(b.data);setApplicants(rows);setBoardClock(Date.now());}
  }catch{if(live)setError("Recruiter HQ unavailable. Refresh and check status.");}finally{if(live)setLoading(false);}}void load();return()=>{live=false;controller.abort();};},[transport,selected,revision,jobOffset,applicantOffset]);
  function selectJob(id:string){if(busy||!jobs.some(j=>j.id===id))return;setApplicantOffset(0);setSelected(id);}
  function changeJobPage(step:-1|1){if(busy)return;setSelected("");setApplicantOffset(0);setJobOffset(n=>Math.max(0,n+step*marketPageSize));}
@@ -38,8 +43,15 @@ export default function RecruiterMarketPanel({transport}:{transport:MarketTransp
    }else setError(result.error);
   }finally{if(mutationRequest.current===c){mutationRequest.current=null;locked.current=false;setBusy(false);}}
  }
+ const board=showPremiumBoard&&!loading&&!error?recruitingBoard(teams,jobs,selected,applicants,boardClock):null;
  return <section className="dashboard-card" aria-label="Recruiter HQ"><h1>Recruiter HQ</h1><p>Manage recruiting opportunities for authorized teams. Drafts require independent vacancy verification and moderation before publication.</p>
  {error&&<><p role="alert">{error}</p><button type="button" className="btn dark" disabled={busy} onClick={()=>setRevision(v=>v+1)}>Refresh and check status</button></>}{notice&&<p role="status">{notice}</p>}{loading&&<p role="status">Loading recruiting workspace…</p>}
+ {board?<section className="dashboard-card" aria-label={boardText.title}>
+  <p className="eyebrow">Premium</p><h2>{boardText.title}</h2>
+  <p>{formatBoardCounts(boardText.opportunities,{active:board.active,drafts:board.drafts},language)}</p>
+  {board.dueSoon.length?<><h3>{boardText.deadlines}</h3>{board.dueSoon.map(job=><button key={job.id} className="btn dark" type="button" disabled={busy} onClick={()=>selectJob(job.id)}>{job.position} · {job.title} · {new Date(job.deadline).toLocaleDateString(language)}</button>)}</>:<p>{boardText.empty}</p>}
+  {board.selectedTitle?<p>{board.selectedTitle}: {formatBoardCounts(boardText.applicants,board.stages,language)}</p>:null}
+ </section>:null}
  {!loading&&!error&&<><form onSubmit={e=>{e.preventDefault();const stamp=Date.parse(deadline+"T23:59:59Z");if(!teams.some(t=>t.team_id===team)||!Number.isFinite(stamp)||stamp<=Date.now()){setError("Select an authorized team and a future deadline.");return;}void mutate({action:"draft_job",teamId:team,title,position,description,deadline:new Date(stamp).toISOString()},"Draft saved for review.");}}>
  <h2>Draft an opportunity</h2><label>Authorized team<select required value={team} onChange={e=>setTeam(e.target.value)}><option value="">Choose team</option>{teams.map(t=><option key={t.team_id} value={t.team_id}>{t.team_name}</option>)}</select></label>
  <label>Job title<input required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)}/></label><label>Position<input required maxLength={40} value={position} onChange={e=>setPosition(e.target.value)}/></label><label>Description<textarea required maxLength={4000} value={description} onChange={e=>setDescription(e.target.value)}/></label><label>Deadline (UTC)<input type="date" required value={deadline} onChange={e=>setDeadline(e.target.value)}/></label><button className="btn" disabled={busy||!teams.length}>Save draft</button></form>
