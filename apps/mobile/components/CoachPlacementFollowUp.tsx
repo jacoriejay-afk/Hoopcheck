@@ -3,12 +3,15 @@ import { Platform, Text, TextInput } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { placementFollowUpCalendar } from "../../../lib/coach-placement/follow-up";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { coachFollowUpText, placementFollowUpCalendar } from "../../../lib/coach-placement/follow-up";
 import { Button, GlassCard } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 
 export function CoachPlacementFollowUp({ canExport }: { canExport: (signal: AbortSignal) => Promise<boolean> }) {
   const t = useEntryTheme();
+  const { language } = useNativeLanguage();
+  const copy = (key: Parameters<typeof coachFollowUpText>[1]) => coachFollowUpText(language, key);
   const [date, setDate] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,21 +32,21 @@ export function CoachPlacementFollowUp({ canExport }: { canExport: (signal: Abor
       file.create({ overwrite: false });
       file.write(content);
       if (!await canExport(controller.signal) || controller.signal.aborted) throw Error("Unavailable");
-      await Sharing.shareAsync(file.uri, { mimeType: "text/calendar", UTI: "com.apple.ical.ics", dialogTitle: "Export placement follow-up" });
+      await Sharing.shareAsync(file.uri, { mimeType: "text/calendar", UTI: "com.apple.ical.ics", dialogTitle: copy("export") });
     } catch {
-      if (!controller.signal.aborted) setMessage("Could not export this date. Check your membership and choose a date within the next year.");
+      if (!controller.signal.aborted) setMessage(copy("exportError"));
     } finally {
-      if (file) { try { if (file.exists) file.delete(); } catch { if (!controller.signal.aborted) setMessage("Temporary calendar file could not be removed."); } }
+      if (file) { try { if (file.exists) file.delete(); } catch { if (!controller.signal.aborted) setMessage(copy("cleanupError")); } }
       if (pending.current === controller) pending.current = null;
       if (!controller.signal.aborted) setBusy(false);
     }
   }
   if (Platform.OS === "web") return null;
   return <GlassCard style={{ gap: 10 }}>
-    <Text accessibilityRole="header" style={{ ...t.type.section, color: t.foreground }}>Placement follow-up</Text>
-    <Text style={{ color: t.muted }}>Choose your own date to follow up. This is not a team deadline. HoopCheck does not save the date or send an alert.</Text>
-    <TextInput accessibilityLabel="Follow-up date (YYYY-MM-DD)" placeholder="YYYY-MM-DD" placeholderTextColor={t.muted} value={date} onChangeText={setDate} editable={!busy} maxLength={10} autoCorrect={false} style={{ color: t.foreground, minHeight: 44, borderColor: t.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12 }} />
-    <Button secondary disabled={!date || busy} onPress={() => void share()}>Export follow-up to calendar</Button>
+    <Text accessibilityRole="header" style={{ ...t.type.section, color: t.foreground }}>{copy("title")}</Text>
+    <Text style={{ color: t.muted }}>{copy("description")}</Text>
+    <TextInput accessibilityLabel={copy("date") + " (YYYY-MM-DD)"} placeholder="YYYY-MM-DD" placeholderTextColor={t.muted} value={date} onChangeText={setDate} editable={!busy} maxLength={10} autoCorrect={false} style={{ color: t.foreground, minHeight: 44, borderColor: t.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12 }} />
+    <Button secondary disabled={!date || busy} onPress={() => void share()}>{copy("export")}</Button>
     {message ? <Text accessibilityLiveRegion="polite" style={{ color: t.muted }}>{message}</Text> : null}
   </GlassCard>;
 }

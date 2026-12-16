@@ -8,7 +8,7 @@ import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
 import {nativeDirection} from "../../src/native/languageCopy";
 import {supabase} from "../../src/lib/supabase";
 import {readWithDeadline} from "../../src/native/readDeadline";
-import {placementMilestoneDate} from "../../../../lib/coach-placement/follow-up";
+import {coachFollowUpText,placementMilestoneDate} from "../../../../lib/coach-placement/follow-up";
 import {requestNativeAccount} from "../../src/native/accountClient";
 import {CoachPlacementFollowUp} from "../../components/CoachPlacementFollowUp";
 
@@ -135,6 +135,6 @@ function PlacementContent({owner,eligible,premium}:{owner:string;eligible:boolea
   </GlassCard>:null}
   {message?<Text accessibilityRole="alert" style={text}>{message}</Text>:null}
   {tracker&&verified&&history?<CoachPlacementFollowUp canExport={mayExportFollowUp}/>:null}
-  {history?<GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{...t.type.section,...text}}>Your requests</Text>{history.length?history.map(row=><View key={row.id}><Text style={text}>{clubs.find(team=>team.id===row.team_id)?.name??"Team"} · {row.requested_role??"Coach"} · {row.status}</Text>{tracker&&placementMilestoneDate(row.created_at,language)?<Text style={{color:t.muted}}>Submitted {placementMilestoneDate(row.created_at,language)}</Text>:null}{tracker&&placementMilestoneDate(row.reviewed_at,language)?<Text style={{color:t.muted}}>Reviewed {placementMilestoneDate(row.reviewed_at,language)}</Text>:null}{row.reviewer_note?<Text style={{color:t.muted}}>{row.reviewer_note}</Text>:null}</View>):<Text style={{color:t.muted}}>No requests yet.</Text>}</GlassCard>:null}
+  {history?<GlassCard style={{gap:8}}><Text accessibilityRole="header" style={{...t.type.section,...text}}>Your requests</Text>{history.length?history.map(row=><View key={row.id}><Text style={text}>{clubs.find(team=>team.id===row.team_id)?.name??"Team"} · {row.requested_role??"Coach"} · {row.status}</Text>{tracker&&placementMilestoneDate(row.created_at,language)?<Text style={{color:t.muted}}>{coachFollowUpText(language,"submitted")} {placementMilestoneDate(row.created_at,language)}</Text>:null}{tracker&&placementMilestoneDate(row.reviewed_at,language)?<Text style={{color:t.muted}}>{coachFollowUpText(language,"reviewed")} {placementMilestoneDate(row.reviewed_at,language)}</Text>:null}{row.reviewer_note?<Text style={{color:t.muted}}>{row.reviewer_note}</Text>:null}</View>):<Text style={{color:t.muted}}>No requests yet.</Text>}</GlassCard>:null}
  </ScrollView>;
 }
