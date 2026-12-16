@@ -34,7 +34,7 @@ test("the directory uses a single flat index and preserves actionable result row
  const search=read("../app/search.tsx");
  const reference=read("../components/ReferenceCourt.tsx");
  assert.match(reference,/testID=\{directory \? "search-directory-index"/);
- assert.match(reference,/<DirectoryJerseyBadge icon=\{item.icon\}/);
+ assert.match(reference,/<DirectoryIndexGlyph icon=\{item.icon\}/);
  assert.match(reference,/pathname: "\/teams", params: \{ view: "reviews" \}/);
  assert.match(search,/testID="directory-search-result"/);
  assert.match(search,/searchResultPath\(group.kind, row.id\)/);

@@ -32,7 +32,7 @@ test("Build 18: shared directory screens use one stack Back control", () => {
 
 test("Build 18: Home menu and search stay in flow with a dedicated scroll viewport", () => {
   const page = read("../app/dashboard.tsx");
-  assert.match(page, /styles\.pinnedHeader, \{ backgroundColor: theme\.dark\?theme\.background:orangeIdentity\.lightBackground \}/);
+  assert.match(page, /styles\.pinnedHeader, \{ backgroundColor: theme\.background \}/);
   assert.match(page, /pinnedHeader: \{ flexShrink: 0/);
   assert.match(page, /scrollViewport: \{ flex: 1 \}/);
   assert.match(page, /alignSelf: "flex-end", direction, width: 260, maxWidth: "100%", marginTop: 6/);

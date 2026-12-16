@@ -66,10 +66,16 @@ In the closure successor, native pre-auth routes retain a single validated Reel/
 - **Locales:** The schedule navigation label and nine new secondary labels are localized across all 19 supported languages. Long translations and RTL helpers are present in covered code; this is not a full 19-language visual or copy sign-off. Review every locale and screen state before clearing the gate.
 - **Build 25:** LOCKED. No main merge, deployment, activation, signed build, OTA, or release implied by this register.
 
+### Mobile typography and shared headers
+
+- App routes that rendered plain React Native text now use the shared Barlow body and label treatment for supported text. Existing explicit display styles keep HoopCheck Display. Unsupported scripts, emoji, and mixed/nested text retain their native fallback and scaling.
+- Both shared header types keep minimum-size controls. The branded header measures the space left by actions; it uses the original shield when the full lockup cannot fit. Secondary headings can wrap without truncating the title or losing Back and trailing actions.
+- The Expo Web audit now supplies route- and owner-scoped synthetic receipts for the previously unmodeled network, membership, verification, reviews, directory, and messaging reads. Its font samples are observations, not screen acceptance. Test intentional Reels fallback only against an export where the private Reels feature is off. No page in this pass gains actual paid, verified, or moderator access.
+
 ## Generated route and component inventory
 
 <!-- INVENTORY START -->
-**129 web pages · 69 Expo routes · 65 shared form/dialog component sources.**
+**130 web pages · 71 Expo routes · 78 shared form/dialog component sources.**
 
 Source hints identify controls or states to check; they do not prove that a particular role, flag, locale, or provider state rendered. Dynamic segments are route patterns. Expo routes are shared by iOS and Android; neither is device-accepted by this list.
 
@@ -80,12 +86,14 @@ Source hints identify controls or states to check; they do not prove that a part
 | Expo | `/about` | `apps/mobile/app/about.tsx` | gated |
 | Expo | `/account` | `apps/mobile/app/account.tsx` | dialogs, loading, errors, gated |
 | Expo | `/account/agent-studio` | `apps/mobile/app/account/agent-studio.tsx` | forms, loading, errors, gated |
-| Expo | `/account/agents-hq` | `apps/mobile/app/account/agents-hq.tsx` | loading |
+| Expo | `/account/agents-hq` | `apps/mobile/app/account/agents-hq.tsx` | loading, gated |
 | Expo | `/account/ambassador-hq` | `apps/mobile/app/account/ambassador-hq.tsx` | — |
 | Expo | `/account/arena-club-setup` | `apps/mobile/app/account/arena-club-setup.tsx` | errors |
 | Expo | `/account/attendance` | `apps/mobile/app/account/attendance.tsx` | gated |
 | Expo | `/account/attendance-privacy` | `apps/mobile/app/account/attendance-privacy.tsx` | errors, access, gated |
 | Expo | `/account/career-history` | `apps/mobile/app/account/career-history.tsx` | forms, loading, errors, gated |
+| Expo | `/account/club-admin-overview` | `apps/mobile/app/account/club-admin-overview.tsx` | gated |
+| Expo | `/account/coach-placement` | `apps/mobile/app/account/coach-placement.tsx` | forms, loading, errors, access, gated |
 | Expo | `/account/creator-studio` | `apps/mobile/app/account/creator-studio.tsx` | forms, loading, errors, access, gated |
 | Expo | `/account/delete` | `apps/mobile/app/account/delete.tsx` | forms, loading, errors, access, gated |
 | Expo | `/account/edit` | `apps/mobile/app/account/edit.tsx` | forms, loading, errors, gated |
@@ -125,7 +133,7 @@ Source hints identify controls or states to check; they do not prove that a part
 | Expo | `/membership` | `apps/mobile/app/membership.tsx` | loading, errors, access, gated |
 | Expo | `/messages` | `apps/mobile/app/messages.tsx` | forms, loading, errors, gated |
 | Expo | `/notifications` | `apps/mobile/app/notifications.tsx` | forms, loading, empty, errors, gated |
-| Expo | `/player-market` | `apps/mobile/app/player-market.tsx` | loading |
+| Expo | `/player-market` | `apps/mobile/app/player-market.tsx` | loading, gated |
 | Expo | `/players` | `apps/mobile/app/players.tsx` | forms, loading, empty, gated |
 | Expo | `/players/[id]` | `apps/mobile/app/players/[id].tsx` | forms, dialogs, loading, errors, gated |
 | Expo | `/pre-sign` | `apps/mobile/app/pre-sign.tsx` | errors, gated |
@@ -138,17 +146,18 @@ Source hints identify controls or states to check; they do not prove that a part
 | Expo | `/team-hub/groups` | `apps/mobile/app/team-hub/groups/index.tsx` | forms, loading, empty, errors |
 | Expo | `/team-hub/groups/[teamId]` | `apps/mobile/app/team-hub/groups/[teamId].tsx` | forms, loading, errors, access, gated |
 | Expo | `/teams` | `apps/mobile/app/teams.tsx` | — |
-| Expo | `/teams/[id]` | `apps/mobile/app/teams/[id].tsx` | loading, errors |
+| Expo | `/teams/[id]` | `apps/mobile/app/teams/[id].tsx` | loading, errors, gated |
 | Expo | `/teams/[id]/review` | `apps/mobile/app/teams/[id]/review.tsx` | forms, dialogs, loading, errors, access, gated |
 | Expo | `/womens` | `apps/mobile/app/womens/index.tsx` | — |
 | Expo | `/womens/[id]` | `apps/mobile/app/womens/[id].tsx` | loading, errors, access, gated |
 | Expo | `/womens/leagues` | `apps/mobile/app/womens/leagues/index.tsx` | — |
 | Expo | `/womens/leagues/[id]` | `apps/mobile/app/womens/leagues/[id].tsx` | loading, empty, errors |
 | Web | `/` | `app/page.tsx` | — |
-| Web | `/about` | `app/about/page.tsx` | — |
+| Web | `/about` | `app/about/page.tsx` | access |
 | Web | `/account` | `app/account/page.tsx` | loading, errors, access, gated |
 | Web | `/account/attendance-privacy` | `app/account/attendance-privacy/page.tsx` | access, gated |
 | Web | `/account/security` | `app/account/security/page.tsx` | — |
+| Web | `/admin` | `app/admin/page.tsx` | gated |
 | Web | `/admin/agent-reviews` | `app/admin/agent-reviews/page.tsx` | loading, errors |
 | Web | `/admin/ambassadors` | `app/admin/ambassadors/page.tsx` | forms, errors |
 | Web | `/admin/analytics` | `app/admin/analytics/page.tsx` | — |
@@ -179,7 +188,7 @@ Source hints identify controls or states to check; they do not prove that a part
 | Web | `/admin/verification` | `app/admin/verification/page.tsx` | loading, errors, gated |
 | Web | `/agent-studio` | `app/agent-studio/page.tsx` | forms, loading, errors |
 | Web | `/agents` | `app/agents/page.tsx` | loading, errors |
-| Web | `/agents-hq` | `app/agents-hq/page.tsx` | loading |
+| Web | `/agents-hq` | `app/agents-hq/page.tsx` | loading, gated |
 | Web | `/agents/[id]` | `app/agents/[id]/page.tsx` | loading, errors |
 | Web | `/ambassador-hq` | `app/ambassador-hq/page.tsx` | gated |
 | Web | `/arena-checkin` | `app/arena-checkin/page.tsx` | errors, gated |
@@ -190,7 +199,7 @@ Source hints identify controls or states to check; they do not prove that a part
 | Web | `/career-history` | `app/career-history/page.tsx` | — |
 | Web | `/child-safety` | `app/child-safety/page.tsx` | — |
 | Web | `/choose-username` | `app/choose-username/page.tsx` | forms, loading, errors |
-| Web | `/coach-placement` | `app/coach-placement/page.tsx` | loading, access |
+| Web | `/coach-placement` | `app/coach-placement/page.tsx` | loading, access, gated |
 | Web | `/coaches` | `app/coaches/page.tsx` | loading, access |
 | Web | `/coaches/[id]` | `app/coaches/[id]/page.tsx` | loading, access |
 | Web | `/coaches/[id]/review` | `app/coaches/[id]/review/page.tsx` | loading, access |
@@ -202,9 +211,9 @@ Source hints identify controls or states to check; they do not prove that a part
 | Web | `/creator-studio` | `app/creator-studio/page.tsx` | forms, loading, errors, access |
 | Web | `/creators` | `app/creators/page.tsx` | loading, errors |
 | Web | `/creators/[id]` | `app/creators/[id]/page.tsx` | loading, errors |
-| Web | `/dashboard` | `app/dashboard/page.tsx` | loading, errors, access |
+| Web | `/dashboard` | `app/dashboard/page.tsx` | loading, errors, access, gated |
 | Web | `/delete-account` | `app/delete-account/page.tsx` | — |
-| Web | `/directory` | `app/directory/page.tsx` | gated |
+| Web | `/directory` | `app/directory/page.tsx` | access, gated |
 | Web | `/fan-feed` | `app/fan-feed/page.tsx` | — |
 | Web | `/fan-live` | `app/fan-live/page.tsx` | forms, loading, errors, access, gated |
 | Web | `/fan-live/room/[gameId]` | `app/fan-live/room/[gameId]/page.tsx` | — |
@@ -220,15 +229,15 @@ Source hints identify controls or states to check; they do not prove that a part
 | Web | `/leagues/[id]/review` | `app/leagues/[id]/review/page.tsx` | loading, access |
 | Web | `/leagues/[id]/standings` | `app/leagues/[id]/standings/page.tsx` | — |
 | Web | `/links` | `app/links/page.tsx` | access |
-| Web | `/live-games` | `app/live-games/page.tsx` | loading, errors, access |
+| Web | `/live-games` | `app/live-games/page.tsx` | loading, errors, access, gated |
 | Web | `/login` | `app/login/page.tsx` | forms, loading |
 | Web | `/membership` | `app/membership/page.tsx` | loading, errors, access, gated |
 | Web | `/messages` | `app/messages/page.tsx` | — |
-| Web | `/notifications` | `app/notifications/page.tsx` | loading, empty, errors, gated |
+| Web | `/notifications` | `app/notifications/page.tsx` | loading, empty, errors, access, gated |
 | Web | `/offline` | `app/offline/page.tsx` | — |
 | Web | `/onboarding` | `app/onboarding/page.tsx` | loading, errors |
 | Web | `/onboarding/teams` | `app/onboarding/teams/page.tsx` | loading |
-| Web | `/owner-hq` | `app/owner-hq/page.tsx` | — |
+| Web | `/owner-hq` | `app/owner-hq/page.tsx` | gated |
 | Web | `/owner-hq/activation` | `app/owner-hq/activation/page.tsx` | — |
 | Web | `/owner-hq/basketball-data` | `app/owner-hq/basketball-data/page.tsx` | access, gated |
 | Web | `/owner-hq/basketball-data/coverage` | `app/owner-hq/basketball-data/coverage/page.tsx` | gated |
@@ -236,10 +245,10 @@ Source hints identify controls or states to check; they do not prove that a part
 | Web | `/owner-hq/growth` | `app/owner-hq/growth/page.tsx` | — |
 | Web | `/owner-hq/launch-readiness` | `app/owner-hq/launch-readiness/page.tsx` | — |
 | Web | `/partners` | `app/partners/page.tsx` | gated |
-| Web | `/player-market` | `app/player-market/page.tsx` | errors |
+| Web | `/player-market` | `app/player-market/page.tsx` | errors, access, gated |
 | Web | `/players` | `app/players/page.tsx` | loading, errors, gated |
 | Web | `/players/[id]` | `app/players/[id]/page.tsx` | loading, access |
-| Web | `/pre-sign` | `app/pre-sign/page.tsx` | errors, access |
+| Web | `/pre-sign` | `app/pre-sign/page.tsx` | errors, access, gated |
 | Web | `/privacy` | `app/privacy/page.tsx` | forms, access |
 | Web | `/privacy-center` | `app/privacy-center/page.tsx` | loading, gated |
 | Web | `/profile` | `app/profile/page.tsx` | loading, errors, access |
@@ -259,7 +268,7 @@ Source hints identify controls or states to check; they do not prove that a part
 | Web | `/team-dashboard/staff` | `app/team-dashboard/staff/page.tsx` | gated |
 | Web | `/team-hub` | `app/team-hub/page.tsx` | loading |
 | Web | `/team-hub/groups` | `app/team-hub/groups/page.tsx` | loading, errors |
-| Web | `/team-hub/groups/[teamId]` | `app/team-hub/groups/[teamId]/page.tsx` | forms, loading, access |
+| Web | `/team-hub/groups/[teamId]` | `app/team-hub/groups/[teamId]/page.tsx` | forms, loading, errors, access, gated |
 | Web | `/teams` | `app/teams/page.tsx` | loading, errors, access |
 | Web | `/teams/[id]` | `app/teams/[id]/page.tsx` | loading, errors, access |
 | Web | `/teams/[id]/review` | `app/teams/[id]/review/page.tsx` | loading, access |
@@ -282,22 +291,27 @@ Source hints identify controls or states to check; they do not prove that a part
 - `apps/mobile/components/BookmarkCollections.tsx` — forms
 - `apps/mobile/components/chat/AttachmentImagePreview.tsx` — dialogs
 - `apps/mobile/components/chat/PrivateGroupChat.tsx` — forms, dialogs, loading, errors, gated
+- `apps/mobile/components/ClubBrandStudio.tsx` — forms, gated
+- `apps/mobile/components/CoachPlacementFollowUp.tsx` — forms
 - `apps/mobile/components/ConversationSafety.tsx` — forms, errors
+- `apps/mobile/components/DestructiveActionSheet.tsx` — dialogs
 - `apps/mobile/components/EntityCompetition.tsx` — forms, loading, errors, access
 - `apps/mobile/components/EntitySchedule.tsx` — dialogs, loading, errors, access, gated
 - `apps/mobile/components/FeedDirectoryTagPicker.tsx` — forms
 - `apps/mobile/components/FeedDraftTagPicker.tsx` — forms
+- `apps/mobile/components/FeedMedia.tsx` — dialogs, loading, gated
 - `apps/mobile/components/FeedReport.tsx` — forms, errors
 - `apps/mobile/components/FeedSharePanel.tsx` — forms, loading, errors
 - `apps/mobile/components/GameChat.tsx` — forms, dialogs, loading, empty, errors, access
-- `apps/mobile/components/GroupAccessPanel.tsx` — forms, dialogs, errors
+- `apps/mobile/components/GroupAccessPanel.tsx` — forms, errors
 - `apps/mobile/components/GroupComments.tsx` — forms, loading, errors, gated
 - `apps/mobile/components/HoopCamBasketballOverlay.tsx` — forms
 - `apps/mobile/components/HoopCamFeedPublisher.tsx` — forms, errors, gated
-- `apps/mobile/components/HoopCamPhotoStudio.tsx` — forms
+- `apps/mobile/components/HoopCamPhotoStudio.tsx` — forms, errors
 - `apps/mobile/components/HoopCamTextEditor.tsx` — forms
 - `apps/mobile/components/HoopCheckCamera.native.tsx` — dialogs
 - `apps/mobile/components/HoopGroupsChannels.tsx` — forms, dialogs, loading, errors, access, gated
+- `apps/mobile/components/HoopHelp.tsx` — forms
 - `apps/mobile/components/IdentityTagPanel.tsx` — forms, gated
 - `apps/mobile/components/IntelligenceGuide.tsx` — forms
 - `apps/mobile/components/LeagueDirectoryScreen.tsx` — forms, dialogs, loading, empty, errors
@@ -306,10 +320,14 @@ Source hints identify controls or states to check; they do not prove that a part
 - `apps/mobile/components/MfaChallenge.tsx` — forms, errors
 - `apps/mobile/components/ModerationAppeal.tsx` — forms, errors
 - `apps/mobile/components/NativeCaptcha.tsx` — dialogs, gated
+- `apps/mobile/components/NativeClubClaim.tsx` — forms, gated
 - `apps/mobile/components/OfficialReply.tsx` — forms, gated
+- `apps/mobile/components/OwnerOperations.tsx` — forms, dialogs
 - `apps/mobile/components/PhotoStories.tsx` — forms, dialogs, gated
 - `apps/mobile/components/PlayerMarketPanel.tsx` — forms, loading, errors
 - `apps/mobile/components/PlayerPassport.tsx` — dialogs, errors, gated
+- `apps/mobile/components/PremiumOfferCompare.tsx` — forms
+- `apps/mobile/components/PremiumTalentWorkbench.tsx` — forms, gated
 - `apps/mobile/components/PrivateContractCountdown.tsx` — forms
 - `apps/mobile/components/PrivateVideoCapture.tsx` — forms, dialogs, loading, errors
 - `apps/mobile/components/RecruiterMarketPanel.tsx` — forms, loading, errors
@@ -321,20 +339,24 @@ Source hints identify controls or states to check; they do not prove that a part
 - `apps/mobile/components/ShareSheet.tsx` — dialogs, errors
 - `apps/mobile/components/Sheet.tsx` — dialogs
 - `apps/mobile/components/StaffReelModeration.tsx` — forms, errors, gated
+- `apps/mobile/components/TabBar.tsx` — dialogs, loading
 - `apps/mobile/components/TeamDirectoryFilters.tsx` — forms, dialogs, loading, errors
 - `apps/mobile/components/TeamDirectoryScreen.tsx` — forms, dialogs, loading, empty
 - `apps/mobile/components/UsernameField.tsx` — forms
 - `apps/mobile/components/VerifiedClubRoster.tsx` — forms, errors
 - `apps/mobile/components/WomensClaimHandoff.tsx` — dialogs, loading, gated
+- `components/ClubBrandStudio.tsx` — forms, loading, gated
 - `components/HoopChatCourtside.tsx` — forms, loading, errors, gated
 - `components/HoopFeedIdentityPanel.tsx` — forms
 - `components/HoopGroupsManage.tsx` — forms, errors
+- `components/HoopHelp.tsx` — forms
 - `components/IntelligenceGuide.tsx` — forms
 - `components/ManagerGameSubmissions.tsx` — forms, loading
 - `components/MfaSession.tsx` — forms, loading, errors
 - `components/OwnProfilePostsGrid.tsx` — forms, loading, errors
 - `components/PlayerJourney.tsx` — forms, loading, errors, access
 - `components/PlayerMarketPanel.tsx` — forms, loading, errors
+- `components/PremiumTalentWorkbench.tsx` — forms
 - `components/PrivateGroupChatWeb.tsx` — forms, loading, errors, gated
 - `components/PublicBusinessInquiry.tsx` — forms, gated
 - `components/RecruiterMarketPanel.tsx` — forms, loading, errors

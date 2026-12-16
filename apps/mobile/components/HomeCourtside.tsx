@@ -156,14 +156,14 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
         data.posts===undefined?<Skeleton compact rows={1} label="Loading HoopFeed preview" />:data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
         !data.posts.length?<CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel="Open HoopFeed to start a discussion"
           onPress={()=>router.push("/feed")} style={{minHeight:48,justifyContent:"center",
-            borderRadius:12,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,
+            borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,
             paddingHorizontal:12,paddingVertical:8}}>
           <Text style={{color:t.foreground,fontSize:12,fontWeight:"600"}}>
             No community posts yet. Start a discussion in HoopFeed →
           </Text>
         </CourtCardPress>:
-        data.posts.map(post=><CourtCardPress feedbackRadius={16} accessibilityRole="button" key={post.id} style={({pressed})=>({minHeight:72,padding:12,borderRadius:16,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,opacity:pressed?.72:1,gap:5})} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
-          <LinearGradient pointerEvents="none" colors={t.dark?["#303030","#181818","#261B16"]:["#FFFFFF","#F7F7F5","#FFF3EA"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[StyleSheet.absoluteFill,{borderRadius:16}]}/>
+        data.posts.map(post=><CourtCardPress feedbackRadius={16} accessibilityRole="button" key={post.id} style={({pressed})=>({minHeight:72,padding:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,opacity:pressed?.72:1,gap:5})} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
+
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString(language)}</Text>
           <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
         </CourtCardPress>)}
@@ -174,7 +174,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
       <ArenaHeading title={copy("Game center")} cta={gameAccess ? copy("All games") : undefined} onPress={()=>router.push("/fan-live")}/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
         !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>The game schedule could not load.</Text>:
-        !previewGames.length?<CourtCardPress feedbackRadius={18} accessibilityRole="link" accessibilityLabel={"Browse schedule"} onPress={()=>router.push("/fan-live")} style={{minHeight:64,padding:12,flexDirection:"row",alignItems:"center",gap:10,borderRadius:18,borderWidth:1,borderColor:t.border,backgroundColor:t.surface,overflow:"hidden"}}><LinearGradient pointerEvents="none" colors={t.dark?["#333333","#191919","#321D14"]:["#FFFFFF","#F7F7F5","#FFEEE3"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/><Ionicons name="basketball-outline" size={28} color={t.accentText}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>{"Browse schedule"}</Text><Text style={{color:t.muted,fontSize:12}}>{"No upcoming games right now."}</Text></View><Ionicons name="chevron-forward" size={18} color={t.muted}/></CourtCardPress>:
+        !previewGames.length?<CourtCardPress feedbackRadius={18} accessibilityRole="link" accessibilityLabel={"Browse schedule"} onPress={()=>router.push("/fan-live")} style={{minHeight:64,padding:12,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,overflow:"hidden"}}><Ionicons name="basketball-outline" size={28} color={t.accentText}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>{"Browse schedule"}</Text><Text style={{color:t.muted,fontSize:12}}>{"No upcoming games right now."}</Text></View><Ionicons name="chevron-forward" size={18} color={t.muted}/></CourtCardPress>:
         previewGames.map((game, index)=><CourtCardPress accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
           <GameFixtureCard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
         </CourtCardPress>)}
@@ -183,7 +183,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
     {!data||data.teams===undefined?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
       style={{color:t.muted}}>Your teams could not load. Pull down to refresh.</Text>:followTeams.length===0?
       <CourtCardPress feedbackRadius={16} accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
-        borderRadius:16,backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
+        borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,
         padding:12,justifyContent:"center"}}>
         <Text style={{color:t.muted}}>Follow a team to see it here.</Text>
       </CourtCardPress>:

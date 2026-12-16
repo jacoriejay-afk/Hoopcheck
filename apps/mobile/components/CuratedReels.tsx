@@ -5,7 +5,6 @@ import {socialAccessText} from "../../../lib/mobile-copy/social-access-copy";
 import {reelViewerText} from "../../../lib/mobile-copy/reel-viewer-copy";
 import {reportText} from "../../../lib/mobile-copy/feed-report-copy";
 import {chatSafetyText} from "../../../lib/mobile-copy/chat-safety-copy";
-import { orangeIdentity } from "./OrangeIdentityHeader";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {reelEditorText,type ReelEditorKey} from "../../../lib/mobile-copy/reel-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
@@ -163,7 +162,7 @@ export function CuratedReels({ owner, origin, requestedReel = null, hiddenIds, e
       await shareAuthorizedReel(reel,state,hiddenIds,excludedAuthors,currentController.current?.signal);
     } catch { setShareError(true); }
   }
-  return <ScrollView testID="hoopreels-curated-viewer" onLayout={event=>{const h=event.nativeEvent.layout.height;if(h>0)setViewerHeight(h);}} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }} contentContainerStyle={{ direction:nativeDirection(language),paddingHorizontal: 0, paddingBottom: 112, gap: 8 }}>
+  return <ScrollView testID="hoopreels-curated-viewer" onLayout={event=>{const h=event.nativeEvent.layout.height;if(h>0)setViewerHeight(h);}} style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ direction:nativeDirection(language),paddingHorizontal: 0, paddingBottom: 112, gap: 8 }}>
     {reel ? <>
       <View style={{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:16}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontWeight:"700" }}>{ct("reelCount").replace("{index}",formatNativeNumber(language,index+1)).replace("{total}",formatNativeNumber(language,posts.length))}</Text><View accessible={false} style={{flex:1,height:4,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{width:`${((index+1)/posts.length)*100}%`,height:4,backgroundColor:theme.accent}}/></View></View>
       <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} videoHeight={reelVideoHeight(viewerHeight ?? Math.min(height,360),fontScale)} authorizationDeadline={state.kind === "ready" ? state.deadline : 0} onFailure={fail} />

@@ -1,10 +1,10 @@
-import { orangeIdentity } from "../../components/OrangeIdentityHeader";
 import {reelEditorText} from "../../../../lib/mobile-copy/reel-editor-copy";
 import { formatNativeDate } from "../../src/native/languageFormat";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import {useEffect,useRef,useState} from "react";
-import {Alert,Platform,ScrollView,Text,TextInput,View} from "react-native";
+import { Alert, Platform, ScrollView, TextInput, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {MediaPostComposer} from "../../components/MediaPostComposer";
 import {ReelCaptionTools,ReelTagReview} from "../../components/ReelCaptionTools";
 import type {ReelPlayerTag} from "../../src/native/reelDraftPolicy";
@@ -28,7 +28,7 @@ export default function ReelSubmissions(){
  const t=useEntryTheme(),{account}=useNativeAccount(),active=useActiveScreen();
  const params=useLocalSearchParams<{post?:string|string[]}>(),target=reelSourceHint(params.post);
  const {offline}=useNetwork();
- return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.dark?t.background:orangeIdentity.lightBackground}}>
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
  <Stack.Screen options={{title:"My Reel submissions"}}/>
  {nativeReelSubmissionsEnabled&&active&&account?.user.accountType==="player"?<Panel key={account.user.id+":"+(target??"all")} owner={account.user.id} selected={target} canCreate={Boolean(account.features.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled)}/>:<Text style={{padding:16,color:t.muted}}>Reel submissions are unavailable.</Text>}
  </SafeAreaView>;

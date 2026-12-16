@@ -1,6 +1,6 @@
 import { CourtCardPress } from "../components/CourtCardPress";
 import { useEditorialType } from "../src/editorialType";
-import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
 import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -9,7 +9,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -53,7 +54,7 @@ function AccountRow({ icon, title, detail, onPress, last = false }: {
       <Text style={{color:t.foreground,fontSize:14,fontWeight:"700"}}>{title}</Text>
       {detail?<Text style={{color:t.muted,fontSize:12,lineHeight:16,flexShrink:1}}>{detail}</Text>:null}
     </View>
-    <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-back":"chevron-forward"} size={17} color={t.muted} />
+    <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-back":"arrow-forward"} size={17} color={t.muted} />
   </CourtCardPress>;
 }
 function AccountGroup({ children }: { children: ReactNode }) {
@@ -198,7 +199,7 @@ export default function AccountScreen() {
   const brief=account && privateBrief?.id===account.user.id && privateBrief.account_type===account.user.accountType?privateBrief:null;
   const name=account?.user.displayName?.trim()||"HoopCheck member";
   const socialLinks=ownAppearance?profileSocialFields.filter(field=>Boolean(ownAppearance.links[field.key])&&validProfileSocialUrl(ownAppearance.links[field.key],field.key)):[];
-  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44,gap:8}}>
@@ -213,10 +214,10 @@ export default function AccountScreen() {
         </View>
       </View>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
-        <View style={{gap:theme.spacing.md,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+        <View style={{gap:theme.spacing.md,backgroundColor:theme.background}}>
           <View style={{gap:8}}>
             <View testID="account-member-card" style={{backgroundColor:theme.background,gap:8}}>
-              <View style={{height:ownAppearance?.layout==="compact"?82:ownAppearance?.layout==="showcase"?126:106,backgroundColor:"#201611",overflow:"hidden",borderRadius:theme.radius.card}}>
+              <View style={{height:ownAppearance?.layout==="compact"?82:ownAppearance?.layout==="showcase"?126:106,backgroundColor:theme.background,overflow:"hidden",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
                 <LinearGradient pointerEvents="none" accessible={false} colors={["#201611",ownCover?.color||"#A54B24","#2B1B13"]} start={{x:0,y:.7}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
                 <PrivateCoverPhoto key={account.user.id} owner={account.user.id} />
                 <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-25,bottom:-40,width:160,height:160,borderWidth:1,borderColor:"#F4AC79",opacity:.4,borderRadius:80}}/>
@@ -231,7 +232,7 @@ export default function AccountScreen() {
               </View>
               <View style={{paddingHorizontal:8,gap:3}}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-                  <BrandHeading accessibilityRole="header">{name}</BrandHeading>
+                  <BrandHeading size="hero" accessibilityRole="header">{name}</BrandHeading>
                   {ownIdentity?.verified && account.user.accountType==="player"?<Ionicons accessibilityLabel={ft("Verified player")} name="checkmark-circle" color={theme.accentText} size={18}/>:null}
                 </View>
                 {ownIdentity?.username ? <Text style={{...type("label",ownIdentity.username),color:theme.muted}}>@{ownIdentity.username}</Text> : null}
@@ -260,7 +261,7 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </CourtCardPress> : null}
             </View>
-            {stats?.owner===account.user.id?activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
+            {stats?.owner===account.user.id?activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),fontSize:34,lineHeight:40,color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>

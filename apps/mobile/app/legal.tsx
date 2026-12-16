@@ -1,4 +1,5 @@
-import { Linking, ScrollView, Text } from "react-native";
+import { Linking, ScrollView } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
