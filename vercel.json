@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "fix/native-consistent-app-opening": false,
       "integration/build25-reminder-conflict-recovery": false,
       "review/player-club-reviews-native": false,
       "review/immersive-hoopfeed-hoopgroups": false,
