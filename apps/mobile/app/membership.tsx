@@ -196,7 +196,7 @@ export default function MembershipScreen() {
         {playEnabled?<Button secondary disabled={playWorking} onPress={()=>void recoverPlay()}>{playProduction?"Restore Google Play purchases":"Restore Google Play test purchases"}</Button>:null}
         {playEnabled&&playWorking?<Text accessibilityRole="progressbar" style={muted}>{playProduction?"Verifying Google Play purchase…":"Verifying Google Play test purchase…"}</Text>:null}
       </GlassCard> : null}
-      {scopedAccount?.user.accountType === "fan" ? <Text style={muted}>New fan purchases are unavailable. Standard plan reference prices are shown above; existing access and restoration are preserved.</Text> : null}
+      {scopedAccount?.user.accountType === "fan" ? <Text style={muted}>No paid fan products are offered. Existing membership access and purchase restoration are preserved.</Text> : null}
       {apple && !prepared && scopedAccount && scopedAccount.user.accountType !== "fan" && products.length>0 ? <View style={{gap:8}}>
         <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{ft("Choose a billing period")}</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel={ft("Choose a billing period")} style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>

@@ -6,7 +6,7 @@ import { useEntryTheme } from "./theme";
 export function GlassCard({ style, children, ...props }: ViewProps) {
   const t = useEntryTheme();
   // Content retains an opaque reading surface; app-wide glass styles live on chrome.
-  const frame = [{ borderRadius: t.radius.card, borderCurve: "continuous" as const, borderWidth: 1, borderColor: t.border, overflow: "hidden" as const, padding: t.spacing.md, minWidth: 0, backgroundColor: t.surface }, style];
+  const frame = [{ borderRadius: t.radius.card, borderCurve: "continuous" as const, borderWidth: 1, borderColor: t.border, overflow: "hidden" as const, padding: t.spacing.md, minWidth: 0, maxWidth: "100%" as const, backgroundColor: t.surface }, style];
   return <View {...props} style={frame}>
     {children}
   </View>;
@@ -22,7 +22,7 @@ export function Button({ children, secondary = false, style, accessibilityState,
     if (parts.every(part => typeof part === "string" || typeof part === "number")) return <Text style={labelStyle(parts.join(""))}>{value}</Text>;
     return parts.map((part, index) => typeof part === "string" || typeof part === "number" ? <Text key={index} style={labelStyle(String(part))}>{part}</Text> : part);
   };
-  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderRadius: t.radius.control, borderCurve: "continuous", borderWidth: 1, borderColor: secondary ? (state.pressed && !props.disabled ? t.accent : t.border) : t.button, backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : t.surface) : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
+  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderRadius: t.radius.control, borderCurve: "continuous", borderWidth: 1, borderColor: secondary ? (state.pressed && !props.disabled ? t.accent : t.border) : t.button, backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : t.surface) : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
     {state => content(typeof children === "function" ? children(state) : children)}
   </Pressable>;
 }
@@ -34,12 +34,12 @@ export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
   return <TextInput keyboardAppearance={t.dark ? "dark" : "light"} placeholderTextColor={t.muted} selectionColor={t.accent} {...props}
     onFocus={event => { setFocused(true); onFocus?.(event); }}
     onBlur={event => { setFocused(false); onBlur?.(event); }}
-    style={[{ minHeight: t.touch.prominent, paddingHorizontal: t.spacing.lg, borderWidth: 1, borderColor: focused && editable ? t.accent : t.border, borderRadius: t.radius.control, borderCurve: "continuous", color: t.foreground, backgroundColor: t.input, ...type("body",props.value||props.defaultValue||props.placeholder||"") }, style]} />;
+    style={[{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingHorizontal: t.spacing.md, borderWidth: 1, borderColor: focused && editable ? t.accent : t.border, borderRadius: t.radius.control, borderCurve: "continuous", color: t.foreground, backgroundColor: t.input, ...type("body",props.value||props.defaultValue||props.placeholder||"") }, style]} />;
 }
 export function Chip({ children }: { children: string }) {
   const t = useEntryTheme();
   const type=useEditorialType();
-  return <View style={{ backgroundColor: t.chip, borderRadius: t.radius.pill, paddingHorizontal: t.spacing.sm, paddingVertical: 5 }}><Text style={{ ...type("label",children), color: t.onChip }}>{children}</Text></View>;
+  return <View style={{ backgroundColor: t.chip, maxWidth: "100%", flexShrink: 1, borderRadius: t.radius.pill, paddingHorizontal: t.spacing.sm, paddingVertical: 5 }}><Text style={{ ...type("label",children), color: t.onChip, flexShrink: 1 }}>{children}</Text></View>;
 }
 export function SectionHeader({ children }: { children: string }) {
   const t = useEntryTheme();

@@ -146,3 +146,9 @@
 .hc-directory-refresh .hc-team-directory-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;}
 .hc-directory-refresh .hc-team-directory-list .card{border-inline-start:3px solid var(--brand-orange,#ff5a1f);border-radius:12px;min-height:0;}
 @media(max-width:540px){.hc-membership-page .membership-hero,.hc-membership-page .hc-premium-intro{padding:12px;}.hc-membership-page .hc-premium-highlights{flex-wrap:wrap;}.hc-membership-page .plans{grid-template-columns:minmax(0,1fr);}.hc-directory-refresh .hc-team-directory-list{grid-template-columns:minmax(0,1fr);}.hc-directory-refresh .team-filter-row{flex-wrap:wrap;}.hc-membership-page .hc-remodel-membership-mark{margin-bottom:0;}}
+
+/* Shared containment: allow long names and translated controls to wrap, never hide overflow globally. */
+.page-container :is(.dashboard-card,.hero-card,.card,.plan-card,.section-heading){min-inline-size:0;max-inline-size:100%;box-sizing:border-box;overflow-wrap:anywhere;}
+.page-container :is(.actions,.hero-links){min-inline-size:0;flex-wrap:wrap;}
+.page-container :is(.actions,.hero-links) > :is(a,button){min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;}
+@media(max-width:540px){.page-container :is(.dashboard-card,.hero-card){padding:12px;}.page-container .section-heading h2{font-size:18px;line-height:1.3;}.page-container .hero-card h1{font-size:26px;line-height:1.2;}}

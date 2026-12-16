@@ -33,8 +33,8 @@ export const tokens = {
   type: {
     brandHeading: { hero: 31, page: 29, section: 21, label: 16, navigation: 21 },
     ui: { fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }) || "System" },
-    display: { fontFamily: "HoopCheckDisplay", fontSize: 36, fontWeight: "400" as const, letterSpacing: -.8, lineHeight: 38 },
-    title: { fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }) || "System", fontSize: 27, lineHeight: 33, fontWeight: "700" as const, letterSpacing: -.7 },
+    display: { fontFamily: "HoopCheckDisplay", fontSize: 28, fontWeight: "400" as const, letterSpacing: -.6, lineHeight: 34 },
+    title: { fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }) || "System", fontSize: 24, lineHeight: 30, fontWeight: "700" as const, letterSpacing: -.7 },
     section: { fontSize: 17, fontWeight: "700" as const, lineHeight: 23, letterSpacing: -.25 },
     body: { fontSize: 15, lineHeight: 22 },
     caption: { fontSize: 12, lineHeight: 18 },
