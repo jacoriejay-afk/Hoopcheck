@@ -2,9 +2,8 @@
 import "../../components/player-market-court.css";
 import {useEffect,useMemo,useState} from "react";
 import Link from "next/link";
-import {getActiveMembershipTier} from "../../lib/membership-tier";
 import {supabase} from "../../lib/supabase";
-import {PLAYER_MARKET_NAVIGATION_ACCEPTED,marketRole} from "../../lib/player-market-release";
+import {PLAYER_MARKET_NAVIGATION_ACCEPTED,hasActiveMarketPremium,marketRole} from "../../lib/player-market-release";
 import {webMarketAvailable,webMarketTransport} from "../../lib/player-market-web-transport";
 import PlayerMarketPanel from "../../components/PlayerMarketPanel";
 import RecruiterMarketPanel from "../../components/RecruiterMarketPanel";
@@ -49,7 +48,7 @@ function MarketAccount(){
     if(!current())return;
     if(membership.error||latest.error||latest.data.session?.user.id!==data.user.id||
      latest.data.session.access_token!==session.session.access_token){finish("unavailable");return;}
-    if(getActiveMembershipTier(membership.data)!=="premium"){finish("premium-required");return;}
+    if(!hasActiveMarketPremium(membership.data)){finish("premium-required");return;}
     setAccount({id:data.user.id,role});finish("ready");
     if(process.env.NEXT_PUBLIC_HOOPCHECK_PREMIUM_RECRUITING_BOARD==="true"&&profile.data.account_type==="manager"){
      setPremiumBoardOwner(data.user.id);

@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { marketRole } from "../../../../lib/player-market/player-market-release.ts";
-import { getActiveMembershipTier } from "../../../../lib/membership-tier.ts";
+import { hasActiveMarketPremium, marketRole } from "../../../../lib/player-market/player-market-release.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 
 export type MarketAccess =
@@ -33,7 +32,7 @@ export async function readMarketAccess(client: SupabaseClient, signal: AbortSign
   if(after.error||after.data.session?.user.id!==id||after.data.session.access_token!==token||controller.signal.aborted)return {kind:"error"};
   if(!role)return {kind:"ineligible"};
   if(!membership||membership.error)return {kind:"error"};
-  return getActiveMembershipTier(membership.data)==="premium" ? {kind:"eligible",account:{id,role}} : {kind:"premium-required"};
+  return hasActiveMarketPremium(membership.data) ? {kind:"eligible",account:{id,role}} : {kind:"premium-required"};
  } catch { return {kind:"error"}; }
  finally { clearTimeout(timer);signal.removeEventListener("abort",cancel); }
 }
