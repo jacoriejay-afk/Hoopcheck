@@ -15,8 +15,8 @@ export function parseClubOverview(input:unknown,owner:string):ClubOverviewRow[]|
  const used=new Set<string>();
  const clubs:ClubOverviewRow[]=[];
  for(const value of input.clubs){
-  if(!value||typeof value!=="object"||Object.keys(value).length!==6||typeof value.id!=="string"||!overviewClubId.test(value.id)||used.has(value.id)||typeof value.name!=="string"||!value.name.trim()||value.name.length>150)return null;
-  used.add(value.id);
+  if(!value||typeof value!=="object"||Object.keys(value).length!==6||typeof value.id!=="string"||!overviewClubId.test(value.id)||used.has(value.id.toLowerCase())||typeof value.name!=="string"||!value.name.trim()||value.name.length>150)return null;
+  used.add(value.id.toLowerCase());
   const counts=[value.fanMembers,value.publishedWeek,value.pendingJoins,value.openReports];
   if(counts.some(n=>n!==null&&(typeof n!=="number"||overviewCount(n)===null)))return null;
   clubs.push({id:value.id,name:value.name,fanMembers:value.fanMembers,publishedWeek:value.publishedWeek,pendingJoins:value.pendingJoins,openReports:value.openReports});
@@ -372,6 +372,7 @@ const clubOverviewCopy = {
   ]
 } as const;
 export function clubOverviewText(locale:string,key:ClubOverviewCopyKey):string {
- const language=Object.hasOwn(clubOverviewCopy,locale)?locale as keyof typeof clubOverviewCopy:"en";
+ const baseLocale=locale.toLowerCase().split(/[-_]/)[0];
+ const language=Object.hasOwn(clubOverviewCopy,baseLocale)?baseLocale as keyof typeof clubOverviewCopy:"en";
  return clubOverviewCopy[language][clubOverviewKeys.indexOf(key)];
 }
