@@ -11,6 +11,7 @@ import { AppState, Image, Linking, Platform, Pressable, Text, View } from "react
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { capturePhoto, captureVideo, choosePhoto, chooseVideo, MediaPermissionError, expoPhotoBody, preparePhoto, movePhoto, uploadVideoFile, type CameraFacing, type Photo, type PhotoCrop, type Video } from "../src/native/mediaSelection";
+import { photoStoriesEnabled,publishPhotoStory } from "../src/native/photoStories";
 import { PublicationUnconfirmed, publishMediaPost } from "../src/native/mediaClient";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { FeedVideo } from "./FeedVideo";
@@ -35,6 +36,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const theme = useEntryTheme(); const [photos, setPhotos] = useState<Photo[]>(()=>cameraPhoto&&!reelSourceOnly?[cameraPhoto]:[]); const [video, setVideo] = useState<Video | null>(draftVideo??null);
   const [previewVolume,setPreviewVolume]=useState(1),[audioOriginal,setAudioOriginal]=useState<Video|null>(null);
   const [coverMs,setCoverMs]=useState<number|undefined>(draftCoverMs);
+  const [storyUnconfirmed,setStoryUnconfirmed]=useState(false);
   const [busy, setBusy] = useState(false); const [uploading, setUploading] = useState(false); const [message, setMessage] = useState(""); const [permissionDenied, setPermissionDenied] = useState(false); const [unconfirmed, setUnconfirmed] = useState(false);
   useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
   useEffect(()=>{onSelectionChange?.(Boolean(video||photos.length));return()=>onSelectionChange?.(false);},[video,photos.length,onSelectionChange]);
@@ -108,8 +110,21 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     finally{if(epoch===generation.current){working.current=false;setBusy(false);}}
   }
   const originReviewRequired=photos.some(photo=>Boolean(photo.originHint))&&!readFeedDisclosure(caption);
+  async function publishCameraStory(){
+    const photo=photos[0];
+    if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||publicationBlocked||originReviewRequired)return;
+    const epoch=generation.current;working.current=true;setBusy(true);setUploading(true);setMessage("");
+    const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),30000);
+    try{
+      const authorization=await awaitAbortable(token,abort.signal,"Story cancelled.");
+      if(epoch!==generation.current||abort.signal.aborted||!captureScope.current.enabled)return;
+      await publishPhotoStory(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",userId,authorization,caption,photo,abort.signal,expoPhotoBody,firstPartyMediaFetch,"followers");
+      if(epoch===generation.current&&captureScope.current.enabled){setPhotos([]);setMessage("Story published to followers for 24 hours.");try{await onPublished();}catch{/* Publication already acknowledged. */}}
+    }catch(error){if(epoch===generation.current){const uncertain=error instanceof PublicationUnconfirmed||abort.signal.aborted;setStoryUnconfirmed(uncertain);setMessage(uncertain?"Story publication could not be confirmed. Check HoopStories before posting again.":error instanceof Error?error.message:"Story could not be published.");}}
+    finally{clearTimeout(deadline);if(epoch===generation.current){controller.current=null;working.current=false;setBusy(false);setUploading(false);}}
+  }
   async function publish() {
-    if (!canPublish || working.current || !enabled || publicationBlocked || unconfirmed || segmentsOpen) return;
+    if (!canPublish || working.current || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen) return;
     if(originReviewRequired){setMessage("Review the AI-source metadata hint and add a disclosure before posting.");return;}
     if(reelSourceOnly&&(!publicationReceiptsEnabled||!video||photos.length||typeof video.durationMs!=="number"||!Number.isFinite(video.durationMs)||video.durationMs<=0||video.durationMs>60000)){setMessage("Choose a video of up to 60 seconds with a confirmed duration.");return;}
     const current = generation.current; working.current = true; setBusy(true); setUploading(true); setTransfer(null); setMessage("");
@@ -196,7 +211,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {reelSourceOnly&&onSaveDraft&&video?<Text style={{color:theme.muted}}>{rt("backupBeforeUpload")}</Text>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Button secondary disabled={busy||!enabled||unconfirmed||segmentsOpen} onPress={()=>void saveDraft()}>{draftVideo?"Save draft changes":"Save private Reel draft"}</Button>:null}
     {cameraPhoto&&cameraPhotoShare?<Button secondary disabled={busy||!enabled||photos.length!==1} onPress={()=>void shareCameraPhoto()}>{nativeFeatureText(language,"Share")}</Button>:null}
-    {canPublish?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null}
+    {cameraPhoto&&canPublish&&photoStoriesEnabled?<Button secondary disabled={busy||!enabled||publicationBlocked||unconfirmed||storyUnconfirmed||originReviewRequired||photos.length!==1} onPress={()=>void publishCameraStory()}>Post to HoopStories · 24h</Button>:null}
+    {canPublish?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null}
     {uploading ? <View style={{ gap: 6 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer===null?rt("uploadPrepare"):transfer<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(transfer*100)/100,{style:"percent"})):ct("waitingSafety")}</Text>
       {transfer !== null ? <View accessible accessibilityRole="progressbar" accessibilityLabel={rt("uploadProgress")} accessibilityValue={{ min: 0, max: 100, now: Math.floor(transfer * 100) }} style={{ height: 6, borderRadius: 3, backgroundColor: theme.border, overflow: "hidden" }}><View style={{ height: 6, width: `${transfer * 100}%`, backgroundColor: theme.accent }} /></View> : null}
