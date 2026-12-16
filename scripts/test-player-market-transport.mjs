@@ -98,3 +98,50 @@ test("unconfirmed application changes fail closed without repeating mutations",a
  const result=await createMarketTransport({...base,getSession:async()=>++sessions===4?{...session,userId:other}:session,fetcher:async()=>response(++calls===1?other:[row])})(operation);
  assert.equal(result.ok,false);assert.equal(calls,2);
 });
+
+test("private native Market routes only an isolated issuer to the approved QA project",async()=>{
+ const apiOrigin="https://hoopcheck-stripe-sandbox-7n4s5bfpr-hoopcheck.vercel.app";
+ const supabaseUrl="https://vcprqpjkyubzzcjatdpx.supabase.co";
+ const qa={enabled:true,apiOrigin,supabaseUrl};
+ const mint=(iss=supabaseUrl+"/auth/v1",sub=id)=>"fixture."+Buffer.from(JSON.stringify({iss,sub,role:"authenticated"})).toString("base64url")+".fixture";
+ const seen=[];
+ const fetcher=async(url,init)=>{seen.push([url,init.headers.Authorization]);return {...response([job]),url};};
+ for(const patch of [
+  {qa:{...qa,enabled:false}},{qa:{...qa,supabaseUrl:"https://ucbdceaieyenljcwlhnj.supabase.co"}},
+  {qa:{...qa,apiOrigin:"https://hoopcheck.online"}},{qa:{...qa,apiOrigin:apiOrigin+".invalid"}},
+  {qa:{...qa,apiOrigin:apiOrigin+"/path"}},{qa:{...qa,apiOrigin:apiOrigin+":8443"}},
+  {getSession:async()=>({userId:id,token:mint("https://ucbdceaieyenljcwlhnj.supabase.co/auth/v1")})},
+  {getSession:async()=>({userId:id,token:mint(undefined,other)})},
+ ]){
+  const transport=createMarketTransport({...base,platform:"native",qa,fetcher,getSession:async()=>({userId:id,token:mint()}),...patch});
+  assert.equal((await transport(op)).ok,false);
+ }
+ assert.deepEqual(seen,[]);
+ const transport=createMarketTransport({...base,platform:"native",qa,fetcher,getSession:async()=>({userId:id,token:mint()})});
+ assert.deepEqual(await transport(op),{ok:true,data:[job]});
+ assert.deepEqual(seen,[[apiOrigin+"/api/player-market","Bearer "+mint()]]);
+ const web=createMarketTransport({...base,platform:"web",qa,fetcher,getSession:async()=>({userId:id,token:mint()})});
+ assert.equal((await web(op)).ok,false,"preview browser must already be on exact same origin");
+ assert.equal(seen.length,1);
+});
+
+test("private web Market needs the exact protected Preview as its own origin",async()=>{
+ const apiOrigin="https://hoopcheck-stripe-sandbox-7n4s5bfpr-hoopcheck.vercel.app";
+ const supabaseUrl="https://vcprqpjkyubzzcjatdpx.supabase.co";
+ const token="fixture."+Buffer.from(JSON.stringify({iss:supabaseUrl+"/auth/v1",sub:id,role:"authenticated"})).toString("base64url")+".fixture";
+ const existing=Object.getOwnPropertyDescriptor(globalThis,"location");
+ let sends=0;
+ try{
+  Object.defineProperty(globalThis,"location",{value:{origin:apiOrigin},configurable:true});
+  const transport=createMarketTransport({...base,qa:{enabled:true,apiOrigin,supabaseUrl},getSession:async()=>({userId:id,token}),fetcher:async(url)=>{
+   sends++;
+   assert.equal(url,apiOrigin+"/api/player-market");
+   return {...response([job]),url};
+  }});
+  assert.deepEqual(await transport(op),{ok:true,data:[job]});
+  assert.equal(sends,1);
+ }finally{
+  if(existing)Object.defineProperty(globalThis,"location",existing);
+  else delete globalThis.location;
+ }
+});
