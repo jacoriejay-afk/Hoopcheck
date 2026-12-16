@@ -4,8 +4,11 @@ set -euo pipefail
 [[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]] || { echo 'GitHub Actions disposable service required'; exit 1; }
 container="${STEP4_POSTGRES_CONTAINER:-}"
 [[ "$container" =~ ^[0-9a-f]{64}$ ]] || { echo 'Missing isolated PostgreSQL service container ID'; exit 1; }
-image="$(docker inspect --format '{{.Config.Image}}' "$container")"
-[[ "$image" == postgres:16 || "$image" == public.ecr.aws/docker/library/postgres:16 ]] || { echo 'Expected PostgreSQL 16 service'; exit 1; }
+# Keep the fixture bound to the Docker Official PostgreSQL 16 image.
+case "$(docker inspect --format '{{.Config.Image}}' "$container")" in
+  postgres:16|public.ecr.aws/docker/library/postgres:16) ;;
+  *) echo 'Expected PostgreSQL 16 service'; exit 1 ;;
+esac
 src="hoopcheck_step4_fixture_source"
 dst="hoopcheck_step4_fixture_restore"
 psql_cmd=(docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres)
