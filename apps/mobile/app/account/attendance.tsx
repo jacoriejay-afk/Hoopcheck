@@ -1,4 +1,5 @@
-import {ScrollView,Text,View} from "react-native";
+import { ScrollView, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {Stack,useRouter} from "expo-router";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
@@ -12,7 +13,7 @@ export default function MyAttendance(){
  const t=useEntryTheme(),router=useRouter(),{account}=useNativeAccount();
  const eligible=!!account?.features.canUseLiveGameHub&&["player","fan"].includes(account.user.accountType);
  const allowed=nativeArenaSelfEnabled&&eligible;
- const cardStyle={gap:8,padding:12,borderWidth:1,borderColor:t.border,borderRadius:14,backgroundColor:t.surface};
+ const cardStyle={gap:8,padding:12,borderBottomWidth: 1,borderColor:t.border,borderRadius: 0,backgroundColor: "transparent"};
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12}}>
   <Stack.Screen options={{title:"Arena Check-in"}}/>
   <Text style={{color:t.muted,fontSize:12,fontWeight:"700"}}>GAME DAY · ATTENDANCE</Text>

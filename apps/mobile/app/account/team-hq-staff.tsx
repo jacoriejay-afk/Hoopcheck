@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
-import {Alert,ScrollView,Text,View} from "react-native";
+import { Alert, ScrollView, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {useRouter} from "expo-router";
 import {Button,GlassCard,Input} from "../../src/primitives";
 import {CourtWorkspaceIntro} from "../../components/CourtWorkspaceIntro";

@@ -1,12 +1,10 @@
 import { useMotionSetting } from "../src/motion/Provider";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, BackHandler, Platform, Pressable, Text, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { BackHandler, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetScrollView, type BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
-import { BlurView } from "expo-blur";
 import { ReduceMotion } from "react-native-reanimated";
 import { useEntryTheme } from "../src/theme";
-import { observeReducedTransparency } from "../src/native/reducedTransparency";
 import { motion } from "../src/motion/config";
 
 const VERTICAL_INTENT = [-8, 8] as const;
@@ -18,21 +16,9 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const insets = useSafeAreaInsets();
-  const [reduceTransparency, setReduceTransparency] = useState(true);
   const canDrag = dismissible && !reduced;
 
   useLayoutEffect(() => { current.current = { open, dismissible, onClose }; }, [open, dismissible, onClose]);
-  useEffect(() => {
-    if (!open) { setReduceTransparency(true); return; }
-    if (Platform.OS !== "ios") return;
-    return observeReducedTransparency(
-      () => AccessibilityInfo.isReduceTransparencyEnabled(),
-      listener => AccessibilityInfo.addEventListener("reduceTransparencyChanged", listener),
-      setReduceTransparency,
-    );
-  }, [open]);
-  const glassBackdrop = open && Platform.OS === "ios" && !reduceTransparency && theme.glass.material !== "solid";
-
   const requestClose = useCallback(() => {
     if (current.current.open && current.current.dismissible) ref.current?.dismiss();
   }, []);
@@ -58,10 +44,9 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
   }, [open, requestClose]);
 
   const backdrop = useCallback((props: BottomSheetBackdropProps) => <>
-    {glassBackdrop ? <BlurView accessible={false} pointerEvents="none" tint={theme.dark ? "dark" : "light"} intensity={theme.glass.backdropIntensity} style={props.style} /> : null}
     <BottomSheetBackdrop {...props} accessible={false} appearsOnIndex={0} disappearsOnIndex={-1}
       pressBehavior={dismissible ? "close" : "none"} />
-  </>, [dismissible, glassBackdrop, theme.dark, theme.glass.backdropIntensity]);
+  </>, [dismissible]);
 
   return <BottomSheetModal ref={ref} onDismiss={handleDismiss} enableDynamicSizing keyboardBehavior="interactive" keyboardBlurBehavior="restore"
     enablePanDownToClose={canDrag} enableHandlePanningGesture={canDrag} enableContentPanningGesture={false}

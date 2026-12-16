@@ -68,6 +68,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/playerProfiles")) return { canBrowsePlayers: () => false };
     if (name.endsWith("/HomeWelcomeBanner")) return {HomeWelcomeBanner:"HomeWelcomeBanner"};
     if (name.endsWith("/editorialType")) return { EditorialFontReady:{Provider:"EditorialFontReadyProvider"}, useEditorialType:()=>()=>({}) };
+    if (name.endsWith("/AppText")) return { AppText: "Text" };
     if (name.endsWith("/BrandHeading")) return { BrandHeading: "BrandHeading", BrandFontReady: {Provider:"BrandFontReadyProvider"} };
     if (name.endsWith("/BrandLogo")) return { BrandLogo: "BrandLogo" };
     if (name.endsWith("/BrandLockup")) return { BrandLockup: "BrandLockup" };

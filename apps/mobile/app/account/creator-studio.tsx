@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
-import {Pressable,ScrollView,Switch,Text,View} from "react-native";
+import { Pressable, ScrollView, Switch, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {Button,GlassCard,Input} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
