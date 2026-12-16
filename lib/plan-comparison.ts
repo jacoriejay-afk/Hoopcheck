@@ -8,18 +8,20 @@ export const PLAN_PRICES = {
   premium: { month: "$9.99", "6_month": "$53.95", year: "$101.90" },
 } as const;
 export const BILLING_LABELS = { month: "billed monthly", "6_month": "billed every 6 months", year: "billed annually" } as const;
-const playerWebPerks = [
+const playerPremiumPerks = [
   { label: "Career Passport editing and export (website)", minimum: "premium", copyKey: "passportWeb" },
   { label: "Contract reminder export (website)", minimum: "premium", copyKey: "remindersWeb" },
+  { label: "Private contract countdown (mobile)", minimum: "premium", copyKey: "countdownMobile" },
 ] as const;
 
-export const PLAN_PERKS: Record<MembershipAudience, readonly { label: string; minimum: "pro" | "premium"; copyKey?: "passportWeb" | "remindersWeb" }[]> = {
+export const PLAN_PERKS: Record<MembershipAudience, readonly { label: string; minimum: "pro" | "premium"; copyKey?: "passportWeb" | "remindersWeb" | "countdownMobile" | "fanReviewsAndTrust" }[]> = {
   fan: [
     { label: "Follow all teams", minimum: "pro" },
     { label: "Fan HoopFeed and team updates", minimum: "pro" },
     { label: "Live game chats", minimum: "pro" },
     { label: "Game alerts and team activity", minimum: "pro" },
     { label: "Full team ratings and reviews", minimum: "premium" },
+    { label: "Full coach and league reviews and Trust Scores", minimum: "premium", copyKey: "fanReviewsAndTrust" },
   ],
   player: [
     { label: "Full coach ratings and reviews", minimum: "pro" },
@@ -29,7 +31,7 @@ export const PLAN_PERKS: Record<MembershipAudience, readonly { label: string; mi
     { label: "Coach research", minimum: "pro" },
     { label: "Team research", minimum: "pro" },
     { label: "League research", minimum: "pro" },
-    ...playerWebPerks,
+    ...playerPremiumPerks,
   ],
 };
 

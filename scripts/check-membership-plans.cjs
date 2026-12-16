@@ -225,7 +225,7 @@ test("membership loading does not flash purchase choices during subscription ref
       "Account switching and async refreshes must invalidate older loads");
     assert.ok(page.includes("setLoading(true);") && page.includes("setSubscription(null);"),
       "Refresh must clear stale purchasable entitlements");
-    assert.ok(page.includes('!loading && !isActive && accountType && accountType !== "fan"'),
+    assert.ok(page.includes('!loading && !error && userId && !isActive && pricedAccount'),
       "Loading or unknown account must not display purchase cards");
     assert.ok(page.includes('disabled={!canBuy || Boolean(busy)}'),
       "Pending actions must disable checkout buttons");
@@ -273,8 +273,12 @@ test("Player Premium names its web extras without selling future recruiting or m
   assert.match(rows[2], /aria-label="Included"[^>]*>[^<]*<\/span><span>Career Passport editing and export/);
   assert.doesNotMatch(html, /Get Recruited|Recruiting Network/i);
   assert.doesNotMatch(render({ premiumOnly: true }), /Career Passport|contract reminder/i);
-  assert.doesNotMatch(render({ showPlayerPerks: false }), /Career Passport|contract reminder/i);
+  const professional = render({ showPlayerPerks: false });
+  assert.doesNotMatch(professional, /Career Passport|contract reminder|contract countdown|Player HoopFeed/i);
+  assert.match(professional, /No additional Premium-only benefits/);
+  assert.match(rows[2], /Private contract countdown in the mobile app/);
   const fan = render({ audience: "fan" });
   assert.match(fan, /Everything in Pro, plus full team ratings and reviews/);
   assert.doesNotMatch(fan, /Career Passport|Choose Premium/);
+  assert.match(fan, /Full coach and league reviews, plus Trust Scores where available/);
 });

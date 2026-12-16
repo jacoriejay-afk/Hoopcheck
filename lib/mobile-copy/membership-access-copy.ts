@@ -48,8 +48,34 @@ const comparisonCopy = {
   uk: ["Порівняйте Pro та Premium","HoopFeed, повні відгуки й пошук інформації про команди, тренерів і ліги.","Усе з Pro, а також редагування й експорт Паспорта кар’єри та експорт нагадувань про контракти на сайті.","Редагування й експорт Паспорта кар’єри (сайт)","Експорт нагадувань про контракти (сайт)","HoopFeed для вболівальників, новини команд і чати матчів.","Усе з Pro, а також повні оцінки й відгуки про команди.","Premium — платний план для тренерів і менеджерів команд."],
 } as const satisfies Record<keyof typeof copy, CopyRow<typeof comparisonKeys>>;
 
-export function membershipAccessText(locale: string, key: AccessKey | ComparisonKey): string {
+const roleDifferenceKeys = ["countdownMobile", "fanReviewsAndTrust", "noPremiumExtra", "roleNotMembership"] as const;
+type RoleDifferenceKey = typeof roleDifferenceKeys[number];
+const roleDifferenceCopy = {
+  en: ["Private contract countdown in the mobile app","Full coach and league reviews, plus Trust Scores where available.","No additional Premium-only benefits are currently listed for this account type.","Access for this role is based on its permissions, not on a Premium subscription."],
+  es: ["Cuenta atrás privada del contrato en la app móvil","Reseñas completas de entrenadores y ligas, más puntuaciones de confianza cuando estén disponibles.","Actualmente no hay ventajas exclusivas de Premium para este tipo de cuenta.","El acceso de este rol depende de sus permisos, no de una suscripción Premium."],
+  fr: ["Compte à rebours privé du contrat dans l’application mobile","Avis complets sur les entraîneurs et les ligues, et scores de confiance lorsqu’ils sont disponibles.","Aucun avantage exclusif à Premium n’est actuellement indiqué pour ce type de compte.","L’accès de ce rôle dépend de ses autorisations, pas d’un abonnement Premium."],
+  de: ["Privater Vertrags-Countdown in der mobilen App","Vollständige Bewertungen zu Trainern und Ligen sowie Trust Scores, sofern verfügbar.","Für diesen Kontotyp sind derzeit keine zusätzlichen exklusiven Premium-Vorteile aufgeführt.","Der Zugriff beruht auf den Berechtigungen der Rolle, nicht auf einem Premium-Abo."],
+  tr: ["Mobil uygulamada özel sözleşme geri sayımı","Tam koç ve lig değerlendirmeleri, ayrıca mevcut olduğunda Güven Puanları.","Bu hesap türü için şu anda Premium’a özel ek avantaj listelenmiyor.","Bu rolün erişimi Premium aboneliğe değil, rol izinlerine bağlıdır."],
+  pt: ["Contagem decrescente privada do contrato na app móvel","Avaliações completas de treinadores e ligas, além de índices de confiança quando disponíveis.","Ainda não estão listadas vantagens adicionais exclusivas do Premium para este tipo de conta.","O acesso deste cargo depende das suas permissões, não de uma subscrição Premium."],
+  it: ["Conto alla rovescia privato del contratto nell’app mobile","Recensioni complete di allenatori e campionati, più punteggi di affidabilità ove disponibili.","Al momento non sono indicati ulteriori vantaggi esclusivi Premium per questo tipo di account.","L’accesso dipende dalle autorizzazioni del ruolo, non da un abbonamento Premium."],
+  el: ["Ιδιωτική αντίστροφη μέτρηση συμβολαίου στην εφαρμογή κινητού","Πλήρεις κριτικές προπονητών και λιγκών και βαθμολογίες αξιοπιστίας όπου διατίθενται.","Δεν αναφέρονται προς το παρόν πρόσθετα αποκλειστικά προνόμια Premium για αυτόν τον τύπο λογαριασμού.","Η πρόσβαση αυτού του ρόλου εξαρτάται από τα δικαιώματά του, όχι από συνδρομή Premium."],
+  ar: ["عدّ تنازلي خاص للعقد في تطبيق الهاتف","مراجعات كاملة للمدربين والدوريات، بالإضافة إلى درجات الثقة عند توفرها.","لا توجد حالياً مزايا إضافية حصرية لخطة Premium لهذا النوع من الحساب.","يعتمد وصول هذا الدور على صلاحياته، لا على اشتراك Premium."],
+  ru: ["Приватный отсчёт до окончания контракта в мобильном приложении","Полные отзывы о тренерах и лигах, а также оценки доверия там, где они доступны.","Для этого типа аккаунта пока не указаны дополнительные преимущества только для Premium.","Доступ этой роли определяется её разрешениями, а не подпиской Premium."],
+  az: ["Mobil tətbiqdə müqavilənin bitməsinə qədər şəxsi geri sayım","Məşqçi və liqalar üzrə tam rəylər və mövcud olduqda Etibar Balları.","Bu hesab növü üçün hazırda Premium-a məxsus əlavə imkan göstərilmir.","Bu rolun girişi Premium abunəliyinə deyil, icazələrinə əsaslanır."],
+  pl: ["Prywatne odliczanie do końca kontraktu w aplikacji mobilnej","Pełne recenzje trenerów i lig oraz wskaźniki zaufania, jeśli są dostępne.","Dla tego typu konta nie wymieniono dodatkowych korzyści dostępnych wyłącznie w Premium.","Dostęp tej roli zależy od jej uprawnień, a nie od subskrypcji Premium."],
+  zh: ["移动应用中的私人合同倒计时","完整的教练和联赛评价，以及可用的信任评分。","此类账户目前没有列出的额外 Premium 专属权益。","此角色的访问权限取决于角色授权，而非 Premium 订阅。"],
+  ja: ["モバイルアプリで使える非公開の契約カウントダウン","コーチ・リーグのレビュー全文と、利用可能な場合の信頼スコア。","このアカウント種別に追加の Premium 限定特典は現在案内されていません。","この役割のアクセスは、Premium 契約ではなく役割の権限によって決まります。"],
+  sr: ["Приватно одбројавање до истека уговора у мобилној апликацији","Потпуне рецензије тренера и лига и оцене поверења када су доступне.","За овај тип налога тренутно нису наведене додатне погодности само за Premium.","Приступ овог типа налога зависи од његових дозвола, а не од Premium претплате."],
+  fi: ["Yksityinen sopimuksen päättymislaskuri mobiilisovelluksessa","Täydet valmentaja- ja liiga-arviot sekä luottamuspisteet, kun ne ovat saatavilla.","Tälle tilityypille ei tällä hetkellä ole listattu vain Premiumiin kuuluvia lisäetuja.","Tämän roolin käyttöoikeudet perustuvat roolin lupiin, eivät Premium-jäsenyyteen."],
+  he: ["ספירה פרטית לאחור לסיום החוזה באפליקציה","ביקורות מלאות על מאמנים וליגות, וכן ציוני אמון כשיש כאלה.","כרגע לא מפורטות הטבות נוספות הבלעדיות ל־Premium עבור סוג חשבון זה.","הגישה בתפקיד זה נקבעת לפי ההרשאות שלו, לא לפי מינוי Premium."],
+  lt: ["Privatus sutarties termino skaičiuoklis mobiliojoje programėlėje","Išsamios trenerių ir lygų apžvalgos bei pasitikėjimo balai, kai jie prieinami.","Šiam paskyros tipui šiuo metu nenurodytos papildomos išskirtinės „Premium“ privilegijos.","Šio vaidmens prieigą lemia jo teisės, o ne „Premium“ prenumerata."],
+  uk: ["Приватний відлік до завершення контракту в мобільному застосунку","Повні відгуки про тренерів і ліги та оцінки довіри, якщо вони доступні.","Для цього типу облікового запису додаткові переваги лише для Premium поки не зазначено.","Доступ для цієї ролі визначають її права, а не підписка Premium."],
+} as const satisfies Record<keyof typeof copy, CopyRow<typeof roleDifferenceKeys>>;
+
+export function membershipAccessText(locale: string, key: AccessKey | ComparisonKey | RoleDifferenceKey): string {
   const language = Object.hasOwn(copy, locale) ? locale as keyof typeof copy : "en";
   const index = (keys as readonly string[]).indexOf(key);
-  return index >= 0 ? copy[language][index] : comparisonCopy[language][comparisonKeys.indexOf(key as ComparisonKey)];
+  if (index >= 0) return copy[language][index];
+  const comparisonIndex = (comparisonKeys as readonly string[]).indexOf(key);
+  return comparisonIndex >= 0 ? comparisonCopy[language][comparisonIndex] : roleDifferenceCopy[language][roleDifferenceKeys.indexOf(key as RoleDifferenceKey)];
 }

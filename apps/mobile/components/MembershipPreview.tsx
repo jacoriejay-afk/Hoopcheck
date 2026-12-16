@@ -28,12 +28,15 @@ export function MembershipPreview({ showPlanComparison = false }: { showPlanComp
     ["switch", account.features.canSwitchBasketballSide], ["groups", account.features.canUseFanGroups],
   ] as const;
   const role = roleKeys.find(key => key === (account.user.accountType === "club_admin" ? "manager" : account.user.accountType));
+  const accountType = account.user.accountType;
   const comparison = role === "player" ? [
-    { name: "Pro", body: copy("playerPro") }, { name: "Premium", body: copy("playerPremium") },
+    { name: "Pro", body: copy("playerPro") }, { name: "Premium", body: copy("playerPremium"), extra: copy("countdownMobile") },
   ] : role === "fan" ? [
-    { name: "Pro", body: copy("fanPro") }, { name: "Premium", body: copy("fanPremium") },
+    { name: "Pro", body: copy("fanPro") }, { name: "Premium", body: copy("fanPremium"), extra: copy("fanReviewsAndTrust") },
   ] : account.user.accountType === "coach" || account.user.accountType === "manager" ? [
     { name: "Premium", body: copy("coachPremium") },
+  ] : ["agent", "scout", "club_admin"].includes(accountType) ? [
+    { name: "Pro", body: copy("playerPro") }, { name: "Premium", body: copy("noPremiumExtra") },
   ] : [];
   const tier = account.tier === "free" ? copy("free") : account.tier === "premium" ? "Premium" : "Pro";
   return <View style={{ direction: nativeDirection(language), gap: t.spacing.md }}>
@@ -43,9 +46,11 @@ export function MembershipPreview({ showPlanComparison = false }: { showPlanComp
         {comparison.map(plan => <View key={plan.name} style={{ flexGrow: 1, flexBasis: stack ? "auto" : 150, minWidth: 0, gap: t.spacing.xs, padding: t.spacing.md, borderRadius: 16, borderWidth: 1, borderColor: plan.name === "Premium" ? t.accent : t.border, backgroundColor: t.surface }}>
           <Text accessibilityRole="header" style={{ color: t.foreground, ...t.type.body, fontWeight: "800" }}>{plan.name}</Text>
           <Text style={{ color: t.muted, ...t.type.body }}>{plan.body}</Text>
+          {"extra" in plan ? <Text style={{ color: t.muted, ...t.type.body }}>{plan.extra}</Text> : null}
         </View>)}
       </View>
     </View> : null}
+    {showPlanComparison && ["ambassador", "admin", "moderator", "owner"].includes(accountType) ? <Text style={{ color: t.muted, ...t.type.body }}>{copy("roleNotMembership")}</Text> : null}
     <SectionHeader>{copy("title")}</SectionHeader>
     <View style={{ flexDirection:"row",flexWrap:"wrap",gap:t.spacing.xs }}>
       <Text style={{ color:t.foreground,...t.type.caption,fontWeight:"700" }}>{tier}</Text>

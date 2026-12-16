@@ -14,7 +14,11 @@ export default function MembershipComparison({ audience, currentTier, billingTer
 }) {
   const {language}=useLanguage();
   const player = audience === "player" && showPlayerPerks && !premiumOnly;
-  const offeredPerks = PLAN_PERKS[audience].filter(perk => !perk.copyKey || player);
+  const professional = audience === "player" && !player && !premiumOnly;
+  const offeredPerks = PLAN_PERKS[audience].filter(perk => {
+    if (audience === "fan" || player) return true;
+    return perk.minimum !== "premium" && !perk.label.startsWith("Player HoopFeed");
+  });
   const perks = blockedFeature ? offeredPerks.filter(perk => perk.label === blockedFeature) : offeredPerks;
   const perkLabel = (perk: typeof perks[number]) => perk.copyKey ? membershipAccessText(language, perk.copyKey) : perk.label;
   const copy = (key: Parameters<typeof membershipAccessText>[1]) => membershipAccessText(language, key);
@@ -22,7 +26,7 @@ export default function MembershipComparison({ audience, currentTier, billingTer
   const goalId = useId();
   const fit = goal === "free" || offeredPerks.some(perk => perk.label === goal) ? getListedPlanFit(audience, goal, premiumOnly) : null;
   const alreadyCovered = fit !== null && isAtLeastTier(currentTier, fit);
-  const premiumNote = premiumOnly ? copy("coachPremium") : audience === "fan" ? copy("fanPremium") : player ? copy("playerPremium") : null;
+  const premiumNote = premiumOnly ? copy("coachPremium") : audience === "fan" ? copy("fanPremium") : player ? copy("playerPremium") : copy("noPremiumExtra");
   const proNote = audience === "fan" ? copy("fanPro") : player ? copy("playerPro") : null;
   return <section className="hc-membership-comparison" aria-label={premiumOnly ? "Coach and team manager membership comparison" : audience === "fan" ? "Fan membership comparison" : player ? "Player membership comparison" : "Membership comparison"}>
     <div className="hc-premium-intro">
@@ -33,7 +37,7 @@ export default function MembershipComparison({ audience, currentTier, billingTer
         <span>◇ Team research</span><span>◉ Community & updates</span><span>✓ Clear plan comparison</span>
       </div>
     </div>
-    {showPlanFit && !blockedFeature && <div className="dashboard-card" style={{marginBottom:12}}>
+    {showPlanFit && !professional && !blockedFeature && <div className="dashboard-card" style={{marginBottom:12}}>
       <h3>Find your plan fit</h3>
       <label htmlFor={goalId}>Which listed benefit matters most to you?</label>
       <select id={goalId} value={goal} onChange={event=>setGoal(event.target.value)} style={{display:"block",width:"100%",marginTop:8}}>
