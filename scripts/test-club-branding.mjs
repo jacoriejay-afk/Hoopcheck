@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {clubCoverMaxBytes,clubStyles,parseClubBranding,validClubBrandId,validClubDirectory} from "../lib/club-branding/model.ts";
+import {clubCoverMaxBytes,clubStyles,parseClubBranding,validClubBrandId,validClubDirectory} from "../apps/mobile/src/club-branding/model.ts";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const id="11111111-1111-4111-8111-111111111111";
 test("branding accepts exact club identities and the bounded shared read projection",()=>{

@@ -3,7 +3,7 @@ import {Image} from "expo-image";
 import {File} from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import {Text,TextInput,View} from "react-native";
-import {clubStyles,parseClubBranding,validClubBrandId,type ClubBranding,type ClubDirectory,type ClubStyle} from "../../../lib/club-branding/model";
+import {clubStyles,parseClubBranding,validClubBrandId,type ClubBranding,type ClubDirectory,type ClubStyle} from "../src/club-branding/model";
 import {supabase} from "../src/lib/supabase";
 import {firstPartyJsonFetch,firstPartyMediaFetch} from "../src/native/firstPartyJsonFetch";
 import {Button,GlassCard} from "../src/primitives";
