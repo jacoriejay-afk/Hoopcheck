@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
 import Link from "next/link";
+import {getEffectiveMembership} from "../../lib/billing/client-membership";
+import {getActiveMembershipTier} from "../../lib/membership-tier";
 import {supabase} from "../../lib/supabase";
 import {PLAYER_MARKET_NAVIGATION_ACCEPTED,marketRole} from "../../lib/player-market-release";
 import {MARKET_CLIENT_ACCEPTED,webMarketTransport} from "../../lib/player-market-web-transport";
@@ -17,13 +19,14 @@ function MarketAccount(){
  const [account,setAccount]=useState<{id:string;role:"player"|"recruiter"}|null>(null);
  const [access,setAccess]=useState<MarketAccess>("checking");
  const [retry,setRetry]=useState(0);
+ const [premiumBoardOwner,setPremiumBoardOwner]=useState<string|null>(null);
  useEffect(()=>{
   let live=true,revision=0;
   async function load(){
    const version=++revision;
    const current=()=>live&&version===revision;
    const finish=(next:MarketAccess)=>{if(current())setAccess(next);};
-   setAccount(null);setAccess("checking");
+   setAccount(null);setPremiumBoardOwner(null);setAccess("checking");
    const deadline=window.setTimeout(()=>{if(current()){setAccess("unavailable");revision++;}},15_000);
    try{
     const {data,error}=await supabase.auth.getUser();
@@ -39,12 +42,20 @@ function MarketAccount(){
     const role=marketRole(profile.data.account_type);
     if(!role){finish("ineligible");return;}
     setAccount({id:data.user.id,role});finish("ready");
+    if(process.env.NEXT_PUBLIC_HOOPCHECK_PREMIUM_RECRUITING_BOARD==="true"&&profile.data.account_type==="manager"){
+     try{
+      const member=await getEffectiveMembership(data.user.id);
+      const latest=await supabase.auth.getSession();
+      if(current()&&!member.error&&getActiveMembershipTier(member.data)==="premium"&&!latest.error&&
+       latest.data.session?.user.id===data.user.id&&latest.data.session.access_token===session.session?.access_token)setPremiumBoardOwner(data.user.id);
+     }catch{}
+    }
    }catch{finish("unavailable");}
    finally{window.clearTimeout(deadline);}
   }
   const {data:subscription}=supabase.auth.onAuthStateChange(event=>{
    if(event==="INITIAL_SESSION")return;
-   revision++;setAccount(null);setAccess("checking");
+   revision++;setAccount(null);setPremiumBoardOwner(null);setAccess("checking");
    setTimeout(()=>{if(live)void load();},0);
   });
   void load();
@@ -53,7 +64,7 @@ function MarketAccount(){
  const transport=useMemo(()=>account?webMarketTransport(account.id):null,[account]);
  return <main className="page-shell hc-unified-market hc-unified-pro"><div className="page-container">
   {access==="checking"?<p role="status">Checking market access…</p>:
-   access==="ready"&&account&&transport?<div key={account.id}><PlayerMarketPanel transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>{account.role==="recruiter"?<RecruiterMarketPanel transport={transport}/>:<MarketAlertsPanel transport={transport}/>}</div>:
+   access==="ready"&&account&&transport?<div key={account.id}><PlayerMarketPanel transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>{account.role==="recruiter"?<RecruiterMarketPanel transport={transport} showPremiumBoard={premiumBoardOwner===account.id}/>:<MarketAlertsPanel transport={transport}/>}</div>:
    <section className="hero-card" aria-label="Player Market access">
     <h1>Player Market</h1>
     {access==="sign-in"?<><p>Sign in to check whether your account can use Player Market.</p><Link className="btn" href="/login?returnTo=%2Fplayer-market">Sign in</Link></>:

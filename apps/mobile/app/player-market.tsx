@@ -1,3 +1,4 @@
+import {useNativeAccount} from "../src/native/useNativeAccount";
 import { nativeDirection } from "../src/native/languageCopy";
 import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -43,6 +44,7 @@ function MarketAccount(){
  const {language}=useNativeLanguage();
  const direction=nativeDirection(language);
  const {offline}=useNetwork();
+ const {account:verifiedAccount}=useNativeAccount();
  const [access,setAccess]=useState<MarketAccess>({kind:"loading"}),[revision,setRevision]=useState(0),[showHQ,setShowHQ]=useState(false),[showAlerts,setShowAlerts]=useState(false);
  useEffect(()=>{
   if(offline){setAccess({kind:"loading"});setShowHQ(false);setShowAlerts(false);return;}
@@ -78,5 +80,5 @@ function MarketAccount(){
  if(access.kind==="signed-out")return <MarketStatus title="Sign in to use Player Market" signIn/>;
  if(access.kind==="ineligible")return <MarketStatus title="Player Market isn’t available for this account type" detail="Recruiting is available to eligible players, coaches, agents, scouts and team managers."/>;
  if(access.kind==="error"||!account||!transport)return <MarketStatus title="Could not verify market access" detail="This isn’t a decision about your eligibility." retry={()=>setRevision(n=>n+1)}/>;
- return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}><View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel direction={direction} transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel direction={direction} transport={transport}/>:<PlayerMarketPanel direction={direction} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View></SafeAreaView>;
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}><View key={account.id} style={{flex:1}}>{account.role==="recruiter"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowHQ(v=>!v)}>{showHQ?"Player Market":"Recruiter HQ"}</Button></View>}{account.role==="player"&&<View style={{padding:12}}><Button secondary onPress={()=>setShowAlerts(v=>!v)}>{showAlerts?"Player Market":"Job alerts"}</Button></View>}{showAlerts&&account.role==="player"?<MarketAlertsPanel direction={direction} transport={transport}/>:showHQ&&account.role==="recruiter"?<RecruiterMarketPanel direction={direction} transport={transport} showPremiumBoard={process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_RECRUITING_BOARD==="true"&&verifiedAccount?.user.id===account.id&&verifiedAccount.user.accountType==="manager"&&verifiedAccount.hasPaidMembership&&verifiedAccount.tier==="premium"}/>:<PlayerMarketPanel direction={direction} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>}</View></SafeAreaView>;
 }
