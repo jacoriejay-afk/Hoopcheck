@@ -197,7 +197,7 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },
   cardBody: { flex: 1, minWidth: 0, gap: 3 },
-  teamName: { color: theme.foreground, fontSize: 19, lineHeight: 24, fontWeight: "800", flexShrink: 1 },
+  teamName: { color: theme.foreground, fontSize: 17, lineHeight: 22, fontWeight: "800", flexShrink: 1 },
   meta: { color: theme.muted, fontSize: 12, lineHeight: 16, flexShrink: 1, minWidth: 0 },
   league: { color: theme.muted, fontSize: 12, fontWeight: "700", marginTop: 5 },
   openProfile: { color: theme.accent, fontSize: 12, fontWeight: "900", marginTop: 8 },

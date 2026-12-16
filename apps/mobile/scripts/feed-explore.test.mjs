@@ -148,7 +148,7 @@ test("own post Explore is scoped to the current viewer before paging and after r
  assert.equal(calls[0].url.searchParams.get("post_kind"),"neq.story");
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
  assert.match(feed,/exploreTarget !== "mine" \|\| post.author_id === uid/);
- assert.match(feed,/loadedFeedTopics\(posts\)/);
+ assert.match(feed,/focused && canRead && blocksVerified && !exploring && !savedOnly && !reels \? loadedFeedTopics\(displayPosts\)/);
  assert.match(feed,/Topics repeated in your loaded feed/);
  const profile=readFileSync(new URL("../components/NativePlayerSocialStats.tsx",import.meta.url),"utf8");
  assert.match(profile,/canOpenOwnPosts = own && canReadPosts && snapshot\?\.scope === scope/);

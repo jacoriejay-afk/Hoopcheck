@@ -1,3 +1,5 @@
+import { arenaApiEndpoint } from "../../src/native/arenaApiEndpoint";
+import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import { ScrollView, Share, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
@@ -8,7 +10,7 @@ import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
-import {arenaPrivacyEndpoint,parseArenaExport,parseArenaDeleted,arenaExportText,type ArenaPrivacyAction,type ArenaExportPage} from "../../src/native/arenaPrivacy";
+import {parseArenaExport,parseArenaDeleted,arenaExportText,type ArenaPrivacyAction,type ArenaExportPage} from "../../src/native/arenaPrivacy";
 const enabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true";
 type State={owner:string;page:ArenaExportPage|null;confirm:boolean;selected:string|null;message:string};
 const empty=(owner:string):State=>({owner,page:null,confirm:false,selected:null,message:""});
@@ -34,8 +36,9 @@ export default function AttendancePrivacy(){
    if(initial.error||initial.data.session?.user.id!==owner||!token||!current()||signal.aborted)throw Error("Session changed");
    const assertCurrent=async()=>{const next=await awaitAbortable(()=>supabase.auth.getSession(),signal,"Unavailable");if(next.error||next.data.session?.user.id!==owner||next.data.session?.access_token!==token||!current()||signal.aborted)throw Error("Session changed");};
    if(action==="share"){if(!value.page)throw Error("No page");await assertCurrent();await Share.share({message:arenaExportText(value.page),title:"My private attendance export"});return;}
-   const response=await awaitAbortable(()=>fetch(arenaPrivacyEndpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(action),signal,cache:"no-store",redirect:"error"}),signal,"Unavailable");
-   if(!response.ok||response.redirected||response.url!==arenaPrivacyEndpoint)throw Error("Unavailable");
+   const endpoint=arenaApiEndpoint("arena-self-privacy");
+   const response=await awaitAbortable(()=>firstPartyJsonFetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(action),signal,cache:"no-store",redirect:"error"}),signal,"Unavailable");
+   if(!response.ok||response.redirected||response.url!==endpoint)throw Error("Unavailable");
    const result=await awaitAbortable(()=>response.json(),signal,"Unavailable");
    await assertCurrent();
    if(action.action==="export"){setState({...empty(owner),page:parseArenaExport(result,action.after),message:"Export page ready. Save or share every page to your chosen destination."});}

@@ -35,6 +35,7 @@ import {nativeDirection} from "../src/native/languageCopy";
 import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "../components/BrandHeading";
 import { CourtPress } from "../components/CourtPress";
+import { useHaptics } from "../src/native/haptics";
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
@@ -86,6 +87,7 @@ const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoo
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
 export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
   const theme = useEntryTheme();
+  const haptic = useHaptics();
   const {width,height,fontScale}=useWindowDimensions();
   const socialLayout=socialSurfaceLayout(width,height,fontScale);
   const {language}=useNativeLanguage();
@@ -97,7 +99,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const pollOrdinal=(key:"answer"|"removeAnswer",index:number)=>feedCopy(key).replace("{n}",formatNativeNumber(language,index+1));
   const type=useEditorialType();
   const router = useRouter();
-  const params = useLocalSearchParams<{ post?: string; comment?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string }>();
+  const params = useLocalSearchParams<{ post?: string; comment?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string; q?: string }>();
   const linkedId = (!initialReels || !requestedReel) && typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
   const focusedPost = Boolean(!initialReels && linkedId && params.focus === "1");
   useNativeChromeHidden(focusedPost);
@@ -137,6 +139,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setSavedMode({ owner: uid, enabled: params.collection === "saved" });
     setExplore({ owner: uid, active: params.collection === "mine", search: "", applied: "", filter: "all", target: params.collection === "mine" ? "mine" : "posts" });
   }, [params.collection, linkedId, initialReels, uid, canRead]);
+  const searchEntry=useRef<{owner:string;query:string}|null>(null);
+  useEffect(()=>{
+    const search=typeof params.q==="string"?cleanExploreSearch(params.q):"";
+    if(!search||linkedId||initialReels||params.collection||params.compose==="1"){searchEntry.current=null;return;}
+    if(!uid||!canRead)return;
+    if(searchEntry.current?.owner===uid&&searchEntry.current.query===search)return;
+    searchEntry.current={owner:uid,query:search};
+    setReels(false);setSavedMode({owner:uid,enabled:false});setExplore({owner:uid,active:true,search,applied:search,filter:"all",target:"posts"});
+  },[params.q,params.collection,params.compose,linkedId,initialReels,uid,canRead]);
   const exploreSearch = exploring ? explore.applied : "";
   const exploreFilter = exploring ? explore.filter : "all";
   const exploreTarget = exploring ? explore.target : "posts";
@@ -533,7 +544,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     lastLookahead.current={scope,key};
     void load(next);
   };
-  const pulseTopics = !exploring && !savedOnly && !reels ? loadedFeedTopics(posts) : [];
+  const pulseTopics = focused && canRead && blocksVerified && !exploring && !savedOnly && !reels ? loadedFeedTopics(displayPosts) : [];
   const sharePost = uid && focused && canRead && blocksVerified && !reels && sharePanel?.scope === scope ? displayPosts.find(post => post.id === sharePanel.id) : undefined;
   const collaborationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED==="true";
   const tagPost=tagPanel?.postId?displayPosts.find(post=>post.id===tagPanel.postId&&(post.author_id===uid||collaborationEnabled)&&post.expires_at===null&&!post.shared_post_id):undefined;
@@ -746,15 +757,17 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
         const arriving=arrivalMotionRows?.scope===scope&&arrivalMotionRows.ids.includes(post.id);
         const official=isOfficialHoopCheckAuthor(post.author_id);
+        const openPostTools=()=>{if(!cell||!focused||!uid||viewer.current.scope!==scope||!viewer.current.canRead)return;haptic("tab");setSharePanel(null);setPostMenu({scope,id:post.id});};
         return <FeedEntryMotion scope={scope} rowId={post.id} ready={inView&&regularEntryMode&&!reduced&&(arriving||(initialEntry?.scope===scope&&initialEntry.ids.includes(post.id)))} claim={arriving?claimArrival:claimEntry}><View testID={`feed-post-${post.id}`} style={{
           padding:14,gap:10,width:"100%",maxWidth:680,alignSelf:"center",
           borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,paddingVertical:18,
         }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View style={{padding:2,borderRadius:24}}><ProfileAvatar url={cell&&post.profiles?.avatar_moderation_status === "approved" ? post.profiles.avatar_url : null} name={post.profiles?.display_name || "HoopCheck member"} size={40} /></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityHint="Tap or hold for actions" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} disabled={!cell||!uid} delayLongPress={420} onPress={openPostTools} onLongPress={openPostTools} style={({pressed})=>({padding:2,borderRadius:24,minWidth:44,minHeight:44,opacity:pressed?.68:1})}><ProfileAvatar url={cell&&post.profiles?.avatar_moderation_status === "approved" ? post.profiles.avatar_url : null} name={post.profiles?.display_name || "HoopCheck member"} size={40} /></Pressable>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>{official?<Pressable accessibilityRole="link" accessibilityLabel="Official HoopCheck brand account" onPress={()=>router.push("/about")} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",officialHoopCheckIdentity.name),fontWeight:"800"}}>{officialHoopCheckIdentity.name}</Text><Text style={{color:theme.accentText,fontWeight:"700"}}>✓ Official · {officialHoopCheckIdentity.handle}</Text></Pressable>:<Text style={{ ...textStyle, ...type("name",post.profiles?.display_name || "HoopCheck member") }}>{post.profiles?.display_name || "HoopCheck member"}</Text>}<Text style={{ color: theme.muted, ...type("label",formatNativeRelativeTime(language,post.created_at,now)) }}>{formatNativeRelativeTime(language,post.created_at,now)}</Text></View>
             {uid ? <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} onPress={()=>{setSharePanel(null);setPostMenu(current=>current?.scope===scope&&current.id===post.id?null:{scope,id:post.id});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="ellipsis-horizontal" size={23} color={theme.muted}/></Pressable>:null}
           </View>
+          {postMenu?.scope===scope&&postMenu.id===post.id?<Animated.View entering={reduced||!cell?undefined:FadeInDown.duration(140)} style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:8,borderRadius:12,borderWidth:1,borderColor:theme.border,backgroundColor:theme.elevatedSurface}}><Pressable accessibilityRole="button" onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:post.id});}} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setPostMenu(null);if(reels){router.push({pathname:"/feed",params:{post:post.id,comments:"1"}});return;}setOpenComments(previous=>({...previous,[post.id]:true}));if(!page||page.error)void loadComments(post.id);}} style={touch}><Text style={linkStyle}>{feedCopy("comments")}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={ft("Close")} onPress={()=>setPostMenu(null)} style={touch}><Ionicons name="close" size={18} color={theme.muted}/></Pressable></Animated.View>:null}
           {!focusedPost && postMenu?.scope===scope && postMenu.id===post.id ? <Pressable accessibilityRole="button" style={touch} onPress={()=>{setPostMenu(null);router.push({pathname:"/feed",params:{post:post.id,focus:"1"}});}}><Text style={linkStyle}>{ft("Open post")}</Text></Pressable> : null}
           {courtsideFeatures.playerHighlightCollection && canWrite && account.user.accountType === "player" && post.author_id === uid && post.expires_at === null && typeof post.is_pinned === "boolean" && postMenu?.scope === scope && postMenu.id === post.id ?
             <Button secondary disabled={Boolean(pending[`pin:${post.id}`])} onPress={() => void action(`pin:${post.id}`, async () => {
@@ -799,7 +812,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
             {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
             {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.rows.length?page.offset:0)}>{ft("Try again")}</Button></View> : null}
-            {page && !page.loading && !page.error && !page.rows.length ? <Text style={{ color: theme.muted }}>{feedCopy("commentsEmpty")}</Text> : page?.rows.map(comment => <View key={comment.id} style={{ paddingStart: comment.parent_id ? 12 : 0, borderStartWidth: comment.parent_id ? 2 : 0, borderColor: theme.border,backgroundColor:sharedComment===comment.id?theme.chip:undefined }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={cell&&comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text>{findReplyGif(comment.body)?<ReplyGif body={comment.body}/>:<Text style={textStyle}>{socialText(comment.body)}</Text>}</View></View>{commentActionsEnabled&&<View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}>
+            {page && !page.loading && !page.error && !page.rows.length ? <Text style={{ color: theme.muted }}>{feedCopy("commentsEmpty")}</Text> : page?.rows.map(comment => <View key={comment.id} style={{ paddingStart: comment.parent_id ? 12 : 0, borderStartWidth: comment.parent_id ? 2 : 0, borderColor: theme.border,backgroundColor:sharedComment===comment.id?theme.chip:undefined }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name||"HoopCheck member"}`} disabled={!canWrite||!cell} delayLongPress={420} onPress={()=>{if(viewer.current.scope!==scope||!viewer.current.canRead)return;haptic("tab");setReply({owner:uid!,postId:post.id,id:comment.id,name:comment.profiles?.display_name||"HoopCheck member"});}} onLongPress={()=>{if(viewer.current.scope!==scope||!viewer.current.canRead)return;haptic("tab");setReply({owner:uid!,postId:post.id,id:comment.id,name:comment.profiles?.display_name||"HoopCheck member"});}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={cell&&comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/></Pressable><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text>{findReplyGif(comment.body)?<ReplyGif body={comment.body}/>:<Text style={textStyle}>{socialText(comment.body)}</Text>}</View></View>{commentActionsEnabled&&<View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}>
               {commentChecks.rows[comment.id]&&<Pressable accessibilityRole="button" accessibilityLabel="Check comment" accessibilityState={{selected:commentChecks.rows[comment.id].checked,disabled:commentChecks.pending[comment.id]}} disabled={commentChecks.pending[comment.id]} onPress={()=>void commentChecks.toggle(comment.id)} style={touch}><Text style={linkStyle}>✓ {commentChecks.rows[comment.id].total||""}</Text></Pressable>}
               <Pressable accessibilityRole="button" accessibilityLabel="Share comment" onPress={()=>void shareComment(post.id,comment.id)} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></Pressable>
               {commentChecks.failure===comment.id&&<Text accessibilityLiveRegion="polite" style={textStyle}>Check not confirmed.</Text>}
@@ -848,13 +861,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         <Button secondary disabled={loading} onPress={() => void load(next)}>{loading?ft("Loading…"):loadError?ft("Try again"):ft("Load more")}</Button>
       </View> : null}
     />
-      {newPosts && !composerExpanded ? <View pointerEvents="box-none" style={{position:"absolute",top:8,left:0,right:0,alignItems:"center"}}>
+      {newPosts && !composerExpanded ? <Animated.View entering={reduced?undefined:FadeInDown.duration(160)} pointerEvents="box-none" style={{position:"absolute",top:8,left:0,right:0,alignItems:"center"}}>
         <Pressable testID="feed-new-posts" accessibilityRole="button" accessibilityState={{disabled:refreshing,busy:refreshing}} disabled={refreshing}
           onPress={()=>{arrivalSelection.current={scope,known:new Set(displayPosts.map(post=>post.id))};feedList.current?.scrollToOffset({offset:0,animated:false});void refreshFeed();}}
           style={{minHeight:44,borderRadius:22,borderWidth:1,borderColor:theme.accent,paddingHorizontal:16,backgroundColor:theme.surface,justifyContent:"center",alignItems:"center"}}>
           <Text accessibilityLiveRegion="polite" style={{color:theme.accentText,fontWeight:"800",textAlign:"center"}}>{feedArrivalLabel(language)}</Text>
         </Pressable>
-      </View> : null}
+      </Animated.View> : null}
     </View>}
     {uid && tagVisible && tagPanel?<Modal key={scope+(tagPanel.postId??"inbox")} visible animationType="slide" onRequestClose={()=>setTagPanel(null)}><SafeAreaView style={{flex:1,backgroundColor:theme.background}}><IdentityTagPanel owner={uid} origin={origin} postId={tagPanel.postId} initialTab={tagPanel.initialTab} canCreate={Boolean(tagPost?.author_id===uid&&canWrite)} blockedIds={blockedCreators.ids} attachments={[{kind:"post",media_index:0,label:"Post"},...(collaborationEnabled?[{kind:"collaboration" as const,media_index:0,label:"Co-author"}]:[]),...(tagPost?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...(tagPost?(Array.isArray(tagPost.image_urls)&&tagPost.image_urls.length?tagPost.image_urls:tagPost.image_url?[tagPost.image_url]:[]).slice(0,4).flatMap((item,index)=>typeof item==="string"&&item?[{kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}]:[]):[])]} active={()=>tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead} onClose={()=>setTagPanel(null)} onPost={id=>{setTagPanel(null);router.push({pathname:"/feed",params:{post:id}});}} onProfile={id=>{setTagPanel(null);router.push({pathname:"/players/[id]",params:{id}});}}/></SafeAreaView></Modal>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && uid && focused && blocksVerified && collections?.scope === scope &&

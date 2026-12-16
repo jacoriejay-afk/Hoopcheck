@@ -3,10 +3,10 @@ import {awaitAbortable} from "./awaitAbortable.ts";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 export type Review = { id: string; title: string | null; body: string | null; overall_rating: number | null; created_at: string };
 export type ReviewAccess = { canReadFull: boolean; canWrite: boolean; reviews: Review[] };
-export async function readReviewAccess(origin: string, token: string, id: string, signal?: AbortSignal, request: NativeJsonFetch = fetch, entityType: "womens-team" | "coach" | "team" = "womens-team"): Promise<ReviewAccess> {
+export async function readReviewAccess(origin: string, token: string, id: string, signal?: AbortSignal, request: NativeJsonFetch = fetch, entityType: "womens-team" | "coach" | "team" | "league" = "womens-team"): Promise<ReviewAccess> {
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || (url.pathname !== "/" && url.pathname !== "")) throw new Error("Invalid API origin");
-  if (!["womens-team", "coach", "team"].includes(entityType) || !token || token.length > 8192 || /\s/.test(token) || signal?.aborted || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid review request");
+  if (!["womens-team", "coach", "team", "league"].includes(entityType) || !token || token.length > 8192 || /\s/.test(token) || signal?.aborted || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid review request");
   url.pathname = "/api/review-access";
   url.searchParams.set("entityType", entityType); url.searchParams.set("entityId", id);
   const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });

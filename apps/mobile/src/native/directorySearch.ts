@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { awaitAbortable } from "./awaitAbortable.ts";
+import { rankSearch } from "../../../../lib/directory/search-relevance.ts";
 import { directoryNameFilter } from "../../../../lib/directory/name-search.ts";
 export type SearchKind = "teams" | "women" | "leagues" | "womens-leagues" | "players" | "coaches";
 export type SearchRow = { id: string; name?: string | null; display_name?: string | null; username?: string | null; country?: string | null; current_country?: string | null; city?: string | null; player_verified?: boolean | null };
@@ -66,7 +67,7 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
     if (result.error || !Array.isArray(result.data)) return failure(kind);
     const rows = result.data.filter((row): row is SearchRow => Boolean(row && typeof row.id === "string" && searchResultPath(kind, row.id)));
     if (exact) return {...empty(kind), rows: rows.filter(row => typeof row.username === "string" && row.username.toLowerCase() === exact && (!verifiedOnly || row.player_verified === true)).slice(0, 1)};
-    return {kind, rows: rows.slice(0, PAGE_SIZE), failed: false, hasMore: result.data.length > PAGE_SIZE && offset < MAX_OFFSET};
+    return {kind, rows: rankSearch(rows.slice(0, PAGE_SIZE),searchTerm,row=>({primary:[row.name??"",row.display_name??"",row.username??""],secondary:[row.country??"",row.current_country??"",row.city??""]})), failed: false, hasMore: result.data.length > PAGE_SIZE && offset < MAX_OFFSET};
   });
   let settled: PromiseSettledResult<SearchGroup>[];
   try { settled = await Promise.allSettled(requests); } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }

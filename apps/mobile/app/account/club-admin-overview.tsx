@@ -1,3 +1,4 @@
+import {useRouter} from "expo-router";
 import {useEffect,useState} from "react";
 import { ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
@@ -20,7 +21,7 @@ export default function ClubAdminOverviewScreen(){
   : <View style={{padding:16}}><Text style={{color:t.foreground}}>{clubOverviewText(language,"unavailable")}</Text></View>;
 }
 function ClubOverview({owner}:{owner:string}){
- const t=useEntryTheme(),{language}=useNativeLanguage();
+ const t=useEntryTheme(),{language}=useNativeLanguage(),router=useRouter();
  const copy=(key:ClubOverviewCopyKey)=>clubOverviewText(language,key);
  const format=new Intl.NumberFormat(language);
  const [rows,setRows]=useState<ClubOverviewRow[]|null>(null),[message,setMessage]=useState<ClubOverviewCopyKey|"">("checking"),[revision,setRevision]=useState(0);
@@ -61,6 +62,7 @@ function ClubOverview({owner}:{owner:string}){
   {rows?.length?rows.map(club=><GlassCard key={club.id} style={{gap:6}}>
    <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{club.name}</Text>
    {[[copy("members"),club.fanMembers],[copy("posts"),club.publishedWeek],[copy("joins"),club.pendingJoins],[copy("reports"),club.openReports]].map(([label,count])=><Text key={label} style={{color:t.muted}}>{label}: {typeof count==="number"?format.format(count):copy("missing")}</Text>)}
+   <Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:club.id}})}>View team</Button>
   </GlassCard>):rows?<Text style={{color:t.muted}}>{copy("empty")}</Text>:null}
  </ScrollView>;
 }
