@@ -3,7 +3,7 @@ import {Platform,Text,TextInput,View} from "react-native";
 import {randomUUID} from "expo-crypto";
 import {File,Paths} from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import {talentDraftText,talentHandle,type PublicProspect,type TalentRole} from "../../../lib/network/premium-talent";
+import {talentDraftText,talentHandle,type PublicProspect,type TalentRole} from "../../../lib/mobile-copy/premium-talent";
 import {supabase} from "../src/lib/supabase";
 import {firstPartyJsonFetch} from "../src/native/firstPartyJsonFetch";
 import {readWithDeadline} from "../src/native/readDeadline";
