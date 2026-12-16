@@ -1,5 +1,10 @@
 "use client";
-import { repostFeedPost } from "../../apps/mobile/src/native/feedClient";
+import { DestructiveActionDialog } from "../../components/DestructiveActionDialog";
+import { useLanguage } from "../../components/LanguageProvider";
+import { socialFeedbackText } from "../../lib/mobile-copy/social-feedback-copy";
+import { contentDeletionText } from "../../lib/mobile-copy/content-deletion-copy";
+
+import { deleteOwnedFeedComment, deleteOwnedFeedPost, repostFeedPost } from "../../apps/mobile/src/native/feedClient";
 import { splitFeedSocialText, splitFeedTopics } from "../../apps/mobile/src/native/feedExplore";
 import { canBrowsePlayers } from "../../apps/mobile/src/native/playerProfiles";
 import HoopFeedIdentityPanel from "../../components/HoopFeedIdentityPanel";
@@ -117,6 +122,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [tag, setTag] = useState<EntityTag | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [body,setBody]=useState(""); const [typeFilter,setTypeFilter]=useState<TypeFilter>("All Posts"); const [photos,setPhotos]=useState<File[]>([]); const [previews,setPreviews]=useState<string[]>([]); const [composerMode,setComposerMode]=useState<"post"|"poll"|"news">("post"); const [composerExpanded,setComposerExpanded]=useState(false); const [pollDraft,setPollDraft]=useState<string[]>(["",""]); const [votes,setVotes]=useState<Record<string,VoteState>>({}); const [savedMap,setSavedMap]=useState<Record<string,boolean>>({}); const [carouselIdx,setCarouselIdx]=useState<Record<string,number>>({}); const [video,setVideo]=useState<File|null>(null); const [videoPreview,setVideoPreview]=useState("");
+  const {language,t}=useLanguage();
+  const [deleteIntent,setDeleteIntent]=useState<{owner:string;post:Post;comment?:Comment}|null>(null);
+  const [deleting,setDeleting]=useState(false);
+  const deleteLock=useRef(false);
   const [user,setUser]=useState<any>(null); const [profile,setProfile]=useState<Profile|null>(null); const [adminRole,setAdminRole]=useState<string|null>(null); const [subscription,setSubscription]=useState<Subscription|null>(null);
   const [msg,setMsg]=useState(""); const [refreshing,setRefreshing]=useState(false); const [mediaPickerOpen,setMediaPickerOpen]=useState(false); const [loading,setLoading]=useState(true); const [posting,setPosting]=useState(false); const [now,setNow]=useState(0); const pendingChecksRef = useRef<Set<string>>(new Set()); const textareaRef = useRef<HTMLTextAreaElement|null>(null); const touchStartY = useRef<number|null>(null);
   const publication = useRef<"idle" | "sending" | "unconfirmed">("idle");
@@ -736,7 +745,46 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     }catch(e:any){console.error("HoopFeed comment failed",e);reportError("That comment couldn't be posted. Please try again.");}finally{commentRequests.current.delete(post_id);setSendingComments(x=>({...x,[post_id]:false}));}
   }
 
-  async function del(p:Post){if(!user||p.author_id!==user.id)return;if(!confirm("Delete this HoopFeed post?"))return;const {error}=await supabase.from("feed_posts").delete().eq("id",p.id);if(error){console.error("HoopFeed delete failed",error);setMsg("That post couldn't be deleted. Please try again.");return;}{const marker="/storage/v1/object/public/feed-images/";const urls=[...((p.image_urls&&p.image_urls.length)?p.image_urls:[]),...(p.image_url?[p.image_url]:[])];const paths=urls.map(u=>{const i=u.indexOf(marker);return i>=0?u.slice(i+marker.length):"";}).filter(Boolean);if(paths.length)await supabase.storage.from("feed-images").remove(paths);}if(p.video_url){const marker="/storage/v1/object/public/feed-videos/";const i=p.video_url.indexOf(marker);if(i>=0)await supabase.storage.from("feed-videos").remove([p.video_url.slice(i+marker.length)]);}await load(user);}
+  async function confirmFeedDeletion(){
+    const intent=deleteIntent;
+    if(!intent||!user||intent.owner!==user.id||!access||deleteLock.current)return;
+    const {post:p,comment}=intent;
+    if(comment?comment.author_id!==intent.owner||comment.post_id!==p.id:p.author_id!==intent.owner)return;
+    deleteLock.current=true;setDeleting(true);
+    try{
+      const session=await verified();
+      if(!session||session.owner!==intent.owner)return;
+      if(comment)await deleteOwnedFeedComment(supabase,intent.owner,p.id,comment.id);
+      else await deleteOwnedFeedPost(supabase,intent.owner,p.id);
+      await assertCurrentScope(session);
+      if(comment){
+        setComments(previous=>({...previous,[p.id]:(previous[p.id]??[]).filter(row=>row.id!==comment.id).map(row=>row.parent_id===comment.id?{...row,parent_id:null}:row)}));
+        setReplyTargets(previous=>previous[p.id]?.id===comment.id?{...previous,[p.id]:null}:previous);
+        setCommentErrors(previous=>({...previous,[p.id]:""}));
+      }else{
+        setPosts(previous=>previous.filter(row=>row.id!==p.id));
+        // Only clean up media paths originally owned by this account, after a confirmed post deletion.
+        const urls=[...(p.image_urls??[]),...(p.image_url?[p.image_url]:[]),...(p.video_url?[p.video_url]:[])];
+        for(const bucket of ["feed-images","feed-videos"] as const){
+          const marker="/storage/v1/object/public/"+bucket+"/";
+          const paths=[...new Set(urls.flatMap(value=>{
+            const index=value.indexOf(marker);
+            const path=index<0?"":value.slice(index+marker.length);
+            return path.startsWith(intent.owner+"/") ? [path] : [];
+          }))];
+          if(paths.length) {
+            await assertCurrentScope(session);
+            await supabase.storage.from(bucket).remove(paths);
+          }
+        }
+      }
+      await assertCurrentScope(session);
+      setMsg(contentDeletionText(language,"deleted"));
+    }catch{
+      if(comment)setCommentErrors(previous=>({...previous,[p.id]:contentDeletionText(language,"unconfirmed")}));
+      else setMsg(contentDeletionText(language,"unconfirmed"));
+    } finally {deleteLock.current=false;setDeleting(false);setDeleteIntent(value=>value===intent?null:value);}
+  }
 
   const title = <h1 className="visually-hidden">HoopFeed</h1>;
 
@@ -864,7 +912,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         <button type="button" className="hc-feed-action-pill" onClick={() => setCollections({owner:user.id,postId:p.id})}>Add to collection</button>}
       {p.author_id===user?.id&&<details className="hc-feed-post-more">
         <summary aria-label="More post actions">•••</summary>
-        <div className="hc-feed-post-more__menu"><button type="button" onClick={()=>void del(p)}>Delete post</button></div>
+        <div className="hc-feed-post-more__menu"><button type="button" disabled={deleting} onClick={()=>setDeleteIntent({owner:user.id,post:p})}>{t("delete")}</button></div>
       </details>}{p.author_id!==user.id&&<HoopFeedReportAction key={user.id+":"+p.id} uid={user.id} postId={p.id} authorId={p.author_id} />}</FeedActionRow>
       {directShare?.postId===p.id&&user?.id&&access&&<HoopFeedDirectShare key={user.id+":"+p.id} owner={user.id} postId={p.id} onClose={()=>setDirectShare(null)} onPost={()=>{}}/>}
       {repostDraft?.postId===p.id&&<form className="card" onSubmit={event=>{event.preventDefault();void submitRepost();}}>
@@ -883,6 +931,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
               {canReply && <button type="button" onClick={() => setReplyTargets(current => ({
                 ...current, [p.id]: { id: c.id, name: c.profiles?.display_name || "Member" },
               }))}>Reply</button>}
+              {c.author_id===user.id&&<button type="button" disabled={deleting} aria-label={contentDeletionText(language,c.parent_id?"deleteReply":"deleteComment")} onClick={()=>setDeleteIntent({owner:user.id,post:p,comment:c})}>{t("delete")}</button>}
               {c.author_id!==user.id&&<HoopFeedReportAction key={user.id+":"+c.id} uid={user.id} postId={p.id} authorId={c.author_id} commentId={c.id} />}
             </div>
           </article>)}
@@ -926,5 +975,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     </FeedEmptyState>}
     {visiblePosts.length > visibleLimit && <button type="button" className="btn dark" onClick={() => setVisibleLimit(limit => limit + 30)}>Show more posts</button>}
   </section>
+    {deleteIntent&&deleteIntent.owner===user.id&&<DestructiveActionDialog
+      title={deleteIntent.comment?contentDeletionText(language,deleteIntent.comment.parent_id?"deleteReply":"deleteComment"):socialFeedbackText(language,"deleteTitle")}
+      body={deleteIntent.comment?contentDeletionText(language,"commentBody"):socialFeedbackText(language,"deleteBody")}
+      cancelLabel={t("cancel")} actionLabel={t("delete")} busyLabel={contentDeletionText(language,"working")} busy={deleting}
+      onCancel={()=>setDeleteIntent(null)} onConfirm={()=>void confirmFeedDeletion()}/>}
   </div></main></PageShell>;
 }

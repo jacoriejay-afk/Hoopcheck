@@ -12,7 +12,7 @@ import { motion } from "../src/motion/config";
 const VERTICAL_INTENT = [-8, 8] as const;
 const HORIZONTAL_FAILURE = [-18, 18] as const;
 
-export function Sheet({ open, onClose, title, children, dismissible = true }: { dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close" }: { closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<BottomSheetModal>(null);
   const current = useRef({ open, dismissible, onClose });
   const theme = useEntryTheme();
@@ -76,7 +76,7 @@ export function Sheet({ open, onClose, title, children, dismissible = true }: { 
         style={{ paddingHorizontal: theme.spacing.xl, paddingTop: theme.spacing.sm, paddingBottom: Math.max(insets.bottom, theme.spacing.xxl) + theme.spacing.sm, gap: theme.spacing.lg }}>
         <Text accessibilityRole="header" style={{ ...theme.type.sheetTitle, color: theme.foreground, fontFamily:"HoopCheckDisplay", fontWeight:"400" }}>{title}</Text>
         {children}
-        <Pressable accessibilityRole="button" disabled={!dismissible} accessibilityState={{ disabled: !dismissible }} onPress={requestClose} style={({pressed})=>({ minHeight: theme.touch.prominent, justifyContent:"center", alignItems:"center", borderRadius:theme.radius.control, borderWidth:1, borderColor:theme.border, opacity: !dismissible ? .5 : pressed ? .75 : 1 })}><Text style={{ color: theme.accentText, fontWeight:"700" }}>Close</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={!dismissible} accessibilityState={{ disabled: !dismissible }} onPress={requestClose} style={({pressed})=>({ minHeight: theme.touch.prominent, justifyContent:"center", alignItems:"center", borderRadius:theme.radius.control, borderWidth:1, borderColor:theme.border, opacity: !dismissible ? .5 : pressed ? .75 : 1 })}><Text style={{ color: theme.accentText, fontWeight:"700" }}>{closeLabel}</Text></Pressable>
       </View>
     </BottomSheetScrollView>
   </BottomSheetModal>;

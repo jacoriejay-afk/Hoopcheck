@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
+import { DestructiveActionDialog } from "../../../../components/DestructiveActionDialog";
 import { PageShell } from "../../../../components/LayoutSystem";
 import HoopLoading from "../../../../components/HoopLoading";
 import { useLanguage } from "../../../../components/LanguageProvider";
@@ -36,9 +37,12 @@ export default function TeamFanGroupPage() {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [removal,setRemoval]=useState<{owner:string;team:string;postId:string}|null>(null);
+  const removalLock=useRef(false);
   const teamProfileHref = (teamBasketballSide === "womens" ? "/womens/" : "/teams/") + teamId;
 
   const clearGroup = useCallback(() => {
+    setRemoval(null);
     setSummary(null);
     setIsModerator(false);
     setIsFan(false);
@@ -136,7 +140,7 @@ export default function TeamFanGroupPage() {
     setBusy(true); setMessage("");
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) { setMessage("Your session expired. Please sign in again."); return; }
+      if (!session?.access_token || session.user.id!==user.id) { setMessage("Your session expired. Please sign in again."); return; }
       const form = new FormData();
       form.append("action", action); form.append("team_id", teamId);
       Object.entries(values).forEach(([key, value]) => form.append(key, value));
@@ -191,7 +195,7 @@ export default function TeamFanGroupPage() {
         <header className="hc-feed-post-header"><div className="hc-feed-shared-author"><div className="hc-feed-post-author__meta"><strong>{post.profiles?.display_name || "Fan"}</strong><small>{new Date(post.created_at).toLocaleString()}</small></div></div><span className="hc-feed-post-topic">{summary.group_name}</span>{post.is_pinned && <span className="hc-feed-post-topic">PINNED</span>}</header>
         {post.body && <div className="hc-feed-post-body"><p>{post.body}</p></div>}
         {post.image_src && <img src={post.image_src} alt="Fan Group post" className="hc-feed-post-image"/>}
-        <div className="hc-team-fan-group-post-actions">{canParticipate && <button type="button" className="hc-feed-action-pill" onClick={() => { const reason = window.prompt("Why are you reporting this post?"); if (reason) void act("report_post", { post_id: post.id, reason }); }}>Report</button>}{isModerator && <><button type="button" className="hc-feed-action-pill" onClick={() => void act("pin_post", { post_id: post.id })}>Pin</button><button type="button" className="hc-feed-action-pill" onClick={() => void act("remove_post", { post_id: post.id })}>Remove</button></>}</div>
+        <div className="hc-team-fan-group-post-actions">{canParticipate && <button type="button" className="hc-feed-action-pill" onClick={() => { const reason = window.prompt("Why are you reporting this post?"); if (reason) void act("report_post", { post_id: post.id, reason }); }}>Report</button>}{isModerator && <><button type="button" className="hc-feed-action-pill" onClick={() => void act("pin_post", { post_id: post.id })}>Pin</button><button type="button" className="hc-feed-action-pill" disabled={busy} onClick={() => setRemoval({owner:user.id,team:teamId,postId:post.id})}>Remove</button></>}</div>
         <div className="hc-team-fan-group-comments">{(comments[post.id] || []).map(c => <p key={c.id}><strong>{c.profiles?.display_name || "Fan"}:</strong> {c.body}</p>)}{canParticipate && <div><input value={commentDrafts[post.id] || ""} maxLength={1000} onChange={e => setCommentDrafts(old => ({ ...old, [post.id]: e.target.value }))} placeholder="Write a comment…" /><button className="btn" disabled={busy || !commentDrafts[post.id]?.trim()} onClick={() => void comment(post.id)}>Send</button></div>}</div>
       </article>) : <section className="dashboard-card hc-feed-empty hc-feed-shared-empty"><span className="eyebrow">CLUB FAN GROUPS</span><h2>{canParticipate ? `No posts yet — be the first to post for ${teamName}.` : "No posts yet"}</h2><p className="muted">Posts from {teamName} fans will appear here.</p>{canParticipate && <button type="button" className="btn" onClick={() => document.getElementById("fan-group-post-body")?.focus()}>Be the first to post</button>}</section>}</section>
     </>}
@@ -199,6 +203,14 @@ export default function TeamFanGroupPage() {
 
       <div><h3>Members ({members.length})</h3>{members.map(m => <div className="hc-team-fan-group-member-row" key={m.user_id}><span>{m.display_name || "Fan"}{m.moderator_type ? " · " + m.moderator_type.replaceAll("_", " ") : ""}</span>{!m.moderator_type && <button className="hc-feed-action-pill" onClick={() => void act("appoint_co_moderator", { user_id: m.user_id })}>Make co-moderator</button>}{m.moderator_type === "fan_co_moderator" && <button className="hc-feed-action-pill" onClick={() => void act("remove_co_moderator", { user_id: m.user_id })}>Remove moderator</button>}<button className="hc-feed-action-pill" onClick={() => void act("remove_member", { user_id: m.user_id })}>Remove member</button></div>)}</div>
     </section>}
+    {removal?.owner===user?.id&&removal?.team===teamId&&isModerator&&<DestructiveActionDialog
+      title="Remove this post?" body="The post will no longer be visible in this club fan group."
+      cancelLabel="Keep post" actionLabel="Remove post" busyLabel="Removing…" busy={busy}
+      onCancel={()=>setRemoval(null)} onConfirm={()=>{
+        if(busy||removalLock.current||!posts.some(post=>post.id===removal.postId))return;
+        removalLock.current=true;
+        void act("remove_post",{post_id:removal.postId}).finally(()=>{removalLock.current=false;setRemoval(value=>value===removal?null:value);});
+      }}/>}
     {message && <p className="hc-feed-message" role="status">{message}</p>}
   </div></main></PageShell>;
 }

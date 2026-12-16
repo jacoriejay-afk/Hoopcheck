@@ -1,3 +1,4 @@
+import { DestructiveActionSheet } from "../../../components/DestructiveActionSheet";
 import { firstPartyTextFormFetch } from "../../../src/native/firstPartyJsonFetch";
 import { GroupMasthead } from "../../../components/GroupCourtside";
 import { EntityArtwork } from "../../../components/EntityArtwork";
@@ -124,10 +125,14 @@ export default function ClubGroup() {
           {access?.moderator ? <><Pressable accessibilityRole="button" disabled={busy || post.is_pinned} onPress={() => void act("pin_post", { postId: post.id })} style={touch}><Text style={{ color: theme.accent }}>{post.is_pinned ? "Pinned" : "Pin post"}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={() => setConfirmRemoval(post.id)} style={touch}><Text style={{ color: theme.accent }}>Remove post</Text></Pressable></> : null}
         </View>
         {report?.scope === scope && report.postId === post.id ? <View style={{ gap: 8 }}><TextInput accessibilityLabel="Group post report reason" value={report.text} maxLength={500} onChangeText={value => setReport({ scope, postId: post.id, text: value })} style={{ ...copy, minHeight: 48, padding: 12, backgroundColor: theme.input }} /><Button secondary disabled={busy || report.text.trim().length < 3} onPress={() => void act("report_post", { postId: post.id, text: report.text }).then(ok => { if (ok) setReport(null); })}>Send group report</Button><Button secondary onPress={() => setReport(null)}>Cancel group report</Button></View> : null}
-        {confirmRemoval === post.id && access?.moderator ? <View style={{ gap: 8 }}><Text style={copy}>Remove this post from the club group?</Text><Button secondary disabled={busy} onPress={() => void act("remove_post", { postId: post.id }).then(ok => { if (ok) setConfirmRemoval(null); })}>Confirm remove post</Button><Button secondary onPress={() => setConfirmRemoval(null)}>Keep post</Button></View> : null}
+
         {openComments[post.id] ? <GroupComments key={`${uid}:${post.id}`} userId={uid!} teamId={teamId} postId={post.id} canWrite={participates} /> : null}
       </GlassCard>}
       ListFooterComponent={current?.more ? <Button secondary disabled={loading || busy} onPress={() => void load(current.page + 1)}>More group posts</Button> : access && canReadPosts(access) && !current?.posts.length && !loading ? <Text style={{ color: theme.muted }}>No club group posts yet.</Text> : null}
     />
+    <DestructiveActionSheet open={Boolean(confirmRemoval&&access?.moderator&&canBrowse)}
+      title="Remove this post?" body="The post will no longer be visible in this club fan group."
+      actionLabel="Remove post" cancelLabel="Keep post" busyLabel="Removing…" busy={busy}
+      onCancel={()=>setConfirmRemoval(null)} onConfirm={()=>{if(confirmRemoval&&access?.moderator&&current?.posts.some(post=>post.id===confirmRemoval))void act("remove_post",{postId:confirmRemoval}).then(ok=>{if(ok)setConfirmRemoval(value=>value===confirmRemoval?null:value);});}}/>
   </KeyboardAvoidingView>;
 }

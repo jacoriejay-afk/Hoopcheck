@@ -1,3 +1,5 @@
+import { DestructiveActionSheet } from "../components/DestructiveActionSheet";
+import { contentDeletionText } from "../../../lib/mobile-copy/content-deletion-copy";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {isOfficialHoopCheckAuthor,officialHoopCheckIdentity} from "../../../lib/hoopfeed/official-identity";
 import { useNativeChromeHidden } from "../src/native/nativeChromeVisibility";
@@ -39,7 +41,7 @@ import { CommunityWordmark } from "../components/BrandLockup";
 import { GlassSurface } from "../components/GlassSurface";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Alert, Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, Platform, useWindowDimensions } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, Platform, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -76,7 +78,7 @@ import { MentionSuggestions } from "../components/MentionSuggestions";
 import { IdentityTagPanel } from "../components/IdentityTagPanel";
 import { identityTagsEnabled } from "../src/native/identityTags";
 import { insertMention, mentionLookupEnabled } from "../src/native/mentionSuggestions";
-import { deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
+import { deleteOwnedFeedComment, deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
 export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
@@ -103,6 +105,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const canRead = Boolean(uid && account?.features.canReadHoopFeed && !offline);
   const canWrite = Boolean(uid && account?.features.canWriteHoopFeed && !offline);
   const [composerExpanded, setComposerExpanded] = useState(false);
+  const [deleteIntent, setDeleteIntent] = useState<{scope:string;postId:string;commentId?:string;reply?:boolean}|null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletionLock=useRef(false);
   const [postMenu, setPostMenu] = useState<{scope:string;id:string}|null>(null);
   const [collections,setCollections]=useState<{scope:string;postId?:string}|null>(null);
   const [sharePanel,setSharePanel]=useState<{scope:string;id:string}|null>(null);
@@ -563,17 +568,37 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   }
   function confirmDelete(post: FeedPost) {
     if (!uid || post.author_id !== uid) return;
-    Alert.alert(feedback("deleteTitle"), feedback("deleteBody"), [
-      { text: ft("Cancel"), style: "cancel" },
-      { text: ft("Delete"), style: "destructive", onPress: () => void action(`delete:${post.id}`, async () => {
-        await token();
-        await deleteOwnedFeedPost(supabase, uid, post.id);
-        if (viewer.current.uid !== uid || viewer.current.scope !== scope) return;
-        setRows(previous => previous.scope === scope
-          ? { scope, posts: previous.posts.filter(item => item.id !== post.id) }
-          : previous);
-      }) },
-    ]);
+    if(deletionLock.current)return;
+    setDeleteIntent({scope,postId:post.id});
+  }
+  async function commitDeletion() {
+    const intent=deleteIntent;
+    const current=()=>viewer.current.uid===uid&&viewer.current.scope===scope&&viewer.current.canRead&&viewer.current.focused;
+    if(!uid||!intent||intent.scope!==scope||!current()||deletionLock.current)return;
+    const {postId,commentId}=intent;
+    if(commentId && (comments.owner!==uid||!comments.values[postId]?.rows.some(row=>row.id===commentId&&row.author_id===uid)))return;
+    deletionLock.current=true;setDeleting(true);
+    try {
+      await token();
+      if(!current())return;
+      if(commentId) await deleteOwnedFeedComment(supabase,uid,postId,commentId);
+      else await deleteOwnedFeedPost(supabase,uid,postId);
+      if(!current())return;
+      if(commentId){
+        commentRequests.current.delete(postId);
+        setComments(previous=>{
+          const page=previous.values[postId];
+          return previous.owner===uid&&page?{owner:uid,values:{...previous.values,[postId]:{...page,loading:false,rows:page.rows.filter(row=>row.id!==commentId).map(row=>row.parent_id===commentId?{...row,parent_id:null}:row)}}}:previous;
+        });
+        setReply(previous=>previous?.owner===uid&&previous.id===commentId?null:previous);
+        void loadComments(postId,0);
+      } else {
+        setRows(previous=>previous.scope===scope?{scope,posts:previous.posts.filter(item=>item.id!==postId)}:previous);
+      }
+      setMessage(contentDeletionText(language,"deleted"));
+    } catch {
+      if(current())setMessage(contentDeletionText(language,"unconfirmed"));
+    } finally {deletionLock.current=false;setDeleting(false);setDeleteIntent(value=>value===intent?null:value);}
   }
   function openTopic(topic: string) {
     if (!uid || !focused || !blocksVerified || !viewer.current.canRead || viewer.current.uid !== uid || viewer.current.scope !== scope) return;
@@ -718,7 +743,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
                 await load();
               }
             })}>{post.is_pinned ? "Remove profile highlight" : "Highlight on profile"}</Button> : null}
-          {post.author_id===uid&&postMenu?.scope===scope&&postMenu.id===post.id?<Pressable accessibilityRole="button" accessibilityLabel={feedLabel("deletePost")} disabled={Boolean(pending[`delete:${post.id}`])} onPress={()=>{setPostMenu(null);confirmDelete(post);}} style={{...touch,alignSelf:"flex-end",flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="trash-outline" size={17} color={theme.accent}/><Text style={linkStyle}>{ft("Delete")}</Text></Pressable>:null}
+          {post.author_id===uid&&postMenu?.scope===scope&&postMenu.id===post.id?<Pressable accessibilityRole="button" accessibilityLabel={feedLabel("deletePost")} disabled={deleting} onPress={()=>{setPostMenu(null);confirmDelete(post);}} style={{...touch,alignSelf:"flex-end",flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="trash-outline" size={17} color={theme.accent}/><Text style={linkStyle}>{ft("Delete")}</Text></Pressable>:null}
           {identityTagsEnabled && mentionLookupEnabled && canWrite && !reels && post.author_id===uid && !post.expires_at && postMenu?.scope===scope && postMenu.id===post.id?<Button secondary onPress={()=>{setPostMenu(null);setTagPanel({scope,postId:post.id});}}>Tag accounts</Button>:null}
           {uid&&post.author_id!==uid&&postMenu?.scope===scope&&postMenu.id===post.id?<FeedReport key={`${scope}:${post.id}`} uid={uid} postId={post.id} authorId={post.author_id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/>:null}
           {post.shared_post_id && isFeedId(post.shared_post_id) ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/feed", params: { post: post.shared_post_id! } })} style={touch}>
@@ -752,7 +777,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{feedCopy("comments")}</Text>
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
             {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.rows.length?page.offset:0)}>{ft("Try again")}</Button></View> : null}
-            {page && !page.loading && !page.error && !page.rows.length ? <Text style={{ color: theme.muted }}>{feedCopy("commentsEmpty")}</Text> : page?.rows.map(comment => <View key={comment.id} style={{ paddingStart: comment.parent_id ? 12 : 0, borderStartWidth: comment.parent_id ? 2 : 0, borderColor: theme.border }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={cell&&comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text><Text style={textStyle}>{socialText(comment.body)}</Text></View></View><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} onPress={() => setReply({ owner: uid!, postId: post.id, id: comment.id, name: comment.profiles?.display_name || "HoopCheck member" })} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
+            {page && !page.loading && !page.error && !page.rows.length ? <Text style={{ color: theme.muted }}>{feedCopy("commentsEmpty")}</Text> : page?.rows.map(comment => <View key={comment.id} style={{ paddingStart: comment.parent_id ? 12 : 0, borderStartWidth: comment.parent_id ? 2 : 0, borderColor: theme.border }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={cell&&comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text><Text style={textStyle}>{socialText(comment.body)}</Text></View></View><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} onPress={() => setReply({ owner: uid!, postId: post.id, id: comment.id, name: comment.profiles?.display_name || "HoopCheck member" })} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
             {page?.loading && page.rows.length ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{feedCopy("commentsLoading")}</Text>:null}
             {page?.more ? <Button secondary disabled={page.loading} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
@@ -826,6 +851,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>:null}
+    <DestructiveActionSheet open={!!deleteIntent&&deleteIntent.scope===scope&&focused&&canRead}
+      title={deleteIntent?.commentId?contentDeletionText(language,deleteIntent.reply?"deleteReply":"deleteComment"):feedback("deleteTitle")}
+      body={deleteIntent?.commentId?contentDeletionText(language,"commentBody"):feedback("deleteBody")}
+      actionLabel={ft("Delete")} cancelLabel={ft("Cancel")} busyLabel={contentDeletionText(language,"working")}
+      busy={deleting} onCancel={()=>setDeleteIntent(null)} onConfirm={()=>void commitDeletion()}/>
   </View></SafeAreaView>;
 }
 export default function FeedRoute() { return <FeedScreen />; }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DestructiveActionDialog } from "../../../components/DestructiveActionDialog";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
 
@@ -12,6 +13,8 @@ export default function HoopGroupsModeration() {
   const [reports,setReports]=useState<Report[]>([]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState("");
+  const [decision,setDecision]=useState<{id:string;status:"approved"|"rejected"|"removed"}|null>(null);
+  const lock=useRef(false);
   const [error,setError]=useState("");
   const [unavailable,setUnavailable]=useState(false);
   const token=useCallback(async ()=>{
@@ -36,7 +39,8 @@ export default function HoopGroupsModeration() {
   useEffect(()=>{void load();},[load]);
 
   async function change(id:string,status:"approved"|"rejected"|"removed"){
-    if(busy || !window.confirm(`Confirm ${status} for this community post?`))return;
+    if(busy || lock.current)return;
+    lock.current=true;
     setBusy(id);setError("");
     try{
       const auth=await token();
@@ -44,10 +48,14 @@ export default function HoopGroupsModeration() {
       if(!response.ok)throw Error("Change was not recorded. Refresh and try again.");
       await load();
     }catch(failure){setError(failure instanceof Error?failure.message:"Moderation action failed.");}
-    finally{setBusy("");}
+    finally{lock.current=false;setBusy("");setDecision(null);}
   }
   return <main className="page-shell hc-group-moderation"><div className="page-container" style={{maxWidth:1050}}>
     <header style={{margin:"22px 0"}}><p className="eyebrow">HOOPCHECK SAFETY</p><h1>HoopGroups moderation</h1><p className="muted">Approve or reject pending messages and remove reported posts. Every action uses a checked moderator role and an atomic audit log.</p><Link href="/admin/directory">Admin Control Center</Link></header>
+    {decision&&<DestructiveActionDialog title={decision.status==="approved"?"Approve this post?":decision.status==="rejected"?"Reject this post?":"Remove this post?"}
+      body={decision.status==="approved"?"The post will be visible to eligible group members.":decision.status==="rejected"?"The post will not be published.":"The post will no longer be visible to group members."}
+      cancelLabel="Cancel" actionLabel={decision.status==="approved"?"Approve":decision.status==="rejected"?"Reject":"Remove post"} busyLabel="Saving…" busy={!!busy}
+      onCancel={()=>setDecision(null)} onConfirm={()=>void change(decision.id,decision.status)}/>}
     {loading&&<p role="status">Loading moderation queue…</p>}
     {unavailable&&<section className="dashboard-card"><h2>Not yet active</h2><p>The HoopGroups backend and server moderation flag must pass security acceptance before this queue becomes available.</p></section>}
     {error&&<p role="alert">{error}</p>}
@@ -56,8 +64,8 @@ export default function HoopGroupsModeration() {
         {posts.length?posts.map(post=><article key={post.id} style={{borderTop:"1px solid var(--hc-card-border,var(--border))",padding:"16px 0",overflowWrap:"anywhere"}}>
           <small>{new Date(post.created_at).toLocaleString()} · Channel {post.channel_id}</small>
           <p>{post.body}</p><div className="actions" style={{display:"flex",gap:10,flexWrap:"wrap"}}>
-            <button type="button" className="btn" disabled={Boolean(busy)} onClick={()=>void change(post.id,"approved")}>Approve</button>
-            <button type="button" className="btn dark" disabled={Boolean(busy)} onClick={()=>void change(post.id,"rejected")}>Reject</button>
+            <button type="button" className="btn" disabled={Boolean(busy)} onClick={()=>setDecision({id:post.id,status:"approved"})}>Approve</button>
+            <button type="button" className="btn dark" disabled={Boolean(busy)} onClick={()=>setDecision({id:post.id,status:"rejected"})}>Reject</button>
           </div>
         </article>):<p className="muted">No posts awaiting moderation.</p>}
       </section>
@@ -68,7 +76,7 @@ export default function HoopGroupsModeration() {
             <small>{new Date(report.created_at).toLocaleString()} · {post?.moderation_status||"Post unavailable"}</small>
             <p><strong>Reported:</strong> {post?.body || "The post is unavailable."}</p>
             <p><strong>Reason:</strong> {report.reason}</p>
-            {post?.moderation_status==="approved"&&<button type="button" className="btn dark" disabled={Boolean(busy)} onClick={()=>void change(post.id,"removed")}>Remove post</button>}
+            {post?.moderation_status==="approved"&&<button type="button" className="btn dark" disabled={Boolean(busy)} onClick={()=>setDecision({id:post.id,status:"removed"})}>Remove post</button>}
           </article>;
         }):<p className="muted">No reports have been filed.</p>}
       </section>

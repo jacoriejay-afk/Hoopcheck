@@ -406,6 +406,17 @@ export async function deleteOwnedFeedPost(client: SupabaseClient, userId: string
   });
 }
 
+/** Delete only the signed-in author's exact comment. Replies are detached, not deleted, by the existing foreign key. */
+export async function deleteOwnedFeedComment(client: SupabaseClient, userId: string, postId: string, commentId: string) {
+  if (![userId, postId, commentId].every(value => uuid.test(value))) throw new Error("Invalid comment deletion request");
+  return withFeedReadSession(client,userId,async(header,signal)=>{
+    const result = await client.from("feed_post_comments").delete().eq("id",commentId).eq("post_id",postId)
+      .eq("author_id",userId).select("id").setHeader("Authorization",header).abortSignal(signal);
+    if (result.error || !Array.isArray(result.data) || result.data.length!==1 || result.data[0]?.id!==commentId)
+      throw new Error("This comment could not be deleted. Refresh before trying again.");
+  });
+}
+
 /** Deliver only a post identifier through the authenticated server's recipient authorization. */
 export async function sendFeedShare(origin: string, token: string, postId: string, recipientId: string, signal?: AbortSignal, request: NativeJsonFetch = fetch) {
   if (!validFeedToken(token) || signal?.aborted || !uuid.test(postId) || !uuid.test(recipientId)) throw new Error("Invalid share request");

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, deleteOwnedFeedComment, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -344,6 +344,7 @@ test("Checks, bookmarks, polls and deletion pin the initiating caller and reject
    db=>readPollTotals(db,id(1),uid),
    db=>toggleFeedCheck(db,uid,id(1),true),
    db=>deleteOwnedFeedPost(db,uid,id(1)),
+   db=>deleteOwnedFeedComment(db,uid,id(2),id(1)),
  ];
  for(const operation of operations){
    let calls=0,token="fixture-viewer";
@@ -351,7 +352,7 @@ test("Checks, bookmarks, polls and deletion pin the initiating caller and reject
      calls++; assert.equal(new Headers(options.headers).get("Authorization"),"Bearer fixture-viewer");
      token="replacement-viewer";
      const path=new URL(String(input)).pathname;
-     if(path.endsWith("/feed_posts"))return Response.json([{id:id(1)}]);
+     if(path.endsWith("/feed_posts")||path.endsWith("/feed_post_comments"))return Response.json([{id:id(1)}]);
      if(options.method==="DELETE")return new Response(null,{status:204});
      return Response.json([]);
    });
@@ -474,4 +475,27 @@ test('received feed shares are recipient-only reference rows and reject mismatch
   const changed=signedClient(async()=>Response.json([valid]));let reads=0;
   changed.auth.getSession=async()=>({data:{session:{user:{id:reads++===0?uid:id(9)},access_token:'fixture-viewer'}},error:null});
   await assert.rejects(readReceivedFeedShares(changed,uid));
+});
+
+test("owner comment deletion pins comment, post, owner and session and demands an exact receipt", async()=>{
+ const comment=id(5), post=id(6);
+ for(const response of [[{id:comment}],[],[{id:id(9)}],[{id:comment},{id:comment}]]){
+  let calls=0;
+  const db=signedClient(async(input,options)=>{
+   calls++;
+   const url=new URL(String(input));
+   assert.ok(url.pathname.endsWith("/feed_post_comments"));
+   assert.equal(options.method,"DELETE");
+   assert.equal(url.searchParams.get("id"),"eq."+comment);
+   assert.equal(url.searchParams.get("post_id"),"eq."+post);
+   assert.equal(url.searchParams.get("author_id"),"eq."+uid);
+   assert.equal(new Headers(options.headers).get("Authorization"),"Bearer fixture-viewer");
+   return Response.json(response);
+  });
+  if(response.length===1&&response[0].id===comment)await deleteOwnedFeedComment(db,uid,post,comment);
+  else await assert.rejects(deleteOwnedFeedComment(db,uid,post,comment),/could not be deleted/);
+  assert.equal(calls,1);
+  await assert.rejects(deleteOwnedFeedComment(db,uid,post,"invalid"),/Invalid/);
+  assert.equal(calls,1);
+ }
 });
