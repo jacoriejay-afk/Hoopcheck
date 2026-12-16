@@ -52,8 +52,8 @@ export function ChatMessageEnter({ children, fresh, incoming, active = true }: {
  * inferred from message delivery or presence: remote typing requires verified
  * typing data and can opt into this component when that exists.
  */
-export function ChatTypingBasketball({ active, label = "Composing a message" }: {
-  active: boolean; label?: string;
+export function ChatTypingBasketball({ active, label = "Composing a message", remote = false }: {
+  active: boolean; label?: string; remote?: boolean;
 }) {
   const reduced = useMotionSetting();
   const theme = useEntryTheme();
@@ -68,17 +68,21 @@ export function ChatTypingBasketball({ active, label = "Composing a message" }: 
     } else bounce.set(0);
     return () => cancelAnimation(bounce);
   }, [active, reduced, bounce]);
+  const dotA=useAnimatedStyle(()=>({opacity:0.45+0.55*bounce.get(),transform:[{translateY:-3*bounce.get()}]}));
+  const dotB=useAnimatedStyle(()=>({opacity:0.45+0.55*Math.sin(Math.PI*bounce.get()),transform:[{translateY:-3*Math.sin(Math.PI*bounce.get())}]}));
+  const dotC=useAnimatedStyle(()=>({opacity:1-0.55*bounce.get(),transform:[{translateY:-3*(1-bounce.get())}]}));
   const ball = useAnimatedStyle(() => ({
     transform: [{ translateY: -5 * bounce.get() },
       { rotateZ: `${bounce.get() * 14}deg` }],
   }));
   if (!active) return null;
-  return <View accessible accessibilityLabel={label} style={{
-    flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22,
+  return <View accessible accessibilityLabel={label} accessibilityLiveRegion={remote?"polite":"none"} style={{
+    flexDirection: "row", alignItems: "center", flexWrap:"wrap", gap: 5, minHeight: 26, maxWidth:"100%", alignSelf:"flex-start", borderRadius:14, paddingHorizontal:8, backgroundColor:theme.elevatedSurface,
   }}>
     <Animated.View pointerEvents="none" style={ball}>
       <Ionicons name="basketball-outline" size={15} color={theme.accent} />
     </Animated.View>
-    <Text style={{ color: theme.muted, fontSize: 11 }}>Drafting</Text>
+    {remote?<View accessible={false} style={{flexDirection:"row",alignItems:"center",gap:3}}>{[dotA,dotB,dotC].map((style,index)=><Animated.View key={index} style={[{width:4,height:4,borderRadius:2,backgroundColor:theme.accent},reduced?undefined:style]}/>)}</View>:null}
+    <Text style={{ color: theme.muted, fontSize: 12, flexShrink:1 }}>{remote?label:"Drafting"}</Text>
   </View>;
 }
