@@ -19,6 +19,7 @@ import HoopLoading from "../../components/HoopLoading";
 import { useAuthState } from "../../components/AuthProvider";
 import { useAccountWorkspaceAccess } from "../../components/useAccountWorkspaceAccess";
 import { categories, featureCategories, workspaceCategories, canDiscover } from "../../lib/directory/web-feature-catalog";
+import { useWebMarketNavigationReady } from "../../components/useWebMarketNavigationReady";
 import { rankSearch, searchAliases } from "../../lib/directory/search-relevance";
 import { useGlobalGroupSearch } from "../../apps/mobile/src/native/useGlobalGroupSearch";
 import "./search.css";
@@ -72,6 +73,7 @@ function SearchContent() {
   const offset = (page - 1) * pageSize;
   const { userId, signedIn } = useAuthState();
   const grants=useAccountWorkspaceAccess(userId,signedIn);
+  const marketAvailable=useWebMarketNavigationReady();
   const [roleContext, setRoleContext] = useState<{
     userId: string;
     accountType: string | null;
@@ -346,10 +348,10 @@ function SearchContent() {
       const access=category.access;
       if(category.href==="/players"&&(!roleReady||isFanAccount))return false;
       if(access==="owner"||access==="staff"||access==="ambassador")return Boolean(grants?.[access]);
-      return canDiscover(access,currentRole?.accountType??"");
+      return canDiscover(access,signedIn?currentRole?.accountType??"":"",marketAvailable);
     });
     return rankSearch(eligible,term,c=>({primary:[c.title,nativeFeatureText(language,c.title),...searchAliases(c.title)],secondary:[c.description,c.group]}),true).slice(0,8);
-  },[searchInput,typeFilter,countryFilter,verifiedOnly,roleReady,isFanAccount,grants,currentRole?.accountType,language]);
+  },[searchInput,typeFilter,countryFilter,verifiedOnly,roleReady,isFanAccount,grants,currentRole?.accountType,language,signedIn,marketAvailable]);
   const groupMatches=useGlobalGroupSearch(supabase,userId,searchInput,signedIn&&roleReady&&typeFilter==="all"&&!countryFilter&&!verifiedOnly&&process.env.NEXT_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED==="true"&&process.env.NEXT_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED==="true"&&process.env.NEXT_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED==="true");
   const feedTerm=searchInput.trim().slice(0,100);
   const feedSearchLink=signedIn&&roleReady&&typeFilter==="all"&&!countryFilter&&!verifiedOnly&&feedTerm.length>=2&&!feedTerm.startsWith("@") ? "/feed?"+new URLSearchParams({q:feedTerm}) : null;

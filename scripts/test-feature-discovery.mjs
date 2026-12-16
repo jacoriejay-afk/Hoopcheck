@@ -37,7 +37,7 @@ test("global search reuses role-filtered feature catalog and stable local rankin
  const web=source("app/search/page.tsx"),native=source("apps/mobile/components/FeatureDiscovery.tsx");
  assert.match(web,/useAccountWorkspaceAccess\(userId,signedIn\)/);
  assert.match(web,/Boolean\(grants\?\.\[access\]\)/);
- assert.match(web,/canDiscover\(access,currentRole\?\.accountType/);
+ assert.match(web,/canDiscover\(access,signedIn\?currentRole\?\.accountType[^;]*marketAvailable\)/);
  assert.match(native,/eligible:canBrowsePlayers\(role\)/);
  assert.match(native,/item\.eligible!==false/);
  assert.match(native,/rankSearch\(eligible,term/);
