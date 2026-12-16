@@ -7,7 +7,10 @@ import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { PublicationRecoveryRequired } from "../src/native/publicationReceiptCore";
 import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Image, Linking, Platform, Pressable, Text, View } from "react-native";
+import { AppState, Image, Linking, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { GlassSurface } from "./GlassSurface";
+import { nativeDirection } from "../src/native/languageCopy";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { capturePhoto, captureVideo, choosePhoto, chooseVideo, MediaPermissionError, expoPhotoBody, preparePhoto, movePhoto, uploadVideoFile, type CameraFacing, type Photo, type PhotoCrop, type Video } from "../src/native/mediaSelection";
@@ -28,6 +31,8 @@ import {readFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
 import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
 type Props = { cameraPhoto?:Photo;cameraPhotoCanPublish?:boolean;cameraPhotoShare?:(photo:Photo)=>Promise<void>;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
 export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,cameraPhoto,cameraPhotoCanPublish=true,cameraPhotoShare,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft }: Props) {
+  const {height:windowHeight}=useWindowDimensions();
+  const [previousCameraPhoto,setPreviousCameraPhoto]=useState<Photo|null>(null);
   const canPublish=!cameraPhoto||cameraPhotoCanPublish;
   const journalState=useNativePublicationJournal(userId,enabled&&canPublish);
   const publicationBlocked=journalState!=="ready";
@@ -54,10 +59,11 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   useEffect(()=>{
     if(!cameraPhoto)return;
     const current=new Set(photos.map(photo=>photo.uri));
+    if(previousCameraPhoto)current.add(previousCameraPhoto.uri);
     for(const uri of cameraEdits.current){
       if(!current.has(uri)){discardCameraFile(uri);cameraEdits.current.delete(uri);}
     }
-  },[cameraPhoto,photos]);
+  },[cameraPhoto,photos,previousCameraPhoto]);
   const captureScope = useRef({ enabled, userId, revision: 0 });
   useLayoutEffect(() => {
     const previous = captureScope.current;
@@ -77,7 +83,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       else {
         const selected = rotate === undefined ? await (camera ? capturePhoto(facing) : choosePhoto()) : await preparePhoto(photos[rotate], false, true);
         if(cameraPhoto&&selected&&rotate!==undefined&&selected.uri!==cameraPhoto.uri){if(!canAccept()){discardCameraFile(selected.uri);return;}cameraEdits.current.add(selected.uri);}
-        if (canAccept() && selected) { setPhotos(previous => rotate === undefined && retake === undefined ? [...previous, selected].slice(0, 4) : previous.map((photo, index) => index === (rotate ?? retake) ? selected : photo)); setVideo(null); setAudioOriginal(null);setPreviewVolume(1);setCoverMs(undefined); setUnconfirmed(false); }
+        if (canAccept() && selected) { if(cameraPhoto&&rotate!==undefined)setPreviousCameraPhoto(photos[rotate]);setPhotos(previous => rotate === undefined && retake === undefined ? [...previous, selected].slice(0, 4) : previous.map((photo, index) => index === (rotate ?? retake) ? selected : photo)); setVideo(null); setAudioOriginal(null);setPreviewVolume(1);setCoverMs(undefined); setUnconfirmed(false); }
       }
     } catch (error) { if (current === generation.current) { setMessage(error instanceof Error ? error.message : "Media selection failed. Try again."); setPermissionDenied(error instanceof MediaPermissionError); } }
     finally { if (current === generation.current) { working.current = false; setBusy(false); } }
@@ -91,7 +97,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     try {
       const selected = await preparePhoto(photo, false, false, preset);
       if(cameraPhoto&&selected.uri!==cameraPhoto.uri){if(!canAccept()){discardCameraFile(selected.uri);return;}cameraEdits.current.add(selected.uri);}
-      if (canAccept()) setPhotos(previous => previous.map((item, i) => i === index && item.uri === photo.uri ? selected : item));
+      if (canAccept()) {if(cameraPhoto)setPreviousCameraPhoto(photo);setPhotos(previous => previous.map((item, i) => i === index && item.uri === photo.uri ? selected : item));}
     } catch (error) {
       if (canAccept()) setMessage(error instanceof Error ? error.message : "Crop failed. Your photo is unchanged.");
     } finally {
@@ -188,7 +194,30 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       </View>
     </View> : null}
     {!cameraPhoto?<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{!reelSourceOnly?<Button secondary disabled={busy || !enabled || unconfirmed || photos.length >= 4 || Boolean(video)} onPress={() => void choose("photo")}>Add photo</Button>:null}<Button secondary disabled={busy || !enabled || unconfirmed || Boolean(draftVideo) || photos.length > 0} onPress={() => void choose("video")}>{video ? "Replace video" : "Choose video"}</Button></View>:null}
-    {photos.map((photo, index) => <View key={`${photo.uri}:${index}`} style={{ gap: 8 }}><Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "700" }}>Photo {index + 1} of {photos.length}</Text><Image alt={`Selected photo ${index + 1}`} accessibilityLabel={`Selected photo ${index + 1}`} source={{ uri: photo.uri }} style={{ height: 180, width: "100%", borderRadius: 12 }} resizeMode="contain" /><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Button secondary disabled={busy || !enabled} onPress={() => void choose("photo", index)}>Rotate photo {index + 1}</Button>{!libraryOnly && Platform.OS !== "web" ? <Button secondary disabled={busy || !enabled} onPress={() => void choose("photo", undefined, true, index)}>Retake photo {index + 1}</Button> : null}{!cameraPhoto?<Button secondary disabled={busy||unconfirmed} onPress={() => { setPhotos(previous => previous.filter((_, i) => i !== index)); setUnconfirmed(false); }}>Remove photo {index + 1}</Button>:null}</View><Text style={{ color: theme.muted }}>Center crop (applies to the current photo)</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{([{id:"square",label:"1:1"},{id:"portrait",label:"4:5"},{id:"landscape",label:"4:3"}] as const).map(preset => <Button key={preset.id} secondary accessibilityLabel={`Crop photo ${index + 1} to ${preset.label}`} disabled={busy || !enabled || unconfirmed} onPress={() => void cropPhoto(index, preset.id)}>{preset.label}</Button>)}</View>{photos.length > 1 ? <View style={{ flexDirection:"row", flexWrap:"wrap", gap:8 }}><Button secondary accessibilityLabel={`Move photo ${index + 1} earlier`} disabled={busy || !enabled || unconfirmed || index === 0} onPress={() => { if (!working.current) setPhotos(previous => movePhoto(previous, index, -1)); }}>Move earlier</Button><Button secondary accessibilityLabel={`Move photo ${index + 1} later`} disabled={busy || !enabled || unconfirmed || index === photos.length - 1} onPress={() => { if (!working.current) setPhotos(previous => movePhoto(previous, index, 1)); }}>Move later</Button></View> : null}</View>)}
+    {cameraPhoto&&photos[0]?<View style={{gap:8}}>
+      <Image accessibilityLabel={ct("photo")} source={{uri:photos[0].uri}} resizeMode="contain"
+        style={{width:"100%",height:Math.min(650,Math.max(240,windowHeight*.61)),backgroundColor:"#090909",borderRadius:16}}/>
+      <GlassSurface navigation darkChrome style={{alignSelf:"center",marginTop:-27,borderRadius:25,padding:4}}>
+        <View style={{flexDirection:"row",direction:nativeDirection(language),alignItems:"center",flexWrap:"wrap",justifyContent:"center"}}>
+          <Pressable accessibilityRole="button" accessibilityLabel={ct("rotateRight")} disabled={busy||!enabled||unconfirmed}
+            onPress={()=>void choose("photo",0)} style={{width:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
+            <Ionicons name="refresh-outline" size={21} color="#fff"/>
+          </Pressable>
+          {(["square","portrait","landscape"] as const).map((preset,index)=><Pressable key={preset} accessibilityRole="button"
+            accessibilityLabel={ct("photo")+" "+["1:1","4:5","4:3"][index]} disabled={busy||!enabled||unconfirmed}
+            onPress={()=>void cropPhoto(0,preset)} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",paddingHorizontal:5}}>
+            <Text style={{...theme.type.ui,color:"#fff"}}>{["1:1","4:5","4:3"][index]}</Text>
+          </Pressable>)}
+          <Pressable accessibilityRole="button" accessibilityLabel={ct("undoDrawing")} accessibilityState={{disabled:!previousCameraPhoto||busy||!enabled||unconfirmed}}
+            disabled={!previousCameraPhoto||busy||!enabled||unconfirmed} onPress={()=>{
+              if(!working.current&&previousCameraPhoto){setPhotos([previousCameraPhoto]);setPreviousCameraPhoto(null);}
+            }} style={{width:44,minHeight:44,alignItems:"center",justifyContent:"center",opacity:previousCameraPhoto?1:.45}}>
+            <Ionicons name="arrow-undo-outline" size={21} color="#fff"/>
+          </Pressable>
+        </View>
+      </GlassSurface>
+    </View>:null}
+    {!cameraPhoto&&photos.map((photo, index) => <View key={`${photo.uri}:${index}`} style={{ gap: 8 }}><Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "700" }}>Photo {index + 1} of {photos.length}</Text><Image alt={`Selected photo ${index + 1}`} accessibilityLabel={`Selected photo ${index + 1}`} source={{ uri: photo.uri }} style={{ height: 180, width: "100%", borderRadius: 12 }} resizeMode="contain" /><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Button secondary disabled={busy || !enabled} onPress={() => void choose("photo", index)}>Rotate photo {index + 1}</Button>{!libraryOnly && Platform.OS !== "web" ? <Button secondary disabled={busy || !enabled} onPress={() => void choose("photo", undefined, true, index)}>Retake photo {index + 1}</Button> : null}{!cameraPhoto?<Button secondary disabled={busy||unconfirmed} onPress={() => { setPhotos(previous => previous.filter((_, i) => i !== index)); setUnconfirmed(false); }}>Remove photo {index + 1}</Button>:null}</View><Text style={{ color: theme.muted }}>Center crop (applies to the current photo)</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{([{id:"square",label:"1:1"},{id:"portrait",label:"4:5"},{id:"landscape",label:"4:3"}] as const).map(preset => <Button key={preset.id} secondary accessibilityLabel={`Crop photo ${index + 1} to ${preset.label}`} disabled={busy || !enabled || unconfirmed} onPress={() => void cropPhoto(index, preset.id)}>{preset.label}</Button>)}</View>{photos.length > 1 ? <View style={{ flexDirection:"row", flexWrap:"wrap", gap:8 }}><Button secondary accessibilityLabel={`Move photo ${index + 1} earlier`} disabled={busy || !enabled || unconfirmed || index === 0} onPress={() => { if (!working.current) setPhotos(previous => movePhoto(previous, index, -1)); }}>Move earlier</Button><Button secondary accessibilityLabel={`Move photo ${index + 1} later`} disabled={busy || !enabled || unconfirmed || index === photos.length - 1} onPress={() => { if (!working.current) setPhotos(previous => movePhoto(previous, index, 1)); }}>Move later</Button></View> : null}</View>)}
     {video ? <View style={{ gap: 8 }}>{enabled && !busy ? <FeedVideo key={video.uri} uri={video.uri} enabled={false} loop={false} previewVolume={reelSourceOnly?previewVolume:1} height={220} onFailure={previewFailure} /> : null}<Text style={{ color: theme.foreground }}>Selected video · {(video.size / 1024 / 1024).toFixed(1)} MB. Use the system editor when choosing a video to trim it.</Text>{!draftVideo?<Button secondary disabled={busy||unconfirmed} onPress={() => { setVideo(null); setAudioOriginal(null);setPreviewVolume(1);setCoverMs(undefined); setUnconfirmed(false); }}>Remove video</Button>:null}</View> : null}
     {originReviewRequired?<Text accessibilityRole="alert" style={{color:theme.foreground}}>An original photo contains an unverified AI-source metadata hint. Review the source and add an AI disclosure in the caption.</Text>:null}
     {reelSourceOnly&&video?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={busy||!enabled||unconfirmed} onMute={!draftVideo&&!audioOriginal&&reelMuteAvailable()&&typeof video.durationMs==="number"&&/\.(mp4|mov)$/i.test(video.uri)?()=>void muteAudio():undefined} onRestore={audioOriginal&&!draftVideo&&!unconfirmed?()=>{discardCameraFile(video.uri);setVideo(audioOriginal);setAudioOriginal(null);setCoverMs(undefined);setPreviewVolume(1);}:undefined}/>:null}
