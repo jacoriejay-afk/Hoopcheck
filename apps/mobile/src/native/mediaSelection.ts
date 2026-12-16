@@ -13,9 +13,20 @@ function localUri(uri: string) {
   return uri;
 }
 export type PhotoCrop = "square" | "portrait" | "landscape" | "cover";
-export function centerCrop(width: number, height: number, preset: PhotoCrop) {
+export type CropAnchor={x:number;y:number};
+export type CoverPhotoSource={uri:string;width:number;height:number};
+function boundedAnchor(value:number|undefined) {
+  return typeof value==="number"&&Number.isFinite(value)?Math.max(0,Math.min(1,value)):.5;
+}
+export function centerCrop(width: number, height: number, preset: PhotoCrop, anchor?:CropAnchor) {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) throw new Error("Invalid photo dimensions.");
-  const [w, h] = preset === "square" ? [1, 1] : preset === "portrait" ? [4, 5] : preset === "cover" ? [3, 1] : [4, 3];
+  if(preset==="cover"){
+    const cropHeight=Math.min(height,Math.floor(width/3));
+    if(cropHeight<1)throw new Error("Choose a larger cover photo.");
+    const cropWidth=cropHeight*3;
+    return {originX:Math.floor((width-cropWidth)*boundedAnchor(anchor?.x)),originY:Math.floor((height-cropHeight)*boundedAnchor(anchor?.y)),width:cropWidth,height:cropHeight};
+  }
+  const [w, h] = preset === "square" ? [1, 1] : preset === "portrait" ? [4, 5] : [4, 3];
   const cropWidth = Math.min(width, Math.max(1, Math.floor(height * w / h)));
   const cropHeight = Math.min(height, Math.max(1, Math.floor(width * h / w)));
   return { originX: Math.floor((width - cropWidth) / 2), originY: Math.floor((height - cropHeight) / 2), width: cropWidth, height: cropHeight };
@@ -39,7 +50,7 @@ function discardRejectedPhotoOutput(uri: string, source: string) {
     }
   } catch { /* Best effort: never let temporary cleanup mask the original error. */ }
 }
-export async function preparePhoto(input: { uri: string; width: number; height: number }, avatar = false, rotate = false, crop?: PhotoCrop): Promise<Photo> {
+export async function preparePhoto(input: { uri: string; width: number; height: number }, avatar = false, rotate = false, crop?: PhotoCrop, anchor?:CropAnchor): Promise<Photo> {
   localUri(input.uri);
   if (!Number.isFinite(input.width) || !Number.isFinite(input.height) || input.width < 1 || input.height < 1 || input.width * input.height > 80_000_000) throw new Error("Choose a smaller photo (up to 80 megapixels).");
   const context = ImageManipulator.manipulate(input.uri);
@@ -47,7 +58,7 @@ export async function preparePhoto(input: { uri: string; width: number; height: 
     if (rotate) context.rotate(90);
     let width = rotate ? input.height : input.width, height = rotate ? input.width : input.height;
     if (avatar || crop) {
-      const region = centerCrop(width, height, avatar ? "square" : crop!);
+      const region = centerCrop(width, height, avatar ? "square" : crop!, !avatar&&crop==="cover"?anchor:undefined);
       context.crop(region);
       width = region.width; height = region.height;
     }
@@ -83,9 +94,16 @@ export async function choosePhoto(avatar = false) {
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: avatar, ...(avatar ? { aspect: [1, 1] as [number, number] } : {}), quality: 1, exif: false, base64: false });
   return result.canceled ? null : preparePhoto(result.assets[0], avatar);
 }
-export async function chooseCoverPhoto() {
-  const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:Platform.OS!=="web",aspect:[3,1],quality:1,exif:false,base64:false});
-  return result.canceled?null:preparePhoto(result.assets[0],false,false,"cover");
+export async function chooseCoverPhotoSource():Promise<CoverPhotoSource|null> {
+  // iOS uses a square native editor even with aspect set. Keep the original
+  // on iOS so HoopCheck's preview and final banner share the same 3:1 crop.
+  const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:Platform.OS==="android",aspect:[3,1],quality:1,exif:false,base64:false});
+  if(result.canceled)return null;
+  const {uri,width,height}=result.assets[0];
+  localUri(uri);
+  centerCrop(width,height,"cover");
+  if(width*height>80_000_000)throw new Error("Choose a smaller photo (up to 80 megapixels).");
+  return {uri,width,height};
 }
 export async function chooseVideo(): Promise<Video | null> {
   // SDK 54 may need access to the original iOS video. Limited library access is

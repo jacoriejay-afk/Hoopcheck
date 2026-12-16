@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const coverBucket="profile-private-covers";
 export const coverLimit=750000;
+let readSequence=0;
 type CoverRequest=(url:string,init:{method:string;headers:Record<string,string>;cache:"no-store";redirect:"error";signal:AbortSignal;body?:FormData|string})=>Promise<Pick<Response,"ok"|"status"|"url"|"redirected"|"headers"|"arrayBuffer">>;
 export async function ownCoverPhoto(client:SupabaseClient,owner:string,origin:string,key:string,operation:"read"|"save"|"remove",photo?:Blob,request:CoverRequest=fetch):Promise<string|null>{
   const project=new URL(origin);
@@ -21,18 +22,26 @@ export async function ownCoverPhoto(client:SupabaseClient,owner:string,origin:st
     if(controller.signal.aborted||response.redirected||(response.url&&response.url!==target))throw Error("Cover photo request could not be confirmed.");
     return response;
   }
-  async function read(){
-    const response=await call(get,"GET");
+  async function read(expected?:Uint8Array){
+    // Authenticated Storage can still revalidate a cached version of this
+    // stable key after an upsert. Distinct, non-secret revisions prevent stale
+    // reads on refresh and after replacement/deletion.
+    const revision=Date.now().toString(36)+"-"+(++readSequence).toString(36)+"-"+Math.random().toString(36).slice(2);
+    const response=await call(get+"?v="+revision,"GET");
     if(response.status===404)return null;
     const mime=response.headers.get("content-type")?.split(";")[0],size=Number(response.headers.get("content-length"));
     if(!response.ok||mime!=="image/jpeg"||!Number.isSafeInteger(size)||size<4||size>coverLimit)throw Error("Cover photo could not be loaded.");
     const bytes=new Uint8Array(await response.arrayBuffer());
     if(bytes.length!==size||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error("Cover photo could not be verified.");
+    if(expected&&(expected.length!==bytes.length||!expected.every((byte,i)=>byte===bytes[i])))throw Error("Cover photo change could not be confirmed.");
     let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
     return "data:image/jpeg;base64,"+btoa(binary);
   }
   try{
+    let expected:Uint8Array|undefined;
     if(operation==="save"&&photo){
+      expected=new Uint8Array(await photo.arrayBuffer());
+      if(expected.length!==photo.size||controller.signal.aborted)throw Error("Cover photo change could not be confirmed.");
       const form=new FormData();form.append("cacheControl","0");form.append("",photo,"cover.jpg");
       const result=await call(base+coverBucket+"/"+path,"POST",form,{"x-upsert":"true"});
       if(!result.ok)throw Error("Cover photo upload failed.");
@@ -40,7 +49,7 @@ export async function ownCoverPhoto(client:SupabaseClient,owner:string,origin:st
       const result=await call(base+coverBucket,"DELETE",JSON.stringify({prefixes:[path]}),{"Content-Type":"application/json"});
       if(!result.ok)throw Error("Cover photo removal could not be confirmed.");
     }
-    const value=await read();
+    const value=await read(expected);
     if((operation==="save"&&!value)||(operation==="remove"&&value))throw Error("Cover photo change could not be confirmed.");
     const after=await client.auth.getSession();
     if(controller.signal.aborted||after.error||after.data.session?.user.id!==owner)throw Error("Your account changed.");
