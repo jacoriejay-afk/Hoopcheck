@@ -1,3 +1,4 @@
+import { ClubBrandStudio } from "../../../components/ClubBrandStudio";
 import { firstPartyTextFormFetch } from "../../../src/native/firstPartyJsonFetch";
 import { GroupMasthead } from "../../../components/GroupCourtside";
 import { EntityArtwork } from "../../../components/EntityArtwork";
@@ -105,7 +106,7 @@ export default function ClubGroup() {
         <GroupMasthead eyebrow="CLUB COMMUNITY" title={access?.name || "Team Fan Group"}
           description={access ? `${access.teamName} supporters · ${access.memberCount === null ? "Member count unavailable" : `${access.memberCount} members`}` : undefined}
           emblem={access ? <EntityArtwork name={access.name} kind="teams" size={48} /> : undefined} />
-        {access ? <><Button secondary onPress={() => router.push(access.teamPath as "/teams")}>Club profile</Button>
+        {access ? <><ClubBrandStudio directory={access.teamPath.startsWith("/womens/")?"women":"men"} clubId={teamId}/><Button secondary onPress={() => router.push(access.teamPath as "/teams")}>Club profile</Button>
           {!canJoin && !access.moderator ? <Text style={copy}>Club group conversations are available to fan accounts and appointed moderators.</Text> : null}
           {canJoin ? <Button secondary={access.member} disabled={busy} onPress={() => { if (access.member && access.moderator) setConfirmLeave(true); else void act(access.member ? "leave" : "join"); }}>{access.member ? "Leave club group" : "Join club group"}</Button> : null}
           {confirmLeave && access.member && access.moderator ? <View style={{ gap: 8 }}><Text style={copy}>Leaving also removes your fan co-moderator appointment.</Text><Button secondary disabled={busy} onPress={() => void act("leave").then(ok => { if (ok) setConfirmLeave(false); })}>Confirm leave club group</Button><Button secondary onPress={() => setConfirmLeave(false)}>Stay in group</Button></View> : null}

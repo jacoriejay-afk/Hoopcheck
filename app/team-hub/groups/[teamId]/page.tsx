@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
+import ClubBrandStudio from "../../../../components/ClubBrandStudio";
 import { PageShell } from "../../../../components/LayoutSystem";
 import HoopLoading from "../../../../components/HoopLoading";
 import { useLanguage } from "../../../../components/LanguageProvider";
@@ -184,6 +185,7 @@ export default function TeamFanGroupPage() {
   return <PageShell><main className="page-shell hc-feed-page hc-team-fan-group-page"><div className="page-container">
     <nav className="actions" aria-label="Fan group navigation"><Link className="btn" href={teamProfileHref}>Team page</Link><Link className="btn" href="/team-hub">Your teams</Link></nav>
     <section className="hero-card hc-feed-hero"><p className="eyebrow">FAN HQ · OFFICIAL COMMUNITY</p><h1>{summary.group_name}</h1><p className="muted">{teamName} supporters, together in one official fan space.</p><p className="hc-feed-expiry-note">{Number(summary.member_count || 0).toLocaleString()} MEMBERS <span>Group posts stay here permanently.</span></p></section>
+    <ClubBrandStudio directory={teamBasketballSide==="womens"?"women":"men"} clubId={teamId} />
     {!summary.is_member && (!isModerator || isFan) && <section className="dashboard-card hc-feed-shared-card hc-team-fan-group-locked"><h2>{isModerator ? "Join to post or comment" : "Join to see the conversation"}</h2><p className="muted">Fans can post and comment after joining the group.</p>{summary.join_mode === "open" ? <button className="btn" disabled={busy} onClick={() => void act("join")}>Join Fan Group</button> : <button className="btn" disabled={busy || summary.has_pending_request} onClick={() => void act("join")}>{summary.has_pending_request ? "Request Pending" : "Request to Join"}</button>}</section>}
     {(summary.is_member || isModerator) && <>
       {canParticipate && <section className="dashboard-card hc-feed-composer hc-team-fan-group-composer hc-liquid-glass-group-composer"><div className="hc-team-group-posting-target"><span className="card-kicker">POST TO THE GROUP</span><strong>Posting to {teamName} fans</strong><small>{summary.group_name}</small></div><textarea id="fan-group-post-body" value={draft} maxLength={2000} rows={3} onChange={e => setDraft(e.target.value)} placeholder="Share something with the fans…" /><div className="hc-feed-composer__footer"><label className="hc-feed-photo-button">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="visually-hidden" onChange={e => setPhoto(e.target.files?.[0] || null)} /></label><span className="hc-feed-counter">{draft.length}/2000</span><button className="btn hc-feed-post-button" disabled={busy || (!draft.trim() && !photo)} onClick={() => void publish()}>{busy ? "Posting…" : "Post"}</button></div>{photo && <p className="muted">{photo.name} · <button type="button" onClick={() => setPhoto(null)}>Remove</button></p>}</section>}

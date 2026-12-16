@@ -1,3 +1,4 @@
+import { ClubBrandStudio } from "../../components/ClubBrandStudio";
 import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
@@ -131,6 +132,7 @@ export default function TeamDetailScreen() {
         ) : (
           <>
             <TeamReferenceHero team={currentTeam} />
+        <ClubBrandStudio directory="men" clubId={currentTeam.id} owner={owner} />
             <TeamReferenceTabs showRoster={nativeVerifiedRosterEnabled} value={tab} onChange={value => setPanel({ id, value })} />
             <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
             {tab === "Overview" ? <>
