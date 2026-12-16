@@ -5,6 +5,8 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { BrandHeading } from "../components/BrandHeading";
+import { HoopStoriesRail } from "../components/HoopStoriesRail";
+import { photoStoriesEnabled } from "../src/native/photoStories";
 import { HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import {PublicAnnouncement} from "../components/PublicAnnouncement";
 import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
@@ -160,6 +162,7 @@ export default function DashboardScreen() {
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
             <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier} : undefined} />
+            {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
             {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
           </View>
           <View style={styles.members}>
