@@ -25,6 +25,16 @@ export function rememberDestination(path: string) {
       pending = nativeDestination(path);
       return;
     }
+    if ((url.pathname==="/hoopgroups"&&["parent","comment"].some(key=>url.searchParams.has(key))) ||
+      (url.pathname.startsWith("/team-hub/groups/")&&url.searchParams.has("comment"))) {
+      pending=nativeDestination(path);
+      return;
+    }
+    if(entity.test(url.pathname)&&/^\/(teams|womens)\//.test(url.pathname)&&
+      ["fanGroup","fanPost","fanComment"].some(key=>url.searchParams.has(key))) {
+      pending=nativeDestination(path);
+      return;
+    }
     if (url.pathname === "/hoopgroups") {
       const invitations = url.searchParams.getAll("invitation"), channels = url.searchParams.getAll("channel");
       const hints = [...invitations, ...channels];

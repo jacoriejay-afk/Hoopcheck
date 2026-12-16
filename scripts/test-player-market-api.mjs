@@ -99,7 +99,7 @@ test("accepted database gate preserves all four web/native entry point guards an
  const api=read("app/api/player-market/route.ts");
  const gate=read("lib/player-market/player-market-release.ts");
  assert.match(api,/const MARKET_DATABASE_ACCEPTED:boolean=true;/);
- assert.match(api,/const enabled=MARKET_DATABASE_ACCEPTED&&process\.env\.PLAYER_MARKET_ENABLED==="true";/);
+ assert.match(api,/const enabled=MARKET_DATABASE_ACCEPTED&&process\.env\.PLAYER_MARKET_ENABLED==="true"&&\(preview\|\|privateQa\?privateQa&&qaMatches\(\):true\);/);
  const deny=api.indexOf('if(!enabled)return deny(503,"Player Market is not available yet.");');
  assert.ok(deny>=0&&deny<api.indexOf("const token=request.headers"));
  assert.match(gate,/export const PLAYER_MARKET_NAVIGATION_ACCEPTED:boolean=true;/);
@@ -115,4 +115,15 @@ test("accepted database gate preserves all four web/native entry point guards an
  }
  assert.match(read("app/players/page.tsx"),/\{PLAYER_MARKET_NAVIGATION_ACCEPTED&&<Link/);
  assert.match(read("apps/mobile/app/players.tsx"),/\{PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability\(\)==="ready"&&<Button/);
+});
+
+test("private Market API can run only on the isolated deployment, not a production or alias URL",async()=>{
+ const {playerMarketQaDeployment}=await import("../lib/player-market/player-market-qa.mjs");
+ const deployment="hoopcheck-stripe-sandbox-7n4s5bfpr-hoopcheck.vercel.app";
+ const requestUrl="https://"+deployment+"/api/player-market";
+ const scope={enabled:true,supabaseUrl:"https://vcprqpjkyubzzcjatdpx.supabase.co",deployment,requestUrl};
+ assert.equal(playerMarketQaDeployment(scope),true);
+ for(const patch of [{enabled:false},{deployment:"hoopcheck.online"},{requestUrl:"https://hoopcheck.online/api/player-market"},{supabaseUrl:"https://ucbdceaieyenljcwlhnj.supabase.co"},{requestUrl:"https://"+deployment+".invalid/api/player-market"}]){
+  assert.equal(playerMarketQaDeployment({...scope,...patch}),false);
+ }
 });

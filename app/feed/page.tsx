@@ -36,6 +36,7 @@ import {ARENA_SHARE_KEY,readArenaShareHandoff} from "../../apps/mobile/src/nativ
 import {verified,assertCurrentScope} from "../../lib/verified-scope";
 import "./feed-organization.css";
 import "../hoopfeed-shared.css";
+import {commentIdPattern,feedCommentUrl,readExactFeedComment,useCommentChecks} from "../../apps/mobile/src/native/commentActions";
 import "./feed-camera-picker.css";
 import "./feed-compact-hero.css";
 import "./feed-pull-refresh.css";
@@ -215,6 +216,18 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     finally{attendanceImportPending.current=false;}
   }
 
+  const commentActionsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_COMMENT_ACTIONS==="true";
+  const [sharedComment,setSharedComment]=useState<string>();
+  const [sharedCommentNotice,setSharedCommentNotice]=useState("");
+  const commentChecks=useCommentChecks(supabase,"hoopfeed",expectedOwner??undefined,openComments??undefined,(openComments?comments[openComments]??[]:[]).map(row=>row.id),commentActionsEnabled&&Boolean(access));
+  async function shareComment(post:string,id:string){
+    const url=feedCommentUrl(post,id);
+    if(!url)return;
+    try{
+      if(navigator.share)await navigator.share({title:"HoopCheck",url});
+      else{await navigator.clipboard.writeText(url);setSharedCommentNotice("Comment link copied.");}
+    }catch(error){if(!(error instanceof DOMException&&error.name==="AbortError"))setSharedCommentNotice("Could not share the comment link.");}
+  }
   const isAdmin=adminRole==="admin";
 
   async function load(currentUser:any, requestedId?:string){
@@ -315,10 +328,12 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     setPosts(rows);setFeedLoadFailed(false);
     if (linkedPostId && linkedPost && !archiveIds.has(linkedPostId)) {
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`post-${linkedPostId}`)?.scrollIntoView({ block: "start" })));
+      const intent=new URLSearchParams(window.location.search).get("comment");
+      if(commentActionsEnabled&&intent&&commentIdPattern.test(intent)){setSharedComment(intent.toLowerCase());setOpenComments(linkedPostId);void loadComments(linkedPostId,intent.toLowerCase());}
     }
   }
 
-  async function loadComments(postId: string) {
+  async function loadComments(postId: string, exact?: string) {
     setCommentErrors(current => ({ ...current, [postId]: "" }));
     const { data, error } = await supabase.from("feed_post_comments")
       .select("id,post_id,body,created_at,author_id,parent_id,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url)")
@@ -327,8 +342,17 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       setCommentErrors(current => ({ ...current, [postId]: "Comments could not load." }));
       return;
     }
+    const rows=(data??[]);
+    if(exact&&!rows.some(row=>row.id===exact)){
+      const linked=expectedOwner?await readExactFeedComment(supabase,expectedOwner,postId,exact):null;
+      if(linked) {
+        setComments(current=>({...current,[postId]:[{...linked,post_id:postId},...rows.map(row=>({...row,profiles:Array.isArray(row.profiles)?row.profiles[0]??null:row.profiles}))]}));
+        setCanReply(true);return;
+      }
+      setSharedCommentNotice("This comment is unavailable for your account.");
+    }
     setCanReply(true);
-    setComments(current => ({ ...current, [postId]: (data ?? []).map(row => ({
+    setComments(current => ({ ...current, [postId]: rows.map(row => ({
       ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles,
     })) }));
   }
@@ -924,11 +948,16 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       </form>}
 
       {openComments === p.id && <HoopFeedCommentsDialog onClose={() => setOpenComments(null)}>
-        <div className="hc-feed-comment-list">
-          {cs.map(c => <article key={c.id} style={{ marginInlineStart: Math.min(c.depth * 12, 36) }}>
+        {sharedCommentNotice&&<small role="status">{sharedCommentNotice}</small>}<div className="hc-feed-comment-list">
+          {cs.map(c => <article key={c.id} id={`comment-${c.id}`} ref={node=>{if(node&&sharedComment===c.id)node.scrollIntoView({block:"nearest"});}} style={{ marginInlineStart: Math.min(c.depth * 12, 36), outline:sharedComment===c.id?"2px solid var(--orange, #ff5a1f)":undefined }}>
             {c.profiles?.avatar_url ? <img src={c.profiles.avatar_url} alt="" /> : <span className="player-avatar-fallback">HC</span>}
             <div><strong>{c.profiles?.display_name || "Member"}</strong> <small className="muted">{ago(c.created_at, now)}</small>
               {findReplyGif(c.body)?<ReplyGif body={c.body}/>:<p>{socialText(c.body)}</p>}
+              {commentActionsEnabled&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                {commentChecks.rows[c.id]&&<button type="button" aria-label="Check comment" aria-pressed={commentChecks.rows[c.id].checked} disabled={commentChecks.pending[c.id]} onClick={()=>void commentChecks.toggle(c.id)}>✓ {commentChecks.rows[c.id].total||""}</button>}
+                <button type="button" aria-label="Share comment" onClick={()=>void shareComment(p.id,c.id)}>Share</button>
+                {commentChecks.failure===c.id&&<small role="status">Check not confirmed.</small>}
+              </div>}
               {canReply && <button type="button" onClick={() => setReplyTargets(current => ({
                 ...current, [p.id]: { id: c.id, name: c.profiles?.display_name || "Member" },
               }))}>Reply</button>}
