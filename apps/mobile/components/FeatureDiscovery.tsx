@@ -1,4 +1,5 @@
 import { Text, View, Platform } from "react-native";
+import { rankSearch, searchAliases } from "../../../lib/directory/search-relevance";
 import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import { highlightRendererAvailable } from "../src/native/highlightExport";
@@ -72,7 +73,8 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Support",href:"/account/support",group:"Account",available:true},
  ];
  const term=query.trim().toLocaleLowerCase();
- const visible=rows.filter(item=>item.eligible!==false&&(!term||[item.title,ft(item.title),item.group,ft(item.group)].some(value=>value.toLocaleLowerCase().includes(term))));
+ const eligible=rows.filter(item=>item.eligible!==false);
+ const visible=term?rankSearch(eligible,term,item=>({primary:[item.title,ft(item.title),...searchAliases(item.title)],secondary:[item.group,ft(item.group)]}),true).slice(0,8):eligible;
  if(!visible.length)return null;
  return <View testID="feature-discovery" style={{gap:12,direction}}>
    <Text accessibilityRole="header" style={{textAlign,color:theme.foreground,fontSize:20,fontWeight:"700"}}>{ft("Explore")}</Text>

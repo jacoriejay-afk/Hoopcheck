@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { test } from "node:test";
 const source=(p)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("feature discovery links resolve to existing web and native route files",()=>{
- const web=source("app/directory/page.tsx"),native=source("apps/mobile/components/FeatureDiscovery.tsx");
+ const web=source("lib/directory/web-feature-catalog.ts"),native=source("apps/mobile/components/FeatureDiscovery.tsx");
  for(const match of web.matchAll(/(?:"href"|href):\s*"([^"]+)"/g)){
    const path=match[1].split("#")[0];
    assert.ok(existsSync(new URL("../app"+path+"/page.tsx",import.meta.url)),path);

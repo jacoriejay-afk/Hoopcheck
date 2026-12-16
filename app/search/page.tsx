@@ -17,6 +17,9 @@ import FollowButton from "../../components/FollowButton";
 import { VerifiedBadge } from "../../components/HoopCheckUI";
 import HoopLoading from "../../components/HoopLoading";
 import { useAuthState } from "../../components/AuthProvider";
+import { useAccountWorkspaceAccess } from "../../components/useAccountWorkspaceAccess";
+import { categories, featureCategories, workspaceCategories, canDiscover } from "../../lib/directory/web-feature-catalog";
+import { rankSearch, searchAliases } from "../../lib/directory/search-relevance";
 import "./search.css";
 import TeamDirectoryRow from "../../components/TeamDirectoryRow";
 import { useLanguage, type Language } from "../../components/LanguageProvider";
@@ -66,7 +69,8 @@ function SearchContent() {
   const requestedPage = Number(searchParams.get("page"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 1000) : 1;
   const offset = (page - 1) * pageSize;
-  const { userId } = useAuthState();
+  const { userId, signedIn } = useAuthState();
+  const grants=useAccountWorkspaceAccess(userId,signedIn);
   const [roleContext, setRoleContext] = useState<{
     userId: string;
     accountType: string | null;
@@ -332,6 +336,17 @@ function SearchContent() {
   const visibleWomensLeagues = resultsCurrent && (typeFilter === "all" || typeFilter === "womens-leagues")
     ? womensLeagues.filter(x => !countryFilter || x.country === countryFilter) : [];
 
+  const featureMatches = useMemo(()=> {
+    const term=searchInput.trim();
+    if(term.length<2 || term.startsWith("@") || typeFilter!=="all" || countryFilter || verifiedOnly)return [];
+    const eligible=[...categories,...featureCategories,...workspaceCategories].filter(category=>{
+      const access=category.access;
+      if(category.href==="/players"&&(!roleReady||isFanAccount))return false;
+      if(access==="owner"||access==="staff"||access==="ambassador")return Boolean(grants?.[access]);
+      return canDiscover(access,currentRole?.accountType??"");
+    });
+    return rankSearch(eligible,term,c=>({primary:[c.title,nativeFeatureText(language,c.title),...searchAliases(c.title)],secondary:[c.description,c.group]}),true).slice(0,8);
+  },[searchInput,typeFilter,countryFilter,verifiedOnly,roleReady,isFanAccount,grants,currentRole?.accountType,language]);
   const totalResults = (roleReady && !isFanAccount ? visiblePlayers.length : 0) + visibleCoaches.length + visibleTeams.length + visibleWomensTeams.length + visibleLeagues.length + visibleWomensLeagues.length;
 
   const directoryLinks = [
@@ -358,9 +373,11 @@ function SearchContent() {
       ...visibleWomensLeagues.map(league => ({href: `/womens/leagues/${league.id}`, title: league.name, detail: league.country})),
     ].slice(0, 3) },
   ].filter(group => group.rows.length > 0);
-  const rows = suggestionGroups.flatMap(group => group.rows);
-  const showDropdown = suggestionsOpen && !!query && query === searchInput.trim()
-    && query === settledQuery && !loading && rows.length > 0;
+  const currentSuggestions=query===searchInput.trim()&&query===settledQuery&&!loading&&resultsCurrent?suggestionGroups:[];
+  const shortcutGroup={label:t("explore"),rows:featureMatches.map(c=>({href:c.href,title:nativeFeatureText(language,c.title),detail:c.description}))};
+  const dropdownGroups=[...(shortcutGroup.rows.length?[shortcutGroup]:[]),...currentSuggestions];
+  const rows = dropdownGroups.flatMap(group => group.rows);
+  const showDropdown = suggestionsOpen && !!searchInput.trim() && rows.length > 0;
   const activeSuggestion = showDropdown ? rows[selectedSuggestion] : undefined;
   const activeOptionId = activeSuggestion ? `search-option-${selectedSuggestion}` : undefined;
 
@@ -448,7 +465,7 @@ function SearchContent() {
           </div>
           {showDropdown && <div className="hc-live-search__dropdown">
             <div id="search-suggestions" role="listbox" aria-label={t("searchResults")}>
-              {suggestionGroups.map(group => <div key={group.label} role="group" aria-label={group.label}>
+              {dropdownGroups.map((group,groupIndex) => <div key={groupIndex+":"+group.label} role="group" aria-label={group.label}>
                 <strong className="hc-live-search__label">{group.label}</strong>
                 {group.rows.map(row => {
                   const index = rows.indexOf(row);
@@ -464,6 +481,7 @@ function SearchContent() {
           </div>}
         </form>
       </div>
+      {featureMatches.length>0 && <section className="hc-search-browse" aria-label={t("explore")}><h2>{t("explore")}</h2><div>{featureMatches.map(c=><Link key={c.title} href={c.href} prefetch={c.access?false:undefined} onClick={rememberQuery}><span className="hc-directory-tile-label">{nativeFeatureText(language,c.title)}</span><small>{c.description}</small><span aria-hidden="true">›</span></Link>)}</div></section>}
       {!query && <nav className="hc-search-browse" aria-label={t("browseDirectoriesLabel")}>
         <h2>{t("browseDirectoriesLabel")}</h2>
         <Link className="btn" href="/directory">{t("explore")}</Link>
@@ -531,7 +549,7 @@ function SearchContent() {
           {loading && <HoopLoading variant="inline" label={t("searchingHoopCheck")} />}
           {error && <div className="state-card error" role="alert"><p>{searchSurfaceText(language,error)}</p></div>}
 
-          {!loading && resultsCurrent && !error && totalResults === 0 && (
+          {!loading && resultsCurrent && !error && totalResults === 0 && featureMatches.length===0 && (
             <div className="state-card">
               <div className="eyebrow">{t("noMatches")}</div>
               <h3>{t("nothingFound")}</h3>
