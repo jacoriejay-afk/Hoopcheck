@@ -132,7 +132,7 @@ export default function ClubGroup() {
     />
     <DestructiveActionSheet open={Boolean(confirmRemoval&&access?.moderator&&canBrowse)}
       title="Remove this post?" body="The post will no longer be visible in this club fan group."
-      actionLabel="Remove post" cancelLabel="Keep post" busyLabel="Removing…" busy={busy}
+      actionLabel="Confirm remove post" cancelLabel="Keep post" busyLabel="Removing…" busy={busy}
       onCancel={()=>setConfirmRemoval(null)} onConfirm={()=>{if(confirmRemoval&&access?.moderator&&current?.posts.some(post=>post.id===confirmRemoval))void act("remove_post",{postId:confirmRemoval}).then(ok=>{if(ok)setConfirmRemoval(value=>value===confirmRemoval?null:value);});}}/>
   </KeyboardAvoidingView>;
 }
