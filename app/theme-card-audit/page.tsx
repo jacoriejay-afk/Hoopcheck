@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+// This fictional QA fixture must never be a public production page.
+export const dynamic = "force-dynamic";
 import CategoryTile from "../../components/CategoryTile";
 import { HoopIcon } from "../../components/HoopCheckUI";
 import PlayerProfilePanel from "../../components/PlayerProfilePanel";
@@ -112,6 +116,7 @@ function HubThemeColumn({ theme }: { theme: "light" | "dark" }) {
 }
 
 export default function ThemeCardAuditPage() {
+  if (process.env.HOOPCHECK_LOCAL_THEME_AUDIT !== "1" || process.env.VERCEL === "1") notFound();
   return (
     <main className="page-shell hc-card-audit-page">
       <div className="page-container">

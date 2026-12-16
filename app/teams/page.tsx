@@ -434,10 +434,10 @@ export default function TeamsPage() {
 
         <div className="actions">
           <Link
-            href={viewerRole === "fan" ? "/fan-feed" : "/signup"}
+            href={viewerRole === "fan" ? "/feed" : "/signup"}
             className="btn"
           >
-            {viewerRole === "fan" ? "Explore Fan HoopFeed" : "Create Free Account"}
+            {viewerRole === "fan" ? "Explore HoopFeed" : "Create Free Account"}
           </Link>
 
           <Link

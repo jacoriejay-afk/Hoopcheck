@@ -33,7 +33,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
  const role=account.user.accountType;
  const player=role==="player",fan=role==="fan",coach=role==="coach",agent=role==="agent"||role==="scout";
  const rows:Feature[]=[
-  {title:"HoopFeed",href:fan?"/fan-feed":"/feed",group:"Community",available:account.features.canReadHoopFeed},
+  {title:"HoopFeed",href:"/feed",group:"Community",available:account.features.canReadHoopFeed},
   {title:"HoopChat",href:"/messages",group:"Community",available:true},
   {title:"HoopGroups",href:"/hoopgroups",group:"Community",available:true},
   {title:"Connections",href:"/connections",group:"Community",available:true},
@@ -56,7 +56,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Career Passport",href:{pathname:"/players/[id]",params:{id:account.user.id}},group:"Career",eligible:player,available:true},
   {title:"Pre-Sign Check",href:"/pre-sign",group:"Career",eligible:player,available:true},
   {title:"Find a team to review",href:"/teams",group:"Career",eligible:player,available:true},
-  {title:"Fan HQ",href:"/fan-feed",group:"Workspaces",eligible:fan,available:true},
+  {title:"Fan HQ",href:{pathname:"/dashboard",params:{workspace:"fan"}},group:"Workspaces",eligible:fan,available:true},
   {title:"Agents HQ",href:"/account/agents-hq",group:"Workspaces",eligible:agent,available:true},
   {title:"Agent Studio",href:"/account/agent-studio",group:"Workspaces",eligible:agent,available:true},
   {title:"Club staff",href:"/account/team-hq-staff",group:"Workspaces",eligible:coach||role==="manager",available:process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true"},

@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateAnnouncement, announcementUpdate } from '../lib/admin-ops/announcement.ts';
+const base = { enabled: false, title: '', body: '', revision: 0 };
+test('disabled empty announcement is valid',()=>assert.equal(validateAnnouncement(base),null));
+test('publishing requires nonblank title and message',()=>assert.ok(validateAnnouncement({...base, enabled:true,title:' ',body:'message'})));
+test('bounded text and revision',()=>{ assert.ok(validateAnnouncement({...base,title:'a'.repeat(101)})); assert.ok(validateAnnouncement({...base,body:'a'.repeat(501)})); assert.ok(validateAnnouncement({...base,revision:-1})); });
+test('update trims fields and advances exactly one revision',()=>assert.deepEqual(announcementUpdate({...base,enabled:true,title:' Hello ',body:' News ',revision:5}),{enabled:true,title:'Hello',body:'News',revision:6}));
+import { publicAnnouncement } from '../lib/admin-ops/announcement.ts';
+test('hidden announcement never renders even for an owner',()=>assert.equal(publicAnnouncement({...base,title:'Draft',body:'Private'}),null));
+test('public projection rejects malformed rows',()=>{for(const value of [null,{}, {enabled:true,title:7,body:'ok',revision:0},{...base,enabled:true,title:' ',body:'x'},{...base,enabled:true,title:'x',body:'y',revision:'0'}]) assert.equal(publicAnnouncement(value),null);});
+test('published valid row is displayed as plain text',()=>assert.deepEqual(publicAnnouncement({...base,enabled:true,title:'<script>',body:'News'}),{...base,enabled:true,title:'<script>',body:'News'}));

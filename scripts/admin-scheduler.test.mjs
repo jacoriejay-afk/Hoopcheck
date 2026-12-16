@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {authorizeAdminPushTick} from '../lib/admin-ops/push-scheduler.ts';
+import {externalWebCheck} from './admin-external-web-probe.mjs';
+import {runAdminPushTick} from '../lib/admin-ops/push-worker.ts';
+const secret='s'.repeat(40), valid='Bearer '+secret;
+test('scheduler disabled unless explicitly configured',()=>{for(const [e,s] of [[undefined,secret],['false',secret],['true','short'],['true',undefined]])assert.equal(authorizeAdminPushTick(e,s,valid),503);});
+test('only exact scheduler bearer is authorized',()=>{for(const x of [null,'Bearer nope',valid+' ',secret])assert.equal(authorizeAdminPushTick('true',secret,x),401);assert.equal(authorizeAdminPushTick('true',secret,valid),200);});
+test('tick bounds claims for server runtime',async()=>{let claims=0;const id='11111111-1111-4111-8111-111111111111',fence='22222222-2222-4222-8222-222222222222';const rpc=async(n,a)=>({error:null,data:n.endsWith('enqueue')?0:n.endsWith('claim')?(claims++,a.p_receipt?null:{id,fence}):n.endsWith('destination')?null:true});await runAdminPushTick(rpc,'secret',fetch,1);assert.equal(claims,2);await assert.rejects(runAdminPushTick(rpc,'secret',fetch,11));});
+const good=()=>Response.json({version:1,status:'reachable',observedAt:new Date().toISOString()});
+test('external probe confirms a recovered response rather than an outage',async()=>{let n=0;assert.deepEqual(await externalWebCheck(async()=>++n===1?new Response('',{status:503}):good(),async()=>{}),{state:'reachable',checks:2});});
+test('external probe distinguishes repeated failure and malformed response',async()=>{assert.deepEqual(await externalWebCheck(async()=>new Response('',{status:503}),async()=>{}),{state:'repeated_check_failure',checks:2});assert.deepEqual(await externalWebCheck(async()=>Response.json({bad:true}),async()=>{}),{state:'unconfirmed',checks:2});});
