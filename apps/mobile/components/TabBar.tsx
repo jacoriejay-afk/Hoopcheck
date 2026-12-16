@@ -13,6 +13,8 @@ import { nativeNavigationText } from "../src/native/navigationCopy";
 import { nativeDirection } from "../src/native/languageCopy";
 import { useEntryTheme } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
+import { Sheet } from "./Sheet";
+import type { Href } from "expo-router";
 import { courtChrome } from "../src/native/courtChrome";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useHoopChatUnread } from "../src/native/useHoopChatUnread";
@@ -50,6 +52,8 @@ export const TabBar=memo(function TabBar(){
   const hidden=useIsNativeChromeHidden(),reduced=useMotionSetting(),haptic=useHaptics();
   const unread=useHoopChatUnread(loading?null:account?.user.id??null,offline);
   const [keyboard,setKeyboard]=useState(()=>Keyboard.isVisible?.()??false);
+  const [quick,setQuick]=useState<{owner:string;path:string;id:keyof typeof mainDockRoutes}|null>(null);
+  const activeQuick=quick&&quick.owner===account?.user.id&&quick.path===path&&!offline&&!loading&&!hidden&&!keyboard?quick:null;
   useEffect(()=>{
     const show=Keyboard.addListener(Platform.OS==="ios"?"keyboardWillShow":"keyboardDidShow",()=>setKeyboard(true));
     const hide=Keyboard.addListener(Platform.OS==="ios"?"keyboardWillHide":"keyboardDidHide",()=>setKeyboard(false));
@@ -61,6 +65,7 @@ export const TabBar=memo(function TabBar(){
   const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled)&&highlightRendererAvailable();
   const selected=mainDockSelection(path);
   const localized=(label:string)=>nativeNavigationText(language,label);
+  const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Game Schedule",href:"/live-games"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
   return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
     <GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
@@ -71,6 +76,9 @@ export const TabBar=memo(function TabBar(){
           const number=new Intl.NumberFormat(language);
           const badge=item.id==="messages"&&unread>0?(unread>99?number.format(99)+"+":number.format(unread)):null;
           return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraUnavailable?localized("Page unavailable"):undefined} accessibilityState={{selected:current}} aria-selected={current}
+            accessibilityActions={item.id!=="camera"&&account&&!offline&&!loading?[{name:"quickCourt",label:"Quick Court"}]:undefined}
+            onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="quickCourt"&&account&&!offline&&!loading&&item.id!=="camera")setQuick({owner:account.user.id,path,id:item.id});}}
+            delayLongPress={420} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
             onPress={()=>{
               if(cameraUnavailable){Alert.alert(label,localized("Page unavailable"));return;}
               if(path===mainDockRoutes[item.id])return;
@@ -90,5 +98,6 @@ export const TabBar=memo(function TabBar(){
         })}
       </View>
     </GlassSurface>
+    {activeQuick?<Sheet open onClose={()=>setQuick(null)} title="Quick Court">{shortcuts[activeQuick.id].map(item=><Pressable key={item.label} accessibilityRole="link" onPress={()=>{setQuick(null);haptic("tab");router.navigate(item.href);}} style={{minHeight:48,justifyContent:"center",borderBottomWidth:1,borderColor:theme.border}}><Text style={{color:theme.foreground,fontSize:15,fontWeight:"700"}}>{localized(item.label)}</Text></Pressable>)}</Sheet>:null}
   </View>;
 });

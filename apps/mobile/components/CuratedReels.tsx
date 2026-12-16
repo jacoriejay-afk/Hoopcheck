@@ -10,7 +10,9 @@ import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {reelEditorText,type ReelEditorKey} from "../../../lib/mobile-copy/reel-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useHaptics } from "../src/native/haptics";
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
@@ -34,10 +36,12 @@ async function shareAuthorizedReel(reel: CuratedNativeReel | undefined, state: C
 }
 
 /** The only mounted player belongs to the selected signed source. No preloading, cache or full-screen handoff. */
-function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight }: { videoHeight: number; reel: CuratedNativeReel; authorizationDeadline: number; onFailure: () => void }) {
+function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight, onStep }: { videoHeight: number; reel: CuratedNativeReel; authorizationDeadline: number; onFailure: () => void; onStep:(delta:number)=>void }) {
   const {language}=useNativeLanguage();const ct=(key:ReelEditorKey)=>reelEditorText(language,key);
   const player = useVideoPlayer({ uri: reel.source.hlsUrl, contentType: "hls", useCaching: false }, p => { p.loop = true; p.muted = true; });
   const [playing, setPlaying] = useState(true);
+  const [holding,setHolding]=useState(false);
+  const haptic=useHaptics();
   const [muted, setMuted] = useState(true);
   const [playbackStatus, setPlaybackStatus] = useState<string>("loading");
   const theme = useEntryTheme();
@@ -52,14 +56,15 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight 
     const status = player.addListener("statusChange", event => observe(event.status));
     observe(player.status);
     const synchronize = () => {
-      if (Date.now() < authorizationDeadline && shouldPlaySignedReel(playing, AppState.currentState, reel.source.expiresAt, Date.now())) player.play();
+      if (Date.now() < authorizationDeadline && shouldPlaySignedReel(playing && !holding, AppState.currentState, reel.source.expiresAt, Date.now())) player.play();
       else player.pause();
     };
     synchronize();
     const app = AppState.addEventListener("change", synchronize);
     const deadlineTimer = setTimeout(synchronize, Math.max(0, authorizationDeadline - Date.now()));
     return () => { clearTimeout(deadlineTimer); app.remove(); status.remove(); try { player.pause(); } catch { /* native release may already have completed */ } };
-  }, [player, playing, reel.source.expiresAt, authorizationDeadline, onFailure]);
+  }, [player, playing, holding, reel.source.expiresAt, authorizationDeadline, onFailure]);
+  const swipe=useMemo(()=>Gesture.Pan().enabled(Platform.OS!=="web"&&playbackStatus==="readyToPlay").activeOffsetX([-18,18]).failOffsetY([-12,12]).runOnJS(true).onEnd(({translationX},success)=>{if(success&&Math.abs(translationX)>55)onStep(translationX<0?1:-1);}),[playbackStatus,onStep]);
   function togglePlayback(){
     const now=Date.now();
     if(now>=authorizationDeadline||!shouldPlaySignedReel(true,AppState.currentState,reel.source.expiresAt,now))return;
@@ -69,11 +74,11 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight 
     <View style={{ overflow: "hidden", backgroundColor: "#0A0A0A" }}>
       {/* SurfaceView can escape its scrolling parent and draw above controls on Android. */}
       <VideoView surfaceType={Platform.OS==="android"?"textureView":undefined} accessibilityLabel={socialAccessText(language,"videoPlayer")} player={player} style={{ width: "100%", height: videoHeight }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
-      {playbackStatus==="readyToPlay"?<Pressable accessible={false} focusable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={StyleSheet.absoluteFill} onPress={togglePlayback}/>:null}
+      {playbackStatus==="readyToPlay"?<GestureDetector gesture={swipe} touchAction="pan-y"><Pressable accessible={false} focusable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={StyleSheet.absoluteFill} delayLongPress={250} onLongPress={()=>{if(playing){haptic("tab");setHolding(true);}}} onPressOut={()=>setHolding(false)} onPress={togglePlayback}/></GestureDetector>:null}
       {playbackStatus === "loading" || playbackStatus === "idle" ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", gap: 6 }}><ActivityIndicator color="#F7F7F5" /><Text style={{color:"#F7F7F5", backgroundColor:"#171717", paddingHorizontal:10, paddingVertical:5, borderRadius:8}}>{ct("loadingVideo")}</Text></View> : null}
     </View>
-    <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{ct(!playing ? "paused" : playbackStatus === "readyToPlay" ? "readyToPlay" : "preparingPlayback")}</Text>
+    <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{ct(!playing || holding ? "paused" : playbackStatus === "readyToPlay" ? "readyToPlay" : "preparingPlayback")}</Text>
     <GlassSurface navigation branded style={{flexDirection:stackActions?"column":"row",direction:nativeDirection(language),gap:8,padding:4}}>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(playing?"pauseReel":"playReel")} onPress={togglePlayback} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Ionicons name={playing?"pause":"play"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct(playing?"pauseReel":"playReel")}</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(muted?"soundOn":"muteReel")} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}} onPress={() => {
@@ -156,6 +161,7 @@ export function CuratedReels({ owner, origin, requestedReel = null, hiddenIds, e
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
   const reelId=reel?.id;
+  const step=(delta:number)=>{if(state.kind!=="ready"||state.deadline<=Date.now()||AppState.currentState!=="active"||!currentController.current||currentController.current.signal.aborted)return;const target=posts[index+delta];if(target&&eligibleCuratedReels([target],hiddenIds,excludedAuthors,Date.now()).length)setSelected(target.id);};
   useEffect(()=>{if(reelId)setSelected(reelId);setShareError(false);},[reelId]);
   async function shareReel(){
     try {
@@ -166,7 +172,7 @@ export function CuratedReels({ owner, origin, requestedReel = null, hiddenIds, e
   return <ScrollView testID="hoopreels-curated-viewer" onLayout={event=>{const h=event.nativeEvent.layout.height;if(h>0)setViewerHeight(h);}} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }} contentContainerStyle={{ direction:nativeDirection(language),paddingHorizontal: 0, paddingBottom: 112, gap: 8 }}>
     {reel ? <>
       <View style={{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:16}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontWeight:"700" }}>{ct("reelCount").replace("{index}",formatNativeNumber(language,index+1)).replace("{total}",formatNativeNumber(language,posts.length))}</Text><View accessible={false} style={{flex:1,height:4,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{width:`${((index+1)/posts.length)*100}%`,height:4,backgroundColor:theme.accent}}/></View></View>
-      <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} videoHeight={reelVideoHeight(viewerHeight ?? Math.min(height,360),fontScale)} authorizationDeadline={state.kind === "ready" ? state.deadline : 0} onFailure={fail} />
+      <SignedReelPlayer key={reel.id + ":" + reel.source.expiresAt} reel={reel} videoHeight={reelVideoHeight(viewerHeight ?? Math.min(height,360),fontScale)} authorizationDeadline={state.kind === "ready" ? state.deadline : 0} onFailure={fail} onStep={step} />
       {reel.caption ? <Text style={{ color: theme.foreground, paddingHorizontal:16, fontSize:15, lineHeight:21 }}>{reel.caption}</Text> : null}
       <View style={{flexDirection:stackActions?"column":"row",gap:8,paddingHorizontal:12}}>
         <Pressable accessibilityRole="button" accessibilityLabel={ct("previousReel")} accessibilityState={{disabled:index===0}} disabled={index===0} onPress={()=>setSelected(posts[index-1]?.id??null)} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.elevatedSurface,opacity:index===0?.45:1}}><Ionicons name="chevron-up" size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct("previousReel")}</Text></Pressable>

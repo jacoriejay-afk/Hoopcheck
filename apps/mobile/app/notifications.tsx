@@ -20,7 +20,8 @@ import { hoopChatAuthAction } from "../src/native/hoopChatLoad";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlashList } from "@shopify/flash-list";
 import type { NativeLanguage } from "../src/native/languageCopy";
-import { Pressable, RefreshControl, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, RefreshControl, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -48,12 +49,15 @@ const NoticeRow = memo(function NoticeRow({ item, language, busy, loadingOlder, 
   const ft=(label:string)=>nativeFeatureText(language,label);
       const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
       const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
-      return <View style={{paddingHorizontal:6,borderStartWidth:item.read_at?1:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><Pressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void onOpen(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
+      const direction=alertDirection(language);
+      const haptic=useHaptics();
+      const swipe=useMemo(()=>Gesture.Pan().enabled(Platform.OS!=="web"&&!item.read_at&&!busy&&!loadingOlder&&!offline).activeOffsetX([-15,15]).failOffsetY([-10,10]).runOnJS(true).onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>60){haptic("tab");onOpen(item,false);}}),[item,busy,loadingOlder,offline,direction,onOpen,haptic]);
+      return <GestureDetector gesture={swipe} touchAction="pan-y"><View style={{paddingHorizontal:6,borderStartWidth:item.read_at?1:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><Pressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void onOpen(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
         <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={item.read_at?"notifications-outline":"notifications"} size={16} color={theme.accent}/><Text style={{ color: theme.accent, fontWeight: "700",fontSize:11 }}>{item.read_at ? "" : "● "}{alertCategory(language,item.notification_type,item.target_type)}</Text></View>
         <Text style={{ color: theme.foreground, writingDirection:"auto", fontSize: 16, fontWeight: item.read_at ? "600" : "800" }}>{noticeWords?.title??item.title}</Text>
         <Text style={{ color: theme.foreground,writingDirection:"auto" }}>{noticeWords?.body??item.body}</Text>
         <Text style={{ color: theme.muted }}>{formatNativeDate(language,item.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
-      </Pressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`${ft("Mark as read")}: ${item.title}`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void onOpen(item, false)} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>{ft("Mark as read")}</Text></Pressable> : null}</View>;
+      </Pressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`${ft("Mark as read")}: ${item.title}`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void onOpen(item, false)} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>{ft("Mark as read")}</Text></Pressable> : null}</View></GestureDetector>;
 });
 export default function Notifications() {
   const {language}=useNativeLanguage();

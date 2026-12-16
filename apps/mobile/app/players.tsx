@@ -1,4 +1,6 @@
 import { CourtCardPress } from "../components/CourtCardPress";
+import { Sheet } from "../components/Sheet";
+import { useHaptics } from "../src/native/haptics";
 import { DirectoryListSeparator } from "../components/DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
@@ -42,6 +44,8 @@ function PlayerDirectory() {
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const [matching,setMatching]=useState(false),[criteria,setCriteria]=useState(emptyOpportunityCriteria);
   const [items, setItems] = useState<PlayerCard[]>([]);
+  const [peekId,setPeekId]=useState<string|null>(null);
+  const haptic=useHaptics();
   const [term, setTerm] = useState("");
   const [appliedTerm, setAppliedTerm] = useState("");
   const [loading, setLoading] = useState(false);
@@ -114,6 +118,7 @@ function PlayerDirectory() {
 
   const matchingEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"&&matching;
   const visibleItems=matchingEnabled?opportunityMatches(items,criteria):items;
+  const peek=!loading&&!error?visibleItems.find(item=>item.id===peekId):undefined;
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
         <FlashList
@@ -139,7 +144,7 @@ function PlayerDirectory() {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
+            <CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} accessibilityActions={[{name:"peek",label:"Preview profile"}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="peek")setPeekId(item.id);}} onLongPress={()=>{if(target==="Cell"){haptic("tab");setPeekId(item.id);}}} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
               <ProfileAvatar url={target==="Cell" ? item.avatar_url : null} name={item.display_name || item.username || "Player"} size={44} />
               <View style={styles.cardBody}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
@@ -163,6 +168,7 @@ function PlayerDirectory() {
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}
         />
+        {peek?<Sheet open onClose={()=>setPeekId(null)} title={peek.display_name||peek.username||ft("Profile")}><View style={{gap:8}}><ProfileAvatar url={peek.avatar_url} name={peek.display_name||peek.username||"Player"} size={56}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{[peek.current_team,peek.current_country||peek.country].filter(Boolean).join(" · ")}</Text><Text style={{color:theme.muted}}>{peek.position}</Text><Button onPress={()=>{setPeekId(null);router.push(`/players/${peek.id}`);}}>{ft("Profile")}</Button></View></Sheet>:null}
     </SafeAreaView>
   );
 }
