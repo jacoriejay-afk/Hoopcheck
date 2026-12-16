@@ -8,7 +8,7 @@ const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8"
 // factory can run under node, mirroring scripts/test-live-game-status.mjs.
 const stub = source => "data:text/javascript;base64," + Buffer.from(source).toString("base64");
 const reactStub = stub("export const useSyncExternalStore = (subscribe, getSnapshot) => getSnapshot();");
-const rnStub = stub("export const Platform = { OS: 'ios', select: choices => choices.ios ?? choices.default }; export const useColorScheme = () => 'light';");
+const rnStub = stub("export const Platform = { OS: 'ios', select: choices => choices.ios ?? choices.default }; export const useColorScheme = () => 'light'; export const StyleSheet = { hairlineWidth: 1 };");
 const prefStub = stub("export const getThemePreference = () => 'light'; export const getGlassPreference = () => 'system'; export const getServerGlassPreference = () => 'system'; export const getServerThemePreference = () => 'light'; export const subscribeThemePreference = () => () => {}; export const themeIsDark = () => false;");
 
 let compiled = ts.transpileModule(read("apps/mobile/src/theme.ts"), {
@@ -28,31 +28,31 @@ const midnight = getEntryTheme(true, true);
 assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).sort(), "light/dark theme keys must match");
 assert.deepEqual(Object.keys(light).sort(), Object.keys(midnight).sort(), "light/midnight theme keys must match");
 
-// (b) Decision 18 (owner, Dec 10 2026): canonical card radius is 16px; the
-// native scale matches the web rungs (control 12 / card 16 / hero 20).
+// (b) Native editorial sections are open with a flat control edge and a hairline.
 for (const [name, theme] of [["light", light], ["dark", dark], ["midnight", midnight]]) {
-  assert.equal(theme.radius.card, 16, `${name} card radius must be 16 (Decision 18)`);
-  assert.equal(theme.radius.control, 12, `${name} control radius must be 12`);
-  assert.equal(theme.radius.hero, 20, `${name} hero radius must be 20`);
-  assert.equal(theme.radius.pill, 999, `${name} pill radius must be 999`);
-  assert.equal(theme.cardRadius, 16, `${name} cardRadius alias must be 16`);
+  assert.equal(theme.radius.card, 0, `${name} section must not draw a rounded card frame`);
+  assert.equal(theme.radius.control, 3, `${name} control keeps a restrained edge`);
+  assert.equal(theme.radius.hero, 0, `${name} hero sits on the canvas`);
+  assert.equal(theme.radius.pill, 999, `${name} badge radius must be 999`);
+  assert.equal(theme.cardRadius, theme.radius.card, `${name} cardRadius alias remains consistent`);
+  assert.equal(theme.rule, 1, "the rule resolves to the platform hairline");
 }
-
-// (c) Canonical orange #FF5A1F is the accent fill in light and dark (F-1/F-4);
-// accentSoft #FF9A63 is the one canonical soft orange (F-6).
-assert.equal(light.accent, "#FF5A1F", "light accent fill must be canonical #FF5A1F");
-assert.equal(dark.accent, "#FF5A1F", "dark accent fill must be canonical #FF5A1F");
 assert.equal(tokens.brand.orange, "#FF5A1F");
-for (const theme of [light, dark, midnight]) assert.equal(theme.accentSoft, "#FF9A63", "accentSoft is the one canonical soft orange");
-assert.equal(light.accentText, "#B83E14", "light accentText mirrors web --hc-accent-text");
-
-// (d) Page/surface palettes match the web token system (F-4/F-5).
-assert.equal(dark.background, "#0A0A0A", "dark background is brand black #0A0A0A");
-assert.equal(light.background, "#F4F4F1", "light background matches the web light page token");
-assert.equal(midnight.background, "#000000", "midnight stays deeper than dark");
-assert.equal(light.foreground, "#171717");
-assert.equal(light.muted, "#535353");
-assert.equal(light.border, "#D2D2CC");
+const luma = hex => Array.from(hex.matchAll(/[0-9a-f]{2}/gi)).map(([v]) => parseInt(v, 16) / 255)
+  .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+  .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+for (const theme of [light, dark, midnight]) {
+  assert.equal(theme.foreground, "#FFFFFF");
+  for (const color of [theme.accent, theme.accentText, theme.accentSoft]) assert.equal(color, tokens.brand.orange);
+  for (const front of [theme.foreground, theme.accentText, theme.muted]) {
+    for (const back of [theme.background, theme.surface]) {
+      assert.ok((luma(front) + .05) / (luma(back) + .05) >= 4.5, `reading contrast ${front} on ${back}`);
+    }
+  }
+}
+assert.deepEqual([light.background, dark.background, midnight.background], ["#0B0B0B", "#050505", "#000000"]);
+assert.deepEqual([light.dark, dark.dark, midnight.dark], [false, true, true]);
+assert.equal(tokens.type.display.fontFamily, "HoopCheckDisplay");
 
 // (e) Glass tint is a theme token in every variant and navy-free (F-7).
 for (const theme of [light, dark, midnight]) assert.ok(theme.glassTint, "glassTint token must exist in every theme");
@@ -65,22 +65,15 @@ for (const legacy of ["#182B43", "#EAF1FC", "#FF6A00", "#FF5500", "#AF4218", "#F
 const signIn = read("apps/mobile/app/sign-in.tsx");
 assert.doesNotMatch(signIn, /#[0-9A-Fa-f]{6}/, "sign-in.tsx must use theme tokens, not hard-coded hex colors");
 
-// (f) Decision 18 guard: the directory and review card components consume the
-// card token, not the pre-decision 12px card literal (release-readiness
-// closure, screen-by-screen radius review).
-for (const [file, style] of [
-  ["apps/mobile/app/coaches.tsx", "card"],
-  ["apps/mobile/components/LeagueDirectoryScreen.tsx", "card"],
-  ["apps/mobile/app/teams/[id]/review.tsx", "anonymousRow"],
-]) {
-  const pattern = new RegExp(style + ": \\{[^}]*borderRadius: theme\\.radius\\.card");
-  assert.match(read(file), pattern, `${file} ${style} must use theme.radius.card (Decision 18)`);
-}
-
-// TeamDirectoryScreen intentionally uses continuous rows, not individually rounded cards.
-assert.match(read("apps/mobile/components/TeamDirectoryScreen.tsx"), /card: \{[^}]*borderBottomWidth: StyleSheet\.hairlineWidth, borderColor: theme\.border/);
+// (f) Directory rows and review sections have dividers, not rounded boxes.
+for (const [file, pattern] of [
+  ["apps/mobile/app/coaches.tsx", /card: \{[^}]*borderBottomWidth:/],
+  ["apps/mobile/components/LeagueDirectoryScreen.tsx", /card: \{[^}]*borderBottomWidth:/],
+  ["apps/mobile/app/teams/[id]/review.tsx", /anonymousRow: \{[^}]*borderBottomWidth:/],
+  ["apps/mobile/components/TeamDirectoryScreen.tsx", /card: \{[^}]*borderBottomWidth: StyleSheet\.hairlineWidth, borderColor: theme\.border/],
+]) assert.match(read(file), pattern, `${file} must retain open rows`);
 for (const material of ["system", "clear", "tinted", "solid"]) {
   assert.equal(getEntryTheme(false, false, material).glass.material, material);
   assert.equal(getEntryTheme(true, true, material).background, midnight.background);
 }
-console.log("PASS: Native theme contract - Decision 18 radius, canonical orange, web-aligned palettes, glass tint tokens.");
+console.log("PASS: Native theme contract - editorial spacing, contrast, typography and glass tokens.");

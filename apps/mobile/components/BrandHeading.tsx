@@ -17,10 +17,9 @@ export function BrandHeading({ children, style, size = "section", tone, ...props
   const theme = useEntryTheme();
   const editorial = useEditorialType();
   const fontSize = theme.type.brandHeading[size];
-  const isDisplay = size === "hero" || size === "page";
+  const isDisplay = size !== "label";
   const supportsBarlow = supportsEditorialType(children);
-  // Save the angular house lettering for the first reading level. Condensed
-  // bold labels sections; semibold keeps working titles and controls quieter.
+  // One headline face, with Barlow/native fallback for unsupported glyphs.
   const type: TextStyle = isDisplay && ready && supportsHoopCheckDisplay(children) ? {
     fontFamily: theme.type.display.fontFamily,
     fontSize,

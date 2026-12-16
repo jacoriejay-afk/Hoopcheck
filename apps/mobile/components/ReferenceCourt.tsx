@@ -1,6 +1,5 @@
 import { CourtCardPress } from "./CourtCardPress";
 import { useState } from "react";
-import Svg, { Path } from "react-native-svg";
 import { BrandHeading } from "./BrandHeading";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -27,16 +26,9 @@ const categories = [
   { title: "Reviews", detail: "Find a team’s approved reviews", href: "/teams", icon: "star", accent: "ink" },
   { title: "Alerts", detail: "Stay updated on your interests", href: "/notifications", icon: "notifications", accent: "orange" },
 ] as const;
-const swatch = { orange: "#D94608", ink: "#131418", pink: "#C52666" };
-
-function DirectoryJerseyBadge({ icon, color, compact = false }: {icon: keyof typeof Ionicons.glyphMap;color:string;compact?:boolean}) {
-  const width=compact?29:40,height=compact?31:42;
-  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width,height,flexShrink:0,alignItems:"center",justifyContent:"center"}}>
-    <Svg width={width} height={height} viewBox="0 0 40 42" style={StyleSheet.absoluteFill}>
-      <Path d="M9 1H39V32L30 41H1V10Z" fill={color}/>
-      <Path d="M4 32L12 40M37 8L30 1" stroke="#FFFFFF" strokeOpacity={.38} strokeWidth={1}/>
-    </Svg>
-    <Ionicons accessible={false} name={icon} color="#FFF" size={compact?16:21}/>
+function DirectoryIndexGlyph({ icon, color, compact = false }: {icon: keyof typeof Ionicons.glyphMap;color:string;compact?:boolean}) {
+  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:compact?24:36,height:42,flexShrink:0,alignItems:"flex-start",justifyContent:"center"}}>
+    <Ionicons accessible={false} name={icon} color={color} size={compact?20:26}/>
   </View>;
 }
 
@@ -56,45 +48,40 @@ export function ReferenceCategories({ grid = false, publicOnly = false, director
   return <View testID={directory ? "search-directory-index" : grid ? "home-quick-access" : undefined} style={{direction,flexDirection:gridColumns?"row":"column",flexWrap:gridColumns?"wrap":"nowrap",gap:directory?0:grid?5:8}}>
     {featured.length ? <View testID="directory-spotlight" style={{flexDirection:width>=350&&fontScale<1.24?"row":"column",gap:7,marginBottom:7}}>
       {featured.map(item=>{
-        const men=item.title==="Teams";
-        const ground=men?"#191210":"#29101D";
-        const accent=men?"#FF9E69":"#FF95BD";
+        const accent=theme.accent;
         return <CourtCardPress key={item.title} testID={`directory-${item.title.toLowerCase()}`} accessibilityRole="link"
           accessibilityLabel={copy(item.title)} accessibilityHint={copy(item.detail)} onPress={()=>router.push(item.href)}
-          style={({pressed})=>({flex:1,minWidth:0,padding:11,minHeight:104,justifyContent:"space-between",gap:6,backgroundColor:ground,borderStartWidth:3,borderStartColor:accent,overflow:"hidden",opacity:pressed?.78:1})}>
-          <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-18,bottom:-36,width:111,height:111,borderWidth:1,borderRadius:60,borderColor:men?"#593424":"#693044"}}/>
+          style={({pressed})=>({flex:1,minWidth:0,paddingHorizontal:3,paddingVertical:12,minHeight:116,justifyContent:"space-between",gap:5,borderTopWidth:2,borderTopColor:accent,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
           <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
-            <Ionicons accessible={false} name={item.icon} size={23} color={accent}/>
+            <Ionicons accessible={false} name={item.icon} size={30} color={accent}/>
             <Ionicons accessible={false} name={direction==="rtl"?"arrow-back":"arrow-forward"} size={16} color={accent}/>
           </View>
-          <BrandHeading size="label" tone="#FFFFFF">{copy(item.title)}</BrandHeading>
-          <Text style={{color:"#F5DCD4",fontSize:11,lineHeight:15}}>{copy(item.detail)}</Text>
+          <BrandHeading size="section" tone="#FFFFFF">{copy(item.title)}</BrandHeading>
+          <Text style={{color:theme.muted,fontSize:12,lineHeight:17}}>{copy(item.detail)}</Text>
         </CourtCardPress>;
       })}
     </View> : null}
     {lineup.map((item,index) => {
-      const color = swatch[item.accent];
+      const color = item.accent==="ink" ? theme.muted : theme.accent;
       const title = grid && item.title === "Teams" ? "Men’s teams" : item.title;
       return <CourtCardPress key={item.title} accessibilityRole="link" accessibilityLabel={copy(title)} accessibilityHint={copy(item.detail)}
         testID={`directory-${item.title.toLowerCase()}`} onPress={() => router.push(item.title === "Reviews" ? { pathname: "/teams", params: { view: "reviews" } } : item.href)}
         style={({ pressed }) => [styles.tile, {
           width: gridColumns ? "48.5%" : "100%", minHeight: grid ? 53 : 61,
-          borderColor: theme.dark ? theme.border : "#E6E7E8", backgroundColor: pressed ? theme.accentSurface : grid ? "transparent" : theme.surface,
+          borderColor: theme.border, backgroundColor: pressed ? theme.accentSurface : "transparent",
           ...(grid ? { borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: 0, paddingHorizontal: 3, gap: 8 } : {}),
-          borderStartWidth: grid ? 0 : 4, borderStartColor: grid ? (theme.dark ? theme.border : "#E6E7E8") : color,
+          borderStartWidth: grid ? 0 : 4, borderStartColor: grid ? theme.border : color,
           alignItems: "center", flexDirection: "row",
         }, directory ? {minHeight:61,borderWidth:0,borderStartWidth:0,borderBottomWidth:StyleSheet.hairlineWidth,
           borderColor:theme.border,borderRadius:0,backgroundColor:pressed ? theme.accentSurface : "transparent",paddingHorizontal:3,paddingVertical:8,gap:10} : null]}>
         {directory ? <Text accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:20,color:theme.muted,fontSize:11,letterSpacing:.3,...theme.type.numbers}}>{String(index+1).padStart(2,"0")}</Text> : null}
 
-        {directory || grid ? <DirectoryJerseyBadge icon={item.icon} color={color} compact={grid}/> : <View style={[styles.categoryIcon, { backgroundColor: color, width: grid ? 32 : 42, height: grid ? 32 : 42 }]}>
-          <Ionicons accessible={false} name={item.icon} color="#FFF" size={grid ? 19 : 23} />
-        </View>}
+        <DirectoryIndexGlyph icon={item.icon} color={color} compact={grid} />
         <View style={{flex:1,minWidth:0,gap:3}}>
           <BrandHeading size="label" style={directory ? {fontSize:17,lineHeight:20} : undefined}>{copy(title)}</BrandHeading>
           {!grid ? <Text style={{color:theme.muted,fontSize:directory?12:11,lineHeight:directory?17:15}}>{copy(item.detail)}</Text> : null}
         </View>
-        <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={grid?14:17} color={directory?theme.accentText:theme.muted}/>
+        <Ionicons accessible={false} name={direction==="rtl"?"arrow-back":"arrow-forward"} size={grid?14:17} color={directory?theme.accentText:theme.muted}/>
       </CourtCardPress>;
     })}
   </View>;
@@ -129,7 +116,7 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFoc
   const hint=placeholder??nativeFeatureText(language,"Search teams, coaches, leagues…");
   const clearable=typeof onClear==="function";
   const showAction=!clearable||value.length>0;
-  return <View testID="court-search-field" style={[styles.search,{direction,backgroundColor:theme.input,borderColor:focused?theme.accentText:theme.border}]}>
+  return <View testID="court-search-field" style={[styles.search,{direction,borderBottomColor:focused?theme.accentText:theme.border}]}>
     <Ionicons accessible={false} name="search-outline" size={18} color={focused?theme.accentText:theme.muted}/>
     <TextInput accessibilityLabel={label} value={value} onChangeText={onChange}
       onFocus={()=>{setFocused(true);onFocus?.();}} onBlur={()=>{setFocused(false);onBlur?.();}}
@@ -145,8 +132,7 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFoc
 
 const styles = StyleSheet.create({
   tile: { borderRadius: 8, borderWidth: 1, padding: 9, gap: 7, flexGrow: 0 },
-  categoryIcon: { alignItems: "center", justifyContent: "center", borderRadius: 11 },
-  search: { minHeight: 50, borderWidth: 1, borderRadius: 12, paddingStart: 12, paddingEnd: 3, gap: 8, flexDirection: "row", alignItems: "center" },
+  search: { minHeight: 50, borderBottomWidth: 1, paddingStart: 3, paddingEnd: 0, gap: 8, flexDirection: "row", alignItems: "center" },
   searchInput: { flex: 1, minWidth: 0, minHeight: 46, paddingVertical: 7, paddingHorizontal: 0 },
-  searchAction: { width: 44, height: 44, minHeight: 44, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: 9 },
+  searchAction: { width: 44, height: 44, minHeight: 44, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: 2 },
 });
