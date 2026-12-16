@@ -9,7 +9,8 @@ import { TeamTrustIndex } from "../../components/TeamTrustIndex";
 import { EntitySchedule } from "../../components/EntitySchedule";
 import { nativeVerifiedRosterEnabled } from "../../src/native/verifiedClubRoster";
 import { VerifiedClubRoster } from "../../components/VerifiedClubRoster";
-import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, type TeamReferenceTab } from "../../components/team-reference";
+import { SwipePanel } from "../../components/SwipePanel";
+import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, teamTabs, type TeamReferenceTab } from "../../components/team-reference";
 import { ClubPlayerReviews, ClubPlayerReviewCard } from "../../components/ClubPlayerReviews";
 import { readReviewAccess } from "../../src/native/reviewAccess";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
@@ -134,7 +135,7 @@ export default function TeamDetailScreen() {
             <TeamReferenceHero team={currentTeam} />
         <ClubBrandStudio directory="men" clubId={currentTeam.id} owner={owner} />
             <TeamReferenceTabs showRoster={nativeVerifiedRosterEnabled} value={tab} onChange={value => setPanel({ id, value })} />
-            <View style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
+            <SwipePanel tabs={teamTabs.filter(value=>nativeVerifiedRosterEnabled||value!=="Roster")} value={tab} onChange={value=>setPanel({id,value})} style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
             {tab === "Overview" ? <>
               <TeamReferenceActions id={currentTeam.id} name={currentTeam.name} />
               <ClubPlayerReviews onOpen={()=>setPanel({id,value:"Reviews"})}/>
@@ -162,7 +163,7 @@ export default function TeamDetailScreen() {
                 {account?.user.accountType === "player" && !offline && currentReceipt && !currentReceipt.canWrite && !reviewsError ?
                   <Text style={styles.body}>{account.tier === "free" ? "Writing a review requires Player Pro or Premium and confirmed playing history for this club." : currentReceipt.canWrite === false ? "HoopCheck could not confirm that you can review this club. Check your verified playing history." : "Review eligibility could not be checked. Pull to refresh."}</Text> : null}
               </ClubPlayerReviews> : null}
-            </View>
+            </SwipePanel>
           </>
         )}
       </ScrollView>
