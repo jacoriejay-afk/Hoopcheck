@@ -35,3 +35,10 @@ test('actual route serves the confirmed identity by default and never caches mis
   delete process.env.HOOPCHECK_IOS_APP_IDENTIFIER_PREFIX;response=route.GET();assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'application/json');assert.equal(response.headers.get('cache-control'),'public, max-age=3600');assert.deepEqual((await response.json()).applinks.details[0].appIDs,['Y778LM35G5.online.hoopcheck.app']);assert.equal(route.dynamic,'force-dynamic');
  }finally{if(original===undefined)delete process.env.HOOPCHECK_IOS_APP_IDENTIFIER_PREFIX;else process.env.HOOPCHECK_IOS_APP_IDENTIFIER_PREFIX=original;}
 });
+
+test("group comment links opt in to the implemented native entry, not nested pages",()=>{
+ const off=helper.appleAppSiteAssociation().applinks.details[0].components;
+ const on=helper.appleAppSiteAssociation(undefined,false,true).applinks.details[0].components;
+ assert.equal(off.some(entry=>entry['/']==='/hoopgroups'),false);
+ assert.deepEqual(on.filter(entry=>entry['/'].startsWith('/hoopgroups')),[{'/':'/hoopgroups'}]);
+});

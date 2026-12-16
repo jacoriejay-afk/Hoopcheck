@@ -12,11 +12,30 @@ import HoopLoading from "../../../../components/HoopLoading";
 import { useLanguage } from "../../../../components/LanguageProvider";
 import "../../../../app/hoopfeed-shared.css";
 import "./fan-home-court.css";
+import { clubCommentTarget, clubCommentUrl, exactClubComment } from "../../../../lib/social/club-comment-link";
+import { useCommentChecks } from "../../../../apps/mobile/src/native/commentActions";
 
 type Summary = { group_name: string; member_count: number; join_mode: "open" | "approval"; is_member: boolean; has_pending_request: boolean };
 type GroupPost = { id: string; team_id: string; author_id: string; body: string; image_url: string | null; image_src?: string | null; is_pinned: boolean; created_at: string; profiles?: { display_name: string | null; avatar_url: string | null } | null };
 type GroupComment = { id: string; post_id: string; author_id: string; body: string; created_at: string; profiles?: { display_name: string | null } | null };
 type Member = { user_id: string; joined_at: string; moderator_type?: string | null; display_name?: string | null };
+
+function ClubCommentRows({rows,owner,team,post,canCheck,onShareError}:{
+  rows:GroupComment[];owner:string;team:string;post:string;canCheck:boolean;onShareError:()=>void;
+}) {
+  const checks=useCommentChecks(supabase,"clubgroup",owner,post,rows.map(row=>row.id),true);
+  return <>{rows.map(row=>{
+    const receipt=checks.rows[row.id];
+    const url=clubCommentUrl(team,post,row.id);
+    return <div key={row.id}><p><strong>{row.profiles?.display_name || "Fan"}:</strong> {row.body}</p>
+      {receipt ? <div className="hc-team-fan-group-post-actions">
+        {canCheck?<button type="button" className="hc-feed-action-pill" aria-pressed={receipt.checked} disabled={Boolean(checks.pending[row.id])} onClick={()=>void checks.toggle(row.id)}>{receipt.checked?"Remove Check":"Check"} · {receipt.total}</button>:<span>{receipt.total} Checks</span>}
+        {url?<button type="button" className="hc-feed-action-pill" onClick={()=>{if(navigator.share)void navigator.share({url}).catch(e=>{if(e?.name!=="AbortError")onShareError();});else if(navigator.clipboard)void navigator.clipboard.writeText(url).catch(onShareError);else onShareError();}}>Share comment</button>:null}
+      </div>:null}
+      {checks.failure===row.id?<p role="alert">Could not update this Check.</p>:null}
+    </div>;
+  })}</>;
+}
 
 export default function TeamFanGroupPage() {
   const params = useParams();
@@ -24,6 +43,7 @@ export default function TeamFanGroupPage() {
   const { formatNumber, formatDate } = useLanguage();
   const teamId = String(params.teamId || "");
   const requestVersion = useRef(0);
+  const [sharedMissing,setSharedMissing]=useState(false);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [teamName, setTeamName] = useState("");
@@ -58,6 +78,8 @@ export default function TeamFanGroupPage() {
 
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
+    const links=new URLSearchParams(window.location.search);
+    const target=clubCommentTarget(links.get("post"),links.get("comment"));
     const isCurrent = () => requestVersion.current === version;
     const { data: { user: currentUser } } = await supabase.auth.getUser();
     if (!isCurrent()) return;
@@ -86,9 +108,11 @@ export default function TeamFanGroupPage() {
     if (profile?.account_type !== "fan" && !moderator) { router.replace((team?.basketball_type === "womens" ? "/womens/" : "/teams/") + teamId); return; }
     setIsModerator(moderator);
     if ((!ownMembershipError && Boolean(ownMembership)) || moderator) {
-      const { data: postRows } = await supabase.from("team_fan_group_posts")
+      let postQuery = supabase.from("team_fan_group_posts")
         .select("id,team_id,author_id,body,image_url,is_pinned,created_at,profiles:profiles!team_fan_group_posts_author_id_fkey(display_name,avatar_url)")
         .eq("team_id", teamId).eq("status", "published").order("is_pinned", { ascending: false }).order("created_at", { ascending: false });
+      if(target)postQuery=postQuery.eq("id",target.post);
+      const {data:postRows}=await postQuery;
       const normalized = await Promise.all((postRows || []).map(async (p: any) => {
         const { data: signed } = p.image_url ? await supabase.storage.from("fan-group-images").createSignedUrl(p.image_url, 600) : { data: null };
         return { ...p, image_src: signed?.signedUrl || null, profiles: Array.isArray(p.profiles) ? p.profiles[0] : p.profiles };
@@ -96,7 +120,14 @@ export default function TeamFanGroupPage() {
       if (!isCurrent()) return;
       setPosts(normalized as GroupPost[]);
       const ids = normalized.map((p: any) => p.id);
-      if (ids.length) {
+      if(target) {
+        const data=ids.includes(target.post)?await supabase.rpc("clubgroup_exact_comment",{p_post:target.post,p_comment:target.comment}):null;
+        if(!isCurrent())return;
+        const exact=exactClubComment(data?.data,target.post,target.comment);
+        setSharedMissing(!exact);
+        setComments(exact?{[target.post]:[{...exact,author_id:"",created_at:"",profiles:null}]}:{});
+      } else if (ids.length) {
+        setSharedMissing(false);
         const { data: commentRows } = await supabase.from("team_fan_group_comments")
           .select("id,post_id,author_id,body,created_at,profiles:profiles!team_fan_group_comments_author_id_fkey(display_name)")
           .in("post_id", ids).order("created_at", { ascending: true });
@@ -201,13 +232,14 @@ export default function TeamFanGroupPage() {
     <ClubBrandStudio directory={teamBasketballSide==="womens"?"women":"men"} clubId={teamId} />
     {!summary.is_member && (!isModerator || isFan) && <section className="dashboard-card hc-feed-shared-card hc-team-fan-group-locked"><h2>{isModerator ? "Join to post or comment" : "Join to see the conversation"}</h2><p className="muted">Fans can post and comment after joining the group.</p>{summary.join_mode === "open" ? <button className="btn" disabled={busy} onClick={() => void act("join")}>Join Fan Group</button> : <button className="btn" disabled={busy || summary.has_pending_request} onClick={() => void act("join")}>{summary.has_pending_request ? "Request Pending" : "Request to Join"}</button>}</section>}
     {(summary.is_member || isModerator) && <>
+      {sharedMissing?<p role="status">This shared comment is unavailable.</p>:null}
       {canParticipate && <section className="dashboard-card hc-feed-composer hc-team-fan-group-composer hc-liquid-glass-group-composer"><div className="hc-team-group-posting-target"><span className="card-kicker">POST TO THE GROUP</span><strong>Posting to {teamName} fans</strong><small>{summary.group_name}</small></div><textarea id="fan-group-post-body" value={draft} maxLength={2000} rows={3} onChange={e => setDraft(e.target.value)} placeholder="Share something with the fans…" /><div className="hc-feed-composer__footer"><label className="hc-feed-photo-button">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="visually-hidden" onChange={e => setPhoto(e.target.files?.[0] || null)} /></label><span className="hc-feed-counter">{draft.length}/2000</span><button className="btn hc-feed-post-button" disabled={busy || (!draft.trim() && !photo)} onClick={() => void publish()}>{busy ? "Posting…" : "Post"}</button></div>{photo && <p className="muted">{photo.name} · <button type="button" onClick={() => setPhoto(null)}>Remove</button></p>}</section>}
       <section className="hc-feed-stream" aria-label="Fan Group posts">{posts.length ? posts.map(post => <article key={post.id} className="dashboard-card hc-feed-shared-card hc-team-fan-group-post">
         <header className="hc-feed-post-header"><div className="hc-feed-shared-author"><div className="hc-feed-post-author__meta"><strong>{post.profiles?.display_name || "Fan"}</strong><small>{new Date(post.created_at).toLocaleString()}</small></div></div><span className="hc-feed-post-topic">{summary.group_name}</span>{post.is_pinned && <span className="hc-feed-post-topic">PINNED</span>}</header>
         {post.body && <div className="hc-feed-post-body"><p>{post.body}</p></div>}
         {post.image_src && <img src={post.image_src} alt="Fan Group post" className="hc-feed-post-image"/>}
         <div className="hc-team-fan-group-post-actions">{canParticipate && <button type="button" className="hc-feed-action-pill" onClick={() => { const reason = window.prompt("Why are you reporting this post?"); if (reason) void act("report_post", { post_id: post.id, reason }); }}>Report</button>}{isModerator && <><button type="button" className="hc-feed-action-pill" onClick={() => void act("pin_post", { post_id: post.id })}>Pin</button><button type="button" className="hc-feed-action-pill" disabled={busy} onClick={() => setRemoval({owner:user.id,team:teamId,postId:post.id})}>Remove</button></>}</div>
-        <div className="hc-team-fan-group-comments">{(comments[post.id] || []).map(c => <p key={c.id}><strong>{c.profiles?.display_name || "Fan"}:</strong> {c.body}</p>)}{canParticipate && <div><input value={commentDrafts[post.id] || ""} maxLength={1000} onChange={e => setCommentDrafts(old => ({ ...old, [post.id]: e.target.value }))} placeholder="Write a comment…" /><button className="btn" disabled={busy || !commentDrafts[post.id]?.trim()} onClick={() => void comment(post.id)}>Send</button></div>}</div>
+        <div className="hc-team-fan-group-comments">{user?.id?<ClubCommentRows key={user.id+":"+post.id} rows={comments[post.id]||[]} owner={user.id} team={teamId} post={post.id} canCheck={canParticipate} onShareError={()=>setMessage("Could not share this comment.")}/>:null}{canParticipate && <div><input value={commentDrafts[post.id] || ""} maxLength={1000} onChange={e => setCommentDrafts(old => ({ ...old, [post.id]: e.target.value }))} placeholder="Write a comment…" /><button className="btn" disabled={busy || !commentDrafts[post.id]?.trim()} onClick={() => void comment(post.id)}>Send</button></div>}</div>
       </article>) : <section className="dashboard-card hc-feed-empty hc-feed-shared-empty"><span className="eyebrow">CLUB FAN GROUPS</span><h2>{canParticipate ? `No posts yet — be the first to post for ${teamName}.` : "No posts yet"}</h2><p className="muted">Posts from {teamName} fans will appear here.</p>{canParticipate && <button type="button" className="btn" onClick={() => document.getElementById("fan-group-post-body")?.focus()}>Be the first to post</button>}</section>}</section>
     </>}
     {isModerator && <section className="dashboard-card hc-feed-shared-card hc-team-fan-group-moderator"><div className="hc-team-fan-group-mod-head"><div><p className="eyebrow">MODERATION</p><h2>Moderator panel</h2></div><span className="muted">Membership: Open to all fans</span></div>

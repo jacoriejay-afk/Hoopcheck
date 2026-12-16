@@ -20,7 +20,7 @@ export default function HoopGroups() {
   const ct=(key:FeedComposerKey)=>composerText(language,key);
   const theme = useEntryTheme();
   const router=useRouter();
-  const params=useLocalSearchParams<{slug?:string;group?:string;invitation?:string;channel?:string;discussion?:string}>();
+  const params=useLocalSearchParams<{slug?:string;group?:string;invitation?:string;channel?:string;discussion?:string;parent?:string;comment?:string}>();
   const {slug,group,invitation,channel}=params;
   const chatDiscussionHint=hoopChatDiscussionHint(params);
   const inviteSlug = parseGroupInvite(slug===undefined?group:slug);
@@ -34,7 +34,7 @@ export default function HoopGroups() {
     </ScrollView>
   </SafeAreaView>;
   return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
-    {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={chatDiscussionHint ?? groupAlertId(channel)} fromChat={Boolean(chatDiscussionHint)}
+    {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={chatDiscussionHint ?? groupAlertId(channel)} commentParent={groupAlertId(params.parent)} commentHint={groupAlertId(params.comment)} fromChat={Boolean(chatDiscussionHint)}
       header={!inviteSlug&&!chatDiscussionHint?<View style={{gap:14}}><GroupMasthead eyebrow="HOOPGROUPS" title={ct("groupFind")} description={ct("groupTagline")}/>
         <GroupSwitchLink label="Team Fan Groups" detail="Find the fan group for a club." onPress={()=>router.push("/team-hub/groups")}/></View>:null}/>:
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={{
