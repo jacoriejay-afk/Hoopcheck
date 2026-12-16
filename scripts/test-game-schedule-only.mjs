@@ -83,3 +83,50 @@ test("web schedule uses the shared account boundary and retires reminder work on
   assert.match(web,/useEffect\(\(\) => \(\) => \{\s*accountScope.current = "";\s*verifiedScope.current = "";\s*reminderWrite.current\?\.abort\(\);\s*reminderWrite.current = null;/);
   assert.match(web,/const stillCurrent=\(\)=>reminderWrite.current===write&&accountScope.current===scope&&verifiedScope.current===scope/);
 });
+
+
+test("public and native shortcuts use the canonical schedule and distinct Fan HQ destinations",()=>{
+  const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+  assert.ok(read("app/HomeClient.tsx").includes("<strong>Game Schedule</strong><small>Upcoming fixtures and tip-off times</small>"));
+  assert.ok(read("app/dashboard/HomeCourtSpace.tsx").includes('label:"Game Schedule",detail:"Upcoming fixtures and game chat"'));
+  assert.ok(read("apps/mobile/components/RoleHub.tsx").includes('label: "Game Schedule"'));
+  assert.ok(read("apps/mobile/src/native/myCourtActions.ts").includes('label: "Game Schedule", href: "/fan-live"'));
+  const discovery=read("apps/mobile/components/FeatureDiscovery.tsx");
+  assert.ok(discovery.includes('title:"HoopFeed",href:"/feed"'));
+  assert.ok(discovery.includes('title:"Fan HQ",href:{pathname:"/dashboard",params:{workspace:"fan"}}'));
+  const dashboard=read("apps/mobile/app/dashboard.tsx");
+  assert.ok(dashboard.includes('workspace === "fan" && currentAccount?.user.accountType === "fan"'));
+  assert.ok(dashboard.includes('supportExpanded && !showFanWorkspace'));
+});
+
+
+test("team profile community cards show scheduled fixtures instead of stale scores",()=>{
+  const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+  const team=read("components/FanTeamPosts.tsx");
+  assert.doesNotMatch(team,/home_score|away_score|period_label|liveNow/);
+  assert.ok(team.includes('fixtureScheduleState(g,now).upcoming'));
+  assert.ok(team.includes('scheduleRefreshMs'));
+  assert.ok(team.includes('openFeed:"Open Fan Group"'));
+  assert.ok(team.includes('from("team_fan_group_members")'));
+  assert.ok(team.includes('from("team_fan_group_moderators")'));
+  assert.ok(read("app/directory/page.tsx").includes('href={category.href}'));
+});
+
+
+test("team community preview retires stale private results on account change and pauses hidden refreshes",()=>{
+  const team=readFileSync(new URL("../components/FanTeamPosts.tsx",import.meta.url),"utf8");
+  assert.ok(team.includes('active&&request===revision'));
+  assert.ok(team.includes('revision++;viewerId=next;'));
+  assert.ok(team.includes('setPosts([]);setGames([]);setGroupName("");'));
+  assert.ok(team.includes('listener.subscription.unsubscribe()'));
+  assert.ok(team.includes('window.setInterval(refreshVisible,scheduleRefreshMs)'));
+  assert.ok(team.includes('document.removeEventListener("visibilitychange",refreshVisible)'));
+});
+
+
+test("Fan HQ skips redundant club name reads for already loaded followed clubs",()=>{
+  const hub=readFileSync(new URL("../app/team-hub/page.tsx",import.meta.url),"utf8");
+  assert.ok(hub.includes('filter(id=>!Object.hasOwn(names,id))'));
+  assert.ok(hub.includes('if(homeIds.length)'));
+  assert.ok(hub.includes('if(!current())return;'));
+});

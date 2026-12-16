@@ -104,3 +104,13 @@ test("Fan HQ includes home and away fixtures on both sides and clears cross-acco
   assert.match(hub,/setSignedIn\(false\);setFanAccountId\(null\);setTeams\(\[\]\);setGames\(\[\]\);setTeamNames\(\{\}\)/);
   assert.match(hub,/signedIn&&teams.map/);
 });
+
+
+test("Fan HQ countdown is local and schedule refresh pauses when hidden",()=>{
+  const hub=read("app/team-hub/page.tsx");
+  assert.ok(hub.includes('window.setInterval(refreshVisible,scheduleRefreshMs)'));
+  assert.ok(hub.includes('if(document.visibilityState==="visible")setClock(new Date());},30000)'));
+  assert.ok(hub.includes('document.removeEventListener("visibilitychange",refreshVisible)'));
+  assert.ok(hub.includes('window.clearInterval(clockId)'));
+  assert.ok(hub.includes('filter(g=>fixtureScheduleState(g,clock.getTime()).upcoming)'));
+});
