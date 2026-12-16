@@ -4,8 +4,10 @@ import { OfflineBanner } from "../../../components/OfflineBanner";
 import { traceFlow } from "../../../src/native/telemetry";
 import { useEntryTheme } from "../../../src/theme";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 import { AppText as Text } from "../../../components/AppText";
+import { BrandHeading } from "../../../components/BrandHeading";
+import { Button } from "../../../src/primitives";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../../src/lib/supabase";
@@ -48,6 +50,8 @@ export default function LeagueReviewScreen() {
   const [body, setBody] = useState("");
   const [anonymous, setAnonymous] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittedLeague = useRef<string | null>(null), submissionLock = useRef(false);
+  const [confirmedLeague, setConfirmedLeague] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -73,7 +77,7 @@ export default function LeagueReviewScreen() {
   useEffect(() => { if (error) haptic("error"); }, [error, haptic]);
 
   async function submitReview() {
-    if (submitting || invalidated.current || !owner.current) return;
+    if (submissionLock.current || submittedLeague.current === leagueId || invalidated.current || !owner.current) return;
     const submittedVersion = authVersion.current;
     setError("");
     if (!leagueId) { setError("This league could not be identified. Return to the league profile and try again."); return; }
@@ -82,6 +86,7 @@ export default function LeagueReviewScreen() {
     const draft = { ratings, title, body, anonymous };
     const validation = validateCoachReviewDraft(draft);
     if (validation) { setError(validation); return; }
+    submissionLock.current=true;
     setSubmitting(true);
     try {
       await requireOnline();
@@ -112,22 +117,29 @@ export default function LeagueReviewScreen() {
       const {data:after}=await supabase.auth.getSession();
       if(invalidated.current || submittedVersion!==authVersion.current || !sameReviewSession(data.session,after.session))return;
       if (!confirmedReviewSubmission(response.status,result)) { setError("Submission could not be confirmed. Check your review history before retrying."); return; }
+      submittedLeague.current=leagueId;
+      setConfirmedLeague(leagueId);
       haptic("reviewSubmitted");
-      Alert.alert(
-        "Review submitted",
-        "Your review has been sent for moderation. It will not appear publicly unless approved.",
-        [{ text: "Done", onPress: () => router.replace({ pathname: "/leagues/[id]", params: { id: leagueId } }) }],
-      );
     } catch (cause) {
       if (invalidated.current || submittedVersion !== authVersion.current) return;
       setError(cause instanceof Error && cause.message.includes("offline") ? cause.message : "Could not connect to HoopCheck. Nothing was confirmed as sent. Your text stays here; reconnect and try again.");
     } finally {
+      submissionLock.current=false;
       setSubmitting(false);
     }
   }
 
   if (sessionInvalidated) return <SafeAreaView style={styles.safe}><View style={styles.content}><Text accessibilityRole="alert" style={styles.noticeText}>Your session changed. Reopen this review form.</Text><Pressable onPress={() => router.back()}><Text style={styles.back}>Back to league</Text></Pressable></View></SafeAreaView>;
   if (!identityReady) return <SafeAreaView style={styles.safe}><View style={styles.content}><ActivityIndicator color={theme.accent} /><Text style={styles.noticeText}>Checking your account…</Text></View></SafeAreaView>;
+  if (leagueId && confirmedLeague===leagueId) return (
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <BrandHeading accessibilityRole="header">Review submitted</BrandHeading>
+        <Text accessibilityLiveRegion="polite" style={styles.subtitle}>Your review was sent for moderation. It won’t appear publicly unless approved.</Text>
+        <Button secondary onPress={() => router.replace({pathname:"/leagues/[id]",params:{id:leagueId}})}>Back to league</Button>
+      </ScrollView>
+    </SafeAreaView>
+  );
   return (
     <SafeAreaView style={styles.safe}>
       <OfflineBanner savedAt={null} />
