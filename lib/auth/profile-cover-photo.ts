@@ -29,7 +29,19 @@ export async function ownCoverPhoto(client:SupabaseClient,owner:string,origin:st
     const revision=Date.now().toString(36)+"-"+(++readSequence).toString(36)+"-"+Math.random().toString(36).slice(2);
     const response=await call(get+"?v="+revision,"GET");
     if(response.status===404)return null;
-    const mime=response.headers.get("content-type")?.split(";")[0],size=Number(response.headers.get("content-length"));
+    const mime=response.headers.get("content-type")?.split(";")[0],length=response.headers.get("content-length"),size=Number(length);
+    // Storage can wrap an S3 NoSuchKey as HTTP 400. Only its exact response
+    // shape is absence; an auth, permission, or generic gateway error is not.
+    if(response.status===400&&mime==="application/json"&&(length===null||(Number.isSafeInteger(size)&&size>0&&size<=1024))){
+      const missing=new Uint8Array(await response.arrayBuffer());
+      if(missing.length<=1024){
+        try{
+          const error=JSON.parse(String.fromCharCode(...missing));
+          if(error?.statusCode==="404"&&error.error==="not_found"&&error.code==="NoSuchKey")return null;
+        }catch{/* Malformed provider errors are not proof of removal. */}
+      }
+      throw Error("Cover photo could not be loaded.");
+    }
     if(!response.ok||mime!=="image/jpeg"||!Number.isSafeInteger(size)||size<4||size>coverLimit)throw Error("Cover photo could not be loaded.");
     const bytes=new Uint8Array(await response.arrayBuffer());
     if(bytes.length!==size||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error("Cover photo could not be verified.");

@@ -24,3 +24,19 @@ test("private cover reads use unique cache keys and require exact replacement by
  assert.equal(await run("save"),"data:image/jpeg;base64,"+Buffer.from(bytes(7)).toString("base64"));
  await run("read");assert.deepEqual(seen,["POST","GET","POST","GET","GET"]);
 });
+
+test("cover removal accepts only the Storage missing-object error, not generic HTTP 400",async()=>{
+ const absent={statusCode:"404",error:"not_found",message:"Object not found",code:"NoSuchKey"};
+ for(const result of [absent,{...absent,code:"AccessDenied"},{...absent,statusCode:"403"}]){
+  const calls=[];
+  const request=async(_url,init)=>{
+   calls.push(init.method);
+   if(init.method==="DELETE")return new Response();
+   return Response.json(result,{status:400});
+  };
+  const removal=ownCoverPhoto({auth},owner,"https://fixture.test/","public-fixture","remove",undefined,request);
+  if(result===absent)assert.equal(await removal,null);
+  else await assert.rejects(removal,/could not be loaded/);
+  assert.deepEqual(calls,["DELETE","GET"]);
+ }
+});
