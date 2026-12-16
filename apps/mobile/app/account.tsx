@@ -97,6 +97,7 @@ export default function AccountScreen() {
   const accountType = account?.user.accountType;
   const canWatchReels = Boolean(account?.features.canReadHoopFeed && nativeCuratedReelsEnabled);
   const canUseMarket = Boolean(PLAYER_MARKET_NAVIGATION_ACCEPTED && marketRole(accountType) && nativeMarketAvailability() === "ready");
+  const canSeeClubOverview = process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_CLUB_OVERVIEW === "true" && accountType === "club_admin" && account?.hasPaidMembership && account.tier === "premium";
   const canManageClub = (accountType === "coach" || accountType === "manager") && process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED === "true";
   const canSetUpArena = nativeArenaClubEnabled && (accountType === "coach" || accountType === "manager" || accountType === "club_admin" || accountType === "admin");
   const agentWorkspace = accountType === "agent" || accountType === "scout";
@@ -297,10 +298,11 @@ export default function AccountScreen() {
           {canBrowsePlayers(account.user.accountType) ? <AccountRow icon="person-outline" title="Followed players" detail="Visible player profiles you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"players"}})}/> : null}
           {account.features.canReadHoopFeed ? <AccountRow icon="bookmark-outline" title="Saved posts" detail="Your accessible HoopFeed bookmarks" onPress={()=>router.push({pathname:"/feed",params:{collection:"saved"}})} last/> : null}
         </AccountSection>
-      {account.workspaces?.owner || account.workspaces?.ambassador || agentWorkspace || canManageClub || canSetUpArena ? <>
+      {account.workspaces?.owner || account.workspaces?.ambassador || agentWorkspace || canManageClub || canSetUpArena || canSeeClubOverview ? <>
         <AccountSection title="Workspaces">
           {agentWorkspace ? <><AccountRow icon="briefcase-outline" title="Agents HQ" onPress={()=>router.push("/account/agents-hq")}/>
             <AccountRow icon="person-outline" title="Agent Studio" onPress={()=>router.push("/account/agent-studio")}/></> : null}
+          {canSeeClubOverview ? <AccountRow icon="briefcase-outline" title="Multi-team overview" onPress={()=>router.push("/account/club-admin-overview")}/> : null}
           {canManageClub ? <AccountRow icon="shield-checkmark-outline" title="Club staff" onPress={()=>router.push("/account/team-hq-staff")}/> : null}
           {canSetUpArena ? <AccountRow icon="location-outline" title="Arena club setup" onPress={()=>router.push("/account/arena-club-setup")}/> : null}
           {account.workspaces?.owner ? <AccountRow icon="briefcase-outline" title="Owner HQ" onPress={()=>router.push("/account/owner-hq")} last={!account.workspaces?.ambassador}/> : null}
