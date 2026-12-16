@@ -1,3 +1,4 @@
+import {fanBriefingCopy,followedTeamBriefing} from "../../../lib/game-schedule/fan-briefing";
 import {followsFixture,scheduleFacetCounts,scheduleLabels} from "../../../lib/game-schedule/browse";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeDirection} from "../src/native/languageCopy";
@@ -208,6 +209,11 @@ export default function LiveGames() {
     failed: scheduleFailure === scope || (!isExactRoomRead && preferenceFailure === uid),
     loading, visibleCount: sectionGames.length,
   });
+  const briefing=useMemo(()=>{
+    if(process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_FAN_BRIEFING!=="true"||!active||account?.user.accountType!=="fan"||account.tier!=="premium"||!privateFollowFilter||!followedState?.ids||!data||data.games.length>=500||scheduleFailure===scope||preferenceFailure===uid)return null;
+    return followedTeamBriefing(data.games,followedState.ids,clockMs,language);
+  },[account,active,clockMs,data,followedState,language,preferenceFailure,privateFollowFilter,scheduleFailure,scope,uid]);
+  const [briefingTitle,briefingNote,briefingEmpty]=fanBriefingCopy(language);
   const discovery=useMemo(()=>scheduleFacetCounts(sectionGames.map(item=>scheduleLabels(item)),countryFocus,language),[sectionGames,countryFocus,language]);
   const presenceFresh=active&&allowed&&account?.features.canUseLiveGameChat&&presence?.scope===scope&&clockMs-presence.observedAt<75_000;
   const { sections, groupCount } = useMemo(() => {
@@ -308,7 +314,11 @@ export default function LiveGames() {
       <Text style={{color:theme.accent,fontWeight:"800"}}>{expandedGroups.includes(section.title)?"Show 3 games":`Show all ${section.total} games`}</Text>
     </Pressable>:null} keyExtractor={item => item.id} contentContainerStyle={{ padding: 12, gap: 4 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={refreshMarkTint} colors={[refreshMarkTint ?? theme.accent]} progressBackgroundColor={refreshMarkTint ?? theme.surface} />} renderItem={({ item }) => <Pressable accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, opacity: pressed ? .72 : 1, backgroundColor: "transparent", borderBottomWidth: 1, borderColor: theme.border, padding: 8 })} onPress={() => router.push({ pathname: "/fan-live", params: nativeScheduleParams(side,section,item.id) })}>
       <GameFixtureCard game={item} teams={data?.teams || {}} checkedAtMs={checkedAtMs ?? undefined} nowMs={clockMs} />
-    </Pressable>} ListHeaderComponent={<View><BrandedRefreshFeedback refreshing={refreshing} label="Refreshing games"/>{showDiscovery?<View style={{gap:10,marginBottom:12}}>
+    </Pressable>} ListHeaderComponent={<View><BrandedRefreshFeedback refreshing={refreshing} label="Refreshing games"/>{briefing ? <GlassSurface style={{padding:12,gap:4,borderRadius:16,marginBottom:12}}>
+        <Text accessibilityRole="header" style={{color:theme.foreground,fontWeight:"800"}}>{briefingTitle}</Text>
+        <Text style={{color:theme.muted}}>{briefingNote}</Text>
+        {briefing.length ? briefing.map(day=><Text key={day.key} style={{color:theme.foreground}}>{day.label} · {displayCount(day.count)} · {[data?.teams[day.first.team_id]?.name,data?.teams[day.first.opponent_team_id ?? ""]?.name || day.first.opponent_name].filter(Boolean).join(" / ")}</Text>) : <Text style={{color:theme.muted}}>{briefingEmpty}</Text>}
+      </GlassSurface> : null}{showDiscovery?<View style={{gap:10,marginBottom:12}}>
       <Text style={{fontSize:24,fontFamily:"HoopCheckDisplay",color:theme.foreground}}>Browse the schedule</Text>
         <Text style={{color:theme.foreground,fontWeight:"700"}}>Countries</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
