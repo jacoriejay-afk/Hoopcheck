@@ -839,7 +839,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
     {opened&&selected?.status==="accepted"?<View testID="hoopchat-pinned-composer" style={{gap:5,paddingHorizontal:12,paddingTop:5,paddingBottom:embedded?14:8,backgroundColor:theme.background,borderTopWidth:1,borderTopColor:theme.border}}>
           {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>{copy.removeReply}</Button></View>:null}
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
-          {typingEnabled&&peerTyping?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{name(selected)} is typing…</Text>:null}
+          <ChatTypingBasketball active={typingEnabled&&peerTyping&&motionActive&&!offline} remote label={`${name(selected)} is typing…`} />
           {toolsOpen?<GlassSurface navigation branded style={{borderRadius:18}} testID="hoopchat-attachment-menu"><ScrollView style={{maxHeight:toolsMaxHeight,flexGrow:0}} contentContainerStyle={{padding:8,gap:6,direction}} keyboardShouldPersistTaps="handled">
             {canRetryMedia?<View style={{gap:5}}>
               {retryMedia?.preview?<Image alt={words.photos} accessibilityLabel={words.photos} source={{uri:retryMedia.preview}} resizeMode="contain" style={{width:"100%",height:110,borderRadius:10,backgroundColor:theme.surface}}/>:null}

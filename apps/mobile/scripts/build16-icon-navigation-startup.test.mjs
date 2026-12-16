@@ -12,7 +12,7 @@ test("all nine icon choices are synchronized with native registration and preser
 });
 test("startup reuses branded loader while keeping recovery and authentication", () => {
   const lock = read("../components/AppLock.tsx");
-  assert.ok(lock.includes('<HoopCheckLoading label="Preparing HoopCheck…" />'));
+  assert.ok(lock.includes('<AppOpening ready={false} />'));
   for (const marker of ["MfaChallenge", "retryStartup?.()", "retryRestore()", "security.retry()", "normalSignIn()", "lockScreenRequired("]) assert.ok(lock.includes(marker));
 });
 test("related routes select the proper navigation destination", () => {
