@@ -109,9 +109,12 @@ function PlacementContent({owner,eligible,premium}:{owner:string;eligible:boolea
  async function mayExportFollowUp(signal:AbortSignal){
   if(!tracker||!verified||invalid)return false;
   const token=await identity(signal);
-  const account=await readWithDeadline(()=>requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",token,signal));
+  const [account,coachProfile]=await Promise.all([
+   readWithDeadline(()=>requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",token,signal)),
+   supabase.from("profiles").select("account_type,coach_verified,moderation_status").eq("id",owner).setHeader("Authorization","Bearer "+token).abortSignal(signal).maybeSingle(),
+  ]);
   await identity(signal,token);
-  return active(signal)&&account.user.id===owner&&account.user.accountType==="coach"&&account.hasPaidMembership&&account.tier==="premium";
+  return active(signal)&&!coachProfile.error&&coachProfile.data?.account_type==="coach"&&coachProfile.data.coach_verified===true&&coachProfile.data.moderation_status==="normal"&&account.user.id===owner&&account.user.accountType==="coach"&&account.hasPaidMembership&&account.tier==="premium";
  }
  const text={color:t.foreground};
  if(invalid)return <Text accessibilityRole="alert" style={{...text,padding:16}}>Your session changed. Reopen coach placement.</Text>;
