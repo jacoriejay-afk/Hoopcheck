@@ -8,7 +8,7 @@ Presentation-only follow-up to the typography candidate in PR #1485. The same ro
 - **GlassCard, PressableCard, Button, Input, Chip, SectionHeader:** open sections and flat rows, hairline rules, distinct action and input treatments, and existing minimum control heights. Legacy exports remain intact for callers.
 - **GlassSurface, OrangeIdentityHeader, Sheet, Reveal:** dark glass stays in shared navigation (including the appearance control’s example); sheets use an opaque surface and retain their dismissal rules. Restrained transitions respect Reduce Motion.
 - **HomeWelcomeBanner and HomeCourtside:** open masthead, larger hierarchy and court detail, no contained content glass.
-- **ExploreLinks, DirectoryCrest, TeamDirectoryScreen and LeagueDirectoryScreen:** open directory rows and larger unboxed monograms when an official crest does not load.
+- **ReferenceCategories, ReferenceSearchField, ExploreLinks, DirectoryCrest, TeamDirectoryScreen and LeagueDirectoryScreen:** open directory rows and larger unboxed monograms when an official crest does not load.
 - **EntityHero, TeamReferenceHero, TeamReferenceTabs, NativePlayerSocialStats, PlayerCareer:** profile and competition mastheads, typeset stats and editorial tab rules; existing official artwork and controls.
 - **GroupCourtside, HoopGroupsChannels, ClubPlayerReviews and HoopWorld:** open group, review and discovery sections; section rules instead of nested panel frames.
 
