@@ -9,7 +9,8 @@ import { DetailFacts } from "../../components/DetailFacts";
 import { Button, GlassCard } from "../../src/primitives";
 import { useCachedRead, useNetwork } from "../../src/native/network";
 import { OfflineBanner } from "../../components/OfflineBanner";
-import { Skeleton } from "../../components/Motion";
+import { Reveal, Skeleton } from "../../components/Motion";
+import { visibleDirectoryDetail } from "../../src/native/directoryDetailTransition";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
 import { useEffect, useRef, useState } from "react";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
@@ -96,24 +97,25 @@ export default function LeagueDetailScreen() {
   }, [id, revision, refreshId, offline, read]);
 
 
+  const currentLeague = visibleDirectoryDetail(id, league, error);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]}>
         <OfflineBanner savedAt={savedAt} />
-        {loading ? <Skeleton profile /> : error || !league ? (
+        {currentLeague ? <Reveal key={currentLeague.id}><EntityHero name={currentLeague.name} country={currentLeague.country} kind="leagues" label="LEAGUE PROFILE" path={`/leagues/${currentLeague.id}`} logoUrl={currentLeague.logo_url}
+              logoHint={currentLeague.logo_url?"League logo URL on record":"League badge placeholder"} /></Reveal> : null}
+        {loading ? <Skeleton profile={!currentLeague} compact={Boolean(currentLeague)} /> : !currentLeague ? (
           <View style={styles.empty}><Text style={styles.title}>League unavailable</Text><Text style={styles.body}>This league may have been removed or is not currently listed.</Text></View>
         ) : (
           <>
-            <EntityHero name={league.name} country={league.country} kind="leagues" label="LEAGUE PROFILE" path={`/leagues/${league.id}`} logoUrl={league.logo_url}
-              logoHint={league.logo_url?"League logo URL on record":"League badge placeholder"} />
-            <DetailFacts label="League details" facts={[{label:"Competition level",value:league.level},{label:"Season",value:league.season},{label:"Country",value:league.country}]} />
-            <NativeWatchButton targetType="league" targetId={league.id} />
-            <EntitySchedule scope={{ kind: "league", name: league.name, country: league.country }} side="mens" refresh={refreshId} />
-            <LeagueStandings key={league.id} id={league.id} season={league.season} side="mens" />
-            <LeagueClubs key={league.id} id={league.id} />
+            <DetailFacts label="League details" facts={[{label:"Competition level",value:currentLeague.level},{label:"Season",value:currentLeague.season},{label:"Country",value:currentLeague.country}]} />
+            <NativeWatchButton targetType="league" targetId={currentLeague.id} />
+            <EntitySchedule scope={{ kind: "league", name: currentLeague.name, country: currentLeague.country }} side="mens" refresh={refreshId} />
+            <LeagueStandings key={currentLeague.id} id={currentLeague.id} season={currentLeague.season} side="mens" />
+            <LeagueClubs key={currentLeague.id} id={currentLeague.id} />
             <View style={styles.reviewsSection}>
               <Text style={styles.reviewsTitle}>Latest reviews</Text>
-              {account?.features.canWriteReviews===true && !offline ? <Button secondary onPress={()=>router.push({pathname:"/leagues/[id]/review",params:{id:league.id,leagueName:league.name}})}>Write a league review</Button>:null}
+              {account?.features.canWriteReviews===true && !offline ? <Button secondary onPress={()=>router.push({pathname:"/leagues/[id]/review",params:{id:currentLeague.id,leagueName:currentLeague.name}})}>Write a league review</Button>:null}
               <Text style={styles.reviewsSubtitle}>{offline ? "Reconnect to revalidate review access. Reviews are not saved offline." : "Approved reviews only · access follows your HoopCheck account permissions"}</Text>
               {reviewsLoading ? <Skeleton review /> : reviewsError ? <Text accessibilityRole="alert" style={styles.reviewsEmpty}>Review access could not be confirmed. Pull to refresh.</Text> : reviews.length ? reviews.map(review => (
                 <GlassCard key={review.id} style={styles.reviewCard}>

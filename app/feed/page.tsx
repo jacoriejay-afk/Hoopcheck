@@ -13,7 +13,7 @@ import BookmarkCollections from "../../components/BookmarkCollections";
 import HoopFeedDirectShare from "../../components/HoopFeedDirectShare";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {isOfficialHoopCheckAuthor,officialHoopCheckIdentity} from "../../lib/hoopfeed/official-identity";
 import { supabase } from "../../lib/supabase";
@@ -34,6 +34,7 @@ import { publicationStorageKey,resolvePublication,requirePublicationAck,recovery
 import { classifyFeedPublication } from "../../apps/mobile/src/native/publicationResult";
 import {ARENA_SHARE_KEY,readArenaShareHandoff} from "../../apps/mobile/src/native/arenaShareDraft";
 import {verified,assertCurrentScope} from "../../lib/verified-scope";
+import {hoopFeedAge,readHoopFeedFollowing} from "../../lib/hoopfeed/following";
 import "./feed-organization.css";
 import "../hoopfeed-shared.css";
 import {commentIdPattern,feedCommentUrl,readExactFeedComment,useCommentChecks} from "../../apps/mobile/src/native/commentActions";
@@ -44,7 +45,7 @@ import "./feed-light-mode-fix.css";
 import "./feed-social-polish.css";
 
 type MiniProfile = { display_name: string | null; avatar_url: string | null; account_type?: string | null; current_team?: string | null };
-type Post = TaggedPost & { entity?: EntityTag; post_location?: string | null; id:string; shared_post_id?:string|null; shared_post?:{author_id:string;profiles?:{display_name:string|null}|null}|null; body:string; image_url:string|null; image_urls?:string[]|null; video_url?:string|null; post_kind?:string|null; poll_options?:string[]|null; topic_tag?:TopicTag|null; game_day_team?:string|null; game_day_opponent?:string|null; game_day_score_for?:number|null; game_day_score_against?:number|null; created_at:string; expires_at:string|null; author_id:string; ageLabel?:string; profiles?:MiniProfile|null };
+type Post = TaggedPost & { entity?: EntityTag; post_location?: string | null; id:string; shared_post_id?:string|null; shared_post?:{author_id:string;profiles?:{display_name:string|null}|null}|null; body:string; image_url:string|null; image_urls?:string[]|null; video_url?:string|null; post_kind?:string|null; poll_options?:string[]|null; topic_tag?:TopicTag|null; game_day_team?:string|null; game_day_opponent?:string|null; game_day_score_for?:number|null; game_day_score_against?:number|null; created_at:string; expires_at:string|null; author_id:string; profiles?:MiniProfile|null };
 type VoteState = { counts:number[]; total:number; mine:number|null };
 type TopicTag = "Practice" | "Game Day" | "Travel" | "Teammates" | "Culture" | "Win" | "Challenge";
 type TypeFilter = "All Posts" | "Discussion" | "News" | "Media" | "Polls" | "Saved";
@@ -79,11 +80,7 @@ type Subscription = { plan:string|null; status:string|null; access_status:string
 const publicationReceiptsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_FEED_PUBLICATION_RECEIPTS_ENABLED==="true";
 const SHARED_POST_HASH = /^#post-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
 
-const ago = (v:string, now:number) => {
-  const s=Math.max(0,Math.floor((now-new Date(v).getTime())/1000));
-  if(s<60)return "just now"; const m=Math.floor(s/60); if(m<60)return m+"m ago";
-  const h=Math.floor(m/60); if(h<24)return h+"h ago"; return Math.floor(h/24)+"d ago";
-};
+
 
 export default function Feed() {
   const [owner,setOwner]=useState<string|null|undefined>(undefined);
@@ -116,6 +113,13 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [segment, setSegment] = useState<Segment>("All");
   const [sort, setSort] = useState<FeedSort>("Latest");
   const [followingIds, setFollowingIds] = useState<string[]>([]);
+  const [followingStatus, setFollowingStatus] = useState<"loading" | "ready" | "error">("loading");
+  const followingRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    const pending = followingRequest.current;
+    followingRequest.current = null;
+    pending?.abort();
+  }, []);
   const [world, setWorld] = useState<FeedWorld | null>(null);
   const [ready, setReady] = useState(false);
   const [pendingVotes, setPendingVotes] = useState<Record<string, boolean>>({});
@@ -151,10 +155,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     return()=>data.subscription.unsubscribe();
   },[]);
 
-  const following = new Set(followingIds);
+  const following = useMemo(() => new Set(followingIds), [followingIds]);
   const segmentPosts = {
     All: posts,
-    Following: posts.filter(post => following.has(post.author_id) || post.author_id === user?.id),
+    Following: followingStatus === "ready" ? posts.filter(post => following.has(post.author_id) || post.author_id === user?.id) : [],
     "My World": posts.filter(post =>
       Boolean(world?.club && post[world.club.column] === world.club.id) ||
       Boolean(world?.league && post[world.league.column] === world.league.id) ||
@@ -233,23 +237,62 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   }
   const isAdmin=adminRole==="admin";
 
+  async function refreshFollowing(owner: string) {
+    if (owner !== expectedOwner) return;
+    followingRequest.current?.abort();
+    const controller = new AbortController();
+    followingRequest.current = controller;
+    setFollowingStatus("loading");
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      if (followingRequest.current === controller) {
+        followingRequest.current = null;
+        setFollowingStatus("error");
+      }
+    }, 12_000);
+    try {
+      const scope = await verified();
+      if (!scope || scope.owner !== owner || controller.signal.aborted) throw new Error("Account verification failed");
+      const ids = await readHoopFeedFollowing(async (after, limit) => {
+        const query = supabase.from("follow_relationships").select("target_type,target_id").eq("follower_id", scope.owner)
+          .in("target_type", ["player", "fan"]).order("target_type").order("target_id").limit(limit)
+          .setHeader("Authorization", scope.bearer).abortSignal(controller.signal);
+        if (after) query.or(`target_type.gt.${after.target_type},and(target_type.eq.${after.target_type},target_id.gt.${after.target_id})`);
+        const result = await query;
+        if (result.error || !Array.isArray(result.data)) throw new Error("Following lookup failed");
+        return result.data;
+      }, controller.signal);
+      await assertCurrentScope(scope);
+      if (followingRequest.current !== controller || controller.signal.aborted) return;
+      setFollowingIds(ids);
+      setFollowingStatus("ready");
+    } catch {
+      if (followingRequest.current === controller && !controller.signal.aborted) {
+        setFollowingIds([]);
+        setFollowingStatus("error");
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (followingRequest.current === controller) followingRequest.current = null;
+    }
+  }
+
   async function load(currentUser:any, requestedId?:string){
+    void refreshFollowing(currentUser.id);
     const linkedPostId = requestedId ?? window.location.hash.match(SHARED_POST_HASH)?.[1]?.toLowerCase();
     if (linkedPostId) setLinkedPostId(linkedPostId);
     const readablePosts = () => supabase.from("feed_posts").select(
       "id,shared_post_id,body,image_url,image_urls,video_url,post_kind,poll_options,topic_tag,game_day_team,game_day_opponent,game_day_score_for,game_day_score_against,created_at,expires_at,author_id,post_location,club_id,womens_club_id,league_id,womens_league_id,club:teams!feed_posts_club_id_fkey(id,name),womens_club:womens_teams!feed_posts_womens_club_id_fkey(id,name),league:leagues!feed_posts_league_id_fkey(id,name),womens_league:womens_leagues!feed_posts_womens_league_id_fkey(id,name),profiles:profiles!feed_posts_author_id_fkey(display_name,avatar_url,account_type,current_team)")
       .eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
-    const [linkedPostResult, archiveResult, followResult] = await Promise.all([
+    const [linkedPostResult, archiveResult] = await Promise.all([
       linkedPostId ? readablePosts().eq("id", linkedPostId).maybeSingle() : null,
       supabase.from("feed_post_archives").select("post_id").eq("user_id", currentUser.id),
-      supabase.from("follow_relationships").select("target_id").eq("follower_id", currentUser.id).in("target_type", ["player", "fan"]),
     ]);
     if (archiveResult.error) {
       setFeedLoadFailed(true);
       throw archiveResult.error;
     }
     const archiveIds = new Set((archiveResult.data ?? []).map(row => row.post_id));
-    if (!followResult.error) setFollowingIds((followResult.data ?? []).map(row => row.target_id));
     const feedRows: NonNullable<Awaited<ReturnType<typeof readablePosts>>["data"]> = [];
     let cursor: { created_at: string; id: string } | undefined;
     do {
@@ -276,8 +319,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       if(sharedError){console.error("HoopFeed shared-post lookup failed",sharedError);}
       sharedPostsById=Object.fromEntries((sharedRows||[]).map((r:any)=>[r.id,{...r,profiles:Array.isArray(r.profiles)?(r.profiles[0]??null):(r.profiles??null)}]));
     }
-    const nowTs=Date.now();
-    const rows=sourceRows.filter((r:any)=>r.post_kind !== "story" && !archiveIds.has(r.id)).map((r:any)=>{const post={...r,shared_post:r.shared_post_id?sharedPostsById[r.shared_post_id]||null:null,profiles:Array.isArray(r.profiles)?(r.profiles[0]??null):(r.profiles??null)} as Post;return {...post,ageLabel:ago(post.created_at,nowTs)};});
+    const rows=sourceRows.filter((r:any)=>r.post_kind !== "story" && !archiveIds.has(r.id)).map((r:any)=>{const post={...r,shared_post:r.shared_post_id?sharedPostsById[r.shared_post_id]||null:null,profiles:Array.isArray(r.profiles)?(r.profiles[0]??null):(r.profiles??null)} as Post;return post;});
     const sourceById = new Map(sourceRows.map(source => [source.id, source]));
     for (const row of rows) {
       const source = sourceById.get(row.id);
@@ -362,6 +404,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
 
   function chooseSegment(next: Segment) {
     setSegment(next); setVisibleLimit(30); setLinkedPostId(undefined);
+    if (next === "Following" && user && !followingRequest.current) void refreshFollowing(user.id);
     try { if (user) localStorage.setItem(`hoopfeed-segment:${user.id}`, next); } catch { /* This preference is optional. */ }
   }
 
@@ -378,7 +421,13 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     requestAnimationFrame(() => document.getElementById(`post-${id}`)?.scrollIntoView({ block: "start" }));
   }
 
-  useEffect(()=>{setNow(Date.now());const timer=window.setInterval(()=>setNow(Date.now()),60000);return()=>window.clearInterval(timer);},[]);
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) setNow(Date.now()); };
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, []);
 
   useEffect(()=>{setLinkedPostId(window.location.hash.match(SHARED_POST_HASH)?.[1]?.toLowerCase());(async()=>{const {data:{session}}=await supabase.auth.getSession();const u=session?.user;if((u?.id??null)!==expectedOwner||!u){setLoading(false);return;}setUser(u);
     const [{data:p,error:profileError},{data:s,error:membershipError}]=await Promise.all([
@@ -920,15 +969,18 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       <span>{topic}</span> <button type="button" className="btn" onClick={()=>setTopic("")}>Clear topic</button>
     </div>}
     {sharedLinkUnavailable && <p role="status">This shared post is unavailable.</p>}
-    <section id="hoopfeed-posts" className="hc-feed-stream" aria-label="Recent HoopFeed posts">{!ready ? <FeedLoadingSkeleton count={3} /> : visiblePosts.length?visiblePosts.slice(0, visibleLimit).map(p=>{const cs=orderCommentThreads(comments[p.id]||[]);const roleKey=(p.profiles?.account_type||"").toLowerCase();const official=isOfficialHoopCheckAuthor(p.author_id);const rolePill=official?undefined:ROLE_PILLS[roleKey];const mediaImgs:string[]=(p.image_urls&&p.image_urls.length?p.image_urls:(p.image_url?[p.image_url]:[]));const carouselPos=Math.min(carouselIdx[p.id]||0,Math.max(0,mediaImgs.length-1));return <FeedPostCard key={p.id} onDoubleClick={()=>void toggleCheck(p)}>
+    <section id="hoopfeed-posts" className="hc-feed-stream" aria-label="Recent HoopFeed posts">{!ready || (segment === "Following" && followingStatus === "loading" && !feedLoadFailed) ? <FeedLoadingSkeleton count={3} /> : segment === "Following" && followingStatus === "error" && !feedLoadFailed ? <FeedEmptyState>
+      <h2>Following couldn’t load</h2><p>Your Following feed is unavailable right now.</p>
+      <button type="button" className="btn dark" onClick={()=>void refreshFollowing(user.id)}>Retry Following</button>
+    </FeedEmptyState> : visiblePosts.length?visiblePosts.slice(0, visibleLimit).map(p=>{const cs=orderCommentThreads(comments[p.id]||[]);const roleKey=(p.profiles?.account_type||"").toLowerCase();const official=isOfficialHoopCheckAuthor(p.author_id);const rolePill=official?undefined:ROLE_PILLS[roleKey];const mediaImgs:string[]=(p.image_urls&&p.image_urls.length?p.image_urls:(p.image_url?[p.image_url]:[]));const carouselPos=Math.min(carouselIdx[p.id]||0,Math.max(0,mediaImgs.length-1));return <FeedPostCard key={p.id} onDoubleClick={()=>void toggleCheck(p)}>
       
-      <header id={`post-${p.id}`} className="hc-feed-post-header"><FeedAuthorRow>{p.profiles?.avatar_url?<img src={p.profiles.avatar_url} alt="" className="hc-feed-post-avatar hf5-avatar"/>:<span className="player-avatar-fallback hc-feed-post-avatar hf5-avatar">HC</span>}<div className="hc-feed-post-author__meta"><div className="hc-feed-post-author__line">{official?<Link href="/about" style={{fontWeight:800}}>{p.shared_post_id?"Shared by ":""}{officialHoopCheckIdentity.name}</Link>:<strong>{p.shared_post_id?"Shared by "+(p.profiles?.display_name||"HoopCheck Member"):(p.profiles?.display_name||"HoopCheck Member")}</strong>}{official?<span className="hf5-pill hf5-pill--news" aria-label="Official HoopCheck brand account">✓ Official</span>:<span className="hc-feed-verified" aria-label="HoopCheck member">✓</span>}{rolePill&&<span className={"hf5-pill hf5-pill--"+roleKey}>{rolePill.label}</span>}{p.post_kind==="news"&&<span className="hf5-pill hf5-pill--news">News</span>}{p.post_kind==="poll"&&<span className="hf5-pill hf5-pill--poll">Poll</span>}<small>· {p.ageLabel}</small></div>{p.profiles?.current_team&&<span className="hc-feed-jersey-tag">{p.profiles.current_team}</span>}{p.shared_post?.profiles?.display_name&&<small className="muted">Originally shared from {p.shared_post.profiles.display_name}</small>}{p.post_location && <div className="muted hc-feed-location"><HoopIcon name="map-pin" size={14} /> {p.post_location}</div>}
+      <header id={`post-${p.id}`} className="hc-feed-post-header"><FeedAuthorRow>{p.profiles?.avatar_url?<img src={p.profiles.avatar_url} alt="" className="hc-feed-post-avatar hf5-avatar"/>:<span className="player-avatar-fallback hc-feed-post-avatar hf5-avatar">HC</span>}<div className="hc-feed-post-author__meta"><div className="hc-feed-post-author__line">{official?<Link href="/about" style={{fontWeight:800}}>{p.shared_post_id?"Shared by ":""}{officialHoopCheckIdentity.name}</Link>:<strong>{p.shared_post_id?"Shared by "+(p.profiles?.display_name||"HoopCheck Member"):(p.profiles?.display_name||"HoopCheck Member")}</strong>}{official?<span className="hf5-pill hf5-pill--news" aria-label="Official HoopCheck brand account">✓ Official</span>:<span className="hc-feed-verified" aria-label="HoopCheck member">✓</span>}{rolePill&&<span className={"hf5-pill hf5-pill--"+roleKey}>{rolePill.label}</span>}{p.post_kind==="news"&&<span className="hf5-pill hf5-pill--news">News</span>}{p.post_kind==="poll"&&<span className="hf5-pill hf5-pill--poll">Poll</span>}{now > 0 && Number.isFinite(Date.parse(p.created_at)) && <small>· <time dateTime={p.created_at}>{hoopFeedAge(p.created_at,now,language)}</time></small>}</div>{p.profiles?.current_team&&<span className="hc-feed-jersey-tag">{p.profiles.current_team}</span>}{p.shared_post?.profiles?.display_name&&<small className="muted">Originally shared from {p.shared_post.profiles.display_name}</small>}{p.post_location && <div className="muted hc-feed-location"><HoopIcon name="map-pin" size={14} /> {p.post_location}</div>}
       {p.entity && <Link className="hc-feed-tag-chip" href={entityHref(p.entity)}>{p.entity.name}</Link>}
       </div>{p.author_id !== user.id && (roleKey === "player" || roleKey === "fan") && <FollowButton
         targetType={roleKey} targetId={p.author_id} showCount={false} showNotifications={false}
         controlledFollowing={following.has(p.author_id)} onFollowingChange={next => {
           setFollowingIds(current => next ? [...new Set([...current, p.author_id])] : current.filter(id => id !== p.author_id));
-          void load(user).catch(()=>setFeedLoadFailed(true));
+          void refreshFollowing(user.id);
         }} />}
       </FeedAuthorRow></header>
       {p.topic_tag==="Game Day"&&p.game_day_team&&p.game_day_opponent&&<div className="hc-feed-game-score"><span>{p.game_day_team}</span>{p.game_day_score_for!=null&&p.game_day_score_against!=null?<strong>{p.game_day_score_for} <i>—</i> {p.game_day_score_against}</strong>:<strong className="hc-feed-game-vs">VS</strong>}<span>{p.game_day_opponent}</span></div>}{p.body?.trim()&&<div className="hc-feed-post-body"><p>{socialText(p.body)}</p></div>}{p.post_kind==="poll"&&Array.isArray(p.poll_options)&&p.poll_options.length>0&&(()=>{const v=votes[p.id]||{counts:p.poll_options.map(()=>0),total:0,mine:null};const voted=v.mine!==null;return <div className="hf5-poll" role="group" aria-label="Poll">{p.poll_options.map((opt,oi)=>{const pct=v.total?Math.round((v.counts[oi]||0)/v.total*100):0;return voted?<div key={oi} className={"hf5-poll__result"+(v.mine===oi?" is-mine":"")}><button type="button" className="hf5-poll__bar-button" onClick={()=>void vote(p,oi)} aria-label={"Vote for "+opt}><span className="hf5-poll__fill" style={{width:pct+"%"}} /><span className="hf5-poll__label">{opt}{v.mine===oi?" ✓":""}</span><span className="hf5-poll__pct">{pct}%</span></button></div>:<button key={oi} type="button" className="hf5-poll__option" onClick={()=>void vote(p,oi)}>{opt}</button>;})}<small className="muted">{v.total} {v.total===1?"vote":"votes"}{voted?" · Tap another option to change your vote":""}</small></div>;})()}<FeedMediaArea>{p.image_url||mediaImgs.length?(mediaImgs.length===1?<HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[0]} kind="image" alt="HoopFeed post" className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} />:<div className="hf5-carousel"><HoopFeedPrivateMedia postId={p.id} reference={mediaImgs[carouselPos]} kind="image" alt={"HoopFeed post photo "+(carouselPos+1)+" of "+mediaImgs.length} className={"hc-feed-post-image"+(checkBursts[p.id]?" hc-feed-photo-check-burst":"")} /><span className="hf5-carousel__count">{carouselPos+1}/{mediaImgs.length}</span>{carouselPos>0&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--prev" aria-label="Previous photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos-1}))}>‹</button>}{carouselPos<mediaImgs.length-1&&<button type="button" className="hf5-carousel__nav hf5-carousel__nav--next" aria-label="Next photo" onClick={()=>setCarouselIdx(x=>({...x,[p.id]:carouselPos+1}))}>›</button>}<div className="hf5-carousel__dots">{mediaImgs.map((_,di)=><span key={di} className={"hf5-carousel__dot"+(di===carouselPos?" is-active":"")} />)}</div></div>):null}{p.video_url&&<HoopFeedPrivateMedia postId={p.id} reference={p.video_url} kind="video" className="hc-feed-post-image" ariaLabel="HoopFeed video"/>}</FeedMediaArea>
@@ -958,7 +1010,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         {sharedCommentNotice&&<small role="status">{sharedCommentNotice}</small>}<div className="hc-feed-comment-list">
           {cs.map(c => <article key={c.id} id={`comment-${c.id}`} ref={node=>{if(node&&sharedComment===c.id)node.scrollIntoView({block:"nearest"});}} style={{ marginInlineStart: Math.min(c.depth * 12, 36), outline:sharedComment===c.id?"2px solid var(--orange, #ff5a1f)":undefined }}>
             {c.profiles?.avatar_url ? <img src={c.profiles.avatar_url} alt="" /> : <span className="player-avatar-fallback">HC</span>}
-            <div><strong>{c.profiles?.display_name || "Member"}</strong> <small className="muted">{ago(c.created_at, now)}</small>
+            <div><strong>{c.profiles?.display_name || "Member"}</strong> {now > 0 && Number.isFinite(Date.parse(c.created_at)) && <small className="muted"><time dateTime={c.created_at}>{hoopFeedAge(c.created_at,now,language)}</time></small>}
               {findReplyGif(c.body)?<ReplyGif body={c.body}/>:<p>{socialText(c.body)}</p>}
               {commentActionsEnabled&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                 {commentChecks.rows[c.id]&&<button type="button" aria-label="Check comment" aria-pressed={commentChecks.rows[c.id].checked} disabled={commentChecks.pending[c.id]} onClick={()=>void commentChecks.toggle(c.id)}>✓ {commentChecks.rows[c.id].total||""}</button>}
@@ -994,7 +1046,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
           <FollowButton targetType="player" targetId={player.id} showCount={false} showNotifications={false}
             controlledFollowing={following.has(player.id)} onFollowingChange={next => {
               setFollowingIds(current => next ? [...new Set([...current, player.id])] : current.filter(id => id !== player.id));
-              void load(user).catch(()=>setFeedLoadFailed(true));
+              void refreshFollowing(user.id);
             }} />
         </div>)}
     </FeedEmptyState> : segment === "My World" ? <FeedEmptyState>

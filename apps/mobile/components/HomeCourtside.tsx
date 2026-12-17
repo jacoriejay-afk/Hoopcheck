@@ -4,7 +4,7 @@ import { useHomeCourtCache } from "../src/native/HomeCourtCache";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -22,6 +22,29 @@ import { Skeleton } from "./Motion";
 import { GameFixtureCard } from "./Scoreboard";
 import { MyCourtActions } from "./MyCourtActions";
 import { EntityArtwork } from "./EntityArtwork";
+import { BrandHeading } from "./BrandHeading";
+import { nativeDirection } from "../src/native/languageCopy";
+
+export function HomeSocialShortcuts() {
+  const router = useRouter();
+  const theme = useEntryTheme();
+  const { language } = useNativeLanguage();
+  const { width, fontScale } = useWindowDimensions();
+  const direction = nativeDirection(language);
+  const stacked = width < 345 || fontScale > 1.25;
+  return <View testID="home-social-shortcuts" style={{direction,flexDirection:stacked?"column":"row",gap:10}}>
+    {([
+      { label: "HoopFeed", icon: "chatbubbles-outline", href: "/feed" },
+      { label: "HoopReels", icon: "play-circle-outline", href: "/reels" },
+    ] as const).map(({label,icon,href})=><CourtCardPress key={href} accessibilityRole="link" accessibilityLabel={label}
+      onPress={()=>router.push(href)} style={{flex:stacked?undefined:1,minWidth:0,minHeight:56,borderTopWidth:2,borderTopColor:theme.accent,
+        borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:5,paddingVertical:8}}>
+      <Ionicons accessible={false} name={icon} size={19} color={theme.accentText} />
+      <BrandHeading size="section" tone={theme.foreground} style={{flex:1,minWidth:0}}>{label}</BrandHeading>
+      <Ionicons accessible={false} name={direction==="rtl"?"arrow-back":"arrow-forward"} size={14} color={theme.accentText} />
+    </CourtCardPress>)}
+  </View>;
+}
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type Games = Awaited<ReturnType<typeof readLiveGames>>;
 export type HomeData = { scope: string; teams: PublicConnection[] | null | undefined; games: Games | null | undefined; posts: FeedPost[] | null | undefined;
@@ -150,10 +173,6 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
   </View>;
   const followTeams=data?.teams??[];
   return <View style={{gap:12,marginBottom:8}}>
-    <View style={{flexDirection:"row",gap:8}}>
-      <CourtCardPress accessibilityRole="link" accessibilityLabel="HoopFeed" onPress={()=>router.push("/feed")} style={{flex:1,minWidth:0,minHeight:54,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,flexDirection:"row",alignItems:"center",gap:8,paddingHorizontal:8}}><Ionicons name="chatbubbles-outline" size={22} color={t.accentText}/><Text style={{flex:1,color:t.foreground,fontWeight:"700"}}>HoopFeed</Text></CourtCardPress>
-      <CourtCardPress accessibilityRole="link" accessibilityLabel="HoopReels" onPress={()=>router.push("/reels")} style={{flex:1,minWidth:0,minHeight:54,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,flexDirection:"row",alignItems:"center",gap:8,paddingHorizontal:8}}><Ionicons name="play-circle-outline" size={22} color={t.accentText}/><Text style={{flex:1,color:t.foreground,fontWeight:"700"}}>HoopReels</Text></CourtCardPress>
-    </View>
     {!data?null:<>
       <ArenaHeading title="From HoopFeed" cta="Open HoopFeed" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
