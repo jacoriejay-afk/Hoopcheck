@@ -13,7 +13,6 @@ import { readWithDeadline } from "../src/native/readDeadline";
 import { useDevicePreferences } from "../src/native/preferences";
 import { useEntryTheme } from "../src/theme";
 import { useMotionSetting } from "../src/motion/Provider";
-import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { supabase } from "../src/lib/supabase";
 
@@ -98,7 +97,7 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   const recoveryMessage = startupError || restoreError || (userId && security.phase === "error" ? security.error : "");
   // One native presentation owns hydration, recovery, locking and onboarding.
   if (!needsLock && !needsOnboarding) return null;
-  return <Modal visible={true} animationType={reduced || bootstrapping ? "none" : "fade"} onRequestClose={() => {}}>{authReady && ready && userId && security.phase === "challenge" && security.state?.owner === userId ? <MfaChallenge key={userId} state={security.state} onVerified={security.retry} /> : !needsLock ? <Onboarding key={userId ?? "guest"} signedIn={Boolean(userId)} /> : <SafeAreaView style={{ flex: 1, justifyContent: "center", backgroundColor: bootstrapping && !recoveryMessage ? "#040404" : theme.background, padding: 24, gap: 16 }}>
+  return <Modal visible={true} animationType={reduced || bootstrapping ? "none" : "fade"} onRequestClose={() => {}}>{authReady && ready && userId && security.phase === "challenge" && security.state?.owner === userId ? <MfaChallenge key={userId} state={security.state} onVerified={security.retry} /> : !needsLock ? <Onboarding key={userId ?? "guest"} signedIn={Boolean(userId)} /> : <View style={{ flex: 1, justifyContent: "center", backgroundColor: bootstrapping && !recoveryMessage ? "#040404" : theme.background, padding: 24, gap: 16 }}>
     {bootstrapping ? <>
       {recoveryMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{recoveryMessage}</Text> : Platform.OS === "web" ? <HoopCheckLoading label="Preparing HoopCheck…" /> : <AppOpening ready={false} />}
       {recoveryMessage ? <Pressable accessibilityRole="button" onPress={() => { if (startupError) retryStartup?.(); if (restoreError) void retryRestore(); if (security.phase === "error") security.retry(); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>Try again</Text></Pressable> : null}
@@ -115,5 +114,5 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
     </Animated.View>
     </>}
     {message ? <Text accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
-  </SafeAreaView>}</Modal>;
+  </View>}</Modal>;
 }

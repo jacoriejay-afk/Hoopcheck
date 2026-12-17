@@ -32,6 +32,8 @@ function load(name, state, overrides = {}) {
     '../src/native/mfa': { useMfaSession: () => ({ phase: 'ready', state: null, error: '', verifiedRevision: 0, retry() {} }) },
     './MfaChallenge': { MfaChallenge: 'MfaChallenge' },
     './Motion': { Reveal: ({ children }) => children },
+    '../src/motion/Provider': { useMotionSetting: () => false },
+    'react-native-reanimated': { default: { View: 'AnimatedView' }, FadeIn: { duration: () => ({}) }, FadeInUp: { duration: () => ({}) } },
     '../assets/hoopcheck-mark.png': 1,
     'expo-local-authentication': { authenticateAsync: async () => ({ success: true }) },
     'expo-secure-store': { getItemAsync: async () => null },

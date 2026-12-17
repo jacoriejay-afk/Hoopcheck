@@ -167,7 +167,8 @@
       "fix/play-production-rtdn-protected-scheduler": false,
       "fix/hoopreels-cleanup-credential-fence": false,
       "fix/hoopdata-provider-plan-isolation": false,
-      "fix/team-hq-game-submission-scope": false
+      "fix/team-hq-game-submission-scope": false,
+      "fix/build26-recording-polish-20261217": false
     }
   }
 }
