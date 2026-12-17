@@ -7,7 +7,9 @@ import {nativeArenaSelfEnabled} from "../../src/native/arenaSelfCheckIn";
 import {NATIVE2_ENABLED} from "../../src/lib/native2/contracts";
 import {ArenaSelfAttendance} from "../../components/ArenaSelfAttendance";
 import {Button} from "../../src/primitives";
-const personalEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true"||process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true";
+const personalWriteEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true";
+const personalPrivacyEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true";
+const personalEnabled=personalWriteEnabled||personalPrivacyEnabled;
 const privacyEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true";
 export default function MyAttendance(){
  const t=useEntryTheme(),router=useRouter(),{account,loading}=useNativeAccount();
@@ -23,7 +25,7 @@ export default function MyAttendance(){
    <View style={cardStyle}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Personal Check-in</Text>
     <Text style={{color:t.muted}}>Unlisted game · Private · Unverified</Text>
-    {personalEnabled?<Button secondary onPress={()=>router.push("/account/personal-attendance")}>Personal Check-in & privacy</Button>:<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Not enabled in this release. No personal check-in will be recorded.</Text>}
+    {personalEnabled?<Button secondary onPress={()=>router.push("/account/personal-attendance")}>{personalWriteEnabled?"Personal Check-in & privacy":"View private attendance history"}</Button>:<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Not enabled in this release. No personal check-in will be recorded.</Text>}
    </View>
    <View style={cardStyle}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Self Check-in</Text>

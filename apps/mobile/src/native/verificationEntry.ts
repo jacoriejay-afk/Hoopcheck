@@ -23,6 +23,9 @@ const statusLabels = {
   canceled: "Canceled",
 } as const;
 export type VerificationStatus = keyof typeof statusLabels;
+export class VerificationStatusUnavailable extends Error {
+  constructor(readonly status: number) { super("Verification status unavailable"); }
+}
 export function verificationStatusLabel(status: VerificationStatus): string { return statusLabels[status]; }
 export function parseVerificationStatus(value: unknown): VerificationStatus {
   if (!value || typeof value !== "object") throw Error("Invalid verification status");
@@ -36,7 +39,8 @@ export async function checkVerificationStatus(token: string, signal: AbortSignal
   if (!token || token.length > 16384 || /\s/.test(token) || signal.aborted) throw Error("Verification check canceled");
   const endpoint=verificationTarget(origin,"/api/verification/identity");
   const response = await awaitAbortable(() => request(endpoint, { method: "GET", headers: { Authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal }), signal, "Verification check canceled");
-  if (signal.aborted || !response.ok || response.redirected || response.url !== endpoint) throw Error("Verification status unavailable");
+  if (signal.aborted || response.redirected || response.url !== endpoint) throw Error("Verification status unavailable");
+  if (!response.ok) throw new VerificationStatusUnavailable(response.status);
   const result = parseVerificationStatus(await awaitAbortable(() => response.json(), signal, "Verification check canceled"));
   if (signal.aborted) throw Error("Verification check canceled");
   return result;
