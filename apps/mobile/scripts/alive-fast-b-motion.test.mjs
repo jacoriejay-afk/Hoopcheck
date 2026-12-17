@@ -18,7 +18,7 @@ test("the refresh mark reflects real refresh state without intercepting touches"
   assert.match(mark,/if \(!refreshing \|\| Platform\.OS === "web"\) return null/);
   assert.match(mark,/pointerEvents="none"/);
   assert.match(mark,/<BrandMark size=\{22\} animated/);
-  assert.match(read("../app/feed.tsx"),/onRefresh=\{refreshFeed\}/);
+  assert.match(read("../app/feed.tsx"),/onRefresh=\{\(\)=>void refreshFeed\(true\)\}/);
 });
 test("the dock animates its glyph, preserves immediate peer navigation, and respects reduced motion",()=>{
   const dock=read("../components/TabBar.tsx"),root=read("../app/_layout.tsx");

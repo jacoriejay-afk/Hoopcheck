@@ -164,9 +164,11 @@ function RootLayout() {
       <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : "slide_from_right",
+          animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : Platform.OS === "ios" ? "default" : "slide_from_right",
           gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
-          animationMatchesGesture: Platform.OS === "ios" && !reduced && !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
+          // Keep the UIKit edge pop; a full-screen gesture would compete with the
+          // horizontal gestures used by HoopFeed and the directory.
+          fullScreenGestureEnabled: false,
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
             const fallback=back?null:secondaryBack(route.name,signedIn);
