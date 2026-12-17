@@ -497,7 +497,7 @@ export default function AccountPage() {
         {profile.account_type === "player" && <SettingsGroup title="Career & team reviews">
           {profile.account_type === "player" && <SettingsRow icon="file" label="Career Passport" value="Add teams, seasons, and countries" href="/profile#career-passport" />}
           {process.env.NEXT_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true"&&<SettingsRow icon="file" label="Private career history" value="Add former teams and verification claims" href="/career-history" />}
-          {process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"&&<SettingsRow icon="file" label="My Reel submissions" value="Submit approved videos for review" href="/reel-submissions" />}
+          {profile.account_type==="player"&&process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"&&<SettingsRow icon="file" label="Creator Studio · Reels" value="Manage video submissions and review status" href="/creator-studio?section=reels" />}
           <SettingsRow icon="star" label="Team reviews" value="Check eligibility when ready" href="#team-review-checklist" />
         </SettingsGroup>}
         {process.env.NEXT_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED==="true"&&userId&&entitlements.canUseLiveGameHub&&["player","fan"].includes(profile.account_type)&&<VerifiedAccountBoundary><ArenaSelfCheckinPanel key={userId} gameId="" historyOnly expectedOwner={userId}/></VerifiedAccountBoundary>}
@@ -514,6 +514,7 @@ export default function AccountPage() {
         <SettingsGroup title="Notifications & messages">
           <SettingsRow icon="message" label="Messages / HoopChat" value="Your conversations and contact requests" href="/messages" />
           <SettingsRow icon="activity" label="Alerts center" value="Activity and game notifications" href="/notifications" />
+          <SettingsRow icon="activity" label="Travel Mode" value="Private country preference and basketball discovery" href="/travel-mode" />
           <SettingsToggle icon="message" label={t("gameChatAlerts")} checked={notificationPreferences.game_chat_alerts} onChange={v=>changeNotification("game_chat_alerts",v)} />
           <SettingsToggle icon="user-plus" label={t("newFollower")} checked={notificationPreferences.new_follower} onChange={v=>changeNotification("new_follower",v)} />
           <SettingsToggle icon="star" label={t("teamFollowReview")} checked={notificationPreferences.team_reviews} onChange={v=>changeNotification("team_reviews",v)} />

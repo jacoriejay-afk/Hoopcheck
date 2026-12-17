@@ -32,8 +32,8 @@ export default function PlayerMarketPanel({transport,ownerId,canRecruit,canPlay}
   try{const result=await transport(op);if(result.ok){setNotice(message);if(op.action==="apply"||op.action==="withdraw"){setTab("applications");setOffset(0);}setRevision(x=>x+1);}else setError(result.error);}catch{setError("The request could not be completed. Please refresh before retrying.");}finally{mutation.current=false;setBusy(false);}
  }
  function changeTab(next:Tab){setOffset(0);setTab(next);setNotice("");}
- const identities=useMarketPlayerIdentity(supabase,ownerId,players,tab==="players"&&!loading&&!error,process.env.NEXT_PUBLIC_SUPABASE_URL);
- const clubs=useMarketClubIdentity(supabase,ownerId,jobs,tab==="jobs"&&!loading&&!error,process.env.NEXT_PUBLIC_SUPABASE_URL);
+ const identities=useMarketPlayerIdentity(supabase,ownerId,players,process.env.NEXT_PUBLIC_HOOPCHECK_MARKET_PLAYER_IDENTITY_ACCEPTED==="true"&&tab==="players"&&!loading&&!error,process.env.NEXT_PUBLIC_SUPABASE_URL);
+ const clubs=useMarketClubIdentity(supabase,ownerId,jobs,process.env.NEXT_PUBLIC_HOOPCHECK_MARKET_CLUB_CRESTS_ACCEPTED==="true"&&tab==="jobs"&&!loading&&!error,process.env.NEXT_PUBLIC_SUPABASE_URL);
  const headline=marketHeadline(canPlay,canRecruit);
  return <section className="hc-market-court" aria-label="Player Market">
  <header className="hc-market-court__masthead"><p className="eyebrow">{headline.lane}</p><h1>Player Market</h1><p>{headline.detail}</p></header>

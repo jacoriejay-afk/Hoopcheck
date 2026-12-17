@@ -1,3 +1,4 @@
+BEGIN;
 -- Review-only additive, backward-compatible identity projection.
 -- No change to the existing jobs response, table grants, RLS or gateway.
 DO $guard$
@@ -39,3 +40,4 @@ GRANT CREATE ON SCHEMA public TO hoopcheck_market_executor;
 ALTER FUNCTION public.player_market_job_team_ids(uuid[]) OWNER TO hoopcheck_market_executor;
 REVOKE CREATE ON SCHEMA public FROM hoopcheck_market_executor;
 DO $acl$ BEGIN IF has_schema_privilege('hoopcheck_market_executor','public','CREATE') THEN RAISE EXCEPTION 'Unexpected schema creation privilege'; END IF; END $acl$;
+COMMIT;

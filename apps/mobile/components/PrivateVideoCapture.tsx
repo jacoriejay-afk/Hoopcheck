@@ -1,8 +1,7 @@
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {nativeDirection} from "../src/native/languageCopy";
-import {socialFeedbackText,type SocialFeedbackKey} from "../../../lib/mobile-copy/social-feedback-copy";
-import {socialAccessText} from "../../../lib/mobile-copy/social-access-copy";
+import { socialFeedbackText } from "../../../lib/mobile-copy/social-feedback-copy";
 import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import {HoopCamPhotoStudio} from "./HoopCamPhotoStudio";
@@ -11,14 +10,12 @@ import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/ca
 import {formatNativeNumber} from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
-import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Alert,AppState,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File,Paths} from "expo-file-system";
 import {randomUUID} from "expo-crypto";
 import {hoopCamUnicodeAvailable,highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,hoopCamDrawingAvailable,hoopCamTextAvailable,hoopCamSpotlightAvailable,renderPrivateHighlight,sharePrivateHighlight,privateHighlightPublicationVideo,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
-import {nativeVerificationSubmissionEnabled,requestVerificationUpload,verificationStagingBucket,awaitVerificationOperation} from "../src/native/verificationVideoSubmission";
 import {useFocusEffect,useRouter} from "expo-router";
 import {Button,GlassCard} from "../src/primitives";
 import {GlassSurface} from "./GlassSurface";
@@ -61,7 +58,6 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
-  const feedback=(key:SocialFeedbackKey)=>socialFeedbackText(language,key);
  const t=useEntryTheme(),router=useRouter();
  const {height,width,fontScale}=useWindowDimensions();
  const {stackActions}=socialSurfaceLayout(width,height,fontScale);
@@ -80,7 +76,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
  const [directReady,setDirectReady]=useState(!direct);
  const triedDirect=useRef(false);
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
- const [consent,setConsent]=useState(false),[submitted,setSubmitted]=useState(false),[uploadAttempted,setUploadAttempted]=useState(false);
+ const [consent,setConsent]=useState(false);
  const [previewVersion,setPreviewVersion]=useState(0);
  const [tool,setTool]=useState<StudioTool|null>(null);
  const [destination,setDestination]=useState<"feed"|"reels"|null>(null);
@@ -88,24 +84,23 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
  const [pendingPublication,setPendingPublication]=useState<string|null>(null);
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
  const brandedRef=useRef<HighlightRenderReceipt|null>(null),brandToken=useRef<string|null>(null);
- const uploadAbort=useRef<AbortController|null>(null),attempted=useRef(false);
+ const uploadAbort=useRef<AbortController|null>(null);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)discardCameraFile(previous);},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)discardPrivateHighlight(previous);},[]);
- const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setBranded(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);},[discard,discardBranded,discardPhoto]);
+ const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setBranded(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);},[discard,discardBranded,discardPhoto]);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;clear();};},[clear]));
  useEffect(()=>{
   mounted.current=true;
   const app=AppState.addEventListener("change",state=>{
    if(state!=="background")return;
-   if(purpose!=="highlight"){clear();return;}
    // Interrupt active work, but keep the private recording and edits in this
    // mounted screen. Account changes, explicit discard and leaving still clear.
    generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();setOpen(null);
   });
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user.id!==owner){invalidated.current=true;clear();setInvalid(true);}});
   return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();app.remove();subscription.unsubscribe();};
- },[owner,purpose,clear,discard,discardBranded,discardPhoto]);
+ },[owner,clear,discard,discardBranded,discardPhoto]);
  const current=useCallback((epoch:number)=>mounted.current&&focused.current&&!invalidated.current&&AppState.currentState==="active"&&generation.current===epoch,[]);
  async function draftAction(action:"save"|"restore"|"delete"){
   const epoch=generation.current,local=draft.current;
@@ -140,11 +135,10 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
    const after=await readWithDeadline(()=>supabase.auth.getSession());
    if(verified.error||verified.data.user?.id!==owner||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==data.session!.access_token||!current(epoch))throw Error("Session changed");
    // Keep an existing highlight until the replacement has been accepted.
-   if(purpose!=="highlight"){discard();discardBranded();setBranded(null);setConsent(false);setUri(null);}
    setOpen(captureEpoch.current.begin());
   }catch{if(current(epoch))setMessage("Unable to verify account access. Try again.");}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
- },[owner,purpose,current,discard,discardBranded]);
+ },[owner,current]);
  // A center-dock launch opens the existing permission surface immediately
  // after caller verification; it never requests permission or starts recording by itself.
  useFocusEffect(useCallback(()=>{
@@ -192,46 +186,6 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
   }catch{if(current(epoch))setMessage("Branded export unavailable. Your recording is still here. Check account access and try again.");}
   finally{if(uploadAbort.current===controller)uploadAbort.current=null;lock.current=false;if(mounted.current)setBusy(false);}
  }
- async function submit(){
-  const epoch=generation.current, local=draft.current;
-  if(purpose!=="verification"||!nativeVerificationSubmissionEnabled||!consent||!local||!current(epoch)||lock.current||attempted.current)return;
-  lock.current=true;setBusy(true);setMessage("");
-  const controller=new AbortController();uploadAbort.current=controller;
-  const timer=setTimeout(()=>controller.abort(),120000);
-  const alive=()=>current(epoch)&&!controller.signal.aborted;
-  const operation=<T,>(task:()=>PromiseLike<T>)=>awaitVerificationOperation(task,controller.signal);
-  try{
-   const video=prepareCameraVideo(local);
-   if(video.type!=="video/mp4"&&video.type!=="video/quicktime")throw Error("Unsupported verification video format");
-   const initial=await operation(()=>readWithDeadline(()=>supabase.auth.getSession()));
-   const token=initial.data.session?.access_token;
-   if(initial.error||initial.data.session?.user.id!==owner||!token||!alive())throw Error("Session changed");
-   const verified=await operation(()=>readWithDeadline(()=>supabase.auth.getUser(token)));
-   if(verified.error||verified.data.user?.id!==owner||!alive())throw Error("Session changed");
-   const sameSession=async()=>{
-    const session=await operation(()=>readWithDeadline(()=>supabase.auth.getSession()));
-    if(session.error||session.data.session?.user.id!==owner||session.data.session?.access_token!==token||!alive())throw Error("Session changed");
-   };
-   const pending=await operation(()=>supabase.from("player_verification_requests").select("id").eq("user_id",owner).eq("status","pending").limit(2).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal));
-   if(pending.error||pending.data?.length!==1||!alive())throw Error("Pending request unavailable");
-   const bytes=await operation(()=>new File(local).arrayBuffer());
-   if(bytes.byteLength!==video.size||!alive())throw Error("Recording changed");
-   await sameSession();
-   // Once a reservation is attempted, never retry blindly with the same clip.
-   attempted.current=true;setUploadAttempted(true);
-   const grant=await requestVerificationUpload({owner,requestId:pending.data[0].id,contentType:video.type,size:video.size,consent:true,token,signal:controller.signal},firstPartyJsonFetch);
-   await sameSession();
-   const result=await operation(()=>supabase.storage.from(verificationStagingBucket).uploadToSignedUrl(grant.path,grant.token,bytes,{contentType:video.type,upsert:false}));
-   if(result.error||result.data?.path!==grant.path)throw Error("Upload unavailable");
-   await sameSession();
-   discard();setUri(null);setConsent(false);setSubmitted(true);setMessage(feedback("uploadPrivate"));
-  }catch{
-   if(current(epoch))setMessage(attempted.current?feedback("uploadUnconfirmed"):"Unable to submit. Check that you have one pending professional verification request and an active connection.");
-  }finally{
-   clearTimeout(timer);if(uploadAbort.current===controller)uploadAbort.current=null;
-   lock.current=false;if(mounted.current)setBusy(false);
-  }
- }
  async function readCurrentOwnerToken(){
   const epoch=generation.current;
   const before=await readWithDeadline(()=>supabase.auth.getSession());
@@ -269,7 +223,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
   finally{if(selected&&!retained&&selected.uri!==privatePhoto.current?.uri)discardCameraFile(selected.uri);lock.current=false;if(mounted.current)setBusy(false);}
  }
  function retainVideo(source:string){
-  try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setBranded(null);setConsent(false);setSubmitted(false);attempted.current=false;setUploadAttempted(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
+  try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setBranded(null);setConsent(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setOpen(null);setMessage("");return true;}catch{return false;}
  }
  async function videoFromGallery(){
   const epoch=generation.current;
@@ -285,7 +239,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
    await waitForPhotoForeground(active);
    await readCurrentOwnerToken();
    if(!active())return;
-   // A selected library clip is not verification evidence. Only a private
+   // Only a private
    // working copy can enter the highlight editor; never delete the source.
    if((selected.type!=="video/mp4"&&selected.type!=="video/quicktime")||!Number.isSafeInteger(selected.durationMs)||selected.durationMs!<=0||selected.durationMs!>60000||!selected.uri.startsWith("file://"))throw Error("Unsupported highlight clip");
    const source=new File(selected.uri);
@@ -338,26 +292,26 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
  ];
  const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
- const cameraModal=open!==null?<HoopCheckCamera videoOnly={purpose==="verification"} verification={purpose==="verification"} key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null;
+ const cameraModal=open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
  if(photo&&purpose==="highlight")return <><HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
   openingCamera={busy||open!==null} cameraError={message} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={()=>{clear();router.navigate("/feed");}}/>{cameraModal}</>;
- if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage(reelEditorText(language,"publishedSafety"));if(reel){router.push({pathname:"/account/reel-submissions",params:id?{post:id}:{}});return;}if(id)router.push({pathname:"/feed",params:tagAfter?{post:id,tagPost:"1"}:{post:id}});}}/>;
+ if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const reel=destination==="reels",id=reelSourceHint(postId);clear();setMessage(reelEditorText(language,"publishedSafety"));if(reel){router.push({pathname:"/account/creator-studio",params:{section:"reels",...(id?{post:id}:{})}});return;}if(id)router.push({pathname:"/feed",params:tagAfter?{post:id,tagPost:"1"}:{post:id}});}}/>;
  return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
-  {purpose==="highlight"?<GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
+  <GlassSurface navigation branded motionKey={branded?"export":uri?"studio":"capture"} style={{padding:12,borderRadius:24}}>
    <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground}}>{uri?"HoopCam Studio":"HoopCam"}</Text><Text style={{color:t.muted,fontSize:12}}>{branded?"Branded preview":ct("video")+" · "+ct("permissionIntro")}</Text></View><Ionicons name={branded?"checkmark-circle-outline":"videocam-outline"} size={24} color={t.accent}/></View>
-  </GlassSurface>:<Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{socialAccessText(language,"verification")}</Text>}
+  </GlassSurface>
   <GlassCard>
-   <Text style={{color:t.muted}}>{purpose==="highlight"?"Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.":"Record only when you choose. Record professional basketball evidence only. This is not proof of identity or verification approval. Do not record documents or other sensitive information."}</Text>
+   <Text style={{color:t.muted}}>Record and review a basketball clip. Only a successfully rendered branded highlight may be shared; your original stays private.</Text>
    <Text style={{color:t.muted}}>Up to 60 seconds and 50 MB. Nothing is automatically uploaded or saved to your photo library. Discard the recording when finished.</Text>
-   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text>{purpose==="highlight"?<View style={{width:previewWidth,height:previewHeight,alignSelf:"center",backgroundColor:"#111",overflow:"hidden",borderRadius:12}}><FeedVideo key={(branded?.uri??uri)+":"+previewVersion} uri={branded?.uri??uri} enabled={!busy&&open===null} loop={false} onFailure={failure} height={previewHeight} editingOverlay={!branded}/>{!branded?<HoopCamPreviewLayers width={previewWidth} filter={filter} sticker={sticker} drawing={drawing} floatingText={floatingText} preset={preset} caption={caption}/>:null}</View>:<FeedVideo key={uri} uri={uri} enabled={!busy&&open===null} loop={false} onFailure={failure} height={220}/>}    {purpose==="highlight"?<GlassSurface navigation branded style={{borderRadius:22,padding:4}}>
+   {uri?<><Text style={{color:t.muted}}>{branded?"Branded preview":"Original recording — private preview"}</Text><View style={{width:previewWidth,height:previewHeight,alignSelf:"center",backgroundColor:"#111",overflow:"hidden",borderRadius:12}}><FeedVideo key={(branded?.uri??uri)+":"+previewVersion} uri={branded?.uri??uri} enabled={!busy&&open===null} loop={false} onFailure={failure} height={previewHeight} editingOverlay={!branded}/>{!branded?<HoopCamPreviewLayers width={previewWidth} filter={filter} sticker={sticker} drawing={drawing} floatingText={floatingText} preset={preset} caption={caption}/>:null}</View><GlassSurface navigation branded style={{borderRadius:22,padding:4}}>
      <View style={{flexDirection:"row",justifyContent:"space-evenly",gap:4}}>
       <Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setMessage("");setPreviewVersion(v=>v+1);}} style={{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",opacity:busy?.45:1}}><Ionicons name="refresh-outline" size={22} color={t.foreground}/></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Record replacement" disabled={busy||open!==null} onPress={()=>void start()} style={{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",opacity:busy?.45:1}}><Ionicons name="videocam-outline" size={24} color={t.foreground}/></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={ct("saveDraft")} disabled={busy||open!==null} onPress={()=>void draftAction("save")} style={{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",opacity:busy?.45:1}}><Ionicons name="bookmark-outline" size={22} color={t.accent}/></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={ft("Discard recording")} disabled={busy} onPress={()=>Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:clear}])} style={{minHeight:48,flex:1,alignItems:"center",justifyContent:"center",opacity:busy?.45:1}}><Ionicons name="trash-outline" size={22} color={t.foreground}/></Pressable>
      </View>
-    </GlassSurface>:<Button secondary disabled={busy} onPress={clear}>{ft("Discard recording")}</Button>}
+    </GlassSurface>
    {purpose==="highlight"&&highlightRendererAvailable()?<>
     {hoopCamEditorAvailable()&&!branded?<View style={{gap:12}}>
      <GlassSurface navigation branded motionKey={activeTool} style={{padding:5,borderRadius:24}}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:4}}>{visibleTools.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{selected:activeTool===item.id,disabled:busy}} disabled={busy} onPress={()=>setTool(item.id)} style={{minWidth:80,maxWidth:128,minHeight:62,paddingHorizontal:9,paddingVertical:8,borderRadius:18,backgroundColor:activeTool===item.id?t.accentSurface:"transparent",alignItems:"center",justifyContent:"center",gap:5}}><Ionicons name={item.icon} size={22} color={activeTool===item.id?t.accent:t.foreground}/><Text style={{color:activeTool===item.id?t.accent:t.foreground,fontSize:11,textAlign:"center",fontWeight:"700"}}>{item.label}</Text></Pressable>)}</ScrollView></GlassSurface>
@@ -415,8 +369,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed}:
     {branded?<><Button disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{ct(busy?"checking":"shareHighlight")}</Button>{canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setDestination("feed")}>{ft("Post to HoopFeed")}</Button>:null}{nativeReelSubmissionsEnabled&&canWriteFeed&&publicationReceiptsEnabled?<><Button disabled={busy||!consent||!canCreateReel} onPress={()=>setDestination("reels")}>{ct("continueReels")}</Button>{!canCreateReel?<Text style={{color:t.muted}}>Reels require a finished branded video of at most 60 seconds, including the end card. Edit or trim the highlight to continue.</Text>:null}</>:null}<Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");}}>{ct("editAgain")}</Button></>:<Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{ct(busy?"rendering":"createHighlight")}</Button>}
     </View></GlassSurface>
    </>:null}
-   {purpose==="verification"&&nativeVerificationSubmissionEnabled?<><Text style={{color:t.muted}}>If you choose to submit, HoopCheck will upload this recording to private storage for processing and authorized review. It will not be published or automatically approve verification.</Text><Button secondary disabled={busy||uploadAttempted} onPress={()=>setConsent(value=>!value)}>{consent?"Consent confirmed — tap to revoke":"I consent to private processing and review"}</Button><Button disabled={busy||!consent||uploadAttempted} onPress={()=>void submit()}>{busy?"Uploading privately…":"Submit private video"}</Button></>:null}
-   </>:submitted?<Text style={{color:t.foreground}}>{feedback("uploadPrivate")}</Text>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":purpose==="highlight"?"Open HoopCam":"Open video camera"}</Button>}
+   </>:<Button disabled={busy} onPress={()=>void start()}>{busy?"Checking access…":"Open HoopCam"}</Button>}
    {purpose==="highlight"?<View style={{gap:8}}>
     {!uri?<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>:null}
     <Button secondary disabled={busy||open!==null} onPress={confirmDeleteDraft}>{ct("deleteSavedDraft")}</Button>

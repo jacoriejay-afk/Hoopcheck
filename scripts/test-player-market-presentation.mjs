@@ -64,3 +64,13 @@ test("club imagery resolves exact authorized job IDs, not club name guesses",asy
  assert.match(source,/current\.data\.session\.access_token!==token/);
  assert.doesNotMatch(source,/\.ilike\(|service_role/);
 });
+
+test("optional identity stays off until the signed rollout is accepted",async()=>{
+ for(const [file,prefix] of [["components/PlayerMarketPanel.tsx","NEXT_PUBLIC"],["apps/mobile/components/PlayerMarketPanel.tsx","EXPO_PUBLIC"]]){
+  const panel=await readFile(new URL("../"+file,import.meta.url),"utf8");
+  assert.ok(panel.includes('process.env.'+prefix+'_HOOPCHECK_MARKET_PLAYER_IDENTITY_ACCEPTED==="true"&&tab==="players"'));
+  assert.ok(panel.includes('process.env.'+prefix+'_HOOPCHECK_MARKET_CLUB_CRESTS_ACCEPTED==="true"&&tab==="jobs"'));
+ }
+ const crest=await readFile(new URL("../lib/player-market/market-club-identity.ts",import.meta.url),"utf8");
+ assert.ok(crest.includes('startsWith("/storage/v1/object/public/team-logos/")'));
+});

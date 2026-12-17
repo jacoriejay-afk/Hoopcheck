@@ -26,3 +26,29 @@ test("a malformed Arena origin is rejected instead of falling back to production
     "https://preview.example.test/path", "https://preview.example.test/?param=1", "https://preview.example.test/#hash",
   ]) assert.throws(() => arenaApiEndpoint("arena-checkin", origin), /configuration is invalid/);
 });
+
+test("club status uses an exact private host and rejects unrelated receipts", async () => {
+  const {readArenaClubSetup}=await import("../src/native/arenaClubSetup.ts");
+  const saved=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL;
+  const teamId="11111111-1111-4111-8111-111111111111";
+  const otherTeam="22222222-2222-4222-8222-222222222222";
+  const endpoint="https://private-preview.example.test/api/native2/arena-club-status";
+  const signal=new AbortController().signal;
+  try{
+    process.env.EXPO_PUBLIC_HOOPCHECK_API_URL="https://private-preview.example.test";
+    const valid={ok:true,status:200,url:endpoint,redirected:false,json:async()=>({teamId,games:[],limited:false})};
+    const res=await readArenaClubSetup(teamId,"fixture-token",signal,async(url,init)=>{
+      assert.equal(url,endpoint);assert.equal(init.signal,signal);
+      assert.equal(init.cache,"no-store");assert.equal(init.redirect,"error");
+      assert.equal(init.headers.Authorization,"Bearer fixture-token");
+      assert.deepEqual(JSON.parse(init.body),{teamId});return valid;
+    });
+    assert.deepEqual(res,{games:[],limited:false});
+    for(const response of [{...valid,url:"https://hoopcheck.online/api/native2/arena-club-status"},{...valid,redirected:true},{...valid,json:async()=>({teamId:otherTeam,games:[],limited:false})}]){
+      await assert.rejects(readArenaClubSetup(teamId,"fixture-token",signal,async()=>response));
+    }
+  }finally{
+    if(saved===undefined)delete process.env.EXPO_PUBLIC_HOOPCHECK_API_URL;
+    else process.env.EXPO_PUBLIC_HOOPCHECK_API_URL=saved;
+  }
+});

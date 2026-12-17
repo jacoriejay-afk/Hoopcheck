@@ -23,11 +23,14 @@ export async function POST(request:Request){
   if(identity.error||!user)return fail(401);
   async function allowed(){
    if(!user||!await native2MediaSessionAllowed(scoped,token!,user))return false;
-   const [profile,claims]=await Promise.all([
+   const [profile,claims,team]=await Promise.all([
     scoped.from("profiles").select("account_type").eq("id",user.id).maybeSingle(),
-    scoped.from("profile_claim_requests").select("entity_id").eq("requester_id",user.id).eq("entity_type","team").eq("entity_id",teamId).eq("status","approved").limit(1)
+    // fan_live_games.team_id references the legacy teams directory.
+    // A bare claim or a women's-directory claim is not a grant here.
+    scoped.from("profile_claim_requests").select("entity_id,team_directory").eq("requester_id",user.id).eq("entity_type","team").eq("entity_id",teamId).eq("team_directory","men").eq("status","approved").limit(1),
+    scoped.from("teams").select("id,active,basketball_type").eq("id",teamId).eq("active",true).eq("basketball_type","mens").maybeSingle()
    ]);
-   return !profile.error&&!claims.error&&["coach","manager","club_admin","admin"].includes(profile.data?.account_type??"")&&Array.isArray(claims.data)&&claims.data.some(c=>c.entity_id===teamId);
+   return !profile.error&&!claims.error&&!team.error&&team.data?.id===teamId&&team.data.active===true&&team.data.basketball_type==="mens"&&["coach","manager","club_admin","admin"].includes(profile.data?.account_type??"")&&Array.isArray(claims.data)&&claims.data.some(c=>c.entity_id===teamId&&c.team_directory==="men");
   }
   if(!await allowed())return fail(403);
   const admin=createClient(url,service,{auth});

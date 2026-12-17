@@ -14,6 +14,8 @@ import { PlayerProfileReadiness } from "../../components/PlayerProfileReadiness"
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { PlayerAccess } from "../../components/PlayerAccess";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
+import { NativePlayerAchievements } from "../../components/NativePlayerAchievements";
+import { NativePlayerPublishedHighlights } from "../../components/NativePlayerPublishedHighlights";
 import { NativePlayerSocialStats } from "../../components/NativePlayerSocialStats";
 import { readPlayerProfile, type PlayerProfile, type PlayerViewer } from "../../src/native/playerProfiles";
 import { GlassCard, Button } from "../../src/primitives";
@@ -220,6 +222,8 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
               {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
             </GlassCard></View>
             <View style={{display:profileTab==="Overview"?"flex":"none"}}>
+            {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENTS_ENABLED==="true"&&profileTab==="Overview"&&activeScreen&&!offline&&account?.user.id===viewerId?<NativePlayerAchievements viewer={viewerId} player={player.id}/>:null}
+            {profileTab==="Overview"&&activeScreen&&!offline&&account?.user.id===viewerId&&account.features.canReadHoopFeed?<NativePlayerPublishedHighlights key={JSON.stringify([viewerId,player.id,refreshId,revision])} owner={viewerId} playerId={player.id}/>:null}
             {activeScreen && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <PlayerProfileReadiness player={player} onEdit={() => router.push("/account/edit")} onVerify={() => router.push("/account/verification")} /> : null}
             <GlassCard style={styles.card}>
               <Text style={styles.sectionTitle}>Player details</Text>
@@ -231,10 +235,10 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
             </GlassCard>
 
 
-            <GlassCard style={styles.card}><Text style={styles.sectionTitle}>Achievements &amp; verification</Text>
+            <GlassCard style={styles.card}><Text style={styles.sectionTitle}>Professional verification</Text>
               <Text style={{ ...theme.type.section, color: player.player_verified ? theme.success : theme.foreground }}>{player.player_verified ? "Professional player verified" : "Professional verification not recorded"}</Text>
               {player.player_verified_at ? <Text style={styles.body}>Verified {new Date(player.player_verified_at).toLocaleDateString()}</Text> : null}
-              <Text style={styles.body}>Verification reflects your HoopCheck profile. Playing awards and performance records are not supplied by this profile.</Text>
+              <Text style={styles.body}>Verification reflects your HoopCheck profile and is separate from any playing award.</Text>
             </GlassCard>
             </View><View style={{display:profileTab==="Career"?"flex":"none"}}>
             <OwnAffiliations key={`${viewerId}:${player.id}`} profileId={player.id} />

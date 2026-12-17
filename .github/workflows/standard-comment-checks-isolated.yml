@@ -1,0 +1,38 @@
+name: Standard Comment Checks isolated
+on:
+  pull_request:
+    paths:
+      - .github/workflows/standard-comment-checks-isolated.yml
+      - supabase/migrations/20261217090030_standard_comment_checks_and_exact_links.sql
+      - supabase/candidates/standard_comment_checks_access_rollback_review_only.sql
+      - scripts/test-comment-checks-isolated.mjs
+      - scripts/test-account-export-v5-cutover-db.mjs
+      - supabase/candidates/account_export_comment_checks_v5_*
+      - supabase/tests/account_export_comment_checks_v5_isolated.sql
+      - scripts/test-club-comment-share.mjs
+      - scripts/test-scoped-fan-comment-share.mjs
+      - apps/mobile/scripts/comment-share-links.test.mjs
+      - apps/mobile/src/native/deepLinks.ts
+      - lib/social/**
+
+permissions:
+  contents: read
+
+jobs:
+  exact-comment-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Exercise exact migration and nondestructive rollback in memory
+        run: |
+          package_dir="$RUNNER_TEMP/comment-checks-pglite"
+          npm install --prefix "$package_dir" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
+          export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="$package_dir/node_modules/@electric-sql/pglite/dist/index.js"
+          node scripts/test-comment-checks-isolated.mjs
+          node --test scripts/test-account-export-v5-cutover-db.mjs
+      - name: Verify exact first-party and native sign-in link ingress
+        run: node --experimental-strip-types --test scripts/test-club-comment-share.mjs scripts/test-scoped-fan-comment-share.mjs apps/mobile/scripts/comment-share-links.test.mjs

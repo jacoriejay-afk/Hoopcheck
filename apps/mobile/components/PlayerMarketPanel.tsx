@@ -34,8 +34,8 @@ export function PlayerMarketPanel({transport,ownerId,canPlay,canRecruit,directio
  },[transport,tab,position,region,offset,revision,canPlay]);
  async function mutate(op:Parameters<MarketTransport>[0],message:string){if(lock.current)return;lock.current=true;setBusy(true);setError("");setNotice("");
   try{const r=await transport(op);if(r.ok){setNotice(message);if(op.action==="apply"||op.action==="withdraw"){setTab("applications");setOffset(0);}setRevision(v=>v+1);}else setError(r.error);}catch{setError("Request failed. Refresh before retrying.");}finally{lock.current=false;setBusy(false);}}
- const identities=useMarketPlayerIdentity(supabase,ownerId,players,tab==="players"&&!loading&&!error,process.env.EXPO_PUBLIC_SUPABASE_URL);
- const clubs=useMarketClubIdentity(supabase,ownerId,jobs,tab==="jobs"&&!loading&&!error,process.env.EXPO_PUBLIC_SUPABASE_URL);
+ const identities=useMarketPlayerIdentity(supabase,ownerId,players,process.env.EXPO_PUBLIC_HOOPCHECK_MARKET_PLAYER_IDENTITY_ACCEPTED==="true"&&tab==="players"&&!loading&&!error,process.env.EXPO_PUBLIC_SUPABASE_URL);
+ const clubs=useMarketClubIdentity(supabase,ownerId,jobs,process.env.EXPO_PUBLIC_HOOPCHECK_MARKET_CLUB_CRESTS_ACCEPTED==="true"&&tab==="jobs"&&!loading&&!error,process.env.EXPO_PUBLIC_SUPABASE_URL);
  const headline=marketHeadline(canPlay,canRecruit);
  const label={color:t.foreground,fontSize:15};const muted={color:t.muted,fontSize:13};
  const card={gap:9,padding:14,borderWidth:1,borderColor:t.border,borderRadius:16,backgroundColor:t.surface,borderStartWidth:3,borderStartColor:t.accent} as const;

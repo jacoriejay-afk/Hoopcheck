@@ -11,8 +11,8 @@ import TeamLogo from "../../../../components/TeamLogo";
 import DirectoryCorrectionLink from "../../../../components/DirectoryCorrectionLink";
 import "../../../hoopcheck-brand-team.css";
 
-type League = { id:string; name: string; country: string | null; level: string | null };
-type Club = { id: string; name: string; city: string | null; country: string | null };
+type League = { id:string; name: string; country: string | null; level: string | null; logo_url: string | null };
+type Club = { id: string; name: string; city: string | null; country: string | null; logo_url: string | null };
 
 export default function WomensLeaguePage() {
   const { id } = useParams<{ id: string }>();
@@ -26,7 +26,7 @@ export default function WomensLeaguePage() {
     async function loadClubs() {
       const byId = new Map<string, Club>();
       for (let offset = 0; offset < 10000; offset += 100) {
-        const result = await supabase.from("womens_teams").select("id,name,city,country")
+        const result = await supabase.from("womens_teams").select("id,name,city,country,logo_url")
           .eq("league_id", id).eq("active", true).order("id").range(offset, offset + 99).abortSignal(controller.signal);
         if (result.error || !result.data || controller.signal.aborted) throw Error("Women's league clubs unavailable");
         for (const row of result.data) {
@@ -38,7 +38,7 @@ export default function WomensLeaguePage() {
       throw Error("Women's league club paging limit reached");
     }
     void (async()=>{
-      const leagueResult=await supabase.from("womens_leagues").select("id,name,country,level").eq("id", id).eq("active", true).abortSignal(controller.signal).maybeSingle();
+      const leagueResult=await supabase.from("womens_leagues").select("id,name,country,level,logo_url").eq("id", id).eq("active", true).abortSignal(controller.signal).maybeSingle();
       if(!active)return;
       setLeague(leagueResult.error||leagueResult.data?.id!==id?null:leagueResult.data);
       if(leagueResult.error||leagueResult.data?.id!==id)return;
@@ -62,7 +62,7 @@ export default function WomensLeaguePage() {
       <section className="hero hc-team-look-hero hc-league-look-hero hc-league-look-hero--womens">
         <p className="eyebrow">Women’s League Research</p>
         <div className="hc-league-hero-id">
-          <span className="hc-dir-crest hc-dir-crest--league"><TeamLogo name={league.name} size={72} /></span>
+          <span className="hc-dir-crest hc-dir-crest--league"><TeamLogo name={league.name} logoUrl={league.logo_url} size={72} /></span>
         </div>
         <h1>{league.name}</h1>
         <p className="hc-team-hero-location">{countryFlag(league.country)} {league.country || "Country not listed"}</p>
@@ -76,7 +76,7 @@ export default function WomensLeaguePage() {
           clubs.length === 0 ? <p>No active teams are linked to this league yet.</p> :
           <div className="grid">
             {clubs.map(club => <Link className="card" key={club.id} href={`/womens/${club.id}`}>
-              <h3>{club.name}</h3>
+              <TeamLogo name={club.name} logoUrl={club.logo_url} size={40} /><h3>{club.name}</h3>
               <p>{[club.city, club.country].filter(Boolean).join(", ") || "Location not listed"}</p>
             </Link>)}
           </div>}

@@ -75,9 +75,9 @@ export const featureCategories: FeatureCategory[] = [
     "access": "member"
   },
   {
-    "title": "My Reel submissions",
+    "title": "Creator Studio · Reels",
     "description": "Submit videos for moderation",
-    "href": "/reel-submissions",
+    "href": "/creator-studio?section=reels",
     "icon": "R",
     "color": "#FF5A1F",
     "group": "Media",
@@ -239,6 +239,14 @@ export const featureCategories: FeatureCategory[] = [
     "description": "Plans and subscription management",
     "href": "/membership",
     "icon": "M",
+    "color": "#FF5A1F",
+    "group": "Account"
+  },
+  {
+    "title": "Business Opportunities",
+    "description": "Sponsorship, ambassador and partnership inquiries",
+    "href": "/business-opportunities",
+    "icon": "B",
     "color": "#FF5A1F",
     "group": "Account"
   },

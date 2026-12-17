@@ -2,13 +2,12 @@
 -- Run only in an empty local hoopcheck_scoped_staff_fixture.
 CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
 CREATE SCHEMA auth; CREATE SCHEMA private; CREATE SCHEMA hoopcheck_comment_checks_private;
-CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT '11111111-1111-4111-8111-111111111111'::uuid$$;
-CREATE FUNCTION hoopcheck_comment_checks_private.actor_allowed() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT true$$;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('fixture.actor',true),'')::uuid$$;
+CREATE FUNCTION hoopcheck_comment_checks_private.actor_allowed() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT auth.uid() IS NOT NULL AND current_setting('fixture.mfa',true)='yes' AND current_setting('fixture.active',true)='yes'$$;
 CREATE TABLE hoopcheck_comment_checks_private.hoopfeed_checks(dummy bool);
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,moderation_status text);
 CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
 CREATE TABLE private.fan_group_scoped_identity(id uuid PRIMARY KEY);
-CREATE TABLE private.fan_group_scoped_comment_reports(dummy bool);
 CREATE TABLE private.fan_group_scoped_comment_map(legacy_id uuid,group_id uuid,post_id uuid,UNIQUE(legacy_id,group_id,post_id));
 CREATE TABLE private.fan_group_scoped_submissions(id uuid PRIMARY KEY,group_id uuid,kind text,parent_post_id uuid,UNIQUE(id,group_id,kind,parent_post_id));
 CREATE TABLE private.fan_group_scoped_publications(submission_id uuid PRIMARY KEY);
@@ -33,7 +32,8 @@ INSERT INTO private.fan_group_scoped_comment_map VALUES ('aaaaaaaa-aaaa-4aaa-8aa
 INSERT INTO private.fan_group_scoped_submissions VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-000000000002','comment','aaaaaaaa-aaaa-4aaa-8aaa-000000000003');
 INSERT INTO private.fan_group_scoped_publications VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-000000000005');
 \ir ../candidates/scoped_fan_group_comment_checks_review_only.sql
-SET fixture.membership='yes';
+SET fixture.membership='yes'; SET fixture.mfa='yes'; SET fixture.active='yes';
+SET fixture.actor='11111111-1111-4111-8111-111111111111';
 DO $f$
 DECLARE c uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000001'; g uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000002';
  p uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000003'; legacy uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000004'; scoped uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000005';
@@ -58,3 +58,53 @@ BEGIN
  IF EXISTS(SELECT FROM hoopcheck_comment_checks_private.scoped_fan_group_checks) THEN RAISE EXCEPTION 'Removed legacy comment left checks'; END IF;
 END $f$;
 \echo PASS: exact group and post, revoked membership, blocked author, explicit Checks and mapped/scoped cascades
+
+-- Isolated transaction only: simulate the intended authenticated RPC
+-- transport without granting any private schema privileges or keeping grants.
+BEGIN;
+GRANT EXECUTE ON FUNCTION public.scoped_fan_group_exact_comment(text,uuid,uuid,uuid,uuid),
+ public.scoped_fan_group_comment_check_state(text,uuid,uuid,uuid,uuid[]),
+ public.scoped_fan_group_set_comment_check(text,uuid,uuid,uuid,uuid,boolean) TO authenticated;
+INSERT INTO private.fan_group_scoped_comment_map VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-000000000003');
+SET LOCAL ROLE authenticated;
+SET LOCAL fixture.actor='11111111-1111-4111-8111-111111111111';
+SET LOCAL fixture.membership='yes';
+SET LOCAL fixture.mfa='yes';
+SET LOCAL fixture.active='yes';
+SET LOCAL fixture.blocked='';
+DO $signed$
+DECLARE c constant uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000001'; g constant uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000002';
+ p constant uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000003'; exact_id constant uuid:='aaaaaaaa-aaaa-4aaa-8aaa-000000000004';
+BEGIN
+ IF (SELECT count(*) FROM public.scoped_fan_group_exact_comment('women',c,g,p,exact_id))<>1
+ OR (SELECT count(*) FROM public.scoped_fan_group_exact_comment('women',c,g,exact_id,exact_id))<>0
+ THEN RAISE EXCEPTION 'Signed exact target contract failed'; END IF;
+ BEGIN PERFORM 1 FROM hoopcheck_comment_checks_private.scoped_fan_group_checks; RAISE EXCEPTION 'Raw reactions visible'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.scoped_fan_group_exact_comment('men',c,g,p,exact_id); RAISE EXCEPTION 'Wrong directory read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF (SELECT total FROM public.scoped_fan_group_set_comment_check('women',c,g,p,exact_id,true)) IS DISTINCT FROM 1::bigint
+ THEN RAISE EXCEPTION 'Signed member change failed'; END IF;
+ PERFORM set_config('fixture.membership','no',true);
+ BEGIN PERFORM public.scoped_fan_group_exact_comment('women',c,g,p,exact_id); RAISE EXCEPTION 'Revoked membership read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('fixture.membership','yes',true);
+ PERFORM set_config('fixture.active','no',true);
+ IF EXISTS(SELECT FROM public.scoped_fan_group_exact_comment('women',c,g,p,exact_id))
+ OR EXISTS(SELECT FROM public.scoped_fan_group_set_comment_check('women',c,g,p,exact_id,false))
+ THEN RAISE EXCEPTION 'Inactive session accessed scoped comment'; END IF;
+ PERFORM set_config('fixture.active','yes',true);
+ PERFORM set_config('fixture.mfa','no',true);
+ IF EXISTS(SELECT FROM public.scoped_fan_group_exact_comment('women',c,g,p,exact_id))
+ OR EXISTS(SELECT FROM public.scoped_fan_group_comment_check_state('women',c,g,p,ARRAY[exact_id]))
+ THEN RAISE EXCEPTION 'Missing MFA accessed scoped comment'; END IF;
+ PERFORM set_config('fixture.mfa','yes',true);
+ PERFORM set_config('fixture.blocked','22222222-2222-4222-8222-222222222222',true);
+ IF EXISTS(SELECT FROM public.scoped_fan_group_exact_comment('women',c,g,p,exact_id))
+ THEN RAISE EXCEPTION 'Blocked author exposed in signed transport'; END IF;
+END $signed$;
+ROLLBACK;
+DO $held$ BEGIN
+ IF has_function_privilege('authenticated','public.scoped_fan_group_exact_comment(text,uuid,uuid,uuid,uuid)','EXECUTE')
+ OR has_function_privilege('authenticated','public.scoped_fan_group_set_comment_check(text,uuid,uuid,uuid,uuid,boolean)','EXECUTE')
+ OR has_function_privilege('service_role','public.scoped_fan_group_exact_comment(text,uuid,uuid,uuid,uuid)','EXECUTE')
+ THEN RAISE EXCEPTION 'Fixture left a release grant behind'; END IF;
+END $held$;
+\echo PASS: authenticated fixture transport fences exact scope, raw ACL, revoked members, account session and MFA

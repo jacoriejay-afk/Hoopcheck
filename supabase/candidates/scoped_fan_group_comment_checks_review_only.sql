@@ -5,8 +5,13 @@ SET LOCAL statement_timeout='12s';
 DO $gate$ BEGIN
  IF current_user<>'postgres' OR inet_server_addr() IS NOT NULL OR
  current_database() NOT IN ('hoopcheck_scoped_staff_fixture','hoopcheck_phase19_acceptance') OR
- to_regclass('private.fan_group_scoped_comment_reports') IS NULL OR
  to_regclass('private.fan_group_scoped_read_comments') IS NULL OR
+ to_regclass('private.fan_group_scoped_read_posts') IS NULL OR
+ to_regclass('private.fan_group_scoped_comment_map') IS NULL OR
+ to_regclass('private.fan_group_scoped_identity') IS NULL OR
+ to_regclass('private.fan_group_scoped_submissions') IS NULL OR
+ to_regclass('private.fan_group_scoped_publications') IS NULL OR
+ to_regprocedure('private.fan_group_scoped_history_group(text,uuid,uuid)') IS NULL OR
  to_regclass('hoopcheck_comment_checks_private.hoopfeed_checks') IS NULL
  THEN RAISE EXCEPTION 'Scoped comment check prerequisite absent'; END IF;
 END $gate$;
@@ -75,7 +80,8 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $f$
 DECLARE a uuid:=auth.uid(); kind boolean;
 BEGIN
  IF p_comment IS NULL OR p_checked IS NULL OR NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(a::text,17001));
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(a::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
  PERFORM 1 FROM private.fan_group_scoped_identity WHERE id=p_group FOR UPDATE;
  IF NOT FOUND THEN RETURN; END IF;
  SELECT v.legacy INTO kind FROM hoopcheck_comment_checks_private.scoped_visible(p_directory,p_club,p_group,p_post,ARRAY[p_comment]) v;
