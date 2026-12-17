@@ -19,5 +19,9 @@ test("ordinary post and comment reporting routes to confidential security ticket
 test("blocked comment authors and blocked reply targets are not rendered",()=>{
   const src=read("../app/feed.tsx");
   assert.match(src,/rawPage\.rows\.filter\(comment=>!blockedCreators\.ids\.includes\(comment\.author_id\)\)/);
-  assert.match(src,/page\?\.rows\.some\(comment=>comment\.id===reply\.id\)/);
+  assert.match(src,/const commentPost=commentPanel\?\.scope===scope&&canRead&&blocksVerified&&!reels\?displayPosts\.find\(post=>post\.id===commentPanel\.postId\):undefined/);
+  assert.match(src,/const checkPost=commentPost\?\.id/);
+  assert.match(src,/const checkRows=checkPost&&comments\.owner===uid\?comments\.values\[checkPost\]\?\.rows\.filter\(row=>!blockedCreators\.ids\.includes\(row\.author_id\)\)\?\?\[\]:\[\]/);
+  assert.match(src,/reply&&reply\.owner===uid&&reply\.postId===post\.id&&checkRows\.some\(comment=>comment\.id===reply\.id\)/);
+  assert.match(src,/checkRows\.map\(comment =>/);
 });
