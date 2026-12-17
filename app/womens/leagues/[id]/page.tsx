@@ -7,12 +7,12 @@ import { countryFlag } from "../../../../lib/countryFlag";
 import { supabase } from "../../../../lib/supabase";
 import HoopFeedFromEntity from "../../../../components/HoopFeedFromEntity";
 import HoopLoading from "../../../../components/HoopLoading";
-import TeamLogo from "../../../../components/TeamLogo";
+import TeamLogo, { type LogoBackground } from "../../../../components/TeamLogo";
 import DirectoryCorrectionLink from "../../../../components/DirectoryCorrectionLink";
 import "../../../hoopcheck-brand-team.css";
 
 type League = { id:string; name: string; country: string | null; level: string | null; logo_url: string | null };
-type Club = { id: string; name: string; city: string | null; country: string | null; logo_url: string | null };
+type Club = { id: string; name: string; city: string | null; country: string | null; logo_url: string | null; logo_bg: LogoBackground | null };
 
 export default function WomensLeaguePage() {
   const { id } = useParams<{ id: string }>();
@@ -26,7 +26,7 @@ export default function WomensLeaguePage() {
     async function loadClubs() {
       const byId = new Map<string, Club>();
       for (let offset = 0; offset < 10000; offset += 100) {
-        const result = await supabase.from("womens_teams").select("id,name,city,country,logo_url")
+        const result = await supabase.from("womens_teams").select("id,name,city,country,logo_url,logo_bg")
           .eq("league_id", id).eq("active", true).order("id").range(offset, offset + 99).abortSignal(controller.signal);
         if (result.error || !result.data || controller.signal.aborted) throw Error("Women's league clubs unavailable");
         for (const row of result.data) {
@@ -76,7 +76,7 @@ export default function WomensLeaguePage() {
           clubs.length === 0 ? <p>No active teams are linked to this league yet.</p> :
           <div className="grid">
             {clubs.map(club => <Link className="card" key={club.id} href={`/womens/${club.id}`}>
-              <TeamLogo name={club.name} logoUrl={club.logo_url} size={40} /><h3>{club.name}</h3>
+              <TeamLogo name={club.name} logoUrl={club.logo_url} logoBg={club.logo_bg} size={40} /><h3>{club.name}</h3>
               <p>{[club.city, club.country].filter(Boolean).join(", ") || "Location not listed"}</p>
             </Link>)}
           </div>}
