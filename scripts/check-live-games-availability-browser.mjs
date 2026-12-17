@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { readFileSync } from "node:fs";
+const gate=readFileSync(new URL("../lib/game-schedule/release.ts",import.meta.url),"utf8").match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(gate,"Missing Game Schedule release switch");
+const gameSchedulePublished=gate[1]==="true";
 
 const base = process.env.THEME_TEST_BASE_URL || "http://127.0.0.1:3000";
 assert.match(new URL(base).hostname, /^(127\.0\.0\.1|localhost)$/, "This fixture uses a local test server only");
@@ -17,6 +21,7 @@ try {
   const context = await browser.newContext({viewport:{width:390,height:850}, serviceWorkers:"block"});
   await context.addCookies([{name:"sb-ci-auth-token",value:"base64-"+b(session),url:base}]);
   const page = await context.newPage();
+  let fixtureReads=0;
   let membership = "failed";
   let schedule = "failed";
   let reminderRead = "failed";
@@ -35,6 +40,7 @@ try {
       return route.fulfill({status:200,headers,json:request.headers().accept?.includes("application/vnd.pgrst.object")?profile:[profile]});
     }
     if (url.pathname.endsWith("/fan_live_games")) {
+      fixtureReads++;
       if(schedule==="failed")return route.fulfill({status:503,headers,json:{message:"Schedule fixture outage"}});
       assert.doesNotMatch(url.searchParams.get("select")||"",/home_score|away_score|score_updated_at/);
       if(schedule==="populated"){
@@ -66,6 +72,15 @@ try {
     if(url.pathname.endsWith("/teams"))return route.fulfill({status:200,headers,json:[{id:"11111111-1111-4111-8111-111111111111",name:"Fixture Hosts"}]});
     await route.fulfill({status:200,headers:{...headers,"content-range":"*/0"},json:[]});
   });
+  if(!gameSchedulePublished){
+    for(const path of ["/live-games","/fan-live","/fan-live/room/22222222-2222-4222-8222-222222222222"]){
+      await page.goto(base+path);
+      await page.waitForURL(url=>url.pathname==="/directory");
+      assert.equal(await page.getByTestId("scheduled-game-card").count(),0);
+    }
+    assert.equal(fixtureReads,0);
+    console.log("PASS web schedule hold: old URLs redirect with no fixture read");
+  }else{
   const exactHeading = name => page.getByRole("heading", {name,exact:true});
   const retry = page.getByRole("button",{name:"Retry schedule"});
   await page.goto(`${base}/live-games`);
@@ -124,6 +139,7 @@ try {
   assert.equal(new URL(page.url()).pathname,"/live-games");
   await sibling.close();
   console.log("PASS Live Games browser: availability, scoped reminder and cross-tab sign-out");
+  }
 } finally {
   await browser.close();
 }
