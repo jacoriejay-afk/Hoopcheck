@@ -22,7 +22,7 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.match(screen,/<HoopCheckCamera key=\{open\}/);
  assert.match(screen,/return retainVideo\(capture\.video\.uri\)/);
  assert.match(screen,/function retainVideo\(source:string\)\{\s*try\{const video=prepareCameraVideo\(source\)/);
- assert.match(screen,/if\(purpose!=="highlight"\|\|lock.current\|\|open!==null\|\|!current\(epoch\)\)return;/);
+ assert.match(screen,/if\(purpose!=="highlight"\|\|lock.current\|\|\(open!==null&&cameraEpoch===undefined\)\|\|\(cameraEpoch!==undefined&&!captureEpoch.current.matches\(cameraEpoch\)\)\|\|!current\(epoch\)\)return;/);
  assert.match(screen,/hoopCamPreviewLifetime\.discard\(previous,\(\)=>discardCameraFile\(previous\)\)/);
  assert.match(screen,/onAuthStateChange/);
  assert.match(screen,/if\(state==="background"\)interrupt\(false\)/);

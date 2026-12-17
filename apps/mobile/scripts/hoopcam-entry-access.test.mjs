@@ -60,3 +60,22 @@ test("HoopCam gates entry on the same mounted owner and keeps publication checks
  assert.match(source,/accessVerified&&open!==null\?<HoopCheckCamera/);
  assert.match(source,/async function authorizeFeed[\s\S]*brandToken.current/);
 });
+test("the shutter-side gallery is only offered by normal HoopCam and uses a single active picker",()=>{
+ const camera=readFileSync(new URL("../components/HoopCheckCamera.native.tsx",import.meta.url),"utf8");
+ assert.match(camera,/const galleryEnabled=!!onOpenGallery&&!verification&&!photoOnly&&!videoOnly/);
+ assert.match(camera,/locked\.current\|\|audioRequest\.current\|\|galleryRequest\.current\|\|closing\.current/);
+ assert.match(camera,/!galleryPicking\?<CameraView/);
+ assert.match(camera,/name="images-outline"[\s\S]*?setGalleryMenu\(v=>!v\)/);
+ assert.match(camera,/await onOpenGallery\(kind\)/);
+ assert.match(camera,/state==="background"&&!audioRequest.current&&!galleryRequest.current/);
+});
+test("picker results stay tied to their original capture and require review",()=>{
+ const source=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
+ assert.match(source,/cameraEpoch===undefined\|\|captureEpoch.current.matches\(cameraEpoch\)/);
+ const photo=source.slice(source.indexOf("async function fromGallery("),source.indexOf("function retainVideo("));
+ assert.match(photo,/choosePhoto\(\)[\s\S]*?waitForPhotoForeground\(active\)[\s\S]*?readCurrentOwnerToken\(\)[\s\S]*?retainPhoto\(selected\)/);
+ assert.match(photo,/selected&&!retained&&selected.uri!==privatePhoto.current\?\.uri/);
+ const video=source.slice(source.indexOf("async function videoFromGallery("),source.indexOf("function accept("));
+ assert.match(video,/chooseVideo\(\)[\s\S]*?source.copy\(temporary\)[\s\S]*?readCurrentOwnerToken\(\)[\s\S]*?retainVideo\(temporary.uri\)/);
+ assert.doesNotMatch(photo+video,/publish|upload|share/i);
+});

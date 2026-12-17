@@ -245,34 +245,35 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   privatePhoto.current=value;setPhoto(value);setPhotoCaption("");setMessage("");
   return true;
  }
- async function fromGallery(){
+ async function fromGallery(cameraEpoch?:number){
   const epoch=generation.current;
-  if(purpose!=="highlight"||lock.current||!current(epoch))return;
+  if(purpose!=="highlight"||lock.current||(cameraEpoch!==undefined&&!captureEpoch.current.matches(cameraEpoch))||!current(epoch))return;
   const request=++galleryRevision.current;
+  const active=()=>mounted.current&&galleryRevision.current===request&&focused.current&&!invalidated.current&&(cameraEpoch===undefined||captureEpoch.current.matches(cameraEpoch));
   lock.current=true;setBusy(true);setMessage("");
   let selected:Photo|null=null,retained=false;
   try{
    await readCurrentOwnerToken();
    selected=await choosePhoto();
-   if(!selected||galleryRevision.current!==request||!focused.current||invalidated.current)return;
+   if(!selected||!active())return;
    // Android may briefly background this screen for its system picker.
    // A new authenticated foreground check is still required afterward.
-   await waitForPhotoForeground(()=>galleryRevision.current===request&&focused.current&&!invalidated.current);
+   await waitForPhotoForeground(active);
    await readCurrentOwnerToken();
-   if(galleryRevision.current===request){
-    if(retainPhoto(selected))retained=true;else setMessage(ct("photoFailed"));
+   if(active()){
+    if(retainPhoto(selected)){retained=true;if(cameraEpoch!==undefined){captureEpoch.current.invalidate();setOpen(null);}}else throw Error(ct("photoFailed"));
    }
-  }catch{if(galleryRevision.current===request&&focused.current)setMessage(ct("photoFailed"));}
+  }catch{if(active()){setMessage(ct("photoFailed"));if(cameraEpoch!==undefined)throw Error(ct("photoFailed"));}}
   finally{if(selected&&!retained&&selected.uri!==privatePhoto.current?.uri)discardCameraFile(selected.uri);lock.current=false;if(mounted.current)setBusy(false);}
  }
  function retainVideo(source:string){
   try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConsent(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");clearEditHistory();setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setOpen(null);setMessage("");return true;}catch{return false;}
  }
- async function videoFromGallery(){
+ async function videoFromGallery(cameraEpoch?:number){
   const epoch=generation.current;
-  if(purpose!=="highlight"||lock.current||open!==null||!current(epoch))return;
+  if(purpose!=="highlight"||lock.current||(open!==null&&cameraEpoch===undefined)||(cameraEpoch!==undefined&&!captureEpoch.current.matches(cameraEpoch))||!current(epoch))return;
   const request=++galleryRevision.current;
-  const active=()=>mounted.current&&galleryRevision.current===request&&focused.current&&!invalidated.current;
+  const active=()=>mounted.current&&galleryRevision.current===request&&focused.current&&!invalidated.current&&(cameraEpoch===undefined||captureEpoch.current.matches(cameraEpoch));
   lock.current=true;setBusy(true);setMessage("");
   let temporary:File|null=null,retained=false;
   try{
@@ -295,7 +296,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    if(!active())return;
    if(!retainVideo(temporary.uri))throw Error("Clip unavailable");
    retained=true;
-  }catch{if(active())setMessage("Choose an MP4 or MOV video up to 60 seconds and 50 MB, with a known duration.");}
+  }catch{if(active()){setMessage("Choose an MP4 or MOV video up to 60 seconds and 50 MB, with a known duration.");if(cameraEpoch!==undefined)throw Error(ct("videoFailed"));}}
   finally{if(temporary&&!retained)discardCameraFile(temporary.uri);lock.current=false;if(mounted.current)setBusy(false);}
  }
  function accept(epoch:number,capture:NativeCapture){
@@ -346,7 +347,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  ];
  const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
- const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null;
+ const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)} onOpenGallery={purpose==="highlight"?(kind=>kind==="photo"?fromGallery(open):videoFromGallery(open)):undefined}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
  if(photo&&purpose==="highlight")return <>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
   openingCamera={busy||open!==null} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onSaveDraft={async edited=>{const epoch=generation.current;await savePrivatePhotoDraft(owner,edited,photoCaption,()=>current(epoch));}} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</>;
