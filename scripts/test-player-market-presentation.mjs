@@ -4,7 +4,7 @@ import {test} from "node:test";
 import ts from "typescript";
 const source=await readFile(new URL("../lib/player-market/market-presentation.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {marketHeadline}=await import("data:text/javascript;base64,"+Buffer.from(compiled).toString("base64"));
+const {marketHeadline,marketInitials}=await import("data:text/javascript;base64,"+Buffer.from(compiled).toString("base64"));
 
 test("market copy describes existing workflows rather than implying access",()=>{
   assert.equal(marketHeadline(true,false).lane,"PLAYER WORKSPACE");
@@ -23,4 +23,20 @@ test("website and native keep account-controlled panels and market filters",asyn
     assert.match(text,/shareConsent:true/);
     assert.match(text,/canRecruit&&/);
   }
+});
+
+test("market fallback identity is derived only from authorized names",()=>{
+ assert.equal(marketInitials("Example Club"),"EC");
+ assert.equal(marketInitials("  ","PL"),"PL");
+ assert.equal(marketInitials(null,"CL"),"CL");
+});
+test("market cards keep consent, bounded pagination and data-derived country labels",async()=>{
+ for(const path of ["components/PlayerMarketPanel.tsx","apps/mobile/components/PlayerMarketPanel.tsx"]){
+  const s=await readFile(new URL("../"+path,import.meta.url),"utf8");
+  assert.match(s,/marketInitials\(j\.team_name/);
+  assert.match(s,/marketInitials\(p\.display_name/);
+  assert.match(s,/countryFlag\(j\.country\)/);
+  assert.match(s,/marketNextPageAllowed\(offset,/);
+  assert.match(s,/shareConsent:true/);
+ }
 });
