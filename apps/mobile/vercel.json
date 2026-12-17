@@ -171,7 +171,8 @@
       "fix/team-hq-game-submission-scope": false,
       "fix/build27-profile-community-polish": false,
       "fix/build26-recording-polish-20261217": false,
-      "perf/native-directory-perf-3": false
+      "perf/native-directory-perf-3": false,
+      "fix/ios-feature-discovery-holds": false
     }
   }
 }
