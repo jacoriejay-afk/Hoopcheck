@@ -251,6 +251,7 @@ export default function AccountScreen() {
                   {brief?.account_type==="player"&&!brief.free_agent&&brief.current_team.trim()?<Text style={{...type("label",brief.current_team),color:theme.muted}}>· {brief.current_team}</Text>:null}
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
                 </View>
+                <Text accessibilityLabel={`Membership: ${account.tier}`} style={{...type("label",account.tier),color:theme.accentText,fontWeight:"700"}}>{account.tier==="premium"?"Premium":account.tier==="pro"?"Pro":"Free"}</Text>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>:null}
               </View>

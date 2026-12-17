@@ -29,16 +29,24 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   const operation = useRef(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [restoredOwner,setRestoredOwner] = useState<string|null>(null);
+  const [foreground,setForeground] = useState(AppState.currentState === "active");
+  const autoAttempt = useRef<string|null>(null);
+  const autoEligible = useRef(false);
+  useEffect(()=>{const sub=AppState.addEventListener("change",state=>setForeground(state==="active"));return()=>sub.remove();},[]);
   useEffect(() => {
     const current = ++operation.current;
     leftAt.current = null;
-    setUnlockedUser(null); setBusy(false); setMessage("");
+    setUnlockedUser(null); setBusy(false); setMessage(""); setRestoredOwner(null); autoAttempt.current=null;
     if (!protectedScreen || !ready || !userId) return;
-    if (!preferences.appLock || consumeFreshSignIn(userId)) { setUnlockedUser(userId); return; }
+    if (!preferences.appLock || consumeFreshSignIn(userId)) { setUnlockedUser(userId); setRestoredOwner(userId); return; }
     let active = true;
     void readWithDeadline(() => SecureStore.getItemAsync(`hoopcheck-last-background-${userId}`)).then(value => {
-      if (active && current === operation.current && identity.current === userId && !backgroundRequiresLock(value ? Number(value) : null, Date.now())) setUnlockedUser(userId);
-    }).catch(() => { if (active) setMessage("Device lock state couldn’t be restored. Unlock below to continue."); });
+      if (active && current === operation.current && identity.current === userId) {
+        if (!backgroundRequiresLock(value ? Number(value) : null, Date.now())) setUnlockedUser(userId);
+        setRestoredOwner(userId);
+      }
+    }).catch(() => { if (active && current === operation.current && identity.current === userId) {setMessage("Device lock state couldn’t be restored. Unlock below to continue.");setRestoredOwner(userId);} });
     return () => { active = false; operation.current++; };
   }, [ready, protectedScreen, preferences.appLock, userId]);
   useEffect(() => {
@@ -51,7 +59,7 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
         void SecureStore.setItemAsync(`hoopcheck-last-background-${userId}`, String(leftAt.current)).catch(() => {});
       }
       if (state === "active" && leftAt.current !== null) {
-        if (backgroundRequiresLock(leftAt.current, Date.now())) setUnlockedUser(null);
+        if (backgroundRequiresLock(leftAt.current, Date.now())) {autoAttempt.current=null;setUnlockedUser(null);}
         leftAt.current = null;
         void SecureStore.deleteItemAsync(`hoopcheck-last-background-${userId}`).catch(() => {});
       }
@@ -63,6 +71,7 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   }, [userId, security.verifiedRevision]);
   async function unlock() {
     if (busy || !userId) return;
+    autoAttempt.current=userId;
     const current = ++operation.current;
     setBusy(true); setMessage("");
     try {
@@ -95,6 +104,18 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   const needsLock = lockScreenRequired(authReady, ready, protectedScreen, preferences.appLock, !userId || unlockedUser !== userId) || securityPending;
   const needsOnboarding = allowOnboarding && ready && !preferences.onboardingDone;
   const recoveryMessage = startupError || restoreError || (userId && security.phase === "error" ? security.error : "");
+  // Trigger once per genuine lock episode, only after storage and MFA have
+  // resolved. Cancellation leaves the manual button available, never retries in a loop.
+  const shouldAutoUnlock=Platform.OS==="ios"&&foreground&&authReady&&ready&&protectedScreen&&preferences.appLock&&security.phase==="ready"&&Boolean(userId)&&restoredOwner===userId&&unlockedUser!==userId&&!busy&&!recoveryMessage;
+  useLayoutEffect(()=>{autoEligible.current=shouldAutoUnlock;},[shouldAutoUnlock]);
+  useEffect(()=>{
+    if(!shouldAutoUnlock||!userId||autoAttempt.current===userId)return;
+    autoAttempt.current=userId;
+    const current=operation.current;
+    void Promise.all([LocalAuthentication.hasHardwareAsync(),LocalAuthentication.isEnrolledAsync()]).then(([hardware,enrolled])=>{
+      if(hardware&&enrolled&&autoEligible.current&&AppState.currentState==="active"&&identity.current===userId&&operation.current===current)void unlock();
+    }).catch(()=>{/* Manual unlock and normal sign-in remain available. */});
+  },[shouldAutoUnlock,userId]);
   // One native presentation owns hydration, recovery, locking and onboarding.
   if (!needsLock && !needsOnboarding) return null;
   return <Modal visible={true} animationType={reduced || bootstrapping ? "none" : "fade"} onRequestClose={() => {}}>{authReady && ready && userId && security.phase === "challenge" && security.state?.owner === userId ? <MfaChallenge key={userId} state={security.state} onVerified={security.retry} /> : !needsLock ? <Onboarding key={userId ?? "guest"} signedIn={Boolean(userId)} /> : <View style={{ flex: 1, justifyContent: "center", backgroundColor: bootstrapping && !recoveryMessage ? "#040404" : theme.background, padding: 24, gap: 16 }}>

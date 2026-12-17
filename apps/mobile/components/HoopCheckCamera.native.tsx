@@ -1,3 +1,4 @@
+import { useMotionSetting } from "../src/motion/Provider";
 import {nativeDirection} from "../src/native/languageCopy";
 import {socialAccessText} from "../../../lib/mobile-copy/social-access-copy";
 import { LinearGradient } from "expo-linear-gradient";
@@ -57,6 +58,7 @@ function RecordingRing({size,stopping}:{size:number;stopping:boolean}) {
 }
 export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=false,verification=false}:Props) {
   const haptic=useHaptics();
+  const reduceCameraMotion=useMotionSetting();
   const {height}=useWindowDimensions();
   const shortViewport=height<560;
   const shutterSize=shortViewport?68:84;
@@ -241,7 +243,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   }
 
 
-  return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={cancel}>
+  return <Modal visible animationType={reduceCameraMotion?"none":"slide"} presentationStyle="fullScreen" onRequestClose={cancel}>
     <View style={{flex:1,backgroundColor:"#090909"}}><StatusBar style="light" />
       {!permission?.granted ? <SafeAreaView style={{flex:1}}><ScrollView contentContainerStyle={{flexGrow:1,padding:24,justifyContent:"center",gap:14,direction:nativeDirection(language)}}>
         <Text accessibilityRole="header" style={{color:"#fff",fontSize:24,fontWeight:"900"}}>{verification?socialAccessText(language,"verificationCamera"):"HoopCam"}</Text>

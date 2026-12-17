@@ -1,7 +1,7 @@
 import {useState} from "react";
-import {KeyboardAvoidingView,Platform,Text,TextInput,View} from "react-native";
+import {KeyboardAvoidingView,Platform,Pressable,Text,TextInput,View} from "react-native";
 import * as Sharing from "expo-sharing";
-import {Button} from "../src/primitives";
+import {Ionicons} from "@expo/vector-icons";
 import {useEntryTheme} from "../src/theme";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
@@ -27,15 +27,15 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,c
     await Sharing.shareAsync(current.uri,{mimeType:"image/jpeg",UTI:"public.jpeg"});
   }
   return <KeyboardAvoidingView testID="hoopcam-private-photo-review" behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:theme.background}}>
-    {!suspended?<View style={{paddingHorizontal:12,paddingTop:6,gap:4}}><BrandHeading accessibilityRole="header">{photoLabel}</BrandHeading>
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-      <Button secondary disabled={busy||openingCamera} onPress={onRetake}>{cameraEditorText(language,"takePhoto")}</Button>
-      <Button secondary disabled={busy||openingCamera} onPress={onChoosePhoto}>{messagingCopy(language).photos}</Button>
-      <Button secondary disabled={busy||openingCamera} onPress={onExit}>{ft("Cancel")}</Button>
+    {!suspended?<View style={{paddingHorizontal:12,paddingTop:4,gap:4}}><View style={{flexDirection:"row",alignItems:"center",gap:6}}>
+      <Pressable accessibilityRole="button" accessibilityLabel={ft("Cancel")} disabled={busy||openingCamera} onPress={onExit} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={25} color={theme.foreground}/></Pressable>
+      <View style={{flex:1,minWidth:0}}><BrandHeading accessibilityRole="header">{photoLabel}</BrandHeading></View>
+      <Pressable accessibilityRole="button" accessibilityLabel={cameraEditorText(language,"takePhoto")} disabled={busy||openingCamera} onPress={onRetake} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={25} color={theme.foreground}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={messagingCopy(language).photos} disabled={busy||openingCamera} onPress={onChoosePhoto} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={24} color={theme.foreground}/></Pressable>
     </View>
     {cameraError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{cameraError}</Text>:null}
     </View>:null}
     <View style={{flex:1}} pointerEvents={openingCamera?"none":"auto"} accessibilityElementsHidden={openingCamera} importantForAccessibility={openingCamera?"no-hide-descendants":"auto"}><MediaPostComposer key={owner+":"+photo.uri} enabled={!suspended} libraryOnly cameraPhoto={photo} cameraPhotoSuspended={suspended} caption={caption} userId={owner} token={token}
-      cameraPhotoCanPublish={canPublish} cameraPhotoShare={share} cameraPhotoCaptionControl={canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy&&!openingCamera} value={caption} onChangeText={onCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:60,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:12}}/>:null} onBusyChange={setBusy} onPublished={onPublished} onRefresh={()=>{}}/></View>
+      cameraPhotoCanPublish={canPublish} cameraPhotoShare={share} cameraPhotoCaptionControl={canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy&&!openingCamera} value={caption} onChangeText={onCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:44,maxHeight:96,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:10}}/>:null} onBusyChange={setBusy} onPublished={onPublished} onRefresh={()=>{}}/></View>
   </KeyboardAvoidingView>;
 }

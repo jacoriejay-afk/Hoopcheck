@@ -200,7 +200,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       {transfer !== null ? <View accessible accessibilityRole="progressbar" accessibilityLabel={rt("uploadProgress")} accessibilityValue={{ min: 0, max: 100, now: Math.floor(transfer * 100) }} style={{ height: 6, borderRadius: 3, backgroundColor: theme.border, overflow: "hidden" }}><View style={{ height: 6, width: `${transfer * 100}%`, backgroundColor: theme.accent }} /></View> : null}
       <Button secondary onPress={() => controller.current?.abort()}>{rt("uploadCancel")}</Button>
     </View> : null}
-    {permissionDenied ? <Button secondary onPress={() => { void Linking.openSettings().catch(() => setMessage("Open your device Settings, allow the required media access for HoopCheck, and return to try again.")); }}>{ct("deviceSettings")}</Button> : null}
+    {permissionDenied && !photos.length && !video ? <Button secondary onPress={() => { void Linking.openSettings().catch(() => setMessage("Open your device Settings, allow the required media access for HoopCheck, and return to try again.")); }}>{ct("deviceSettings")}</Button> : null}
     {canPublish&&publicationReceiptsEnabled&&(journalState==="pending"||journalState==="unknown"||unconfirmed) ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||!enabled} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{journalState==="pending"?<Button secondary disabled={busy||!enabled} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View> : unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
     {message ? <Text selectable accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </>;
@@ -229,7 +229,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       </GlassSurface>
     </View>
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingVertical:8,gap:8}}>
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{maxHeight:Math.min(202,windowHeight*.24)}} contentContainerStyle={{gap:6}}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{maxHeight:Math.min(156,windowHeight*.2)}} contentContainerStyle={{gap:6}}>
         {cameraPhotoCaptionControl}
         {originReviewRequired?<Text accessibilityRole="alert" style={{color:theme.foreground}}>An original photo contains an unverified AI-source metadata hint. Review the source and add an AI disclosure in the caption.</Text>:null}
     {cameraPhoto&&cameraPhotoShare?<Button secondary disabled={busy||!enabled||photos.length!==1} onPress={()=>void shareCameraPhoto()}>{nativeFeatureText(language,"Share")}</Button>:null}
@@ -247,8 +247,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     </View>:null}
 
 
-        {publishFeedback}
       </ScrollView>
+      {publishFeedback}
       {primaryAction}
     </GlassSurface>
   </View>;

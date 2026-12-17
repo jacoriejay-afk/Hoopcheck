@@ -855,7 +855,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {message ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text> : null}
       </View> : null}
     </FeedCommentPanel>;
-  if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{flex:1,justifyContent:"center"}}><HoopCheckLoading label={social("feedChecking")} /></View></View>;
+  if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{width:"100%",maxWidth:680,alignSelf:"center",paddingHorizontal:16,paddingTop:14}}><ContentLoadingPlaceholder variant="feed" label={social("feedChecking")} /></View></View>;
   if (!account || !canRead) return <SafeAreaView edges={["left","right"]} style={{flex:1,direction:nativeDirection(language),backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
     <ScrollView contentContainerStyle={{paddingBottom:100}}><View testID="feed-access-court" style={{margin:16,padding:18,gap:14,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.accent}}>
