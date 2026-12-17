@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { makeThemeColorMath } from "./lib/theme-color-math.mjs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
+
+const releaseGate = (await readFile(new URL("../lib/game-schedule/release.ts", import.meta.url), "utf8")).match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(releaseGate, "Missing Game Schedule release switch");
+const gameSchedulePublished = releaseGate[1] === "true";
+const publicSchedulePath = path => path === "/live-games" || path === "/fan-live";
 
 const baseURL = process.env.THEME_TEST_BASE_URL || "http://127.0.0.1:3000";
 const testLanguage = process.env.THEME_TEST_LANGUAGE || "en";
@@ -159,7 +164,8 @@ try {
       await page.waitForLoadState("networkidle");
       assert.equal(counts.length, 5, `Guest at ${width}px: expected one request per directory total`);
       assert.equal(new Set(counts.map(entry => JSON.stringify(entry))).size, 5);
-      assert.equal(desktopReads.length, width === 390 ? 0 : 4, `Guest at ${width}px: desktop-only directory reads`);
+      const desktopReadCount = gameSchedulePublished ? 4 : 3;
+      assert.equal(desktopReads.length, width === 390 ? 0 : desktopReadCount, `Guest at ${width}px: desktop-only directory reads`);
       if (width === 1440) {
         // The hidden desktop spotlight must be unmounted, not merely CSS-hidden:
         // its previous team/trust state must never survive a viewport round trip.
@@ -168,12 +174,13 @@ try {
         await page.setViewportSize({ width: 390, height: 844 });
         await desktopHero.waitFor({ state: "detached" });
         await Promise.all([
-          page.waitForResponse(response => response.url().includes("/rest/v1/fan_live_games") && response.request().method() === "GET"),
+          page.waitForResponse(response => response.url().includes(gameSchedulePublished ? "/rest/v1/fan_live_games" : "/rest/v1/womens_teams") && response.request().method() === "GET"),
           page.setViewportSize({ width: 1440, height: 844 }),
         ]);
         await desktopHero.waitFor({ state: "visible" });
         await page.waitForLoadState("networkidle");
-        assert.equal(desktopReads.length, 8, "Desktop remount must refresh its four directory reads");
+        assert.equal(desktopReads.length, 2 * desktopReadCount, "Desktop remount must refresh its permitted directory reads");
+        if (!gameSchedulePublished) assert.ok(!desktopReads.some(path => path.endsWith("/fan_live_games")), "Public Home must not request held fixtures");
         assert.equal(counts.length, 5, "Viewport changes must not refetch shared directory totals");
       }
     } finally {
@@ -402,7 +409,8 @@ try {
           assert.ok(bounds && bounds.height >= 44 && bounds.width >= 44, "Welcome action must have an accessible touch target");
         }
         const links = main.locator(width < 1024 ? ".hc-public-quick-links" : ".hc-d3-desktop-only");
-        for (const href of ["/live-games", "/pre-sign"]) {
+        if (!gameSchedulePublished) assert.equal(await links.locator('a[href="/live-games"]').count(), 0);
+        for (const href of gameSchedulePublished ? ["/live-games", "/pre-sign"] : ["/pre-sign"]) {
           await links.locator('a[href="' + href + '"]').filter({ visible: true }).first().waitFor({ state: "visible" });
         }
         for (const element of [hero, search, signup, signin]) {
@@ -719,7 +727,7 @@ try {
     "/team-hub/groups/" + teamFixture.id, "/live-games", "/theme-card-audit", "/partners", "/copyright",
   ];
   if (requestedRoutes?.some(route => !mainRoutes.includes(route))) throw new Error("Unknown theme route in THEME_TEST_ROUTES");
-  const themeComponentInventory = [
+  const themeComponentInventory = gameSchedulePublished ? [
     { route: "/live-games", selector: ".hc-remodel-game-banner", surface: "Game Schedule heading and link contrast" },
     { route: "/live-games", selector: ".hc-live-no-games", surface: "Verified empty or filtered schedule state" },
     { route: "/live-games", selector: ".hc-live-section-heading", surface: "Schedule status and league disclosure" },
@@ -728,7 +736,7 @@ try {
     { route: "/live-games", selector: ".hc-live-card__side", surface: "Fixture participants and team logos" },
     { route: "/live-games", selector: ".hc-live-join", surface: "Eligible game chat entry" },
     { route: "/live-games", selector: ".hc-live-card__meta", surface: "Local tip-off time" },
-  ];
+  ] : [];
   const routeSweepResults = [];
   for (const theme of dashboardOnly ? [] : sweepFilter?.[1] ? [sweepFilter[1]] : ["dark", "light"]) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
@@ -1007,7 +1015,11 @@ try {
           [...document.querySelectorAll("main")].some(main => main.checkVisibility())
           && [...document.querySelectorAll("main .hc-brand-loader--screen")].every(loader => !loader.checkVisibility()),
           null, { timeout: 15000 });
-        if (requestedPath === "/live-games") {
+        if (!gameSchedulePublished && publicSchedulePath(requestedPath)) {
+          await page.waitForURL("**/directory", { timeout: 15000 });
+          assert.equal(await page.locator("main.hc-live-hub-page").count(), 0);
+        }
+        if (gameSchedulePublished && requestedPath === "/live-games") {
           await page.locator("main.hc-live-hub-page .hc-live-hub-filters").waitFor({ state: "visible", timeout: 15000 });
         }
         if (requestedPath === "/theme-card-audit") {
@@ -1239,7 +1251,7 @@ try {
           assert.deepEqual(chip, expected, `theme-card-audit: ${themePreview} status chip must use its preview's paired tokens`);
         }
       }
-      if (requestedPath === "/live-games") {
+      if (gameSchedulePublished && requestedPath === "/live-games") {
         // The schedule-only product must not request or display live scores.
         const hub = page.locator("main.hc-live-hub-page");
         await hub.getByRole("heading", { name: "Game Schedule", exact: true }).waitFor({ state: "visible" });
@@ -1354,7 +1366,7 @@ try {
       const origin = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
       assert.ok(Math.abs(origin.x) <= 1 && Math.abs(origin.y) <= 1,
         `Initial screenshot viewport not at origin: ${requestedPath} ${theme} ${testLanguage} ${JSON.stringify(origin)}`);
-      if(requestedPath==="/live-games"){
+      if(gameSchedulePublished && requestedPath==="/live-games"){
         const nav=await page.locator(".site-header-global").evaluate(element=>({top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom,viewport:innerHeight}));
         if(nav.top < -1 || nav.top > 80 || nav.bottom > nav.viewport) errors.push("Live Games initial viewport header: "+JSON.stringify(nav));
       }

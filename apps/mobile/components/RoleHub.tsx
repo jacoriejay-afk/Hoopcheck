@@ -1,3 +1,4 @@
+import { showPublicScheduleLink } from "../../../lib/game-schedule/release";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -64,7 +65,7 @@ export function RoleHub() {
         ...theme.type.section}}>{workspace.heading}</Text>
     </View>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
-      {links.map(item=><Pressable key={item.href} accessibilityRole="link"
+      {links.filter(item=>showPublicScheduleLink(item.href)).map(item=><Pressable key={item.href} accessibilityRole="link"
         accessibilityLabel={item.label} onPress={()=>router.push(item.href)}
         style={({pressed})=>({minHeight:49,width:"48%",paddingHorizontal:10,paddingVertical:9,borderRadius:12,
           borderWidth:1,borderColor:theme.border,

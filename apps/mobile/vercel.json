@@ -173,7 +173,9 @@
       "design/asphalt-home-native": false,
       "fix/build26-recording-polish-20261217": false,
       "polish/ios-tipoff-interaction": false,
-      "fix/ios-feature-discovery-holds": false
+      "fix/ios-feature-discovery-holds": false,
+      "fix/temporarily-pause-game-schedule": false,
+      "fix/ios-apple-authenticator-handoff": false
     }
   }
 }

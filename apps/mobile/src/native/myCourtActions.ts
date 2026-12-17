@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../../../lib/game-schedule/release.ts";
 /**
  * A local-only, user-scoped shortcut allowlist for native My Court.
  * This is navigation presentation, never an entitlement or authorization grant.
@@ -30,6 +31,7 @@ const roleDefaults: Record<string, readonly CourtActionId[]> = {
 
 export function courtChoices(role: string, features: CourtFeatures) {
   return COURT_ACTIONS.filter(action =>
+    (action.id !== "live" || gameSchedulePublished) &&
     (action.id !== "players" || ["player", "coach", "agent", "scout", "manager", "club_admin"].includes(role)) &&
     (action.id !== "verification" || role === "player" || role === "coach") &&
     (action.id !== "pre-sign" || role === "player") &&

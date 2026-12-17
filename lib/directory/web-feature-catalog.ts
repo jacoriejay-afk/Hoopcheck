@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../lib/game-schedule/release.ts";
 export type FeatureCategory = {title:string;description:string;href:string;icon:string;color:string;group:string;access?:string};
 export const categories: FeatureCategory[] = [
   { title: "Professional Teams", description: "Follow your team and explore first-hand feedback.", href: "/teams", icon: "T", color: "#FF5A1F", group: "Teams" },
@@ -12,14 +13,14 @@ export const categories: FeatureCategory[] = [
 ];
 
 export const featureCategories: FeatureCategory[] = [
-  {
+  ...(gameSchedulePublished?[{
     "title": "Game Schedule",
     "description": "Upcoming games, fixtures and game chat",
     "href": "/live-games",
     "icon": "G",
     "color": "#FF5A1F",
     "group": "Games"
-  },
+  }]:[]),
   {
     "title": "HoopFeed",
     "description": "Basketball posts and community",
