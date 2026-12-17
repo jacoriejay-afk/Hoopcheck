@@ -729,7 +729,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
   return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     {!embedded&&!opened?<OrangeIdentityHeader includeTopInset/>:null}
     <KeyboardAvoidingView style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>
-      {opened&&selected?<GlassSurface navigation branded fixedBackdrop style={{borderRadius:25,marginHorizontal:9,marginTop:6,marginBottom:5}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
+      {opened&&selected?<GlassSurface navigation branded style={{borderRadius:25,marginHorizontal:9,marginTop:6,marginBottom:5}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
           <Pressable accessibilityRole="button" accessibilityLabel={words.back} disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}}
             style={({pressed})=>({width:44,height:44,borderRadius:22,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1})}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-forward":"chevron-back"} size={21} color={theme.accentText}/></Pressable>
           <ProfileAvatar name={name(selected)} url={publicAvatar(selected)} size={compactThread?30:39}/>
