@@ -1,7 +1,8 @@
 import {useState} from "react";
-import {Alert,KeyboardAvoidingView,Platform,Text,TextInput,View} from "react-native";
+import {Alert,KeyboardAvoidingView,Platform,Pressable,Text,TextInput,View} from "react-native";
 import * as Sharing from "expo-sharing";
-import {Button} from "../src/primitives";
+import {Ionicons} from "@expo/vector-icons";
+import {GlassSurface} from "./GlassSurface";
 import {useEntryTheme} from "../src/theme";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
@@ -9,7 +10,7 @@ import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import {cameraEditorText} from "../../../lib/mobile-copy/camera-editor-copy";
 import type {Photo} from "../src/native/mediaTypes";
 import {MediaPostComposer} from "./MediaPostComposer";
-import {BrandHeading} from "./BrandHeading";
+
 
 export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onChoosePhoto,onExit,onPublished,caption,onCaption,onSaveDraft,suspended=false}:{
   photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onChoosePhoto:()=>void;onExit:()=>void;onPublished:(postId?:string|null)=>void;caption:string;onCaption:(value:string)=>void;onSaveDraft:(photo:Photo)=>Promise<void>;suspended?:boolean;
@@ -27,13 +28,14 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,c
     await Sharing.shareAsync(current.uri,{mimeType:"image/jpeg",UTI:"public.jpeg"});
   }
   return <KeyboardAvoidingView testID="hoopcam-private-photo-review" behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:theme.background}}>
-    {!suspended?<View style={{paddingHorizontal:12,paddingTop:6,gap:4}}><BrandHeading accessibilityRole="header">{photoLabel}</BrandHeading>
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-      <Button secondary disabled={busy||openingCamera} onPress={onRetake}>{cameraEditorText(language,"takePhoto")}</Button>
-      <Button secondary disabled={busy||openingCamera} onPress={onChoosePhoto}>{messagingCopy(language).photos}</Button>
-      <Button secondary disabled={busy||openingCamera} onPress={()=>Alert.alert("Discard photo?","Unsaved photo edits will be lost.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:onExit}])}>{ft("Cancel")}</Button>
-    </View>
-    {cameraError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{cameraError}</Text>:null}
+    {!suspended?<View style={{paddingHorizontal:8,paddingTop:4,gap:4}}>
+      <GlassSurface navigation branded style={{borderRadius:22,padding:4}}><View style={{flexDirection:"row",alignItems:"center",gap:4}}>
+        <Pressable accessibilityRole="button" accessibilityLabel={ft("Cancel")} disabled={busy||openingCamera} onPress={()=>Alert.alert("Discard photo?","Unsaved photo edits will be lost.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:onExit}])} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
+        <Text accessibilityRole="header" numberOfLines={1} style={{flex:1,minWidth:0,textAlign:"center",color:theme.foreground,...theme.type.navigationTitle}}>HoopCam · {photoLabel}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={cameraEditorText(language,"takePhoto")} disabled={busy||openingCamera} onPress={onRetake} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={23} color={theme.accentText}/></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={messagingCopy(language).photos} disabled={busy||openingCamera} onPress={onChoosePhoto} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={23} color={theme.accentText}/></Pressable>
+      </View></GlassSurface>
+      {cameraError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{cameraError}</Text>:null}
     </View>:null}
     <View style={{flex:1}} pointerEvents={openingCamera?"none":"auto"} accessibilityElementsHidden={openingCamera} importantForAccessibility={openingCamera?"no-hide-descendants":"auto"}><MediaPostComposer key={owner+":"+photo.uri} enabled={!suspended} libraryOnly cameraPhoto={photo} cameraPhotoSuspended={suspended} caption={caption} userId={owner} token={token}
       cameraPhotoSaveDraft={onSaveDraft} cameraPhotoCanPublish={canPublish} cameraPhotoShare={share} cameraPhotoCaptionControl={canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy&&!openingCamera} value={caption} onChangeText={onCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:60,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:12}}/>:null} onBusyChange={setBusy} onPublished={onPublished} onRefresh={()=>{}}/></View>

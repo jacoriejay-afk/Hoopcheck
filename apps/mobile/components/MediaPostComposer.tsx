@@ -194,7 +194,6 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     }catch{if(current===generation.current)setMessage(ct("recoveryFailed"));}
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
-  if(cameraPhoto&&cameraPhotoSuspended)return null;
   const primaryAction=canPublish?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null;
   const publishFeedback=<>
     {uploading ? <View style={{ gap: 6 }}>
@@ -206,8 +205,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {canPublish&&publicationReceiptsEnabled&&(journalState==="pending"||journalState==="unknown"||unconfirmed) ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||!enabled} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{journalState==="pending"?<Button secondary disabled={busy||!enabled} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View> : unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
     {message ? <Text selectable accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </>;
-  if(cameraPhoto&&photos[0]&&!cameraPhotoReview&&Platform.OS!=="web")return <View testID="hoopcam-photo-canvas" style={{flex:1}}>
-    <HoopCamPhotoCanvas key={photos[0].uri} photo={photos[0]} disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onBusy={setCameraEditingBusy} onRotate={()=>void choose("photo",0)} onCrop={crop=>void cropPhoto(0,crop)} canSaveDraft={Boolean(cameraPhotoSaveDraft)} onCommit={async (edited,action)=>{
+  if(cameraPhoto&&photos[0]&&!cameraPhotoReview&&Platform.OS!=="web")return <View testID="hoopcam-photo-canvas" accessibilityElementsHidden={cameraPhotoSuspended} importantForAccessibility={cameraPhotoSuspended?"no-hide-descendants":"auto"} pointerEvents={cameraPhotoSuspended?"none":"auto"} style={{flex:1,display:cameraPhotoSuspended?"none":"flex"}}>
+    <HoopCamPhotoCanvas key={photos[0].uri} photo={photos[0]} disabled={cameraPhotoSuspended||busy||!enabled||unconfirmed||storyUnconfirmed} onBusy={setCameraEditingBusy} onRotate={()=>void choose("photo",0)} onCrop={crop=>void cropPhoto(0,crop)} canSaveDraft={Boolean(cameraPhotoSaveDraft)} onCommit={async (edited,action)=>{
       if(!captureScope.current.enabled||captureScope.current.userId!==userId||working.current||unconfirmed||storyUnconfirmed)return false;
       const scope=captureScope.current.revision;await token();
       if(!captureScope.current.enabled||captureScope.current.revision!==scope)return false;
@@ -217,6 +216,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     }}/>
     {message?<Text accessibilityRole="alert" style={{color:theme.foreground,padding:8}}>{message}</Text>:null}
   </View>;
+  if(cameraPhoto&&cameraPhotoSuspended)return null;
   if(cameraPhoto&&photos[0])return <View testID="hoopcam-photo-canvas" style={{flex:1,backgroundColor:theme.background}}>
     <View style={{flex:1,minHeight:76,position:"relative"}}>
       <Image accessibilityLabel={ct("photo")} source={{uri:photos[0].uri}} resizeMode="contain"
@@ -262,6 +262,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
 
         {publishFeedback}
       </ScrollView>
+      {cameraPhotoSaveDraft?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{if(working.current||!photos[0])return;const scope=captureScope.current.revision,current= generation.current;working.current=true;setBusy(true);setMessage("");void token().then(()=>{if(current!==generation.current||captureScope.current.revision!==scope||!captureScope.current.enabled)throw Error("Account changed.");return cameraPhotoSaveDraft(photos[0]);}).then(()=>{if(current===generation.current)setMessage("Private photo draft saved on this device.");}).catch(e=>{if(current===generation.current)setMessage(e instanceof Error?e.message:"Photo draft unavailable.");}).finally(()=>{if(current===generation.current){working.current=false;setBusy(false);}});}}>Save Draft</Button>:null}
       {primaryAction}
     </GlassSurface>
   </View>;

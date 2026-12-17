@@ -84,11 +84,11 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
     </Svg>
     {tool==="draw"||tool==="text"||tool==="sticker"?<View accessibilityLabel="Edit photo directly" style={{position:"absolute",top:0,left:0,width,height}} onStartShouldSetResponder={()=>!blocked} onMoveShouldSetResponder={()=>!blocked} onResponderGrant={start} onResponderMove={move} onResponderRelease={finish} onResponderTerminate={cancel}/>:null}
    </View>:null}
-   <GlassSurface navigation darkChrome style={{position:"absolute",right:8,top:8,borderRadius:24,padding:3}}>
+   <GlassSurface navigation darkChrome style={{position:"absolute",right:8,top:8,...(layout.height<330?{left:8}:{}),borderRadius:24,padding:3}}><ScrollView horizontal={layout.height<330} scrollEnabled={layout.height<330} showsHorizontalScrollIndicator={false} contentContainerStyle={{flexDirection:layout.height<330?"row":"column"}}>
     {tools.map(item=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:tool===item.id}} disabled={blocked} onPress={()=>{cancel();setTool(old=>old===item.id?null:item.id);haptic("tab");}} style={{width:44,height:44,borderRadius:22,backgroundColor:tool===item.id?t.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={23} color="#fff"/></Pressable>)}
     <Pressable accessibilityRole="button" accessibilityLabel="Undo" disabled={blocked||!history.length} onPress={undo} style={{width:44,height:44,alignItems:"center",justifyContent:"center",opacity:history.length?1:.4}}><Ionicons name="arrow-undo-outline" size={22} color="#fff"/></Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="Redo" disabled={blocked||!redo.length} onPress={redoEdit} style={{width:44,height:44,alignItems:"center",justifyContent:"center",opacity:redo.length?1:.4}}><Ionicons name="arrow-redo-outline" size={22} color="#fff"/></Pressable>
-   </GlassSurface>
+   </ScrollView></GlassSurface>
    {!ready?<View style={{position:"absolute",bottom:12,backgroundColor:"#151515",padding:8,borderRadius:12}}><Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{previewTimedOut?"Photo preview unavailable.":"Preparing photo…"}</Text>{previewTimedOut?<Button secondary disabled={disabled} onPress={()=>{setPreviewTimedOut(false);setPreviewAttempt(v=>v+1);}}>Retry preview</Button>:null}</View>:null}
   </View>
   {tool?<GlassSurface navigation branded style={{padding:8,gap:6}}>
