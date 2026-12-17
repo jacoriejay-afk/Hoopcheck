@@ -8,7 +8,10 @@ export async function presentIdentitySheet(sessionId: string, ephemeralKeySecret
   presenting = true;
   try {
     return (await presentIdentityVerificationSheet({
-      sessionId, ephemeralKeySecret, brandLogo: Image.resolveAssetSource(require("../../assets/hoopcheck-mark.png")),
+      sessionId, ephemeralKeySecret,
+      // Metro requires a static bundled asset reference for the native Stripe logo.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      brandLogo: Image.resolveAssetSource(require("../../assets/hoopcheck-mark.png")),
     })).status;
   } finally {
     presenting = false;

@@ -15,11 +15,11 @@ function native(size=3000){
  new Function("require","exports",code)(name=>{assert.equal(name,"expo-file-system");return stub;},api);
  return {api,deleted};
 }
-test("SDK54 native camera dependency and lockfile agree, with existing purpose strings",()=>{
+test("SDK54 native camera dependency and lockfile agree, with explicit HoopCam and identity permission purposes",()=>{
  assert.equal(pkg.dependencies["expo-camera"],"17.0.10");assert.equal(lock.packages[""].dependencies["expo-camera"],"17.0.10");
  assert.equal(lock.packages["node_modules/expo-camera"].version,"17.0.10");
  const plugin=config.expo.plugins.find(p=>Array.isArray(p)&&p[0]==="expo-camera");
- assert.equal(plugin[1].cameraPermission,"Allow HoopCheck to take basketball photos and record videos when you choose to capture media.");
+ assert.equal(plugin[1].cameraPermission,"Allow HoopCheck to take basketball photos and record videos, or capture your ID and selfie with Stripe when you choose identity verification.");
  assert.equal(plugin[1].microphonePermission,"Allow HoopCheck to record audio with videos you choose to capture.");
 });
 test("camera only accepts app-cache native video with allowed format and bounded bytes",()=>{
