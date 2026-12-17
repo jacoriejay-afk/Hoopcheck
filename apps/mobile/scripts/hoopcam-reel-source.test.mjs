@@ -42,3 +42,11 @@ test("acknowledged HoopCam publication opens the exact Feed post with or without
  assert.match(studio,/if\(id&&tagAfter\)router.navigate\(\{pathname:"\/feed",params:\{post:id,tagPost:"1"\}\}\)/);
  assert.match(studio,/else if\(fromFeed&&router.canGoBack\(\)\)router.back\(\);/);
 });
+
+
+test("media composer reconciles only the exact reserved draft and cannot replay a completed receipt",()=>{
+ const composer=readFileSync(new URL("../components/MediaPostComposer.tsx",import.meta.url),"utf8");
+ assert.match(composer,/pendingMedia.current=\{owner:userId,id,coverMs,backedUp\}/);
+ assert.match(composer,/recoverNativePublicationDetails\([^\n]*reserved\?\.id\)/);
+ assert.match(composer,/if\(reserved&&\(state==="published"\|\|state==="removed"\)\)\{[\s\S]*?setPhotos\(\[\]\);setVideo\(null\)/);
+});

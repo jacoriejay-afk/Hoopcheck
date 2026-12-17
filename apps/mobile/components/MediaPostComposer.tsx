@@ -5,7 +5,7 @@ import {formatNativeNumber} from "../src/native/languageFormat";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { PublicationRecoveryRequired } from "../src/native/publicationReceiptCore";
-import { publicationReceiptsEnabled,recoverNativePublication,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
+import { publicationReceiptsEnabled,recoverNativePublicationDetails,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, Image, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -73,6 +73,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     const previous = captureScope.current;
     captureScope.current = { enabled, userId, revision: previous.revision + (previous.enabled !== enabled || previous.userId !== userId ? 1 : 0) };
   }, [enabled, userId]);
+  const pendingMedia = useRef<{owner:string;id:string;coverMs?:number;backedUp:boolean}|null>(null);
   const generation = useRef(0); const controller = useRef<AbortController | null>(null); const working = useRef(false);
   useEffect(() => { const current = ++generation.current; return () => { generation.current = current + 1; controller.current?.abort(); }; }, [userId]);
   useEffect(() => { if (!enabled) controller.current?.abort(); }, [enabled]);
@@ -159,8 +160,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       }
       const postId=await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, uploadClip, abort.signal, { photoBody: expoPhotoBody, request: firstPartyMediaFetch, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
         if (current === generation.current && captureScope.current.enabled && !signal.aborted) setTransfer(fraction);
-      }) }, location,publicationId,directoryTag));
-      if (current === generation.current && captureScope.current.enabled) { setPhotos([]); setVideo(null); setMessage(rt("publishedSafety")); try{await onPublished(postId,reelSourceOnly?coverMs:undefined,backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));} }
+      }) }, location,publicationId,directoryTag),id=>{pendingMedia.current={owner:userId,id,coverMs,backedUp};});
+      if (current === generation.current && captureScope.current.enabled) { pendingMedia.current=null; setPhotos([]); setVideo(null); setMessage(rt("publishedSafety")); try{await onPublished(postId,reelSourceOnly?coverMs:undefined,backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));} }
     } catch (error) { if (current === generation.current) { const pending=error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted;setMessage(pending?ct("publishFailed"):error instanceof Error?error.message:ct("captureRetry"));setUnconfirmed(pending); } }
     finally { clearTimeout(deadline); if (current === generation.current) { controller.current = null; working.current = false; setBusy(false); setUploading(false); setTransfer(null); } }
   }
@@ -185,10 +186,19 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     working.current=true;setBusy(true);
     const current=generation.current;
     try{
-      const state=await recoverNativePublication(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",userId,await token(),cancelMissing);
-      if(current!==generation.current)return;
+      const reserved=pendingMedia.current?.owner===userId?pendingMedia.current:null;
+      const details=await recoverNativePublicationDetails(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",userId,await token(),cancelMissing,reserved?.id);
+      if(current!==generation.current||!captureScope.current.enabled)return;
+      const state=details?.state??null;
       setUnconfirmed(state==="missing");setMessage(state==="published"?rt("recoveryPublished"):ct(state==="removed"?"recoveryRemoved":state==="cancelled"?"recoveryCancelled":state==="missing"?"recoveryMissing":"recoveryNone"));
-      if(state==="published")await onRefresh();
+      if(reserved&&state&&state!=="missing")pendingMedia.current=null;
+      if(reserved&&(state==="published"||state==="removed")){
+        // The receipt is for this exact draft, not another composer's request.
+        // Never leave an already-published/removed draft ready to replay.
+        setPhotos([]);setVideo(null);
+        if(state==="published"&&details?.postId){try{await onPublished(details.postId,reelSourceOnly?reserved.coverMs:undefined,reserved.backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));}}
+        else await onRefresh();
+      }else if(state==="published")await onRefresh();
     }catch{if(current===generation.current)setMessage(ct("recoveryFailed"));}
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
