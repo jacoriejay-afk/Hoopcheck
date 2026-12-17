@@ -9,6 +9,7 @@ import { createSupportSessionScope } from "../../lib/support-session-scope";
 import { readWithDeadline } from "../../apps/mobile/src/native/readDeadline";
 import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecordFromQuery, type CorrectionKind, type CorrectionField } from "../../apps/mobile/src/native/dataCorrection";
 import { supabase } from "../../lib/supabase";
+import {arenaEnrollmentDraft} from "../../lib/team-hq/arena-enrollment-request";
 
 type Ticket = {
   id: string;
@@ -35,6 +36,7 @@ export default function SupportPage() {
   const [scopeActive, setScopeActive] = useState(true);
   const scopeRef = useRef(createSupportSessionScope());
   const submitLock = useRef(false);
+  const arenaDraft=useRef<string|null>(null);
   const [correctionOpen,setCorrectionOpen]=useState(false), [kind,setKind]=useState<CorrectionKind>("teams"),[field,setField]=useState<CorrectionField>("name"),[entityId,setEntityId]=useState(""),[proposed,setProposed]=useState(""),[source,setSource]=useState("");
   function prepareCorrection(){
     if(process.env.NEXT_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED!=="true"||saving||!scopeRef.current.active)return;
@@ -148,6 +150,12 @@ export default function SupportPage() {
       setPriority("normal");
       setDescription("My published professional showcase: https://hoopcheck.online/agents/\nAgency or organization (self-reported):\nIndependently checkable official website or contact channel:\nDescription of my affiliation and representation authority:\nPlease do not attach private identity records or banking details here.\n");
     }
+    const params=new URLSearchParams(window.location.search);
+    const arena=arenaEnrollmentDraft(params.get("arenaTeam"),params.get("arenaGame"),params.get("arenaSetup"));
+    if(arena){
+      arenaDraft.current=arena.description.trim();
+      setSubject(arena.subject);setCategory(arena.category);setPriority(arena.priority);setDescription(arena.description);
+    }
     void load(scope);
     return () => { scope.invalidate(); subscription.unsubscribe(); };
   }, []);
@@ -159,6 +167,8 @@ export default function SupportPage() {
 
     const cleanSubject = subject.trim();
     const cleanDescription = description.trim();
+
+    if(arenaDraft.current&&arenaDraft.current===cleanDescription){setMessage("Add the venue name and a public official source before submitting.");return;}
 
     // Validate the exact values that will be stored, not whitespace-padded input.
     if (cleanSubject.length < 3 || cleanSubject.length > 160) {

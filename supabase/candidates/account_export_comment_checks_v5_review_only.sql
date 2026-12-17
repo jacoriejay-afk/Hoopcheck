@@ -1,13 +1,21 @@
--- REVIEW ONLY. Owner-only comment Checks export additions; remains disabled.
+-- REVIEW ONLY. Atomically upgrade active v4 export without disabling service.
+-- An explicitly disabled policy stays disabled. Never cancel existing jobs.
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
 LOCK TABLE hoopcheck_export_private.policy IN ACCESS EXCLUSIVE MODE;
 LOCK TABLE hoopcheck_export_private.jobs IN SHARE ROW EXCLUSIVE MODE;
 DO $guard$ BEGIN
- IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND NOT enabled)
- OR EXISTS(SELECT 1 FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready'))
- THEN RAISE EXCEPTION 'Disable export and drain active jobs first'; END IF;
+ -- Account export request and worker both acquire the policy lock first.
+ -- Fail without changing state if a request or download is still active.
+ IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy
+  WHERE singleton AND (NOT enabled OR scope_version='owned-records-v4-chat-attachments'))
+ THEN RAISE EXCEPTION 'Expected the active v4 export policy or an explicitly disabled policy'; END IF;
+ IF EXISTS(SELECT 1 FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready'))
+ THEN RAISE EXCEPTION 'Queued or ready exports exist; no cutover performed'; END IF;
+ IF to_regclass('public.historical_club_requests') IS NOT NULL AND
+ to_regprocedure('hoopcheck_export_private.historical_career_owned(uuid)') IS NULL
+ THEN RAISE EXCEPTION 'Historical career projection unavailable'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
  WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()')
  AND md5(p.prosrc)='e300adec19ea71568dd270f3aea0f90c'
@@ -15,8 +23,9 @@ DO $guard$ BEGIN
  AND p.proconfig=ARRAY['search_path=""']
  AND p.proacl=ARRAY['postgres=X/postgres'::aclitem,'service_role=X/postgres'::aclitem])
  THEN RAISE EXCEPTION 'Export worker baseline drift'; END IF;
- IF to_regclass('hoopcheck_comment_checks_private.scoped_fan_group_checks') IS NULL
- THEN RAISE EXCEPTION 'Complete comment Checks scope not rehearsed'; END IF;
+ IF EXISTS(SELECT FROM unnest(ARRAY['hoopfeed_checks','hoopgroups_checks','clubgroup_checks','fanfeed_checks']) AS expected(name)
+  WHERE to_regclass('hoopcheck_comment_checks_private.'||expected.name) IS NULL)
+ THEN RAISE EXCEPTION 'Standard comment Checks tables unavailable'; END IF;
 END $guard$;
 ALTER TABLE hoopcheck_export_private.policy DROP CONSTRAINT account_export_scope_chat_attachments_check;
 ALTER TABLE hoopcheck_export_private.policy ADD CONSTRAINT account_export_scope_comment_checks_check
@@ -36,10 +45,41 @@ BEGIN
  SELECT 'comment_checks'::text,jsonb_build_object('surface','clubgroup','comment_id',r.comment_id) FROM hoopcheck_comment_checks_private.clubgroup_checks r WHERE r.actor_id=p_owner
  UNION ALL
  SELECT 'comment_checks'::text,jsonb_build_object('surface','fanfeed','comment_id',r.comment_id) FROM hoopcheck_comment_checks_private.fanfeed_checks r WHERE r.actor_id=p_owner
- UNION ALL
- SELECT 'comment_checks'::text,jsonb_build_object('surface','scoped_fan_group','comment_id',r.comment_id) FROM hoopcheck_comment_checks_private.scoped_fan_group_checks r WHERE r.actor_id=p_owner;
+ ;
+ -- Older installations have no scoped comments, and therefore no scoped
+ -- reactions to export. Once real scoped history is installed, include all
+ -- of this owner's scoped reactions without changing the export contract.
+ IF to_regclass('hoopcheck_comment_checks_private.scoped_fan_group_checks') IS NOT NULL THEN
+  RETURN QUERY SELECT 'comment_checks'::text,jsonb_build_object('surface','scoped_fan_group','comment_id',r.comment_id)
+    FROM hoopcheck_comment_checks_private.scoped_fan_group_checks r WHERE r.actor_id=p_owner;
+ END IF;
 END $owned$;
 REVOKE ALL ON FUNCTION hoopcheck_export_private.comment_checks_owned(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+-- Older installations can have no historical intake. Once installed its owner
+-- records must be included; a missing projection intentionally fails closed.
+CREATE FUNCTION hoopcheck_export_private.historical_career_v5_owned(p_scope text,p_owner uuid)
+RETURNS TABLE(section text,payload jsonb) LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $career$
+BEGIN
+ IF p_scope IS DISTINCT FROM 'owned-records-v5-comment-checks' THEN RETURN; END IF;
+ IF p_owner IS NULL THEN RAISE EXCEPTION 'Verified owner required'; END IF;
+ IF to_regclass('public.historical_club_requests') IS NULL THEN RETURN; END IF;
+ IF to_regprocedure('hoopcheck_export_private.historical_career_owned(uuid)') IS NULL
+ THEN RAISE EXCEPTION 'Historical career projection unavailable'; END IF;
+ RETURN QUERY SELECT x.section,x.payload FROM hoopcheck_export_private.historical_career_owned(p_owner) x;
+END $career$;
+REVOKE ALL ON FUNCTION hoopcheck_export_private.historical_career_v5_owned(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION hoopcheck_export_private.achievement_claims_v5_owned(p_scope text,p_owner uuid)
+RETURNS TABLE(section text,payload jsonb) LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $awards$
+BEGIN
+ IF p_scope IS DISTINCT FROM 'owned-records-v5-comment-checks' THEN RETURN; END IF;
+ IF p_owner IS NULL THEN RAISE EXCEPTION 'Verified owner required'; END IF;
+ IF to_regclass('hoopcheck_achievement_private.claims') IS NULL THEN RETURN; END IF;
+ RETURN QUERY SELECT 'player_achievement_claims'::text,to_jsonb(r) FROM (
+  SELECT id,kind,title,awarding_body,awarded_on,evidence_url,status,created_at,reviewed_at,review_note
+  FROM hoopcheck_achievement_private.claims WHERE player_id=p_owner
+ ) r;
+END $awards$;
+REVOKE ALL ON FUNCTION hoopcheck_export_private.achievement_claims_v5_owned(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 CREATE OR REPLACE FUNCTION hoopcheck_export_private.work_one() RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE pol hoopcheck_export_private.policy%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; n bigint; attachment_receipt jsonb; expired_id uuid;
 BEGIN
@@ -58,7 +98,7 @@ BEGIN
   AND NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(j.owner_id::text,17001))
  THEN RETURN 'idle'; END IF;
  IF j.scope_version IS DISTINCT FROM pol.scope_version
- OR (j.scope_version IN ('owned-records-v2-attendance','owned-records-v3-group-chat','owned-records-v4-chat-attachments') AND EXISTS(SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=j.owner_id))
+ OR (j.scope_version IN ('owned-records-v2-attendance','owned-records-v3-group-chat','owned-records-v4-chat-attachments','owned-records-v5-comment-checks') AND EXISTS(SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=j.owner_id))
  OR NOT EXISTS(SELECT 1 FROM public.profiles p JOIN auth.users u ON u.id=p.id WHERE p.id=j.owner_id AND p.moderation_status IN ('normal','warned','flagged') AND u.email_confirmed_at IS NOT NULL)
  THEN
   UPDATE hoopcheck_export_private.jobs SET state='failed',finished_at=clock_timestamp() WHERE id=j.id;
@@ -134,6 +174,10 @@ BEGIN
  SELECT x.section,x.payload FROM hoopcheck_export_private.chat_attachments_owned(CASE WHEN j.scope_version='owned-records-v5-comment-checks' THEN 'owned-records-v4-chat-attachments' ELSE j.scope_version END,j.owner_id) x
  UNION ALL
  SELECT x.section,x.payload FROM hoopcheck_export_private.comment_checks_owned(j.scope_version,j.owner_id) x
+ UNION ALL
+ SELECT x.section,x.payload FROM hoopcheck_export_private.historical_career_v5_owned(j.scope_version,j.owner_id) x
+ UNION ALL
+ SELECT x.section,x.payload FROM hoopcheck_export_private.achievement_claims_v5_owned(j.scope_version,j.owner_id) x
   ) q LIMIT pol.max_rows+1;
   GET DIAGNOSTICS n=ROW_COUNT;
   IF n>pol.max_rows THEN RAISE EXCEPTION 'Export exceeds approved row limit'; END IF;
@@ -156,4 +200,8 @@ BEGIN
   RETURN CASE WHEN j.attempts>=pol.max_attempts THEN 'failed' ELSE 'retry' END;
  END;
 END $f$;
+-- Preserve enablement, limits, TTL, retry and rate controls. Readers see the
+-- complete v4 or v5 setup, never a temporary disabled or half-installed policy.
+UPDATE hoopcheck_export_private.policy SET scope_version='owned-records-v5-comment-checks'
+ WHERE singleton AND enabled AND scope_version='owned-records-v4-chat-attachments';
 COMMIT;

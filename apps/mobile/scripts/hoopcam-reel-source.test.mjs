@@ -7,7 +7,7 @@ test("HoopCam Reel preflight counts the final branded video duration",()=>{
 test("Reel handoff keeps community consent separate from submission consent",()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  const studio=read("../components/PrivateVideoCapture.tsx"),publisher=read("../components/HoopCamFeedPublisher.tsx"),panel=read("../app/account/reel-submissions.tsx");
- assert.match(studio,/pathname:"\/account\/reel-submissions"/);
+ assert.match(studio,/pathname:"\/account\/creator-studio"/);
  assert.match(publisher,/reel&&!sourceConsent/);
  assert.match(publisher,/sendWithPublicationReceipt/);
  assert.doesNotMatch(publisher,/requestReelSubmissions\(/);

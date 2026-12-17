@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
+import HistoricalClubReviewQueue from "../../../components/HistoricalClubReviewQueue";
 import EvidenceDownload from "../../../components/EvidenceDownload";
 import HoopLoading from "../../../components/HoopLoading";
 import Logo from "../../../components/Logo";
@@ -75,6 +76,7 @@ export default function AdminClaimsPage() {
     <section className="hero-card"><p className="eyebrow">ADMIN · ORGANIZATION VERIFICATION</p><h1>Profile Claim Queue</h1><p className="muted">For team claims, require BOTH an organization-domain email and private documentary proof. Check the email domain against the club’s independently published contact details, verify the document names the claimant and organization, and reject mismatches or unverifiable claims. Approval enables official responses, never review editing or removal.</p></section>
     {message&&<p className="hc-claim-admin-message" role="status">{message}</p>}
     <div className="hc-claim-admin-summary"><strong>{claims.filter(row=>row.status==="pending").length}</strong><span>Pending claims</span><strong>{claims.filter(row=>row.status==="approved").length}</strong><span>Approved</span><strong>{claims.filter(row=>row.status==="rejected").length}</strong><span>Rejected</span></div>
+    {process.env.NEXT_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true"?<HistoricalClubReviewQueue/>:null}
     <section className="hc-claim-admin-list">
       {claims.map(claim=><article className="dashboard-card hc-claim-admin-card" key={claim.id}>
         <div className="hc-claim-admin-card__top"><div><span className={"hc-claim-admin-status is-"+claim.status}>{claim.status}</span><h2>{names[claimKey(claim.entity_type,claim.entity_id,claim.team_directory,SCOPED)??""]||"Unknown organization profile"}</h2><p className="muted">{claim.entity_type==="team"?(claim.team_directory==="women"?"WOMEN’S TEAM":claim.team_directory==="men"||!SCOPED?"MEN’S TEAM":"UNRESOLVED TEAM"):"COACH"} · Submitted {new Date(claim.created_at).toLocaleString()}</p></div>{claimProfilePath(claim.entity_type,claim.entity_id,claim.team_directory,SCOPED)&&<Link href={claimProfilePath(claim.entity_type,claim.entity_id,claim.team_directory,SCOPED)!} className="hc-claim-admin-open">Open profile →</Link>}</div>

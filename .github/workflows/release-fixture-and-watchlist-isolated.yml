@@ -1,0 +1,30 @@
+name: Release fixture and Watchlist boundaries
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/release-fixture-and-watchlist-isolated.yml'
+      - 'supabase/candidates/hoopdata_manager_*'
+      - 'supabase/candidates/team_hq_fixture_*'
+      - 'supabase/candidates/watchlist_coach_updates_*'
+      - 'supabase/tests/hoopdata_manager_fixture_lifecycle_isolated.mjs'
+      - 'scripts/test-watchlist-coach-updates-db.mjs'
+      - 'scripts/test-signed-business-inquiry-tracking.mjs'
+      - 'components/TeamFixtureReviewQueue.tsx'
+      - 'apps/mobile/scripts/team-fixture-intake.test.mjs'
+permissions:
+  contents: read
+jobs:
+  release-fixture-and-watchlist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify scoped proposals, recorded decisions and opt-in notices in disposable Postgres
+        run: |
+          package_dir="$RUNNER_TEMP/release-acceptance-pglite"
+          npm install --prefix "$package_dir" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
+          export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="$package_dir/node_modules/@electric-sql/pglite/dist/index.js"
+          node --test supabase/tests/hoopdata_manager_fixture_lifecycle_isolated.mjs scripts/test-watchlist-coach-updates-db.mjs apps/mobile/scripts/team-fixture-intake.test.mjs scripts/test-signed-business-inquiry-tracking.mjs

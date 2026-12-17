@@ -1,6 +1,7 @@
 // Mirrored verbatim from lib/countryFlag.ts for standalone Metro bundling.
 const countryCodes: Record<string,string> = { "türkiye":"TR","turkiye":"TR","turkey":"TR","azerbaijan":"AZ","greece":"GR","portugal":"PT","austria":"AT","spain":"ES","italy":"IT","france":"FR","germany":"DE","serbia":"RS","croatia":"HR","slovenia":"SI","lithuania":"LT","latvia":"LV","estonia":"EE","poland":"PL","finland":"FI","sweden":"SE","norway":"NO","denmark":"DK","belgium":"BE","netherlands":"NL","switzerland":"CH","georgia":"GE","israel":"IL","cyprus":"CY","romania":"RO","bulgaria":"BG","hungary":"HU","slovakia":"SK","czechia":"CZ","czech republic":"CZ","ukraine":"UA","united kingdom":"GB","england":"GB","ireland":"IE","usa":"US","united states":"US","canada":"CA","australia":"AU","japan":"JP","china":"CN","south korea":"KR","philippines":"PH","brazil":"BR","argentina":"AR","mexico":"MX","turkmenistan":"TM","kazakhstan":"KZ" };
 Object.assign(countryCodes, {
+  "kenya":"KE","puerto rico":"PR",
   "albania": "AL",
   "andorra": "AD",
   "armenia": "AM",
@@ -70,4 +71,13 @@ Object.assign(countryCodes, {
   "papua new guinea": "PG",
 });
 
-export function countryFlag(country?: string|null): string|null { if(!country) return null; const value=country.trim(); const code=/^[A-Za-z]{2}$/.test(value)?value.toUpperCase():countryCodes[value.toLocaleLowerCase()]; if(!code || !/^[A-Z]{2}$/.test(code)) return null; return [...code].map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join(''); }
+export function countryIsoCode(country?: string|null): string|null {
+  if(!country) return null;
+  const value=country.trim();
+  const code=/^[A-Za-z]{2}$/.test(value)?value.toUpperCase():countryCodes[value.toLocaleLowerCase()];
+  return code && /^[A-Z]{2}$/.test(code) ? code : null;
+}
+export function countryFlag(country?: string|null): string|null {
+  const code=countryIsoCode(country);
+  return code ? [...code].map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('') : null;
+}

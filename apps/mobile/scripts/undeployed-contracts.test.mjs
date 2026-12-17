@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,existsSync} from 'node:fs';import {createRequire} from 'node:module';import vm from 'node:vm';import ts from 'typescript';import React from 'react';import {act,create} from 'react-test-renderer';import {courtsideFeatures} from '../src/native/courtsideFeatures.ts';
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;const require=createRequire(import.meta.url);
-test('ordinary builds keep undeployed contracts disabled',()=>{for(const key of ['teamRosterHistory','rosterOpportunities','careerStatistics','playerBoxScores','playerAchievements'])assert.equal(courtsideFeatures[key],false);});
+test('ordinary builds keep undeployed contracts disabled',()=>{for(const key of ['teamRosterHistory','rosterOpportunities','careerStatistics','playerAchievements'])assert.equal(courtsideFeatures[key],false);});
 for(const [file,name,props] of [['PlayerCareer','PlayerCareer',{playerId:'11111111-1111-4111-8111-111111111111',viewer:{id:'11111111-1111-4111-8111-111111111111',accountType:'player'}}]]){
  test(`${name} disabled state makes no candidate database reads`,async()=>{
   let calls=0;const exports={};

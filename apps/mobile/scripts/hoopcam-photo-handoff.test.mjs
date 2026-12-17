@@ -3,9 +3,10 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 const read=name=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
 
-test("the dedicated camera and verification evidence keep different media contracts",()=>{
+test("HoopCam captures local photos without a verification evidence mode",()=>{
   const screen=read("components/PrivateVideoCapture.tsx");
-  assert.match(screen,/<HoopCheckCamera videoOnly=\{purpose==="verification"\}/);
+  assert.match(screen,/<HoopCheckCamera key=\{open\}/);
+  assert.doesNotMatch(screen,/verificationVideoSubmission|uploadToSignedUrl/);
   assert.match(screen,/capture.kind==="photo"[\s\S]{0,180}captureEpoch.current.matches\(epoch\)/);
   assert.match(screen,/if\(purpose!=="highlight"\|\|!isCameraCacheFile\(value.uri\)\|\|value.type!=="image\/jpeg"/);
   assert.match(screen,/canPublish=\{canWriteFeed&&publicationReceiptsEnabled\}/);

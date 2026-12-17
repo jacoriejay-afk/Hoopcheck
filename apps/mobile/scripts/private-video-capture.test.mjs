@@ -6,43 +6,28 @@ import vm from "node:vm";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 const src=read("../src/native/privateVideoCapture.ts"),exports={};
 vm.runInNewContext(ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{assert.equal(id,"../lib/native2/contracts");return {NATIVE2_ENABLED:{highlightCamera:false,verificationVideo:false}};}});
-test("highlight capture requires paid membership; verification remains player-only",()=>{
+test("highlight capture requires paid membership; legacy flags cannot enable retired verification capture",()=>{
  const enabled={highlightCamera:true,verificationVideo:true};
- for(const p of ["highlight","verification"]){
-  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true),false);
-  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled,false),p==="verification");
-  assert.equal(exports.privateCaptureAllowed(p,"player","ios",true,enabled,true),true);
-  assert.equal(exports.privateCaptureAllowed(p,"fan","ios",true,enabled,true),p==="highlight");
-  assert.equal(exports.privateCaptureAllowed(p,"player","web",true,enabled),false);
-  assert.equal(exports.privateCaptureAllowed(p,"player","windows",true,enabled),false);
-  assert.equal(exports.privateCaptureAllowed(p,"player","android",true,enabled,true),true);
-  assert.equal(exports.privateCaptureAllowed(p,"player","ios",false,enabled,true),false);
+ for(const role of ["player","fan","coach"])for(const platform of ["ios","android"]){
+  assert.equal(exports.privateCaptureAllowed("verification",role,platform,true,enabled,true),false);
+  assert.equal(exports.privateCaptureAllowed("highlight",role,platform,true,enabled,false),false);
+  assert.equal(exports.privateCaptureAllowed("highlight",role,platform,true,enabled,true),true);
  }
+ for(const platform of ["web","windows"])assert.equal(exports.privateCaptureAllowed("highlight","player",platform,true,enabled,true),false);
+ assert.equal(exports.privateCaptureAllowed("highlight","player","ios",false,enabled,true),false);
 });
 test("private camera keeps existing capture bounds and never publishes or shares raw footage",()=>{
  const screen=read("../components/PrivateVideoCapture.tsx"),camera=read("../components/HoopCheckCamera.native.tsx");
  assert.match(screen,/privateCaptureAllowed\(/);
- assert.match(screen,/HoopCheckCamera videoOnly/);
+ assert.match(screen,/<HoopCheckCamera key=\{open\}/);
  assert.match(screen,/return retainVideo\(capture\.video\.uri\)/);
  assert.match(screen,/function retainVideo\(source:string\)\{\s*try\{const video=prepareCameraVideo\(source\)/);
  assert.match(screen,/if\(purpose!=="highlight"\|\|lock.current\|\|open!==null\|\|!current\(epoch\)\)return;/);
  assert.match(screen,/discardCameraFile\(previous\)/);
  assert.match(screen,/onAuthStateChange/);
  assert.match(screen,/if\(state!=="background"\)return;/);
- assert.match(screen,/if\(purpose!=="highlight"\)\{clear\(\);return;\}/);
  assert.match(screen,/generation\.current\+\+;uploadAbort\.current\?\.abort\(\);captureEpoch\.current\.invalidate\(\);setOpen\(null\)/);
- // Explicit, gated verification staging is the sole network exception.
- const start=screen.indexOf(" async function submit(){"),end=screen.indexOf(" function accept(",start);
- assert.ok(start>=0&&end>start);
- const submit=screen.slice(start,end),local=screen.slice(0,start)+screen.slice(end);
- assert.doesNotMatch(local,/\.from\(|\.rpc\(|fetch\(|shareAsync|uploadAsync|uploadToSignedUrl/);
- assert.doesNotMatch(screen,/\.rpc\(|fetch\(|shareAsync|uploadAsync|\.getPublicUrl\(/);
- assert.match(submit,/purpose!=="verification"\|\|!nativeVerificationSubmissionEnabled\|\|!consent/);
- assert.match(submit,/\.from\("player_verification_requests"\)\.select\("id"\)\.eq\("user_id",owner\)\.eq\("status","pending"\)/);
- assert.match(submit,/await sameSession\(\);\s+const result=await operation\(\(\)=>supabase\.storage\.from\(verificationStagingBucket\)\.uploadToSignedUrl\(grant.path,grant.token,bytes,\{contentType:video.type,upsert:false\}\)/);
- assert.match(submit,/await sameSession\(\);\s+discard\(\)/);
- assert.match(submit,/attempted.current=true;setUploadAttempted\(true\)/);
- assert.match(screen,/disabled=\{busy\|\|!consent\|\|uploadAttempted\}/);
+ assert.doesNotMatch(screen,/\.rpc\(|fetch\(|shareAsync|uploadAsync|uploadToSignedUrl|verificationVideoSubmission|\.getPublicUrl\(/);
  assert.match(camera,/verification\|\|videoOnly\?"video":photoOnly\?"picture":null/);
  assert.match(camera,/mode,setMode\] = useState<CameraMode>\(fixedMode\?\?"picture"\)/);
  assert.match(camera,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
@@ -87,18 +72,10 @@ test("highlight recording does not mount when branded export renderer is missing
  assert.ok(guard>=0&&guard<screen.indexOf("return <CaptureContent"));
 });
 
-test("private submission bounds non-cooperative native operations while preserving uncertain-write handling",()=>{
- const source=read("../components/PrivateVideoCapture.tsx");
- const submit=source.slice(source.indexOf(" async function submit(){"),source.indexOf(" function accept("));
- assert.match(submit,/awaitVerificationOperation\(task,controller\.signal\)/);
- assert.match(submit,/await operation\(\(\)=>readWithDeadline\(\(\)=>supabase\.auth\.getUser\(token\)\)\)/);
- assert.match(submit,/await operation\(\(\)=>new File\(local\)\.arrayBuffer\(\)\)/);
- assert.match(submit,/await operation\(\(\)=>supabase\.from\("player_verification_requests"\)/);
- assert.match(submit,/await operation\(\(\)=>supabase\.storage\.from\(verificationStagingBucket\)/);
- assert.match(submit,/attempted\.current=true;setUploadAttempted\(true\)/);
- assert.match(submit,/attempted\.current\?feedback\("uploadUnconfirmed"\)/);
- assert.match(read("../../../lib/mobile-copy/social-feedback-copy.ts"),/The upload couldn’t be confirmed\. Do not retry immediately\./);
- assert.match(submit,/finally\{[\s\S]*?lock\.current=false/);
+test("the old verification video route opens Verification Center, not a camera",()=>{
+ const route=read("../app/account/verification-video.tsx");
+ assert.match(route,/<Redirect href="\/account\/verification"/);
+ assert.doesNotMatch(route,/PrivateVideoCapture|Submit private video/);
 });
 
 // The recording lease and the press identity are independent: native

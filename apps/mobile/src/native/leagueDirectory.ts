@@ -7,7 +7,7 @@ export function leagueDirectoryScope(women: boolean, search: string, country: st
 
 export function leagueDirectoryQuery(client:SupabaseClient,search:string,start:number,country="",women=false){
  let query=women
-  ? client.from("womens_leagues").select("id,name,country,level").eq("active",true)
+  ? client.from("womens_leagues").select("id,name,country,level,logo_url").eq("active",true)
   : client.from("leagues").select("id,name,country,level,season,logo_url").eq("active",true).eq("basketball_type","mens");
  if(country)query=query.eq("country",country);
  query=query.order("name",{ascending:true}).order("id",{ascending:true}).range(start,start+TEAM_PAGE_SIZE);

@@ -24,6 +24,7 @@ import { rankSearch, searchAliases } from "../../lib/directory/search-relevance"
 import { useGlobalGroupSearch } from "../../apps/mobile/src/native/useGlobalGroupSearch";
 import "./search.css";
 import TeamDirectoryRow from "../../components/TeamDirectoryRow";
+import TeamLogo from "../../components/TeamLogo";
 import { useLanguage, type Language } from "../../components/LanguageProvider";
 
 const singleResultLabel: Record<Language, string> = {
@@ -46,7 +47,7 @@ type DirectoryOverview = {
 type Coach = { id: string; name: string; country: string | null; city: string | null };
 type Team = { id: string; name: string; country: string | null; city: string | null; league_name: string | null; logo_url?: string | null; logo_bg?: "transparent" | "light" | "dark" | null };
 type WomensTeam = { id: string; name: string; country: string | null; city: string | null; league_name: string | null; logo_url?: string | null; logo_bg?: "transparent" | "light" | "dark" | null };
-type League = { id: string; name: string; country: string | null; level: string | null };
+type League = { id: string; name: string; country: string | null; level: string | null; logo_url?: string | null };
 type SocialSuggestion = { entity_type: "player" | "team"; entity_id: string; display_name: string; avatar_url: string | null; detail: string | null; player_verified: boolean };
 type Player = {
   id: string;
@@ -233,7 +234,7 @@ function SearchContent() {
             : Promise.resolve({ data: [], error: null }),
           wantsLeagues
             ? (() => {
-                let request = supabase.from("leagues").select("id, name, country, level")
+                let request = supabase.from("leagues").select("id, name, country, level, logo_url")
                   .eq("active", true).eq("basketball_type", "mens")
                   .or(`name.ilike.${searchTerm},country.ilike.${searchTerm},level.ilike.${searchTerm}`)
                   .order("name").order("id").range(offset, offset + pageSize);
@@ -243,7 +244,7 @@ function SearchContent() {
             : Promise.resolve({ data: [], error: null }),
           wantsWomensLeagues
              ? (() => {
-                 let request = supabase.from("womens_leagues").select("id, name, country, level")
+                 let request = supabase.from("womens_leagues").select("id, name, country, level, logo_url")
                    .eq("active", true).or(`name.ilike.${searchTerm},country.ilike.${searchTerm}`)
                    .order("name").order("id").range(offset, offset + pageSize);
                  if (countryFilter) request = request.eq("country", countryFilter);
@@ -634,7 +635,7 @@ function SearchContent() {
                 {visibleLeagues.map((league) => (
                   <Link href={`/leagues/${league.id}`} key={league.id} className="result-card">
                     <div className="result-type">{t("leagues").toUpperCase()} · {t("mensTeams")}</div>
-                    <h4>{league.name}</h4>
+                    <div style={{display:"flex",alignItems:"center",gap:10}}><TeamLogo name={league.name} logoUrl={league.logo_url} size={38}/><h4>{league.name}</h4></div>
                     <p>{league.country || t("countryUnavailable")}</p>
                     {league.level && <div className="result-meta">{t("level")}: {league.level}</div>}
                     <span className="result-link">{t("researchLeague")}</span>
@@ -650,7 +651,7 @@ function SearchContent() {
                 {visibleWomensLeagues.map(league => (
                   <Link href={`/womens/leagues/${league.id}`} key={league.id} className="result-card">
                     <div className="result-type">{nativeFeatureText(language,"Women’s leagues")}</div>
-                    <h4>{league.name}</h4>
+                    <div style={{display:"flex",alignItems:"center",gap:10}}><TeamLogo name={league.name} logoUrl={league.logo_url} size={38}/><h4>{league.name}</h4></div>
                     <p>{league.country || t("countryUnavailable")}</p>
                     {league.level && <div className="result-meta">{t("level")}: {league.level}</div>}
                     <span className="result-link">{t("researchLeague")}</span>

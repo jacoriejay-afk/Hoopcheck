@@ -12,6 +12,7 @@ import fs from "node:fs/promises";
 import { reviewedEntryFor } from "./team-logo-review-policy.mjs";
 
 const APPLY = process.argv.includes("--apply");
+const REVIEWED_ONLY = APPLY || process.argv.includes("--reviewed-only");
 const APPROVED_SAMPLE = process.argv.includes("--approved-sample");
 const LIMIT = Math.max(1, Number(process.argv.find((arg) => arg.startsWith("--limit="))?.split("=")[1] || 10));
 const OFFSET = Math.max(0, Number(process.argv.find((arg) => arg.startsWith("--offset="))?.split("=")[1] || 0));
@@ -19,8 +20,8 @@ const SAMPLE = process.argv.includes("--sample");
 const TABLE_ARG = process.argv.find(arg => arg.startsWith("--table="))?.split("=")[1] || "all";
 const COUNTRY = process.argv.find(arg => arg.startsWith("--country="))?.slice("--country=".length) || "";
 const MANIFEST_PATH = process.argv.find(arg => arg.startsWith("--manifest="))?.slice("--manifest=".length);
-if (!["all", "teams", "womens_teams", "leagues"].includes(TABLE_ARG)) throw new Error("Invalid --table. Use all, teams, womens_teams, or leagues.");
-if (APPLY && !MANIFEST_PATH) throw new Error("Publishing requires --manifest=<reviewed JSON>. Scraped matches are never automatically published.");
+if (!["all", "teams", "womens_teams", "leagues", "womens_leagues"].includes(TABLE_ARG)) throw new Error("Invalid --table. Use all, teams, womens_teams, leagues, or womens_leagues.");
+if (REVIEWED_ONLY && !MANIFEST_PATH) throw new Error("Publishing requires --manifest=<reviewed JSON>. Scraped matches are never automatically published.");
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const BUCKET = process.env.HOOPCHECK_TEAM_LOGO_BUCKET || "team-logos";
@@ -63,6 +64,16 @@ function dimensions(buffer, mime) {
   }
   if (buffer[0] === 0x89 && buffer.toString("ascii", 1, 4) === "PNG") return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
   if (buffer.toString("ascii", 0, 3) === "GIF") return { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) };
+  if (buffer.length >= 30 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
+    const kind = buffer.toString("ascii", 12, 16);
+    if (kind === "VP8X") return { width: 1 + buffer.readUIntLE(24, 3), height: 1 + buffer.readUIntLE(27, 3) };
+    if (kind === "VP8L" && buffer[20] === 0x2f) {
+      const bits = buffer.readUInt32LE(21);
+      return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >>> 14) & 0x3fff) };
+    }
+    if (kind === "VP8 " && buffer[23] === 0x9d && buffer[24] === 0x01 && buffer[25] === 0x2a)
+      return { width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff };
+  }
   if (buffer[0] === 0xff && buffer[1] === 0xd8) {
     let i = 2;
     while (i < buffer.length - 9) {
@@ -140,10 +151,19 @@ async function findOnWikimedia(teamName) {
   return null;
 }
 async function getRows(table) {
-  const fields = table === "leagues"
-    ? "id,name,country,logo_url,website"
+  const fields = table === "leagues" || table === "womens_leagues"
+    ? "id,name,country,logo_url" + (table === "leagues" ? ",website" : "")
     : "id,name,country,city,league_id,league_name,logo_url" + (table === "teams" ? ",website,source" : "");
-  let query = supabase.from(table).select(fields).or("logo_url.is.null,logo_url.eq.").order("name").order("id").range(OFFSET, OFFSET + LIMIT - 1);
+  let query = supabase.from(table).select(fields).eq("active", true).or("logo_url.is.null,logo_url.eq.");
+  if (table === "teams") query = query.or("source.is.null,source.neq.womens_teams_mirror");
+  if (REVIEWED_ONLY) {
+    const ids = [...new Set(approvedManifest.entries.filter(entry => entry?.table === table && (!COUNTRY || entry.country === COUNTRY) && typeof entry.teamId === "string" && /^[0-9a-f-]{36}$/i.test(entry.teamId)).map(entry => entry.teamId))].slice(OFFSET, OFFSET + LIMIT);
+    if (!ids.length) return [];
+    query = query.in("id", ids);
+  } else {
+    query = query.range(OFFSET, OFFSET + LIMIT - 1);
+  }
+  query = query.order("name").order("id");
   if (COUNTRY) query = query.eq("country", COUNTRY);
   const { data, error } = await query;
   if (error) throw new Error(table + ": " + error.message);
@@ -152,7 +172,7 @@ async function getRows(table) {
 }
 async function main() {
   const tables = TABLE_ARG === "all"
-    ? (SAMPLE ? ["teams"] : ["teams", "womens_teams", "leagues"])
+    ? (SAMPLE ? ["teams"] : ["teams", "womens_teams", "leagues", "womens_leagues"])
     : [TABLE_ARG];
   const rows = [];
   for (const table of tables) rows.push(...await getRows(table));
@@ -162,7 +182,7 @@ async function main() {
     let candidate = null;
     const sources = [];
     const reviewed = reviewedEntryFor(row, approvedManifest);
-    if (APPLY && !reviewed) {
+    if (REVIEWED_ONLY && !reviewed) {
       report.push({ table: row.__table, team: row.name, teamId: row.id, status: "SKIP", reason: "No exact human-reviewed source and usage-rights entry in the approved manifest" });
       continue;
     }
@@ -198,10 +218,11 @@ async function main() {
       report.push({ table: row.__table, team: row.name, teamId: row.id, source: sources.map((s)=>s.type).join(" → ") || "Wikimedia Commons", status: "SKIP", reason: "No plausible asset found; keep initials placeholder" });
       continue;
     }
-    const extension = candidate.mime.includes("svg") ? "svg" : candidate.mime.includes("png") ? "png" : candidate.mime.includes("gif") ? "gif" : "jpg";
+    const extension = candidate.mime.includes("svg") ? "svg" : candidate.mime.includes("png") ? "png" : candidate.mime.includes("gif") ? "gif" : candidate.mime.includes("webp") ? "webp" : "jpg";
     const sourceLabel = candidate.source + " — " + candidate.pageUrl;
     if (!APPLY) {
       report.push({ table: row.__table, team: row.name, teamId: row.id, source: sourceLabel,
+        country: row.country, imageUrl: candidate.finalUrl, sourcePage: candidate.pageUrl, candidateLabel: candidate.candidateLabel,
         status: reviewed ? "REVIEWED (dry-run)" : "NEEDS MANUAL RIGHTS AND IDENTITY REVIEW",
         dimensions: candidate.width + "×" + candidate.height, bytes: candidate.buffer.length,
         reason: "Image dimensions alone never authorize publishing. No upload or database write performed." });
@@ -214,9 +235,9 @@ async function main() {
       continue;
     }
     const { data: publicData } = supabase.storage.from(BUCKET).getPublicUrl(objectPath);
-    const { error: updateError } = await supabase.from(row.__table).update({ logo_url: publicData.publicUrl }).eq("id", row.id).is("logo_url", null);
-    if (updateError) {
-      report.push({ table: row.__table, team: row.name, source: sourceLabel, status: "ERROR", reason: "Uploaded but database update failed; object path: " + objectPath + "; " + updateError.message });
+    const { data: updated, error: updateError } = await supabase.from(row.__table).update({ logo_url: publicData.publicUrl }).eq("id", row.id).eq("active", true).or("logo_url.is.null,logo_url.eq.").select("id");
+    if (updateError || updated?.length !== 1) {
+      report.push({ table: row.__table, team: row.name, source: sourceLabel, status: "ERROR", reason: "Uploaded but database update failed; object path: " + objectPath + "; " + (updateError?.message || "Record changed concurrently; existing logo preserved") });
       continue;
     }
     report.push({ table: row.__table, team: row.name, teamId: row.id, source: sourceLabel, status: "SUCCESS", dimensions: candidate.width + "×" + candidate.height, storedUrl: publicData.publicUrl });

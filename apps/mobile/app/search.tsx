@@ -1,3 +1,4 @@
+import { DirectoryCrest } from "../components/DirectoryIdentity";
 import { BrandMoment } from "../components/BrandMoment";
 import { CourtCardPress } from "../components/CourtCardPress";
 import { FlashList, type ListRenderItemInfo } from "@shopify/flash-list";
@@ -164,7 +165,7 @@ export default function SearchScreen() {
       borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:12,backgroundColor:pressed?theme.accentSurface:theme.surface,
     })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}>
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:33,height:33,alignItems:"center",justifyContent:"center",}}>
-        <Ionicons accessible={false} name={marks[group.kind]} size={19} color={theme.accentText}/>
+        {group.kind === "players" || group.kind === "coaches" ? <Ionicons accessible={false} name={marks[group.kind]} size={19} color={theme.accentText}/> : <DirectoryCrest name={row.name || ""} kind={group.kind === "women" ? "women" : group.kind === "teams" ? "teams" : "leagues"} logoUrl={row.logo_url} size={33} publicDirectoryLogo/>}
       </View>
       <View style={{flex:1,minWidth:0,gap:4}}>
         <Text style={{ color:theme.foreground,...type("name",row.name||row.display_name||row.username||state("player")) }}>{row.name || row.display_name || (row.username ? `@${row.username}` : state("player"))}</Text>
