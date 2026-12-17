@@ -6,8 +6,12 @@ export type HoopCamTrim={startMs:number;endMs:number};
 export const HOOPCAM_SPEEDS=[50,100,150,200] as const;
 export type HoopCamSpeed=typeof HOOPCAM_SPEEDS[number];
 export const HOOPCAM_STICKERS=[{id:"bucket",label:"BUCKET"},{id:"andone",label:"AND ONE"},{id:"clutch",label:"CLUTCH"},{id:"defense",label:"LOCKDOWN"},{id:"three",label:"3 POINTS"},{id:"work",label:"WORK MODE"}] as const;
+export const HOOPCAM_EMOJI_STICKERS=[{id:"emoji_ball",label:"🏀"},{id:"emoji_fire",label:"🔥"},{id:"emoji_trophy",label:"🏆"},{id:"emoji_star",label:"⭐"}] as const;
 export const HOOPCAM_STICKER_POSITIONS=["upper","middle","lower"] as const;
-export type HoopCamSticker={id:typeof HOOPCAM_STICKERS[number]["id"];position:typeof HOOPCAM_STICKER_POSITIONS[number]};
+export type HoopCamStickerPosition=typeof HOOPCAM_STICKER_POSITIONS[number]|`xy:${number},${number}`;
+export type HoopCamSticker={id:typeof HOOPCAM_STICKERS[number]["id"]|typeof HOOPCAM_EMOJI_STICKERS[number]["id"];position:HoopCamStickerPosition};
+export function freeStickerPosition(x:number,y:number):HoopCamStickerPosition {if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid sticker placement");return `xy:${Math.max(234,Math.min(766,Math.round(x)))},${Math.max(33,Math.min(967,Math.round(y)))}`;}
+export function parseFreeStickerPosition(position:string){const m=/^xy:(\d{1,3}),(\d{1,3})$/.exec(position);if(!m)return null;const x=Number(m[1]),y=Number(m[2]);return x>=234&&x<=766&&y>=33&&y<=967&&position===`xy:${x},${y}`?{x,y}:null;}
 export const HOOPCAM_INK=[{id:"orange",hex:"#FF6B21"},{id:"white",hex:"#FFFFFF"},{id:"blue",hex:"#4FA3FF"},{id:"green",hex:"#43E07B"}] as const;
 export const HOOPCAM_MAX_STROKES=12,HOOPCAM_MAX_POINTS=80;
 export type HoopCamPoint={x:number;y:number};
@@ -26,7 +30,7 @@ export function hoopCamSpotlightAt(points:HoopCamPoint[],fraction:number):HoopCa
 export const HOOPCAM_TEXT_SIZES=[24,32,40] as const;
 export const HOOPCAM_TEXT_ROTATIONS=[0,45,90,135,180,225,270,315] as const;
 export type HoopCamTextRotation=typeof HOOPCAM_TEXT_ROTATIONS[number];
-export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number];rotation?:number};
+export type HoopCamFloatingText={text:string;x:number;y:number;color:HoopCamStroke["color"];size:typeof HOOPCAM_TEXT_SIZES[number];rotation?:number;alignment?:"left"|"center"|"right"};
 export function rotateHoopCamText(value:number=0,step:1|-1):HoopCamTextRotation{return HOOPCAM_TEXT_ROTATIONS[(Math.round((((value%360)+360)%360)/45)+step+8)%8];}
 export function clampHoopCamTextPoint(x:number,y:number):HoopCamPoint{
  if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid text position");
@@ -38,10 +42,11 @@ export function cleanHoopCamOverlayText(text:string,unicode:boolean){return unic
 export function legacyHoopCamOverlayText(text:string){return !/[^\x20-\x7e]/.test(text);}
 export function validateHoopCamFloatingText(value:HoopCamFloatingText):HoopCamFloatingText{
  if(!value||typeof value.text!=="string"||!value.text.trim()||!validHoopCamOverlayText(value.text,24)||!Number.isInteger(value.x)||value.x<250||value.x>750||!Number.isInteger(value.y)||value.y<200||value.y>800||!HOOPCAM_INK.some(c=>c.id===value.color)||!HOOPCAM_TEXT_SIZES.some(s=>s===value.size)||(value.rotation!==undefined&&(!Number.isInteger(value.rotation)||!((value.rotation>=-180&&value.rotation<=180)||[225,270,315].includes(value.rotation)))))throw Error("Invalid movable text");
- return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size,...(value.rotation?{rotation:value.rotation}:{})};
+ if(value.alignment!==undefined&&!["left","center","right"].includes(value.alignment))throw Error("Invalid text alignment");
+ return {text:value.text,x:value.x,y:value.y,color:value.color,size:value.size,...(value.rotation?{rotation:value.rotation}:{}),...(value.alignment&&value.alignment!=="center"?{alignment:value.alignment}:{})};
 }
 export function encodeHoopCamFloatingText(value:HoopCamFloatingText):string[]{
- const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size),...(t.rotation?[String(t.rotation)]:[])];
+ const t=validateHoopCamFloatingText(value);return [t.text,String(t.x),String(t.y),t.color,String(t.size),...(t.alignment?[String(t.rotation??0),t.alignment]:t.rotation?[String(t.rotation)]:[])];
 }
 export function validateHoopCamDrawing(value:HoopCamStroke[]):HoopCamStroke[]{
  if(!Array.isArray(value)||value.length>HOOPCAM_MAX_STROKES)throw Error("Invalid HoopCam drawing");
@@ -59,7 +64,7 @@ export function hoopCamPoint(x:number,y:number,width:number,height:number):HoopC
  return {x:bound(x/width*1000),y:bound(y/height*1000)};
 }
 export function validateHoopCamSticker(value:HoopCamSticker):HoopCamSticker{
- if(!value||!HOOPCAM_STICKERS.some(s=>s.id===value.id)||!HOOPCAM_STICKER_POSITIONS.some(p=>p===value.position))throw Error("Invalid HoopCam sticker");
+ if(!value||![...HOOPCAM_STICKERS,...HOOPCAM_EMOJI_STICKERS].some(s=>s.id===value.id)||(!HOOPCAM_STICKER_POSITIONS.some(p=>p===value.position)&&!parseFreeStickerPosition(value.position)))throw Error("Invalid HoopCam sticker");
  return {id:value.id,position:value.position};
 }
 export function validateHoopCamTrim(trim:HoopCamTrim):HoopCamTrim{
@@ -107,5 +112,5 @@ export function formatHoopCamStats(points:string,rebounds:string,assists:string,
 // Preview coordinates use the same 720 × 1280 canvas as the native renderers.
 export const HOOPCAM_CANVAS={width:720,height:1280} as const;
 export const HOOPCAM_PREVIEW_TINTS:Record<HoopCamFilter,string>={original:"transparent",golden:"rgba(255,175,80,0.141176)",arena:"rgba(80,139,255,0.117647)",court:"rgba(255,87,51,0.101961)",night:"rgba(36,44,80,0.188235)"};
-export function hoopCamStickerFrame(position:HoopCamSticker["position"]){return {x:192,y:({upper:260,middle:598,lower:936} as const)[position],width:336,height:84};}
+export function hoopCamStickerFrame(position:HoopCamSticker["position"]){const free=parseFreeStickerPosition(position);return {x:free?free.x*720/1000-168:192,y:free?free.y*1280/1000-42:({upper:260,middle:598,lower:936} as const)[position as typeof HOOPCAM_STICKER_POSITIONS[number]],width:336,height:84};}
 export function hoopCamTextFrame(value:HoopCamFloatingText){const v=validateHoopCamFloatingText(value);return {x:v.x*720/1000-180,y:v.y*1280/1000-40,width:360,height:80,fontSize:legacyHoopCamOverlayText(v.text)?Math.min(v.size,332/Math.max(1,v.text.length)):v.size,rotation:v.rotation??0};}

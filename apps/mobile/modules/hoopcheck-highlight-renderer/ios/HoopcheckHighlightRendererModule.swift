@@ -17,6 +17,7 @@ public class HoopcheckHighlightRendererModule: Module {
     Name("HoopcheckHighlightRenderer")
     Function("supportsUnicodeOverlay") { true }
     Function("supportsRotatedOverlay") { true }
+    Function("supportsAdvancedOverlay") { true }
     AsyncFunction("muteReelSource") { (input: String, output: String) async throws -> [String: Any] in
       try await self.reelRenderer.join([input], output, mute: true)
     }
@@ -101,9 +102,17 @@ private actor HighlightRenderer {
     let floatingLayer = try makeFloatingText(floatingText)
     let spotlightPoints = try parseSpotlight(spotlight)
     guard spotlightPoints.isEmpty || (startMs == 0 && endMs == -1 && speed == 100) else { throw HighlightFailure.unavailable }
-    let stickerLabels = ["": "", "bucket": "BUCKET", "andone": "AND ONE", "clutch": "CLUTCH", "defense": "LOCKDOWN", "three": "3 POINTS", "work": "WORK MODE"]
+    let stickerLabels = ["": "", "bucket": "BUCKET", "andone": "AND ONE", "clutch": "CLUTCH", "defense": "LOCKDOWN", "three": "3 POINTS", "work": "WORK MODE", "emoji_ball": "🏀", "emoji_fire": "🔥", "emoji_trophy": "🏆", "emoji_star": "⭐"]
     let stickerY: [String: CGFloat] = ["upper": 936, "middle": 598, "lower": 260]
-    guard let stickerLabel = stickerLabels[stickerId], let y = stickerY[stickerPosition] else { throw HighlightFailure.unavailable }
+    guard let stickerLabel = stickerLabels[stickerId] else { throw HighlightFailure.unavailable }
+    let stickerX: CGFloat
+    let y: CGFloat
+    if let presetY = stickerY[stickerPosition] { stickerX = 192; y = presetY }
+    else {
+      let fields = stickerPosition.hasPrefix("xy:") ? stickerPosition.dropFirst(3).split(separator: ",") : []
+      guard fields.count == 2, let x = Int(fields[0]), let centerY = Int(fields[1]), (234...766).contains(x), (33...967).contains(centerY), stickerPosition == "xy:\(x),\(centerY)" else { throw HighlightFailure.unavailable }
+      stickerX = CGFloat(x)*720/1000-168; y = CGFloat(1000-centerY)*1280/1000-42
+    }
     let titles = ["none": "", "gameday": "GAME DAY", "training": "TRAINING", "highlight": "HIGHLIGHT", "spotlight": "PLAYER SPOTLIGHT", "scoreboard": "SCOREBOARD", "stats": "PLAYER STATS"]
     guard let title = titles[preset], validOverlayText(caption, limit: 40) else { throw HighlightFailure.unavailable }
     guard !busy else { throw HighlightFailure.unavailable }
@@ -200,12 +209,12 @@ private actor HighlightRenderer {
     logoLayer.fillRule = .evenOdd
     parentLayer.addSublayer(logoLayer)
     if !stickerLabel.isEmpty {
-      let badge = CALayer(); badge.frame = CGRect(x: 192, y: y, width: 336, height: 84)
+      let badge = CALayer(); badge.frame = CGRect(x: stickerX, y: y, width: 336, height: 84)
       badge.cornerRadius = 20; badge.backgroundColor = CGColor(red: 0.78, green: 0.29, blue: 0.07, alpha: 0.97)
       badge.borderWidth = 3; badge.borderColor = CGColor(gray: 1, alpha: 1)
       let text = CATextLayer(); text.string = stickerLabel; text.fontSize = 38; text.foregroundColor = CGColor(gray: 1, alpha: 1)
       text.alignmentMode = .center; text.contentsScale = 2; text.frame = CGRect(x: 8, y: 16, width: 320, height: 52)
-      badge.addSublayer(text); parentLayer.addSublayer(badge)
+      if stickerId.hasPrefix("emoji_") { badge.addSublayer(shapedOverlay(stickerLabel, frame: CGRect(x: 8, y: 0, width: 320, height: 84), size: 50, color: .white, centered: true)) } else { badge.addSublayer(text) }; parentLayer.addSublayer(badge)
     }
     if !title.isEmpty || !caption.isEmpty {
       let panel = CALayer()
@@ -291,8 +300,8 @@ private actor HighlightRenderer {
   }
 
   // UIKit performs script shaping, natural bidi layout and system font/emoji fallback before compositing.
-  private func shapedOverlay(_ value: String, frame: CGRect, size: CGFloat, color: UIColor, centered: Bool) -> CALayer {
-    let paragraph = NSMutableParagraphStyle(); paragraph.alignment = centered ? .center : .natural; paragraph.baseWritingDirection = .natural; paragraph.lineBreakMode = .byClipping
+  private func shapedOverlay(_ value: String, frame: CGRect, size: CGFloat, color: UIColor, centered: Bool, alignment: String? = nil) -> CALayer {
+    let paragraph = NSMutableParagraphStyle(); paragraph.alignment = alignment == "left" ? .left : alignment == "right" ? .right : centered ? .center : .natural; paragraph.baseWritingDirection = .natural; paragraph.lineBreakMode = .byClipping
     var fontSize = size
     func attributed(_ size: CGFloat) -> NSAttributedString {
       NSAttributedString(string: value, attributes: [.font: UIFont.systemFont(ofSize: size), .foregroundColor: color, .paragraphStyle: paragraph])
@@ -310,18 +319,20 @@ private actor HighlightRenderer {
   private func makeFloatingText(_ fields: [String]) throws -> CALayer? {
     if fields.isEmpty { return nil }
     let colors: [String: CGColor] = ["orange": CGColor(red: 1, green: 107/255, blue: 33/255, alpha: 1), "white": CGColor(gray: 1, alpha: 1), "blue": CGColor(red: 79/255, green: 163/255, blue: 1, alpha: 1), "green": CGColor(red: 67/255, green: 224/255, blue: 123/255, alpha: 1)]
-    guard (fields.count == 5 || fields.count == 6), !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, validOverlayText(fields[0], limit: 24), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
-    let rotation = fields.count == 6 ? Int(fields[5]) : 0
+    guard (5...7).contains(fields.count), !fields[0].trimmingCharacters(in: .whitespaces).isEmpty, validOverlayText(fields[0], limit: 24), let x = Int(fields[1]), (250...750).contains(x), let y = Int(fields[2]), (200...800).contains(y), let color = colors[fields[3]], let size = Int(fields[4]), [24,32,40].contains(size) else { throw HighlightFailure.unavailable }
+    let rotation = fields.count >= 6 ? Int(fields[5]) : 0
+    let alignment = fields.count == 7 ? fields[6] : "center"
+    guard ["left","center","right"].contains(alignment) else { throw HighlightFailure.unavailable }
     guard let degrees = rotation, ((-180...180).contains(degrees) || [225,270,315].contains(degrees)) else { throw HighlightFailure.unavailable }
     let panel = CALayer(); panel.frame = CGRect(x: CGFloat(x)*720/1000-180, y: CGFloat(1000-y)*1280/1000-40, width: 360, height: 80)
     panel.setAffineTransform(CGAffineTransform(rotationAngle: -CGFloat(degrees) * .pi / 180))
     panel.cornerRadius = 12; panel.backgroundColor = CGColor(gray: 0, alpha: 0.82)
     if !fields[0].utf8.allSatisfy({ $0 >= 32 && $0 <= 126 }) {
-      panel.addSublayer(shapedOverlay(fields[0], frame: CGRect(x: 12, y: 0, width: 336, height: 80), size: CGFloat(size), color: UIColor(cgColor: color), centered: true)); return panel
+      panel.addSublayer(shapedOverlay(fields[0], frame: CGRect(x: 12, y: 0, width: 336, height: 80), size: CGFloat(size), color: UIColor(cgColor: color), centered: true, alignment: alignment)); return panel
     }
     let label = CATextLayer(); label.string = fields[0]; label.foregroundColor = color
     let font = min(CGFloat(size), 332 / CGFloat(max(1, fields[0].count)))
-    label.fontSize = font; label.alignmentMode = .center; label.contentsScale = 2; label.truncationMode = .end
+    label.fontSize = font; label.alignmentMode = alignment == "left" ? .left : alignment == "right" ? .right : .center; label.contentsScale = 2; label.truncationMode = .end
     label.frame = CGRect(x: 12, y: (80-font*1.4)/2, width: 336, height: font*1.4)
     panel.addSublayer(label); return panel
   }
