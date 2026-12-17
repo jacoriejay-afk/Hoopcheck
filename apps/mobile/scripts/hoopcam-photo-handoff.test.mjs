@@ -16,7 +16,7 @@ test("HoopCam captures local photos without a verification evidence mode",()=>{
 test("HoopCam photos need explicit review and never use the raw-video export path",()=>{
   const studio=read("components/HoopCamPhotoStudio.tsx");
   const composer=read("components/MediaPostComposer.tsx");
-  assert.match(studio,/libraryOnly cameraPhoto=\{photo\} caption=\{caption\}/);
+  assert.match(studio,/libraryOnly cameraPhoto=\{photo\} cameraPhotoSuspended=\{suspended\} caption=\{caption\}/);
   assert.match(studio,/await token\(\);[\s\S]*Sharing.shareAsync\(current.uri/);
   assert.match(studio,/cameraPhotoCanPublish=\{canPublish\} cameraPhotoShare=\{share\}/);
   assert.match(composer,/const activePhoto=photos\[0\]/);
@@ -46,7 +46,7 @@ test("Chat camera output stays as the active caller's JPEG draft pending an expl
 test("cancelling a photo retake keeps the existing reviewed photo, caption, and edits mounted",()=>{
   const screen=read("components/PrivateVideoCapture.tsx");
   const studio=read("components/HoopCamPhotoStudio.tsx");
-  assert.match(screen,/if\(photo&&purpose==="highlight"\)return <><HoopCamPhotoStudio key=\{photo.uri\}/);
+  assert.match(screen,/if\(photo&&purpose==="highlight"\)return <>\{!accessVerified\?accessPending:null\}<HoopCamPhotoStudio key=\{photo.uri\}/);
   assert.match(screen,/openingCamera=\{busy\|\|open!==null\} cameraError=\{message\}/);
   assert.match(screen,/onExit=\{clear\}[\s\S]*?\/>\{cameraModal\}<\/>/);
   assert.doesNotMatch(screen,/if\(photo&&open===null/);

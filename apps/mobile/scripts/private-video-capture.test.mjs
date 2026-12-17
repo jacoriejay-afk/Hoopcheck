@@ -23,10 +23,10 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.match(screen,/return retainVideo\(capture\.video\.uri\)/);
  assert.match(screen,/function retainVideo\(source:string\)\{\s*try\{const video=prepareCameraVideo\(source\)/);
  assert.match(screen,/if\(purpose!=="highlight"\|\|lock.current\|\|open!==null\|\|!current\(epoch\)\)return;/);
- assert.match(screen,/discardCameraFile\(previous\)/);
+ assert.match(screen,/hoopCamPreviewLifetime\.discard\(previous,\(\)=>discardCameraFile\(previous\)\)/);
  assert.match(screen,/onAuthStateChange/);
- assert.match(screen,/if\(state!=="background"\)return;/);
- assert.match(screen,/generation\.current\+\+;uploadAbort\.current\?\.abort\(\);captureEpoch\.current\.invalidate\(\);setOpen\(null\)/);
+ assert.match(screen,/if\(state==="background"\)interrupt\(false\)/);
+ assert.match(screen,/generation\.current\+\+;uploadAbort\.current\?\.abort\(\);\s*if\(closeCamera\)\{captureEpoch\.current\.invalidate\(\);setOpen\(null\)/);
  assert.doesNotMatch(screen,/\.rpc\(|fetch\(|shareAsync|uploadAsync|uploadToSignedUrl|verificationVideoSubmission|\.getPublicUrl\(/);
  assert.match(camera,/verification\|\|videoOnly\?"video":photoOnly\?"picture":null/);
  assert.match(camera,/mode,setMode\] = useState<CameraMode>\(fixedMode\?\?"picture"\)/);
@@ -59,7 +59,7 @@ test("highlight preview and explicit share use only the branded receipt and curr
  assert.match(screen,/token!==brandToken.current/);
  assert.match(screen,/await renderPrivateHighlight\(local,scope\)/);
  assert.match(screen,/await sharePrivateHighlight\(receipt,scope\)/);
- assert.match(screen,/uri=\{branded\?\.uri\?\?uri\}/);
+ assert.match(screen,/const source=branded\?\.uri\?\?uri/);assert.match(screen,/<HoopCamVideoPreview [^>]+uri=\{source\}/);
  assert.match(screen,/discardBranded\(\);setBranded\(null\)/);
  assert.match(bridge,/trustedReceipts.has\(receipt\)/);
  assert.match(bridge,/await Sharing.shareAsync\(receipt.uri/);
@@ -68,8 +68,10 @@ test("highlight preview and explicit share use only the branded receipt and curr
 
 test("highlight recording does not mount when branded export renderer is missing",()=>{
  const screen=read("../components/PrivateVideoCapture.tsx");
- const guard=screen.indexOf('if(purpose==="highlight"&&!highlightRendererAvailable())');
- assert.ok(guard>=0&&guard<screen.indexOf("return <CaptureContent"));
+ assert.match(screen,/const eligibleAccount=account&&privateCaptureAllowed\([^\n]+\)&&highlightRendererAvailable\(\)\?account:null/);
+ assert.match(screen,/const grant=!loading&&!offline&&eligibleAccount\?eligibleAccount:null/);
+ assert.match(screen,/accessVerified=\{grant!==null\}/);
+ assert.match(screen,/if\(!accessVerified\)return accessPending/);
 });
 
 test("the old verification video route opens Verification Center, not a camera",()=>{
