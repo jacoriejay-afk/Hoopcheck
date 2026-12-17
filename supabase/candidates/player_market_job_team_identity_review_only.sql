@@ -32,10 +32,10 @@ BEGIN
  WHERE j.id=ANY(p_jobs) AND hoopcheck_player_market.job_visible(j.id,a);
 END $fn$;
 REVOKE ALL ON FUNCTION public.player_market_job_team_ids(uuid[]) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.player_market_job_team_ids(uuid[]) TO authenticated;
 -- Ownership transfer requires CREATE for the new owner. Only grant it inside
 -- the same transaction, revoke immediately, and assert the original ACL.
 GRANT CREATE ON SCHEMA public TO hoopcheck_market_executor;
 ALTER FUNCTION public.player_market_job_team_ids(uuid[]) OWNER TO hoopcheck_market_executor;
 REVOKE CREATE ON SCHEMA public FROM hoopcheck_market_executor;
 DO $acl$ BEGIN IF has_schema_privilege('hoopcheck_market_executor','public','CREATE') THEN RAISE EXCEPTION 'Unexpected schema creation privilege'; END IF; END $acl$;
-GRANT EXECUTE ON FUNCTION public.player_market_job_team_ids(uuid[]) TO authenticated;
