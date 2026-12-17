@@ -1,3 +1,4 @@
+import { connectionCounts } from "../src/native/connectionPresentation";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -51,7 +52,7 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts, rev
         const [posts, followers, following, pinned] = await read(() => Promise.allSettled([
           canReadPosts ? supabase.from("feed_posts").select("id",{count:"exact",head:true}).eq("author_id",profileId).eq("status","approved").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
           supabase.rpc("get_follow_count",{p_target_type:"player",p_target_id:profileId}).setHeader("Authorization",header).abortSignal(controller.signal),
-          own ? supabase.from("follow_relationships").select("id",{count:"exact",head:true}).eq("follower_id",viewerId).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
+          own ? supabase.rpc("get_public_follow_list",{p_mode:"following",p_target_type:null,p_target_id:null,p_user_id:viewerId}).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
           courtsideFeatures.playerHighlightCollection && canReadPosts ? supabase.from("feed_posts").select("id,body,author_id,status,is_pinned,expires_at").eq("author_id",profileId).eq("status","approved").eq("is_pinned",true).is("expires_at",null).order("pinned_at",{ascending:false}).order("id").limit(6).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
         ]));
         const pins = pinned.status === "fulfilled" && pinned.value && !pinned.value.error && Array.isArray(pinned.value.data)
@@ -64,10 +65,12 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts, rev
         if (!await accessStillVisible()) return;
         const after = await read(() => supabase.auth.getSession());
         if (!active || controller.signal.aborted || after.error || after.data.session?.user.id !== viewerId || after.data.session.access_token !== token) return;
+        let people:number|null=null;
+        if(own&&following.status==="fulfilled"&&following.value&&!following.value.error){try{people=connectionCounts(following.value.data,"player").people;}catch{/* Unknown is not zero. */}}
         setSnapshot({scope,highlights,counts:{
           posts:posts.status==="fulfilled"&&posts.value&&!posts.value.error?verifiedSocialCount(posts.value.count):null,
           followers:followers.status==="fulfilled"&&followers.value&&!followers.value.error?verifiedSocialCount(followers.value.data):null,
-          following:own&&following.status==="fulfilled"&&following.value&&!following.value.error?verifiedSocialCount(following.value.count):null,
+          following:people,
         }});
       } catch { /* Missing or unverified counts stay hidden. */ }
       finally {clearTimeout(timer);}

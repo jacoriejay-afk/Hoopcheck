@@ -40,7 +40,7 @@ import { supabase } from "../src/lib/supabase";
 import { useNetwork } from "../src/native/network";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { readWithDeadline } from "../src/native/readDeadline";
-import { visibleConnections } from "../src/native/connectionPresentation";
+import { connectionCounts } from "../src/native/connectionPresentation";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { profileCovers, profileSocialFields, readOwnAppearance, validProfileSocialUrl, readOwnProfile, type OwnProfile, type ProfileAppearance } from "../src/native/profileEditor";
 
@@ -185,7 +185,7 @@ export default function AccountScreen() {
         const after=await readWithDeadline(()=>supabase.auth.getSession());
         if(!live||controller.signal.aborted||after.error||!after.data.session||after.data.session.user.id!==uid||after.data.session.access_token!==session.data.session.access_token)return;
         let people:number|null=null,teams:number|null=null;
-        if(connections.status==="fulfilled"&&!connections.value.error){try{const rows=visibleConnections(connections.value.data,role!);people=new Set(rows.filter(row=>row.target_type!=="team").map(row=>row.target_id)).size;teams=new Set(rows.filter(row=>row.target_type==="team").map(row=>row.target_id)).size;}catch{/* Unavailable is not zero. */}}
+        if(connections.status==="fulfilled"&&!connections.value.error){try{({people,teams}=connectionCounts(connections.value.data,role!));}catch{/* Unavailable is not zero. */}}
         const count=(result:typeof posts)=>result.status==="fulfilled"&&result.value&&!result.value.error&&typeof result.value.count==="number"&&Number.isSafeInteger(result.value.count)&&result.value.count>=0?result.value.count:null;
         const reviewData=reviews.status==="fulfilled"&&!reviews.value?.error?reviews.value?.data:null;
         const reviewCount=reviewData&&reviewData.owner_id===uid&&typeof reviewData.count==="number"&&Number.isSafeInteger(reviewData.count)&&reviewData.count>=0?reviewData.count:null;
