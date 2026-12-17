@@ -225,7 +225,8 @@
       "fix/reel-worker-install-ffmpeg": false,
       "fix/build27-profile-community-polish": false,
       "fix/build26-recording-polish-20261217": false,
-      "feature/dm-1-basic-hoopchat": false
+      "feature/dm-1-basic-hoopchat": false,
+      "fix/ios-feature-discovery-holds": false
     }
   }
 }
