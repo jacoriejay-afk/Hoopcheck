@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { GlassSurface } from "../components/GlassSurface";
 import { useState } from "react";
 import { useRouter } from "expo-router";
@@ -46,7 +47,7 @@ export default function WelcomeScreen() {
           </View>
         <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>
           {([
-            { label: "Game Schedule", icon: "basketball-outline", action: () => router.push("/fan-live") },
+            ...(gameSchedulePublished?[{ label: "Game Schedule", icon: "basketball-outline" as const, action: () => router.push("/fan-live") }]:[]),
             { label: "Pre-sign check", icon: "shield-checkmark-outline", action: () => router.push("/pre-sign") },
           ] as const).map((item, index) => <Pressable key={item.label} accessibilityRole="button" onPress={item.action}
             style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 10,

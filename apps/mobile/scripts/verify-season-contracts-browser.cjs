@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Synthetic localhost default-build and seasonal-contract checks. */
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const gate=fs.readFileSync(require('node:path').join(__dirname,'../../../lib/game-schedule/release.ts'),'utf8').match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(gate,'Missing Game Schedule release switch');
+const gameSchedulePublished=gate[1]==='true';
 const base=process.env.NATIVE_TEST_URL||'http://127.0.0.1:8102';if(!['127.0.0.1','localhost'].includes(new URL(base).hostname))throw Error('Local fixtures only');
 const id=n=>`11111111-1111-4111-8111-${String(n).padStart(12,'0')}`,uid=id(1),league=id(2),current=id(3),past=id(4);
 const output=process.env.SEASON_SCREENSHOTS||'/tmp/phase3d-season-screens';
@@ -65,7 +68,7 @@ async function verify(browser,theme){
   await page.goto(base+'/teams/'+current);assert.equal(await page.getByRole('tab',{name:'Roster',exact:true}).count(),0);await page.getByRole('tab',{name:'Stats',exact:true}).click();await page.getByText('Trust Index access follows your HoopCheck membership.',{exact:true}).waitFor();await require('./compact-layout.cjs').capture(page,{path:`${output}/default-roster-${theme}.png`,fullPage:true});
   await page.goto(base+'/players/'+uid);await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Career history is unavailable in this release.',{exact:true}).scrollIntoViewIfNeeded();await page.getByText('Verified current link',{exact:true}).scrollIntoViewIfNeeded();await require('./compact-layout.cjs').capture(page,{path:`${output}/owner-team-links-${theme}.png`,fullPage:true});await page.getByRole('tab',{name:'Career Passport',exact:true}).click();await page.getByRole('button',{name:'Preview Player Passport',exact:true}).click();await page.getByRole('button',{name:'Export & share PDF',exact:true}).click();await page.getByText('Passport file sharing is available in the iOS and Android app.',{exact:true}).waitFor();
   await require('./compact-layout.cjs').capture(page,{path:`${output}/default-passport-${theme}.png`,fullPage:true});
-  assert.ok(!calls.some(path=>/player_career_stops|team_roster_spots|fan_live_team_provider_map|player_contact_requests/.test(path)));assert.ok(!calls.includes('/rest/v1/profiles'));assert.ok(calls.includes('/api/game-predictions'),'Native schedule must use authenticated free-player fixture access');assert.ok(!calls.includes('/rest/v1/fan_live_games'),'Free player must not read the paid live-game table');assert.deepEqual(errors,[]);
+  assert.ok(!calls.some(path=>/player_career_stops|team_roster_spots|fan_live_team_provider_map|player_contact_requests/.test(path)));assert.ok(!calls.includes('/rest/v1/profiles'));assert.equal(calls.includes('/api/game-predictions'),gameSchedulePublished,gameSchedulePublished?'Native schedule must use authenticated free-player fixture access':'A paused Game Schedule must not request even the free-player fixture feed');assert.ok(!calls.includes('/rest/v1/fan_live_games'),'Free player must not read the paid live-game table');assert.deepEqual(errors,[]);
   console.log(`PASS ${theme}: exact historical/current season, no mixed clubs, empty/error/retry, default-off undeployed data, owner Passport preserved`);
  }finally{await context.close();}
 }

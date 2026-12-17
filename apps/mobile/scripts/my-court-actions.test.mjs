@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  courtChoices, defaultCourtActions, normalizeCourtActions, toggleCourtAction,
+  COURT_ACTIONS, courtChoices, defaultCourtActions, normalizeCourtActions, toggleCourtAction,
 } from "../src/native/myCourtActions.ts";
 
 const free = { feed: false, hoopgroups: false };
 const eligible = { feed: true, hoopgroups: true };
 
 test("My Court selects compact role-specific defaults from verified features", () => {
-  assert.deepEqual(defaultCourtActions("player", eligible), ["teams", "live", "chat", "feed"]);
-  assert.deepEqual(defaultCourtActions("player", free), ["teams", "live", "chat", "clubgroups"]);
-  assert.deepEqual(defaultCourtActions("fan", free), ["live", "clubgroups", "teams", "chat"]);
+  assert.deepEqual(defaultCourtActions("player", eligible), ["teams", "chat", "feed", "clubgroups"]);
+  assert.deepEqual(defaultCourtActions("player", free), ["teams", "chat", "clubgroups", "players"]);
+  assert.deepEqual(defaultCourtActions("fan", free), ["clubgroups", "teams", "chat", "leagues"]);
   assert.deepEqual(defaultCourtActions("scout", free), ["players", "leagues", "chat", "teams"]);
   assert.equal(courtChoices("player", free).some(action => action.id === "feed"), false);
   assert.equal(courtChoices("player", free).some(action => action.id === "hoopgroups"), false);
@@ -20,8 +20,8 @@ test("My Court selects compact role-specific defaults from verified features", (
 });
 
 test("My Court restores only allowlisted, currently enabled actions", () => {
-  assert.deepEqual(normalizeCourtActions(["hoopgroups", "feed", "live", "live", "players", "/admin", "chat"], "fan", free), ["live", "chat"]);
-  assert.deepEqual(normalizeCourtActions(["hoopgroups", "feed", "live", "players", "chat"], "player", eligible), ["hoopgroups", "feed", "live", "players"]);
+  assert.deepEqual(normalizeCourtActions(["hoopgroups", "feed", "live", "live", "players", "/admin", "chat"], "fan", free), ["chat"]);
+  assert.deepEqual(normalizeCourtActions(["hoopgroups", "feed", "live", "players", "chat"], "player", eligible), ["hoopgroups", "feed", "players", "chat"]);
   assert.deepEqual(normalizeCourtActions('["teams"]', "player", free), defaultCourtActions("player", free));
   assert.deepEqual(normalizeCourtActions(["/admin"], "player", free), defaultCourtActions("player", free));
   assert.equal(normalizeCourtActions(new Array(100).fill("teams"), "player", free).length, 1);
@@ -32,13 +32,14 @@ test("My Court edit keeps one to four destinations and preserves chosen order", 
   selected = toggleCourtAction(selected, "teams", "player", free);
   assert.deepEqual(selected, ["teams"]);
   selected = toggleCourtAction(selected, "live", "player", free);
-  assert.deepEqual(selected, ["teams", "live"]);
+  assert.deepEqual(selected, ["teams"]);
+  selected = toggleCourtAction(selected, "leagues", "player", free);
   selected = toggleCourtAction(selected, "chat", "player", free);
   selected = toggleCourtAction(selected, "clubgroups", "player", free);
   assert.equal(selected.length, 4);
   assert.deepEqual(toggleCourtAction(selected, "players", "player", free), selected);
   assert.deepEqual(toggleCourtAction(selected, "feed", "player", free), selected);
-  assert.deepEqual(toggleCourtAction(selected, "teams", "player", free), ["live", "chat", "clubgroups"]);
+  assert.deepEqual(toggleCourtAction(selected, "teams", "player", free), ["leagues", "chat", "clubgroups"]);
 });
 
 test("recovered basketball shortcuts retain verified role and feature boundaries", () => {
@@ -58,7 +59,7 @@ test("every allowlisted My Court shortcut has a real custom Arena glyph",()=>{
  const iconSource=readFileSync(new URL("../components/ArenaIcon.tsx",import.meta.url),"utf8");
  const mapping=component.match(/const actionIcons:[^=]+= \{([^}]+)\}/)?.[1];assert.ok(mapping);
  const pairs=Object.fromEntries([...mapping.matchAll(/(?:"([^"]+)"|([\w-]+))\s*:\s*"([^"]+)"/g)].map(m=>[m[1]||m[2],m[3]]));
- const ids=new Set(["player","fan","coach","scout","manager"].flatMap(role=>courtChoices(role,eligible).map(action=>action.id)));
+ const ids=new Set(COURT_ACTIONS.map(action=>action.id));
  assert.deepEqual(new Set(Object.keys(pairs)),ids);
  for(const glyph of Object.values(pairs))assert.ok(iconSource.includes('    '+glyph+':')||iconSource.includes('    "'+glyph+'":'),"Missing custom glyph "+glyph);
 });

@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../../../lib/game-schedule/release";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Platform, ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
@@ -31,13 +32,13 @@ export default function MyAttendance(){
    <View style={cardStyle}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Self Check-in</Text>
     <Text style={{color:t.muted}}>Listed game · Private · Unverified</Text>
-    {allowed?<Button secondary onPress={()=>router.push("/fan-live")}>Choose a listed game</Button>:<Text style={{color:t.muted}}>New listed-game attendance is unavailable for this account.</Text>}
+    {gameSchedulePublished ? (allowed?<Button secondary onPress={()=>router.push("/fan-live")}>Choose a listed game</Button>:<Text style={{color:t.muted}}>New listed-game attendance is unavailable for this account.</Text>) : <Text style={{color:t.muted}}>Listed-game check-in is paused with Game Schedule.</Text>}
     {privacyEnabled?<Button secondary onPress={()=>router.push("/account/attendance-privacy")}>Listed-game attendance privacy</Button>:null}
    </View>
    <View style={cardStyle}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Verified Check-in</Text>
     <Text style={{color:t.muted}}>Authorized venue · Evidence required. A submitted request is not verified attendance.</Text>
-    {NATIVE2_ENABLED.arenaCheckIn&&eligible?<Button secondary onPress={()=>router.push("/fan-live")}>Check venue availability in Game Schedule</Button>:<Text style={{color:t.muted}}>Restricted availability · requires an eligible account and an approved venue.</Text>}
+    {gameSchedulePublished&&NATIVE2_ENABLED.arenaCheckIn&&eligible?<Button secondary onPress={()=>router.push("/fan-live")}>Check venue availability in Game Schedule</Button>:<Text style={{color:t.muted}}>Restricted availability · requires an eligible account and an approved venue.</Text>}
    </View>
    {allowed?<ArenaSelfAttendance key={account.user.id} owner={account.user.id} gameId="" historyOnly/>:null}
   </View>:<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{loading?"Checking attendance eligibility…":"Sign in to access attendance and privacy controls."}</Text>}

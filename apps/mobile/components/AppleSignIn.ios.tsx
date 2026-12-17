@@ -7,6 +7,8 @@ import { supabase, supabaseConfigurationError } from "../src/lib/supabase";
 import { pendingSignup } from "../src/native/socialSignup";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { takeDestination } from "../src/native/pendingDestination";
+import {readStableMfaSession,sameAuthSessionToken} from "../../../lib/auth/mfa-core";
+import {awaitAppleMfaHandoff} from "../src/native/appleMfaHandoff";
 import type { Session, User } from "@supabase/supabase-js";
 
 type AppleCredentials = { provider: "apple"; token: string; nonce: string };
@@ -17,6 +19,7 @@ export default function AppleSignIn({ disabled, onBusyChange }: Props) {
   const [available, setAvailable] = useState(false);
   const active = useRef(true);
   const busy = useRef(false);
+  const handoff = useRef<AbortController|null>(null);
   useEffect(() => {
     active.current = true;
     // Keep the feature disabled until the backend onboarding and revocation
@@ -24,7 +27,7 @@ export default function AppleSignIn({ disabled, onBusyChange }: Props) {
     if (process.env.EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED === "true") {
       void AppleAuthentication.isAvailableAsync().then(value => { if (active.current) setAvailable(value); }).catch(() => {});
     }
-    return () => { active.current = false; };
+    return () => { active.current = false; handoff.current?.abort(); };
   }, []);
 
   async function signIn() {
@@ -34,6 +37,8 @@ export default function AppleSignIn({ disabled, onBusyChange }: Props) {
     if (typeof begin !== "function") { Alert.alert("Apple sign-in unavailable", "Please sign in using another method."); return; }
     busy.current = true;
     onBusyChange(true);
+    const continuation=new AbortController();
+    handoff.current=continuation;
     try {
       // Capture the intent before invoking Apple; never fall back to an unguarded exchange.
       const exchange = (begin as () => Exchange)();
@@ -51,30 +56,50 @@ export default function AppleSignIn({ disabled, onBusyChange }: Props) {
       if (result.error || !result.data.user || !result.data.session || !active.current) throw new Error("Apple identity could not be verified.");
       const uid = result.data.user.id;
       const current = await supabase.auth.getSession();
-      if (!active.current || current.error || current.data.session?.user.id !== uid) return;
+      if (!active.current || current.error || current.data.session?.user.id !== uid ||
+          !sameAuthSessionToken(result.data.session.access_token,current.data.session.access_token)) return;
       const origin = new URL(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online");
       if (origin.protocol !== "https:" || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash)
         throw new Error("Invalid authorization service.");
       origin.pathname = "/api/auth/apple-authorization";
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 25000);
+      let authorizationStored=false;
       try {
         const stored = await fetch(origin.href, {
           method: "POST", redirect: "error", signal: ctrl.signal,
           headers: { Authorization: "Bearer " + result.data.session.access_token, "Content-Type": "application/json" },
           body: JSON.stringify({ code: credentials.authorizationCode, identityToken: credentials.identityToken, rawNonce: nonce }),
         });
-        if (!stored.ok || (await stored.json())?.stored !== true) throw new Error("Apple authorization was not confirmed.");
-      } finally { clearTimeout(timer); }
+        authorizationStored=stored.ok && (await stored.json())?.stored===true;
+      } catch { /* Fail closed after any required authenticator prompt. */ } finally { clearTimeout(timer); }
       const afterStorage = await supabase.auth.getSession();
-      if (!active.current || afterStorage.error || afterStorage.data.session?.user.id !== uid) return;
+      if (!active.current || afterStorage.error || afterStorage.data.session?.user.id !== uid ||
+          !sameAuthSessionToken(result.data.session.access_token,afterStorage.data.session.access_token)) return;
       if (pendingSignup(result.data.user)) {
+        if(!authorizationStored)throw Error("Apple authorization was not confirmed.");
         router.replace({ pathname: "/sign-up", params: { social: "1" } });
         return;
       }
       if (result.data.user.role !== "authenticated") throw new Error("Account setup is incomplete.");
-      const profile = await supabase.from("profiles").select("username").eq("id", uid).maybeSingle();
+      // An Apple exchange can succeed at AAL1 while the existing AppLock
+      // challenge is presented. Do not query protected profile state or show
+      // a generic Apple failure over the authenticator.
+      const verified=await awaitAppleMfaHandoff({
+        owner:uid,token:result.data.session.access_token,signal:continuation.signal,
+        readVerified:()=>readStableMfaSession(supabase,uid),
+        subscribe:notify=>{
+          const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+            if(event!=="INITIAL_SESSION")notify(session?.access_token??null,session?.user.id??null);
+          });
+          return ()=>data.subscription.unsubscribe();
+        },
+      });
+      if(!active.current||!verified)return;
+      if(!authorizationStored)throw Error("Apple authorization was not confirmed.");
+      const profile = await supabase.from("profiles").select("username").eq("id", uid).setHeader("Authorization","Bearer "+verified.token).maybeSingle();
       const finalSession = await supabase.auth.getSession();
-      if (!active.current || finalSession.error || finalSession.data.session?.user.id !== uid) return;
+      if (!active.current || finalSession.error || finalSession.data.session?.user.id !== uid ||
+          !sameAuthSessionToken(verified.token,finalSession.data.session.access_token)) return;
       if (profile.error || !profile.data) throw new Error("Account profile could not be verified.");
       recordFreshSignIn(uid);
       router.replace((!profile.data.username?.trim() ? "/choose-username" : takeDestination() ?? "/dashboard") as "/dashboard");
@@ -83,6 +108,8 @@ export default function AppleSignIn({ disabled, onBusyChange }: Props) {
         Alert.alert("Apple sign-in unavailable", "Please try again or use your existing sign-in method.");
       }
     } finally {
+      continuation.abort();
+      if(handoff.current===continuation)handoff.current=null;
       busy.current = false;
       if (active.current) onBusyChange(false);
     }
