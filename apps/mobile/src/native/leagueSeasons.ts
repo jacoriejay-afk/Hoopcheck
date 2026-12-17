@@ -1,7 +1,7 @@
 import { awaitAbortable } from "./awaitAbortable.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export type LeagueClub = { id: string; name: string; country: string | null; archived?: true };
+export type LeagueClub = { id: string; name: string; country: string | null; logo_url?: string | null; archived?: true };
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100; // explicit safety ceiling; never report a capped result as complete.
 type PageResult<T> = { data: T[] | null; error: unknown };
@@ -36,7 +36,7 @@ export async function readLeagueClubs(client: SupabaseClient, leagueId: string, 
     }
     const [direct, linked] = await Promise.all([
       season ? Promise.resolve({ rows: [] as LeagueClub[], limited: false }) :
-        readPages<LeagueClub>((from, to) => client.from("teams").select("id,name,country").eq("league_id", leagueId).eq("active", true).order("id").range(from, to).abortSignal(controller.signal), controller.signal),
+        readPages<LeagueClub>((from, to) => client.from("teams").select("id,name,country,logo_url").eq("league_id", leagueId).eq("active", true).order("id").range(from, to).abortSignal(controller.signal), controller.signal),
       readPages<{team_id: string}>((from, to) => {
         let membership = client.from("team_league_memberships").select("team_id").eq("league_id", leagueId);
         if (season) membership = membership.eq("season", season);
@@ -53,8 +53,9 @@ export async function readLeagueClubs(client: SupabaseClient, leagueId: string, 
     for (let i = 0; i < ids.length; i += PAGE_SIZE) {
       const batch = ids.slice(i, i + PAGE_SIZE);
       const result = await readPages<LeagueClub & { active?: boolean }>((from, to) => {
-        const query = client.from("teams").select("id,name,country,active").in("id", batch);
-        return (season ? query : query.eq("active", true)).order("id").range(from, to).abortSignal(controller.signal);
+        const teams = client.from("teams");
+        const query = season ? teams.select("id,name,country,active") : teams.select("id,name,country,active,logo_url").eq("active", true);
+        return query.in("id", batch).order("id").range(from, to).abortSignal(controller.signal);
       }, controller.signal);
       const accepted = result.rows.filter(row => row && batch.includes(row.id) && (season || row.active !== false));
       // Missing or out-of-scope details cannot establish complete membership coverage.
@@ -68,6 +69,7 @@ export async function readLeagueClubs(client: SupabaseClient, leagueId: string, 
       byId.set(row.id, {
         id: row.id, name: row.name.slice(0, 200),
         country: typeof row.country === "string" ? row.country.slice(0, 120) : null,
+        ...(!season && typeof row.logo_url === "string" && row.logo_url.length <= 2048 ? { logo_url: row.logo_url } : {}),
         ...(season && row.active === false ? { archived: true } : {}),
       });
     }

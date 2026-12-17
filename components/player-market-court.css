@@ -12,3 +12,23 @@
 .hc-market-court__result{display:grid;align-content:start;justify-items:start;gap:.55rem;border-inline-start:3px solid var(--accent,#ff5a1f);overflow-wrap:anywhere;min-width:0}
 .hc-market-court__result :is(h2,p){margin:0}
 .hc-market-court__result label{display:flex;gap:.5rem;align-items:baseline}
+
+/* Compact recruiting surfaces: no extra media fetch or new theme dependency. */
+.hc-market-court__masthead{padding:clamp(14px,3vw,24px)}
+.hc-market-court__masthead h1{font-size:clamp(1.65rem,5vw,2.7rem)}
+.hc-market-court__sections{flex-wrap:nowrap;overflow-x:auto;padding-block:3px;scrollbar-width:thin;overscroll-behavior-inline:contain}
+.hc-market-court__sections .btn{flex:0 0 auto;white-space:nowrap;border-radius:12px}
+.hc-market-court__position,.hc-market-court__tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.hc-market-court__position .btn{min-height:44px;min-width:44px;border-radius:10px}
+.hc-market-court__position .btn[aria-pressed=true]{border-color:var(--accent,#ff5a1f);box-shadow:inset 0 -2px var(--accent,#ff5a1f)}
+.hc-market-court__result{padding:clamp(12px,2vw,18px);border-radius:16px;gap:9px;max-width:100%;box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.hc-market-court__identity{display:flex;align-items:center;gap:12px;min-width:0;width:100%}
+.hc-market-court__identity>div{min-width:0;flex:1}
+.hc-market-court__identity h2{font-size:clamp(1.1rem,3vw,1.35rem);line-height:1.25;overflow-wrap:anywhere}
+.hc-market-court__monogram{flex:0 0 48px;display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,rgba(255,90,31,.16),rgba(255,90,31,.04));border:1px solid rgba(255,90,31,.32);font-weight:800;overflow:hidden}
+.hc-market-court__tags>span{font-size:.78rem;font-weight:700;padding:4px 9px;border:1px solid rgba(255,90,31,.35);border-radius:8px;background:rgba(255,90,31,.08)}
+@media(prefers-reduced-motion:no-preference){.hc-market-court__sections .btn,.hc-market-court__position .btn{transition:background-color .12s ease-out,border-color .12s ease-out}.hc-market-court__result .btn:active{opacity:.8}}
+@media(max-width:380px){.hc-market-court__result label{align-items:flex-start}.hc-market-court__result .btn{max-width:100%;white-space:normal}}
+
+.hc-market-court__identity .hc-profile-avatar{flex:0 0 48px;overflow:hidden;border-radius:14px}
+.hc-market-court__identity .hc-profile-avatar img{width:100%;height:100%;object-fit:cover}
