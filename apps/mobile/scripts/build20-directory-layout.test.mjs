@@ -13,9 +13,9 @@ for(const path of ['../components/TeamDirectoryScreen.tsx','../components/League
  assert.doesNotMatch(src,/<ScrollView\b|estimatedItemSize/);
  assert.match(src,/keyExtractor=\{item => item.id\}/);
 });
-test('directory list navigation is in flow',()=>{
+test('directory list navigation floats on iOS only with reserved clearance',()=>{
  const src=read('../components/TabBar.tsx');
- assert.doesNotMatch(src,/position:"absolute" as const/);
+ assert.match(src,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed","\/settings","\/appearance","\/account\/attendance","\/account\/personal-attendance","\/teams","\/leagues","\/womens","\/womens\/leagues","\/coaches","\/players","\/connections"\]\.includes\(path\);/); assert.match(src,/floatingHome\?\{position:"absolute" as const/);
  assert.match(src,/paddingBottom: insets.bottom/);
 });
 

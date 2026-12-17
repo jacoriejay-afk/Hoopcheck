@@ -28,7 +28,7 @@ export function OrangeIdentityHeader({ includeTopInset = false, onBack, children
   const { width } = useWindowDimensions();
   const { language } = useNativeLanguage();
   const rtl = nativeDirection(language) === "rtl";
-  const preferredMarkSize = width < 360 ? 32 : 40;
+  const preferredMarkSize = width < 360 ? 34 : 43;
   const [brandWidth, setBrandWidth] = useState(0);
   const measureBrand = (event: LayoutChangeEvent) => setBrandWidth(event.nativeEvent.layout.width);
   // The lockup renders an original 1× shield, an 8 dp gap, and a 3.15× wordmark.

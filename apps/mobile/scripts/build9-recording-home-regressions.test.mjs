@@ -18,7 +18,7 @@ test("Home header stays pinned below iPhone's top safe area", () => {
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");
   assert.match(dash,/pinnedHeader: \{ position:"absolute",top:0,left:0,right:0,zIndex:2/);
-  assert.match(dash,/contentContainerStyle=\{\[styles.scroll,\{paddingTop:scrollTop\}\]\}/);
+  assert.match(dash,/contentContainerStyle=\{\[styles.scroll,\{paddingTop:scrollTop\},Platform\.OS==="ios"\?\{paddingBottom:insets\.bottom\+100\}:null\]\}/);
   assert.match(dash,/accountMenu: \{position:"absolute",zIndex:3/);
   assert.match(dash,/styles.statusInset,\{height:insets.top,backgroundColor:theme.background\}/);
 });
@@ -97,10 +97,10 @@ test("Home expires live provider receipts even without a new request, using the 
 
 test("Home reserves verified court space and keeps the scroll viewport above tabs",()=>{
   assert.match(home,/if\(loading&&!account\)return <View testID="home-court-placeholder"/);
-  assert.match(home,/<Skeleton compact rows=\{3\} label=\{copy\("Loading your court…"/);
+  assert.match(home,/<Skeleton compact rows=\{1\} label=\{copy\("Loading your court…"/);
   assert.doesNotMatch(home,/accessibilityLabel="Search basketball directory"/);
   const tabs=readFileSync(new URL("../components/TabBar.tsx",import.meta.url),"utf8");
-  assert.match(tabs,/paddingBottom: insets.bottom/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
+  assert.match(tabs,/paddingBottom: insets.bottom/); assert.match(tabs,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed","\/settings","\/appearance","\/account\/attendance","\/account\/personal-attendance","\/teams","\/leagues","\/womens","\/womens\/leagues","\/coaches","\/players","\/connections"\]\.includes\(path\)/); assert.match(tabs,/floatingHome\?\{position:"absolute" as const/);
   const categories=readFileSync(new URL("../components/ReferenceCourt.tsx",import.meta.url),"utf8");
   assert.match(categories,/grid && \(item.title === "Alerts" \|\| item.title === "Reviews" \|\| item.title === "Men’s basketball"\)/);
 });

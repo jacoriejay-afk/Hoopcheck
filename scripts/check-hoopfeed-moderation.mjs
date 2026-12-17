@@ -25,6 +25,8 @@ for (const name of ['content-origin','post-screening','trust-screening','visual-
 function fixture(secondResult, failure = null, options = {}) {
   const events = [];
   const rows = [];
+  const attemptedPaths = [];
+  const removedPaths = [];
   let sessionChecks=0;
   const db = {
     auth: { getUser: async () => ({ data: { user: { id: 'fixture-player', email_confirmed_at:options.unverified?null:'2026-11-27T00:00:00Z' } } }) },
@@ -54,8 +56,17 @@ function fixture(secondResult, failure = null, options = {}) {
       };
     },
     storage: { from: () => ({
-      upload: async (_path, bytes) => { events.push(['upload', bytes.toString()]); return { error: failure === 'second-upload' && bytes.toString() === 'second photo' ? { message: 'fixture upload failed' } : null }; },
-      remove: async (paths) => { events.push(['remove', paths.length]); return { error: null }; },
+      upload: async (path, bytes) => {
+        const photo = bytes.toString();
+        attemptedPaths.push(path);
+        events.push(['upload', photo]);
+        if (options.slowFirstUpload && photo === 'first photo') {
+          await new Promise(resolve => setTimeout(resolve, 10));
+          events.push(['settled', photo]);
+        }
+        return { error: failure === 'second-upload' && photo === 'second photo' ? { message: 'fixture upload failed' } : null };
+      },
+      remove: async (paths) => { removedPaths.push(...paths); events.push(['remove', paths.length]); return { error: null }; },
       getPublicUrl: (path) => ({ data: { publicUrl: 'https://fixture.invalid/' + path } }),
     }) },
   };
@@ -84,7 +95,7 @@ function fixture(secondResult, failure = null, options = {}) {
   const request = new Request('http://localhost/api/hoopfeed/moderate', {
     method: 'POST', headers: { Authorization: 'Bearer fixture-session' }, body: form,
   });
-  return { submit: () => routeExports.POST(request), events, rows };
+  return { submit: () => routeExports.POST(request), events, rows, attemptedPaths, removedPaths };
 }
 
 test('a rejected second photo prevents all uploads and publication', async () => {
@@ -115,13 +126,15 @@ test('approved photos upload only after every decision succeeds', async () => {
 });
 
 
-test('failed second upload removes the first uploaded photo', async () => {
-  const { submit, events } = fixture({ flagged: false }, 'second-upload');
+test('failed second upload waits for the first and cleans every attempted photo path', async () => {
+  const { submit, events, rows, attemptedPaths, removedPaths } = fixture({ flagged: false }, 'second-upload', { slowFirstUpload: true });
   const response = await submit();
   assert.equal(response.status, 400);
   assert.equal((await response.json()).allowed, false);
-  assert.deepEqual(events.slice(-3).map(event => event[0]), ['upload', 'upload', 'remove']);
-  assert.deepEqual(events.at(-1), ['remove', 1]);
+  assert.deepEqual(events.slice(-4).map(event => event[0]), ['upload', 'upload', 'settled', 'remove']);
+  assert.equal(new Set(attemptedPaths).size, 2);
+  assert.deepEqual([...removedPaths].sort(), [...attemptedPaths].sort());
+  assert.deepEqual(rows, []);
 });
 
 test('failed post insert removes every uploaded photo', async () => {

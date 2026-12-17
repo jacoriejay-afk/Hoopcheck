@@ -1,7 +1,7 @@
 import Svg, { Path } from "react-native-svg";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { useCallback, useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { Platform, FlatList, Pressable, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -51,7 +51,7 @@ export default function ConnectionsScreen() {
   const loading = accountLoading || Boolean(account && !current);
   const shownRows = collectionDenied ? [] : filterCollection(current?.rows || [], kind);
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <FlatList data={shownRows} keyExtractor={(row, index) => `${row.target_type}:${row.target_id}:${index}`} contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.sm }}
+    <FlatList data={shownRows} keyExtractor={(row, index) => `${row.target_type}:${row.target_id}:${index}`} contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom:Platform.OS==="ios"?100:theme.spacing.lg, gap: theme.spacing.sm }}
       ListHeaderComponent={<View style={{ gap: theme.spacing.md, marginBottom: theme.spacing.md }}>
         <Text style={{ color: theme.accent, ...theme.type.caption, fontWeight: "800" }}>{role === "fan" ? "FAN NETWORK" : "HOOPCHECK NETWORK"}</Text>
         <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 32, lineHeight: 36 }}>{kind === "teams" ? "Followed teams" : kind === "players" ? "Followed players" : mode === "following" ? "Following" : "Followers"}</Text>
