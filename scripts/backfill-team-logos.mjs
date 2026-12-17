@@ -12,6 +12,7 @@ import fs from "node:fs/promises";
 import { reviewedEntryFor } from "./team-logo-review-policy.mjs";
 
 const APPLY = process.argv.includes("--apply");
+const REVIEWED_ONLY = APPLY || process.argv.includes("--reviewed-only");
 const APPROVED_SAMPLE = process.argv.includes("--approved-sample");
 const LIMIT = Math.max(1, Number(process.argv.find((arg) => arg.startsWith("--limit="))?.split("=")[1] || 10));
 const OFFSET = Math.max(0, Number(process.argv.find((arg) => arg.startsWith("--offset="))?.split("=")[1] || 0));
@@ -20,7 +21,7 @@ const TABLE_ARG = process.argv.find(arg => arg.startsWith("--table="))?.split("=
 const COUNTRY = process.argv.find(arg => arg.startsWith("--country="))?.slice("--country=".length) || "";
 const MANIFEST_PATH = process.argv.find(arg => arg.startsWith("--manifest="))?.slice("--manifest=".length);
 if (!["all", "teams", "womens_teams", "leagues", "womens_leagues"].includes(TABLE_ARG)) throw new Error("Invalid --table. Use all, teams, womens_teams, leagues, or womens_leagues.");
-if (APPLY && !MANIFEST_PATH) throw new Error("Publishing requires --manifest=<reviewed JSON>. Scraped matches are never automatically published.");
+if (REVIEWED_ONLY && !MANIFEST_PATH) throw new Error("Publishing requires --manifest=<reviewed JSON>. Scraped matches are never automatically published.");
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const BUCKET = process.env.HOOPCHECK_TEAM_LOGO_BUCKET || "team-logos";
@@ -155,7 +156,7 @@ async function getRows(table) {
     : "id,name,country,city,league_id,league_name,logo_url" + (table === "teams" ? ",website,source" : "");
   let query = supabase.from(table).select(fields).eq("active", true).or("logo_url.is.null,logo_url.eq.");
   if (table === "teams") query = query.or("source.is.null,source.neq.womens_teams_mirror");
-  if (APPLY) {
+  if (REVIEWED_ONLY) {
     const ids = [...new Set(approvedManifest.entries.filter(entry => entry?.table === table && (!COUNTRY || entry.country === COUNTRY) && typeof entry.teamId === "string" && /^[0-9a-f-]{36}$/i.test(entry.teamId)).map(entry => entry.teamId))].slice(OFFSET, OFFSET + LIMIT);
     if (!ids.length) return [];
     query = query.in("id", ids);
@@ -181,7 +182,7 @@ async function main() {
     let candidate = null;
     const sources = [];
     const reviewed = reviewedEntryFor(row, approvedManifest);
-    if (APPLY && !reviewed) {
+    if (REVIEWED_ONLY && !reviewed) {
       report.push({ table: row.__table, team: row.name, teamId: row.id, status: "SKIP", reason: "No exact human-reviewed source and usage-rights entry in the approved manifest" });
       continue;
     }
