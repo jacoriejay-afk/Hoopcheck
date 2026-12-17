@@ -5,7 +5,7 @@ export type MarketClubSnapshot={owner:string;rows:readonly MarketJob[];values:Re
 function publicLogo(value:unknown,project:string|undefined):string|null{
  if(typeof value!=="string"||value.length>2048||!project)return null;
  try{const url=new URL(value),origin=new URL(project);
-  return url.protocol==="https:"&&url.origin===origin.origin&&!url.username&&!url.password&&!url.search&&!url.hash&&url.pathname.startsWith("/storage/v1/object/public/")?url.href:null;
+  return url.protocol==="https:"&&url.origin===origin.origin&&!url.username&&!url.password&&!url.search&&!url.hash&&url.pathname.startsWith("/storage/v1/object/public/")&&/\.(png|jpe?g|webp)$/i.test(url.pathname)?url.href:null;
  }catch{return null;}
 }
 export function subscribeMarketClubIdentity(client:SupabaseClient,ownerId:string,rows:readonly MarketJob[],enabled:boolean,project:string|undefined,update:(value:MarketClubSnapshot|null)=>void){
