@@ -96,6 +96,61 @@ export async function readFeedPage(client: SupabaseClient, userId: string, curso
   });
 }
 
+const FOLLOWING_LIMIT = 500;
+const AUTHORS_PER_QUERY = 80;
+const followingTypes = ["player", "fan"] as const;
+
+// Postgres timestamps can have sub-millisecond precision. Preserve it when
+// merging bounded query batches so the next page uses the exact server cursor.
+function compareRecentFeedPosts(a: FeedPost, b: FeedPost) {
+  const submillis = (value: string) => Number((value.match(/\.(\d+)(?:Z|[+-])/i)?.[1] ?? "").padEnd(6, "0").slice(3, 6));
+  return Date.parse(b.created_at) - Date.parse(a.created_at)
+    || submillis(b.created_at) - submillis(a.created_at)
+    || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+}
+
+/** Read the owner's person follows and their already-readable posts. No generic-feed fallback. */
+export async function readFollowingFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date()) {
+  if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw Error("Invalid following request");
+  return withFeedReadSession(client, userId, async (header, signal) => {
+    const followResult = await client.from("follow_relationships").select("follower_id,target_type,target_id")
+      .eq("follower_id", userId).in("target_type", [...followingTypes]).limit(FOLLOWING_LIMIT + 1)
+      .setHeader("Authorization", header).abortSignal(signal);
+    if (followResult.error || !Array.isArray(followResult.data) || followResult.data.length > FOLLOWING_LIMIT
+      || followResult.data.some(row => !row || row.follower_id !== userId || !followingTypes.includes(row.target_type) || !uuid.test(row.target_id)))
+      throw Error("Following unavailable");
+    if (signal.aborted) throw Error("Following unavailable");
+    // Match the site's existing self-post behavior; team follows remain in My Teams.
+    const authors = [...new Set([userId, ...followResult.data.map(row => row.target_id as string)])];
+    const batches = Array.from({length: Math.ceil(authors.length / AUTHORS_PER_QUERY)}, (_, index) =>
+      authors.slice(index * AUTHORS_PER_QUERY, (index + 1) * AUTHORS_PER_QUERY));
+    const grouped = await Promise.all(batches.map(async batch => {
+      let query = readablePosts(client, now).in("author_id", batch).neq("post_kind", "story").order("created_at", {ascending:false})
+        .order("id", {ascending:false}).limit(FEED_PAGE_SIZE + 1).setHeader("Authorization", header).abortSignal(signal);
+      if (cursor) query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
+      const result = await query;
+      if (result.error || !Array.isArray(result.data)) throw Error("Following unavailable");
+      const rows = result.data as unknown as FeedPost[];
+      if (rows.length > FEED_PAGE_SIZE + 1 || rows.some(row =>
+        !row || !validCursor(row) || !batch.includes(row.author_id) || row.post_kind === "story")) throw Error("Following unavailable");
+      return rows;
+    }));
+    if (signal.aborted) throw Error("Following unavailable");
+    const ranked = grouped.flat().sort(compareRecentFeedPosts);
+    if (new Set(ranked.map(row => row.id)).size !== ranked.length) throw Error("Invalid following response");
+    const page = ranked.slice(0, FEED_PAGE_SIZE);
+    const archives = page.length ? await client.from("feed_post_archives").select("post_id").eq("user_id", userId)
+      .in("post_id", page.map(row => row.id)).setHeader("Authorization", header).abortSignal(signal) : {data:[],error:null};
+    if (archives.error || !Array.isArray(archives.data) || archives.data.some(row => !row || !uuid.test(row.post_id)))
+      throw Error("Saved feed preferences unavailable");
+    const archived = new Set(archives.data.map(row => row.post_id));
+    const posts = page.filter(row => !archived.has(row.id) && (!row.expires_at || Date.parse(row.expires_at) > now.getTime()))
+      .map(row => ({...row, profiles:Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles}));
+    const last = page[page.length - 1];
+    return {posts,next:ranked.length > FEED_PAGE_SIZE && last ? {id:last.id,created_at:last.created_at} : null};
+  });
+}
+
 /** Foreground freshness hint. Only identity, ordering and expiry metadata leave the query. */
 export async function readFeedArrival(client:SupabaseClient,userId:string,now=new Date(),cancel?:AbortSignal) {
   if (!uuid.test(userId)) throw Error("Invalid feed request");
