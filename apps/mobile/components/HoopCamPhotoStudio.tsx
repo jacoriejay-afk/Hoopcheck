@@ -7,6 +7,7 @@ import {useEntryTheme} from "../src/theme";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
+import {hoopCamStudioText} from "../../../lib/mobile-copy/hoopcam-studio-copy";
 import {cameraEditorText} from "../../../lib/mobile-copy/camera-editor-copy";
 import type {Photo} from "../src/native/mediaTypes";
 import {MediaPostComposer} from "./MediaPostComposer";
@@ -30,7 +31,7 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,c
   return <KeyboardAvoidingView testID="hoopcam-private-photo-review" behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:theme.background}}>
     {!suspended?<View style={{paddingHorizontal:8,paddingTop:4,gap:4}}>
       <GlassSurface navigation branded style={{borderRadius:22,padding:4}}><View style={{flexDirection:"row",alignItems:"center",gap:4}}>
-        <Pressable accessibilityRole="button" accessibilityLabel={ft("Cancel")} disabled={busy||openingCamera} onPress={()=>Alert.alert("Discard photo?","Unsaved photo edits will be lost.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:onExit}])} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={ft("Cancel")} disabled={busy||openingCamera} onPress={()=>Alert.alert(hoopCamStudioText(language,"discardTitle"),hoopCamStudioText(language,"discardBody"),[{text:hoopCamStudioText(language,"keepEditing"),style:"cancel"},{text:hoopCamStudioText(language,"discard"),style:"destructive",onPress:onExit}])} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
         <Text accessibilityRole="header" numberOfLines={1} style={{flex:1,minWidth:0,textAlign:"center",color:theme.foreground,...theme.type.navigationTitle}}>HoopCam · {photoLabel}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={cameraEditorText(language,"takePhoto")} disabled={busy||openingCamera} onPress={onRetake} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={23} color={theme.accentText}/></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={messagingCopy(language).photos} disabled={busy||openingCamera} onPress={onChoosePhoto} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={23} color={theme.accentText}/></Pressable>
