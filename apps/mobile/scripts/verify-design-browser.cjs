@@ -2,6 +2,9 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const gate=fs.readFileSync(require('node:path').join(__dirname,'../../../lib/game-schedule/release.ts'),'utf8').match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(gate,'Missing Game Schedule release switch');
+const gameSchedulePublished=gate[1]==='true';
 const base = process.env.NATIVE_TEST_URL || 'http://127.0.0.1:8092';
 if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw new Error('Local fixture only');
 const output=process.env.DESIGN_SCREENSHOTS || '/tmp/hoopcheck-native-ui';
@@ -189,7 +192,9 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await court.getByRole('heading',{name:'MY COURT',exact:true}).filter({visible:true}).waitFor();
   assert.equal(await page.getByRole('img',{name:'HoopCheck™',exact:true}).count(),1,'Dashboard renders one official brand header');
   await court.getByRole('link',{name:'Check teams',exact:true}).waitFor();
-  await court.getByRole('link',{name:'Game Schedule',exact:true}).waitFor();
+  const scheduleShortcut=court.getByRole('link',{name:'Game Schedule',exact:true});
+  if(gameSchedulePublished) await scheduleShortcut.waitFor();
+  else assert.equal(await scheduleShortcut.count(),0,'My Court must not expose the held Game Schedule shortcut');
   await court.getByRole('link',{name:'Fan groups',exact:true}).waitFor();
   await court.getByRole('button',{name:'Customize My Court',exact:true}).click();
   await court.getByRole('checkbox',{name:'Leagues',exact:true}).waitFor();

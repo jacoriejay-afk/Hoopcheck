@@ -1,3 +1,4 @@
+import { showPublicScheduleLink } from "../../../lib/game-schedule/release";
 import { CourtCardPress } from "./CourtCardPress";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -35,7 +36,7 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
   const priority = discoveryPriority(role);
   const visibleLinks = orderDiscoveryLinks(links.filter((_, index) => (!publicOnly || index < 5) && (!hideCoreDirectories || index >= 5)), role);
   const grouped = compact && !publicOnly;
-  const eligibleLinks = visibleLinks.filter(item => !grouped || !account || item.href !== "/players" || canBrowsePlayers(role));
+  const eligibleLinks = visibleLinks.filter(item => showPublicScheduleLink(item.href) && (!grouped || !account || item.href !== "/players" || canBrowsePlayers(role)));
   const sections = grouped ? [{title:"Basketball directories",items:eligibleLinks.filter(item=>!["/hoopgroups","/fan-live","/feed"].includes(item.href))},{title:"Community & games",items:eligibleLinks.filter(item=>["/hoopgroups","/fan-live","/feed"].includes(item.href))}] : [{title:"",items:eligibleLinks}];
   const gridStyle = compact ? { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 } : { gap: theme.spacing.sm };
   return <View style={{gap:18,direction:nativeDirection(language)}}>

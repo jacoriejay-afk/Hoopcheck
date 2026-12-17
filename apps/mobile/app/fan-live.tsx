@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import {fanBriefingCopy,followedTeamBriefing} from "../../../lib/game-schedule/fan-briefing";
 import {followsFixture,scheduleFacetCounts,scheduleLabels} from "../../../lib/game-schedule/browse";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
@@ -13,7 +14,7 @@ import { gamePredictionTransport } from "../src/native/gamePredictionSession";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SectionList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { GameChat } from "../components/GameChat";
 import { GameReminder } from "../components/GameReminder";
@@ -33,7 +34,10 @@ import { liveScheduleView, nativeScheduleParams, nativeScheduleSection } from ".
 import { lastCheckedLabel } from "../src/native/gameFreshness";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type Games = Awaited<ReturnType<typeof readLiveGames>>;
-export default function LiveGames() {
+export default function LiveGames(){
+  return gameSchedulePublished?<PublishedLiveGames/>:<Redirect href="/" />;
+}
+function PublishedLiveGames() {
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);

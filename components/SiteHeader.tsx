@@ -1,4 +1,6 @@
 "use client";
+import { showPublicScheduleLink } from "../lib/game-schedule/release";
+
 
 import { navigationDrawerText } from "../lib/navigation-drawer-copy";
 import { nativeNavigationText } from "../apps/mobile/src/native/navigationCopy";
@@ -61,7 +63,7 @@ export default function SiteHeader() {
   const links=[roleHome,...(signedIn && roleHome.href !== "/dashboard" ? [{href:"/dashboard",label:"Dashboard"}] : []),{href:"/search",label:"Search"},{href:"/directory",label:"Explore"},{href:"/teams",label:"Men’s Teams"},{href:"/womens",label:"Women’s Teams"},{href:"/coaches",label:"Coaches"},{href:"/agents",label:"Agents & Scouts"},{href:"/creators",label:"Creators"},{href:"/leagues",label:"Leagues"},{href:"/players",label:"Players"},{href:"/reviews",label:"Reviews"},{href:"/about",label:"About"},{href:"/founder",label:"Founder"},{href:"/company",label:"Company"},{href:"/partners",label:"Partnerships"},{href:"/live-games",label:"Game Schedule"},{href:"/feed",label:"HoopFeed"},...(signedIn?[{href:"/hoopgroups",label:"HoopGroups"},...(accountType==="fan"?[{href:"/fans",label:"Find Fan"},{href:"/team-hub/groups",label:"Team Fan Groups"}]:[]),...(accountType==="player"||accountType==="scout"||accountType==="agent"?[{href:"/connections",label:"Connections"}]:[]),...(accountType==="coach"?[{href:"/coach-placement",label:"Coach Placement"}]:[]),...(accountType==="coach"?[{href:"/team-dashboard",label:"Manage Team"}]:[]),{href:"/notifications",label:"Alerts"},{href:"/account",label:"Account"},...(isAdmin?[{href:"/admin/directory",label:"Admin"}]:[])]:[{href:"/notifications",label:"Alerts"}])];
   const desktopPrimary = new Set([roleHome.href, "/search", "/directory", "/live-games", "/fan-live"]);
   const isLiveLink = (href: string) => href === "/live-games" || href === "/fan-live";
-  const visibleLinks = links.filter(item => item.href !== "/players" || !signedIn || (accountType !== "" && accountType !== "fan"));
+  const visibleLinks = links.filter(item => showPublicScheduleLink(item.href) && (item.href !== "/players" || !signedIn || (accountType !== "" && accountType !== "fan")));
   const directoryPaths = new Set(["/teams", "/womens", "/coaches", "/agents", "/creators", "/leagues", "/players", "/reviews"]);
   const companyPaths = new Set(["/founder", "/company", "/partners"]);
   const mobilePrimary = visibleLinks.filter(item => !directoryPaths.has(item.href) && !companyPaths.has(item.href));

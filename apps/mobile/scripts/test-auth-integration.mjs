@@ -89,6 +89,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
       useAnimatedStyle: render => render(), withTiming: value => value };
 
     if (name.endsWith("/ExploreLinks")) return { ExploreLinks: "ExploreLinks" };
+    if (name.endsWith("/game-schedule/release")) return compile("../../lib/game-schedule/release.ts", dependency => { throw Error("Unexpected schedule release dependency " + dependency); });
     if (name.endsWith("/primitives")) return { GlassCard: "GlassCard", Input: "Input", Button: "Button", SectionHeader: "SectionHeader" };
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
@@ -180,9 +181,10 @@ test("welcome keeps usable search and account actions on small screens and at la
     assert.ok(appearance.props.style.minHeight >= 44);
     appearance.props.onPress();
     const shortcuts = f.nodes.filter(n => n.type === "Pressable" && [n.props.children].flat().some(child => child?.type === "Text" && ["Game Schedule", "Pre-sign check"].includes(child.props.children)));
-    assert.equal(shortcuts.length, 2);
+    const {gameSchedulePublished}=compile("../../lib/game-schedule/release.ts",dependency=>{throw Error("Unexpected schedule release dependency "+dependency);});
+    assert.equal(shortcuts.length, gameSchedulePublished ? 2 : 1);
     shortcuts.forEach(n => n.props.onPress());
-    assert.deepEqual(f.calls.push.slice(2), ["/appearance", "/fan-live", "/pre-sign"]);
+    assert.deepEqual(f.calls.push.slice(2), ["/appearance", ...(gameSchedulePublished ? ["/fan-live"] : []), "/pre-sign"]);
     assert.ok(shortcuts.every(n => n.props.style({ pressed: false }).minHeight >= 44));
   }
 });
