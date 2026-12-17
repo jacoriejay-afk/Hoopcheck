@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {socialAccessCopy,socialAccessText} from "../../../lib/mobile-copy/social-access-copy.ts";
-import {formatNativeRelativeTime} from "../src/native/languageFormat.ts";
+import {followingTabLabel,formatNativeRelativeTime} from "../src/native/languageFormat.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
@@ -92,4 +92,12 @@ test("screen reader and search labels cover all locales, preserve English names 
  }
  assert.match(feed,/value=\{explore.search\}/);
  assert.match(feed,/applied:cleanExploreSearch\(current.search\)/);
+});
+
+test("live post labels show full elapsed time and translate the Following navigation label",()=>{
+  const tick=Date.parse("2026-12-17T12:00:00Z");
+  assert.equal(formatNativeRelativeTime("en","2026-12-17T09:00:00Z",tick),"3 hours ago");
+  assert.equal(formatNativeRelativeTime("en","2026-12-17T09:00:00Z",tick+3600000),"4 hours ago");
+  assert.equal(followingTabLabel("en"),"Following");
+  for(const language of ["es","ar","ja","az"]) assert.notEqual(followingTabLabel(language),"Following");
 });

@@ -28,7 +28,7 @@ test("startup reuses branded loader while keeping recovery and authentication", 
 });
 test("related routes select the proper navigation destination", () => {
   const tab=read("../components/TabBar.tsx"),routes=read("../src/native/mainDock.ts");
-  assert.match(tab,/mainDockSelection\(path\)/); assert.match(tab,/useSafeAreaInsets/);
+  assert.match(tab,/mainDockSelection\(path,dockLayout==="feed"\|\|dockLayout==="chat-feed"\)/); assert.match(tab,/useSafeAreaInsets/);
   assert.match(routes,/feed-welcome\|hoopgroups/); assert.match(routes,/settings\|appearance\|connections\|membership/);
 });
 

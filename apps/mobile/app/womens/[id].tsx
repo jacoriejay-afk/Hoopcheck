@@ -19,7 +19,8 @@ import { SwipePanel } from "../../components/SwipePanel";
 import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, teamTabs, type TeamReferenceTab } from "../../components/team-reference";
 import { ClubPlayerReviews, ClubPlayerReviewCard } from "../../components/ClubPlayerReviews";
 import { OfflineBanner } from "../../components/OfflineBanner";
-import { Skeleton } from "../../components/Motion";
+import { Reveal, Skeleton } from "../../components/Motion";
+import { visibleDirectoryDetail } from "../../src/native/directoryDetailTransition";
 import { GlassCard } from "../../src/primitives";
 import { supabase } from "../../src/lib/supabase";
 import { useCachedRead, useNetwork } from "../../src/native/network";
@@ -89,7 +90,7 @@ export default function WomensTeamScreen() {
     void load();
     return () => { active = false; controller.abort(); };
   }, [id, revision, refresh, offline, authRevision]);
-  const current = team?.id === id ? team : null;
+  const current = visibleDirectoryDetail(id, team);
   const permissions = access && access.id === id && !offline ? access.value : null;
   const text = { color: theme.foreground };
   const link = { color: theme.accent };
@@ -97,8 +98,8 @@ export default function WomensTeamScreen() {
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
       <OfflineBanner savedAt={savedAt} />
-      {loading ? <Skeleton profile /> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>
-        <TeamReferenceHero team={current} women />
+      {current ? <Reveal key={current.id}><TeamReferenceHero team={current} women /></Reveal> : null}
+      {loading ? <Skeleton profile={!current} compact={Boolean(current)} /> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>
         <ClubBrandStudio directory="women" clubId={current.id} owner={owner} />
         <TeamReferenceTabs showRoster={false} value={tab} onChange={value => setPanel({ id, value })} />
         <SwipePanel tabs={teamTabs.filter(value=>value!=="Roster")} value={tab} onChange={value=>setPanel({id,value})} style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>

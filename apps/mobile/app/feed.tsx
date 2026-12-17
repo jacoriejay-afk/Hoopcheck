@@ -28,7 +28,7 @@ import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
 import {chatSafetyText} from "../../../lib/mobile-copy/chat-safety-copy";
 import {feedInteractionText,type FeedInteractionKey} from "../../../lib/mobile-copy/feed-interaction-copy";
 import {socialAccessText,type SocialAccessKey} from "../../../lib/mobile-copy/social-access-copy";
-import {formatNativeNumber,formatNativeRelativeTime} from "../src/native/languageFormat";
+import {followingTabLabel,formatNativeDate,formatNativeNumber,formatNativeRelativeTime} from "../src/native/languageFormat";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import {nativeDirection} from "../src/native/languageCopy";
@@ -86,7 +86,7 @@ import { MentionSuggestions } from "../components/MentionSuggestions";
 import { IdentityTagPanel } from "../components/IdentityTagPanel";
 import { identityTagsEnabled } from "../src/native/identityTags";
 import { insertMention, mentionLookupEnabled } from "../src/native/mentionSuggestions";
-import { deleteOwnedFeedComment, deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
+import { deleteOwnedFeedComment, deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readFollowingFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
 export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
@@ -131,8 +131,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const savedOnly = !reels && savedMode.owner === uid && savedMode.enabled;
   const [explore, setExplore] = useState<{ owner: string; active: boolean; search: string; applied: string; filter: ExploreFilter; target: ExploreTarget }>({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" });
   const exploring = !reels && !savedOnly && explore.owner === uid && explore.active;
+  const [followingOwner, setFollowingOwner] = useState<string | null>(null);
+  const following = Boolean(uid && followingOwner === uid && !reels && !savedOnly && !exploring && !linkedId);
+  const followingLabel = followingTabLabel(language);
+  const wrapFeedTabs = socialLayout.wrapTabs || (nativeCuratedReelsEnabled && width < 480);
   useEffect(() => { setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); }, [uid]);
-  useEffect(() => { if (linkedId) { setSavedMode({ owner: "", enabled: false }); setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); } }, [linkedId]);
+  useEffect(() => { if (linkedId) { setFollowingOwner(null); setSavedMode({ owner: "", enabled: false }); setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); } }, [linkedId]);
   // A collection link selects only the current account's existing saved tab.
   // A shared-post link takes precedence; no private IDs are passed in navigation.
   const collectionEntry = useRef<{ owner: string; collection: string; consumed: boolean } | null>(null);
@@ -141,6 +145,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if (!uid || !canRead) return;
     if (collectionEntry.current?.owner === uid && collectionEntry.current.collection === params.collection && collectionEntry.current.consumed) return;
     collectionEntry.current = { owner: uid, collection: params.collection, consumed: true };
+    setFollowingOwner(null);
     setReels(false);
     setSavedMode({ owner: uid, enabled: params.collection === "saved" });
     setExplore({ owner: uid, active: params.collection === "mine", search: "", applied: "", filter: "all", target: params.collection === "mine" ? "mine" : "posts" });
@@ -152,12 +157,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if(!uid||!canRead)return;
     if(searchEntry.current?.owner===uid&&searchEntry.current.query===search)return;
     searchEntry.current={owner:uid,query:search};
+    setFollowingOwner(null);
     setReels(false);setSavedMode({owner:uid,enabled:false});setExplore({owner:uid,active:true,search,applied:search,filter:"all",target:"posts"});
   },[params.q,params.collection,params.compose,linkedId,initialReels,uid,canRead]);
   const exploreSearch = exploring ? explore.applied : "";
   const exploreFilter = exploring ? explore.filter : "all";
   const exploreTarget = exploring ? explore.target : "posts";
-  const scope = JSON.stringify([uid ?? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget,focusedPost?linkedId:null]);
+  const scope = JSON.stringify([uid ?? "",reels,savedOnly,exploring,following,exploreSearch,exploreFilter,exploreTarget,focusedPost?linkedId:null]);
   const focused = useActiveScreen();
   const journalState=useNativePublicationJournal(uid,canWrite&&focused&&composerExpanded&&!mediaMode);
   const publicationBlocked=journalState!=="ready";
@@ -223,6 +229,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if (params.compose !== "1" || !focused || accountLoading) return;
     router.setParams({compose: ""});
     if (!uid || !canRead || !canWrite) return;
+    setFollowingOwner(null);
     setReels(false);
     setSavedMode({owner:uid,enabled:false});
     setExplore(current=>({...current,owner:uid,active:false}));
@@ -325,10 +332,10 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if(cursorKey)pagination.current={scope,key:cursorKey,request:current};
     setLoading(true); setLoadError(false);
     try {
-      const [page, shared] = await Promise.all([focusedPost ? Promise.resolve({posts:[] as FeedPost[],next:null}) : savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : readFeedPage(supabase, uid, cursor, reels), (focusedPost || !savedOnly && !exploring && !cursor) && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
+      const [page, shared] = await Promise.all([focusedPost ? Promise.resolve({posts:[] as FeedPost[],next:null}) : savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : following ? readFollowingFeedPage(supabase, uid, cursor) : readFeedPage(supabase, uid, cursor, reels), (focusedPost || !savedOnly && !exploring && !cursor) && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
       const posts = shared && (!reels || shared.video_url) && !page.posts.some(post => post.id === shared.id) ? [shared, ...page.posts] : page.posts;
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.canRead || (cursor && !viewer.current.focused)) return;
-      if (!cursor && !savedOnly && !exploring && !linkedId) {
+      if (!cursor && !savedOnly && !exploring && !following && !linkedId) {
         setArrivalHead({scope,linkedId,posts});
         const accepted=arrivalSelection.current;
         if(accepted?.scope===scope){
@@ -379,9 +386,14 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       }
       if (activityFailed) setMessage("Posts loaded. Check totals could not be verified.");
       else if (!savedOnly && !exploring && !cursor && linkedId && !shared) setMessage("The shared post is unavailable for this account.");
-    } catch { if (current === generation.current) setLoadError(true); }
+    } catch {
+      if (current === generation.current && viewer.current.scope === scope) {
+        if (following) { setRows({scope,posts:[]}); setNext(null); }
+        setLoadError(true);
+      }
+    }
     finally { if(pagination.current?.request===current)pagination.current=null; if (current === generation.current) setLoading(false); }
-  }, [uid, canRead, reels, linkedId, scope, savedOnly, exploring, exploreFilter, exploreSearch, exploreTarget,checkStore,focusedPost]);
+  }, [uid, canRead, reels, linkedId, scope, savedOnly, exploring, following, exploreFilter, exploreSearch, exploreTarget,checkStore,focusedPost]);
   useEffect(() => {
     refreshRequest.current = null;
     setRefreshing(false);
@@ -393,6 +405,14 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { generation.current++; };
   }, [canRead, load, scope, reels]);
+  // Re-read follows after navigating back or resuming the app; no polling and
+  // no second request on initial tab selection. The old owner/scope is fenced.
+  const followingFocus = useRef<{scope:string;focused:boolean}|null>(null);
+  useEffect(() => {
+    const previous = followingFocus.current;
+    followingFocus.current = following && canRead ? {scope,focused} : null;
+    if (following && canRead && focused && previous?.scope === scope && !previous.focused) void load();
+  }, [following,canRead,focused,scope,load]);
   async function refreshFeed() {
     if (refreshRequest.current !== null) return;
     setBlocksVersion(version => version + 1);
@@ -517,6 +537,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if(!entry){storyEntry.current=null;return;}
     if(!photoStoriesEnabled||!uid||!canRead||!blocksVerified||linkedId||initialReels)return;
     const key=uid+":"+entry;if(storyEntry.current===key)return;storyEntry.current=key;
+    setFollowingOwner(null);
     setReels(false);setSavedMode({owner:uid,enabled:false});setExplore({owner:uid,active:false,search:"",applied:"",filter:"all",target:"posts"});
     setInitialStoryId(isFeedId(entry)?entry:undefined);setStoryOwner(uid);
     router.setParams({stories:undefined});
@@ -534,12 +555,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const arrivalBaseline=useMemo(()=>arrivalHead?.scope===scope && arrivalHead.linkedId===linkedId
     ? arrivalHead.posts.filter(post=>post.post_kind!=="story"&&!blockedCreators.ids.includes(post.author_id)) : undefined,
   [arrivalHead,scope,linkedId,blockedCreators.ids]);
-  const newPosts=useFeedArrival(uid,scope,canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!linkedId,arrivalBaseline,blockedCreators.ids);
+  const newPosts=useFeedArrival(uid,scope,canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!following&&!linkedId,arrivalBaseline,blockedCreators.ids);
   const feedList=useRef<import("@shopify/flash-list").FlashListRef<FeedPost>>(null);
   const displayPosts = focusedPost ? posts.filter(post=>post.id===linkedId) : exploring ? posts.filter(post => (exploreTarget !== "mine" || post.author_id === uid) && matchesFeedExplore(post, exploreFilter, exploreSearch, exploreTarget)) : posts;
   // A drag may warm exactly one regular feed page using the same authorized
   // query. No lookahead on mount, filters, saved, linked posts, or Reels.
-  const lookaheadEligible=canRead&&blocksVerified&&!exploring&&!savedOnly&&!linkedId&&!reels;
+  const lookaheadEligible=canRead&&blocksVerified&&!exploring&&!savedOnly&&!following&&!linkedId&&!reels;
   const warmedAvatarScope=useRef<string|null>(null);
   const avatarWarmList=lookaheadEligible && !loading
     ? JSON.stringify(visibleAvatarPrefetchUrls(displayPosts,process.env.EXPO_PUBLIC_SUPABASE_URL)) : "[]";
@@ -655,6 +676,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     const search = cleanExploreSearch(topic);
     if (search !== topic || !splitFeedTopics(search).some(part=>part.topic && part.text === search)) return;
     Keyboard.dismiss();
+    setFollowingOwner(null);
     setReels(false);
     setSavedMode({owner:uid,enabled:false});
     setExplore({owner:uid,active:true,search,applied:search,filter:"all",target:"posts"});
@@ -674,10 +696,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   }
   const showExplore=()=>{
     if(!uid)return;
+    setFollowingOwner(null);
     setReels(false); setSavedMode({owner:uid,enabled:false});
     setExplore({owner:uid,active:true,search:"",applied:"",filter:"all",target:"posts"});
   };
-  const emptyState=blockedCreators.failed?"safety":loadError?"error":loading||!blocksVerified?"loading":linkedId&&focusedPost?"linked":next?"older":linkedId?"linked":savedOnly?"saved":exploring?"search":"empty";
+  const emptyState=blockedCreators.failed?"safety":rows.scope!==scope?"loading":loadError?"error":loading||!blocksVerified?"loading":linkedId&&focusedPost?"linked":next?"older":linkedId?"linked":savedOnly?"saved":exploring?"search":following?"following":"empty";
   const accessCopy=social(offline?"feedReconnect":!account?"feedUnverified":account.hasPaidMembership?"feedDisabled":"feedMembership");
   const textStyle = { color: theme.foreground };
   const linkStyle = { color: theme.accent };
@@ -705,13 +728,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         <BrandHeading accessibilityRole="header" size="navigation">HoopFeed</BrandHeading>
         <Pressable accessibilityRole="button" accessibilityLabel={ft("Full screen")} onPress={()=>{haptic("tab");setImmersive(true);}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="expand-outline" color={theme.accentText} size={22}/></Pressable>
       </View>
-      <View accessibilityRole="tablist" style={{flexDirection:"row",gap:5,flexWrap:socialLayout.wrapTabs?"wrap":"nowrap",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
-      {(["all","explore","saved","reels"] as const).filter(value=>value!=="reels"||nativeCuratedReelsEnabled).map(value=>{
-        const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:!savedOnly&&!exploring);
-        return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} aria-selected={selected} accessibilityLabel={value==="all"?"HoopFeed":value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"} onPress={()=>{
+      <View accessibilityRole="tablist" style={{flexDirection:"row",gap:5,flexWrap:wrapFeedTabs?"wrap":"nowrap",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
+      {(["all","following","explore","saved","reels"] as const).filter(value=>value!=="reels"||nativeCuratedReelsEnabled).map(value=>{
+        const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:value==="following"?following:!savedOnly&&!exploring&&!following);
+        return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} aria-selected={selected} accessibilityLabel={value==="all"?"HoopFeed":value==="following"?followingLabel:value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"} onPress={()=>{
           setReels(value==="reels");
+          setFollowingOwner(value==="following" ? uid! : null);
+          if (value==="following" && linkedId) router.setParams({post:undefined,comment:undefined,comments:undefined,focus:undefined});
           if(value!=="reels"){setSavedMode({owner:uid!,enabled:value==="saved"});setExplore(current=>({owner:uid!,active:value==="explore",search:current.owner===uid?current.search:"",applied:current.owner===uid?current.applied:"",filter:current.owner===uid?current.filter:"all",target:current.owner===uid?current.target:"posts"}));}
-        }} style={{flexGrow:1,flexBasis:socialLayout.wrapTabs?"46%":0,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderBottomWidth:2,borderBottomColor:selected?theme.accent:"transparent",paddingHorizontal:6,paddingVertical:4}}><Text style={{width:"100%",color:selected?theme.accentText:theme.muted,fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"600",fontSize:14,textAlign:"center"}}>{value==="all"?feedCopy("posts"):value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"}</Text></Pressable>;
+        }} style={{flexGrow:1,flexBasis:wrapFeedTabs?"46%":0,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderBottomWidth:2,borderBottomColor:selected?theme.accent:"transparent",paddingHorizontal:6,paddingVertical:4}}><Text style={{width:"100%",color:selected?theme.accentText:theme.muted,fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"600",fontSize:14,textAlign:"center"}}>{value==="all"?feedCopy("posts"):value==="following"?followingLabel:value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"}</Text></Pressable>;
       })}
     </View></View></>}
     {reels&&nativeReelSubmissionsEnabled&&account.user.accountType==="player"?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>router.push("/account/reel-submissions")}>My Reel submissions</Button></View>:null}
@@ -761,9 +786,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshFeed} tintColor={savedOnly||exploring?theme.accent:refreshMarkTint} colors={[savedOnly||exploring?theme.accent:refreshMarkTint??theme.accent]} progressBackgroundColor={savedOnly||exploring?theme.surface:refreshMarkTint??theme.surface} />}
       ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
         {emptyState==="empty"?<BrandMoment kind="empty" size={42}/>: <View style={{width:42,height:42,borderRadius:21,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={emptyState==="search"?"search-outline":emptyState==="saved"?"bookmark-outline":emptyState==="safety"?"shield-checkmark-outline":"chatbubbles-outline"} size={23} color={theme.accentText}/></View>}
-        <BrandHeading accessibilityRole="header">{ft(emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":"You’re caught up")}</BrandHeading>
-        <Text style={{color:theme.muted}}>{emptyState==="error"?"Try again to load your feed.":emptyState==="safety"?"Your feed stays hidden until your blocked accounts can be verified.":emptyState==="older"?"There are no visible posts on this page. You can check older posts below.":emptyState==="linked"?"This post isn’t visible to your account.":emptyState==="saved"?"Saved posts that you can still access will appear here.":emptyState==="search"?"Try a different name, topic, or filter.":"There are no eligible posts to show right now. Search for a player, topic, or discussion in Explore."}</Text>
-        {emptyState==="error"||emptyState==="safety"?<Button secondary onPress={()=>void refreshFeed()}>{ft("Try again")}</Button>:emptyState==="empty"||emptyState==="saved"||emptyState==="linked"?<Button secondary onPress={showExplore}>Explore posts</Button>:null}
+        <BrandHeading accessibilityRole="header">{ft(emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":emptyState==="following"?"No following posts yet":"You’re caught up")}</BrandHeading>
+        <Text style={{color:theme.muted}}>{emptyState==="error"?"Try again to load your feed.":emptyState==="safety"?"Your feed stays hidden until your blocked accounts can be verified.":emptyState==="older"?"There are no visible posts on this page. You can check older posts below.":emptyState==="linked"?"This post isn’t visible to your account.":emptyState==="saved"?"Saved posts that you can still access will appear here.":emptyState==="search"?"Try a different name, topic, or filter.":emptyState==="following"?"Posts from players and fans you follow, along with your own, will appear here.":"There are no eligible posts to show right now. Search for a player, topic, or discussion in Explore."}</Text>
+        {emptyState==="error"||emptyState==="safety"?<Button secondary onPress={()=>void refreshFeed()}>{ft("Try again")}</Button>:emptyState==="empty"||emptyState==="saved"||emptyState==="linked"||emptyState==="following"?<Button secondary onPress={showExplore}>Explore posts</Button>:null}
       </View>}
       renderItem={({ item: post, target }) => {
         const cell=target==="Cell",inView=cell&&focused&&blocksVerified&&visible.scope===scope&&visible.ids.has(post.id);
@@ -775,6 +800,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
         const arriving=arrivalMotionRows?.scope===scope&&arrivalMotionRows.ids.includes(post.id);
         const official=isOfficialHoopCheckAuthor(post.author_id);
+        const age=formatNativeRelativeTime(language,post.created_at,now);
+        const exactAge=formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"});
         const openPostTools=()=>{if(!cell||!focused||!uid||viewer.current.scope!==scope||!viewer.current.canRead)return;haptic("tab");setSharePanel(null);setPostMenu({scope,id:post.id});};
         return <FeedEntryMotion scope={scope} rowId={post.id} ready={inView&&regularEntryMode&&!reduced&&(arriving||(initialEntry?.scope===scope&&initialEntry.ids.includes(post.id)))} claim={arriving?claimArrival:claimEntry}><View testID={`feed-post-${post.id}`} style={{
           padding:immersive?8:12,gap:10,width:"100%",maxWidth:680,alignSelf:"center",
@@ -782,7 +809,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityHint="Tap or hold for actions" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} disabled={!cell||!uid} delayLongPress={420} onPress={openPostTools} onLongPress={openPostTools} style={({pressed})=>({padding:2,borderRadius:24,minWidth:44,minHeight:44,opacity:pressed?.68:1})}><ProfileAvatar url={cell&&post.profiles?.avatar_moderation_status === "approved" ? post.profiles.avatar_url : null} name={post.profiles?.display_name || "HoopCheck member"} size={40} /></Pressable>
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>{official?<Pressable accessibilityRole="link" accessibilityLabel="Official HoopCheck brand account" onPress={()=>router.push("/about")} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",officialHoopCheckIdentity.name),fontWeight:"800"}}>{officialHoopCheckIdentity.name}</Text><Text style={{color:theme.accentText,fontWeight:"700"}}>✓ Official · {officialHoopCheckIdentity.handle}</Text></Pressable>:<Text style={{ ...textStyle, ...type("name",post.profiles?.display_name || "HoopCheck member") }}>{post.profiles?.display_name || "HoopCheck member"}</Text>}<Text style={{ color: theme.muted, ...type("label",formatNativeRelativeTime(language,post.created_at,now)) }}>{formatNativeRelativeTime(language,post.created_at,now)}</Text></View>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>{official?<Pressable accessibilityRole="link" accessibilityLabel="Official HoopCheck brand account" onPress={()=>router.push("/about")} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",officialHoopCheckIdentity.name),fontWeight:"800"}}>{officialHoopCheckIdentity.name}</Text><Text style={{color:theme.accentText,fontWeight:"700"}}>✓ Official · {officialHoopCheckIdentity.handle}</Text></Pressable>:<Text style={{ ...textStyle, ...type("name",post.profiles?.display_name || "HoopCheck member") }}>{post.profiles?.display_name || "HoopCheck member"}</Text>}<Text accessibilityLabel={[age,exactAge].filter(Boolean).join(", ")} style={{ color: theme.muted, ...type("label",age) }}>{age}</Text></View>
             {uid ? <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} onPress={()=>{setSharePanel(null);setPostMenu(current=>current?.scope===scope&&current.id===post.id?null:{scope,id:post.id});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="ellipsis-horizontal" size={23} color={theme.muted}/></Pressable>:null}
           </View>
           {postMenu?.scope===scope&&postMenu.id===post.id?<Animated.View entering={reduced||!cell?undefined:FadeInDown.duration(140)} style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:8,borderRadius:12,borderWidth:1,borderColor:theme.border,backgroundColor:theme.elevatedSurface}}><Pressable accessibilityRole="button" onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:post.id});}} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setPostMenu(null);if(reels){router.push({pathname:"/feed",params:{post:post.id,comments:"1"}});return;}setOpenComments(previous=>({...previous,[post.id]:true}));if(!page||page.error)void loadComments(post.id);}} style={touch}><Text style={linkStyle}>{feedCopy("comments")}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={ft("Close")} onPress={()=>setPostMenu(null)} style={touch}><Ionicons name="close" size={18} color={theme.muted}/></Pressable></Animated.View>:null}
