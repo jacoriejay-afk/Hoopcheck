@@ -100,7 +100,7 @@ test("Home reserves verified court space and keeps the scroll viewport above tab
   assert.match(home,/<Skeleton compact rows=\{1\} label=\{copy\("Loading your court…"/);
   assert.doesNotMatch(home,/accessibilityLabel="Search basketball directory"/);
   const tabs=readFileSync(new URL("../components/TabBar.tsx",import.meta.url),"utf8");
-  assert.match(tabs,/paddingBottom: insets.bottom/); assert.match(tabs,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed","\/settings","\/appearance","\/account\/attendance","\/account\/personal-attendance"\]\.includes\(path\)/); assert.match(tabs,/floatingHome\?\{position:"absolute" as const/);
+  assert.match(tabs,/paddingBottom: insets.bottom/); assert.match(tabs,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed","\/settings","\/appearance","\/account\/attendance","\/account\/personal-attendance","\/teams","\/leagues","\/womens","\/womens\/leagues","\/coaches","\/players","\/connections"\]\.includes\(path\)/); assert.match(tabs,/floatingHome\?\{position:"absolute" as const/);
   const categories=readFileSync(new URL("../components/ReferenceCourt.tsx",import.meta.url),"utf8");
   assert.match(categories,/grid && \(item.title === "Alerts" \|\| item.title === "Reviews" \|\| item.title === "Men’s basketball"\)/);
 });

@@ -122,9 +122,9 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
   try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
 });
 test("iOS main routes float one dock with reserved scroll clearance; secondary routes remain in flow and immersive routes hide it",async()=>{
-  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/messages","/settings","/appearance","/account/attendance","/account/personal-attendance","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
+  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/messages","/settings","/appearance","/account/attendance","/account/personal-attendance","/teams","/coaches","/leagues","/womens","/womens/leagues","/players","/connections","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/search","/account","/messages","/feed","/settings","/appearance","/account/attendance","/account/personal-attendance"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/search","/account","/messages","/feed","/settings","/appearance","/account/attendance","/account/personal-attendance","/teams","/leagues","/womens","/womens/leagues","/coaches","/players","/connections"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
@@ -206,4 +206,13 @@ test("floating settings and attendance screens reserve bottom safe-area clearanc
   assert.match(source,/useSafeAreaInsets\(\)/);
   assert.match(source,/paddingBottom:\s*Platform.OS==="ios"\?insets.bottom\+100/);
  }
+});
+
+
+test("directory and connections lists preserve iOS floating dock clearance",()=>{
+ for(const path of ["../components/TeamDirectoryScreen.tsx","../components/LeagueDirectoryScreen.tsx","../app/coaches.tsx","../app/players.tsx"]){
+  const source=readFileSync(new URL(path,import.meta.url),"utf8");
+  assert.match(source,/contentContainerStyle=\{\[styles.list,Platform.OS==="ios"\?\{paddingBottom:100\}:null\]\}/);
+ }
+ assert.match(readFileSync(new URL("../app/connections.tsx",import.meta.url),"utf8"),/paddingBottom:Platform.OS==="ios"\?100:theme.spacing.lg/);
 });
