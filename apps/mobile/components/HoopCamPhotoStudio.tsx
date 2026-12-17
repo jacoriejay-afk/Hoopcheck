@@ -11,12 +11,12 @@ import type {Photo} from "../src/native/mediaTypes";
 import {MediaPostComposer} from "./MediaPostComposer";
 import {BrandHeading} from "./BrandHeading";
 
-export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onChoosePhoto,onExit,onPublished}:{
-  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onChoosePhoto:()=>void;onExit:()=>void;onPublished:()=>void;
+export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onChoosePhoto,onExit,onPublished,caption,onCaption}:{
+  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onChoosePhoto:()=>void;onExit:()=>void;onPublished:(postId?:string|null)=>void;caption:string;onCaption:(value:string)=>void;
 }){
   const theme=useEntryTheme(),{language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
-  const [caption,setCaption]=useState(""),[busy,setBusy]=useState(false);
+  const [busy,setBusy]=useState(false);
   const photoLabel=cameraEditorText(language,"photo");
   async function share(current:Photo){
     // The composer passes its reviewed edit, not the source photo. Revalidate
@@ -34,7 +34,7 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,c
       <Button secondary disabled={busy||openingCamera} onPress={onExit}>{ft("Cancel")}</Button>
     </View>
     {cameraError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{cameraError}</Text>:null}
-    {canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy&&!openingCamera} value={caption} onChangeText={setCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:60,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:12}}/>:null}
+    {canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy&&!openingCamera} value={caption} onChangeText={onCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:60,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:12}}/>:null}
     <View pointerEvents={openingCamera?"none":"auto"} accessibilityElementsHidden={openingCamera} importantForAccessibility={openingCamera?"no-hide-descendants":"auto"}><MediaPostComposer key={owner+":"+photo.uri} enabled libraryOnly cameraPhoto={photo} caption={caption} userId={owner} token={token}
       cameraPhotoCanPublish={canPublish} cameraPhotoShare={share} onBusyChange={setBusy} onPublished={onPublished} onRefresh={()=>{}}/></View>
   </ScrollView>;

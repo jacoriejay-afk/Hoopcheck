@@ -2,6 +2,8 @@ import {useRef,useState} from "react";
 import {StyleSheet,View,type GestureResponderEvent} from "react-native";
 import {cameraEditorText} from "../../../lib/mobile-copy/camera-editor-copy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {useHaptics} from "../src/native/haptics";
+import {formatNativeNumber} from "../src/native/languageFormat";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import {parseHoopCamTrim,type HoopCamTrim} from "../src/native/hoopCamEdit";
 import {cameraTimelineDrag,cameraTimelineDuration,cameraTimelinePoint,type TimelineCursor} from "../src/native/hoopCamTimeline";
@@ -15,7 +17,7 @@ type Props={
 };
 const TIME_PADDING=24;
 export function HoopCamTrimTimeline({durationSeconds,currentSeconds,start,end,busy,onTrimChange,onSeek}:Props){
- const t=useEntryTheme(),{language}=useNativeLanguage(),[layout,setLayout]=useState(0);
+ const t=useEntryTheme(),haptic=useHaptics(),{language}=useNativeLanguage(),[layout,setLayout]=useState(0);
  const [preview,setPreview]=useState<TimelineSnapshot|null>(null),drag=useRef<Drag|null>(null);
  const duration=cameraTimelineDuration(durationSeconds),width=Math.max(0,layout-TIME_PADDING*2);
  let trim:HoopCamTrim={startMs:0,endMs:duration};
@@ -26,6 +28,7 @@ export function HoopCamTrimTimeline({durationSeconds,currentSeconds,start,end,bu
  const names={start:cameraEditorText(language,"trimStart"),end:cameraEditorText(language,"trimEnd"),playhead:nativeFeatureText(language,"Playback progress")};
  const cursors=["start","end","playhead"] as const;
  function apply(kind:TimelineCursor,next:TimelineSnapshot){
+  haptic("tab");
   if(kind==="playhead")onSeek(next.playhead/1000);
   else{onTrimChange(String(next.trim.startMs/1000),String(next.trim.endMs/1000));onSeek(next.trim[kind==="start"?"startMs":"endMs"]/1000);}
  }
@@ -43,7 +46,7 @@ export function HoopCamTrimTimeline({durationSeconds,currentSeconds,start,end,bu
    const value=kind==="start"?snap.trim.startMs:kind==="end"?snap.trim.endMs:snap.playhead;
    const limits=kind==="start"?[0,Math.max(0,snap.trim.endMs-500)]:kind==="end"?[Math.min(duration,snap.trim.startMs+500),duration]:[0,duration];
    return <View key={kind} accessible={!disabled} accessibilityRole="adjustable" accessibilityLabel={names[kind]}
-    accessibilityValue={{min:Math.ceil(limits[0]),max:Math.floor(limits[1]),now:value,text:new Intl.NumberFormat(language,{maximumFractionDigits:2,style:"unit",unit:"second"}).format(value/1000)}}
+    accessibilityValue={{min:Math.ceil(limits[0]),max:Math.floor(limits[1]),now:value,text:formatNativeNumber(language,value/1000,{maximumFractionDigits:2,style:"unit",unit:"second"})}}
     accessibilityActions={[{name:"increment"},{name:"decrement"}]}
     onAccessibilityAction={event=>{if(!disabled){const delta=event.nativeEvent.actionName==="increment"?250:-250;apply(kind,cameraTimelineDrag(kind,delta*width/duration,width,duration,snap.trim,snap.playhead));}}}
     onStartShouldSetResponder={()=>!disabled}
