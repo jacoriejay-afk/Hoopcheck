@@ -14,7 +14,7 @@ import { nativeDirection } from "../src/native/languageCopy";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { capturePhoto, captureVideo, choosePhoto, chooseVideo, MediaPermissionError, expoPhotoBody, preparePhoto, movePhoto, uploadVideoFile, type CameraFacing, type Photo, type PhotoCrop, type Video } from "../src/native/mediaSelection";
-import { photoStoriesEnabled,publishPhotoStory } from "../src/native/photoStories";
+import { communityPhotoStoriesEnabled,photoStoriesEnabled,publishPhotoStory,type StoryAudience } from "../src/native/photoStories";
 import { PublicationUnconfirmed, publishMediaPost } from "../src/native/mediaClient";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { FeedVideo } from "./FeedVideo";
@@ -42,6 +42,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const [previewVolume,setPreviewVolume]=useState(1),[audioOriginal,setAudioOriginal]=useState<Video|null>(null);
   const [coverMs,setCoverMs]=useState<number|undefined>(draftCoverMs);
   const [storyUnconfirmed,setStoryUnconfirmed]=useState(false);
+  const [storyAudience,setStoryAudience]=useState<StoryAudience>("followers");
+  const [storyPublished,setStoryPublished]=useState<{owner:string;audience:StoryAudience}|null>(null);
   const [busy, setBusy] = useState(false); const [uploading, setUploading] = useState(false); const [message, setMessage] = useState(""); const [permissionDenied, setPermissionDenied] = useState(false); const [unconfirmed, setUnconfirmed] = useState(false);
   useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
   useEffect(()=>{onSelectionChange?.(Boolean(video||photos.length));return()=>onSelectionChange?.(false);},[video,photos.length,onSelectionChange]);
@@ -119,14 +121,23 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   async function publishCameraStory(){
     const photo=photos[0];
     if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||publicationBlocked||originReviewRequired)return;
-    const epoch=generation.current;working.current=true;setBusy(true);setUploading(true);setMessage("");
+    const epoch=generation.current,revision=captureScope.current.revision;
+    const audience:StoryAudience=communityPhotoStoriesEnabled?storyAudience:"followers";
+    const sameOwner=()=>epoch===generation.current&&captureScope.current.userId===userId;
+    const current=()=>sameOwner()&&captureScope.current.enabled&&captureScope.current.revision===revision;
+    working.current=true;setBusy(true);setUploading(true);setMessage("");
     const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),30000);
     try{
       const authorization=await awaitAbortable(token,abort.signal,"Story cancelled.");
-      if(epoch!==generation.current||abort.signal.aborted||!captureScope.current.enabled)return;
-      await publishPhotoStory(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",userId,authorization,caption,photo,abort.signal,expoPhotoBody,firstPartyMediaFetch,"followers");
-      if(epoch===generation.current&&captureScope.current.enabled){setPhotos([]);setMessage("Story published to followers for 24 hours.");try{await onPublished();}catch{/* Publication already acknowledged. */}}
-    }catch(error){if(epoch===generation.current){const uncertain=error instanceof PublicationUnconfirmed||abort.signal.aborted;setStoryUnconfirmed(uncertain);setMessage(uncertain?"Story publication could not be confirmed. Check HoopStories before posting again.":error instanceof Error?error.message:"Story could not be published.");}}
+      if(!current()||abort.signal.aborted)return;
+      await publishPhotoStory(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",userId,authorization,caption,photo,abort.signal,expoPhotoBody,firstPartyMediaFetch,audience,communityPhotoStoriesEnabled);
+      // Keep the receipt or retry lock if this same owner temporarily loses foreground access.
+      if(sameOwner()){setPhotos([]);setPreviousCameraPhoto(null);setStoryPublished({owner:userId,audience});}
+    }catch(error){if(sameOwner()){
+      const uncertain=error instanceof PublicationUnconfirmed;
+      setStoryUnconfirmed(uncertain);
+      setMessage(uncertain?"Story publication could not be confirmed. Check HoopStories before posting again.":error instanceof Error?error.message:"Story could not be published.");
+    }}
     finally{clearTimeout(deadline);if(epoch===generation.current){controller.current=null;working.current=false;setBusy(false);setUploading(false);}}
   }
   async function publish() {
@@ -240,7 +251,18 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {reelSourceOnly&&onSaveDraft&&video?<Text style={{color:theme.muted}}>{rt("backupBeforeUpload")}</Text>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Button secondary disabled={busy||!enabled||unconfirmed||segmentsOpen} onPress={()=>void saveDraft()}>{draftVideo?"Save draft changes":"Save private Reel draft"}</Button>:null}
     {cameraPhoto&&cameraPhotoShare?<Button secondary disabled={busy||!enabled||photos.length!==1} onPress={()=>void shareCameraPhoto()}>{nativeFeatureText(language,"Share")}</Button>:null}
-    {cameraPhoto&&canPublish&&photoStoriesEnabled?<Button secondary disabled={busy||!enabled||publicationBlocked||unconfirmed||storyUnconfirmed||originReviewRequired||photos.length!==1} onPress={()=>void publishCameraStory()}>Post to HoopStories · 24h</Button>:null}
+    {cameraPhoto&&canPublish&&photoStoriesEnabled&&photos.length===1?<View style={{gap:6}}>
+      {communityPhotoStoriesEnabled?<View accessibilityRole="radiogroup" accessibilityLabel="Story audience" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+        {(["followers","community"] as const).map(audience=><Button key={audience} secondary accessibilityRole="radio" accessibilityState={{checked:storyAudience===audience}} disabled={busy||!enabled||publicationBlocked||unconfirmed||storyUnconfirmed} onPress={()=>setStoryAudience(audience)}>
+          {storyAudience===audience?"✓ ":""}{audience==="followers"?"Followers":"Eligible HoopCheck community"}
+        </Button>)}
+      </View>:null}
+      <Button secondary disabled={busy||!enabled||publicationBlocked||unconfirmed||storyUnconfirmed||originReviewRequired} onPress={()=>void publishCameraStory()}>Post to HoopStories · 24h</Button>
+    </View>:null}
+    {cameraPhoto&&enabled&&storyPublished?.owner===userId?<View style={{gap:6}}>
+      <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{color:theme.foreground}}>{storyPublished.audience==="community"?"Story published to eligible HoopCheck community members for 24 hours.":"Story published to followers for 24 hours."}</Text>
+      <Button secondary onPress={()=>{void Promise.resolve().then(()=>onPublished()).catch(()=>setMessage("Story already published. Open HoopFeed to view it."));}}>Continue to HoopFeed</Button>
+    </View>:null}
     {canPublish?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null}
     {uploading ? <View style={{ gap: 6 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer===null?rt("uploadPrepare"):transfer<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(transfer*100)/100,{style:"percent"})):ct("waitingSafety")}</Text>
