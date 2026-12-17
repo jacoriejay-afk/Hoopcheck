@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
+const releaseGate=(await readFile(new URL("../lib/game-schedule/release.ts",import.meta.url),"utf8")).match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(releaseGate,"Missing Game Schedule release switch");
+const gameSchedulePublished=releaseGate[1]==="true";
 const base=new URL(process.env.THEME_TEST_BASE_URL||"http://127.0.0.1:3000");
 assert.ok(["localhost","127.0.0.1"].includes(base.hostname),"local fixture only");
 const owner="11111111-1111-4111-8111-111111111111";
@@ -46,6 +50,8 @@ try {
       });
       const page=await context.newPage();
       await page.goto(base.origin+item.path);
+      const expectedPath=item.path==="/live-games"&&!gameSchedulePublished?"/directory":item.path;
+      await page.waitForURL(url=>url.pathname===expectedPath);
       await page.waitForLoadState("networkidle");
       const localFont=await page.evaluate(async()=>{
         const faces=await document.fonts.load('700 14px "Inter Variable"',"HoopCheck");
@@ -61,7 +67,7 @@ try {
       assert.equal(await skip.evaluate(el=>el===document.activeElement),true,"skip content is first keyboard destination");
       await page.keyboard.press("Enter");
       assert.equal(await page.evaluate(()=>document.activeElement?.id),"hoopcheck-main-content");
-      assert.equal(new URL(page.url()).pathname,item.path,"skip stays on the current route");
+      assert.equal(new URL(page.url()).pathname,expectedPath,"skip stays on the current route");
       assert.equal(await page.locator("html").getAttribute("dir"),["ar","he"].includes(item.language)?"rtl":"ltr");
       if(width<768){
         assert.equal(await menu.getAttribute("aria-controls"),"hoopcheck-primary-navigation");
