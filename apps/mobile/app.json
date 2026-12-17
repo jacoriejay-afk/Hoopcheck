@@ -21,10 +21,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/hoopcheck-mark.png",
+          "image": "./assets/hoopcheck-mark-splash.png",
           "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#040404"
+          "backgroundColor": "#F54B0B"
         }
       ],
       [
