@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
-import { foundingMemberEligible } from "../../../../lib/owner/founding-member";
+import { FOUNDER_ACCOUNT_CUTOFF_UTC, foundingMemberEligible } from "../../../../lib/owner/founding-member";
+import { isOfficialHoopCheckAuthor } from "../../../../lib/hoopfeed/official-identity";
 export const dynamic="force-dynamic";
 function reply(body:object,status=200){return NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});}
 export async function GET(request:Request){
@@ -13,10 +14,10 @@ export async function GET(request:Request){
   if(!url||!key)return reply({eligible:false},503);
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:{user},error}=await db.auth.getUser(token);
-  if(error||!user||!user.email_confirmed_at)return reply({eligible:false},401);
+  if(error||!user||!user.email_confirmed_at||user.is_anonymous||isOfficialHoopCheckAuthor(user.id))return reply({eligible:false},401);
   if(assuranceForVerifiedUser(token,user).required)return reply({eligible:false},403);
   const claims=await db.auth.getClaims(token);
   if(claims.error||claims.data?.claims.role!=="authenticated")return reply({eligible:false},403);
-  return reply({eligible:foundingMemberEligible({enabled:true,cutoff:process.env.HOOPCHECK_FOUNDING_MEMBER_CUTOFF_UTC,createdAt:user.created_at,confirmed:true,now:Date.now()})});
+  return reply({eligible:foundingMemberEligible({enabled:true,cutoff:FOUNDER_ACCOUNT_CUTOFF_UTC,inclusive:true,createdAt:user.created_at,confirmed:true,now:Date.now()})});
  }catch{return reply({eligible:false},503);}
 }
