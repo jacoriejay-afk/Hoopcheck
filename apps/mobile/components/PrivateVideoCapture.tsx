@@ -12,7 +12,7 @@ import {formatNativeNumber} from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import {useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo,useReducer} from "react";
-import {Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
+import {ActivityIndicator,Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File,Paths} from "expo-file-system";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {randomUUID} from "expo-crypto";
@@ -55,6 +55,7 @@ import {supabase} from "../src/lib/supabase";
 import {waitForPhotoForeground} from "../src/native/cameraForeground";
 import {useNetwork} from "../src/native/network";
 import {readWithDeadline} from "../src/native/readDeadline";
+import {verifyHoopCamEntry} from "../src/native/hoopCamEntryAccess";
 import {savePrivatePhotoDraft,restorePrivatePhotoDraft,deletePrivatePhotoDraft} from "../src/native/privateHoopCamPhotoDraft";
 import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
@@ -173,14 +174,11 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   if(lock.current||!current(epoch))return;
   lock.current=true;setBusy(true);setMessage("");
   try{
-   const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());
-   if(error||data.session?.user.id!==owner||!current(epoch))throw Error("Session changed");
-   const verified=await readWithDeadline(()=>supabase.auth.getUser(data.session!.access_token));
-   const after=await readWithDeadline(()=>supabase.auth.getSession());
-   if(verified.error||verified.data.user?.id!==owner||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==data.session!.access_token||!current(epoch))throw Error("Session changed");
+   await verifyHoopCamEntry(supabase,owner,()=>current(epoch));
+   if(!current(epoch))return;
    // Keep an existing highlight until the replacement has been accepted.
    setOpen(captureEpoch.current.begin());
-  }catch{if(current(epoch))setMessage("Unable to verify account access. Try again.");}
+  }catch{if(current(epoch))setMessage("Couldn’t open HoopCam. Tap Open HoopCam to try again.");}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  },[owner,current]);
  // A center-dock launch opens the existing permission surface immediately
@@ -335,7 +333,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   const failure=useCallback(()=>{setMessage(socialFeedbackText(language,"previewError"));},[language]);
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
   const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
- if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{ft("Loading…")}</Text></View>;
+ if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><ActivityIndicator color={t.accent} accessibilityLabel={ft("Loading…")}/></View>;
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[
   {id:"looks",label:ct("looks"),icon:"color-palette-outline",available:hoopCamFiltersAvailable()},
@@ -451,7 +449,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flexShrink:1}}>HoopCam</Text></View>
    </GlassSurface>
    <GlassCard style={{gap:10}}>
-    <Button disabled={busy||open!==null} onPress={()=>void start()}>{busy?"Checking access…":"Open HoopCam"}</Button>
+    <Button disabled={busy||open!==null} onPress={()=>void start()}>{busy?ft("Loading…"):"Open HoopCam"}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void fromGallery()}>{messagingCopy(language).photos}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void videoFromGallery()}>{ct("video")} · {messagingCopy(language).photos}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>
