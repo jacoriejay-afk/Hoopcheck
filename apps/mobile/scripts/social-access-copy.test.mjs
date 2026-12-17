@@ -72,8 +72,8 @@ test("secondary social feedback is complete across the supported locales without
  assert.doesNotMatch(share,/setError\([^;\n]*\.message/);
  assert.match(share,/preview\|\|"HoopFeed post"/);
  assert.match(share,/visibleConnections\(result\.data,role\)/);
- assert.match(camera,/attempted\.current\?feedback\("uploadUnconfirmed"\)/);
- assert.match(camera,/setSubmitted\(true\);setMessage\(feedback\("uploadPrivate"\)\)/);
+ assert.doesNotMatch(camera,/uploadToSignedUrl|verificationVideoSubmission/);
+ assert.match(camera,/socialFeedbackText\(language,"previewError"\)/);
 });
 
 import {feedAccessibilityCopy,feedAccessibilityText} from "../../../lib/mobile-copy/feed-accessibility-copy.ts";

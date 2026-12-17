@@ -24,7 +24,8 @@ test("HoopCam branding does not change existing private capture activation or ro
  const screen=read("../components/PrivateVideoCapture.tsx");
  const camera=read("../components/HoopCheckCamera.native.tsx");
  assert.match(screen,/privateCaptureAllowed\(/);
- assert.match(screen,/HoopCheckCamera videoOnly=\{purpose==="verification"\} verification=\{purpose==="verification"\}/);
+ assert.match(screen,/<HoopCheckCamera key=\{open\}/);
+ assert.doesNotMatch(screen,/requestVerificationUpload|uploadToSignedUrl/);
  assert.match(camera,/!verification\?<View testID="hoopcam-gesture-surface"/);
  assert.match(camera,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
  for(const path of ["../app/account.tsx","../app/_layout.tsx","../src/native/mainDock.ts"])assert.match(read(path),/HoopCam/);
