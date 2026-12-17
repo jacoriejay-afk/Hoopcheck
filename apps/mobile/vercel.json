@@ -172,7 +172,8 @@
       "fix/build27-profile-community-polish": false,
       "design/asphalt-home-native": false,
       "fix/build26-recording-polish-20261217": false,
-      "polish/ios-tipoff-interaction": false
+      "polish/ios-tipoff-interaction": false,
+      "fix/ios-feature-discovery-holds": false
     }
   }
 }
