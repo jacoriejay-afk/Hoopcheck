@@ -79,7 +79,42 @@
             {
               "scheme": "https",
               "host": "hoopcheck.online",
-              "pathPrefix": "/"
+              "path": "/feed"
+            },
+            {
+              "scheme": "https",
+              "host": "hoopcheck.online",
+              "path": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "hoopcheck.online",
+              "path": "/search"
+            },
+            {
+              "scheme": "https",
+              "host": "hoopcheck.online",
+              "path": "/teams"
+            },
+            {
+              "scheme": "https",
+              "host": "hoopcheck.online",
+              "path": "/leagues"
+            },
+            {
+              "scheme": "https",
+              "host": "hoopcheck.online",
+              "path": "/players"
+            },
+            {
+              "scheme": "https",
+              "host": "hoopcheck.online",
+              "path": "/coaches"
+            },
+            {
+              "scheme": "https",
+              "host": "hoopcheck.online",
+              "path": "/womens"
             }
           ],
           "category": [
