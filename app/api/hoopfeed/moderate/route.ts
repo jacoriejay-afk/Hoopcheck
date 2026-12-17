@@ -596,14 +596,23 @@ export async function POST(request: Request) {
         console.error("HoopFeed orphaned photo cleanup threw:", cleanupError);
       }
     };
-    for (const f of allImages) {
-      const path = user.id + "/" + crypto.randomUUID() + "." + IMAGE_EXTENSIONS[f.type];
+    // At most four bounded photos; reserve unique paths before any write.
+    // Wait for every transfer to settle before cleanup, never race a sibling upload.
+    const imageUploads = allImages.map(f => ({f,path:user.id + "/" + crypto.randomUUID() + "." + IMAGE_EXTENSIONS[f.type]}));
+    const results = await Promise.allSettled(imageUploads.map(async ({f,path}) => {
       const bytes = Buffer.from(await f.arrayBuffer());
       const { error } = await db.storage.from("hoopfeed-private-images").upload(path,bytes,{contentType:f.type,cacheControl:"31536000",upsert:false});
-      if (error) {
-        await cleanupUploadedImages();
-        return NextResponse.json({ allowed:false,message:"Photo upload failed. Your post was not published." },{status:400});
-      }
+      if (error) throw Error("Photo upload failed");
+      return path;
+    }));
+    if (results.some(result => result.status === "rejected")) {
+      // No publication has been attempted. Include every reserved path, including
+      // ambiguous failures, since the server may have accepted a failed response.
+      uploadedImagePaths.push(...imageUploads.map(item=>item.path));
+      await cleanupUploadedImages();
+      return NextResponse.json({ allowed:false,message:"Photo upload failed. Your post was not published." },{status:400});
+    }
+    for (const {path} of imageUploads) {
       uploadedImagePaths.push(path);
       image_urls.push("hoopfeed-private-images/" + path);
     }
