@@ -1,4 +1,6 @@
 import { useRouter } from "expo-router";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { useMotionSetting } from "../src/motion/Provider";
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme } from "../src/theme";
@@ -16,13 +18,16 @@ const lightMark = require("../assets/hoopcheck-mark-light.png");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- bundled original artwork.
 const wordmark = require("../assets/launch-wordmark.png");
 
+const homeBrandEnter = FadeInDown.duration(210).withInitialValues({ opacity: 0.82, transform: [{ translateY: -2 }] });
+
 export function HomeBrandLockup({ size }: { size: number }) {
-  return <View accessible accessibilityRole="image" accessibilityLabel="HoopCheck™"
+  const reduced = useMotionSetting();
+  return <Animated.View entering={reduced ? undefined : homeBrandEnter} accessible accessibilityRole="image" accessibilityLabel="HoopCheck™"
     style={{flexDirection:"row",alignItems:"center",gap:5,maxWidth:"100%"}}>
     <Image accessible={false} source={darkMark} resizeMode="contain" fadeDuration={0} style={{width:size,height:size}} />
     <Image accessible={false} source={wordmark} resizeMode="contain" fadeDuration={0}
       style={{width:size*3.3,height:size*.9,flexShrink:1,minWidth:0,marginTop:size*.12}} />
-  </View>;
+  </Animated.View>;
 }
 
 /** Only the caller's verified profile can supply a name or membership. */
@@ -34,7 +39,8 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
   const rtl=direction==="rtl";
   const editorial=useEditorialType();
   const {width,fontScale}=useWindowDimensions();
-  const title=member?.name.trim() || (member || pending ? "HoopCheck" : nativeText(language,"welcomeHome"));
+  const title=nativeText(language,"welcomeHome");
+  const displayName=member?.name.trim();
   const mark=theme.dark?darkMark:lightMark;
   if (!member && !pending) {
     const palette=theme.dark?welcomeGlass.dark:welcomeGlass.light;
@@ -62,27 +68,22 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
       </View>
     </View>;
   }
-  const showCourt=width>=356 && welcomeEditorialLayout(width,fontScale).showCourt;
-  return <View testID="home-welcome-banner" style={{direction,backgroundColor:theme.background,overflow:"hidden",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
-    {showCourt ? <View pointerEvents="none" accessible={false} aria-hidden={true} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      style={{position:"absolute",top:0,bottom:0,end:0,width:122,alignItems:"center",justifyContent:"center"}}>
-      <Svg width="100%" height="100%" viewBox="0 0 122 118" preserveAspectRatio="xMidYMid slice"
-        style={[StyleSheet.absoluteFill,{transform:[{scaleX:rtl?-1:1}]}]}>
-        <Path d="M43 0L0 117 M79 0L36 117 M122 15H97A44 44 0 0 0 97 103H122"
-          fill="none" stroke={theme.accent} strokeOpacity={theme.dark ? .44 : .53} strokeWidth={1.25}/>
-      </Svg>
-      <Image accessible={false} source={mark} fadeDuration={0} resizeMode="contain" style={{width:59,height:59,marginStart:26}} />
-    </View> : null}
-    <View style={{paddingHorizontal:15,paddingVertical:10,minHeight:124,marginEnd:showCourt?104:0,gap:3,justifyContent:"center",minWidth:0}}>
-      <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
-        <View accessible={false} style={{width:16,height:2,backgroundColor:theme.accent}} />
-        <Text style={{...editorial("label",nativeText(language,"welcomeBack")),color:theme.accentText,flexShrink:1,textTransform:"uppercase",letterSpacing:.7}}>{nativeText(language,"welcomeBack")}</Text>
+  const inlineMembership=width>=356 && fontScale<=1.25;
+  return <View testID="home-welcome-banner" style={{direction,backgroundColor:theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
+    <View style={{paddingHorizontal:theme.spacing.sm,paddingVertical:theme.spacing.xs,minHeight:inlineMembership?76:104,
+      flexDirection:inlineMembership?"row":"column",alignItems:inlineMembership?"center":"stretch",justifyContent:"space-between",gap:theme.spacing.xs}}>
+      <View style={{flex:inlineMembership?1:undefined,minWidth:0,gap:3}}>
+        <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
+          <View accessible={false} style={{width:16,height:2,backgroundColor:theme.accent}} />
+          <Text style={{...editorial("label",nativeText(language,"welcomeBack")),color:theme.accentText,flexShrink:1,textTransform:"uppercase",letterSpacing:.7}}>{nativeText(language,"welcomeBack")}</Text>
+        </View>
+        {displayName?<BrandHeading size="page" tone={theme.foreground} accessibilityRole="header" style={{textAlign:rtl?"right":"left"}}>{displayName}</BrandHeading>:
+          pending?<View accessible={false} style={{width:104,height:16,borderRadius:3,backgroundColor:theme.border,marginVertical:4}} />:null}
       </View>
-      <BrandHeading size="page" tone={theme.foreground} accessibilityRole="header" style={{textAlign:rtl?"right":"left",maxWidth:475}}>{title}</BrandHeading>
-      {member ? <Pressable accessibilityRole="link" accessibilityLabel={nativeText(language,"membership")} onPress={()=>router.push("/membership")} style={({pressed})=>({alignSelf:"flex-start",minHeight:44,justifyContent:"center",flexDirection:"row",alignItems:"center",gap:5,opacity:pressed?.64:1})}>
-        <Text style={{color:theme.foreground,fontWeight:"700",fontSize:12}}>{member.tier==="free"?nativeText(language,"membership"):member.tier==="pro"?"Pro":"Premium"}</Text>
+      {member ? <Pressable accessibilityRole="link" accessibilityLabel={nativeText(language,"membership")} onPress={()=>router.push("/membership")} style={({pressed})=>({alignSelf:inlineMembership?"center":"flex-start",minHeight:44,minWidth:44,maxWidth:inlineMembership?"42%":"100%",justifyContent:"center",flexDirection:"row",alignItems:"center",gap:5,opacity:pressed?.64:1})}>
+        <Text style={{...editorial("label",member.tier==="free"?nativeText(language,"membership"):member.tier==="pro"?"Pro":"Premium"),color:theme.foreground,fontWeight:"700",flexShrink:1}}>{member.tier==="free"?nativeText(language,"membership"):member.tier==="pro"?"Pro":"Premium"}</Text>
         <Ionicons accessible={false} name={rtl?"arrow-back":"arrow-forward"} size={13} color={theme.foreground}/>
-      </Pressable> : <View accessible={false} style={{height:44}} />}
+      </Pressable> : inlineMembership?null:<View accessible={false} style={{height:44}} />}
     </View>
   </View>;
 }

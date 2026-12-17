@@ -30,13 +30,13 @@ test("Build 18: shared directory screens use one stack Back control", () => {
   assert.match(read("../components/NativePageHeader.tsx"), /accessibilityLabel=\{nativeNavigationText\(language,"Back"\)\}/);
 });
 
-test("Build 18: Home menu and search stay in flow with a dedicated scroll viewport", () => {
+test("Home menu sits over a stable scroll viewport and stays below the measured glass header", () => {
   const page = read("../app/dashboard.tsx");
-  assert.match(page, /styles\.pinnedHeader, \{ backgroundColor: theme\.background \}/);
-  assert.match(page, /pinnedHeader: \{ flexShrink: 0/);
+  assert.match(page, /const scrollTop=headerHeight\?\?\(insets.top\+homeChromeHeight\)/);
+  assert.match(page, /pinnedHeader: \{ position:"absolute",top:0/);
   assert.match(page, /scrollViewport: \{ flex: 1 \}/);
-  assert.match(page, /alignSelf: "flex-end", direction, width: 260, maxWidth: "100%", marginTop: 6/);
-  assert.doesNotMatch(page, /position: "absolute"/);
+  assert.match(page, /styles\.accountMenu,\{top:scrollTop\+4,direction/);
+  assert.match(page, /<\/ScrollView>\s*\{menuOpen && !searchOpen/);
   assert.match(page, /onScrollBeginDrag=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.match(page, /scrollEnabled=\{!searchOpen\}/);
 });
