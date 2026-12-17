@@ -40,3 +40,13 @@ test("market cards keep consent, bounded pagination and data-derived country lab
   assert.match(s,/shareConsent:true/);
  }
 });
+
+test("player identity uses the existing caller-scoped profile RPC and exact visible IDs",async()=>{
+ const source=await readFile(new URL("../lib/player-market/use-market-player-identity.ts",import.meta.url),"utf8");
+ assert.match(source,/rpc\("get_public_player_profile",\{p_user_id:id\}\)/);
+ assert.match(source,/row\.id!==id/);
+ assert.match(source,/current\.data\.session\.access_token!==token/);
+ assert.match(source,/rows\.length>marketPageSize/);
+ assert.match(source,/snapshot\.rows===rows/);
+ assert.doesNotMatch(source,/\.from\(|current_country|service_role/);
+});
