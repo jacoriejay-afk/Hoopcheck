@@ -24,7 +24,24 @@ test("comments keep their rows during paging and have one request per post",()=>
   assert.match(feed,/commentRequests\.current\.has\(postId\)\) return/);
   assert.match(feed,/variant="comments"/);
   assert.match(feed,/page\?\.loading && page\.rows\.length/);
-  assert.match(feed,/entering=\{reduced\|\|!cell\?undefined:FadeInDown/);
+  const row=feed.slice(feed.indexOf("renderItem={({ item: post, target })"),feed.indexOf("ListFooterComponent"));
+  assert.doesNotMatch(row,/feed-comment-thread|renderCommentThread/);
+  assert.match(row,/openCommentThread\(post.id,cell\)/);
+  assert.match(feed,/const post=commentPost;/);
+  assert.match(feed,/const commentThread=<FeedCommentPanel open=\{Boolean\(post\)\}/);
+  assert.match(feed,/if\(Platform\.OS!=="web"\)return <Sheet open=\{open\}/);
+  assert.match(feed,/return <Modal visible=\{open\} transparent animationType="none" onRequestClose=\{onClose\}/);
+  assert.match(feed,/\{commentThread\}/);
+  assert.match(feed,/\{post \? <View testID="feed-comment-thread"/);
+  assert.match(feed,/const CommentTextInput = Platform\.OS === "web" \? TextInput : BottomSheetTextInput/);
+  assert.match(feed,/<CommentTextInput editable=\{canWrite\}/);
+  assert.match(feed,/const commentPost=commentPanel\?\.scope===scope&&canRead&&blocksVerified&&!reels\?displayPosts\.find/);
+  assert.match(feed,/const checkPost=commentPost\?\.id/);
+  assert.match(feed,/useCommentChecks\(supabase,"hoopfeed",uid,checkPost,checkRows\.map/);
+  assert.doesNotMatch(feed,/setCheckPost\(/);
+  const sheet=read("../components/Sheet.tsx");
+  assert.match(sheet,/enablePanDownToClose=\{canDrag\}/);
+  assert.match(sheet,/enableContentPanningGesture=\{false\}/);
   assert.match(feed,/page\.rows\.length\?page\.offset:0/);
 });
 test("HoopGroups timeline keeps reply and safety actions gated on approved posts",()=>{

@@ -30,9 +30,9 @@ export function createFeedCheckStore() {
     clearNotice(id:string,expected:CheckView) {
       if(rows.get(id)===expected)put(id,{...expected,notice:""});
     },
-    start(id:string):CheckAttempt|undefined {
+    start(id:string,intent:"toggle"|"add" = "toggle"):CheckAttempt|undefined {
       const previous=rows.get(id);
-      if(!previous?.verified||previous.pending)return;
+      if(!previous?.verified||previous.pending||(intent==="add"&&previous.mine))return;
       const version=++revision; versions.set(id,version);
       put(id,{...previous,mine:!previous.mine,count:Math.max(0,previous.count+(previous.mine?-1:1)),pending:true,notice:""});
       return {id,version,previous};

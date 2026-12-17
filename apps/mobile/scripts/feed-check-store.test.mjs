@@ -49,3 +49,34 @@ test("feed media reserves its size before authorization or decoded dimensions",(
   assert.doesNotMatch(src,/setImageSize|setWidth|onLayout/);
   assert.match(src,/contentFit="contain"/);
 });
+
+test("double tap adds only once without removing a confirmed Check or bypassing recovery",()=>{
+  const store=createFeedCheckStore();
+  assert.equal(store.start("a","add"),undefined);
+  store.seed("a",{count:4,mine:false},0);
+  const add=store.start("a","add");
+  assert.ok(add);
+  assert.equal(add.previous.mine,false);
+  assert.equal(store.get("a").count,5);
+  assert.equal(store.start("a","add"),undefined);
+  assert.equal(store.start("a"),undefined);
+  store.settle(add,{count:5,mine:true});
+  assert.equal(store.get("a").pulse,1);
+  assert.equal(store.start("a","add"),undefined);
+  const remove=store.start("a");
+  assert.ok(remove,"the explicit button can still remove a Check");
+  store.settle(remove,undefined,"Read back first");
+  assert.equal(store.start("a","add"),undefined);
+});
+
+test("double tap is a native shortcut for visible, writable, noninteractive post text",()=>{
+  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+  const gesture=readFileSync(new URL("../components/FeedDoubleTapCheck.tsx",import.meta.url),"utf8");
+  assert.ok(feed.includes('bodyParts.every(part=>part.kind==="text")'));
+  assert.ok(feed.includes('enabled={inView&&canWrite&&staticBody&&!reels}'));
+  assert.ok(feed.includes('if(!uid||!canWrite||!current()||!viewer.current.focused)return'));
+  assert.ok(gesture.includes('Platform.OS==="web"'));
+  assert.ok(gesture.includes('.numberOfTaps(2)'));
+  assert.ok(gesture.includes('submit(postId,"add")'));
+  assert.ok(feed.includes('<ScopedFeedCheck'),"accessible Check button stays available");
+});
