@@ -63,6 +63,16 @@ function dimensions(buffer, mime) {
   }
   if (buffer[0] === 0x89 && buffer.toString("ascii", 1, 4) === "PNG") return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
   if (buffer.toString("ascii", 0, 3) === "GIF") return { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) };
+  if (buffer.length >= 30 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
+    const kind = buffer.toString("ascii", 12, 16);
+    if (kind === "VP8X") return { width: 1 + buffer.readUIntLE(24, 3), height: 1 + buffer.readUIntLE(27, 3) };
+    if (kind === "VP8L" && buffer[20] === 0x2f) {
+      const bits = buffer.readUInt32LE(21);
+      return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >>> 14) & 0x3fff) };
+    }
+    if (kind === "VP8 " && buffer[23] === 0x9d && buffer[24] === 0x01 && buffer[25] === 0x2a)
+      return { width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff };
+  }
   if (buffer[0] === 0xff && buffer[1] === 0xd8) {
     let i = 2;
     while (i < buffer.length - 9) {
@@ -143,7 +153,16 @@ async function getRows(table) {
   const fields = table === "leagues" || table === "womens_leagues"
     ? "id,name,country,logo_url" + (table === "leagues" ? ",website" : "")
     : "id,name,country,city,league_id,league_name,logo_url" + (table === "teams" ? ",website,source" : "");
-  let query = supabase.from(table).select(fields) .eq("active", true).or("logo_url.is.null,logo_url.eq.").order("name").order("id").range(OFFSET, OFFSET + LIMIT - 1);
+  let query = supabase.from(table).select(fields).eq("active", true).or("logo_url.is.null,logo_url.eq.");
+  if (table === "teams") query = query.or("source.is.null,source.neq.womens_teams_mirror");
+  if (APPLY) {
+    const ids = [...new Set(approvedManifest.entries.filter(entry => entry?.table === table && (!COUNTRY || entry.country === COUNTRY) && typeof entry.teamId === "string" && /^[0-9a-f-]{36}$/i.test(entry.teamId)).map(entry => entry.teamId))].slice(OFFSET, OFFSET + LIMIT);
+    if (!ids.length) return [];
+    query = query.in("id", ids);
+  } else {
+    query = query.range(OFFSET, OFFSET + LIMIT - 1);
+  }
+  query = query.order("name").order("id");
   if (COUNTRY) query = query.eq("country", COUNTRY);
   const { data, error } = await query;
   if (error) throw new Error(table + ": " + error.message);
@@ -202,6 +221,7 @@ async function main() {
     const sourceLabel = candidate.source + " — " + candidate.pageUrl;
     if (!APPLY) {
       report.push({ table: row.__table, team: row.name, teamId: row.id, source: sourceLabel,
+        country: row.country, imageUrl: candidate.finalUrl, sourcePage: candidate.pageUrl, candidateLabel: candidate.candidateLabel,
         status: reviewed ? "REVIEWED (dry-run)" : "NEEDS MANUAL RIGHTS AND IDENTITY REVIEW",
         dimensions: candidate.width + "×" + candidate.height, bytes: candidate.buffer.length,
         reason: "Image dimensions alone never authorize publishing. No upload or database write performed." });
