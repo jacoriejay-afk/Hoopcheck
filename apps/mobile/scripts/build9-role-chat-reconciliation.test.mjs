@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 test("owner-approved Arena UI and secure opening survive role + chat reconciliation",()=>{
   const dash=read("../app/dashboard.tsx"),opening=read("../components/AppOpening.native.tsx");
   const layout=read("../app/_layout.tsx"),home=read("../components/HomeCourtside.tsx");
-  assert.match(dash,/<BrandLockup size=\{width<360\?29:width<400\?36:40\} ink="#FFFFFF" animated \/>/);
+  assert.match(dash,/<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/);
   assert.match(dash,/<HomeCourtside refreshVersion=\{refreshVersion\} onRefreshFinished=\{finishRefresh\}\/>/);
   assert.match(dash,/<RoleHub \/>/);
   assert.match(home,/ArenaHeading/);

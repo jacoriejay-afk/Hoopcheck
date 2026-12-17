@@ -13,7 +13,7 @@ test("Home header stays pinned below iPhone's top safe area", () => {
   assert.match(dash, /<SafeAreaView edges=\{\["left", "right"\]\}/);
   const pinned = dash.indexOf('<SafeAreaView edges={["top"]} style={[styles.pinnedHeader,');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
-  const brand = dash.indexOf('<BrandLockup size={width<360?29:width<400?36:40} ink="#FFFFFF" animated />', pinned);
+  const brand = dash.indexOf('<HomeBrandLockup size={width<360?29:width<400?34:39} />', pinned);
   const menu = dash.indexOf('accessibilityLabel="Open account menu"', pinned);
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");
