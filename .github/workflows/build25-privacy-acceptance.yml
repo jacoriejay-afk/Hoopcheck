@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 6
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_PASSWORD: synthetic_fixture_only
           POSTGRES_DB: hoopcheck_build25_privacy_fixture
