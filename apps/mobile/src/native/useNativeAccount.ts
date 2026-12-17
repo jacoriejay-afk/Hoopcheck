@@ -33,6 +33,7 @@ function useAccountRequest() {
     setRefresh(value => value + 1);
   }, []);
   const refreshOnFocus = useCallback(() => {
+    if (pending.current?.owner === security.owner && pending.current.generation === generation.current) return;
     const checked = lastCheck.current;
     if (!offline && security.phase === "ready" && checked && checked.owner === security.owner
       && Date.now() - checked.finishedAt >= focusFreshnessMs) retry();

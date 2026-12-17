@@ -34,7 +34,7 @@ export function AppOpening({ ready, label = "Preparing HoopCheck…", decorative
   const reduced = useMotionSetting();
   const [selected, setSelected] = useState<OpeningIcon>(() => lastConfirmed);
   useEffect(() => {
-    if (ready || !icons) return;
+    if (ready || decorative || !icons) return;
     let active = true;
     let request = 0;
     const sync = async () => {
@@ -51,20 +51,22 @@ export function AppOpening({ ready, label = "Preparing HoopCheck…", decorative
     void sync();
     const listener = AppState.addEventListener("change", state => { if (state === "active") void sync(); });
     return () => { active = false; listener.remove(); };
-  }, [ready]);
+  }, [ready, decorative]);
 
   if (ready) return null;
-  const palette = openingPalettes[selected];
+  // The OS launch screen is always Classic black. Keep that background and ink
+  // through authentication; alternate app icons influence only the decorative accent.
+  const palette = openingPalettes.Classic;
   const effect = openingEffects[selected];
   return <View testID="brand-app-opening" accessible={!decorative} accessibilityLabel={decorative ? undefined : label}
     accessibilityElementsHidden={decorative} importantForAccessibility={decorative ? "no-hide-descendants" : "yes"} style={[styles.opening, { backgroundColor: palette.background }]}>
     <StatusBar style={palette.light ? "dark" : "light"} />
-    {!reduced ? <Animated.View key={selected} testID="brand-opening-effect" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+    {!reduced && !decorative ? <Animated.View key={selected} testID="brand-opening-effect" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
       entering={editionReveals[selected]} style={[styles.effect, { borderColor: effect.accent }, effect.shape === "ring" ? styles.ring : effect.shape === "court" ? styles.court : styles.slash]} /> : null}
-    <Animated.View entering={reduced ? undefined : logoReveal}>
-      <Image source={openingMark} resizeMode="contain" fadeDuration={0} accessible={false} style={[styles.mark, selected === "Classic" ? undefined : { tintColor: palette.ink }]} />
+    <Animated.View entering={reduced || decorative ? undefined : logoReveal}>
+      <Image source={openingMark} resizeMode="contain" fadeDuration={0} accessible={false} style={[styles.mark, undefined]} />
     </Animated.View>
-    <Animated.View entering={reduced ? undefined : wordmarkReveal} style={styles.wordmarkPosition}>
+    <Animated.View entering={reduced || decorative ? undefined : wordmarkReveal} style={styles.wordmarkPosition}>
       <Image testID="brand-opening-wordmark" source={openingWordmark} resizeMode="contain" fadeDuration={0} accessible={false} style={[styles.wordmark, { tintColor: palette.ink }]} />
     </Animated.View>
   </View>;

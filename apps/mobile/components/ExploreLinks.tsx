@@ -49,8 +49,8 @@ export function ExploreLinks({ publicOnly = false, compact = false, hideCoreDire
           flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center",
           ...(compact ? { width: "48%" as const, flexGrow: 1, minWidth:0, minHeight: 96, paddingHorizontal: 10, paddingVertical: 9, gap: 6 }
             : { minHeight: 70, padding: theme.spacing.md, gap: theme.spacing.md }),
-          borderTopWidth: StyleSheet.hairlineWidth, borderColor: pressed ? theme.accent : theme.border,
-          backgroundColor: pressed ? theme.accentSurface : "transparent",
+          borderWidth: compact ? 1 : StyleSheet.hairlineWidth, borderRadius: theme.radius.card, borderColor: pressed ? theme.accent : theme.border,
+          backgroundColor: pressed ? theme.accentSurface : compact ? theme.surface : "transparent",
         })}>
         <View style={{width:compact?38:42,height:compact?38:42,alignItems:"center",justifyContent:"center"}}><ArenaIcon name={directoryGlyphs[item.href]??"search"} size={compact?24:24} color={theme.accent}/></View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>

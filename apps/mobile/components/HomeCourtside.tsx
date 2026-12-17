@@ -53,10 +53,10 @@ function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()
   const theme=useEntryTheme();
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
     <View pointerEvents="none" style={{width:4,height:21,borderRadius:2,backgroundColor:theme.accent,transform:[{skewX:"-15deg"}]}}/><Text accessibilityRole="header" style={{flex:1,minWidth:0,color:theme.foreground,
-      fontFamily:theme.type.display.fontFamily,fontSize:21,lineHeight:26}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
+      fontFamily:theme.type.display.fontFamily,fontSize:19,lineHeight:24}}>{title === "LIVE & UPCOMING" ? "Live & Upcoming" : title === "FROM HOOPFEED" ? "From HoopFeed" : title}</Text>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
-      <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
+      <Text style={{color:theme.accentText,fontSize:13,fontWeight:"700"}}>{cta} →</Text>
     </Pressable>:null}
   </View>;
 }
@@ -165,7 +165,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
   const previewGames = useMemo(() => selectHomePreviewGames((games??[]).filter(game=>fixtureScheduleState(game,clockMs).upcoming), clockMs), [games, clockMs]);
   if(loading&&!account)return <View testID="home-court-placeholder" style={{gap:8}}>
     <Text style={{...t.type.section,color:t.foreground}}>My Court</Text>
-    <Skeleton compact rows={3} label={copy("Loading your court…")} />
+    <Skeleton compact rows={1} label={copy("Loading your court…")} />
   </View>;
   if(!account)return <View style={{gap:t.spacing.sm}}>
     <Text accessibilityRole="alert" style={{color:t.muted}}>{error||"Verify your account to personalize Home."}</Text>

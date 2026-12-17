@@ -11,7 +11,7 @@ test("native cold open decorates the existing startup gate without delaying read
   assert.match(opening, /fadeDuration=\{0\}/);
   assert.doesNotMatch(opening, /setTimeout|useVideoPlayer|withRepeat/);
   assert.match(opening, /useMotionSetting/);
-  assert.match(opening, /entering=\{reduced \? undefined : logoReveal\}/);
+  assert.match(opening, /entering=\{reduced \|\| decorative \? undefined : logoReveal\}/);
   assert.match(lock, /<AppOpening ready=\{false\} \/>/);
   assert.match(root, /<AppOpening ready=\{false\} decorative \/>/);
   assert.match(root, /exiting=\{reduced \? undefined : launchHandoff\}/);
@@ -41,7 +41,7 @@ test("login animation preserves Google OAuth, reset, destination and account-sec
   assert.match(login, /accessibilityLabel=\{t\("password"\)\}/);
   assert.match(login, /accessibilityLabel=\{t\("continueGoogle"\)\}/);
   assert.match(login, /disabled=\{busy\}/);
-  const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: reduced \|\| peerRoutes\.has\(route\.name\) \? "none" : entryRoutes\.has\(route\.name\) \? "slide_from_bottom" : "slide_from_right"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
+  const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: reduced \? "none" : peerRoutes\.has\(route\.name\) \? "fade" : entryRoutes\.has\(route\.name\) \? "slide_from_bottom" : "slide_from_right"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
   assert.match(login, /<BrandLockup[^>]*ink=\{theme\.foreground\} monochrome\s*\/>/);
 });
 
