@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../lib/game-schedule/release";
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import "./fonts/inter/inter.css";
@@ -209,7 +210,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 <Link href="/leagues">Basketball leagues</Link>
                 <Link href="/players">Basketball players</Link>
                 <Link href="/coaches">Basketball coaches</Link>
-                <Link href="/live-games">Basketball game schedule</Link>
+                {gameSchedulePublished&&<Link href="/live-games">Basketball game schedule</Link>}
               </div>
               <div>
                 <strong>Account</strong>
