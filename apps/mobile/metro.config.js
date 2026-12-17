@@ -28,4 +28,14 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/directory"),
   path.resolve(__dirname, "../../lib/game-schedule"),
 ];
+// The shared DM controller is outside the mobile package. Resolve its React
+// import (and every native React import) to this single installed runtime,
+// never a root web copy or the TypeScript declaration alias.
+const upstreamResolve = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (moduleName === "react") {
+    return { type: "sourceFile", filePath: require.resolve("react", { paths: [__dirname] }) };
+  }
+  return upstreamResolve ? upstreamResolve(context, moduleName, platform) : context.resolveRequest(context, moduleName, platform);
+};
 module.exports = config;
