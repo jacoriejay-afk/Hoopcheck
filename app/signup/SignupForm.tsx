@@ -8,6 +8,7 @@ import { AuthCaptcha, useAuthCaptcha } from "../../components/AuthCaptcha";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
 import { useRouter } from "next/navigation";
 import { HoopIcon, type HoopIconName } from "../../components/HoopCheckUI";
+import { eligibleSignupReceipt, rememberSignupMembership } from "../../lib/billing/signup-membership-offer";
 import { supabase } from "../../lib/supabase";
 import { useLanguage } from "../../components/LanguageProvider";
 import WebLanguagePicker from "../../components/WebLanguagePicker";
@@ -85,6 +86,10 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
       if (refreshError) throw refreshError;
       const { data: auth } = await supabase.auth.getClaims();
       if (auth?.claims.role !== "authenticated") throw new Error("Member session unavailable");
+      // The pending Google member path and refreshed claims confirm signup.
+      if (typeof auth.claims.sub === "string") {
+        try { rememberSignupMembership(window.sessionStorage, auth.claims.sub); } catch { /* Optional offer. */ }
+      }
       // The new server request sees the refreshed member session and clears the setup cookie.
       window.location.replace("/signup/complete");
       return;
@@ -106,6 +111,9 @@ export default function SignupForm({ googleEmail, referralToken, referralUnavail
     if (!data.user?.id) throw new Error("We couldn't verify your new account. Please try signing in.");
     const { data: createdProfile, error: profileLookupError } = await supabase.from("profiles").select("id").eq("id", data.user.id).maybeSingle();
     if (profileLookupError || !createdProfile) throw new Error("Your account was authenticated, but the profile could not be verified. Please contact support.");
+    if (data.session.user.id === data.user.id && eligibleSignupReceipt(data.user.id, data.user.created_at)) {
+      try { rememberSignupMembership(window.sessionStorage, data.user.id); } catch { /* Optional offer. */ }
+    }
     router.push(`/signup/complete?email=${encodeURIComponent(normalizedEmail)}`);
     } catch (signupError) {
       console.error("Signup failed:",signupError);

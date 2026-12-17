@@ -4,6 +4,7 @@ import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/nati
 import { LanguagePicker, type AppLanguage } from "../components/LanguagePicker";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
+import { rememberSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { rememberCareerSignup } from "../src/native/careerSignup";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
@@ -193,7 +194,9 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           refresh: async () => { const r = await supabase.auth.refreshSession(); if (r.error) throw r.error; return r.data.session; },
         });
         recordFreshSignIn(owner);
-        router.replace((takeDestination() ?? (nativeCareerClaimsEnabled && accountType === "player" ? "/account/career-history" : "/dashboard")) as "/dashboard");
+        const destination = takeDestination();
+        if (destination) router.replace(destination as "/dashboard");
+        else router.replace(signupMembershipRoute(nativeCareerClaimsEnabled && accountType === "player"));
         return;
       }
       const captchaToken = await captcha.requestToken();
@@ -208,11 +211,13 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
       }
       if (data.session) {
         recordFreshSignIn(data.session.user.id);
-        if (nativeCareerClaimsEnabled && accountType === "player") router.replace("/account/career-history");
-        else router.replace("/dashboard");
+        const destination = takeDestination();
+        if (destination) router.replace(destination as "/dashboard");
+        else router.replace(signupMembershipRoute(nativeCareerClaimsEnabled && accountType === "player"));
       } else {
-        if (nativeCareerClaimsEnabled && accountType === "player" && data.user?.id && data.user.identities?.length) {
-          await rememberCareerSignup(AsyncStorage, data.user.id);
+        if (data.user?.id && data.user.identities?.length) {
+          await rememberSignupMembership(AsyncStorage, data.user.id);
+          if (nativeCareerClaimsEnabled && accountType === "player") await rememberCareerSignup(AsyncStorage, data.user.id);
         }
         Alert.alert("Check your email", "If this address can receive a confirmation message, follow its instructions. If you already have an account, sign in or reset your password.", [
           { text: "Go to sign in", onPress: () => router.replace("/sign-in") },

@@ -1,5 +1,6 @@
 import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
-import {mainDockDestinations,mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
+import {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
+import {effectiveDockLayout} from "../src/native/main-dock-preference.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
 import {chromeReflectionColors,courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy.ts";
@@ -20,7 +21,7 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
-async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true}={}) {
+async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard"}={}) {
   const navigations = [];
   const alerts = [];
   const exports = {};
@@ -28,7 +29,9 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
     '../src/native/languageCopy': {nativeDirection},
-    '../src/native/mainDock': {mainDockDestinations,mainDockRoutes,mainDockSelection,hideMainDock},
+    '../src/native/mainDock': {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock},
+    '../src/native/main-dock-preference': {effectiveDockLayout},
+    '../src/native/use-main-dock-preference': {useMainDockPreference: owner=>({layout:owner?layout:'standard'})},
     '../src/native/cameraCapture': {nativeCameraEnabled:enabled},
     '../src/native/highlightExport': {highlightRendererAvailable:()=>renderer},
     '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled)=>role==="player"&&os!=="web"&&enabled},
@@ -156,4 +159,21 @@ test("Quick Court long hold opens shortcuts without navigating or opening captur
  await act(async()=>links[0].props.onPress());
  assert.deepEqual(navigations,["/feed"]);
  }finally{await act(async()=>tree.unmount());}
+});
+
+test("custom dock retains its center camera and chat, selects Feed and keeps denied accounts on Explore",async()=>{
+  for(const role of ["player","fan"]) {
+    const {tree,navigations}=await render(role,"/fan-feed","ios",1,false,{layout:"chat-feed"});
+    try {
+      const controls=tree.root.findAllByType("Pressable");
+      assert.deepEqual(controls.map(c=>c.props.testID),[
+        "orange-dock-home", "orange-dock-messages", "orange-dock-camera",
+        role==="player"?"orange-dock-feed":"orange-dock-explore", "orange-dock-profile",
+      ]);
+      assert.ok(controls[1].props.accessibilityLabel.includes("Unread"));
+      assert.equal(controls[role==="player"?3:0].props.accessibilityState.selected,true);
+      await act(async()=>controls[3].props.onPress());
+      assert.deepEqual(navigations,[role==="player"?"/feed":"/search"]);
+    } finally {await act(async()=>tree.unmount());}
+  }
 });

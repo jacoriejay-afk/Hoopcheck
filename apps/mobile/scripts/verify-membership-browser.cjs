@@ -22,6 +22,15 @@ async function verify(browser,theme,role){
     assert.equal(route.request().headers().authorization,`Bearer ${token}`);
     return json({username:role==='player'?'fixture_player':'fixture_fan',avatar_url:null,avatar_moderation_status:'approved'});
   }
+  if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/notifications'){
+    assert.equal(route.request().method(),'HEAD','Dock badge requests an unread count only');
+    assert.equal(url.searchParams.get('select'),'id');
+    assert.equal(url.searchParams.get('user_id'),'eq.'+uid);
+    assert.equal(url.searchParams.get('read_at'),'is.null');
+    assert.equal(route.request().headers().authorization,`Bearer ${token}`);
+    assert.ok((route.request().headers().prefer||'').includes('count=exact'));
+    return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});
+  }
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/user_blocks')return json([]);
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/rpc/is_admin')return json(false);
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/rpc/get_public_follow_list'){
