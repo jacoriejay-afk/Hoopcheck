@@ -3,7 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "fix/build26-ios-turbomodule-crash": false,
+      "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
       "fix/market-premium-hosted-owner": false,
@@ -168,7 +168,8 @@
       "fix/play-production-rtdn-protected-scheduler": false,
       "fix/hoopreels-cleanup-credential-fence": false,
       "fix/hoopdata-provider-plan-isolation": false,
-      "fix/team-hq-game-submission-scope": false
+      "fix/team-hq-game-submission-scope": false,
+      "fix/build26-ios-turbomodule-crash": false
     }
   }
 }

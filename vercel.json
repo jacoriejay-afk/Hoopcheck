@@ -3,7 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "fix/build26-ios-turbomodule-crash": false,
+      "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
       "fix/market-premium-hosted-owner": false,
@@ -222,7 +222,8 @@
       "fix/reel-isolated-worker-entrypoint": false,
       "fix/hoopreels-completed-scan-evidence": false,
       "fix/reel-wait-for-captions-before-scan": false,
-      "fix/reel-worker-install-ffmpeg": false
+      "fix/reel-worker-install-ffmpeg": false,
+      "fix/build26-ios-turbomodule-crash": false
     }
   }
 }
