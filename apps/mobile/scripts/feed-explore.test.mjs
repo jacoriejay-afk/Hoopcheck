@@ -129,7 +129,7 @@ test("mention navigation is role-gated and uses existing directory search, not a
  assert.match(handler,/!blocksVerified/);
  assert.match(handler,/router.push\(\{pathname:"\/search",params:\{q:mention\}\}\)/);
  assert.doesNotMatch(handler,/\.from\(|\.rpc\(|notification/);
- assert.match(feed,/socialText\(post.body\)/);
+ assert.match(feed,/staticBody\?post\.body:socialText\(post\.body,bodyParts\)/);
  assert.match(feed,/socialText\(comment.body\)/);
 });
 
