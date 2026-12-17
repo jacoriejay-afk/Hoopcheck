@@ -9,7 +9,7 @@ export async function readVideoStoryStatus(origin:string,token:string,id:string,
  url.pathname="/api/hoopfeed/story-video-review";
  const r=await request(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({action:"status",id}),signal,cache:"no-store",redirect:"error"});
  const result=await r.json().catch(()=>null);
- if(signal.aborted||!r.ok||result?.id!==id||result.published!==false||!videoStoryPhases.includes(result.phase))throw Error("Video status unavailable.");
+ if(signal.aborted||r.redirected||(r.url&&r.url!==url.toString())||!r.ok||result?.id!==id||result.published!==false||!videoStoryPhases.includes(result.phase))throw Error("Video status unavailable.");
  return result.phase as VideoStoryPhase;
 }
 
