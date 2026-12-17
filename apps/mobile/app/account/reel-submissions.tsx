@@ -24,12 +24,12 @@ import {takeReelCover,clearReelCover} from "../../src/native/reelCoverHandoff";
 import {nativeReelCoversEnabled,nativeReelSubmissionsEnabled,requestReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "../../src/native/reelSubmissions";
 import {savePrivateReelDraft,updatePrivateReelDraft,loadPrivateReelDraft,deletePrivateReelDraft,type PrivateReelDraft} from "../../src/native/privateReelDraft";
 import {reelProgressLabel,reelSourceHint,approvedHighlightCollection} from "../../src/native/reelSubmissionReceipts";
-export default function ReelSubmissions(){
+export default function ReelSubmissions({embedded=false}:{embedded?:boolean}={}){
  const t=useEntryTheme(),{account}=useNativeAccount(),active=useActiveScreen();
  const params=useLocalSearchParams<{post?:string|string[]}>(),target=reelSourceHint(params.post);
  const {offline}=useNetwork();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
- <Stack.Screen options={{title:"Creator Studio · Reels"}}/>
+ {!embedded&&<Stack.Screen options={{title:"Creator Studio · Reels"}}/>}
  {nativeReelSubmissionsEnabled&&active&&account?.user.accountType==="player"?<Panel key={account.user.id+":"+(target??"all")} owner={account.user.id} selected={target} canCreate={Boolean(account.features.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled)}/>:<Text style={{padding:16,color:t.muted}}>Reel submissions are unavailable.</Text>}
  </SafeAreaView>;
 }
