@@ -16,10 +16,11 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
   const [anchor,setAnchor]=useState<CropAnchor>({x:.5,y:.5}),[previewWidth,setPreviewWidth]=useState(0);
   const generation=useRef(0),working=useRef(false);
   const change=(operation:"read"|"save"|"remove",blob?:Blob)=>ownCoverPhoto(supabase,owner,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"",operation,blob,(url,init)=>expoFetch(url,{...init,credentials:"omit"}));
-  useEffect(()=>{const gen=++generation.current;setSaved(null);setDraft(null);setBusy(false);setMessage("");working.current=false;
-    if(enabled&&owner&&active)void change("read").then(uri=>{if(gen===generation.current)setSaved({owner,uri});}).catch(()=>{if(gen===generation.current&&edit)setMessage("Cover photo unavailable. Colors remain available.");});
+  useEffect(()=>{const gen=++generation.current;setSaved(previous=>previous?.owner===owner?previous:null);setDraft(null);setBusy(false);setMessage("");working.current=false;
+    if(enabled&&owner&&active)void change("read").then(uri=>{if(gen===generation.current)setSaved({owner,uri});}).catch(()=>{if(gen===generation.current){setSaved(null);if(edit)setMessage("Cover photo unavailable. Colors remain available.");}});
     return()=>{generation.current++;};
   },[owner,active,edit]);
+  useEffect(()=>{const {data}=supabase.auth.onAuthStateChange((event,session)=>{if(event==="SIGNED_OUT"||session?.user.id!==owner){generation.current++;working.current=false;setSaved(null);setDraft(null);setBusy(false);}});return()=>data.subscription.unsubscribe();},[owner]);
   useEffect(()=>{onDraft?.(Boolean(draft));},[draft,onDraft]);
   useEffect(()=>{onBusy?.(busy);},[busy,onBusy]);
   async function run(kind:"choose"|"save"|"remove"){

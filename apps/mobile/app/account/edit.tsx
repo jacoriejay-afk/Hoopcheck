@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigation, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { usePreventRemove } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,6 +26,7 @@ import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { parseProfileDraft, privateProfileRole, profileCovers, profileLayouts, profileSocialFields, readOwnAppearance, readOwnProfile, saveOwnAppearance, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileAppearance } from "../../src/native/profileEditor";
 
 export default function ProfileEditorScreen() {
+  const {section:requestedSection}=useLocalSearchParams<{section?:string}>();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
   const theme = useEntryTheme(); const type=useEditorialType(); const router = useRouter(); const navigation = useNavigation();
@@ -57,7 +58,7 @@ export default function ProfileEditorScreen() {
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
   const saving = useRef(false);
   const actionScope = useRef(0);
-  useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid]);
+  useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(requestedSection==="cover"?"cover":null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid,requestedSection]);
   useEffect(() => {
     if (!uid || !active) return;
     let alive = true; setLoading(true); setAppearanceLoading(true); setMessage("");

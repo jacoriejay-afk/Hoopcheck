@@ -3,7 +3,6 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "feature/share-1-branded-cards": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
@@ -223,7 +222,9 @@
       "fix/reel-isolated-worker-entrypoint": false,
       "fix/hoopreels-completed-scan-evidence": false,
       "fix/reel-wait-for-captions-before-scan": false,
-      "fix/reel-worker-install-ffmpeg": false
+      "fix/reel-worker-install-ffmpeg": false,
+      "fix/build27-profile-community-polish": false,
+      "feature/share-1-branded-cards": false
     }
   }
 }

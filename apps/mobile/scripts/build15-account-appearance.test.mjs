@@ -33,7 +33,7 @@ test("Primary profile actions stay ahead of asynchronously loaded appearance and
   const view = account.indexOf('accessibilityLabel="View my profile"');
   assert.ok(edit >= 0 && view > edit);
   // The approved profile hero puts the cover and avatar above its actions.
-  for (const marker of ['{ownCover?', '<ProfileAvatar deferFallback size={ownAppearance?.layout===', '<FoundingMemberBadge key=']) {
+  for (const marker of ['accessibilityLabel="Edit cover photo and appearance"', '<ProfileAvatar deferFallback size={ownAppearance?.layout===', '<FoundingMemberBadge key=']) {
     assert.ok(account.indexOf(marker)>=0 && account.indexOf(marker)<edit, marker+" belongs in the profile hero");
   }
   for (const marker of ['{stats?.owner===account.user.id?', '{ownIdentity?.available && !ownIdentity.username ?']) {
