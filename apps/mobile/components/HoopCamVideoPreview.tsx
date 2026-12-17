@@ -9,7 +9,8 @@ export type HoopCamPreviewHandle={seek:(seconds:number)=>void;pause:()=>void};
 export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,hideControls=false,volume=1}:{uri:string;editing:boolean;hideControls?:boolean;volume?:number;onFailure:()=>void;onPlayback:(value:HoopCamPlayback)=>void;onHandle:(handle:HoopCamPreviewHandle|null)=>void}){
  const [owned,setOwned]=useState<{uri:string;player:VideoPlayer}|null>(null);
  const volumeRef=useRef(volume);
- useEffect(()=>{volumeRef.current=volume;if(owned?.uri===uri){try{owned.player.volume=Number.isFinite(volume)?Math.max(0,Math.min(1,volume)):1;}catch{/* Inactive lease. */}}},[owned,uri,volume]);
+ const activePlayer=useRef<{uri:string;player:VideoPlayer}|null>(null);
+ useEffect(()=>{volumeRef.current=volume;const active=activePlayer.current;if(active?.uri===uri){try{active.player.volume=Number.isFinite(volume)?Math.max(0,Math.min(1,volume)):1;}catch{/* Inactive lease. */}}},[uri,volume]);
  const callbacks=useRef({onFailure,onPlayback,onHandle});
  useEffect(()=>{callbacks.current={onFailure,onPlayback,onHandle};},[onFailure,onPlayback,onHandle]);
  useEffect(()=>{
@@ -43,6 +44,7 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
     // replaceAsync is settled even when the user navigates away immediately.
     await player.replaceAsync(uri);
     if(bound()){
+     activePlayer.current={uri,player};
      setOwned({uri,player});
      report();
      callbacks.current.onHandle({pause:()=>{if(bound())pause?.();},seek:seconds=>{
@@ -62,7 +64,7 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
    }
   });
   void lease.result.catch(()=>{if(active)callbacks.current.onFailure();});
-  return ()=>{active=false;callbacks.current.onHandle(null);pause?.();lease.detach();};
+  return ()=>{active=false;activePlayer.current=null;callbacks.current.onHandle(null);pause?.();lease.detach();};
  },[uri]);
  const player=owned?.uri===uri?owned.player:null;
  return <View style={{flex:1,backgroundColor:"#111"}}>{player?<VideoView accessibilityLabel="HoopCam video preview" player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={!hideControls} surfaceType={Platform.OS==="android"&&editing?"textureView":"surfaceView"} allowsFullscreen={!editing} allowsPictureInPicture={false}/>:null}</View>;
