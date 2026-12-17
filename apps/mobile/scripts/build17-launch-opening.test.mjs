@@ -13,7 +13,8 @@ const compile = path => ts.transpileModule(read(path), {
 const palettes = {};
 new Function("exports", compile("../src/native/openingPalette.ts"))(palettes);
 const exports = {};
-let icon = "Classic", rejectRead = false;
+let icon = "Classic", rejectRead = false, reduced = false;
+class Keyframe { constructor(frames) { this.frames = frames; } duration(ms) { this.ms = ms; return this; } }
 const listeners = new Set();
 const stubs = {
   "react": React,
@@ -21,6 +22,8 @@ const stubs = {
     AppState: { addEventListener: (_, fn) => { listeners.add(fn); return { remove: () => listeners.delete(fn) }; } } },
   "expo": { requireOptionalNativeModule: () => ({ current: async () => { if (rejectRead) throw Error("unavailable"); return icon; } }) },
   "expo-status-bar": { StatusBar: "StatusBar" },
+  "react-native-reanimated": { default: { View: "AnimatedView" }, Keyframe, Easing: { out: fn => fn, cubic: x => x } },
+  "../src/motion/Provider": { useMotionSetting: () => reduced },
   "../src/native/openingPalette": palettes,
   "../assets/hoopcheck-mark.png": "bundled-mark",
   "../assets/launch-wordmark.png": "bundled-wordmark",
@@ -45,6 +48,10 @@ test("native opening follows all confirmed icon editions and clears immediately 
     const screen = tree.root.findByProps({ testID: "brand-app-opening" });
     const [mark, wordmark] = tree.root.findAllByType("Image");
     assert.equal(screen.props.style[1].backgroundColor, palette.background);
+    const effect = tree.root.findByProps({ testID: "brand-opening-effect" });
+    assert.equal(effect.props.style[1].borderColor, palettes.openingEffects[name].accent);
+    assert.equal(effect.props.entering.ms, 420);
+    assert.equal(effect.props.pointerEvents, "none");
     assert.equal(mark.props.source, "bundled-mark");
     assert.equal(mark.props.style[0].width, splash.imageWidth);
     assert.equal(mark.props.resizeMode, splash.resizeMode);
@@ -61,6 +68,10 @@ test("native opening follows all confirmed icon editions and clears immediately 
   rejectRead = true;
   await act(async () => { for (const fn of listeners) fn("active"); });
   assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Court.background);
+  reduced = true;
+  await act(async () => tree.update(React.createElement(Opening, { ready: false })));
+  assert.equal(tree.root.findAllByProps({ testID: "brand-opening-effect" }).length, 0);
+  assert.ok(tree.root.findAllByType("AnimatedView").every(node => node.props.entering === undefined));
   await act(async () => tree.update(React.createElement(Opening, { ready: true })));
   assert.equal(tree.toJSON(), null);
   assert.equal(listeners.size, 0);
