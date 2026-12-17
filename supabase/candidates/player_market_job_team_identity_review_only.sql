@@ -5,6 +5,7 @@ BEGIN
  IF to_regprocedure('public.player_market_job_team_ids(uuid[])') IS NOT NULL
  OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='hoopcheck_market_executor' AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls)
  OR NOT EXISTS (SELECT 1 FROM pg_class WHERE oid=to_regclass('hoopcheck_player_market.opportunities') AND relrowsecurity AND relforcerowsecurity)
+ OR has_schema_privilege('hoopcheck_market_executor','public','CREATE')
  OR NOT has_column_privilege('hoopcheck_market_executor','hoopcheck_player_market.opportunities','team_id','SELECT')
  OR NOT has_column_privilege('authenticated','public.teams','logo_url','SELECT')
  OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_player_market.actor()') AND md5(prosrc)='05d18063db84c9ea99c11f26986945f0')
@@ -31,5 +32,10 @@ BEGIN
  WHERE j.id=ANY(p_jobs) AND hoopcheck_player_market.job_visible(j.id,a);
 END $fn$;
 REVOKE ALL ON FUNCTION public.player_market_job_team_ids(uuid[]) FROM PUBLIC,anon,authenticated,service_role;
+-- Ownership transfer requires CREATE for the new owner. Only grant it inside
+-- the same transaction, revoke immediately, and assert the original ACL.
+GRANT CREATE ON SCHEMA public TO hoopcheck_market_executor;
 ALTER FUNCTION public.player_market_job_team_ids(uuid[]) OWNER TO hoopcheck_market_executor;
+REVOKE CREATE ON SCHEMA public FROM hoopcheck_market_executor;
+DO $acl$ BEGIN IF has_schema_privilege('hoopcheck_market_executor','public','CREATE') THEN RAISE EXCEPTION 'Unexpected schema creation privilege'; END IF; END $acl$;
 GRANT EXECUTE ON FUNCTION public.player_market_job_team_ids(uuid[]) TO authenticated;
