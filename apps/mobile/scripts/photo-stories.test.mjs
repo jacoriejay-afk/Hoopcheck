@@ -140,7 +140,9 @@ test("web Stories are separately default off, scoped to the live account, and us
  test("web and native expose guarded Story navigation and recheck session before dispatch",()=>{
  const web=readFileSync(new URL("../../../components/HoopFeedPhotoStories.tsx",import.meta.url),"utf8");
  const native=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
- assert.match(native,/onPress=\{\(\)=>move\(-1\)\}/);assert.match(native,/onPress=\{\(\)=>move\(1\)\}/);
+ const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/\{tap\(-1\)\}\{tap\(1\)\}/);assert.match(viewer,/onPress=\{\(\)=>\{if\(!sawHold\.current\)advance\(direction\);\}\}/);
+ assert.match(viewer,/if\(navigated\.current\|\|busy\|\|\(direction===-1&&!canGoBack\)\)return;/);assert.match(viewer,/move\(direction\)/);
  assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
  for(const direction of [-1,1]){
   assert.ok(web.includes("!adjacentStoryId(visible,current.id,"+direction+",now)"));
@@ -156,9 +158,11 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.match(ui,/visible\.map\(\(row,index\)=>\{const name=/);
  assert.match(ui,/<HoopStoryRing selected=\{active\} animate=\{index<8\}>/);
  assert.match(ui,/accessibilityState=\{\{selected:active\}\}/);
- assert.match(ui,/haptic\("tab"\);setReadyId\(null\);setPaused\(false\);setSelected\(row\.id\)/);
+ assert.match(ui,/haptic\("tab"\);setSelected\(row\.id\)/);
  assert.match(ui,/const current=visible.find/);
- assert.match(ui,/<FeedMedia key=\{current.id\} userId=\{uid\}/);
+ const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ assert.match(ui,/<HoopStoryViewer key=\{current.id\} uid=\{uid\} current=\{current\}/);
+ assert.match(viewer,/<FeedMedia userId=\{uid\} postId=\{current.id\}/);
 });
 
  test("HoopStories uses an authorized rail, full-screen viewer and guarded camera publication",()=>{
@@ -168,12 +172,15 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.ok(home.includes("photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed"));
  assert.ok(feed.includes("!photoStoriesEnabled||!uid||!canRead||!blocksVerified"));
  assert.ok(ui.includes('presentationStyle="fullScreen"'));
- assert.ok(ui.includes("readyId!==currentId||paused||busy||reduced"));
+
  const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
  assert.ok(viewer.includes("onStoryReady={markReady}"));
  assert.ok(ui.includes("<HoopStoryViewer key={current.id}"));
  assert.ok(viewer.includes("storyVideoControls={video?"));
  assert.ok(viewer.includes("playbackPaused=paused||held||tools||busy||!foreground"));
+ assert.ok(viewer.includes("playing=ready&&!playbackPaused"));
+ assert.ok(viewer.includes("if(video||!playing)return;"));
+ assert.ok(viewer.includes("elapsed.current=Math.min(STORY_PHOTO_DURATION_MS,initial+performance.now()-started)"));
  const media=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
  assert.ok(media.includes("story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.(postId)"));
  assert.ok(cam.includes("await publishPhotoStory("));
