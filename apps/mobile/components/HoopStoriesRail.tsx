@@ -35,12 +35,12 @@ export function HoopStoriesRail({uid,canWrite,onOpen,refreshVersion=0,blockedIds
   const listener=AppState.addEventListener("change",state=>{if(state==="active")setNow(Date.now());});
   return ()=>listener.remove();
  },[storyPage]);
- const openStory=(row:Story)=>{
+ const open=useCallback((id?:string)=>{haptic("tab");onOpen(id);},[haptic,onOpen]);
+ const openStory=useCallback((row:Story)=>{
   const time=Date.now();
   if(!storyVisible(row,time)||blockedIds.includes(row.author_id)){setNow(time);return;}
   open(row.id);
- };
- const open=(id?:string)=>{haptic("tab");onOpen(id);};
+ },[blockedIds,open]);
  return <View testID="hoopstories-rail" style={{gap:6}}>
   <Pressable accessibilityRole="button" onPress={()=>open()} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground,fontSize:16,fontWeight:"700"}}>HoopStories</Text><Ionicons name="chevron-forward" size={19} color={t.accent}/></Pressable>
   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingBottom:4}}>
