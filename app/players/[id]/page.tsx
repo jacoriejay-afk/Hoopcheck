@@ -1,5 +1,7 @@
 "use client";
 
+import { PublicPremiumBadge } from "../../../components/PremiumBadgeCase";
+
 import { readOwnProfile } from "../../../lib/read-own-profile";
 import { getEffectiveMembership } from "../../../lib/billing/client-membership";
 
@@ -161,6 +163,7 @@ export default function PlayerProfilePage() {
               <PlayerContactButton playerId={player.id} /></>}>
           <p className="hc-social-handle">{[player.player_position, player.current_team, (isOwnProfile || countryPublic) && player.current_country].filter(Boolean).join(" · ")}</p>
           <SocialProfileStats userId={player.id} isOwn={isOwnProfile} followTarget={{ type: "player", id: player.id }} linkFollowers />
+          {player.id===params.id&&<PublicPremiumBadge profileId={player.id} />}
         </SocialProfileHeader>
         {isOwnProfile && ownCompletionProfile && <PlayerProfileCompletionCard profile={ownCompletionProfile} />}
 
