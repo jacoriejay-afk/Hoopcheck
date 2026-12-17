@@ -1,4 +1,5 @@
 "use client";
+import PremiumBadgeCase from "../../components/PremiumBadgeCase";
 import FoundingMemberBadge from "../../components/FoundingMemberBadge";
 
 import { useEffect, useState } from "react";
@@ -486,6 +487,7 @@ export default function AccountPage() {
         <summary>Profile appearance and social links</summary>
         <ProfileAppearance key={userId} owner={userId} current={cover} onSave={setCover} />
       </details>
+      {userId&&entitlements.tier==="premium"?<PremiumBadgeCase key={userId} owner={userId} />:null}
       {profile.account_type === "player" ? <PlayerProfileCompletionCard key={JSON.stringify(profile)} profile={{ ...profile, id: userId }} onPublished={() => { setSettingsVisibility("public"); setProfile(current => ({ ...current, profile_visibility: "public" })); }} /> : (() => { const completion = calculateProfileCompletion({ ...profile, display_name: displayName, bio, avatar_url: avatarUrl, hometown, nationality, interests, favorite_leagues: favoriteLeagues }); const next = completion.nextMissing; return completion.percentage < 100 && next ? <section className="dashboard-card hc-account-profile-completion" style={{marginTop:12}}><strong>Profile {completion.percentage}% complete</strong><p className="muted">Add your {next.label} next.</p><a className="btn" href={"/account#" + (next.key === "avatar_url" ? "profile-editor-field-avatar_url" : "profile-editor-field-" + next.key)}>{next.key === "avatar_url" ? "Add photo" : "Complete profile"}</a></section> : null; })()}
       {(profile as any).moderation_status === "warned" || (profile as any).moderation_status === "flagged" ? <section className="dashboard-card" style={{marginBottom:16,border:"1px solid var(--orange)"}}><strong>{(profile as any).moderation_status === "warned" ? t("accountWarning") : t("profileFlagged")}</strong><p className="muted">{(profile as any).moderation_note || t("supportGuidance")}</p><Link href="/support" className="btn dark">{t("contactSupport")}</Link></section> : null}
       <details className="hc-account-panel"><summary><SettingsGlyph name="shield"/><span>{t("accountSettings")}</span></summary>
