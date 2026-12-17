@@ -19,8 +19,14 @@ function utf8Bytes(text: string) {
 export function directoryCacheAge(key: string) {
   return key.startsWith("detail:") ? DETAIL_PUBLIC_MAX_AGE : DIRECTORY_PUBLIC_MAX_AGE;
 }
+// A combined list stays fresh only as long as its oldest saved page.
+export function oldestDirectoryPage(savedAt:number|null,appendedAt:number|null){
+  if(savedAt===null)return appendedAt;
+  if(appendedAt===null)return savedAt;
+  return Math.min(savedAt,appendedAt);
+}
 export function directorySnapshotUsable<T>(entry: SavedDirectoryData<T>,key:string,now:number) {
-  return Number.isFinite(entry.fetchedAt)&&entry.fetchedAt<=now&&now-entry.fetchedAt<=directoryCacheAge(key);
+  return Number.isFinite(entry.fetchedAt)&&entry.fetchedAt<=now&&now-entry.fetchedAt<directoryCacheAge(key);
 }
 export function createDirectoryStore(storage:Storage,clock=Date.now,cap=DEFAULT_CAP,entryCap=ENTRY_CAP) {
   let generation=0;

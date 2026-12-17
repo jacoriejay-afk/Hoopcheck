@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createDirectoryStore,createDirectoryHandoff,DETAIL_PUBLIC_MAX_AGE,DIRECTORY_PUBLIC_MAX_AGE} from "../src/native/directoryPerfStore.ts";
+import {createDirectoryStore,createDirectoryHandoff,DETAIL_PUBLIC_MAX_AGE,DIRECTORY_PUBLIC_MAX_AGE,oldestDirectoryPage,directorySnapshotUsable} from "../src/native/directoryPerfStore.ts";
 
 function disk(){
  const map=new Map();
@@ -84,4 +84,14 @@ test("mobile entry points prefetch on touch-down and persist only public team pr
  assert.match(profile,/if\(offline\|\|!activeScreen\)throw Error/);
  assert.doesNotMatch(read("../app/players.tsx"),/useCachedRead|readViewedDirectory/);
  assert.match(read("../src/native/network.tsx"),/event === "SIGNED_OUT"[\s\S]*?resetDirectoryPerformance\(true\)/);
+});
+
+test("a rendered directory snapshot expires at its deadline regardless of a newer appended page",()=>{
+ const newest=5000,oldest=1000;
+ assert.equal(oldestDirectoryPage(oldest,newest),oldest);
+ assert.equal(oldestDirectoryPage(oldest,null),oldest);
+ assert.equal(oldestDirectoryPage(null,newest),newest);
+ const entry={fetchedAt:oldest,data:[]},key="list:teams:root";
+ assert.ok(directorySnapshotUsable(entry,key,oldest+DIRECTORY_PUBLIC_MAX_AGE-1));
+ assert.equal(directorySnapshotUsable(entry,key,oldest+DIRECTORY_PUBLIC_MAX_AGE),false);
 });

@@ -1,3 +1,4 @@
+import {DIRECTORY_PUBLIC_MAX_AGE} from "../src/native/directoryPerfStore";
 import {DirectoryLastUpdated,DirectoryOfflineState} from "../components/DirectoryOfflineState";
 import {openDirectorySearchCache,prefetchTeamDetail} from "../src/native/directoryPerformance";
 import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
@@ -150,6 +151,13 @@ export default function SearchScreen() {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [focused, query, resultKey, term, offline, revision, directoryRevision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind]);
   const currentResult=result?.term === term && result.scope === scope && result.filtersKey === filtersKey && result.offsets === offsets ? result : null;
+  const savedAt=currentResult?.savedAt;
+  useEffect(()=>{
+    if(savedAt===undefined)return;
+    const timer=setTimeout(()=>setResult(previous=>previous===currentResult?null:previous),
+      Math.max(0,savedAt+DIRECTORY_PUBLIC_MAX_AGE-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[currentResult,savedAt]);
   const groups = offline?(currentResult?.savedAt?currentResult.groups:EMPTY_SEARCH_GROUPS):currentResult?.groups??EMPTY_SEARCH_GROUPS;
   const countryOptions = [...new Set([...countries, ...groups.flatMap(group => group.rows.map(row => row.country).filter((value): value is string => typeof value === "string" && value.length > 0)), ...(country ? [country] : [])])].sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language));
   const visibleCountries = countryOptions.filter(value=>directoryLabelMatches(language,countryLabel(value),value,countryTerm));

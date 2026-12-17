@@ -28,6 +28,7 @@ import { nativeDirection } from "../src/native/languageCopy";
 import { cleanTeamSearch, TEAM_PAGE_SIZE, mergeTeamDirectoryRows, teamDirectoryScope, EMPTY_TEAM_FACET, type TeamFacet } from "../src/native/teamDirectory";
 import { TeamDirectoryFilters } from "./TeamDirectoryFilters";
 import {directoryTeamPage,prefetchTeamDetail,readViewedDirectory} from "../src/native/directoryPerformance";
+import {DIRECTORY_PUBLIC_MAX_AGE,oldestDirectoryPage} from "../src/native/directoryPerfStore";
 import {DirectoryLastUpdated,DirectoryOfflineState} from "./DirectoryOfflineState";
 import {useActiveScreen} from "../src/native/useActiveScreen";
 
@@ -78,7 +79,7 @@ function TeamDirectoryContent({women}:{women:boolean}) {
     const scope = teamDirectoryScope(women,clean,facet);
     const show=(rows:Team[],stamp:number|null)=>{
       if(currentRequest!==requestId.current)return;
-      setSavedAt(stamp);
+      setSavedAt(previous=>append?oldestDirectoryPage(previous,stamp):stamp);
       setHasMore(rows.length>PAGE_SIZE);
       const page=rows.slice(0,PAGE_SIZE);
       setItems(current=>mergeTeamDirectoryRows(append?current:[],page));
@@ -108,6 +109,19 @@ function TeamDirectoryContent({women}:{women:boolean}) {
     return () => { clearTimeout(timer); requestId.current += 1; loadingRequest.current = null; appliedScope.current = null; };
   }, [term, revision, load,focused]);
 
+  useEffect(()=>{
+    if(savedAt===null)return;
+    const timer=setTimeout(()=>{
+      setItems([]);
+      setSavedAt(null);
+      setOffset(0);
+      setHasMore(false);
+      setPreview(null);
+      appliedScope.current=null;
+    },Math.max(0,savedAt+DIRECTORY_PUBLIC_MAX_AGE-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[savedAt]);
+
   async function nextPage() {
     if (loadingRequest.current !== null || loading || refreshing || !hasMore || cleanTeamSearch(term) !== cleanTeamSearch(appliedTerm) || appliedScope.current !== teamDirectoryScope(women,appliedTerm,facet)) return;
     await load(appliedTerm, offset + PAGE_SIZE, true);
@@ -120,13 +134,13 @@ function TeamDirectoryContent({women}:{women:boolean}) {
   const updateTerm = (value: string) => {
     if (value === term) return;
     requestId.current++; loadingRequest.current = null; appliedScope.current = null;
-    setTerm(value); setLoading(true); setRefreshing(false); setItems([]); setHasMore(false); setOffset(0); setPreview(null);
+    setTerm(value); setLoading(true); setRefreshing(false); setItems([]); setHasMore(false); setOffset(0); setSavedAt(null); setPreview(null);
   };
 
   const updateFacet = (value: TeamFacet) => {
     if (value.country===facet.country && value.league===facet.league) {setFilterOpen(false);return;}
     requestId.current++;loadingRequest.current=null;appliedScope.current=null;
-    setFacet(value);setFilterOpen(false);setItems([]);setHasMore(false);setOffset(0);setLoading(true);setRefreshing(false);setPreview(null);
+    setFacet(value);setFilterOpen(false);setItems([]);setHasMore(false);setOffset(0);setSavedAt(null);setLoading(true);setRefreshing(false);setPreview(null);
   };
 
   return (
