@@ -9,6 +9,9 @@ DO $check$ BEGIN
  OR EXISTS (SELECT FROM public.profile_claim_requests WHERE team_directory IS NOT NULL)
  THEN RAISE EXCEPTION 'Fixture intake or scoped claims are in use; preserve records'; END IF;
 END $check$;
+DROP FUNCTION IF EXISTS public.admin_review_team_fixture_proposal(uuid,uuid,timestamptz,timestamptz,text,text);
+DROP FUNCTION IF EXISTS public.admin_list_team_fixture_proposals(integer);
+DROP FUNCTION IF EXISTS hoopcheck_security.require_fixture_review_owner();
 DROP FUNCTION public.hoopdata_submit_manager_fixture_change(uuid,timestamptz,text,timestamptz,text,uuid);
 DROP FUNCTION public.hoopdata_submit_manager_game(uuid,uuid,uuid,timestamptz,text,integer,integer,text,uuid);
 DROP TABLE public.hoopdata_manager_submissions;

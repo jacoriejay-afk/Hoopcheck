@@ -6,7 +6,7 @@ type Club={id:string;name:string;league_id:string;basketball_type:string};
 type Opponent={id:string;name:string};
 type Proposal={id:string;kind:"schedule"|"result"|FixtureChangeKind;scheduled_at:string;opponent_team_id:string;team_score:number|null;opponent_score:number|null;status:"pending"|"approved"|"rejected";review_note:string|null};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export default function ManagerGameSubmissions({teamId,fixtureChanges=false}:{teamId:string;fixtureChanges?:boolean}){
+export default function ManagerGameSubmissions({teamId,fixtureChanges=false,legacyResultPreview=false}:{teamId:string;fixtureChanges?:boolean;legacyResultPreview?:boolean}){
  const [club,setClub]=useState<Club|null>(null),[opponents,setOpponents]=useState<Opponent[]>([]),[history,setHistory]=useState<Proposal[]>([]);
  const [loading,setLoading]=useState(true),[message,setMessage]=useState(""),[refresh,setRefresh]=useState(0),[submitting,setSubmitting]=useState(false);
  const [fixtures,setFixtures]=useState<HomeFixture[]>([]),[fixtureLimited,setFixtureLimited]=useState(false),[game,setGame]=useState("");
@@ -63,6 +63,7 @@ export default function ManagerGameSubmissions({teamId,fixtureChanges=false}:{te
   let operation:"hoopdata_submit_manager_game"|"hoopdata_submit_manager_fixture_change";
   let payload:Record<string,unknown>;
   try{
+   if(kind==="result"&&!legacyResultPreview)throw Error("Only fixture submissions are available here.");
    if(kind==="schedule"||kind==="result"){
     if(!opponents.some(t=>t.id===opponent))throw Error("Select a league opponent.");
     const parsed=parseUtcTipoff(tip);if(!parsed)throw Error("Enter a valid UTC date and time.");
@@ -110,7 +111,7 @@ export default function ManagerGameSubmissions({teamId,fixtureChanges=false}:{te
  return <div style={{display:"grid",gap:16}}>
   <section className="card"><h2>{club.name}</h2><p>Same-league fixtures only. All information requires independent review.</p>
    <form style={{display:"grid",gap:12}} onSubmit={e=>{e.preventDefault();void submit();}}>
-    <label>Proposal type<select value={kind} onChange={e=>{setKind(e.target.value as typeof kind);setGame("");setTip("");}} disabled={submitting}><option value="schedule">Schedule</option><option value="result">Final result</option>{fixtureChanges&&lifecycleKinds.map(k=><option key={k} value={k}>{proposalLabel[k]}</option>)}</select></label>
+    <label>Proposal type<select value={kind} onChange={e=>{setKind(e.target.value as typeof kind);setGame("");setTip("");}} disabled={submitting}><option value="schedule">Schedule</option>{legacyResultPreview&&<option value="result">Final result</option>}{fixtureChanges&&lifecycleKinds.map(k=><option key={k} value={k}>{proposalLabel[k]}</option>)}</select></label>
     {changing?<label>Existing home fixture<select value={game} onChange={e=>setGame(e.target.value)} required disabled={submitting}><option value="">Select fixture</option>{fixtures.filter(r=>kind!=="postpone"||r.status!=="postponed").map(r=><option key={r.id} value={r.id}>{r.name} · {new Date(r.scheduledAt).toLocaleString()}</option>)}</select></label>:<label>Opponent<select value={opponent} onChange={e=>setOpponent(e.target.value)} required disabled={submitting}><option value="">Select verified league opponent</option>{opponents.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
     {fixtureLimited&&changing?<p>Showing first 100 fixtures.</p>:null}
     {limited&&!changing?<p>Showing first 100 active opponents. If your opponent is not listed, request directory review.</p>:null}

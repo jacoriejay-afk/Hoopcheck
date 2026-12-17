@@ -2,12 +2,12 @@
 // directory only; no connection string, network calls, production records or writes.
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {PGlite} from "@electric-sql/pglite";
+const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@electric-sql/pglite");
 const db = new PGlite();
 const sql = (text,values) => values ? db.query(text,values) : db.exec(text);
 const val = async (query,values) => (await db.query(query,values)).rows[0]?.value;
 const id = (n) => `${String(n).padStart(8,"0")}-0000-4000-8000-000000000000`;
-const [owner,legacy,home,away,league,game,otherGame,fan] = Array.from({length:8},(_,i)=>id(i+1));
+const [owner,legacy,home,away,league,game,otherGame,fan,reviewer,moderator] = Array.from({length:10},(_,i)=>id(i+1));
 const tip = "2090-01-01T00:00:00Z";
 const nowBase = new Date(Date.now()+7*86400000).toISOString();
 const later = new Date(Date.now()+8*86400000).toISOString();
@@ -18,28 +18,33 @@ const issue = (kind,next,request=id(10),fixture=game,previous=futureTime) => val
 try{
  await sql(`
  CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
- CREATE SCHEMA auth; CREATE SCHEMA hoopcheck_security;
+ CREATE SCHEMA auth; CREATE SCHEMA hoopcheck_security; CREATE SCHEMA hoopcheck_deletion_private;
  GRANT USAGE ON SCHEMA auth,hoopcheck_security TO authenticated;
  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('fixture.actor',true),'')::uuid $$;
  CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.session',true) IS DISTINCT FROM 'denied' $$;
  CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.mfa',true) IS DISTINCT FROM 'denied' $$;
+ CREATE FUNCTION hoopcheck_security.is_approved_owner() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.verified_owner',true) IS DISTINCT FROM 'denied' $$;
+ CREATE FUNCTION hoopcheck_deletion_private.active_caller_session() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT public.confirm_active_account_session() $$;
+ CREATE TABLE public.admin_roles (user_id uuid,role text);
+ CREATE TABLE public.account_deletion_requests (user_id uuid,status text);
  CREATE TABLE public.profiles (id uuid PRIMARY KEY,account_type text);
  CREATE TABLE public.leagues (id uuid PRIMARY KEY,active boolean,basketball_type text);
  CREATE TABLE public.teams (id uuid PRIMARY KEY,league_id uuid,active boolean,basketball_type text);
  CREATE TABLE public.profile_claim_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),entity_type text,entity_id uuid,requester_id uuid,status text);
- CREATE TABLE public.fan_live_games (id uuid PRIMARY KEY,team_id uuid,opponent_team_id uuid,league_id uuid,scheduled_at timestamptz,status text);
+ CREATE TABLE public.fan_live_games (id uuid PRIMARY KEY,team_id uuid,opponent_team_id uuid,league_id uuid,scheduled_at timestamptz,status text,started_at timestamptz,ends_at timestamptz,home_score integer,away_score integer);
  GRANT SELECT ON public.leagues,public.teams,public.profiles,public.profile_claim_requests,public.fan_live_games TO authenticated;
  GRANT INSERT ON public.profile_claim_requests TO authenticated;
  ALTER TABLE public.profile_claim_requests ENABLE ROW LEVEL SECURITY;
  CREATE POLICY own_read ON public.profile_claim_requests FOR SELECT TO authenticated USING(requester_id=auth.uid());
  CREATE POLICY own_pending ON public.profile_claim_requests FOR INSERT TO authenticated WITH CHECK(requester_id=auth.uid() AND status='pending');
  `);
- await sql("INSERT INTO public.profiles VALUES($1,'manager'),($2,'manager'),($3,'fan')",[owner,legacy,fan]);
+ await sql("INSERT INTO public.profiles VALUES($1,'manager'),($2,'manager'),($3,'fan'),($4,'admin'),($5,'admin')",[owner,legacy,fan,reviewer,moderator]);
+ await sql("INSERT INTO public.admin_roles VALUES($1,'admin'),($2,'moderator'),($3,'admin')",[reviewer,moderator,owner]);
  await sql("INSERT INTO public.leagues VALUES($1,true,'mens')",[league]);
  await sql("INSERT INTO public.teams VALUES($1,$3,true,'mens'),($2,$3,true,'mens')",[home,away,league]);
- await sql("INSERT INTO public.fan_live_games VALUES($1,$2,$3,$4,$5,'scheduled'),($6,$3,$2,$4,$5,'scheduled')",[game,home,away,league,futureTime,otherGame]);
+ await sql("INSERT INTO public.fan_live_games(id,team_id,opponent_team_id,league_id,scheduled_at,status) VALUES($1,$2,$3,$4,$5,'scheduled'),($6,$3,$2,$4,$5,'scheduled')",[game,home,away,league,futureTime,otherGame]);
  await sql("INSERT INTO public.profile_claim_requests(entity_type,entity_id,requester_id,status) VALUES('team',$1,$2,'approved')",[home,legacy]);
- for(const f of ["team_hq_fixture_claim_scope_review_only.sql","hoopdata_manager_submissions_review_only.sql","hoopdata_manager_intake_review_only.sql","hoopdata_manager_fixture_lifecycle_review_only.sql"]){
+ for(const f of ["team_hq_fixture_claim_scope_review_only.sql","hoopdata_manager_submissions_review_only.sql","hoopdata_manager_intake_review_only.sql","hoopdata_manager_fixture_lifecycle_review_only.sql","hoopdata_manager_fixture_staff_review_review_only.sql"]){
    await sql(readFileSync(new URL("../candidates/"+f,import.meta.url),"utf8"));
  }
  assert.equal(await val("SELECT team_directory AS value FROM public.profile_claim_requests WHERE requester_id=$1",[legacy]),null);
@@ -60,7 +65,8 @@ try{
  assert.equal(postpone.status,"pending");
  assert.deepEqual(await issue("postpone",null),postpone);
  assert.equal(await issue("cancel",null),null);
- assert.equal((await issue("cancel",null,id(14))).status,"pending");
+ const cancel=await issue("cancel",null,id(14));
+ assert.equal(cancel.status,"pending");
  assert.equal((await issue("reschedule",later,id(15))).status,"pending");
  await sql("select set_config('fixture.mfa','denied',false)");
  assert.equal(await issue("cancel",null,id(16)),null);
@@ -70,6 +76,35 @@ try{
  assert.equal(await val("SELECT count(*)::int AS value FROM public.hoopdata_manager_submissions"),3);
  assert.equal(await val("SELECT status AS value FROM public.fan_live_games WHERE id=$1",[game]),"scheduled");
  assert.equal(await val("SELECT has_function_privilege('anon','public.hoopdata_submit_manager_fixture_change(uuid,timestamptz,text,timestamptz,text,uuid)','EXECUTE') AS value"),false);
+ const review=(proposal,decision="approved",expectedGame=game,expectedTip=futureTime,nextTip=futureTime,note="Independently reviewed")=>
+   val("SELECT public.admin_review_team_fixture_proposal($1,$2,$3,$4,$5,$6) AS value",[proposal,expectedGame,expectedTip,nextTip,decision,note]);
+ await role(owner);
+ await assert.rejects(review(postpone.id),/Independent reviewer required/);
+ await role(moderator);
+ await assert.rejects(review(postpone.id),/Approved owner admin access required/);
+ await role(reviewer);
+ assert.equal((await db.query("SELECT id FROM public.admin_list_team_fixture_proposals(20)")).rows.length,3);
+ await sql("SELECT set_config('fixture.verified_owner','denied',false)");
+ await assert.rejects(review(postpone.id),/Approved owner admin access required/);
+ await sql("SELECT set_config('fixture.verified_owner','allowed',false)");
+ await sql("SELECT set_config('fixture.mfa','denied',false)");
+ await assert.rejects(review(postpone.id),/Approved owner admin access required/);
+ await sql("SELECT set_config('fixture.mfa','allowed',false)");
+ assert.equal(await review(postpone.id,"approved",otherGame),null);
+ const firstReview=await review(postpone.id);
+ assert.deepEqual(firstReview,{id:postpone.id,status:"approved",published:false});
+ assert.deepEqual(await review(postpone.id),firstReview);
+ assert.equal(await review(postpone.id,"rejected"),null);
+ assert.equal((await db.query("SELECT id FROM public.admin_list_team_fixture_proposals(20)")).rows.length,2);
+ await sql("RESET ROLE");
+ assert.equal(await val("SELECT status AS value FROM public.fan_live_games WHERE id=$1",[game]),"scheduled");
+ assert.equal(await val("SELECT has_table_privilege('service_role','public.hoopdata_manager_submissions','UPDATE') AS value"),false);
+ await sql("UPDATE public.fan_live_games SET scheduled_at=$2 WHERE id=$1",[game,later]);
+ await role(reviewer);
+ assert.equal(await review(cancel.id),null);
+ assert.deepEqual(await review(cancel.id,"rejected"),{id:cancel.id,status:"rejected",published:false});
+ await sql("RESET ROLE");
+ await sql("UPDATE public.fan_live_games SET scheduled_at=$2 WHERE id=$1",[game,futureTime]);
  await sql("UPDATE public.teams SET active=false WHERE id=$1",[home]);
  await sql("UPDATE public.profile_claim_requests SET status='rejected' WHERE requester_id=$1",[owner]);
  await role(owner);
@@ -84,5 +119,5 @@ try{
  await sql(rollback);
  assert.equal(await val("SELECT to_regclass('public.hoopdata_manager_submissions') AS value"),null);
  assert.equal(await val("SELECT count(*)::int AS value FROM public.profile_claim_requests WHERE requester_id=$1",[legacy]),1);
- console.log("PASS: explicit claim review, no legacy inference, match scope, stale snapshots, three lifecycle actions, idempotency, private session/MFA, revocation, no canonical writes, and record-preserving unused rollback.");
+ console.log("PASS: explicit claim review, no legacy inference, match scope, stale snapshots, three lifecycle actions, idempotency, private session/MFA, revocation, no canonical writes, and record-preserving unused rollback, plus owner-only staff review and stale decision rejection.");
 }finally{await db.close();}

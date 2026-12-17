@@ -56,3 +56,10 @@ test("website Arena card uses only the existing gated read-only status handler",
  assert.match(screen,/current.data.session.access_token!==token/);
  assert.doesNotMatch(screen,/service_role|\.insert\(|\.update\(|\.rpc\(/);
 });
+
+test("production advertises fixture proposals, not unreviewed score intake",()=>{
+ const web=readFileSync(new URL("../../../components/ManagerGameSubmissions.tsx",import.meta.url),"utf8");
+ const page=readFileSync(new URL("../../../app/team-dashboard/game-submissions/page.tsx",import.meta.url),"utf8");
+ assert.match(web,/kind==="result"&&!legacyResultPreview/);
+ assert.match(page,/legacyResultPreview=\{preview\}/);
+});
