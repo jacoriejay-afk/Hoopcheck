@@ -1,3 +1,4 @@
+import { AsphaltBackdrop } from "../components/AsphaltBackdrop";
 import { DirectoryCrest } from "../components/DirectoryIdentity";
 import { BrandMoment } from "../components/BrandMoment";
 import { CourtCardPress } from "../components/CourtCardPress";
@@ -176,6 +177,7 @@ export default function SearchScreen() {
     </CourtCardPress>;
   }
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
+    <AsphaltBackdrop />
     <FlashList
       style={{flex:1, maxWidth:700, width:"100%", alignSelf:"center"}}
       data={listRows}

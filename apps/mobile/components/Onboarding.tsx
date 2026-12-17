@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDevicePreferences, type Role } from "../src/native/preferences";
-import { themeIsDark, type ThemePreference } from "../src/native/themePreference";
-import { useEntryTheme, getEntryTheme } from "../src/theme";
+import { appearanceChoices, themeChoiceLabel, type ThemePreference } from "../src/native/themePreference";
+import { useEntryTheme, getPreferredEntryTheme } from "../src/theme";
 import { useColorScheme } from "react-native";
 import { Reveal } from "./Motion";
 
@@ -33,7 +33,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
   const isRole = !signedIn && step === 1;
   const isAppearance = step === total - 1;
   const selected = roles.find(item => item.role === role);
-  const preview = getEntryTheme(themeIsDark(appearance, system), appearance === "midnight", "system", appearance === "orange");
+  const preview = getPreferredEntryTheme(appearance, system);
   async function finish(skip = false) {
     if (busy) return;
     setBusy(true); setError("");
@@ -47,9 +47,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
   }
   // AppLock owns the sole native modal. Existing completed installs are unchanged.
   if (!ready || preferences.onboardingDone) return null;
-  const choices: { value: ThemePreference; label: string }[] = [
-    { value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Asphalt" }, { value: "midnight", label: "Darker" }, { value: "orange", label: "Orange" },
-  ];
+  const choices = appearanceChoices.map(value=>({value,label:themeChoiceLabel(value,"Device","Light")}));
   const heading = isRole ? "How do you join the game?" : isAppearance ? "Make it your court." : "Welcome to your court.";
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 20, gap: 16, width:"100%", maxWidth:640, alignSelf:"center" }} keyboardShouldPersistTaps="handled">

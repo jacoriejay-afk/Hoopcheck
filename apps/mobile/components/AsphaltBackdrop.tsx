@@ -1,28 +1,40 @@
 import { Image, StyleSheet, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Circle } from "react-native-svg";
 import { useEntryTheme } from "../src/theme";
-import { asphaltHomeSurface } from "../src/native/asphaltHome";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- local texture sampled from the supplied blacktop reference.
-const grain = require("../assets/appearance/asphalt-grain.jpg");
+/* eslint-disable @typescript-eslint/no-require-imports -- Metro resolves the bundle's literal image assets. */
+const textures = {
+  standard: require("../assets/appearance/bundle/asphalt-img.jpg"),
+  light: require("../assets/appearance/bundle/asphalt-light.jpg"),
+  darker: require("../assets/appearance/bundle/asphalt-darker.jpg"),
+  alternate: require("../assets/appearance/bundle/asphalt-alternate.jpg"),
+  night: require("../assets/appearance/bundle/night-img.jpg"),
+  spotlight: require("../assets/appearance/bundle/night-hero.jpg"),
+  playground: require("../assets/appearance/bundle/playground-img.jpg"),
+  chain: require("../assets/appearance/bundle/playground-chain.jpg"),
+  mixtape: require("../assets/appearance/bundle/mixtape-img.jpg"),
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
+const fill = { ...StyleSheet.absoluteFillObject, width: "100%" as const, height: "100%" as const };
 
-const outerPaint = "M269 -18 C215 113 220 218 298 308 C351 369 415 401 451 393 M-18 671 C85 687 157 814 309 803";
-const orangePaint = "M415 314 C366 420 268 507 272 662 C274 727 321 781 421 817";
-
-/** One stationary court under translucent Home cards, never a layer above content. */
+/** The bundle's surfaces remain behind content and outside the accessibility tree. */
 export function AsphaltBackdrop({ court = false }: { court?: boolean }) {
-  const { mode, accentText, button } = useEntryTheme();
-  const material = asphaltHomeSurface(mode);
-  const paintOpacity = court ? material.courtOpacity : material.courtOpacity * .45;
+  const { family, bundleMode, bundle } = useEntryTheme();
+  const light = bundleMode === "light";
+  const darker = bundleMode === "darker";
+  const alternate = bundleMode === "alternate";
+  const white = light ? "rgba(36,34,29,.28)" : "rgba(255,255,255,.34)";
+  const ring = alternate ? "rgba(23,19,16,.55)" : light ? "rgba(74,66,52,.24)" : "rgba(255,90,31,.5)";
+  const arcOpacity = (court ? 1 : .48) * (darker ? .52 : 1);
   return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
-    <Image source={grain} accessible={false} fadeDuration={0} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: "100%", height: "100%", opacity: material.grainOpacity * (court ? 1 : .6) }]} />
-    <Svg accessible={false} width="100%" height="100%" viewBox="0 0 394 840" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
-      <Path d={outerPaint} fill="none" stroke={material.court} strokeWidth={8} opacity={paintOpacity * .34}/>
-      <Path d={outerPaint} fill="none" stroke={material.court} strokeWidth={6.4} strokeDasharray="16 1.2 2 1.8 7 2.3 1 1.4" opacity={paintOpacity}/>
-      <Path d={outerPaint} fill="none" stroke={material.court} strokeWidth={9} strokeDasharray="1 5 2 9 4 13" opacity={paintOpacity * .54}/>
-      <Path d={orangePaint} fill="none" stroke={mode === "light" ? accentText : button} strokeWidth={7.5} opacity={paintOpacity * .33}/>
-      <Path d={orangePaint} fill="none" stroke={mode === "light" ? accentText : button} strokeWidth={6} strokeDasharray="9 2 1 1.7 3 1.5 13 2" opacity={paintOpacity}/>
-      <Path d="M35 146l19-6m-11 10 16-4m211 307 25-7m-18 13 11-3m-242 247 22 4m-13 9 18 4" fill="none" stroke={material.court} strokeWidth={1.6} opacity={paintOpacity * .46}/>
-    </Svg>
+    <Image source={textures[family === "asphalt" ? bundleMode : family]} accessible={false} fadeDuration={0} resizeMode="cover" style={[fill,{opacity:Number(bundle["--teximg-op"]??0)}]}/>
+    {family==="night"?<Image source={textures.spotlight} accessible={false} fadeDuration={0} resizeMode="cover" style={{position:"absolute",top:0,left:0,right:0,width:"100%",height:court?174:140,opacity:Number(bundle["--texhero-op"]??0)}}/>:null}
+    {family==="playground"?<Image source={textures.chain} accessible={false} fadeDuration={0} resizeMode="cover" style={{position:"absolute",top:0,end:0,width:"100%",height:108,opacity:Number(bundle["--texchain-op"]??".47")}}/>:null}
+    {family==="asphalt"?<Svg accessible={false} width="100%" height="100%" viewBox="0 0 400 780" preserveAspectRatio="xMidYMid slice" style={[StyleSheet.absoluteFill,{opacity:arcOpacity}]}>
+      <Circle cx={455} cy={330} r={300} stroke={white} strokeWidth={11} strokeDasharray="300 34 90 20 420 40 150 24" fill="none"/>
+      <Circle cx={455} cy={330} r={252} stroke={ring} strokeWidth={7} strokeDasharray="210 30 480 26 120 18" fill="none"/>
+      <Circle cx={455} cy={330} r={205} stroke={light?"rgba(36,34,29,.15)":"rgba(255,255,255,.17)"} strokeWidth={4} strokeDasharray="160 22 300 30" fill="none"/>
+      <Circle cx={-70} cy={712} r={150} stroke={white} strokeWidth={8} strokeDasharray="200 26 140 20" fill="none"/>
+    </Svg>:null}
   </View>;
 }

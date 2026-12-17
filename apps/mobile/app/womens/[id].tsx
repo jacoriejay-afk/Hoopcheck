@@ -1,3 +1,4 @@
+import { AsphaltBackdrop } from "../../components/AsphaltBackdrop";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { ClubBrandStudio } from "../../components/ClubBrandStudio";
 import { NativeClubClaim } from "../../components/NativeClubClaim";
@@ -96,6 +97,7 @@ export default function WomensTeamScreen() {
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
+    <AsphaltBackdrop />
     <ScrollView contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
       <OfflineBanner savedAt={savedAt} />
       {current ? <Reveal key={current.id}><TeamReferenceHero team={current} women /></Reveal> : null}

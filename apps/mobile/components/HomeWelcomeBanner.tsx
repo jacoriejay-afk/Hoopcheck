@@ -24,15 +24,15 @@ const homeBrandEnter = FadeInDown.duration(210).withInitialValues({ opacity: 0.8
 
 export function HomeBrandLockup({ size }: { size: number }) {
   const reduced = useMotionSetting();
-  const { chrome } = useEntryTheme();
+  const { foreground, muted } = useEntryTheme();
   const { language } = useNativeLanguage();
   const editorial = useEditorialType();
   const tagline = welcomeBasketballLabel(language);
   return <Animated.View entering={reduced ? undefined : homeBrandEnter} accessible accessibilityRole="image" accessibilityLabel="HoopCheck™"
     style={{alignItems:"flex-start",justifyContent:"center",gap:1,maxWidth:"100%"}}>
     <Image accessible={false} source={wordmark} resizeMode="contain" fadeDuration={0}
-      style={{width:size*4.4,height:size*.9,flexShrink:1,minWidth:0,marginTop:size*.12,tintColor:chrome.ink}} />
-    <Text accessible={false} numberOfLines={1} style={{...editorial("label",tagline),color:chrome.quiet,fontSize:9,lineHeight:12,letterSpacing:1.7,textTransform:"uppercase"}}>{tagline}</Text>
+      style={{width:size*4.4,height:size*.9,flexShrink:1,minWidth:0,marginTop:size*.12,tintColor:foreground}} />
+    <Text accessible={false} numberOfLines={1} style={{...editorial("label",tagline),color:muted,fontSize:9,lineHeight:12,letterSpacing:1.7,textTransform:"uppercase"}}>{tagline}</Text>
   </Animated.View>;
 }
 
@@ -74,7 +74,7 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
       </View>
     </View>;
   }
-  const material = asphaltHomeSurface(theme.mode);
+  const material = asphaltHomeSurface(theme.mode,theme.family);
   const profileLabel = nativeNavigationText(language, "Profile");
   const membershipLabel = nativeText(language,"membership");
   const greeting = nativeText(language,"welcomeBack");

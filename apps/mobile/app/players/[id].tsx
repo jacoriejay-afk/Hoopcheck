@@ -1,3 +1,4 @@
+import { AsphaltBackdrop } from "../../components/AsphaltBackdrop";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { SwipePanel } from "../../components/SwipePanel";
@@ -184,6 +185,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
   const name = player?.display_name || ("Player profile");
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
+    <AsphaltBackdrop />
       <ScrollView keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
         {loading ? <ContentLoadingPlaceholder variant="profile" label="Loading player profile" /> : error ? (
           <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/edit")}>Edit my profile</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>

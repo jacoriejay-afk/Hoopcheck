@@ -20,7 +20,7 @@ export function BrandHeading({ children, style, size = "section", tone, ...props
   const supportsBody = supportsEditorialType(children);
   // Asphalt headlines use Oswald, with Archivo/native fallback for unsupported glyphs.
   const type: TextStyle = isDisplay && ready && supportsAsphaltDisplay(children.toLocaleUpperCase()) ? {
-    fontFamily: "HCOswald",
+    fontFamily: theme.numberFont === "HCAnton" && /^[\u0020-\u007E]+$/u.test(children) ? "HCAnton" : "HCOswald",
     fontSize,
     lineHeight: Math.ceil(fontSize * 1.17),
     letterSpacing: size === "hero" ? .2 : .45,

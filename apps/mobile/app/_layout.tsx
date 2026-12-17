@@ -57,6 +57,10 @@ const editorialFonts = {
   HCArchivoSemi: require("../assets/type/Archivo-Semibold.ttf"),
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   HCOswald: require("../assets/type/Oswald-Bold.ttf"),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCAnton: require("../assets/type/Anton-Regular.ttf"),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCCaveat: require("../assets/type/Caveat-Bold.ttf"),
   // Retained for older, explicitly branded UI and the existing locale-safe renderer.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   HCBarlowCondensed: require("../assets/type/BarlowCondensed-Bold.ttf"),

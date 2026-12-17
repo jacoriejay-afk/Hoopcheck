@@ -1,3 +1,4 @@
+import { AsphaltBackdrop } from "../../components/AsphaltBackdrop";
 import { ClubBrandStudio } from "../../components/ClubBrandStudio";
 import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
@@ -127,6 +128,7 @@ export default function TeamDetailScreen() {
   const currentTeam = visibleDirectoryDetail(id, team, error);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
+    <AsphaltBackdrop />
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingBottom: 100 }]}>
         <OfflineBanner savedAt={savedAt} />
         {currentTeam ? <Reveal key={currentTeam.id}><TeamReferenceHero team={currentTeam} /></Reveal> : null}

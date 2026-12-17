@@ -13,9 +13,10 @@ test('welcome personalization is device-scoped and role choice only prefills reg
   for (const role of ['player','fan','coach','agent','scout','manager']) assert.ok(screen.includes('role: "'+role+'"'));
 });
 
-test('welcome uses the canonical theme resolver and exposes Darker and Orange', () => {
+test('welcome exposes the shared bundle choices and resolves the selected appearance', () => {
   const screen=read('../components/Onboarding.tsx');
-  assert.match(screen, /getEntryTheme\(themeIsDark\(appearance, system\), appearance === "midnight", "system", appearance === "orange"\)/);
-  assert.match(screen, /value: "midnight", label: "Darker"/);
-  assert.match(screen, /value: "orange", label: "Orange"/);
+  const picker=read('../src/native/themePreference.ts');
+  assert.match(screen, /getPreferredEntryTheme\(appearance, system\)/);
+  assert.match(screen, /appearanceChoices.map/);
+  for(const name of ['Night Court','Playground','Mixtape','Asphalt · Darker','Asphalt · Alternate']) assert.ok(picker.includes(name),name);
 });

@@ -8,7 +8,8 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { lockScreenRequired } from '../src/native/lockPolicy.ts';
 import { readWithDeadline } from '../src/native/readDeadline.ts';
-import { themeIsDark } from '../src/native/themePreference.ts';
+import { appearanceChoices, themeChoiceLabel, themeFamily } from '../src/native/themePreference.ts';
+import { resolveBundleTokens } from '../src/native/bundleThemeRuntime.ts';
 
 // Real component/hooks, stubbed native bridges. UIKit touch delivery needs a device.
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,8 +28,8 @@ function load(name, state, overrides = {}) {
     'react-native': { Platform: { OS: 'ios' }, Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', Image: 'Image', ScrollView: 'ScrollView', Switch: 'Switch', useColorScheme: () => 'dark', AppState: { addEventListener: () => ({ remove() {} }) } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../src/native/preferences': { useDevicePreferences: () => state },
-    '../src/native/themePreference': { themeIsDark },
-    '../src/theme': { useEntryTheme: () => ({radius:{control:12,card:16,hero:20,pill:999},type:{body:{},title:{},section:{},metadata:{},caption:{},display:{},ui:{}},spacing:{xs:4,sm:8,md:12,lg:16,xl:24,xxl:32}}), getEntryTheme: (dark, midnight) => ({ background: midnight && dark ? '#000000' : dark ? '#080D16' : '#F5F7FB', surface: midnight && dark ? '#111111' : dark ? '#151E2D' : '#FFFFFF', foreground: dark ? '#F6F8FF' : '#131B2B', border: '#777777', muted: '#999999', accent: '#FF9A63' }) },
+    '../src/native/themePreference': { appearanceChoices, themeChoiceLabel },
+    '../src/theme': { useEntryTheme: () => ({radius:{control:12,card:16,hero:20,pill:999},type:{body:{},title:{},section:{},metadata:{},caption:{},display:{},ui:{}},spacing:{xs:4,sm:8,md:12,lg:16,xl:24,xxl:32}}), getPreferredEntryTheme: value => { const t=resolveBundleTokens(themeFamily(value),value==='light'?'light':value==='midnight'?'darker':value==='orange'?'alternate':'standard'); return {background:t['--bg'],surface:t['--surface'],foreground:t['--ink'],border:t['--line'],muted:t['--muted'],accent:t['--accent']}; } },
     '../src/native/mfa': { useMfaSession: () => ({ phase: 'ready', state: null, error: '', verifiedRevision: 0, retry() {} }) },
     './MfaChallenge': { MfaChallenge: 'MfaChallenge' },
     './Motion': { Reveal: ({ children }) => children },
@@ -286,7 +287,7 @@ test('signed-in welcome does not expose registration role or change account role
   const tree=await render(load('Onboarding',state),{signedIn:true});
   await pressLabel(tree,'Continue');
   assert.equal(tree.root.findAllByType('Switch').length,1);
-  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,5);
+  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,8);
   await pressLabel(tree,'Enter HoopCheck');
   assert.equal(writes.length,1);
   assert.equal(Object.hasOwn(writes[0],'role'),false);
@@ -300,11 +301,11 @@ test('Darker previews and persists without changing app lock or role', async () 
   const tree=await render(load('Onboarding',state),{signedIn:true});
   await pressLabel(tree,'Continue');
   const preview=()=>tree.root.findAllByType('View').find(node=>node.props.testID==='welcome-theme-preview').props.style.backgroundColor;
-  assert.equal(preview(),'#000000');
+  assert.equal(preview(),'#0a0a0a');
   await pressLabel(tree,'Light');
-  assert.equal(preview(),'#F5F7FB');
-  await pressLabel(tree,'Darker');
-  assert.equal(preview(),'#000000');
+  assert.equal(preview(),'#dad4c6');
+  await pressLabel(tree,'Asphalt · Darker');
+  assert.equal(preview(),'#0a0a0a');
   await pressLabel(tree,'Enter HoopCheck');
   assert.equal(writes.length,1);
   assert.equal(writes[0].theme,'midnight');

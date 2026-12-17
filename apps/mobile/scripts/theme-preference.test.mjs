@@ -28,9 +28,9 @@ test('legacy and malformed saved appearance default to system', () => {
 test('failed theme save cannot change a later unrelated persisted setting', async () => {
   let fail=true;
   const writer=createPreferenceWriter(defaultPreferences,async()=>{if(fail){fail=false;throw new Error('Storage unavailable');}});
-  await assert.rejects(writer.update({theme:'dark'}));
+  await assert.rejects(writer.update({theme:'light'}));
   const next=await writer.update({haptics:false});
-  assert.equal(next.theme,'system');
+  assert.equal(next.theme,'dark');
 });
 
 test('Midnight appearance persists without changing the app lock', async () => {

@@ -95,8 +95,10 @@ export function TeamReviewStars({ rating, prominent = false }: { rating: number 
   const displayRating = formatNativeNumber(language, rating, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   if (prominent) {
     const units = new Intl.NumberFormat(language, {minimumFractionDigits:1,maximumFractionDigits:1}).formatToParts(rating);
+    const numeralStyle=type("numbers",displayRating);
+    const fontFamily=numeralStyle.fontFamily==="HCOswald"&&/^[0-9.,]+$/u.test(displayRating)?theme.numberFont:numeralStyle.fontFamily;
     return <View accessible accessibilityLabel={copy.stars(displayRating, formatNativeNumber(language, 5))} style={{flexDirection:"row",alignItems:"baseline",gap:3}}>
-      <Text accessible={false} style={{...type("numbers",displayRating),fontSize:42,lineHeight:53,color:theme.foreground}}>
+      <Text accessible={false} style={{...numeralStyle,fontFamily,fontSize:42,lineHeight:53,color:theme.foreground}}>
         {units.map((unit,index)=><Text key={index} style={unit.type==="decimal"?{color:theme.accentText}:null}>{unit.value}</Text>)}
       </Text>
       <Text accessible={false} style={{...theme.type.caption,color:theme.muted}}>/{formatNativeNumber(language,5)}</Text>

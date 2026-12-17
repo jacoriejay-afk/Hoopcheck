@@ -1,4 +1,4 @@
-import { appearanceChoices } from "../src/native/themePreference";
+import { appearanceChoices, themeChoiceLabel } from "../src/native/themePreference";
 import { BrandHeading } from "../components/BrandHeading";
 import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
 import { useEditorialType } from "../src/editorialType";
@@ -29,7 +29,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useDevicePreferences } from "../src/native/preferences";
-import { useEntryTheme } from "../src/theme";
+import { getPreferredEntryTheme, useEntryTheme } from "../src/theme";
 
 export default function Settings() {
   const theme = useEntryTheme();
@@ -126,13 +126,14 @@ export default function Settings() {
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>
         {appearanceChoices.map(value=>{
           const selected=preferences.theme===value;
-          const label=value==="system"?local("systemTheme"):value==="orange"?"Orange":value==="midnight"?"Darker":value==="light"?local("lightTheme"):"Asphalt";
+          const label=themeChoiceLabel(value,local("systemTheme"),local("lightTheme"));
+          const swatch=getPreferredEntryTheme(value,theme.dark?"dark":"light");
           return <Pressable key={value} accessibilityRole="radio" accessibilityLabel={language==="en"&&value!=="system"?`${label} theme`:label} accessibilityState={{checked:selected,disabled:themeBusy}} aria-checked={selected} aria-disabled={themeBusy} disabled={themeBusy} onPress={()=>{
             setThemeBusy(true);setError("");haptic("tab");
             void update({theme:value}).catch(()=>setError("appearanceSaveError")).finally(()=>setThemeBusy(false));
           }} style={{flexGrow:1,flexBasis:fontScale>=1.4?"100%":121,minWidth:0,minHeight:48,flexDirection:"row",alignItems:"center",gap:8,borderRadius:theme.radius.control,padding:8,backgroundColor:selected?theme.accentSurface:theme.surface,borderWidth:1,borderColor:selected?theme.accent:theme.border}}>
-            <View accessible={false} style={{width:24,height:20,flexShrink:0,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F1EEE7":value==="dark"?"#151515":value==="midnight"?"#0B0B0B":value==="orange"?theme.button:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>
-              {value==="system"?<Ionicons name="contrast-outline" size={14} color={theme.foreground}/>:<View style={{width:10,height:3,backgroundColor:value==="orange"?theme.onButton:theme.button,borderRadius:2}}/>}
+            <View accessible={false} style={{width:24,height:20,flexShrink:0,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:swatch.background,alignItems:"center",justifyContent:"center"}}>
+              {value==="system"?<Ionicons name="contrast-outline" size={14} color={theme.foreground}/>:<View style={{width:10,height:3,backgroundColor:swatch.button,borderRadius:2}}/>}
             </View><Text style={{...type("label",label),flex:1,minWidth:0,color:theme.foreground}}>{label}</Text>{selected?<Ionicons accessible={false} name="checkmark" size={14} color={theme.accentText}/>:null}
           </Pressable>;
         })}

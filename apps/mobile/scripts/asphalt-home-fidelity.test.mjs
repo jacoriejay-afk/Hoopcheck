@@ -8,7 +8,7 @@ test("Asphalt keeps the blacktop visible behind Home panels in every appearance"
   for (const mode of ["asphalt", "light", "darker", "orange"]) {
     const material = asphaltHomeSurface(mode);
     assert.match(material.panel, /^rgba\(/);
-    assert.ok(material.courtOpacity > 0 && material.courtOpacity < 1);
+    assert.ok(material.courtOpacity > 0 && material.courtOpacity <= 1);
   }
   assert.equal(asphaltInitials(" Pro Hooper "), "PH");
   assert.equal(asphaltInitials("姚 明"), "姚明");

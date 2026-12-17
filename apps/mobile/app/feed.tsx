@@ -1,3 +1,4 @@
+import { AsphaltBackdrop } from "../components/AsphaltBackdrop";
 import {Share} from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { Sheet } from "../components/Sheet";
@@ -866,7 +867,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       <Button secondary onPress={() => router.push("/account")}>Your account</Button>
     </View></ScrollView>
   </SafeAreaView>;
-  return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}><View style={{flex:1,direction:nativeDirection(language),backgroundColor:theme.background}}>
+  return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}><View style={{flex:1,direction:nativeDirection(language)}}>
+    {!reels?<AsphaltBackdrop />:null}
     {focusedPost || immersive ? <View style={{minHeight:56,flexDirection:"row",paddingHorizontal:12,alignItems:"center",gap:12,borderBottomWidth:1,borderColor:theme.border}}>
       <Pressable accessibilityRole="button" accessibilityLabel={ft(focusedPost?"Back to HoopFeed":"Close")} onPress={()=>{if(!focusedPost){setImmersive(false);haptic("tab");return;}if(router.canGoBack())router.back();else router.replace("/feed");}} style={{minWidth:48,minHeight:48,alignItems:"center",justifyContent:"center"}}>
         <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={24} color={theme.foreground}/>

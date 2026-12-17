@@ -93,14 +93,14 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   const memberBanner=page.getByTestId('home-welcome-banner').filter({visible:true});
   await memberBanner.getByRole('heading',{name:/design member/i}).waitFor();
   await memberBanner.getByText(/welcome back/i).waitFor();
-  await memberBanner.getByRole('link',{name:'Account & membership',exact:true}).waitFor();
+  await memberBanner.getByRole('link',{name:'Membership',exact:true}).waitFor();
   assert.equal(await memberBanner.count(),1,'Home renders a single member greeting');
   const shortcuts=page.getByTestId('home-social-shortcuts');
   await shortcuts.getByRole('link',{name:'HoopFeed',exact:true}).waitFor();
   await shortcuts.getByRole('link',{name:'HoopReels',exact:true}).waitFor();
   assert.ok((await shortcuts.boundingBox()).y>(await memberBanner.boundingBox()).y,'Shortcuts follow the member greeting');
   assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Member Home omits the old promo');
-  assert.ok((await memberBanner.boundingBox()).y < (await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).filter({visible:true}).boundingBox()).y,'Welcome back sits above search');
+  assert.ok((await memberBanner.boundingBox()).y > (await page.getByTestId('court-search-field').filter({visible:true}).boundingBox()).y,'Bundle places search above the Home profile');
 
   await page.getByRole('button',{name:'Account tools & support',exact:true}).click();
   await page.getByText('Sign out',{exact:true}).scrollIntoViewIfNeeded();

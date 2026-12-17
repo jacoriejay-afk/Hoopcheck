@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { getThemePreference, getServerThemePreference, getGlassPreference, getServerGlassPreference, subscribeThemePreference, themeIsDark } from "./native/themePreference";
+import { getThemePreference, getServerThemePreference, getGlassPreference, getServerGlassPreference, subscribeThemePreference, themeIsDark, themeFamily, type ThemePreference } from "./native/themePreference";
+import { resolveBundleTokens, numericFont, opaqueBundleColor, safeBundleInk, type ThemeFamily, type BundleMode } from "./native/bundleThemeRuntime";
 import { asphaltPaint, asphaltPalettes, type AsphaltMode } from "./native/asphaltPalette";
 import type { GlassPreference } from "./native/glassPreference";
 import { Platform, StyleSheet, useColorScheme } from "react-native";
@@ -47,39 +48,65 @@ export const tokens = {
     fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }),
   },
 };
-export function getEntryTheme(dark: boolean, midnight = false, material: GlassPreference = "system", orange = false) {
+export function getEntryTheme(dark: boolean, midnight = false, material: GlassPreference = "system", orange = false, family: ThemeFamily = "asphalt") {
   midnight = dark && midnight;
   const mode: AsphaltMode = !dark ? "light" : midnight ? "darker" : orange ? "orange" : "asphalt";
+  const bundleMode: BundleMode = mode === "asphalt" ? "standard" : mode === "orange" ? "alternate" : mode;
+  const bundle = resolveBundleTokens(family, bundleMode);
+  const bg = bundle["--bg"]!;
+  const surface = bundle["--surface"]!;
+  const primary = bundle["--ink"]!;
+  const accent = bundle["--accent"]!;
+  const line = bundle["--line"]!;
+  const radius = Number.parseInt(bundle["--radius"]!, 10);
+  const tab = opaqueBundleColor(bundle["--tabbg"]!, bg);
+  const elevate = bundle["--surface2"]!;
+  const contentSurface = opaqueBundleColor(surface, bg);
+  const chromeInk = safeBundleInk(primary, tab, "#ffffff");
   return {
-    ...tokens, ...asphaltPalettes[mode], dark, midnight, mode,
+    ...tokens, ...asphaltPalettes[mode], dark, midnight, mode, family, bundleMode, bundle,
+    background: bg, surface: contentSurface, elevatedSurface: opaqueBundleColor(elevate,bg), foreground: primary,
+    muted: safeBundleInk(bundle["--muted"]!, contentSurface, primary),
+    border: line, input: contentSurface,
+    // The bundled orange stays the fill. Small native labels use readable ink on light cards.
+    accent, accentText: dark ? safeBundleInk(accent, contentSurface, primary) : "#a02c0d",
+    accentSurface: family === "asphalt" ? asphaltPalettes[mode].accentSurface : contentSurface,
+    chip: elevate, onChip: primary,
+    radius: { ...tokens.radius, control: radius, card: radius, hero: radius },
+    numberFont: numericFont(family),
+    glassFill: bundle["--tabbg"]!,
+    glassBorder: line,
     glass: {
       ...tokens.glass,
       material,
       blurIntensity: material === "clear" ? 30 : material === "tinted" ? 70 : tokens.glass.blurIntensity,
       backdropIntensity: material === "clear" ? 16 : material === "tinted" ? 35 : tokens.glass.backdropIntensity,
     },
-    chrome: mode === "light"
-      ? { gradient: ["#FFFAF1", "#ECE4D8"] as const, ink: "#171410", quiet: "#5D554A", border: "#B1A797", selected: "rgba(72,49,32,0.08)" }
-      : mode === "orange"
-        ? { gradient: ["#FF5A1F", "#F45018"] as const, ink: "#151515", quiet: "#301910", border: "#FF8A60", selected: "rgba(37,19,12,0.15)" }
-        : { gradient: mode === "darker" ? ["#0D0D0D", "#1A1A1A"] as const : ["#171717", "#242424"] as const, ink: "#FFFFFF", quiet: "#E4E2DD", border: "#555550", selected: "rgba(255,255,255,0.10)" },
-    accentSoft: tokens.brand.orange,
-    button: tokens.brand.orange, onButton: "#151515", cardRadius: tokens.radius.card,
+    chrome: {
+      gradient: [tab,tab] as const, ink:chromeInk, quiet:safeBundleInk(bundle["--muted"]!,tab,chromeInk),
+      border:line, selected:chromeInk==="#ffffff"?"rgba(255,255,255,.12)":"rgba(72,49,32,.10)",
+    },
+    accentSoft: accent,
+    button: accent, onButton: safeBundleInk(bundle["--on-accent"]!,accent,"#151515"), cardRadius: radius,
     navigationShadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: tokens.glass.shadowOffset }, shadowRadius: tokens.glass.shadowRadius, shadowOpacity: dark ? .20 : .09, elevation: tokens.glass.elevation },
     shadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: 12 }, shadowRadius: 32, shadowOpacity: dark ? .32 : .12, elevation: 8 },
   };
 }
-const themes = {
-  system: [getEntryTheme(false), getEntryTheme(true), getEntryTheme(true, true), getEntryTheme(true, false, "system", true)],
-  clear: [getEntryTheme(false, false, "clear"), getEntryTheme(true, false, "clear"), getEntryTheme(true, true, "clear"), getEntryTheme(true, false, "clear", true)],
-  tinted: [getEntryTheme(false, false, "tinted"), getEntryTheme(true, false, "tinted"), getEntryTheme(true, true, "tinted"), getEntryTheme(true, false, "tinted", true)],
-  solid: [getEntryTheme(false, false, "solid"), getEntryTheme(true, false, "solid"), getEntryTheme(true, true, "solid"), getEntryTheme(true, false, "solid", true)],
-};
+const cache = new Map<string, ReturnType<typeof getEntryTheme>>();
+export function getPreferredEntryTheme(preference: ThemePreference, system: string | null | undefined, glass: GlassPreference = "system") {
+  const dark=themeIsDark(preference,system);
+  const key=`${preference}:${dark}:${glass}`;
+  let theme=cache.get(key);
+  if(!theme){
+    theme=getEntryTheme(dark, preference==="midnight", glass, preference==="orange", themeFamily(preference));
+    cache.set(key,theme);
+  }
+  return theme;
+}
 
 export function useEntryTheme() {
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference, getServerThemePreference);
   const glass = useSyncExternalStore(subscribeThemePreference, getGlassPreference, getServerGlassPreference);
-  const dark = themeIsDark(preference, useColorScheme());
-  return themes[glass][preference === "orange" ? 3 : preference === "midnight" ? 2 : dark ? 1 : 0];
+  return getPreferredEntryTheme(preference,useColorScheme(),glass);
 }
 export type EntryTheme = ReturnType<typeof getEntryTheme>;

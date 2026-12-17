@@ -1,6 +1,7 @@
+import type { ThemeFamily } from "./bundleThemeRuntime.ts";
 import type { GlassPreference } from "./glassPreference.ts";
-export type ThemePreference = "system" | "light" | "dark" | "midnight" | "orange";
-let preference: ThemePreference = "system";
+export type ThemePreference = "system" | "light" | "dark" | "midnight" | "orange" | "night" | "playground" | "mixtape";
+let preference: ThemePreference = "dark";
 let glassPreference: GlassPreference = "system";
 const listeners = new Set<() => void>();
 export const getThemePreference = () => preference;
@@ -22,7 +23,17 @@ export function setThemePreference(next: ThemePreference) {
   for (const listener of listeners) listener();
 }
 export function themeIsDark(selected: ThemePreference, system: string | null | undefined) {
-  return selected === "dark" || selected === "midnight" || selected === "orange" || (selected === "system" && system !== "light");
+  return selected === "night" || selected === "dark" || selected === "midnight" || selected === "orange" || (selected === "system" && system !== "light");
 }
 
-export const appearanceChoices = ["system", "light", "dark", "midnight", "orange"] as const satisfies readonly ThemePreference[];
+export const appearanceChoices = ["system", "dark", "light", "midnight", "orange", "night", "playground", "mixtape"] as const satisfies readonly ThemePreference[];
+
+export function themeFamily(value: ThemePreference): ThemeFamily {
+  return value === "night" || value === "playground" || value === "mixtape" ? value : "asphalt";
+}
+export function themeChoiceLabel(value: ThemePreference, system: string, light: string): string {
+  return value === "system" ? system : value === "light" ? light : {
+    dark: "Asphalt · Standard", midnight: "Asphalt · Darker", orange: "Asphalt · Alternate",
+    night: "Night Court", playground: "Playground", mixtape: "Mixtape",
+  }[value];
+}
