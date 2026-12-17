@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {AppState,Pressable,ScrollView,Text,TextInput,View,type GestureResponderEvent} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import type {ComponentProps} from "react";
@@ -23,13 +23,15 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  const t=useEntryTheme(),insets=useSafeAreaInsets(),haptic=useHaptics();
  const [edit,setEdit]=useState<PhotoEdit>(emptyPhotoEdit),[tool,setTool]=useState<Tool>(null),[ink,setInk]=useState<HoopCamStroke["color"]>("orange");
  const [history,setHistory]=useState<PhotoEdit[]>([]),[redo,setRedo]=useState<PhotoEdit[]>([]),[active,setActive]=useState<HoopCamStroke|null>(null);
- const [layout,setLayout]=useState({width:0,height:0}),[ready,setReady]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState("");
+ const [layout,setLayout]=useState({width:0,height:0}),[ready,setReady]=useState(false),[previewAttempt,setPreviewAttempt]=useState(0),[previewTimedOut,setPreviewTimedOut]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState("");
  const svg=useRef<Svg|null>(null),live=useRef(true),locked=useRef(false),revision=useRef(0),scope=useRef({disabled,photo:photo.uri});
- const editRef=useRef(edit);editRef.current=edit;scope.current={disabled,photo:photo.uri};
+ const editRef=useRef(edit);
+ useLayoutEffect(()=>{editRef.current=edit;scope.current={disabled,photo:photo.uri};},[edit,disabled,photo.uri]);
  const stroke=useRef<HoopCamStroke|null>(null);
  const drag=useRef<{base:PhotoEdit;startX:number;startY:number;kind:"text"|"sticker";pair?:{distance:number;angle:number;label:PhotoLabel}}|null>(null);
  useEffect(()=>{live.current=true;return()=>{live.current=false;revision.current++;};},[]);
  useEffect(()=>{const s=AppState.addEventListener("change",state=>{if(state!=="active"){revision.current++;stroke.current=null;drag.current=null;setActive(null);}});return()=>s.remove();},[]);
+ useEffect(()=>{if(ready)return;const timeout=setTimeout(()=>setPreviewTimedOut(true),12000);return()=>clearTimeout(timeout);},[ready,previewAttempt]);
  const width=Math.min(layout.width,layout.height*photo.width/photo.height),height=width*photo.height/photo.width;
  const out=photoExportSize(photo.width,photo.height),viewW=out.width,viewH=out.height,short=Math.min(viewW,viewH);
  const blocked=disabled||exporting||!ready;
@@ -60,7 +62,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
    const node=svg.current;if(!node)throw Error("Photo preview is not ready.");
    const base64=await readWithDeadline(()=>new Promise<string>((resolve,reject)=>{try{node.toDataURL(value=>typeof value==="string"&&value.length>0&&value.length<16_000_000?resolve(value):reject(Error("Photo export unavailable")));}catch(e){reject(e);}}),12000);
    if(!current())return;
-   const output=new File(Paths.cache,"hoopcam-photo-"+randomUUID()+".png");temporary=output.uri;output.create();output.write(base64.replace(/^data:image\/png;base64,/,""),{encoding:"base64"});
+   const output=new File(Paths.cache,"hoopcam-photo-"+randomUUID()+".png");temporary=output.uri;output.create();output.write(base64.replace(/^data:image\/png;base64,/,"").replace(/\s/g,""),{encoding:"base64"});
    if(!output.exists||output.size<1)throw Error("Photo export unavailable.");
    const dimensions=photoPngDimensions(base64);if(Math.abs((dimensions.width/dimensions.height)/(photo.width/photo.height)-1)>.06)throw Error("Photo export framing could not be verified.");
    result={...await preparePhoto({uri:output.uri,...dimensions}),originHint:photo.originHint};
@@ -74,8 +76,8 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  return <View style={{flex:1,backgroundColor:"#090909"}}>
   <View onLayout={e=>{const {width,height}=e.nativeEvent.layout;setLayout({width,height});}} style={{flex:1,minHeight:100,alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
    {width>0&&height>0?<View style={{width,height}}>
-    <Svg ref={svg} width={width} height={height} viewBox={`0 0 ${viewW} ${viewH}`}>
-     <SvgImage href={{uri:photo.uri}} width={viewW} height={viewH} preserveAspectRatio="none" onLoad={()=>setReady(true)}/>
+    <Svg key={previewAttempt} ref={svg} width={width} height={height} viewBox={`0 0 ${viewW} ${viewH}`}>
+     <SvgImage href={{uri:photo.uri}} width={viewW} height={viewH} preserveAspectRatio="none" onLoad={()=>{setReady(true);setPreviewTimedOut(false);}}/>
      {edit.filter!=="original"?<Rect width={viewW} height={viewH} fill={HOOPCAM_PREVIEW_TINTS[edit.filter]}/>:null}
      {[...edit.strokes,...(active?[active]:[])].map((s,i)=><Polyline key={i} points={s.points.map(p=>`${p.x*viewW/1000},${p.y*viewH/1000}`).join(" ")} stroke={HOOPCAM_INK.find(c=>c.id===s.color)?.hex??"#fff"} strokeWidth={short*.013} strokeLinecap="round" strokeLinejoin="round" fill="none"/>)}
      {renderLabel(edit.sticker)}{renderLabel(edit.text)}
@@ -87,7 +89,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
     <Pressable accessibilityRole="button" accessibilityLabel="Undo" disabled={blocked||!history.length} onPress={undo} style={{width:44,height:44,alignItems:"center",justifyContent:"center",opacity:history.length?1:.4}}><Ionicons name="arrow-undo-outline" size={22} color="#fff"/></Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="Redo" disabled={blocked||!redo.length} onPress={redoEdit} style={{width:44,height:44,alignItems:"center",justifyContent:"center",opacity:redo.length?1:.4}}><Ionicons name="arrow-redo-outline" size={22} color="#fff"/></Pressable>
    </GlassSurface>
-   {!ready?<Text accessibilityLiveRegion="polite" style={{position:"absolute",bottom:12,color:"#fff",backgroundColor:"#151515",padding:8}}>Preparing photo…</Text>:null}
+   {!ready?<View style={{position:"absolute",bottom:12,backgroundColor:"#151515",padding:8,borderRadius:12}}><Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{previewTimedOut?"Photo preview unavailable.":"Preparing photo…"}</Text>{previewTimedOut?<Button secondary disabled={disabled} onPress={()=>{setPreviewTimedOut(false);setPreviewAttempt(v=>v+1);}}>Retry preview</Button>:null}</View>:null}
   </View>
   {tool?<GlassSurface navigation branded style={{padding:8,gap:6}}>
    {tool==="filter"?<ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>{HOOPCAM_FILTERS.map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:edit.filter===f.id}} disabled={blocked} onPress={()=>commit({...editRef.current,filter:f.id})} style={{minHeight:44,padding:8,borderRadius:12,borderWidth:1,borderColor:edit.filter===f.id?t.accent:t.border}}><View style={{height:18,backgroundColor:f.swatch,borderRadius:6}}/><Text style={{color:t.foreground}}>{f.label}</Text></Pressable>)}</ScrollView>:null}
