@@ -1,3 +1,4 @@
+import {attributedShareCardOpen} from "./lib/share-card";
 import { createClient } from "@supabase/supabase-js";
 import { requestMfaState } from "./lib/server/mfa-enforcement";
 import { createServerClient } from "@supabase/ssr";
@@ -60,6 +61,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
+  if(request.method==="GET"&&request.headers.get("purpose")!=="prefetch"&&!request.headers.has("next-router-prefetch")){
+    const shareOpen=attributedShareCardOpen(path,request.nextUrl.searchParams);
+    if(shareOpen)console.info("sharecard_link_opened",shareOpen);
+  }
   let supabaseResponse = NextResponse.next({ request });
   const needsSession = protectedPage.test(path);
   const hasSetupCookie = request.cookies.has(GOOGLE_SIGNUP_COOKIE);

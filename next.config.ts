@@ -13,6 +13,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   outputFileTracingIncludes: {
+    "/api/share-card": ["./public/hoopcheck-logo.svg","./apps/mobile/assets/type/Barlow-Regular.ttf","./apps/mobile/assets/type/Barlow-SemiBold.ttf"],
     "/api/stripe/webhook/create-checkout": ["./lib/server/apple/certs/*.cer"],
     "/api/mobile/purchases/**/*": ["./lib/server/apple/certs/*.cer"],
     "/api/apple/**/*": ["./lib/server/apple/certs/*.cer"],

@@ -1,4 +1,6 @@
 "use client";
+
+import ShareCardButton from "../../../components/ShareCardButton";
 import OfficialReviewResponse from "../../../components/OfficialReviewResponse";
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
 import {useEffect,useState} from "react";
@@ -128,6 +130,7 @@ export default function WomensTeam(){
    onFollowerCountChange={setTeamFollowerCount}
    onOpenFanGroup={()=>setActiveSection("fan-group")}
  />
+      <ShareCardButton key={team.id} kind="womens-team" id={team.id}/>
       <Link className="btn" href={"/pre-sign?directory=women&teamId="+encodeURIComponent(team.id)}>Pre-Sign Check for this club</Link>
       <HoopFeedFromEntity id={team.id} column="womens_club_id" />
  <nav className="hc-team-profile-nav" aria-label="Team profile sections" style={{position:"sticky",top:"var(--hc-header-height, 72px)",zIndex:20,maxWidth:"100%",overflowX:"auto",overscrollBehaviorX:"contain",WebkitOverflowScrolling:"touch",borderRadius:16,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",background:"var(--surface,rgba(24,27,36,.92))"}}>
