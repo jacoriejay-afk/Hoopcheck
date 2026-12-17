@@ -67,7 +67,7 @@ function MarketAccount(){
  const transport=useMemo(()=>account?webMarketTransport(account.id):null,[account]);
  return <main className="page-shell hc-unified-market hc-unified-pro"><div className="page-container">
   {access==="checking"?<p role="status">Checking market access…</p>:
-   access==="ready"&&account&&transport?<div key={account.id}>{account.role==="player"&&<Link className="btn dark" href="/agents">Find agents &amp; scouts</Link>}<PlayerMarketPanel transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>{account.role==="recruiter"?<RecruiterMarketPanel transport={transport} showPremiumBoard={premiumBoardOwner===account.id}/>:<MarketAlertsPanel transport={transport}/>}</div>:
+   access==="ready"&&account&&transport?<div key={account.id}>{account.role==="player"&&<Link className="btn dark" href="/agents">Find agents &amp; scouts</Link>}<PlayerMarketPanel ownerId={account.id} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>{account.role==="recruiter"?<RecruiterMarketPanel transport={transport} showPremiumBoard={premiumBoardOwner===account.id}/>:<MarketAlertsPanel transport={transport}/>}</div>:
    <section className="hero-card" aria-label="Player Market access">
     <h1>Player Market</h1>
     {access==="sign-in"?<><p>Sign in to check whether your account can use Player Market.</p><Link className="btn" href="/login?returnTo=%2Fplayer-market">Sign in</Link></>:

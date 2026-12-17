@@ -39,6 +39,8 @@ type Team = {
   country: string | null;
   city: string | null;
   league_id: string | null;
+  logo_url?: string | null;
+  logo_bg?: "transparent" | "light" | "dark" | null;
 };
 
 type MembershipRow = {
@@ -253,7 +255,7 @@ export default function LeagueDetailPage() {
       try {
         const [directRows, membershipRows] = await Promise.all([
           readRosterPages<Team>((from, to) => supabase.from("teams")
-            .select("id,name,country,city,league_id").eq("league_id", id)
+            .select("id,name,country,city,league_id,logo_url,logo_bg").eq("league_id", id)
             .eq("active", true).order("id").range(from, to).abortSignal(controller.signal)),
           readRosterPages<MembershipRow>((from, to) => supabase.from("team_league_memberships")
             .select("id,team_id,season,start_date,end_date,active")
@@ -266,7 +268,7 @@ export default function LeagueDetailPage() {
           if (!active) return;
           const batch = teamIds.slice(offset, offset + ROSTER_PAGE_SIZE);
           details.push(...await readRosterPages<Team & {active: boolean | null}>((from, to) =>
-            supabase.from("teams").select("id,name,country,city,league_id,active")
+            supabase.from("teams").select("id,name,country,city,league_id,active,logo_url,logo_bg")
               .in("id", batch).order("id").range(from, to).abortSignal(controller.signal)));
         }
         if (!active) return;
@@ -617,7 +619,7 @@ export default function LeagueDetailPage() {
                 style={{ textDecoration: "none" }}
               >
                 <div className="eyebrow">TEAM</div>
-                <h3>{team.name}</h3>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}><TeamLogo name={team.name} logoUrl={team.logo_url} logoBg={team.logo_bg} size={44} /><h3>{team.name}</h3></div>
                 <p>
                   {team.city && team.country
                     ? team.city + ", " + team.country

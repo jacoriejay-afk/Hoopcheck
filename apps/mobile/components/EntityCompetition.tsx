@@ -7,6 +7,7 @@ import { supabase } from "../src/lib/supabase";
 import { readLeagueClubs, readRecordedLeagueSeasons } from "../src/native/leagueSeasons";
 import { useNetwork } from "../src/native/network";
 import { Skeleton } from "./Motion";
+import { DirectoryCrest } from "./DirectoryIdentity";
 export function LeagueClubs({ id }: { id: string }) {
   const t = useEntryTheme(); const router = useRouter(); const { offline, revision } = useNetwork();
   const [refresh, setRefresh] = useState(0); const [draft, setDraft] = useState(""); const [season, setSeason] = useState("");
@@ -43,8 +44,10 @@ export function LeagueClubs({ id }: { id: string }) {
     <View style={{ gap: t.spacing.sm }}><Button secondary onPress={apply}>Apply season</Button>{season ? <Button secondary onPress={() => { setDraft(""); setSeason(""); }}>Current clubs</Button> : null}</View>
     <Text accessibilityLiveRegion="polite" style={{ color: t.accent, ...t.type.caption }}>{season ? `Season: ${season}` : "Current active directory clubs"}</Text>
     {offline ? <Text style={{ color: t.muted }}>Reconnect for league clubs.</Text> : !current ? <Skeleton review /> : current.error ? <><Text accessibilityRole="alert" style={{ color: t.muted }}>League clubs could not load.</Text><Button secondary onPress={() => setRefresh(value => value + 1)}>Retry league clubs</Button></> : !current.data?.clubs.length ? <Text style={{ color: t.muted }}>{season ? "No visible directory clubs recorded for this season." : "No active clubs linked to this league."}</Text> : current.data.clubs.slice(0, visibleLimit).map(club => {
-      const details = <><Text style={{ color: t.foreground, ...t.type.section }}>{club.name}</Text>
-        <Text style={{ color: t.muted }}>{club.country || "Country not listed"}{club.archived ? " · Archived club" : ""}</Text></>;
+      const details = <View style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md }}>
+        {!season ? <DirectoryCrest name={club.name} logoUrl={club.logo_url} publicDirectoryLogo size={42} /> : null}
+        <View style={{flex:1}}><Text style={{ color: t.foreground, ...t.type.section }}>{club.name}</Text>
+        <Text style={{ color: t.muted }}>{club.country || "Country not listed"}{club.archived ? " · Archived club" : ""}</Text></View></View>;
       return club.archived ? <View key={club.id} style={{padding: t.spacing.md}}>{details}</View> :
         <PressableCard key={club.id} accessibilityRole="link" onPress={() => router.push({ pathname: "/teams/[id]", params: { id: club.id } })}>{details}</PressableCard>;
     })}
