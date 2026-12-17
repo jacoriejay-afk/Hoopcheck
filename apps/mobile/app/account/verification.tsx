@@ -3,8 +3,10 @@ import { nativeDirection } from "../../src/native/languageCopy";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { AppState, Platform, ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
+import { NativeProfessionalVerification } from "../../components/NativeProfessionalVerification";
+import { professionalVerificationEnabled } from "../../src/native/professionalVerification";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
 import { Button, GlassCard } from "../../src/primitives";
@@ -12,10 +14,11 @@ import { useEntryTheme } from "../../src/theme";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { readWithDeadline } from "../../src/native/readDeadline";
-import { checkSessionBoundVerification } from "../../src/native/verificationSession";
+import { checkSessionBoundVerification, prepareSessionBoundIdentity } from "../../src/native/verificationSession";
 import { supabase } from "../../src/lib/supabase";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
-import { canOpenVerification, verificationTarget, checkVerificationStatus, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
+import { canOpenVerification, verificationTarget, checkVerificationStatus, requestHostedIdentityTicket, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
+const hostedIdentity = Platform.OS !== "web" && process.env.EXPO_PUBLIC_HOOPCHECK_HOSTED_IDENTITY_ENABLED === "true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 
 export default function VerificationCenter() {
@@ -40,9 +43,33 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   const [status, setStatus] = useState<VerificationStatus | null>(null);
   const [checking, setChecking] = useState(false);
   const [returnRevision, setReturnRevision] = useState(0);
-  const locked = useRef(false), scope = useRef(0);
-  const mounted = useRef(true), pendingCheck = useRef<AbortController | null>(null);
+  const [androidHandoff, setAndroidHandoff] = useState(false);
+  const pendingBrowser = useRef(false), browserLeft = useRef(false);
+  const handoffTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const finishAndroidHandoff = useCallback(() => {
+    if (!pendingBrowser.current) return;
+    pendingBrowser.current = false; browserLeft.current = false;
+    if (handoffTimer.current !== null) clearTimeout(handoffTimer.current);
+    handoffTimer.current = null;
+    if (mounted.current) {
+      setAndroidHandoff(false);
+      setReturnRevision(value => value + 1);
+    }
+  }, []);
+  const locked = useRef(false), scope = useRef(0);
+  const pendingLaunch = useRef<AbortController | null>(null);
+  const pendingCheck = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const listener=AppState.addEventListener("change", state=>{
+      if (!pendingBrowser.current) return;
+      if (state === "active" && browserLeft.current) finishAndroidHandoff();
+      else if (state !== "active") browserLeft.current = true;
+    });
+    return ()=>{ listener.remove(); if (handoffTimer.current !== null) clearTimeout(handoffTimer.current); pendingBrowser.current=false; };
+  }, [finishAndroidHandoff]);
   useEffect(() => {
     scope.current++;
     setStatus(null); setMessage(""); setChecking(false);
@@ -51,6 +78,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       const previous = pendingCheck.current;
       pendingCheck.current = null;
       previous?.abort();
+      pendingLaunch.current?.abort();
     };
   }, [active, owner, role]);
 
@@ -62,6 +90,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       pendingCheck.current?.abort();
       pendingCheck.current = null;
       setStatus(null);
+      pendingLaunch.current?.abort();
       setChecking(false);
       if (sameOwner) setReturnRevision(value => value + 1);
     });
@@ -69,7 +98,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   }, [owner]);
 
   const refreshStatus = useCallback(async () => {
-    if (!active || locked.current || pendingCheck.current) return;
+    if (!active || locked.current || pendingBrowser.current || pendingCheck.current) return;
     setChecking(true); setStatus(null); setMessage("");
     const current = scope.current;
     const controller = new AbortController();
@@ -96,7 +125,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   // browser return. The same owner/token/scope guards apply to automatic reads.
   useEffect(() => { if (active) void refreshStatus(); }, [active, refreshStatus, returnRevision]);
   async function openVerification() {
-    if (!active || locked.current) return;
+    if (!active || locked.current || pendingBrowser.current) return;
     locked.current = true;
     const previous = pendingCheck.current;
     pendingCheck.current = null;
@@ -121,19 +150,70 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       }
     }
   }
+  async function verifyInApp() {
+    if (!hostedIdentity || !active || locked.current || pendingBrowser.current || status === "verified" || status === "processing") return;
+    locked.current = true;
+    const previous = pendingCheck.current;
+    pendingCheck.current = null;
+    previous?.abort();
+    setChecking(false); setBusy(true); setMessage("");
+    const current = scope.current;
+    const controller = new AbortController();
+    const isCurrent = () => mounted.current && scope.current === current && !controller.signal.aborted;
+    pendingLaunch.current = controller;
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let refresh = false;
+    try {
+      const ticket = await prepareSessionBoundIdentity(supabase, owner, controller.signal,
+        (token, signal) => requestHostedIdentityTicket(token, signal, firstPartyJsonFetch, origin));
+      clearTimeout(timer);
+      if (!isCurrent()) return;
+      if (ticket.status !== "requires_input") { refresh = true; return; }
+      // The system browser receives only Stripe’s short-lived hosted URL.
+      // Closing it never grants a badge. On Android the promise may resolve
+      // on open; foreground/focus also refreshes the authoritative status.
+      if (Platform.OS === "android") {
+        pendingBrowser.current = true; browserLeft.current = false;
+        setAndroidHandoff(true);
+        // Some Custom Tabs do not emit an AppState round trip.
+        handoffTimer.current = setTimeout(finishAndroidHandoff, 15000);
+      }
+      try {
+        const browser = await WebBrowser.openBrowserAsync(ticket.url);
+        if (Platform.OS !== "android") refresh = true;
+        else if (browser.type !== "opened") finishAndroidHandoff();
+      } catch (error) {
+        finishAndroidHandoff();
+        throw error;
+      }
+    } catch {
+      if (mounted.current && scope.current === current) setMessage("Unable to start Stripe verification. Try again or use the secure website.");
+    } finally {
+      clearTimeout(timer);
+      if (pendingLaunch.current === controller) pendingLaunch.current = null;
+      locked.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        if (refresh) setReturnRevision(value => value + 1);
+      }
+    }
+  }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
-  return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
+  return <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
     <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Identity verification")}</Text>
     <GlassCard>
-      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website checks eligibility and accepts documents. You can check the current identity status here after completing the secure process.</Text>
+      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{hostedIdentity ? "Open Stripe’s secure verification window without signing in to HoopCheck again. Stripe handles your ID and selfie. Close the window when done to check your status here." : "Use your government ID or passport and a live selfie through the secure verification website. Sign in there with the same HoopCheck account and return here to check your status."}</Text>
       <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{active && status ? verificationStatusLabel(status) : checking ? "Checking identity status…" : "Status not checked"}</Text>
-      <Button secondary disabled={!active || busy || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
+      {hostedIdentity && status !== "verified" && status !== "processing" ?
+        <Button disabled={!active || busy || androidHandoff || checking} onPress={() => void verifyInApp()}>{busy ? "Opening verification…" : "Verify identity with Stripe"}</Button> : null}
+      <Button secondary disabled={!active || busy || androidHandoff || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
     </GlassCard>
-    <GlassCard>
+    {professionalVerificationEnabled && Platform.OS !== "web" && (role === "player" || role === "coach") ?
+      <NativeProfessionalVerification key={owner+":"+role} owner={owner} role={role} otherBusy={busy} /> : <GlassCard>
       <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>{ft("Professional verification")}</Text>
       <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{role === "player" ? "Use the verification website to submit eligible professional evidence and check your request status. Career history alone does not establish verification." : "The verification website checks your coach eligibility and verification status."}</Text>
-    </GlassCard>
-    <Button disabled={!active || busy} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
+    </GlassCard>}
+    <Button secondary={hostedIdentity} disabled={!active || busy || androidHandoff} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
     <Text style={{ color: t.muted }}>Documents stay within the existing verification workflow. Opening or returning from the website does not mark your profile verified.</Text>
     {message ? <Text accessibilityRole="alert" style={{ color: t.foreground }}>{message}</Text> : null}
     {role === "player" ? <Button secondary onPress={() => router.push({ pathname: "/players/[id]", params: { id: owner } })}>My Career Passport</Button> : null}

@@ -24,3 +24,14 @@ export async function checkSessionBoundVerification<T>(client: Client, owner: st
   }
   throw Error("Security session changed during verification. Try again.");
 }
+
+// Launch is a mutation. Do not repeat it automatically on token rotation.
+export async function prepareSessionBoundIdentity<T>(client: Client, owner: string, signal: AbortSignal, launch: StatusCheck<T>): Promise<T> {
+  const read = <V,>(work: () => Promise<V>) => awaitAbortable(work, signal, "Verification canceled");
+  const before = await read(() => readStableMfaSession(client, owner));
+  if (before.assurance.required) throw Error("Security verification required");
+  const ticket = await read(() => launch(before.token, signal));
+  const after = await read(() => readStableMfaSession(client, owner));
+  if (signal.aborted || after.assurance.required || !sameVerifiedSession(before, after)) throw Error("Session changed");
+  return ticket;
+}
