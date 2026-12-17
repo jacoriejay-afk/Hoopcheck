@@ -27,7 +27,7 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);
-  assert.match(tabs, /!reduced\?\{transform/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
+  assert.match(tabs, /!reduced\?\{transform/); assert.match(tabs,/const floatingHome=Platform\.OS==="ios"&&path==="\/dashboard";/); assert.match(tabs,/floatingHome\?\{position:"absolute" as const/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 
