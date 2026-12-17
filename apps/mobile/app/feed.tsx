@@ -54,6 +54,7 @@ import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlacehold
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { FeedMedia } from "../components/FeedMedia";
+import { FeedPhotoCarousel } from "../components/FeedPhotoCarousel";
 import { CuratedReels } from "../components/CuratedReels";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
@@ -837,6 +838,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           </FeedDoubleTapCheck> : null}
           {post.video_url || photos.length ? <View style={{marginHorizontal:-14,gap:2}} testID="feed-full-bleed-media">
             {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={inView} height={feedVideoHeight} immersive /> :
+              Platform.OS !== "web" && photos.length > 1 ? <FeedPhotoCarousel key={JSON.stringify([scope, post.id, photos])} userId={uid!} postId={post.id} photos={photos} enabled={inView} /> :
               photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={inView} immersive />)}
           </View> : null}
           {collaborationEnabled && identityTagsEnabled && mentionLookupEnabled && !post.shared_post_id && post.expires_at===null && <Pressable accessibilityRole="button" style={touch}
