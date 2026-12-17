@@ -136,8 +136,6 @@ export async function POST(req:Request){
 export async function GET(req:Request){
   const token=/^Bearer ([^\s]{1,8192})$/i.exec(req.headers.get("authorization")??"")?.[1];
   if(!token)return NextResponse.json({error:"Authentication required"},{status:401});
-  if(!process.env.STRIPE_SECRET_KEY)return NextResponse.json({error:"Identity verification is not configured yet."},{status:503});
-  if(!stripeIdentityModeConfigured())return NextResponse.json({error:"Identity verification is temporarily unavailable while payment configuration is verified."},{status:503});
 
   const supabase=getSupabase(token);
   const {data:{user},error:userError}=await supabase.auth.getUser(token);
@@ -158,6 +156,11 @@ export async function GET(req:Request){
     return NextResponse.json({error:"Only player and coach accounts can check identity verification."},{status:403});
   if(!profile.stripe_identity_verification_session_id)
     return NextResponse.json({status:"not_started",verified:false},{headers:{"Cache-Control":"private, no-store"}});
+
+  // A verified caller with no saved provider session can receive not_started
+  // without provider configuration. Existing sessions still fail closed.
+  if(!process.env.STRIPE_SECRET_KEY)return NextResponse.json({error:"Identity verification is not configured yet."},{status:503});
+  if(!stripeIdentityModeConfigured())return NextResponse.json({error:"Identity verification is temporarily unavailable while payment configuration is verified."},{status:503});
 
   // Never trust a session ID stored on the profile by itself. Confirm that the
   // server-side session registry binds this exact Stripe session to this user.

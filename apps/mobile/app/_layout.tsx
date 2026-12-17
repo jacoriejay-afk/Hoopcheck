@@ -69,7 +69,7 @@ const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "
 const launchHandoff = new Keyframe({
   0: { opacity: 1, transform: [{ scale: 1 }] },
   100: { opacity: 0, transform: [{ scale: 1.025 }], easing: Easing.bezier(0.23, 1, 0.32, 1) },
-}).duration(180);
+}).duration(240);
 
 function RootLayout() {
   const router = useRouter();

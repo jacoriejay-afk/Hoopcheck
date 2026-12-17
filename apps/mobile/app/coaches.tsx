@@ -11,7 +11,7 @@ import { RecentSearches, useRecentSearches } from "../components/RecentSearches"
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { Platform, ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -109,7 +109,7 @@ export default function CoachesScreen() {
           </>}
           data={items}
           keyExtractor={item => item.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list,Platform.OS==="ios"?{paddingBottom:100}:null]}
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item }) => (

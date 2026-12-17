@@ -2,8 +2,8 @@ import { directoryCountryLabel,directoryDiscoveryText,directoryRegionLabel,type 
 import { countryFlag } from "../src/countryFlag";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
-import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { PanResponder, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BrandHeading } from "./BrandHeading";
 import Svg, { Circle } from "react-native-svg";
@@ -13,7 +13,7 @@ import { useEntryTheme } from "../src/theme";
 import { worldRegions, worldSearchCountry, regionCenters, worldPins, wrapLongitude, worldTravelCountry } from "../src/native/hoopWorld";
 
 /** Global directory entry point. No location collection, account reads or new API. */
-export function HoopWorld() {
+export function HoopWorld({defaultOpen=false}:{defaultOpen?:boolean}={}) {
   const theme=useEntryTheme();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
@@ -24,12 +24,17 @@ export function HoopWorld() {
   const region=worldRegions.find(item=>item.name===selected)??worldRegions[0];
   const [center,setCenter]=useState<readonly [number,number]>(regionCenters.Europe);
   const pins=worldPins(center[0],center[1]);
-  const [mapOpen,setMapOpen]=useState(false);
+  const [mapOpen,setMapOpen]=useState(defaultOpen);
   const [highlight,setHighlight]=useState<{country:string;region:string}|null>(null);
   function rotate(delta:number) {
     setHighlight(null);
     setCenter(current=>[current[0],wrapLongitude(current[1]+delta)]);
   }
+  const globePan=useMemo(()=>PanResponder.create({
+    onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>14&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,
+    onPanResponderRelease:(_,g)=>{setHighlight(null);setCenter(current=>[current[0],wrapLongitude(current[1]-g.dx*.7)]);},
+    onPanResponderTerminationRequest:()=>true,
+  }),[setHighlight,setCenter]);
   function searchPin() {
     if(!highlight || !pins.some(pin=>pin.country===highlight.country && pin.region===highlight.region))return;
     const q=worldSearchCountry(highlight.region,highlight.country);
@@ -41,11 +46,11 @@ export function HoopWorld() {
       <View style={{flex:1,minWidth:0,gap:3}}><BrandHeading accessibilityRole="header">HoopWorld</BrandHeading><Text style={{color:theme.muted,fontSize:13}}>{copy("globeDescription")}</Text></View>
     </View>
     {mapOpen ? <View testID="hoopworld-globe" style={{alignItems:"center",gap:8}}>
-      <Svg width="100%" height={168} viewBox="0 0 240 240">
+      <View style={{width:"100%",maxWidth:380}} {...globePan.panHandlers}><Svg width="100%" height={248} viewBox="0 0 240 240">
         <Circle cx={120} cy={120} r={108} stroke={theme.accent} strokeWidth={1.5} fill={theme.elevatedSurface}/>
         <Circle cx={120} cy={120} r={5} fill="none" stroke={theme.border} strokeWidth={1}/>
         {pins.map(pin=><Circle key={pin.country} cx={120+108*pin.x} cy={120+108*pin.y} r={highlight?.country===pin.country?7:4.5} fill={pin.region===region.name?theme.accent:theme.muted} stroke={theme.surface} strokeWidth={1} onPress={()=>setHighlight({country:pin.country,region:pin.region})}/>)}
-      </Svg>
+      </Svg></View>
       <View style={{flexDirection:"row",gap:8,alignSelf:"stretch"}}>
         {([-45,45] as const).map(delta=><Pressable key={delta} accessibilityRole="button" accessibilityLabel={copy(delta<0?"rotateWest":"rotateEast")} onPress={()=>rotate(delta)} style={{flex:1,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:12,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{copy(delta<0?"west":"east")}</Text></Pressable>)}
       </View>

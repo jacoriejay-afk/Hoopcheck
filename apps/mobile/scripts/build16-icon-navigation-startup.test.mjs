@@ -38,7 +38,7 @@ test("motion is bounded and icon previews use their selected artwork", () => {
   assert.ok(loader.includes("cancelAnimation(phase)"));
   assert.doesNotMatch(tab, /withSequence|AnimatedTabIcon/);
   assert.match(tab,/animate=\{Platform.OS==="ios"&&!reduced\}/);
-  assert.match(read("../src/motion/config.ts"),/tabSettle: 170/);
+  assert.match(read("../src/motion/config.ts"),/tabSettle: 200/);
   assert.ok(ui.includes('require("../assets/app-icon.png")'));
   assert.ok(ui.includes("reduced ? undefined : FadeIn.duration(motion.fade)"));
   assert.ok(plugin.includes('JSON.stringify(icons.join(" "))'));

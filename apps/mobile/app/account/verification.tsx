@@ -17,7 +17,7 @@ import { readWithDeadline } from "../../src/native/readDeadline";
 import { checkSessionBoundVerification, prepareSessionBoundIdentity } from "../../src/native/verificationSession";
 import { supabase } from "../../src/lib/supabase";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
-import { canOpenVerification, verificationTarget, checkVerificationStatus, requestHostedIdentityTicket, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
+import { canOpenVerification, verificationTarget, checkVerificationStatus, requestHostedIdentityTicket, verificationStatusLabel, VerificationStatusUnavailable, type VerificationStatus } from "../../src/native/verificationEntry";
 const hostedIdentity = Platform.OS !== "web" && process.env.EXPO_PUBLIC_HOOPCHECK_HOSTED_IDENTITY_ENABLED === "true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 
@@ -108,8 +108,8 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       const result = await checkSessionBoundVerification(supabase, owner, controller.signal, (token, signal) => checkVerificationStatus(token, signal, firstPartyJsonFetch, origin));
       if (scope.current !== current || controller.signal.aborted || pendingCheck.current !== controller) throw Error("Session changed");
       setStatus(result);
-    } catch {
-      if (scope.current === current && !controller.signal.aborted && pendingCheck.current === controller) setMessage("Unable to confirm identity verification status. Try again or use the verification website.");
+    } catch (failure) {
+      if (scope.current === current && !controller.signal.aborted && pendingCheck.current === controller) setMessage(failure instanceof VerificationStatusUnavailable && failure.status === 503 ? "Identity service is temporarily unavailable. Your verification has not been changed." : failure instanceof VerificationStatusUnavailable && failure.status === 401 ? "Your sign-in could not be confirmed. Sign in again before checking verification." : "Unable to confirm identity verification status. Try again or use the verification website.");
       else if (scope.current === current && pendingCheck.current === controller) setMessage("Identity status check timed out. Try again.");
     } finally {
       clearTimeout(timer);

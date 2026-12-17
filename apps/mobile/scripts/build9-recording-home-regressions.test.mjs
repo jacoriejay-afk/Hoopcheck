@@ -97,10 +97,10 @@ test("Home expires live provider receipts even without a new request, using the 
 
 test("Home reserves verified court space and keeps the scroll viewport above tabs",()=>{
   assert.match(home,/if\(loading&&!account\)return <View testID="home-court-placeholder"/);
-  assert.match(home,/<Skeleton compact rows=\{3\} label=\{copy\("Loading your court…"/);
+  assert.match(home,/<Skeleton compact rows=\{1\} label=\{copy\("Loading your court…"/);
   assert.doesNotMatch(home,/accessibilityLabel="Search basketball directory"/);
   const tabs=readFileSync(new URL("../components/TabBar.tsx",import.meta.url),"utf8");
-  assert.match(tabs,/paddingBottom: insets.bottom/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
+  assert.match(tabs,/paddingBottom: insets.bottom/); assert.match(tabs,/const floating=usesFloatingMainDock\(path,Platform.OS\)/); assert.match(tabs,/floating\?\{position:"absolute",bottom:0/);
   const categories=readFileSync(new URL("../components/ReferenceCourt.tsx",import.meta.url),"utf8");
   assert.match(categories,/grid && \(item.title === "Alerts" \|\| item.title === "Reviews" \|\| item.title === "Men’s basketball"\)/);
 });

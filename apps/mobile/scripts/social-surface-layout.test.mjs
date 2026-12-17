@@ -71,7 +71,7 @@ test("Reel player budgets against actual viewport and Android uses a composited 
 });
 test("scrollable Feed access and Reel fallback retain their recovery controls in short viewports",()=>{
  const source=read("../app/feed.tsx");
- assert.match(source,/<ScrollView contentContainerStyle=\{\{paddingBottom:100\}\}><View testID="feed-access-court"/);
+ assert.match(source,/<ScrollView contentContainerStyle=\{\{paddingBottom:Platform.OS==="ios"\?140:100\}\}><View testID="feed-access-court"/);
  assert.match(source,/<ScrollView testID="hoopreels-provider-hold"/);
  assert.match(source,/flexDirection:socialLayout.stackActions\?"column":"row"/);
 });
