@@ -19,7 +19,11 @@ export async function GET(request: Request) {
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") || "")?.[1];
   if (!token || token.length > 16384) return reply({ error: "Authentication required." }, 401);
   try {
-    const hints = new URL(request.url).searchParams.getAll("post");
+    const params = new URL(request.url).searchParams;
+    const hints = params.getAll("post");
+    const profileHints = params.getAll("player");
+    const player = requestedReelId(profileHints);
+    if (profileHints.length && (!player || hints.length)) return reply({ error: "Invalid player highlight collection." }, 400);
     const requested = requestedReelId(hints);
     if (hints.length && !requested) return reply({ error: "Invalid reel link." }, 400);
     const access = await bootstrap(request);
@@ -47,6 +51,21 @@ export async function GET(request: Request) {
     const manifestClient=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
     // Never fall back to a manually configured environment catalog: all
     // signed sources must have current durable consent and review evidence.
+    async function readPlayerVisibility() {
+      if (!player) return true;
+      // The profile RPC remains the authority (public/players-only, role,
+      // moderation, and caller visibility), not the requested URL.
+      if(typeof account.user.accountType!=="string"||!account.user.accountType||account.user.accountType==="fan")return false;
+      if(account.user.accountType==="player"&&player!==account.user.id){
+        const connection=await scoped.from("player_contact_requests").select("id").eq("player_id",player).eq("requester_id",account.user.id).eq("status","accepted").limit(1).maybeSingle();
+        if(connection.error)throw Error("Player connection unavailable");
+        if(!connection.data?.id)return false;
+      }
+      const r=await scoped.rpc("get_public_player_profile",{p_user_id:player});
+      if(r.error||!Array.isArray(r.data)||r.data.length>1)throw Error("Profile visibility unavailable");
+      return r.data.length===1 && r.data[0]?.id===player;
+    }
+    if (!await readPlayerVisibility()) return reply({ configured: true, highlights: [] });
     async function readManifest(){
       const covers=process.env.HOOPREELS_CUSTOM_COVERS_ENABLED==="true";
       const r=await manifestClient.rpc(covers?"read_durable_reel_catalog_with_covers":"read_durable_reel_catalog");
@@ -65,9 +84,10 @@ export async function GET(request: Request) {
     const selected = requested ? manifest.filter(entry => entry.postId.toLowerCase() === requested) : manifest;
     const ids = selected.map(entry => entry.postId);
     async function readVisiblePosts() {
+    const postQuery = scoped.from("feed_posts").select("id,author_id,body,created_at,expires_at,post_kind,status,shared_post_id,club_id,womens_club_id,league_id,womens_league_id,profiles:profiles!feed_posts_author_id_fkey(display_name,username,account_type,avatar_url,avatar_moderation_status)")
+        .eq("status", "approved").is("shared_post_id", null).in("id", ids).is("expires_at", null).or("post_kind.is.null,post_kind.neq.story");
     const [posts, blocks, archives] = await Promise.all([
-      scoped.from("feed_posts").select("id,author_id,body,created_at,expires_at,post_kind,status,shared_post_id,club_id,womens_club_id,league_id,womens_league_id,profiles:profiles!feed_posts_author_id_fkey(display_name,username,account_type,avatar_url,avatar_moderation_status)")
-        .eq("status", "approved").is("shared_post_id", null).in("id", ids).is("expires_at", null).or("post_kind.is.null,post_kind.neq.story"),
+      player ? postQuery.eq("author_id",player) : postQuery,
       scoped.from("user_blocks").select("blocked_id").eq("blocker_id", account.user.id).limit(501),
       scoped.from("feed_post_archives").select("post_id").eq("user_id", account.user.id).in("post_id", ids),
     ]);
@@ -77,11 +97,34 @@ export async function GET(request: Request) {
     const sourceIds = new Set(ids);
     if (posts.data.some(post => !post || !validId(post.id) || !validId(post.author_id) || !sourceIds.has(post.id)) ||
         new Set(posts.data.map(post=>post.id)).size!==posts.data.length) throw Error("Invalid reel visibility response");
-    return posts.data.filter(post => post.status === "approved" && post.shared_post_id === null && post.expires_at === null && post.post_kind !== "story" && !blocked.has(post.author_id) && !archived.has(post.id));
+    return posts.data.filter(post => post.status === "approved" && post.shared_post_id === null && post.expires_at === null && post.post_kind !== "story" && (!player || post.author_id===player) && !blocked.has(post.author_id) && !archived.has(post.id));
     }
     const allowed = ids.length ? await readVisiblePosts() : [];
     const visibleIds = new Set(allowed.map(post => post.id));
     const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(selected.filter(entry=>visibleIds.has(entry.postId)))}, account.user.id);
+    if (player) {
+      if (!catalog.configured || !allowed.length) return reply({configured:catalog.configured,highlights:[]});
+      const playable=new Set(catalog.assets.map(source=>source.postId));
+      // Profile cards are only navigation hints. Recheck all authority, then
+      // return minimal public labels, never signed media or provider identifiers.
+      const refreshed=await bootstrap(request);
+      if(!refreshed.ok)return reply({error:"Account access could not be verified."},refreshed.status);
+      const current=await refreshed.json();
+      if(current?.user?.id!==account.user.id||current?.user?.accountType!==account.user.accountType||current?.entitlements?.canReadHoopFeed!==true)return reply({error:"Membership required."},403);
+      const reviewed=new Map((await readManifest()).map(e=>[e.postId,JSON.stringify(e)]));
+      const stillReviewed=new Set(manifest.filter(e=>reviewed.get(e.postId)===JSON.stringify(e)).map(e=>e.postId));
+      const initial=new Set(allowed.map(post=>post.id));
+      const latest=ids.length ? await readVisiblePosts() : [];
+      if(!await readPlayerVisibility())return reply({configured:true,highlights:[]});
+      if(!await sessionAllowed())return reply({error:"Account access could not be verified."},403);
+      const visibleReviewed=latest.filter(post=>initial.has(post.id)&&stillReviewed.has(post.id));
+      if (!visibleReviewed.some(post=>playable.has(post.id)) && visibleReviewed.some(post=>catalog.unavailablePostIds.includes(post.id)))
+        return reply({error:"Reel access could not be verified."},503);
+      const highlights=visibleReviewed.filter(post=>playable.has(post.id))
+        .sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||a.id.localeCompare(b.id))
+        .slice(0,6).map(post=>({id:post.id,caption:typeof post.body==="string"?post.body.slice(0,120).trim():""}));
+      return reply({configured:true,highlights});
+    }
     if (!catalog.configured || !allowed.length) return reply({ configured: catalog.configured, posts: [] });
     const sources = new Map(catalog.assets.map(source => [source.postId, source]));
     const teamIds = [...new Set(allowed.map(post => post.club_id).filter(Boolean))];

@@ -13,7 +13,9 @@ BEGIN
  IF to_regprocedure('public.confirm_active_account_session()') IS NULL OR
     to_regprocedure('hoopcheck_security.mfa_satisfied()') IS NULL OR
     to_regprocedure('private.post16_account_interaction_allowed(uuid)') IS NULL OR
-    to_regclass('public.membership_authorizations') IS NULL
+    NOT EXISTS(SELECT FROM pg_catalog.pg_class c
+       WHERE c.oid=to_regclass('public.membership_authorizations') AND c.relkind='v'
+         AND c.reloptions @> ARRAY['security_invoker=true'])
  THEN RAISE EXCEPTION 'Comment access predicates missing'; END IF;
 END $guard$;
 CREATE ROLE hoopcheck_comment_checks_runtime NOLOGIN INHERIT NOBYPASSRLS;
@@ -93,8 +95,12 @@ BEGIN
  IF NOT hoopcheck_comment_checks_private.actor_allowed()
  OR p_post IS NULL OR p_comment IS NULL OR p_checked IS NULL
  THEN RETURN; END IF;
- IF NOT EXISTS(SELECT FROM public.profiles p JOIN public.membership_authorizations m ON m.user_id=p.id WHERE p.id=actor AND p.account_type='player' AND m.plan IN ('pro','premium') AND m.status IN ('active','trialing') AND (m.current_period_end IS NULL OR m.current_period_end>statement_timestamp())) THEN RETURN; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||':'||p_comment::text,71717));
+ -- Serialize mutations with the owner deletion freeze, then recheck the
+ -- live caller and entitlement before touching any reaction row.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
+ IF NOT EXISTS(SELECT FROM public.profiles p JOIN public.membership_authorizations m ON m.user_id=p.id WHERE p.id=actor AND p.account_type='player' AND m.plan IN ('pro','premium') AND m.status IN ('active','trialing') AND coalesce(m.access_status,'active') IN ('active','trialing','pro','premium') AND (m.current_period_end IS NULL OR m.current_period_end>statement_timestamp())) THEN RETURN; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text||':'||p_comment::text,71717));
  IF NOT EXISTS(SELECT FROM hoopcheck_comment_checks_private.hoopfeed_visible(p_post,ARRAY[p_comment])) THEN RETURN; END IF;
  IF p_checked THEN
   INSERT INTO hoopcheck_comment_checks_private.hoopfeed_checks(comment_id,actor_id)
@@ -175,7 +181,11 @@ BEGIN
  OR p_post IS NULL OR p_comment IS NULL OR p_checked IS NULL
  THEN RETURN; END IF;
 
- PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||':'||p_comment::text,71717));
+ -- Serialize mutations with the owner deletion freeze, then recheck the
+ -- live caller and entitlement before touching any reaction row.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text||':'||p_comment::text,71717));
  IF NOT EXISTS(SELECT FROM hoopcheck_comment_checks_private.hoopgroups_visible(p_post,ARRAY[p_comment])) THEN RETURN; END IF;
  IF p_checked THEN
   INSERT INTO hoopcheck_comment_checks_private.hoopgroups_checks(comment_id,actor_id)
@@ -254,7 +264,11 @@ BEGIN
  OR p_post IS NULL OR p_comment IS NULL OR p_checked IS NULL
  THEN RETURN; END IF;
  IF NOT EXISTS(SELECT FROM public.profiles p WHERE p.id=actor AND p.account_type='fan') THEN RETURN; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||':'||p_comment::text,71717));
+ -- Serialize mutations with the owner deletion freeze, then recheck the
+ -- live caller and entitlement before touching any reaction row.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text||':'||p_comment::text,71717));
  IF NOT EXISTS(SELECT FROM hoopcheck_comment_checks_private.clubgroup_visible(p_post,ARRAY[p_comment])) THEN RETURN; END IF;
  IF p_checked THEN
   INSERT INTO hoopcheck_comment_checks_private.clubgroup_checks(comment_id,actor_id)
@@ -333,7 +347,11 @@ BEGIN
  OR p_post IS NULL OR p_comment IS NULL OR p_checked IS NULL
  THEN RETURN; END IF;
  IF NOT EXISTS(SELECT FROM public.profiles p WHERE p.id=actor AND p.account_type='fan') THEN RETURN; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||':'||p_comment::text,71717));
+ -- Serialize mutations with the owner deletion freeze, then recheck the
+ -- live caller and entitlement before touching any reaction row.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text||':'||p_comment::text,71717));
  IF NOT EXISTS(SELECT FROM hoopcheck_comment_checks_private.fanfeed_visible(p_post,ARRAY[p_comment])) THEN RETURN; END IF;
  IF p_checked THEN
   INSERT INTO hoopcheck_comment_checks_private.fanfeed_checks(comment_id,actor_id)

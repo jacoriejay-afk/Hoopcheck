@@ -14,6 +14,7 @@ import { PlayerProfileReadiness } from "../../components/PlayerProfileReadiness"
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { PlayerAccess } from "../../components/PlayerAccess";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
+import { NativePlayerPublishedHighlights } from "../../components/NativePlayerPublishedHighlights";
 import { NativePlayerSocialStats } from "../../components/NativePlayerSocialStats";
 import { readPlayerProfile, type PlayerProfile, type PlayerViewer } from "../../src/native/playerProfiles";
 import { GlassCard, Button } from "../../src/primitives";
@@ -220,6 +221,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
               {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
             </GlassCard></View>
             <View style={{display:profileTab==="Overview"?"flex":"none"}}>
+            {profileTab==="Overview"&&activeScreen&&!offline&&account?.user.id===viewerId&&account.features.canReadHoopFeed?<NativePlayerPublishedHighlights key={JSON.stringify([viewerId,player.id,refreshId,revision])} owner={viewerId} playerId={player.id}/>:null}
             {activeScreen && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <PlayerProfileReadiness player={player} onEdit={() => router.push("/account/edit")} onVerify={() => router.push("/account/verification")} /> : null}
             <GlassCard style={styles.card}>
               <Text style={styles.sectionTitle}>Player details</Text>

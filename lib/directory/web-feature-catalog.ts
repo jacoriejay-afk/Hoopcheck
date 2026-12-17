@@ -243,6 +243,14 @@ export const featureCategories: FeatureCategory[] = [
     "group": "Account"
   },
   {
+    "title": "Business Opportunities",
+    "description": "Sponsorship, ambassador and partnership inquiries",
+    "href": "/business-opportunities",
+    "icon": "B",
+    "color": "#FF5A1F",
+    "group": "Account"
+  },
+  {
     "title": "Privacy Center",
     "description": "Data export and deletion requests",
     "href": "/privacy-center",

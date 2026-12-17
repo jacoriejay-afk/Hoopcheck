@@ -8,8 +8,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { BrandHeading } from "./BrandHeading";
 import Svg, { Circle } from "react-native-svg";
 import { useRouter } from "expo-router";
+import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { useEntryTheme } from "../src/theme";
-import { worldRegions, worldSearchCountry, regionCenters, worldPins, wrapLongitude } from "../src/native/hoopWorld";
+import { worldRegions, worldSearchCountry, regionCenters, worldPins, wrapLongitude, worldTravelCountry } from "../src/native/hoopWorld";
 
 /** Global directory entry point. No location collection, account reads or new API. */
 export function HoopWorld() {
@@ -49,6 +50,7 @@ export function HoopWorld() {
         {([-45,45] as const).map(delta=><Pressable key={delta} accessibilityRole="button" accessibilityLabel={copy(delta<0?"rotateWest":"rotateEast")} onPress={()=>rotate(delta)} style={{flex:1,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:12,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{copy(delta<0?"west":"east")}</Text></Pressable>)}
       </View>
       {highlight?<Pressable accessibilityRole="link" accessibilityLabel={copy("countryAction",countryLabel(highlight.country))} onPress={searchPin} style={{minHeight:44,alignSelf:"stretch",justifyContent:"center",alignItems:"center",backgroundColor:theme.foreground,borderRadius:12}}><Text style={{color:theme.background,fontWeight:"700"}}>{copy("countryAction",countryLabel(highlight.country))}</Text></Pressable>:<Text style={{color:theme.muted,fontSize:12,textAlign:"center"}}>{copy("mapHelp")}</Text>}
+      {highlight&&NATIVE2_ENABLED.travelMode&&worldTravelCountry(highlight.country)?<Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/account/travel-mode",params:{worldCountry:highlight.country}})} style={{minHeight:44,alignSelf:"stretch",justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:theme.border,borderRadius:12}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Travel Mode · {countryLabel(highlight.country)}</Text></Pressable>:null}
     </View> : null}
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
       {worldRegions.map(item=><Pressable key={item.name} accessibilityRole="button" accessibilityState={{selected:region.name===item.name}} onPress={()=>{setSelected(item.name);setCenter(regionCenters[item.name]);setHighlight(null);}} style={{minHeight:44,borderRadius:22,paddingHorizontal:14,justifyContent:"center",maxWidth:"100%",borderWidth:1,borderColor:region.name===item.name?theme.accent:theme.border,backgroundColor:region.name===item.name?theme.accentSurface:theme.elevatedSurface}}><Text style={{fontWeight:"700",color:region.name===item.name?theme.accentText:theme.foreground}}>{directoryRegionLabel(language,item.name)}</Text></Pressable>)}

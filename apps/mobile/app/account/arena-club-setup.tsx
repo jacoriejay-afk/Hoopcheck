@@ -6,6 +6,7 @@ import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
+import {firstPartyJsonFetch} from "../../src/native/firstPartyJsonFetch";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
 import {nativeArenaClubEnabled,readArenaClubSetup,clubSetupLabels,type ClubSetupGame} from "../../src/native/arenaClubSetup";
 import {Button} from "../../src/primitives";
@@ -39,17 +40,17 @@ export default function ArenaClubSetupScreen(){
     if(next.error||next.data.session?.user.id!==owner||next.data.session?.access_token!==token||!current()||signal.aborted)throw Error("Session changed");
    }
    if(teamId){
-    const result=await readArenaClubSetup(teamId,token,signal);await assertCurrent();
+    const result=await readArenaClubSetup(teamId,token,signal,firstPartyJsonFetch);await assertCurrent();
     setState(old=>({...old,owner,teamId,games:result.games,limited:result.limited}));return;
    }
-   const claims=await awaitAbortable(()=>supabase.from("profile_claim_requests").select("entity_id").eq("requester_id",owner).eq("entity_type","team").eq("status","approved").limit(100).setHeader("Authorization","Bearer "+token).abortSignal(signal),signal,"Unavailable");
+   const claims=await awaitAbortable(()=>supabase.from("profile_claim_requests").select("entity_id,team_directory").eq("requester_id",owner).eq("entity_type","team").eq("team_directory","men").eq("status","approved").limit(100).setHeader("Authorization","Bearer "+token).abortSignal(signal),signal,"Unavailable");
    if(claims.error||!Array.isArray(claims.data))throw Error("Unavailable");
-   const ids=Array.from(new Set(claims.data.map(c=>c.entity_id).filter((id):id is string=>typeof id==="string"&&uuid.test(id))));
+   const ids=Array.from(new Set(claims.data.filter(c=>c.team_directory==="men").map(c=>c.entity_id).filter((id):id is string=>typeof id==="string"&&uuid.test(id))));
    const clubs:Club[]=[];
    if(ids.length){
-    const teams=await awaitAbortable(()=>supabase.from("teams").select("id,name").in("id",ids).order("name").setHeader("Authorization","Bearer "+token).abortSignal(signal),signal,"Unavailable");
+    const teams=await awaitAbortable(()=>supabase.from("teams").select("id,name,active,basketball_type").eq("active",true).eq("basketball_type","mens").in("id",ids).order("name").setHeader("Authorization","Bearer "+token).abortSignal(signal),signal,"Unavailable");
     if(teams.error||!Array.isArray(teams.data))throw Error("Unavailable");
-    for(const c of teams.data)if(ids.includes(c.id)&&typeof c.name==="string")clubs.push({id:c.id,name:c.name.slice(0,200)});
+    for(const c of teams.data)if(ids.includes(c.id)&&c.active===true&&c.basketball_type==="mens"&&typeof c.name==="string")clubs.push({id:c.id,name:c.name.slice(0,200)});
    }
    await assertCurrent();setState({...empty(owner),clubs});
   }catch{if(current())setState(old=>({...old,owner,games:null,message:"Club venue setup status is unavailable."}));}
@@ -58,7 +59,7 @@ export default function ArenaClubSetupScreen(){
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12}}>
   <Stack.Screen options={{title:"Arena club setup"}}/>
   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:24,fontWeight:"800"}}>Arena club setup</Text>
-  <Text style={{color:t.muted}}>Read-only home fixture setup. Approved club claims do not grant attendance verification authority. Individual attendance is never shown.</Text>
+  <Text style={{color:t.muted}}>Read-only home fixture setup for approved men’s-directory clubs. Approved club claims do not grant attendance verification authority. Individual attendance is never shown.</Text>
   {allowed?<><Button secondary disabled={busy} onPress={()=>void load()}>Load my approved clubs</Button>
    {value.clubs!==null&&(value.clubs.length?value.clubs.map(c=><Button key={c.id} secondary disabled={busy} onPress={()=>void load(c.id)}>{c.name}</Button>):<Text style={{color:t.muted}}>No approved clubs found.</Text>)}
    {value.games!==null&&<View style={{gap:8}}>

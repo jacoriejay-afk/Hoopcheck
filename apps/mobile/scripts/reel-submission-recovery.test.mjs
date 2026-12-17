@@ -82,3 +82,15 @@ test("targeted recovery reads exactly the selected video, never the general list
  }
  const bad=fixture({readback:[row("pending_review",other)]});await assert.rejects(bad.run({...submit,targeted:true}));assert.deepEqual(actions(bad),["submit","get"]);
 });
+
+test("legacy Reel links retain the exact post and route to Creator Studio without a second workspace",()=>{
+ const native=readFileSync(new URL("../app/account/reel-submissions.tsx",import.meta.url),"utf8");
+ const studio=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
+ const web=readFileSync(new URL("../../../app/reel-submissions/page.tsx",import.meta.url),"utf8");
+ assert.match(native,/reelSourceHint\(post\)/);
+ assert.match(native,/pathname:"\/account\/creator-studio",params:\{section:"reels",[\s\S]*?post:target/);
+ assert.match(studio,/section==="reels"\?<ReelSubmissions\/>/);
+ assert.match(web,/redirect\("\/creator-studio\?section=reels"\+/);
+ assert.match(web,/reelSourceHint\(\(await searchParams\)\.post\)/);
+ assert.doesNotMatch(web,/<ReelWorkspace/);
+});

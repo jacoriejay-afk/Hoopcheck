@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {useLocalSearchParams} from "expo-router";
-import ReelSubmissions from "./reel-submissions";
+import {ReelSubmissions} from "./reel-submissions";
 import {nativeReelSubmissionsEnabled} from "../../src/native/reelSubmissions";
 import { Pressable, ScrollView, Switch, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
@@ -26,7 +26,7 @@ export default function CreatorStudioScreen(){
   useEffect(()=>{if(params.section==="reels")setSection("reels");},[params.section]);
   if(!account)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
   const canManageReels=nativeReelSubmissionsEnabled&&account.user.accountType==="player";
-  return <View style={{flex:1,backgroundColor:t.background}}>{canManageReels?<View style={{flexDirection:"row",gap:t.spacing.sm,padding:t.spacing.sm}}><Button secondary={section!=="showcase"} onPress={()=>setSection("showcase")}>Showcase</Button><Button secondary={section!=="reels"} onPress={()=>setSection("reels")}>Reels</Button></View>:null}{canManageReels&&section==="reels"?<ReelSubmissions embedded/>:<CreatorStudioContent key={account.user.id} owner={account.user.id}/>}</View>;
+  return <View style={{flex:1,backgroundColor:t.background}}>{canManageReels?<View style={{flexDirection:"row",gap:t.spacing.sm,padding:t.spacing.sm}}><Button secondary={section!=="showcase"} onPress={()=>setSection("showcase")}>Showcase</Button><Button secondary={section!=="reels"} onPress={()=>setSection("reels")}>Reels</Button></View>:null}{canManageReels&&section==="reels"?<ReelSubmissions/>:<CreatorStudioContent key={account.user.id} owner={account.user.id}/>}</View>;
 }
 
 function CreatorStudioContent({owner}:{owner:string}){

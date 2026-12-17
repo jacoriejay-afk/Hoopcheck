@@ -1,4 +1,7 @@
-"use client";
-import Link from "next/link";
-import ReelWorkspace from "./ReelWorkspace";
-export default function ReelSubmissions(){return <main className="page-shell"><div className="page-container"><h1>Creator Studio</h1><Link href="/creator-studio">Back to Creator Studio</Link><ReelWorkspace/></div></main>;}
+import {redirect} from "next/navigation";
+import {reelSourceHint} from "../../apps/mobile/src/native/reelSubmissionReceipts";
+
+export default async function LegacyReelSubmissions({searchParams}:{searchParams:Promise<{post?:string|string[]}>}){
+  const post=reelSourceHint((await searchParams).post);
+  redirect("/creator-studio?section=reels"+(post?"&post="+encodeURIComponent(post):""));
+}
