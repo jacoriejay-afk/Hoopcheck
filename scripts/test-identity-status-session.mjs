@@ -2,7 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
-import {stripeHostedIdentityUrl} from "../lib/auth/stripe-hosted-identity.ts";
+// The production prebuild runs on Node 20, which cannot import raw TypeScript.
+const hostedSource = readFileSync(new URL("../lib/auth/stripe-hosted-identity.ts", import.meta.url), "utf8");
+const hostedJs = ts.transpileModule(hostedSource, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const hostedModule = {exports:{}};
+new Function("module","exports",hostedJs)(hostedModule,hostedModule.exports);
+const {stripeHostedIdentityUrl} = hostedModule.exports;
 
 const source = readFileSync(new URL("../app/api/verification/identity/route.ts", import.meta.url), "utf8");
 const js = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
