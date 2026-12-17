@@ -52,11 +52,12 @@ const rows = {
       await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).waitFor();
       await page.getByRole('button',{name:'Cancel search',exact:true}).click();
       await page.getByRole('button',{name:'Open account menu',exact:true}).waitFor();
-      const homeSearch=page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true});
+      await page.getByRole('button',{name:'Search',exact:true}).click();
+      const homeSearch=page.getByRole('textbox',{name:'Search basketball directory',exact:true});
       await homeSearch.fill('Olympia');
       await homeSearch.press('Enter');
       await page.waitForURL(url => url.pathname === '/search');
-      await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).waitFor();
+      await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).waitFor();
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).waitFor();
       await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/search-${theme}.png`,fullPage:true});
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).click();
@@ -74,7 +75,7 @@ const rows = {
       await page.getByTestId('orange-dock-home').click();
       await page.getByRole('link',{name:'Explore directory',exact:true}).click();
       await page.waitForURL(url => url.pathname === '/search');
-      const directorySearch=page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true});
+      const directorySearch=page.getByRole('textbox',{name:'Search basketball directory',exact:true});
       await directorySearch.fill('');
       await page.getByTestId('directory-teams').filter({visible:true}).click();
       await page.waitForURL(url => url.pathname === '/teams');
