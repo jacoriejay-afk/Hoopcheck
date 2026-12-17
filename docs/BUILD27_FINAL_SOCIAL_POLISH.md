@@ -1,0 +1,5 @@
+# Build 27 remaining social polish
+
+Compact icon-led Explore rows retain current eligibility and search ranking. Chat inbox cards, unread emphasis and pill filters retain verified content and existing focus/session clearing; no private chat cache bypass added. Native navigator and Expo status bar use the same contrast policy; persistent thread heading opts into existing guarded glass. Home membership derives from verified paid status. Team Fan Groups keep existing fan/moderator authorization, with clearer restricted-state copy.
+
+Production read-only duplicate investigation: two active A.B.B Ego Spor records in Ankara, Türkiye, have distinct team IDs and league IDs (TBL and TBL 2), one citing the 2026–27 TB2L federation announcement, one directory import. Do not delete/merge either until official league identity and all referencing records are reconciled. No database mutation. Physical appearance, crash trigger, actual account membership, group posting/moderation and publication acceptance remain required.
