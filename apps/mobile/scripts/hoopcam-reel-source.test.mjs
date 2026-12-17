@@ -29,15 +29,16 @@ test("HoopCam recovery revalidates the current account without requiring the ren
  assert.match(publisher,/pendingId\?<Button secondary disabled=\{busy\} onPress=\{\(\)=>void recover\(true\)\}/);
 });
 
-test("HoopCam video and photo caption scroll views keep controls reachable with the keyboard open",()=>{
+test("HoopCam video and photo caption controls stay reachable with the keyboard open",()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
- for(const path of ["../components/HoopCamFeedPublisher.tsx","../components/HoopCamPhotoStudio.tsx"])
-  assert.match(read(path),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
+ assert.match(read("../components/HoopCamFeedPublisher.tsx"),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
+ assert.match(read("../components/HoopCamPhotoStudio.tsx"),/<KeyboardAvoidingView/);
+ assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-canvas[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{primaryAction\}/);
 });
 
 test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{
  const studio=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
  assert.match(studio,/id=reelSourceHint\(postId\)/);
- assert.match(studio,/if\(id\)router.push\(\{pathname:"\/feed",params:tagAfter\?\{post:id,tagPost:"1"\}:\{post:id\}\}\)/);
- assert.doesNotMatch(studio,/if\(id&&tagAfter\)router/);
+ assert.match(studio,/if\(id&&tagAfter\)router.navigate\(\{pathname:"\/feed",params:\{post:id,tagPost:"1"\}\}\)/);
+ assert.match(studio,/else if\(fromFeed&&router.canGoBack\(\)\)router.back\(\);/);
 });

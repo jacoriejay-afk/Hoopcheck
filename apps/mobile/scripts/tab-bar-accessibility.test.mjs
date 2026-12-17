@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
-async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard"}={}) {
+async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro"}={}) {
   const navigations = [];
   const alerts = [];
   const exports = {};
@@ -34,7 +34,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/use-main-dock-preference': {useMainDockPreference: owner=>({layout:owner?layout:'standard'})},
     '../src/native/cameraCapture': {nativeCameraEnabled:enabled},
     '../src/native/highlightExport': {highlightRendererAvailable:()=>renderer},
-    '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled)=>role==="player"&&os!=="web"&&enabled},
+    '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled,_flags,paid)=>Boolean(role)&&os!=="web"&&enabled&&paid},
     '../src/native/nativeChromeVisibility': {useIsNativeChromeHidden:()=>hidden},
     '../src/native/secondaryChrome': {chromeMaximumWidth},
     '../src/native/courtChrome': {chromeReflectionColors,courtChrome,courtChromeOpacity},
@@ -52,7 +52,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
         return gesture;
       } },
     },
-    'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route), setParams: params => navigations.push(params) }) },
+    'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route), push: route => navigations.push(route), setParams: params => navigations.push(params) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
     './Sheet': { Sheet: ({open,children})=>open?React.createElement('Sheet',null,children):null },
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
@@ -72,7 +72,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
     '../../../lib/mobile-copy/messaging-copy': { messagingCopy },
     '../src/native/network': { useNetwork: () => ({ offline }) },
-    '../src/native/useNativeAccount': { useNativeAccount: () => ({ loading, account: accountType ? { user: { id:"fixture-owner",accountType }, features: {canReadHoopFeed: accountType==='player', canWriteHoopFeed: accountType==='player'} } : null }) },
+    '../src/native/useNativeAccount': { useNativeAccount: () => ({ loading, account: accountType ? { user: { id:"fixture-owner",accountType }, tier, hasPaidMembership:tier!=="free", features: {canReadHoopFeed: accountType==='player', canWriteHoopFeed: accountType==='player'} } : null }) },
   };
   const compile = input => ts.transpileModule(input, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const load = (input, output) => vm.runInNewContext(compile(input), { exports:output, require: id => Object.hasOwn(stubs, id) ? stubs[id] : require(id) });
@@ -93,27 +93,29 @@ test("signed-in dock uses named icons without visible labels and gates actual na
       assert.equal(controls.filter(control=>control.props.accessibilityState.selected).length,1);
       for(const control of controls){assert.equal(control.props.accessibilityRole,"tab");assert.equal(control.findAllByType("Text").length,0);}
       await act(async()=>tree.root.findByProps({testID:"orange-dock-camera"}).props.onPress());
-      if(role==="player"){
-        assert.deepEqual(JSON.parse(JSON.stringify(navigations)),[{pathname:"/account/highlight-camera",params:{capture:"1"}}]);
-        assert.deepEqual(alerts,[]);
-      }else{
-        assert.deepEqual(navigations,[]);
-        assert.deepEqual(alerts,[["HoopCam","Page unavailable"]]);
-      }
+      assert.deepEqual(JSON.parse(JSON.stringify(navigations)),[{pathname:"/account/highlight-camera",params:{capture:"1"}}]);
+      assert.deepEqual(alerts,[]);
     }finally{await act(async()=>tree.unmount());}
   }
 });
-test("an unavailable native camera always explains its status without opening capture",async()=>{
+test("camera access issues open the guarded route without a generic unavailable alert",async()=>{
   for(const gate of [{offline:true},{loading:true},{enabled:false},{renderer:false}]){
     const {tree,navigations,alerts}=await render("player","/dashboard","android",0,false,gate);
     try{
       const camera=tree.root.findAllByType("Pressable")[2];
       assert.equal(camera.props.accessibilityLabel,"HoopCam");
       await act(async()=>camera.props.onPress());
-      assert.deepEqual(navigations,[]);
-      assert.deepEqual(alerts,[["HoopCam","Page unavailable"]]);
+      assert.deepEqual(JSON.parse(JSON.stringify(navigations)),[{pathname:"/account/highlight-camera",params:{capture:"1"}}]);
+      assert.deepEqual(alerts,[]);
     }finally{await act(async()=>tree.unmount());}
   }
+});
+test("verified Free accounts go to Membership before capture",async()=>{
+ const {tree,navigations}=await render("player","/dashboard","ios",0,false,{tier:"free"});
+ try{
+  await act(async()=>tree.root.findByProps({testID:"orange-dock-camera"}).props.onPress());
+  assert.deepEqual(navigations,["/membership"]);
+ }finally{await act(async()=>tree.unmount());}
 });
 test("web keeps safe native fallbacks and does not advertise a nonworking camera",async()=>{
   const {tree}=await render("player","/dashboard","web");

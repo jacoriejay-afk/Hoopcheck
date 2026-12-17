@@ -32,7 +32,7 @@ test("eyebrow is available in all 19 languages and large type owns the full colu
 });
 test("guest heading uses approved type, original artwork and no member route/action",()=>{
   const source=readFileSync(new URL("../components/HomeWelcomeBanner.tsx",import.meta.url),"utf8");
-  const guest=source.slice(source.indexOf("if (!member && !pending)"),source.indexOf('\n  const showCourt='));
+  const guest=source.slice(source.indexOf("if (!member && !pending)"),source.indexOf('\n  const inlineMembership='));
   assert.ok(guest.length>0);
   assert.match(guest,/<BrandHeading size="hero"/);
   assert.match(guest,/editorial\("label",label\)/);

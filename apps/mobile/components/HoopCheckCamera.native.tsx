@@ -273,7 +273,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
               {recording?<RecordingRing size={shutterSize} stopping={stopping}/>:null}
               <View style={{width:recording?30:shutterSize-20,height:recording?30:shutterSize-20,borderRadius:recording?7:(shutterSize-20)/2,backgroundColor:mode==="video"?tokens.brand.orange:"#fff"}}/>
             </Pressable>
-            <Text style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:10,paddingVertical:5}}>{ct(mode==="picture"?"tapPhoto":recording?"recordingStatus":"tapVideo")}</Text>
+            {recording?<Text accessibilityLiveRegion="polite" style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:10,paddingVertical:5}}>{ct("recordingStatus")}</Text>:null}
             {previewFailed?<CameraControl label={nativeFeatureText(language,"Try again")} onPress={resetPreview} disabled={busy}/>:null}
             {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff",textAlign:"center",backgroundColor:"#000b",padding:8,borderRadius:12}}>{message}</Text>:null}
           </View>

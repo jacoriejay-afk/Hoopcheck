@@ -1,6 +1,6 @@
 import { chromeMaximumWidth } from "../src/native/secondaryChrome";
 import { memo, useEffect, useState, type ComponentProps } from "react";
-import { Alert, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -82,12 +82,12 @@ export const TabBar=memo(function TabBar(){
           const label=localized(item.label);
           const number=new Intl.NumberFormat(language);
           const badge=item.id==="messages"&&unread>0?(unread>99?number.format(99)+"+":number.format(unread)):null;
-          return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraUnavailable?localized(cameraUpgrade?"Membership":"Page unavailable"):undefined} accessibilityState={{selected:current}} aria-selected={current}
+          return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraUnavailable&&cameraUpgrade?localized("Membership"):undefined} accessibilityState={{selected:current}} aria-selected={current}
             accessibilityActions={item.id!=="camera"&&account&&!offline&&!loading?[{name:"quickCourt",label:"Quick Court"}]:undefined}
             onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="quickCourt"&&account&&!offline&&!loading&&item.id!=="camera")setQuick({owner:account.user.id,path,id:item.id});}}
             delayLongPress={420} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
             onPress={()=>{
-              if(cameraUnavailable){if(cameraUpgrade){haptic("tab");router.push("/membership");return;}Alert.alert(label,localized("Page unavailable"));return;}
+              if(cameraUnavailable&&cameraUpgrade){haptic("tab");router.push("/membership");return;}
               if(path===mainDockRoutes[item.id])return;
               haptic("tab");
               if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
