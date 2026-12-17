@@ -24,7 +24,9 @@ const wordmark = require("../assets/appearance/hoopcheck-wordmark.png");
 const homeBrandEnter = FadeInDown.duration(210).withInitialValues({ opacity: 0.82, transform: [{ translateY: -2 }] });
 
 export function HomeBrandLockup({ size }: { size: number }) {
-  const reduced = useMotionSetting();
+  // Web can unmount this layout before a Reanimated entry cleanup completes.
+  // Keep iPhone/Android entry and touch feedback; the web route swaps immediately.
+  const reduced = useMotionSetting() || Platform.OS === "web";
   const { foreground } = useEntryTheme();
   return <Animated.View entering={reduced ? undefined : homeBrandEnter} accessible accessibilityRole="image" accessibilityLabel="HoopCheck™"
     style={{alignItems:"flex-start",justifyContent:"center",maxWidth:"100%"}}>

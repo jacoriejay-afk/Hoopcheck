@@ -31,7 +31,7 @@ import { useEntryTheme } from "../src/theme";
 
 const homeChromeHeight = 56;
 
-const menuEntering = Platform.OS === "web" ? FadeIn.duration(motion.menuReveal) : FadeInUp.duration(motion.menuReveal).easing(motion.easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
+const menuEntering = FadeInUp.duration(motion.menuReveal).easing(motion.easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 
 const accountLinks = [
   { path: "/about", label: "About HoopCheck" },
@@ -60,7 +60,9 @@ export default function DashboardScreen() {
   const [refreshVersion,setRefreshVersion]=useState(0);
   const [refreshing,setRefreshing]=useState(false);
   const finishRefresh=useCallback(()=>setRefreshing(false),[]);
-  const reduced = useMotionSetting();
+  // Web can unmount this layout before a Reanimated entry cleanup completes.
+  // Keep iPhone/Android entry and touch feedback; the web route swaps immediately.
+  const reduced = useMotionSetting() || Platform.OS === "web";
   const closeSearch = useCallback(() => { setSearchOpen(false); Keyboard.dismiss(); }, []);
   useFocusEffect(useCallback(() => () => { closeSearch(); setMenuOpen(false); }, [closeSearch]));
   useFocusEffect(useCallback(()=>{
