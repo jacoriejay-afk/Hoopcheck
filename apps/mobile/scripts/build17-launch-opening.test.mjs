@@ -7,41 +7,62 @@ import ts from "typescript";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
-const code = ts.transpileModule(read("../components/AppOpening.native.tsx"), {
+const compile = path => ts.transpileModule(read(path), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
 }).outputText;
-
+const palettes = {};
+new Function("exports", compile("../src/native/openingPalette.ts"))(palettes);
 const exports = {};
+let icon = "Classic", rejectRead = false;
+const listeners = new Set();
 const stubs = {
-  "react-native": { Image: "Image", View: "View", StyleSheet: { create: value => value, absoluteFillObject: {} } },
+  "react": React,
+  "react-native": { Image: "Image", View: "View", StyleSheet: { create: value => value, absoluteFillObject: {} }, Platform: { OS: "ios" },
+    AppState: { addEventListener: (_, fn) => { listeners.add(fn); return { remove: () => listeners.delete(fn) }; } } },
+  "expo": { requireOptionalNativeModule: () => ({ current: async () => { if (rejectRead) throw Error("unavailable"); return icon; } }) },
   "expo-status-bar": { StatusBar: "StatusBar" },
-  "../assets/hoopcheck-mark-splash.png": "bundled-mark",
+  "../src/native/openingPalette": palettes,
+  "../assets/hoopcheck-mark.png": "bundled-mark",
   "../assets/launch-wordmark.png": "bundled-wordmark",
 };
-new Function("exports", "require", "React", code)(exports, name => {
-  assert.ok(name in stubs, "Opening must not depend on optional playback or animation: " + name);
+new Function("exports", "require", "React", compile("../components/AppOpening.native.tsx"))(exports, name => {
+  assert.ok(name in stubs, "Unexpected opening dependency: " + name);
   return stubs[name];
 }, React);
 const Opening = exports.AppOpening;
 
-test("startup and resume render the native splash artwork and clear immediately on readiness", async () => {
+test("native opening follows all confirmed icon editions and clears immediately when ready", async () => {
   const splash = JSON.parse(read("../app.json")).expo.plugins.find(x => Array.isArray(x) && x[0] === "expo-splash-screen")[1];
+  const pickerNames = [...read("../components/AlternateIcons.tsx").matchAll(/name: "([A-Za-z]+)", label:/g)].map(m => m[1]);
+  assert.deepEqual(Object.keys(palettes.openingPalettes), pickerNames);
+  assert.equal(palettes.openingPalettes.Classic.background, splash.backgroundColor);
   let tree;
   await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
-  for (let cycle = 0; cycle < 2; cycle++) {
+  for (const name of pickerNames) {
+    icon = name;
+    await act(async () => { for (const fn of listeners) fn("active"); });
+    const palette = palettes.openingPalettes[name];
     const screen = tree.root.findByProps({ testID: "brand-app-opening" });
     const [mark, wordmark] = tree.root.findAllByType("Image");
-    assert.equal(wordmark.props.source, "bundled-wordmark");
-    assert.equal(wordmark.props.fadeDuration, 0);
-    assert.equal(wordmark.props.style.tintColor, "#FFFFFF");
-    assert.equal(screen.props.style.backgroundColor, splash.backgroundColor);
+    assert.equal(screen.props.style[1].backgroundColor, palette.background);
     assert.equal(mark.props.source, "bundled-mark");
-    assert.equal(mark.props.style.width, splash.imageWidth);
+    assert.equal(mark.props.style[0].width, splash.imageWidth);
     assert.equal(mark.props.resizeMode, splash.resizeMode);
     assert.equal(mark.props.fadeDuration, 0);
-    await act(async () => tree.update(React.createElement(Opening, { ready: true })));
-    assert.equal(tree.toJSON(), null);
-    await act(async () => tree.update(React.createElement(Opening, { ready: false })));
+    assert.equal(wordmark.props.source, "bundled-wordmark");
+    assert.equal(wordmark.props.style[1].tintColor, palette.ink);
+    assert.equal(tree.root.findByType("StatusBar").props.style, palette.light ? "dark" : "light");
   }
+  for (const invalid of ["unknown", "__proto__"]) {
+    icon = invalid;
+    await act(async () => { for (const fn of listeners) fn("active"); });
+    assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Court.background);
+  }
+  rejectRead = true;
+  await act(async () => { for (const fn of listeners) fn("active"); });
+  assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Court.background);
+  await act(async () => tree.update(React.createElement(Opening, { ready: true })));
+  assert.equal(tree.toJSON(), null);
+  assert.equal(listeners.size, 0);
   await act(async () => tree.unmount());
 });
