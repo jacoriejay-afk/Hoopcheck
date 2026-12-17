@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 5
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_PASSWORD: disposable_fixture_only
           POSTGRES_DB: hoopcheck_directory_acceptance
