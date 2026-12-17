@@ -262,8 +262,8 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
 
         {publishFeedback}
       </ScrollView>
-      {cameraPhotoSaveDraft?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{if(working.current||!photos[0])return;const scope=captureScope.current.revision,current= generation.current;working.current=true;setBusy(true);setMessage("");void token().then(()=>{if(current!==generation.current||captureScope.current.revision!==scope||!captureScope.current.enabled)throw Error("Account changed.");return cameraPhotoSaveDraft(photos[0]);}).then(()=>{if(current===generation.current)setMessage("Private photo draft saved on this device.");}).catch(e=>{if(current===generation.current)setMessage(e instanceof Error?e.message:"Photo draft unavailable.");}).finally(()=>{if(current===generation.current){working.current=false;setBusy(false);}});}}>Save Draft</Button>:null}
       {primaryAction}
+      {cameraPhotoSaveDraft?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{if(working.current||!photos[0])return;const scope=captureScope.current.revision,current= generation.current;working.current=true;setBusy(true);setMessage("");void token().then(()=>{if(current!==generation.current||captureScope.current.revision!==scope||!captureScope.current.enabled)throw Error("Account changed.");return cameraPhotoSaveDraft(photos[0]);}).then(()=>{if(current===generation.current)setMessage("Private photo draft saved on this device.");}).catch(e=>{if(current===generation.current)setMessage(e instanceof Error?e.message:"Photo draft unavailable.");}).finally(()=>{if(current===generation.current){working.current=false;setBusy(false);}});}}>Save Draft</Button>:null}
     </GlassSurface>
   </View>;
   return <View style={{ gap: 12 }}>
