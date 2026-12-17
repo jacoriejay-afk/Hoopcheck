@@ -58,7 +58,11 @@ REVOKE ALL ON ALL TABLES IN SCHEMA hoopcheck_premium_badges FROM PUBLIC, anon, a
 CREATE FUNCTION hoopcheck_premium_badges.is_open() RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $$
  SELECT EXISTS (SELECT 1 FROM hoopcheck_premium_badges.rollout WHERE singleton AND verified_export_and_erasure)
-   AND EXISTS(SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v5-comment-checks')
+   AND EXISTS(SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v6-premium-badges')
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()')
+    AND md5(p.prosrc)='1955068853964e98e01f62bf532fee0f' AND p.prosecdef AND pg_get_userbyid(p.proowner)='postgres'
+    AND p.proconfig=ARRAY['search_path=""']
+    AND p.proacl=ARRAY['postgres=X/postgres'::aclitem,'service_role=X/postgres'::aclitem])
 $$;
 CREATE FUNCTION hoopcheck_premium_badges.active_premium(p_owner uuid) RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $$
@@ -120,6 +124,11 @@ BEGIN
  IF v_owner IS NULL OR NOT hoopcheck_premium_badges.is_open() THEN
    RAISE EXCEPTION 'Badge case unavailable' USING ERRCODE='42501';
  END IF;
+ -- Serialize with v6 scope changes; if a cutover changes the gate while
+ -- we are waiting, re-read before touching the owner collection.
+ PERFORM 1 FROM hoopcheck_export_private.policy WHERE singleton FOR SHARE;
+ PERFORM 1 FROM hoopcheck_premium_badges.rollout WHERE singleton FOR SHARE;
+ IF NOT hoopcheck_premium_badges.is_open() THEN RAISE EXCEPTION 'Badge case unavailable' USING ERRCODE='42501'; END IF;
  IF p_action IS NULL OR p_action NOT IN ('collect','select')
     OR (p_badge_id IS NULL AND p_action<>'select')
     OR (p_badge_id IS NOT NULL AND (octet_length(p_badge_id)>60 OR p_badge_id !~ '^[a-z][a-z0-9_-]{1,59}$')) THEN
@@ -194,7 +203,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  SELECT 'premium_profile_badges'::text,jsonb_build_object('badge_id',c.badge_id,'collected_at',c.collected_at,'selected',s.badge_id IS NOT NULL)
  FROM hoopcheck_premium_badges.collected c
  LEFT JOIN hoopcheck_premium_badges.selected s ON s.owner_id=c.owner_id AND s.badge_id=c.badge_id
- WHERE p_scope='owned-records-v5-comment-checks' AND p_owner IS NOT NULL AND c.owner_id=p_owner
+ WHERE p_scope='owned-records-v6-premium-badges' AND p_owner IS NOT NULL AND c.owner_id=p_owner
 $$;
 REVOKE ALL ON FUNCTION hoopcheck_export_private.premium_badges_owned(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 COMMIT;
