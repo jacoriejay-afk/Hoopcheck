@@ -233,9 +233,9 @@ export default function AccountScreen() {
                 <LinearGradient pointerEvents="none" accessible={false} colors={["#201611",ownCover?.color||"#A54B24","#2B1B13"]} start={{x:0,y:.7}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
                 <PrivateCoverPhoto key={account.user.id} owner={account.user.id} />
                 <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-25,bottom:-40,width:160,height:160,borderWidth:1,borderColor:"#F4AC79",opacity:.4,borderRadius:80}}/>
-                {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={({pressed})=>({alignSelf:"flex-end",margin:7,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:22,backgroundColor:"#191310",opacity:pressed?.7:1})}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Edit cover photo and appearance" onPress={()=>router.push({pathname:"/account/edit",params:{section:"cover"}})} style={({pressed})=>({alignSelf:"flex-end",margin:7,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:22,backgroundColor:"#191310",opacity:pressed?.7:1})}>
                   <Ionicons name="image-outline" size={18} color="#FFFFFF"/>
-                </Pressable>:null}
+                </Pressable>
               </View>
               <View style={{marginTop:-34,paddingHorizontal:8,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",gap:8}}>
                 <View style={{padding:3,backgroundColor:theme.background,borderColor:theme.border,borderWidth:1,borderRadius:55}}>
@@ -245,17 +245,18 @@ export default function AccountScreen() {
               <View style={{paddingHorizontal:8,gap:3}}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:6,flexWrap:"wrap"}}>
                   <BrandHeading size="hero" accessibilityRole="header">{name}</BrandHeading>
+                  {brief?.nationality.trim()&&countryFlag(brief.nationality)?<Text accessibilityLabel={brief.nationality} style={{fontSize:19}}>{countryFlag(brief.nationality)}</Text>:null}
                   {ownIdentity?.verified && account.user.accountType==="player"?<Ionicons accessibilityLabel={ft("Verified player")} name="checkmark-circle" color={theme.accentText} size={18}/>:null}
                 </View>
                 {ownIdentity?.username ? <Text style={{...type("label",ownIdentity.username),color:theme.muted}}>@{ownIdentity.username}</Text> : null}
                 <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:7}}>
                   <Text style={{...type("label",role),color:theme.muted,textTransform:"capitalize"}}>{role}</Text>
-                  {brief?.nationality.trim()?<Text style={{...type("label",brief.nationality),color:theme.foreground}}>{[countryFlag(brief.nationality),brief.nationality].filter(Boolean).join(" ")}</Text>:null}
+                  {brief?.nationality.trim()?<Text style={{...type("label",brief.nationality),color:theme.foreground}}>{brief.nationality}</Text>:null}
                   {brief?.account_type==="player"&&brief.position.trim()?<Text style={{...type("label",brief.position),color:theme.muted}}>· {brief.position}</Text>:null}
                   {brief?.account_type==="player"&&!brief.free_agent&&brief.current_team.trim()?<Text style={{...type("label",brief.current_team),color:theme.muted}}>· {brief.current_team}</Text>:null}
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
                 </View>
-                <Text accessibilityLabel={`Membership: ${account.tier}`} style={{...type("label",account.tier),color:theme.accentText,fontWeight:"700"}}>{account.tier==="premium"?"Premium":account.tier==="pro"?"Pro":"Free"}</Text>
+                <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>:null}
               </View>
