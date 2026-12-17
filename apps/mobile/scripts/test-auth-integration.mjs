@@ -84,6 +84,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/CourtCardPress")) return { CourtCardPress: "Pressable" };
     if (name === "@expo/vector-icons") return { Ionicons: "Ionicons" };
     if (name === "react-native-reanimated") return { __esModule: true, default: { View: "AnimatedView" },
+      Easing: { bezier: () => value => value }, Keyframe: class { duration() { return this; } },
       useSharedValue: initial => ({ get: () => initial, set() {} }),
       useAnimatedStyle: render => render(), withTiming: value => value };
 
