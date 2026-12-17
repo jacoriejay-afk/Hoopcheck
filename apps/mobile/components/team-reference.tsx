@@ -1,3 +1,4 @@
+import {NativeShareCard} from "./NativeShareCard";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useHaptics } from "../src/native/haptics";
@@ -60,6 +61,7 @@ export function TeamReferenceActions({ id, name, women = false }: { id: string; 
   return <View style={{ gap: 4 }}>
     <Text style={{ color: theme.muted, fontSize: 12 }}>{teamDetailText(language).disclaimer}</Text>
     <ShareSheet title={name} path={path} />
+    <NativeShareCard key={path} kind={women?"womens-team":"team"} id={id}/>
     {process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED === "true" && correction ? <Pressable accessibilityRole="link"
       style={{ minHeight: 44, justifyContent: "center" }}
       onPress={() => router.push({ pathname: "/account/support", params: { correctionKind: correction.kind, correctionId: correction.entityId } })}>

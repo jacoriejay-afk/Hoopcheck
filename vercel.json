@@ -3,8 +3,6 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "fix/temporarily-pause-game-schedule": false,
-      "fix/ios-feature-discovery-holds": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
@@ -227,6 +225,9 @@
       "fix/reel-worker-install-ffmpeg": false,
       "fix/build27-profile-community-polish": false,
       "fix/build26-recording-polish-20261217": false,
+      "feature/share-1-branded-cards": false,
+      "fix/ios-feature-discovery-holds": false,
+      "fix/temporarily-pause-game-schedule": false,
       "fix/ios-apple-authenticator-handoff": false
     }
   }
