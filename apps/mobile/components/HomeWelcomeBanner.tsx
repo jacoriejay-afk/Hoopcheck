@@ -43,7 +43,7 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
     return <View testID="home-welcome-banner" style={{direction,overflow:"hidden",backgroundColor:theme.background,marginTop:theme.spacing.sm,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
       <View testID="guest-welcome-glass"
         style={{minHeight:layout.roomy?188:152,justifyContent:"center",paddingHorizontal:layout.roomy?theme.spacing.lg:theme.spacing.md,paddingVertical:theme.spacing.md}}>
-        {layout.showCourt?<View testID="welcome-court-stencil" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
+        {layout.showCourt?<View testID="welcome-court-stencil" accessible={false} aria-hidden={true} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
           style={{position:"absolute",top:0,bottom:0,end:0,width:layout.courtSize,alignItems:"center",justifyContent:"center"}}>
           <Svg accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill,{transform:[{scaleX:rtl?-1:1}]}]} width="100%" height="100%" viewBox="0 0 120 140">
             <Path d="M115 10H55A51 51 0 0 0 55 130H115 M115 34H69V106H115 M115 53H82V87H115"
@@ -64,7 +64,7 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
   }
   const showCourt=width>=356 && welcomeEditorialLayout(width,fontScale).showCourt;
   return <View testID="home-welcome-banner" style={{direction,backgroundColor:theme.background,overflow:"hidden",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
-    {showCourt ? <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    {showCourt ? <View pointerEvents="none" accessible={false} aria-hidden={true} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{position:"absolute",top:0,bottom:0,end:0,width:122,alignItems:"center",justifyContent:"center"}}>
       <Svg width="100%" height="100%" viewBox="0 0 122 118" preserveAspectRatio="xMidYMid slice"
         style={[StyleSheet.absoluteFill,{transform:[{scaleX:rtl?-1:1}]}]}>
