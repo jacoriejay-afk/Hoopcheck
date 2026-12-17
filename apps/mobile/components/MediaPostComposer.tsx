@@ -123,15 +123,17 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||publicationBlocked||originReviewRequired)return;
     const epoch=generation.current,revision=captureScope.current.revision;
     const audience:StoryAudience=communityPhotoStoriesEnabled?storyAudience:"followers";
-    const current=()=>epoch===generation.current&&captureScope.current.enabled&&captureScope.current.userId===userId&&captureScope.current.revision===revision;
+    const sameOwner=()=>epoch===generation.current&&captureScope.current.userId===userId;
+    const current=()=>sameOwner()&&captureScope.current.enabled&&captureScope.current.revision===revision;
     working.current=true;setBusy(true);setUploading(true);setMessage("");
     const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),30000);
     try{
       const authorization=await awaitAbortable(token,abort.signal,"Story cancelled.");
       if(!current()||abort.signal.aborted)return;
       await publishPhotoStory(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",userId,authorization,caption,photo,abort.signal,expoPhotoBody,firstPartyMediaFetch,audience,communityPhotoStoriesEnabled);
-      if(current()){setPhotos([]);setPreviousCameraPhoto(null);setStoryPublished({owner:userId,audience});}
-    }catch(error){if(current()){
+      // Keep the receipt or retry lock if this same owner temporarily loses foreground access.
+      if(sameOwner()){setPhotos([]);setPreviousCameraPhoto(null);setStoryPublished({owner:userId,audience});}
+    }catch(error){if(sameOwner()){
       const uncertain=error instanceof PublicationUnconfirmed;
       setStoryUnconfirmed(uncertain);
       setMessage(uncertain?"Story publication could not be confirmed. Check HoopStories before posting again.":error instanceof Error?error.message:"Story could not be published.");

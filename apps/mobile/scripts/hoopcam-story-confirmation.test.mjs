@@ -5,7 +5,7 @@ import {test} from "node:test";
 const composer=readFileSync(new URL("../components/MediaPostComposer.tsx",import.meta.url),"utf8");
 const implementation=composer.slice(composer.indexOf("  async function publishCameraStory(){"),composer.indexOf("  async function publish() {")).replace("const audience:StoryAudience=", "const audience=");
 class PublicationUnconfirmed extends Error {}
-async function run({policy,chosen="community",fail,changeOwner=false,canPublish=true}){
+async function run({policy,chosen="community",fail,changeOwner=false,hide=false,canPublish=true}){
  const photo={uri:"file:/camera.jpg"},scope={enabled:true,userId:"owner",revision:1};
  const seen={requests:0,redirects:0,confirmations:[],messages:[],uncertain:[],cleared:0};
  const execute=new Function("ctx", "with(ctx){"+implementation+";return publishCameraStory();}");
@@ -17,7 +17,7 @@ async function run({policy,chosen="community",fail,changeOwner=false,canPublish=
   setBusy(){},setUploading(){},setMessage(v){seen.messages.push(v)},caption:"story",
   AbortController,setTimeout,clearTimeout,PublicationUnconfirmed,process:{env:{}},
   expoPhotoBody(){},firstPartyMediaFetch(){},token:async()=>"token",awaitAbortable:f=>f(),
-  publishPhotoStory:async(...args)=>{seen.requests++;seen.audience=args[8];seen.policy=args[9];if(changeOwner){scope.userId="switched";scope.revision++;}if(fail)throw fail;},
+  publishPhotoStory:async(...args)=>{seen.requests++;seen.audience=args[8];seen.policy=args[9];if(changeOwner){scope.userId="switched";scope.revision++;}if(hide){scope.enabled=false;scope.revision++;}if(fail)throw fail;},
   setPhotos(){seen.cleared++},setPreviousCameraPhoto(){},setStoryPublished(v){seen.confirmations.push(v)},
   setStoryUnconfirmed(v){seen.uncertain.push(v)},onPublished(){seen.redirects++},
  });
@@ -48,4 +48,9 @@ test("HoopCam retains the draft on unconfirmed publication and hides any old-acc
  const switched=await run({policy:true,changeOwner:true});
  assert.equal(switched.cleared,0);
  assert.deepEqual(switched.confirmations,[]);
+});
+test("temporarily hiding a same-owner camera does not unlock an unconfirmed Story",async()=>{
+ const seen=await run({policy:false,hide:true,fail:new PublicationUnconfirmed("unknown")});
+ assert.deepEqual(seen.uncertain,[true]);
+ assert.equal(seen.cleared,0);
 });
