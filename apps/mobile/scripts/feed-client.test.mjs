@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, deleteOwnedFeedComment, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readFollowingFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, deleteOwnedFeedComment, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -498,4 +498,63 @@ test("owner comment deletion pins comment, post, owner and session and demands a
   await assert.rejects(deleteOwnedFeedComment(db,uid,post,"invalid"),/Invalid/);
   assert.equal(calls,1);
  }
+});
+
+test('following uses the signed viewer graph, approved person posts and owner archives', async () => {
+  const followed=id(98);
+  const calls=[];
+  const db=signedClient(async (input, options)=>{
+    const u=new URL(String(input));calls.push(u);
+    assert.equal(new Headers(options.headers).get('Authorization'),'Bearer fixture-viewer');
+    if (u.pathname.endsWith('/follow_relationships')) {
+      assert.equal(u.searchParams.get('follower_id'),`eq.${uid}`);
+      assert.equal(u.searchParams.get('target_type'),'in.(player,fan)');
+      return Response.json([{follower_id:uid,target_id:followed,target_type:'fan'}]);
+    }
+    if (u.pathname.endsWith('/feed_posts')) {
+      assert.equal(u.searchParams.get('status'),'eq.approved');
+      assert.equal(u.searchParams.get('post_kind'),'neq.story');
+      assert.equal(u.searchParams.get('author_id'),`in.(${uid},${followed})`);
+      return Response.json([{...post(0),author_id:followed},{...post(1)}]);
+    }
+    assert.equal(u.searchParams.get('user_id'),`eq.${uid}`);
+    return Response.json([{post_id:id(1)}]);
+  });
+  const {posts,next}=await readFollowingFeedPage(db,uid,undefined,now);
+  assert.deepEqual(posts.map(row=>row.author_id),[followed]);
+  assert.equal(next,null);
+  assert.equal(calls.length,3);
+});
+test('following lookup errors never fall back to unrelated posts', async () => {
+  for (const body of [
+    [{follower_id:id(99),target_id:id(98),target_type:'fan'}],
+    [{follower_id:uid,target_id:id(98),target_type:'team'}],
+    null,
+  ]) {
+    const paths=[];
+    const db=signedClient(async input=>{paths.push(new URL(String(input)).pathname);return Response.json(body);});
+    await assert.rejects(readFollowingFeedPage(db,uid,undefined,now),/Following unavailable/);
+    assert.deepEqual(paths,['/rest/v1/follow_relationships']);
+  }
+  const db=signedClient(async input=>new URL(String(input)).pathname.endsWith('/follow_relationships')
+    ? Response.json([]):Response.json([{...post(0),author_id:id(98)}]));
+  await assert.rejects(readFollowingFeedPage(db,uid,undefined,now),/Following unavailable/);
+});
+test('following batches preserve the server microsecond timestamp before applying the next cursor', async () => {
+  const graph=Array.from({length:82},(_,i)=>({follower_id:uid,target_id:id(i+200),target_type:'player'}));
+  const base=Array.from({length:21},(_,i)=>({...post(i),created_at:`2026-11-18T11:59:59.${String(900+i).padStart(6,'0')}Z`}));
+  const second={...post(100),author_id:graph.at(-1).target_id,created_at:'2026-11-18T11:59:59.000950Z'};
+  const postsCalls=[];
+  const db=signedClient(async input=>{
+    const u=new URL(String(input));
+    if(u.pathname.endsWith('/follow_relationships'))return Response.json(graph);
+    if(u.pathname.endsWith('/feed_post_archives'))return Response.json([]);
+    postsCalls.push(u);
+    return Response.json(u.searchParams.get('author_id').includes(uid)?base:[second]);
+  });
+  const page=await readFollowingFeedPage(db,uid,undefined,now);
+  assert.equal(postsCalls.length,2);
+  assert.equal(page.posts[0].id,second.id);
+  assert.equal(page.posts.length,20);
+  assert.deepEqual(page.next,{id:base[2].id,created_at:base[2].created_at});
 });

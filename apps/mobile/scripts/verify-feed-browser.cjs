@@ -16,7 +16,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
   let releaseComment,releaseCheck;
   const heldComment=new Promise(resolve=>{releaseComment=resolve;});
   const heldCheck=new Promise(resolve=>{releaseCheck=resolve;});
-  const calls=[],errors=[];let mediaFailed=false;let denied=false,checked=false,saved=false,vote=null,read=false;const blocked=new Set();
+  const calls=[],errors=[];let mediaFailed=false,followingFailed=false;let denied=false,checked=false,saved=false,vote=null,read=false;const blocked=new Set();
   const posts=[
     {id:id(1),body:'Fixture community discussion #Courtside',image_url:'protected/photo.png',post_kind:'discussion'},
     {id:id(2),body:'Fixture poll',post_kind:'poll',poll_options:['Home team','Away team']},
@@ -73,9 +73,23 @@ async function fixture(browser,theme,allowed=true,state='normal'){
         if(table==='feed_posts')assert.equal(url.searchParams.get('status'),'eq.approved');
         return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});
       }
+      if(table==='follow_relationships'){
+        assert.ok(allowed,'Denied viewers cannot read the follow graph');
+        assert.equal(url.searchParams.get('follower_id'),`eq.${uid}`);
+        assert.equal(url.searchParams.get('target_type'),'in.(player,fan)');
+        assert.equal(request.headers().authorization,`Bearer ${token}`);
+        if(!followingFailed){followingFailed=true;return json({message:'Following failed in fixture'},400);}
+        return json([{follower_id:uid,target_type:'player',target_id:id(5)}]);
+      }
       if(table==='feed_posts'){
         assert.ok(allowed,'Denied viewer must never query protected posts');
         if(state==='error'){state='empty';return json({message:'Feed provider unavailable in test'},400);}
+        const authors=url.searchParams.get('author_id');
+        if(authors?.startsWith('in.')){
+          assert.equal(authors,`in.(${uid},${id(5)})`);
+          assert.equal(url.searchParams.get('post_kind'),'neq.story');
+          return json(posts.filter(post=>post.author_id===uid||post.author_id===id(5)));
+        }
         const postId=url.searchParams.get('id');
         if(postId?.startsWith('eq.')) return json(state==='empty'?[]:posts.filter(p=>p.id===postId.slice(3)));
         return json(state==='empty'?[]:url.searchParams.has('video_url')?posts.filter(p=>p.video_url):posts);
@@ -165,10 +179,17 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     assert.equal(await masthead.getByTestId("orange-header-alerts").count(),1);
     assert.equal(await page.getByTestId("orange-dock-messages").count(),1);
     assert.equal(await page.getByTestId("orange-dock-reels").count(),0);
-    for(const id of ["all","explore","saved"])assert.equal(await page.getByTestId("feed-tab-"+id).count(),1);
+    for(const id of ["all","following","explore","saved"])assert.equal(await page.getByTestId("feed-tab-"+id).count(),1);
     assert.equal(await page.getByTestId("feed-tab-reels").count(),0,"Disabled Reels must not have a visible tab");
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/orange-glass-feed-${theme}.png`,animations:"disabled"});
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-posts-${theme}.png`,fullPage:true});
+    await page.getByTestId('feed-tab-following').click();
+    const followingError=page.getByTestId('feed-state-error');
+    await followingError.waitFor();
+    assert.equal(await page.getByTestId(`feed-post-${id(1)}`).count(),0,'Failed Following never displays All posts');
+    await followingError.getByRole('button',{name:'Try again',exact:true}).click();
+    await page.getByTestId(`feed-post-${id(3)}`).waitFor();
+    await page.getByTestId('feed-tab-all').click();
     await page.getByRole('link',{name:'Explore #Courtside',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).inputValue(),'#Courtside');

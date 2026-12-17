@@ -21,3 +21,11 @@ export function formatNativeRelativeTime(language:NativeLanguage,value:string|nu
  if(typeof Intl.RelativeTimeFormat!=="function")return formatNativeDate(language,date);
  return new Intl.RelativeTimeFormat(nativeLocales[language]??"en-US",{numeric:"auto"}).format(count===0?0:count,unit);
 }
+
+const followingLabels:Record<NativeLanguage,string>={
+ en:"Following",es:"Siguiendo",fr:"Abonnements",de:"Gefolgt",tr:"Takip edilenler",
+ pt:"A seguir",it:"Seguiti",el:"Ακολουθείτε",ar:"أتابعهم",ru:"Подписки",
+ az:"İzlədiklərim",pl:"Obserwowani",zh:"关注",ja:"フォロー中",sr:"Пратите",
+ fi:"Seuratut",he:"במעקב",lt:"Sekami",uk:"Підписки",
+};
+export const followingTabLabel = (language:NativeLanguage) => followingLabels[language] ?? followingLabels.en;

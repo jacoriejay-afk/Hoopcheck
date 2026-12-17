@@ -21,8 +21,8 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
 test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed deletion", () => {
   const feed=read("../app/feed.tsx");
   assert.doesNotMatch(feed,/CourtsideBanner/);
-  assert.match(feed,/accessibilityLabel=\{value==="all"\?"HoopFeed":value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
-  assert.match(feed,/\{value==="all"\?feedCopy\("posts"\):value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
+  assert.match(feed,/accessibilityLabel=\{value==="all"\?"HoopFeed":value==="following"\?followingLabel:value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
+  assert.match(feed,/\{value==="all"\?feedCopy\("posts"\):value==="following"\?followingLabel:value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
   assert.match(feed,/accessibilityLabel=\{feedLabel\("deletePost"\)\}/);
   assert.match(feed,/if \(!uid \|\| post\.author_id !== uid\) return/);
   assert.match(feed,/<DestructiveActionSheet open=\{[^}]+deleteIntent\.scope===scope&&focused&&canRead\}/);
@@ -64,7 +64,7 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   assert.match(nav,/<GlassSurface navigation branded fixedBackdrop court motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/current\?<View pointerEvents="none"/);
-  assert.match(nav,/mainDockSelection\(path\)/);
+  assert.match(nav,/mainDockSelection\(path,dockLayout==="feed"\|\|dockLayout==="chat-feed"\)/);
   assert.match(nav,/accessibilityRole="tablist"/);
   assert.match(nav,/accessibilityState=\{\{selected:current\}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);

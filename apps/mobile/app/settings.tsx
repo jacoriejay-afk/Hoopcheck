@@ -17,6 +17,7 @@ import { StaffAccessCheck } from "../components/StaffAccessCheck";
 import { BlockedAccounts } from "../components/BlockedAccounts";
 import { AdminSafetyCenter } from "../components/AdminSafetyCenter";
 import { GlassAppearancePicker } from "../components/glass-appearance-picker";
+import { BottomBarSetting } from "../components/bottom-bar-setting";
 import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
 import { clearPublicCache } from "../src/native/cache";
@@ -138,6 +139,7 @@ export default function Settings() {
     </View>
     <GlassAppearancePicker />
     <AlternateIcons />
+    {!accountLoading && account ? <BottomBarSetting key={account.user.id} owner={account.user.id} canUseFeed={account.features.canReadHoopFeed===true} /> : null}
     {account?<AccountLanguageSetting key={account.user.id} owner={account.user.id}/>:null}
     {group(local("alertsMessages"),<>
       {row("notifications-outline",nav("Alerts"),()=>router.push("/notifications"))}
