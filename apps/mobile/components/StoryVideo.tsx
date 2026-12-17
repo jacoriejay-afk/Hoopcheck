@@ -5,7 +5,7 @@ import {storyFraction} from "../src/native/storyPlayback";
 
 export type StoryVideoControls={playing:boolean;muted:boolean;onReady:()=>void;onProgress:(fraction:number)=>void;onEnd:()=>void};
 
-export function StoryVideo({uri,height,controls,onFailure}:{uri:string;height:number;controls:StoryVideoControls;onFailure:()=>void}) {
+export function StoryVideo({uri,height,controls,onDisplay,onFailure}:{uri:string;height:number;controls:StoryVideoControls;onDisplay:()=>void;onFailure:()=>void}) {
   const player=useVideoPlayer(uri,value=>{value.loop=false;value.muted=true;value.timeUpdateEventInterval=.15;});
   const latest=useRef(controls);
   useEffect(()=>{latest.current=controls;},[controls]);
@@ -30,5 +30,5 @@ export function StoryVideo({uri,height,controls,onFailure}:{uri:string;height:nu
     else if(player.status==="error")onFailure();
     return ()=>{status.remove();time.remove();end.remove();};
   },[onFailure,player]);
-  return <VideoView accessible accessibilityLabel="HoopStories video" player={player} style={{width:"100%",height}} contentFit="contain" surfaceType={Platform.OS==="android"?"textureView":"surfaceView"} nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false}/>;
+  return <VideoView accessible accessibilityLabel="HoopStories video" player={player} onFirstFrameRender={onDisplay} style={{width:"100%",height}} contentFit="contain" surfaceType={Platform.OS==="android"?"textureView":"surfaceView"} nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false}/>;
 }

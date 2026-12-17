@@ -162,13 +162,13 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const previousAuthorId=groups[authorIndex-1]?.[0]?.id??null;
  const nextAuthorId=groups[authorIndex+1]?.[0]?.id??null;
  const returnToRail=useCallback(()=>setSelected(null),[]);
- const move=useCallback((direction:-1|1)=>{haptic("tab");setSelected(direction===1?nextId:previousId);},[haptic,nextId,previousId]);
- const moveAccount=useCallback((direction:-1|1)=>{
+ const move=(direction:-1|1)=>{haptic("tab");setSelected(direction===1?nextId:previousId);};
+ const moveAccount=(direction:-1|1)=>{
   const target=direction===1?nextAuthorId:previousAuthorId;
   if(target){haptic("tab");setSelected(target);}
- },[haptic,nextAuthorId,previousAuthorId]);
+ };
  useEffect(()=>{if(selected&&!currentId)setSelected(null);},[selected,currentId]);
- if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={returnToRail}><HoopStoryViewer key={current.id} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail}>
+ if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={returnToRail}><HoopStoryViewer key={current.id} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail}>
    {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
  </HoopStoryViewer></Modal>;
  return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
