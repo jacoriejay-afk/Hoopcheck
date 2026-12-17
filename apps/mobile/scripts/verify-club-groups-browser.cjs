@@ -87,7 +87,7 @@ async function verify(browser,theme,role='fan',moderator=false){
   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/groups-directory-${theme}.png`,fullPage:true});
   await page.getByRole('textbox',{name:'Search club groups',exact:true}).fill('Fixture');await page.getByText('Fixture Club Group',{exact:true}).click();
   await page.getByRole('heading',{name:'Fixture Club Group',exact:true}).waitFor();
-  if(role!=='fan'&&!moderator){await page.getByText('Club group conversations are available to fan accounts and appointed moderators.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/team_fan_group_posts')));assert.equal(await page.getByRole('button',{name:'Join club group',exact:true}).count(),0);console.log('PASS non-fan group permission gate');return;}
+  if(role!=='fan'&&!moderator){await page.getByText('Your current account can browse club information. Joining and posting in Team Fan Groups require a fan account or appointed moderator access.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/team_fan_group_posts')));assert.equal(await page.getByRole('button',{name:'Join club group',exact:true}).count(),0);console.log('PASS non-fan group permission gate');return;}
   if(!moderator){
    assert.equal(await page.getByText('Fixture private club conversation',{exact:true}).count(),0);assert.ok(!calls.some(c=>c.path.endsWith('/team_fan_group_posts')));
    await page.getByRole('button',{name:'Join club group',exact:true}).click();

@@ -1,4 +1,6 @@
 import { View, Platform, StyleSheet } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import type { ComponentProps } from "react";
 import { AppText as Text } from "./AppText";
 import { rankSearch, searchAliases } from "../../../lib/directory/search-relevance";
 import { useGlobalGroupSearch } from "../src/native/useGlobalGroupSearch";
@@ -26,6 +28,9 @@ import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/play
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 
+const featureIcons:Record<string,ComponentProps<typeof Ionicons>["name"]>={
+ "HoopFeed":"grid-outline","HoopChat":"chatbubbles-outline","HoopGroups":"people-circle-outline","Connections":"people-outline","HoopReels":"film-outline","Creator Studio":"videocam-outline","HoopCam":"camera-outline","Game Schedule":"calendar-outline","Arena Check-in":"location-outline","HoopWorld":"globe-outline","HoopCheck Intelligence":"bulb-outline","Travel Mode":"airplane-outline","Watchlist":"bookmark-outline","Player Market":"briefcase-outline","Career Passport":"document-text-outline","Pre-Sign Check":"shield-checkmark-outline","Membership":"diamond-outline","Settings":"settings-outline","Alerts":"notifications-outline","Edit profile":"person-outline"
+};
 type Feature = { title:string; href:Href; group:string; available:boolean; eligible?:boolean; aliases?:string[] };
 export function FeatureDiscovery({ query="" }: {query?:string}) {
  const {account,loading}=useNativeAccount();
@@ -104,7 +109,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
    {searchFeed&&<CourtCardPress accessibilityRole="link" onPress={()=>router.push({pathname:"/feed",params:{q:feedTerm}})} style={{minHeight:48,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.accent}}><Text style={{color:theme.foreground,fontWeight:"700"}}>HoopFeed · {ft("Search")}: {feedTerm}</Text></CourtCardPress>}
    {[...new Set(visible.map(item=>item.group))].map(group=><View key={group} style={{gap:6}}>
      <Text accessibilityRole="header" style={{textAlign,color:theme.muted,fontSize:14,fontWeight:"700"}}>{ft(group)}</Text>
-     {visible.filter(item=>item.group===group).map(item=><CourtCardPress key={item.title} accessibilityRole="link" accessibilityLabel={ft(item.title)} onPress={()=>router.push(item.href)} style={({pressed})=>({minHeight:48,paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,backgroundColor:pressed?theme.accentSurface:"transparent",justifyContent:"center"})}><Text style={{textAlign,color:theme.foreground,fontSize:15,fontWeight:"700"}}>{ft(item.title)}</Text></CourtCardPress>)}
+     {visible.filter(item=>item.group===group).map(item=><CourtCardPress key={item.title} accessibilityRole="link" accessibilityLabel={ft(item.title)} onPress={()=>router.push(item.href)} style={({pressed})=>({minHeight:52,paddingVertical:6,paddingHorizontal:8,borderRadius:14,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,backgroundColor:pressed?theme.accentSurface:theme.surface,flexDirection:"row",alignItems:"center",gap:9})}><View accessible={false} style={{width:34,height:34,borderRadius:11,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={featureIcons[item.title]??"basketball-outline"} size={19} color={theme.accentText}/></View><Text style={{flex:1,minWidth:0,textAlign,color:theme.foreground,fontSize:14,fontWeight:"700"}}>{ft(item.title)}</Text><Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={15} color={theme.muted}/></CourtCardPress>)}
    </View>)}
  </View>;
 }
