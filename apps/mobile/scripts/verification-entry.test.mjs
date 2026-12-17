@@ -147,3 +147,38 @@ test("identity status settles if fetch or JSON ignores abort", {timeout: 2000}, 
   assert.equal(parsed,stage==="fetch"?0:1);
  }
 });
+
+test("native identity takes a same-origin one-time ticket, never a provider URL", async () => {
+  const { requestNativeIdentityTicket } = await import("../src/native/verificationEntry.ts");
+  const signal = new AbortController().signal;
+  const body = {status:"requires_input",sessionId:"vs_fixture",ephemeralKeySecret:"ek_test_fixture"};
+  const ticket = await requestNativeIdentityTicket("fixture",signal,async (url,options)=>{
+    assert.equal(url,verificationStatusEndpoint);
+    assert.equal(options.method,"POST");
+    assert.equal(options.headers["X-HoopCheck-Identity-Flow"],"native");
+    assert.equal(options.headers.Authorization,"Bearer fixture");
+    assert.equal(options.redirect,"error");
+    assert.equal(options.cache,"no-store");
+    assert.equal(options.body,undefined);
+    return {ok:true,redirected:false,url,json:async()=>({...body, url:"https://ignored.invalid"})};
+  },"https://hoopcheck.online");
+  assert.deepEqual(ticket,body);
+  for(const response of [
+    {ok:true,redirected:true,url:verificationStatusEndpoint,json:async()=>body},
+    {ok:true,redirected:false,url:"https://wrong.invalid",json:async()=>body},
+    {ok:true,redirected:false,url:verificationStatusEndpoint,json:async()=>({status:"requires_input",url:"https://ignored.invalid"})},
+  ]) await assert.rejects(requestNativeIdentityTicket("fixture",signal,async()=>response,"https://hoopcheck.online"));
+});
+
+test("native verification launches Stripe only after session continuity and refreshes the authoritative result", () => {
+  const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
+  const sheet = readFileSync(new URL("../src/native/identitySheet.native.ts", import.meta.url), "utf8");
+  const session = readFileSync(new URL("../src/native/verificationSession.ts", import.meta.url), "utf8").split("export async function prepareSessionBoundIdentity")[1];
+  assert.match(screen,/EXPO_PUBLIC_HOOPCHECK_NATIVE_IDENTITY_ENABLED === "true"/);
+  assert.match(screen,/prepareSessionBoundIdentity[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?presentIdentitySheet\(ticket\.sessionId, ticket\.ephemeralKeySecret, isCurrent\)/);
+  assert.match(screen,/refresh = result === "FlowCompleted"/);
+  assert.match(sheet,/presentIdentityVerificationSheet/);
+  assert.match(session,/sameVerifiedSession\(before, after\)/);
+  assert.doesNotMatch(session,/for\s*\(/);
+  assert.doesNotMatch(sheet,/console\.|AsyncStorage|WebBrowser/);
+});

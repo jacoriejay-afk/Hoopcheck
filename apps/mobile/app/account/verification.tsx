@@ -12,12 +12,14 @@ import { useEntryTheme } from "../../src/theme";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { readWithDeadline } from "../../src/native/readDeadline";
-import { checkSessionBoundVerification } from "../../src/native/verificationSession";
+import { checkSessionBoundVerification, prepareSessionBoundIdentity } from "../../src/native/verificationSession";
+import { identitySheetAvailable, presentIdentitySheet } from "../../src/native/identitySheet";
 import { supabase } from "../../src/lib/supabase";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { privateCaptureAllowed } from "../../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../../src/native/cameraCapture";
-import { canOpenVerification, verificationTarget, checkVerificationStatus, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
+import { canOpenVerification, verificationTarget, checkVerificationStatus, requestNativeIdentityTicket, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
+const nativeIdentity = identitySheetAvailable && process.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_IDENTITY_ENABLED === "true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 
 export default function VerificationCenter() {
@@ -43,6 +45,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   const [checking, setChecking] = useState(false);
   const [returnRevision, setReturnRevision] = useState(0);
   const locked = useRef(false), scope = useRef(0);
+  const pendingLaunch = useRef<AbortController | null>(null);
   const mounted = useRef(true), pendingCheck = useRef<AbortController | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
@@ -53,6 +56,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       const previous = pendingCheck.current;
       pendingCheck.current = null;
       previous?.abort();
+      pendingLaunch.current?.abort();
     };
   }, [active, owner, role]);
 
@@ -64,6 +68,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       pendingCheck.current?.abort();
       pendingCheck.current = null;
       setStatus(null);
+      pendingLaunch.current?.abort();
       setChecking(false);
       if (sameOwner) setReturnRevision(value => value + 1);
     });
@@ -123,19 +128,56 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       }
     }
   }
+  async function verifyInApp() {
+    if (!nativeIdentity || !active || locked.current || status === "verified" || status === "processing") return;
+    locked.current = true;
+    const previous = pendingCheck.current;
+    pendingCheck.current = null;
+    previous?.abort();
+    setChecking(false); setBusy(true); setMessage("");
+    const current = scope.current;
+    const controller = new AbortController();
+    const isCurrent = () => mounted.current && scope.current === current && !controller.signal.aborted;
+    pendingLaunch.current = controller;
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let refresh = false;
+    try {
+      const ticket = await prepareSessionBoundIdentity(supabase, owner, controller.signal,
+        (token, signal) => requestNativeIdentityTicket(token, signal, firstPartyJsonFetch, origin));
+      clearTimeout(timer);
+      if (!isCurrent()) return;
+      if (ticket.status !== "requires_input") { refresh = true; return; }
+      const result = await presentIdentitySheet(ticket.sessionId, ticket.ephemeralKeySecret, isCurrent);
+      // Closing or completing the sheet never grants a badge; query Stripe through the server.
+      refresh = result === "FlowCompleted";
+      if (isCurrent() && result === "FlowFailed") setMessage("Verification could not finish. Try again or use the secure website.");
+    } catch {
+      if (mounted.current && scope.current === current) setMessage("Unable to start in-app verification. Try again or use the secure website.");
+    } finally {
+      clearTimeout(timer);
+      if (pendingLaunch.current === controller) pendingLaunch.current = null;
+      locked.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        if (refresh) setReturnRevision(value => value + 1);
+      }
+    }
+  }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
   return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
     <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Identity verification")}</Text>
     <GlassCard>
-      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>Use your government ID or passport and a live selfie through HoopCheck’s existing secure verification provider. Sign in to the same HoopCheck account in the browser. The website checks eligibility and accepts documents. You can check the current identity status here after completing the secure process.</Text>
+      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{nativeIdentity ? "Use your government ID or passport and a live selfie with Stripe. HoopCheck does not collect or store your ID photos." : "Use your government ID or passport and a live selfie through the secure verification website. Sign in there with the same HoopCheck account and return here to check your status."}</Text>
       <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{active && status ? verificationStatusLabel(status) : checking ? "Checking identity status…" : "Status not checked"}</Text>
+      {nativeIdentity && status !== "verified" && status !== "processing" ?
+        <Button disabled={!active || busy || checking} onPress={() => void verifyInApp()}>{busy ? "Opening verification…" : "Verify identity in app"}</Button> : null}
       <Button secondary disabled={!active || busy || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
     </GlassCard>
     <GlassCard>
       <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>{ft("Professional verification")}</Text>
       <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{role === "player" ? "Use the verification website to submit eligible professional evidence and check your request status. Career history alone does not establish verification." : "The verification website checks your coach eligibility and verification status."}</Text>
     </GlassCard>
-    <Button disabled={!active || busy} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
+    <Button secondary={nativeIdentity} disabled={!active || busy} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
     <Text style={{ color: t.muted }}>Documents stay within the existing verification workflow. Opening or returning from the website does not mark your profile verified.</Text>
     {message ? <Text accessibilityRole="alert" style={{ color: t.foreground }}>{message}</Text> : null}
     {role === "player" ? <Button secondary onPress={() => router.push({ pathname: "/players/[id]", params: { id: owner } })}>My Career Passport</Button> : null}

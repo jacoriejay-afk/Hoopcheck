@@ -37,14 +37,14 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose photos and videos to share on HoopCheck or customize your profile.",
-          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos when you choose to capture media.",
+          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos, or capture your ID and selfie with Stripe when you choose identity verification.",
           "microphonePermission": "Allow HoopCheck to record audio with videos you choose to capture."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos when you choose to capture media.",
+          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos, or capture your ID and selfie with Stripe when you choose identity verification.",
           "microphonePermission": "Allow HoopCheck to record audio with videos you choose to capture.",
           "recordAudioAndroid": true
         }
