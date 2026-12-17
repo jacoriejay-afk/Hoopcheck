@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import FollowButton from "../../../components/FollowButton";
+import FoundingMemberBadge from "../../../components/FoundingMemberBadge";
 import FanConnectionButton from "../../../components/FanConnectionButton";
 import HoopLoading from "../../../components/HoopLoading";
 import { useLanguage } from "../../../components/LanguageProvider";
@@ -48,7 +49,7 @@ export default function FanProfilePage() {
   return <main className="page-shell hc-fan-profile-page"><div className="page-container">
     <section className="hc-fan-profile-hero">
       <div className="hc-fan-profile-avatar">{fan.avatar_url ? <img src={fan.avatar_url} alt=""/> : "F"}</div>
-      <div className="hc-fan-profile-heading"><p className="eyebrow">{copy.profileKicker}</p><h1>{fan.display_name || fan.username || copy.fanFallback}</h1><p className="muted">@{fan.username || copy.handleFallback}</p></div>
+      <div className="hc-fan-profile-heading"><p className="eyebrow">{copy.profileKicker}</p><h1>{fan.display_name || fan.username || copy.fanFallback}</h1><p className="muted">@{fan.username || copy.handleFallback}</p>{fan.id===params.id?<FoundingMemberBadge key={fan.id} userId={fan.id} publicProfile />:null}</div>
     </section>
     <section className="dashboard-card hc-fan-profile-card" style={{marginTop:14}}>
       <p>{fan.bio || copy.bioFallback}</p>

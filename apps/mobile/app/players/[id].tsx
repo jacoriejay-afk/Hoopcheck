@@ -14,6 +14,7 @@ import { PlayerProfileReadiness } from "../../components/PlayerProfileReadiness"
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { PlayerAccess } from "../../components/PlayerAccess";
 import { PublicPremiumProfileBadge } from "../../components/PremiumProfileBadges";
+import { FoundingMemberBadge } from "../../components/FoundingMemberBadge";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { NativePlayerAchievements } from "../../components/NativePlayerAchievements";
 import { NativePlayerPublishedHighlights } from "../../components/NativePlayerPublishedHighlights";
@@ -201,6 +202,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                     </View>
                   </View>
                   {player.id===id&&viewerId?<PublicPremiumProfileBadge viewer={viewerId} profileId={player.id} active={activeScreen&&!offline}/>:null}
+                  <FoundingMemberBadge key={viewerId+":"+player.id} userId={player.id} activeScreen={activeScreen&&!offline&&account?.user.id===viewerId} revision={refreshId+revision} publicProfile={player.id!==viewerId} />
                   {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color={theme.accentText}/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:theme.accentText,fontWeight:"800"}}>VERIFIED</Text></View> : null}
                 </View>
                 {player.bio?.trim()?<Text style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>:null}
