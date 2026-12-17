@@ -55,3 +55,12 @@ test("player identity uses the existing caller-scoped profile RPC and exact visi
  assert.doesNotMatch(source,/from "react"/);
  assert.doesNotMatch(source,/\.from\(|current_country|service_role/);
 });
+
+test("club imagery resolves exact authorized job IDs, not club name guesses",async()=>{
+ const source=await readFile(new URL("../lib/player-market/market-club-identity.ts",import.meta.url),"utf8");
+ assert.match(source,/rpc\("player_market_job_team_ids",\{p_jobs:ids\}\)/);
+ assert.match(source,/ids\.includes\(row\.job_id\)/);
+ assert.match(source,/\.in\("id",teamIds\)/);
+ assert.match(source,/current\.data\.session\.access_token!==token/);
+ assert.doesNotMatch(source,/\.ilike\(|service_role/);
+});
