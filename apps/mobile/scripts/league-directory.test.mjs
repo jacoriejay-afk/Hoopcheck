@@ -15,7 +15,8 @@ test("women's league pages and country labels use the canonical women's table an
  await leagueDirectoryQuery(client,"National",40,"Spain",true);
  await readLeagueCountries(client,new AbortController().signal,true);
  assert.ok(calls.every(url=>url.pathname==="/rest/v1/womens_leagues"&&url.searchParams.get("active")==="eq.true"&&!url.searchParams.has("basketball_type")));
- assert.equal(calls[0].searchParams.get("select"),"id,name,country,level");
+ assert.equal(calls[0].searchParams.get("select"),"id,name,country,level,logo_url");
+ assert.equal(calls[1].searchParams.get("select"),"id,country");
  assert.equal(calls[0].searchParams.get("country"),"eq.Spain");
  assert.equal(calls[0].searchParams.get("order"),"name.asc,id.asc");
  assert.equal(calls[0].searchParams.get("offset"),"40");

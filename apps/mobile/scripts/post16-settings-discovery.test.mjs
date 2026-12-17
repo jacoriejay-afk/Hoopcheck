@@ -45,5 +45,5 @@ test("Profile surfaces existing destinations without granting access to held too
   assert.match(account,/agentWorkspace \? <><AccountRow[^\n]*"\/account\/agents-hq"/);
   assert.match(account,/canManageClub \? <AccountRow[^\n]*"\/account\/team-hq-staff"/);
   assert.match(account,/canSetUpArena \? <AccountRow[^\n]*"\/account\/arena-club-setup"/);
-  assert.match(account,/accountType === "player" && nativeReelSubmissionsEnabled \? <AccountRow[^\n]*"\/account\/reel-submissions"/);
+  assert.match(account,/accountType === "player" && nativeReelSubmissionsEnabled \? <AccountRow[^\n]*"\/account\/creator-studio"[^ \n]*,params:\{section:"reels"\}/);
 });

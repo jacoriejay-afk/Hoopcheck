@@ -42,7 +42,6 @@ test('corrected transport must not make query mismatches or redirects acceptable
 test('remaining JSON POST callers explicitly select redirect-blocking native transport',()=>{
  const calls=[
   ['../components/AccountExportJobs.tsx','requestDurableExport'],
-  ['../components/PrivateVideoCapture.tsx','requestVerificationUpload'],
   ['../components/FeedMedia.tsx','authorizedFeedMediaGrant'],
   ['../components/FeedSharePanel.tsx','sendFeedShare']
  ];

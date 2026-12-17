@@ -6,6 +6,8 @@ const aliases:Record<string,string[]> = {
  "hoopfeed":["feed","posts","social media","comments","likes","checks","discussion"],
  "hoopchat":["dm","dms","direct messages","inbox","chat","messages","message requests"],
  "hoopgroups":["groups","community","discussion","fan clubs"],
+ "creator studio reels":["my reel submissions","reel submissions","video submission status","reel review status"],
+ "travel mode":["travel","country preference","basketball abroad","discover by country"],
  "hoopreels":["reels","videos","short clips","highlights"],
  "hoopcam":["camera","record video","capture","photos","highlights"],
  "game schedule":["games","fixtures","matchups","tip off","upcoming games","calendar"],

@@ -19,6 +19,7 @@ import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { nativeVerifiedRosterEnabled } from "../src/native/verifiedClubRoster";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { nativeArenaSelfEnabled } from "../src/native/arenaSelfCheckIn";
+import {nativeTeamFixtureIntakeEnabled,teamFixtureIntakeRole} from "../src/native/teamFixtureIntake";
 import { nativeArenaClubEnabled } from "../src/native/arenaClubSetup";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/player-market/player-market-release";
@@ -54,7 +55,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"HoopReels",href:"/reels",group:"Create",available:account.features.canReadHoopFeed&&nativeCuratedReelsEnabled},
   {title:"Creator Studio",href:"/account/creator-studio",group:"Create",available:true},
   {title:"HoopCam",href:{pathname:"/account/highlight-camera",params:{capture:"1"}},group:"Create",available:NATIVE2_ENABLED.highlightCamera&&privateCaptureAllowed("highlight",role,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable(),eligible:account.hasPaidMembership===true},
-  {title:"My Reel submissions",href:"/account/reel-submissions",group:"Create",available:nativeReelSubmissionsEnabled,eligible:player},
+  {title:"Creator Studio · Reels",href:{pathname:"/account/creator-studio",params:{section:"reels"}},group:"Create",available:nativeReelSubmissionsEnabled,eligible:player,aliases:["My Reel submissions","Reel submissions","video status"]},
   {title:"Game Schedule",href:"/fan-live",group:"Basketball tools",available:account.features.canUseLiveGameHub},
   {title:"Arena Check-in",href:"/account/attendance",group:"Basketball tools",eligible:player||fan,available:
     (account.features.canUseLiveGameHub&&(nativeArenaSelfEnabled||process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED==="true"))||
@@ -65,7 +66,6 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"HoopCheck Intelligence",href:"/account/intelligence",group:"Basketball tools",available:process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED==="true",aliases:["intelligence","basketball guidance","contract research","scam protection"]},
   {title:"Find a league to review",href:"/leagues",group:"Career",eligible:player&&account.features.canWriteReviews===true,available:true,aliases:["league reviews","write league review"]},
   {title:"Business Opportunities",href:"/account/business-opportunities",group:"Account",available:true,aliases:["sponsorship","partners","ambassadors","business inquiry"]},
-  {title:"Verification Video",href:"/account/verification-video",group:"Career",eligible:player,available:privateCaptureAllowed("verification",role,Platform.OS,nativeCameraEnabled)},
   {title:"Travel Mode",href:"/account/travel-mode",group:"Basketball tools",available:NATIVE2_ENABLED.travelMode},
   {title:"Watchlist",href:"/account/watchlist",group:"Basketball tools",available:true},
   {title:"Player Market",href:"/player-market",group:"Basketball tools",eligible:!!marketRole(role),available:PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready"},
@@ -80,6 +80,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Agent Studio",href:"/account/agent-studio",group:"Workspaces",eligible:agent,available:true},
   {title:"Club staff",href:"/account/team-hq-staff",group:"Workspaces",eligible:coach||role==="manager",available:process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true"},
   {title:"Premium Club Overview",href:"/account/club-admin-overview",group:"Workspaces",eligible:role==="club_admin"&&account.hasPaidMembership&&account.tier==="premium",available:process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_CLUB_OVERVIEW==="true",aliases:["Club overview","club admin"]},
+  {title:"Team fixture proposals",href:"/account/team-fixtures",group:"Workspaces",eligible:teamFixtureIntakeRole(role),available:nativeTeamFixtureIntakeEnabled},
   {title:"Arena club setup",href:"/account/arena-club-setup",group:"Workspaces",eligible:coach||role==="manager"||role==="club_admin"||role==="admin",available:nativeArenaClubEnabled},
   {title:"Owner HQ",href:"/account/owner-hq",group:"Workspaces",eligible:!!account.workspaces?.owner,available:true},
   {title:"Ambassador HQ",href:"/account/ambassador-hq",group:"Workspaces",eligible:!!account.workspaces?.ambassador,available:true},

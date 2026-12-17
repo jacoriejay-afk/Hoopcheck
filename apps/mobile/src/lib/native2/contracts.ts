@@ -9,9 +9,8 @@ export const NATIVE2_ENABLED: Readonly<Record<Native2Feature, boolean>> = {
   // Local capture and branded export must be approved together; no raw sharing.
   highlightCamera: process.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED === "true" &&
     process.env.EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED === "true",
-  // Capture is available only when the approved private submission path is configured.
-  verificationVideo: process.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED === "true" &&
-    process.env.EXPO_PUBLIC_HOOPCHECK_VERIFICATION_VIDEO_SUBMISSION_ENABLED === "true",
+  // Retired by owner decision; identity and career verification remain available.
+  verificationVideo: false,
 };
 export type ArenaCheckIn = {
   id: string;

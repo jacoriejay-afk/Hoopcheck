@@ -1,5 +1,6 @@
 "use client";
 
+import TeamFixtureReviewQueue from "../../../components/TeamFixtureReviewQueue";
 import HoopLoading from "../../../components/HoopLoading";
 import Link from "next/link";
 import SearchBar from "../../../components/SearchBar";
@@ -270,6 +271,7 @@ export default function RightsCenterPage() {
             </div>
           )}
         </section>
+        <TeamFixtureReviewQueue />
       </div>
     </main>
   );

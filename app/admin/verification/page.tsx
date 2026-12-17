@@ -4,6 +4,7 @@ import EvidenceDownload from "../../../components/EvidenceDownload";
 import VerificationVideoReview from "../../../components/VerificationVideoReview";
 import ArenaAttendanceReview from "../../../components/ArenaAttendanceReview";
 import VerifiedClubRoster from "../../../components/VerifiedClubRoster";
+import PlayerAchievementReview from "../../../components/PlayerAchievementReview";
 import ReviewedReelPanel from "../../../components/ReviewedReelPanel";
 import { safeExternalEvidenceUrl } from "../../../lib/security/evidence-download";
 import HoopLoading from "../../../components/HoopLoading";
@@ -64,6 +65,7 @@ export default function VerificationAdminPage(){
   </section>
   <VerifiedClubRoster kind="admin"/>
   <ReviewedReelPanel/>
+  {process.env.NEXT_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENT_REVIEW_ENABLED === "true" && <PlayerAchievementReview/>}
   {process.env.NEXT_PUBLIC_NATIVE2_ARENA_REVIEW_ENABLED === "true" && <ArenaAttendanceReview/>}
   <section style={{display:"grid",gap:16,marginTop:20}}>
    {!visible.length?<div className="dashboard-card"><h2>No requests</h2><p className="muted">Nothing matches this filter.</p></div>:

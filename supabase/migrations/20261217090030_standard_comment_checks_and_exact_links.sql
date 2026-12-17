@@ -1,5 +1,7 @@
--- REVIEW ONLY. Do not run against a hosted project. Source reads always use
--- the authenticated policies (non-owner, NOLOGIN, no BYPASSRLS role).
+-- Install four standard Comment Checks and exact sharing scopes only. Scoped
+-- private Fan Group history keeps its separate backend and rollout flags.
+-- Content reads use the existing authenticated policies (non-owner, NOLOGIN,
+-- no BYPASSRLS). New Checks stay held until the existing export is on v5.
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='15s';
@@ -13,7 +15,11 @@ BEGIN
  IF to_regprocedure('public.confirm_active_account_session()') IS NULL OR
     to_regprocedure('hoopcheck_security.mfa_satisfied()') IS NULL OR
     to_regprocedure('private.post16_account_interaction_allowed(uuid)') IS NULL OR
-    to_regclass('public.membership_authorizations') IS NULL
+    to_regprocedure('public.can_use_unified_hoopfeed()') IS NULL OR
+    to_regprocedure('public.can_view_fan_feed_post(uuid)') IS NULL OR
+    NOT EXISTS(SELECT FROM pg_catalog.pg_class c
+       WHERE c.oid=to_regclass('public.membership_authorizations') AND c.relkind='v'
+         AND c.reloptions @> ARRAY['security_invoker=true'])
  THEN RAISE EXCEPTION 'Comment access predicates missing'; END IF;
 END $guard$;
 CREATE ROLE hoopcheck_comment_checks_runtime NOLOGIN INHERIT NOBYPASSRLS;
@@ -32,6 +38,25 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $f$
 $f$;
 ALTER FUNCTION hoopcheck_comment_checks_private.actor_allowed() OWNER TO hoopcheck_comment_checks_runtime;
 REVOKE ALL ON FUNCTION hoopcheck_comment_checks_private.actor_allowed() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Only this fully qualified, constant-shape readiness read needs a privileged
+-- role. The runtime has no access to private export data, worker or jobs.
+CREATE FUNCTION hoopcheck_comment_checks_private.owner_export_ready()
+RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $ready$
+DECLARE ready boolean;
+BEGIN
+ IF to_regclass('hoopcheck_export_private.policy') IS NULL
+ OR to_regprocedure('hoopcheck_export_private.comment_checks_owned(text,uuid)') IS NULL
+ THEN RETURN false; END IF;
+
+ -- Serialize policy changes with new personal Check rows, while leaving the
+ -- worker implementation and export privileges untouched.
+ SELECT enabled AND scope_version='owned-records-v5-comment-checks' INTO ready
+ FROM hoopcheck_export_private.policy WHERE singleton FOR SHARE;
+ RETURN coalesce(ready,false);
+END $ready$;
+REVOKE ALL ON FUNCTION hoopcheck_comment_checks_private.owner_export_ready() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_comment_checks_private.owner_export_ready() TO hoopcheck_comment_checks_runtime;
 
 CREATE TABLE hoopcheck_comment_checks_private.hoopfeed_checks (
  comment_id uuid NOT NULL REFERENCES public.feed_post_comments(id) ON DELETE CASCADE,
@@ -56,6 +81,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $f$
 
   FROM public.feed_post_comments c JOIN public.feed_posts p ON p.id=c.post_id
   WHERE p.id=p_post AND c.id=ANY(p_ids) AND p.status='approved'
+    AND public.can_use_unified_hoopfeed() IS TRUE
     AND (p.expires_at IS NULL OR p.expires_at>statement_timestamp())
     AND private.post16_account_interaction_allowed(c.author_id)
     AND private.post16_account_interaction_allowed(p.author_id)
@@ -93,10 +119,14 @@ BEGIN
  IF NOT hoopcheck_comment_checks_private.actor_allowed()
  OR p_post IS NULL OR p_comment IS NULL OR p_checked IS NULL
  THEN RETURN; END IF;
- IF NOT EXISTS(SELECT FROM public.profiles p JOIN public.membership_authorizations m ON m.user_id=p.id WHERE p.id=actor AND p.account_type='player' AND m.plan IN ('pro','premium') AND m.status IN ('active','trialing') AND (m.current_period_end IS NULL OR m.current_period_end>statement_timestamp())) THEN RETURN; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||':'||p_comment::text,71717));
+ -- Serialize mutations with the owner deletion freeze, then recheck the
+ -- live caller and entitlement before touching any reaction row.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text||':'||p_comment::text,71717));
  IF NOT EXISTS(SELECT FROM hoopcheck_comment_checks_private.hoopfeed_visible(p_post,ARRAY[p_comment])) THEN RETURN; END IF;
  IF p_checked THEN
+  IF NOT hoopcheck_comment_checks_private.owner_export_ready() THEN RETURN; END IF;
   INSERT INTO hoopcheck_comment_checks_private.hoopfeed_checks(comment_id,actor_id)
   VALUES(p_comment,actor) ON CONFLICT DO NOTHING;
  ELSE
@@ -175,9 +205,14 @@ BEGIN
  OR p_post IS NULL OR p_comment IS NULL OR p_checked IS NULL
  THEN RETURN; END IF;
 
- PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||':'||p_comment::text,71717));
+ -- Serialize mutations with the owner deletion freeze, then recheck the
+ -- live caller and entitlement before touching any reaction row.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text||':'||p_comment::text,71717));
  IF NOT EXISTS(SELECT FROM hoopcheck_comment_checks_private.hoopgroups_visible(p_post,ARRAY[p_comment])) THEN RETURN; END IF;
  IF p_checked THEN
+  IF NOT hoopcheck_comment_checks_private.owner_export_ready() THEN RETURN; END IF;
   INSERT INTO hoopcheck_comment_checks_private.hoopgroups_checks(comment_id,actor_id)
   VALUES(p_comment,actor) ON CONFLICT DO NOTHING;
  ELSE
@@ -254,9 +289,14 @@ BEGIN
  OR p_post IS NULL OR p_comment IS NULL OR p_checked IS NULL
  THEN RETURN; END IF;
  IF NOT EXISTS(SELECT FROM public.profiles p WHERE p.id=actor AND p.account_type='fan') THEN RETURN; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||':'||p_comment::text,71717));
+ -- Serialize mutations with the owner deletion freeze, then recheck the
+ -- live caller and entitlement before touching any reaction row.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text||':'||p_comment::text,71717));
  IF NOT EXISTS(SELECT FROM hoopcheck_comment_checks_private.clubgroup_visible(p_post,ARRAY[p_comment])) THEN RETURN; END IF;
  IF p_checked THEN
+  IF NOT hoopcheck_comment_checks_private.owner_export_ready() THEN RETURN; END IF;
   INSERT INTO hoopcheck_comment_checks_private.clubgroup_checks(comment_id,actor_id)
   VALUES(p_comment,actor) ON CONFLICT DO NOTHING;
  ELSE
@@ -333,9 +373,14 @@ BEGIN
  OR p_post IS NULL OR p_comment IS NULL OR p_checked IS NULL
  THEN RETURN; END IF;
  IF NOT EXISTS(SELECT FROM public.profiles p WHERE p.id=actor AND p.account_type='fan') THEN RETURN; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||':'||p_comment::text,71717));
+ -- Serialize mutations with the owner deletion freeze, then recheck the
+ -- live caller and entitlement before touching any reaction row.
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF NOT hoopcheck_comment_checks_private.actor_allowed() THEN RETURN; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text||':'||p_comment::text,71717));
  IF NOT EXISTS(SELECT FROM hoopcheck_comment_checks_private.fanfeed_visible(p_post,ARRAY[p_comment])) THEN RETURN; END IF;
  IF p_checked THEN
+  IF NOT hoopcheck_comment_checks_private.owner_export_ready() THEN RETURN; END IF;
   INSERT INTO hoopcheck_comment_checks_private.fanfeed_checks(comment_id,actor_id)
   VALUES(p_comment,actor) ON CONFLICT DO NOTHING;
  ELSE

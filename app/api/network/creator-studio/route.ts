@@ -35,7 +35,7 @@ export async function GET(request:Request){
     const user=await owner(request,auth);
     if(!user)return unauthorized();
     const [profile,creator]=await Promise.all([
-      db.from("profiles").select("id,moderation_status").eq("id",user.id).maybeSingle(),
+      db.from("profiles").select("id,moderation_status,account_type").eq("id",user.id).maybeSingle(),
       db.from("creator_profiles").select("public_name,country,category,headline,description,website_url,is_published").eq("profile_id",user.id).maybeSingle()
     ]);
     if(profile.error||creator.error||!profile.data)return unavailable();

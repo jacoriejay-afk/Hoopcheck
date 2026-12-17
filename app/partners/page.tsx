@@ -1,54 +1,78 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import SignedBusinessInquiryStatus from "../../components/SignedBusinessInquiryStatus";
 import PublicBusinessInquiry from "../../components/PublicBusinessInquiry";
 import { useAuthState } from "../../components/AuthProvider";
+import { assertCurrentScope, verified } from "../../lib/verified-scope";
 import { supabase } from "../../lib/supabase";
 
 export default function Sponsor() {
+  const { userId } = useAuthState();
+  return <PartnerInquiry key={userId ?? "guest"} />;
+}
+
+function PartnerInquiry() {
   const { signedIn } = useAuthState();
   const guestInquiriesEnabled = process.env.NEXT_PUBLIC_BUSINESS_INQUIRIES_ENABLED === "true";
   const [type, setType] = useState("sponsor");
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState("");
   const [saving, setSaving] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  const busy = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      busy.current?.abort();
+      busy.current = null;
+    };
+  }, []);
 
   async function submit() {
-    if (saving) return;
+    if (busy.current || !signedIn) return;
     const cleanMessage = message.trim();
     if (cleanMessage.length < 10 || cleanMessage.length > 3000) {
       setSent("Please enter between 10 and 3,000 characters so we can understand your inquiry.");
       return;
     }
+    const request = new AbortController();
+    busy.current = request;
+    const current = () => mounted.current && busy.current === request && !request.signal.aborted;
     setSaving(true);
     setSent("");
     try {
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) {
-        setSent("We couldn't verify your session. Please try again.");
-        return;
-      }
-      const user = session?.user;
-      if (!user) {
+      const scope = await verified();
+      if (!current()) return;
+      if (!scope) {
         setSent("Please sign in before submitting. Your draft is still here.");
         return;
       }
       const { error } = await supabase.from("sponsor_inquiries").insert({
-        user_id: user.id,
+        user_id: scope.owner,
         type,
         message: cleanMessage,
-      });
+      }).setHeader("Authorization", scope.bearer).abortSignal(request.signal);
+      await assertCurrentScope(scope);
+      if (!current()) return;
       if (error) {
-        setSent("Your inquiry couldn't be submitted. Please try again.");
+        setSent("Your inquiry couldn't be confirmed. Check your connection before retrying.");
         return;
       }
       setMessage("");
-      setSent("Thanks — your inquiry has been submitted.");
+      setRevision(value => value + 1);
+      setSent("Thanks. Your inquiry has been submitted.");
     } catch {
-      setSent("Something went wrong while submitting your inquiry. Please try again.");
+      if (current()) setSent("Your inquiry couldn't be confirmed. Check your sign-in before retrying.");
     } finally {
-      setSaving(false);
+      if (current()) {
+        busy.current = null;
+        setSaving(false);
+      }
     }
   }
 
@@ -82,6 +106,7 @@ export default function Sponsor() {
           <button className="btn" disabled={saving || !signedIn} onClick={() => void submit()}>{saving ? "Submitting..." : "Submit Inquiry"}</button>
           {sent && <p className="muted">{sent}</p>}
         </section>}
+        {signedIn&&<SignedBusinessInquiryStatus revision={revision} />}
       </div>
     </main>
   );
