@@ -13,6 +13,7 @@ import { PlayerPassport } from "../../components/PlayerPassport";
 import { PlayerProfileReadiness } from "../../components/PlayerProfileReadiness";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { PlayerAccess } from "../../components/PlayerAccess";
+import { PublicPremiumProfileBadge } from "../../components/PremiumProfileBadges";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { NativePlayerAchievements } from "../../components/NativePlayerAchievements";
 import { NativePlayerPublishedHighlights } from "../../components/NativePlayerPublishedHighlights";
@@ -199,6 +200,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
                       {player.country?<Text style={{...theme.type.metadata,color:theme.foreground}}>{[countryFlag(player.country),player.country].filter(Boolean).join(" ")}</Text>:null}
                     </View>
                   </View>
+                  {player.id===id&&viewerId?<PublicPremiumProfileBadge viewer={viewerId} profileId={player.id} active={activeScreen&&!offline}/>:null}
                   {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color={theme.accentText}/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:theme.accentText,fontWeight:"800"}}>VERIFIED</Text></View> : null}
                 </View>
                 {player.bio?.trim()?<Text style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>:null}
