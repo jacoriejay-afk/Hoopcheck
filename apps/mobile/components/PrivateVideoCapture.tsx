@@ -50,6 +50,7 @@ import {supabase} from "../src/lib/supabase";
 import {waitForPhotoForeground} from "../src/native/cameraForeground";
 import {useNetwork} from "../src/native/network";
 import {readWithDeadline} from "../src/native/readDeadline";
+import {savePrivatePhotoDraft,restorePrivatePhotoDraft,deletePrivatePhotoDraft} from "../src/native/privateHoopCamPhotoDraft";
 import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
 export function PrivateVideoCapture({purpose,direct=false,fromFeed=false}:{purpose:PrivateCapturePurpose;direct?:boolean;fromFeed?:boolean}){
@@ -160,6 +161,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   }catch{if(valid())setMessage(ct("draftFailed"));}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
+ async function photoDraftAction(action:"restore"|"delete"){const epoch=generation.current;if(purpose!=="highlight"||lock.current||!current(epoch)||draft.current||privatePhoto.current)return;lock.current=true;setBusy(true);setMessage("");try{const valid=()=>current(epoch);if(action==="delete"){await deletePrivatePhotoDraft(owner,valid);if(valid())setMessage("Photo draft deleted.");}else{const restored=await restorePrivatePhotoDraft(owner,valid);if(!restored){if(valid())setMessage("No saved photo draft.");return;}if(!valid()){discardCameraFile(restored.photo.uri);return;}privatePhoto.current=restored.photo;setPhoto(restored.photo);setPhotoCaption(restored.caption);}}catch(e){if(current(epoch))setMessage(e instanceof Error?e.message:"Photo draft unavailable.");}finally{lock.current=false;if(mounted.current)setBusy(false);}}
  function confirmDeleteDraft(){Alert.alert(ct("deleteSavedDraft"),ct("deleteDraftConfirm"),[{text:ct("closeCamera"),style:"cancel"},{text:ct("deleteSavedDraft"),style:"destructive",onPress:()=>void draftAction("delete")}]);}
  const start=useCallback(async function start(){
   const epoch=generation.current;
@@ -344,7 +346,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
  if(photo&&purpose==="highlight")return <>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
-  openingCamera={busy||open!==null} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</>;
+  openingCamera={busy||open!==null} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onSaveDraft={async edited=>{const epoch=generation.current;await savePrivatePhotoDraft(owner,edited,photoCaption,()=>current(epoch));}} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</>;
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <>{!accessVerified?accessPending:null}<HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} active={accessVerified&&foreground&&routeFocused} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const id=reelSourceHint(postId);if(!id||!current(generation.current))return;if(destination==="feed"){completeFeed(id,tagAfter);return;}router.navigate({pathname:"/account/creator-studio",params:{section:"reels",post:id}});clear();setMessage(reelEditorText(language,"publishedSafety"));}}/></>;
   if(!accessVerified)return accessPending;
   if(uri){
@@ -446,6 +448,8 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     <Button secondary disabled={busy||open!==null} onPress={()=>void videoFromGallery()}>{ct("video")} · {messagingCopy(language).photos}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>
     <Button secondary disabled={busy||open!==null} onPress={confirmDeleteDraft}>{ct("deleteSavedDraft")}</Button>
+    <Button secondary disabled={busy||open!==null} onPress={()=>void photoDraftAction("restore")}>Resume photo draft</Button>
+    <Button secondary disabled={busy||open!==null} onPress={()=>Alert.alert("Delete saved photo?","This removes the saved private photo draft.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void photoDraftAction("delete")}])}>Delete photo draft</Button>
     <Text style={{color:t.muted}}>{ct("draftLocalNotice")}</Text>
     {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
    </GlassCard>

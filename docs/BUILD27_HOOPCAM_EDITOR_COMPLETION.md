@@ -1,0 +1,3 @@
+# HoopCam photo studio completion candidate
+
+Adds native single SVG photo canvas with live color looks, direct drawing, draggable/pinch/rotatable text and emoji/sticker, alignment, undo/redo, crop/rotate before overlays, fixed Draft/Next, and bounded JPEG export of the same canvas before the existing publication flow. Local private photo drafts retain the rendered JPEG and caption, not editable history; explicit restore/delete. Video remains on its existing native renderer. Native SVG image loading/export, rendering parity, device gestures, physical crash resolution, localization and video sticker free-position/text alignment are still release gates. No deployment, merge, OTA or build triggered.

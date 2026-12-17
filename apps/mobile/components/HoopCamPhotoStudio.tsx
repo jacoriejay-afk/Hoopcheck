@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {KeyboardAvoidingView,Platform,Text,TextInput,View} from "react-native";
+import {Alert,KeyboardAvoidingView,Platform,Text,TextInput,View} from "react-native";
 import * as Sharing from "expo-sharing";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
@@ -11,8 +11,8 @@ import type {Photo} from "../src/native/mediaTypes";
 import {MediaPostComposer} from "./MediaPostComposer";
 import {BrandHeading} from "./BrandHeading";
 
-export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onChoosePhoto,onExit,onPublished,caption,onCaption,suspended=false}:{
-  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onChoosePhoto:()=>void;onExit:()=>void;onPublished:(postId?:string|null)=>void;caption:string;onCaption:(value:string)=>void;suspended?:boolean;
+export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onChoosePhoto,onExit,onPublished,caption,onCaption,onSaveDraft,suspended=false}:{
+  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onChoosePhoto:()=>void;onExit:()=>void;onPublished:(postId?:string|null)=>void;caption:string;onCaption:(value:string)=>void;onSaveDraft:(photo:Photo)=>Promise<void>;suspended?:boolean;
 }){
   const theme=useEntryTheme(),{language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
@@ -31,11 +31,11 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,c
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
       <Button secondary disabled={busy||openingCamera} onPress={onRetake}>{cameraEditorText(language,"takePhoto")}</Button>
       <Button secondary disabled={busy||openingCamera} onPress={onChoosePhoto}>{messagingCopy(language).photos}</Button>
-      <Button secondary disabled={busy||openingCamera} onPress={onExit}>{ft("Cancel")}</Button>
+      <Button secondary disabled={busy||openingCamera} onPress={()=>Alert.alert("Discard photo?","Unsaved photo edits will be lost.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:onExit}])}>{ft("Cancel")}</Button>
     </View>
     {cameraError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{cameraError}</Text>:null}
     </View>:null}
     <View style={{flex:1}} pointerEvents={openingCamera?"none":"auto"} accessibilityElementsHidden={openingCamera} importantForAccessibility={openingCamera?"no-hide-descendants":"auto"}><MediaPostComposer key={owner+":"+photo.uri} enabled={!suspended} libraryOnly cameraPhoto={photo} cameraPhotoSuspended={suspended} caption={caption} userId={owner} token={token}
-      cameraPhotoCanPublish={canPublish} cameraPhotoShare={share} cameraPhotoCaptionControl={canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy&&!openingCamera} value={caption} onChangeText={onCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:60,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:12}}/>:null} onBusyChange={setBusy} onPublished={onPublished} onRefresh={()=>{}}/></View>
+      cameraPhotoSaveDraft={onSaveDraft} cameraPhotoCanPublish={canPublish} cameraPhotoShare={share} cameraPhotoCaptionControl={canPublish?<TextInput accessibilityLabel={ft("Create a post")} editable={!busy&&!openingCamera} value={caption} onChangeText={onCaption} maxLength={2000} multiline placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted} style={{minHeight:60,color:theme.foreground,backgroundColor:theme.input,borderRadius:12,padding:12}}/>:null} onBusyChange={setBusy} onPublished={onPublished} onRefresh={()=>{}}/></View>
   </KeyboardAvoidingView>;
 }
