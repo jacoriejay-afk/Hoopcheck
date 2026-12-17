@@ -15,7 +15,7 @@ import {Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,P
 import {File,Paths} from "expo-file-system";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {randomUUID} from "expo-crypto";
-import {hoopCamUnicodeAvailable,highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,hoopCamDrawingAvailable,hoopCamTextAvailable,hoopCamSpotlightAvailable,renderPrivateHighlight,sharePrivateHighlight,privateHighlightPublicationVideo,discardPrivateHighlight} from "../src/native/highlightExport";
+import {hoopCamAdvancedOverlayAvailable,hoopCamUnicodeAvailable,highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,hoopCamDrawingAvailable,hoopCamTextAvailable,hoopCamSpotlightAvailable,renderPrivateHighlight,sharePrivateHighlight,privateHighlightPublicationVideo,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
 import {useFocusEffect,useRouter} from "expo-router";
 import {Button,GlassCard} from "../src/primitives";
@@ -41,11 +41,13 @@ import {HoopCamFeedPublisher} from "./HoopCamFeedPublisher";
 import {nativeReelSubmissionsEnabled} from "../src/native/reelSubmissions";
 import {reelSourceHint,hoopCamReelSourceEligible} from "../src/native/reelSubmissionReceipts";
 import {publicationReceiptsEnabled} from "../src/native/publicationReceipt";
+import {HoopCamStickerDrag} from "./HoopCamStickerDrag";
+import {useHaptics} from "../src/native/haptics";
 import {HoopCamDrawingEditor} from "./HoopCamDrawingEditor";
 import {HoopCamTextEditor} from "./HoopCamTextEditor";
 import {HoopCamSpotlightEditor} from "./HoopCamSpotlightEditor";
 import {HoopCamBasketballOverlay} from "./HoopCamBasketballOverlay";
-import {hoopCamTitle,cleanHoopCamOverlayText,HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,HOOPCAM_STICKERS,HOOPCAM_STICKER_POSITIONS,validateHoopCamEdit,parseHoopCamTrim,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed,type HoopCamSticker,type HoopCamStroke,type HoopCamFloatingText,type HoopCamPoint} from "../src/native/hoopCamEdit";
+import {hoopCamTitle,cleanHoopCamOverlayText,HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,HOOPCAM_STICKERS,HOOPCAM_EMOJI_STICKERS,HOOPCAM_STICKER_POSITIONS,validateHoopCamEdit,parseHoopCamTrim,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed,type HoopCamSticker,type HoopCamStroke,type HoopCamFloatingText,type HoopCamPoint} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
 import {waitForPhotoForeground} from "../src/native/cameraForeground";
 import {useNetwork} from "../src/native/network";
@@ -83,6 +85,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const t=useEntryTheme(),router=useRouter();
  const {height,width,fontScale}=useWindowDimensions(),insets=useSafeAreaInsets();
  const {stackActions}=socialSurfaceLayout(width,height,fontScale);
+ const haptic=useHaptics(),advancedOverlay=hoopCamAdvancedOverlayAvailable();
  const [canvas,setCanvas]=useState({width,height:0});
   const canvasHeight=canvas.height||Math.max(120,height-insets.top-insets.bottom-230);
   const previewWidth=Math.min(canvas.width,canvasHeight*9/16),previewHeight=previewWidth*16/9;
@@ -352,13 +355,14 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   if(uri){
    const source=branded?.uri??uri;
    const loaded=foreground&&routeFocused&&open===null&&!busy;
-   const interactiveTool=!branded&&(activeTool==="drawing"||activeTool==="text"||activeTool==="spotlight");
+   const interactiveTool=!branded&&(activeTool==="drawing"||activeTool==="text"||activeTool==="spotlight"||(activeTool==="stickers"&&advancedOverlay&&!!sticker));
    const renderStudio=(overlay:ReactNode,controls:ReactNode)=><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:t.background}}>
     <View onLayout={({nativeEvent:{layout}})=>setCanvas(old=>old.width===layout.width&&old.height===layout.height?old:{width:layout.width,height:layout.height})} style={{flex:1,minHeight:80,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",overflow:"hidden"}}>
      <View style={{width:previewWidth,height:previewHeight,backgroundColor:"#090909"}}>
       {loaded?<HoopCamVideoPreview key={source+":"+previewVersion} uri={source} editing={!branded} hideControls={interactiveTool} onFailure={failure} onPlayback={value=>setPlayhead(old=>old.durationSeconds===value.durationSeconds&&(activeTool!=="timing"||old.currentSeconds===value.currentSeconds)?old:value)} onHandle={holdPlayback}/>:null}
       {loaded&&!branded?<HoopCamPreviewLayers width={previewWidth} filter={filter} sticker={sticker} drawing={activeTool==="drawing"?[]:drawing} floatingText={floatingText} preset={preset} caption={caption}/>:null}
       {loaded?overlay:null}
+      {loaded&&!branded&&advancedOverlay&&activeTool==="stickers"&&sticker?<HoopCamStickerDrag width={previewWidth} height={previewHeight} busy={busy} value={sticker} onChange={setSticker}/>:null}
      </View>
      <GlassSurface navigation darkChrome style={{position:"absolute",top:8,left:10,right:10,borderRadius:18,padding:4}}>
       <View style={{flexDirection:"row",justifyContent:"space-evenly",alignItems:"center",gap:4}}>
@@ -368,8 +372,9 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
        <Pressable accessibilityRole="button" accessibilityLabel={ft("Discard recording")} disabled={busy} onPress={()=>Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:clear}])} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="trash-outline" size={22} color="#fff"/></Pressable>
       </View>
      </GlassSurface>
+     {!branded&&hoopCamEditorAvailable()&&canvasHeight>=400&&!stackActions?<GlassSurface navigation darkChrome branded style={{position:"absolute",right:8,top:66,borderRadius:24,padding:3}}>{visibleTools.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{selected:activeTool===item.id,disabled:busy}} disabled={busy} onPress={()=>{setTool(item.id);haptic("tab");}} style={{width:44,height:44,borderRadius:22,backgroundColor:activeTool===item.id?t.accentSurface:"transparent",alignItems:"center",justifyContent:"center"}}><Ionicons name={item.icon} size={23} color="#fff"/></Pressable>)}</GlassSurface>:null}
     </View>
-    {!branded&&hoopCamEditorAvailable()?<GlassSurface navigation branded motionKey={activeTool} style={{padding:5,borderRadius:24}}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:4}}>{visibleTools.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{selected:activeTool===item.id,disabled:busy}} disabled={busy} onPress={()=>setTool(item.id)} style={{minWidth:68,maxWidth:120,minHeight:48,paddingHorizontal:9,paddingVertical:4,borderRadius:18,backgroundColor:activeTool===item.id?t.accentSurface:"transparent",alignItems:"center",justifyContent:"center",gap:5}}><Ionicons name={item.icon} size={22} color={activeTool===item.id?t.accent:t.foreground}/><Text style={{color:activeTool===item.id?t.accent:t.foreground,fontSize:11,textAlign:"center",fontWeight:"700"}}>{item.label}</Text></Pressable>)}</ScrollView></GlassSurface>:null}
+    {!branded&&hoopCamEditorAvailable()&&(canvasHeight<400||stackActions)?<GlassSurface navigation branded motionKey={activeTool} style={{padding:5,borderRadius:24}}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:4}}>{visibleTools.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{selected:activeTool===item.id,disabled:busy}} disabled={busy} onPress={()=>{setTool(item.id);haptic("tab");}} style={{minWidth:68,maxWidth:120,minHeight:48,paddingHorizontal:9,paddingVertical:4,borderRadius:18,backgroundColor:activeTool===item.id?t.accentSurface:"transparent",alignItems:"center",justifyContent:"center",gap:5}}><Ionicons name={item.icon} size={22} color={activeTool===item.id?t.accent:t.foreground}/><Text style={{color:activeTool===item.id?t.accent:t.foreground,fontSize:11,textAlign:"center",fontWeight:"700"}}>{item.label}</Text></Pressable>)}</ScrollView></GlassSurface>:null}
     {controls?<ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flexGrow:0,maxHeight:Math.max(90,Math.min(230,height*.27))}} contentContainerStyle={{gap:8,paddingHorizontal:14,paddingVertical:8,direction:nativeDirection(language)}}>{controls}</ScrollView>:null}
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(insets.bottom,8),gap:8}}>
      {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
@@ -382,7 +387,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
       <Button secondary disabled={busy} onPress={()=>setConsent(value=>!value)}>{ct(consent?"exportYes":"exportAsk")}</Button>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
        <Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>
-       <Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{ct(busy?"rendering":"createHighlight")}</Button>
+       <Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?ct("rendering"):ft("Next")}</Button>
       </View>
      </>}
     </GlassSurface>
@@ -393,7 +398,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ct("stickers")}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>
        <Pressable accessibilityRole="button" accessibilityState={{selected:!sticker,disabled:busy}} disabled={busy} onPress={()=>setSticker(undefined)} style={{padding:12,borderWidth:1,borderRadius:16,borderColor:!sticker?t.accent:t.border}}><Text style={{color:t.foreground}}>{ct("none")}</Text></Pressable>
-       {HOOPCAM_STICKERS.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:sticker?.id===option.id,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>({id:option.id,position:old?.position??"middle"}))} style={{padding:12,borderRadius:16,borderWidth:2,borderColor:sticker?.id===option.id?t.accent:t.border,backgroundColor:"#18202c"}}><Text style={{color:"#fff",fontWeight:"900"}}>{option.label}</Text></Pressable>)}
+       {(advancedOverlay?[...HOOPCAM_STICKERS,...HOOPCAM_EMOJI_STICKERS]:HOOPCAM_STICKERS).map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:sticker?.id===option.id,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>({id:option.id,position:old?.position??"middle"}))} style={{padding:12,borderRadius:16,borderWidth:2,borderColor:sticker?.id===option.id?t.accent:t.border,backgroundColor:"#18202c"}}><Text style={{color:"#fff",fontWeight:"900"}}>{option.label}</Text></Pressable>)}
       </ScrollView>
       {sticker?<>
       <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}>{HOOPCAM_STICKER_POSITIONS.map(position=><Pressable key={position} accessibilityRole="button" accessibilityLabel={ct(position)} accessibilityState={{selected:sticker.position===position,disabled:busy}} disabled={busy} onPress={()=>setSticker(old=>old?{...old,position}:old)} style={{padding:10,borderWidth:1,borderRadius:12,borderColor:sticker.position===position?t.accent:t.border}}><Text style={{color:t.foreground}}>{ct(position)}</Text></Pressable>)}</View></>:null}

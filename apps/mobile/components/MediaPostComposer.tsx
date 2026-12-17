@@ -87,7 +87,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     try {
       if (kind === "video") { const selected = await (camera ? captureVideo(facing) : reelSourceOnly ? chooseVideo() : chooseVideo()); if (canAccept() && selected) { setVideo(selected); setAudioOriginal(null); setPreviewVolume(1); setCoverMs(undefined); setPhotos([]); setUnconfirmed(false); } }
       else {
-        const selected = rotate === undefined ? await (camera ? capturePhoto(facing) : choosePhoto()) : await preparePhoto(photos[rotate], false, true);
+        const selected = rotate === undefined ? await (camera ? capturePhoto(facing) : choosePhoto()) : {...await preparePhoto(photos[rotate], false, true),originHint:photos[rotate].originHint};
         if(cameraPhoto&&selected&&rotate!==undefined&&selected.uri!==cameraPhoto.uri){if(!canAccept()){discardCameraFile(selected.uri);return;}cameraEdits.current.add(selected.uri);}
         if (canAccept() && selected) { if(cameraPhoto&&rotate!==undefined)setPreviousCameraPhoto(photos[rotate]);setPhotos(previous => rotate === undefined && retake === undefined ? [...previous, selected].slice(0, 4) : previous.map((photo, index) => index === (rotate ?? retake) ? selected : photo)); setVideo(null); setAudioOriginal(null);setPreviewVolume(1);setCoverMs(undefined); setUnconfirmed(false); }
       }
@@ -101,7 +101,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     const canAccept = () => current === generation.current && captureScope.current.enabled && captureScope.current.revision === scope;
     working.current = true; setBusy(true); setMessage("");
     try {
-      const selected = await preparePhoto(photo, false, false, preset);
+      const selected = {...await preparePhoto(photo, false, false, preset),originHint:photo.originHint};
       if(cameraPhoto&&selected.uri!==cameraPhoto.uri){if(!canAccept()){discardCameraFile(selected.uri);return;}cameraEdits.current.add(selected.uri);}
       if (canAccept()) {if(cameraPhoto)setPreviousCameraPhoto(photo);setPhotos(previous => previous.map((item, i) => i === index && item.uri === photo.uri ? selected : item));}
     } catch (error) {
