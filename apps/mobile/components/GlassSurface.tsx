@@ -16,7 +16,7 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false, fixedBackdrop = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, testID,
+  children, style, intensity, solid = false, native = true, navigation = false, fixedBackdrop = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, dockMaterial = false, testID,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -34,20 +34,24 @@ export function GlassSurface({
   court?: boolean;
   /** Opt-in for a single hero with its own contrast-safe scrim, never live blur. */
   translucentContent?: boolean;
+  /** Dock uses adaptive system glass instead of a dense court paint gradient. */
+  dockMaterial?: boolean;
   testID?: string;
 }) {
   const theme = useEntryTheme();
   const material = theme.glass.material;
   const chromeCanSample = navigation && fixedBackdrop && !translucentContent && !solid && material !== "solid";
   const contentCanBlend = navigation && translucentContent && !solid && material !== "solid";
+  const webDock = dockMaterial && chromeCanSample && Platform.OS === "web";
   // The safe initial state is opaque until the OS accessibility setting loads.
   const [reduceTransparency, setReduceTransparency] = useState(true);
   useEffect(() => {
     setReduceTransparency(true);
     if (!chromeCanSample && !contentCanBlend) return;
-    if (contentCanBlend && Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    if ((contentCanBlend || webDock) && Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function") {
       const preference = window.matchMedia("(prefers-reduced-transparency: reduce)");
-      const sync = () => setReduceTransparency(preference.matches);
+      const sync = () => setReduceTransparency(preference.matches || (webDock &&
+        !(window.CSS?.supports("backdrop-filter", "blur(14px)") || window.CSS?.supports("-webkit-backdrop-filter", "blur(14px)"))));
       sync();
       preference.addEventListener?.("change", sync);
       return () => preference.removeEventListener?.("change", sync);
@@ -62,9 +66,9 @@ export function GlassSurface({
       listener => AccessibilityInfo.addEventListener("reduceTransparencyChanged", listener),
       setReduceTransparency,
     );
-  }, [chromeCanSample, contentCanBlend]);
+  }, [chromeCanSample, contentCanBlend, webDock]);
   // Contained heroes reveal only their own designed backdrop; never sample neighboring content.
-  const policy = contentCanBlend
+  const policy = contentCanBlend || webDock
     ? glassMaterial(material, reduceTransparency)
     : glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, chromeCanSample);
   const opaque = policy.opaque;
@@ -78,7 +82,7 @@ export function GlassSurface({
     : courtChromeOpacity(opaque, material);
   const wash = (hex: string) => `rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${strength})`;
   // The neutral scrim protects ink; an orange rim, not an orange face, carries the brand.
-  const tint = policy.brandTint && !court ? theme.glassBrandTint : undefined;
+  const tint = policy.brandTint && !court && !dockMaterial ? theme.glassBrandTint : undefined;
   const chromeLayers = branded && navigation && !solid && material !== "solid"
     && (Platform.OS !== "ios" || !reduceTransparency) && (fixedBackdrop || translucentContent);
   const reflection = chromeReflectionColors(dark, material);
@@ -88,22 +92,29 @@ export function GlassSurface({
   return <View testID={testID} style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? fill : "transparent",
+    ...(dockMaterial && opaque ? {borderWidth:0} : null),
     borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
   }, court ? {borderColor:theme.chrome.border} : null, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
-      glassEffectStyle={material === "tinted" ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
+      glassEffectStyle={dockMaterial ? policy.style : material === "tinted" ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
       style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :
       liveBackdrop ? <BlurView pointerEvents="none" accessible={false}
         intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+    {webDock && !opaque ? <View testID="web-dock-backdrop" pointerEvents="none" accessible={false}
+      style={[StyleSheet.absoluteFill, {
+        backgroundColor: dark ? "rgba(24,22,21,.67)" : "rgba(241,237,229,.72)",
+        backdropFilter: "blur(14px) saturate(1.2)",
+        WebkitBackdropFilter: "blur(14px) saturate(1.2)",
+      } as ViewStyle]} /> : null}
     {!opaque && !nativeGlass && tint ? <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} /> : null}
     {court && (!opaque || chromeLayers) ? <LinearGradient pointerEvents="none" accessible={false}
       colors={[wash(courtColors[0]), wash(courtColors[1])]} start={{x:0,y:.15}} end={{x:1,y:.85}} style={StyleSheet.absoluteFill}/> : null}
-    {chromeLayers ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+    {chromeLayers && !(dockMaterial && nativeGlass) ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
       <LinearGradient colors={[reflection.crown,"transparent","transparent",reflection.base]} locations={[0,.28,.74,1]} style={StyleSheet.absoluteFill}/>
       <LinearGradient colors={["transparent",reflection.sheen,"transparent"]} locations={[0,.42,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
       <LinearGradient colors={["transparent",reflection.orange,"transparent"]} locations={[0,.63,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1}}/>
     </View> : null}
-    {liveBackdrop && branded && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} /> : null}
+    {liveBackdrop && branded && motionKey !== undefined && !(dockMaterial && nativeGlass) ? <ChromeReflection motionKey={motionKey} /> : null}
     {children}
   </View>;
 }

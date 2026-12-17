@@ -36,7 +36,7 @@ test("Shared Orange Glass chrome and owner-selected navigation use one material"
  const home=read("../app/dashboard.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),dock=read("../components/TabBar.tsx"),glass=read("../components/GlassSurface.tsx");
  assert.match(home,/<GlassSurface navigation branded fixedBackdrop court=/);
  assert.match(header,/<GlassSurface navigation branded fixedBackdrop court/);
- assert.match(dock,/<GlassSurface navigation branded fixedBackdrop court motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
+ assert.match(dock,/<GlassSurface navigation branded fixedBackdrop dockMaterial motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
  assert.match(glass,/courtColors/);
  assert.match(home,/<HomeWelcomeBanner member=/);
  assert.match(read("../app/account.tsx"),/<OrangeIdentityHeader includeTopInset \/>/);

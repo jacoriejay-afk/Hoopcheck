@@ -18,7 +18,7 @@ test("Home header stays pinned below iPhone's top safe area", () => {
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");
   assert.match(dash,/pinnedHeader: \{ position:"absolute",top:0,left:0,right:0,zIndex:2/);
-  assert.match(dash,/contentContainerStyle=\{\[styles.scroll,\{paddingTop:scrollTop\}\]\}/);
+  assert.match(dash,/contentContainerStyle=\{\[styles.scroll,\{paddingTop:scrollTop,paddingBottom:[^\n]+\}\]\}/);
   assert.match(dash,/accountMenu: \{position:"absolute",zIndex:3/);
   assert.match(dash,/styles.statusInset,\{height:insets.top,backgroundColor:theme.background\}/);
 });

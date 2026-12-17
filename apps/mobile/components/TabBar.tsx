@@ -23,7 +23,7 @@ import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useIsNativeChromeHidden } from "../src/native/nativeChromeVisibility";
-import { hideMainDock, visibleMainDock, mainDockRoutes, mainDockSelection } from "../src/native/mainDock";
+import { hideMainDock, visibleMainDock, mainDockRoutes, mainDockSelection, usesFloatingMainDock, mainDockBottomGap } from "../src/native/mainDock";
 
 import { effectiveDockLayout } from "../src/native/main-dock-preference";
 import { useMainDockPreference } from "../src/native/use-main-dock-preference";
@@ -70,13 +70,17 @@ export const TabBar=memo(function TabBar(){
   const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true)&&highlightRendererAvailable();
   const cameraUpgrade=!loading&&!offline&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
   const asphaltHome=path==="/dashboard";
+  const floating=usesFloatingMainDock(path,Platform.OS);
   const cameraFill=theme.mode==="orange"?theme.onButton:theme.button;
   const cameraInk=theme.mode==="orange"?theme.button:theme.onButton;
   const selected=mainDockSelection(path,dockLayout==="feed"||dockLayout==="chat-feed");
   const localized=(label:string)=>nativeNavigationText(language,label);
   const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"Notifications",href:"/notifications"}],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
-  return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
-    <GlassSurface navigation branded fixedBackdrop court motionKey={selected??path} testID="court-bottom-chrome" style={{borderRadius:30,borderWidth:1,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+  return <View testID="native-tab-bar" pointerEvents="box-none" style={{
+    ...(floating?{position:"absolute",bottom:0,left:0,right:0,zIndex:3}:{backgroundColor:theme.background}),
+    paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+mainDockBottomGap,paddingTop:4,
+  }}>
+    <GlassSurface navigation branded fixedBackdrop dockMaterial motionKey={selected??path} testID="court-bottom-chrome" style={{borderRadius:32,borderWidth:0,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
         {visibleMainDock(dockLayout).filter(item=>item.id!=="camera"||Platform.OS!=="web").map(item=>{
           const cameraUnavailable=item.id==="camera"&&!showCamera;
@@ -95,10 +99,10 @@ export const TabBar=memo(function TabBar(){
               if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
               else router.navigate(mainDockRoutes[item.id]);
             }}
-            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,alignItems:"center",justifyContent:"center",borderRadius:24,backgroundColor:current?theme.chrome.selected:"transparent",opacity:pressed?.72:1})}>
+            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,alignItems:"center",justifyContent:"center",borderRadius:24,backgroundColor:current?(theme.dark?"rgba(255,255,255,0.13)":"rgba(0,0,0,0.09)"):"transparent",opacity:pressed?.72:1})}>
             {({pressed})=><><Animated.View style={{width:item.id==="camera"?(asphaltHome?44:52):36,height:item.id==="camera"?(asphaltHome?44:48):36,borderRadius:item.id==="camera"&&asphaltHome?22:18,borderWidth:item.id==="camera"&&asphaltHome&&!cameraUnavailable?1:0,borderColor:theme.mode==="orange"?theme.onButton:theme.button,backgroundColor:item.id==="camera"&&!cameraUnavailable?cameraFill:"transparent",alignItems:"center",justifyContent:"center",
               ...(!reduced?{transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:settleEase}:{})}}>
-              <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced} ink={item.id==="camera"&&!cameraUnavailable?cameraInk:asphaltHome&&current&&theme.mode!=="orange"?theme.accentText:theme.chrome.ink} quiet={item.id==="camera"&&!cameraUnavailable?cameraInk:theme.chrome.quiet}/>
+              <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced} ink={item.id==="camera"&&!cameraUnavailable?cameraInk:current?theme.accentText:theme.foreground} quiet={item.id==="camera"&&!cameraUnavailable?cameraInk:theme.foreground}/>
               {badge?<View testID="hoopchat-dock-unread" pointerEvents="none" accessible={false} style={{position:"absolute",top:-1,end:-4,minWidth:17,borderRadius:9,paddingHorizontal:3,backgroundColor:theme.button,alignItems:"center"}}>
                 <Text accessible={false} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{color:theme.onButton,fontWeight:"800",fontSize:10}}>{badge}</Text></View>:null}
             </Animated.View>

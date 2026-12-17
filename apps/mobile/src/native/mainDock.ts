@@ -35,3 +35,12 @@ export function mainDockSelection(path:string, hasFeedTab=false):MainDockTab|nul
 export function hideMainDock(path:string){
   return /^(\/account\/(highlight-camera|verification-video|edit)|\/reels|\/fan-live\/room|\/sign-in|\/sign-up|\/forgot-password|\/reset-password|\/auth|\/choose-username|\/legal|\/link-unavailable|\/pre-sign)(\/|$)/.test(path)||path==="/";
 }
+
+// Only scrollable routes with explicit bottom clearance draw behind the dock.
+export const mainDockShellHeight = 62;
+export const mainDockBottomGap = 7;
+export const mainDockScrollClearance = mainDockShellHeight + mainDockBottomGap + 4;
+export function usesFloatingMainDock(path: string, platform: string) {
+  return (platform === "ios" || platform === "web")
+    && (path === "/dashboard" || path === "/search" || path === "/feed" || path === "/account");
+}

@@ -8,9 +8,9 @@ test("native glass navigation is clear without opaque overlays; content remains 
   const glass = read("../components/GlassSurface.tsx");
   assert.match(glass, /navigation = false/);
   assert.match(glass, /backgroundColor: opaque \? fill : "transparent"/);
-  assert.match(glass, /glassEffectStyle=\{material === "tinted"/);
+  assert.match(glass, /glassEffectStyle=\{dockMaterial \? policy\.style : material === "tinted"/);
   assert.match(glass, /const chromeLayers = branded && navigation && !solid && material !== "solid"\s*&& \(Platform\.OS !== "ios" \|\| !reduceTransparency\) && \(fixedBackdrop \|\| translucentContent\)/);
-  assert.match(glass, /chromeLayers \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
+  assert.match(glass, /chromeLayers && !\(dockMaterial && nativeGlass\) \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
   assert.match(glass, /const liveBackdrop = chromeCanSample && !opaque && Platform\.OS === "ios"/);
   assert.match(glass, /liveBackdrop && branded && motionKey !== undefined[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
@@ -23,7 +23,7 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   const tabs = read("../components/TabBar.tsx");
   const glass = read("../components/GlassSurface.tsx");
   assert.match(tabs, /<GlassSurface navigation branded/);
-  assert.match(glass, /glassEffectStyle=\{material === "tinted"/);
+  assert.match(glass, /glassEffectStyle=\{dockMaterial \? policy\.style : material === "tinted"/);
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);
@@ -40,7 +40,7 @@ test("Home safe-area header preserves glass controls and reserves the measured f
   assert.doesNotMatch(read("../components/TabBar.tsx"), /const floating = \[[^\]]*"\/dashboard"/);
   assert.match(home, /pointerEvents="none" accessible=\{false\} style=\{\[styles\.statusInset,\{height:insets\.top,backgroundColor:theme\.background\}\]\}/);
   assert.doesNotMatch(home, /(?:pinnedHeader|scrollViewport)[^\n]*paddingTop:[^\n]*insets\.top/);
-  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:scrollTop\}\]\}/);
+  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:scrollTop,paddingBottom:[^\n]+\}\]\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);

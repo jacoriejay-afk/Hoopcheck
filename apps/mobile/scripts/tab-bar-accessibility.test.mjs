@@ -1,5 +1,5 @@
 import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
-import {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
+import {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap} from "../src/native/mainDock.ts";
 import {effectiveDockLayout} from "../src/native/main-dock-preference.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
 import {chromeReflectionColors,courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
-async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro"}={}) {
+async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro",supportedGlass=false,reduceTransparency=true}={}) {
   const navigations = [];
   const alerts = [];
   const exports = {};
@@ -29,7 +29,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
     '../src/native/languageCopy': {nativeDirection},
-    '../src/native/mainDock': {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock},
+    '../src/native/mainDock': {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap},
     '../src/native/main-dock-preference': {effectiveDockLayout},
     '../src/native/use-main-dock-preference': {useMainDockPreference: owner=>({layout:owner?layout:'standard'})},
     '../src/native/cameraCapture': {nativeCameraEnabled:enabled},
@@ -40,8 +40,8 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/courtChrome': {chromeReflectionColors,courtChrome,courtChromeOpacity},
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
-    'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false, isLiquidGlassAvailable: () => false },
-    'react-native': { Alert: { alert:(...args)=>alerts.push(args) }, Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => true : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
+    'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => supportedGlass, isLiquidGlassAvailable: () => supportedGlass },
+    'react-native': { Alert: { alert:(...args)=>alerts.push(args) }, Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => reduceTransparency : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
     'react-native-gesture-handler': {
       GestureDetector: 'GestureDetector',
       Gesture: { Pan: () => {
@@ -121,10 +121,10 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
   const {tree}=await render("player","/dashboard","web");
   try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
 });
-test("all screen content remains above one in-flow dock; immersive chat, Reels and camera hide it",async()=>{
+test("only inset-safe scroll routes can float the dock; immersive chat, Reels and camera hide it",async()=>{
   for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/feed","/search","/account"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
@@ -176,6 +176,25 @@ test("custom dock retains its center camera and chat, selects Feed and keeps den
       assert.equal(controls[role==="player"?3:0].props.accessibilityState.selected,true);
       await act(async()=>controls[3].props.onPress());
       assert.deepEqual(navigations,[role==="player"?"/feed":"/search"]);
+    } finally {await act(async()=>tree.unmount());}
+  }
+});
+
+
+test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on the dock", async()=>{
+  for (const reduceTransparency of [false,true]){
+    const {tree}=await render("player","/dashboard","ios",0,false,{supportedGlass:true,reduceTransparency});
+    try {
+      const dock=tree.root.findByProps({testID:"native-tab-bar"});
+      const glass=dock.findAllByType("GlassView");
+      assert.equal(dock.props.pointerEvents,"box-none");
+      assert.equal(dock.props.style.backgroundColor,undefined);
+      assert.equal(dock.props.style.opacity,undefined);
+      assert.equal(glass.length,reduceTransparency?0:1);
+      if(!reduceTransparency){
+        assert.equal(glass[0].props.glassEffectStyle,"regular");
+        assert.equal(dock.findAllByType("LinearGradient").length,0);
+      }
     } finally {await act(async()=>tree.unmount());}
   }
 });
