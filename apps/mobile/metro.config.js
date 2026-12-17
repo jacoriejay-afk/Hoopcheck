@@ -26,5 +26,6 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/achievements"),
   path.resolve(__dirname, "../../lib/directory"),
   path.resolve(__dirname, "../../lib/game-schedule"),
+  path.resolve(__dirname, "../../lib/share-card"),
 ];
 module.exports = config;
