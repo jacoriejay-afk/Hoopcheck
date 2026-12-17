@@ -58,7 +58,10 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   const guestBanner=page.getByTestId('home-welcome-banner');
   await guestBanner.getByRole('heading',{name:/welcome to hoopcheck/i}).waitFor();
   const guestPane=guestBanner.getByTestId('guest-welcome-glass');
-  assert.equal(await guestBanner.locator('img').count(),0,'The guest Welcome banner no longer uses background artwork');
+  const guestImages=await guestBanner.locator('img').evaluateAll(images=>images.map(image=>image.getAttribute('src')));
+  assert.equal(guestImages.length,1,'Guest Home uses one bundled mark, not background artwork');
+  assert.match(guestImages[0] || '',/hoopcheck-mark(?:-light)?[.]/,'The guest mark is the original bundled artwork');
+  assert.equal(await guestBanner.getByRole('img').count(),0,'Decorative artwork stays out of the accessibility tree');
   await page.waitForFunction(() => {
     const pane=document.querySelector('[data-testid="guest-welcome-glass"]');
     return pane && getComputedStyle(pane).backgroundColor==='rgba(0, 0, 0, 0)';
@@ -92,6 +95,10 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await memberBanner.getByText(/welcome back/i).waitFor();
   await memberBanner.getByRole('link',{name:'Account & membership',exact:true}).waitFor();
   assert.equal(await memberBanner.count(),1,'Home renders a single member greeting');
+  const shortcuts=page.getByTestId('home-social-shortcuts');
+  await shortcuts.getByRole('link',{name:'HoopFeed',exact:true}).waitFor();
+  await shortcuts.getByRole('link',{name:'HoopReels',exact:true}).waitFor();
+  assert.ok((await shortcuts.boundingBox()).y>(await memberBanner.boundingBox()).y,'Shortcuts follow the member greeting');
   assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Member Home omits the old promo');
   assert.ok((await memberBanner.boundingBox()).y < (await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).filter({visible:true}).boundingBox()).y,'Welcome back sits above search');
 

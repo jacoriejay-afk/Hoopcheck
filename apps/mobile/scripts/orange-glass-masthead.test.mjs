@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(path, import.meta.url),"utf8");
 test("Approved Design 10 uses the authentic animated brand, orange masthead and legible controls",()=>{
   const home=read("../app/dashboard.tsx"), feed=read("../app/feed.tsx"), header=read("../components/OrangeIdentityHeader.tsx");
-  assert.match(home,/<BrandLockup size=\{width<360\?29:width<400\?36:40\} ink="#FFFFFF" animated \/>/);
+  assert.match(home,/<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/);
   assert.match(feed,/<OrangeIdentityHeader>/);
   assert.match(header,/<BrandLockup size=\{markSize\} ink="#FFFFFF" animated \/>/);
   assert.match(header,/header: "#F54B0B"/);
@@ -26,7 +26,7 @@ test("Alerts stay in the header, Messages in the dock, camera gated and all Feed
  assert.equal(mainDockDestinations.find(item => item.id === "messages")?.label,"HoopChat");
  assert.equal(mainDockRoutes.messages,"/messages");
  assert.ok(mainDockDestinations.every(item => !/alert|notification/i.test(item.label)));
- assert.match(tab,/mainDockDestinations\.filter/);
+ assert.match(tab,/visibleMainDock\(dockLayout\)\.filter/);
  assert.match(tab,/privateCaptureAllowed\("highlight"/);
  assert.match(feed,/nativeCuratedReelsEnabled/); assert.doesNotMatch(feed,/accessibilityLabel="Open messages"/);
  assert.match(feed,/privateCaptureAllowed\("highlight"/);
