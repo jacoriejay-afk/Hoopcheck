@@ -1,4 +1,6 @@
 "use client";
+import { showPublicScheduleLink } from "../lib/game-schedule/release";
+
 
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -90,10 +92,10 @@ export function getRoleExperience(role:string|null|undefined):Experience {
 }
 function defaults(role:string):CourtsidePrefs {
   const current=experiences[role]||experiences.member;
-  return {title:current.title,accent:role==="agent"||role==="creator"||role==="admin"?"purple":role==="coach"||role==="scout"?"blue":"orange",links:current.links.slice(0,4).map(x=>x.href)};
+  return {title:current.title,accent:role==="agent"||role==="creator"||role==="admin"?"purple":role==="coach"||role==="scout"?"blue":"orange",links:current.links.filter(item=>showPublicScheduleLink(item.href)).slice(0,4).map(x=>x.href)};
 }
 function restore(raw:string|null,role:string):CourtsidePrefs {
-  const standard=defaults(role),items=experiences[role].links;
+  const standard=defaults(role),items=experiences[role].links.filter(item=>showPublicScheduleLink(item.href));
   if(!raw)return standard;
   try{
     const value=JSON.parse(raw) as Partial<CourtsidePrefs>;
@@ -146,7 +148,7 @@ export default function RoleQuickLinks({role,compact=false,profileId}:{
   }
   if(profileId&&loadedIdentity!==identity)return null;
   const current=profileId?prefs:defaults(activeRole);
-  const selected=current.links.map(href=>experience.links.find(link=>link.href===href)).filter((item):item is LinkItem=>Boolean(item));
+  const selected=current.links.map(href=>experience.links.find(link=>link.href===href&&showPublicScheduleLink(link.href))).filter((item):item is LinkItem=>Boolean(item));
   return <section className={"hc-role-quick-links"+(compact?" is-compact":"")} style={{"--hc-courtside-accent":current.accent==="blue"?"#2563eb":current.accent==="purple"?"#7c3aed":"#f65b21"} as CSSProperties} aria-label="Personalized courtside">
     <div className="hc-role-quick-links__heading">
       <div><p className="eyebrow">YOUR COURTSIDE</p><h2>{current.title.trim()||experience.title}</h2><p className="muted">{experience.subtitle}</p></div>
@@ -158,7 +160,7 @@ export default function RoleQuickLinks({role,compact=false,profileId}:{
     {editing&&profileId&&<div id="hc-courtside-editor" className="hc-courtside-editor">
       <label>Courtside name<input value={prefs.title} maxLength={34} onChange={e=>setPrefs(current=>({...current,title:e.target.value}))} placeholder={experience.title}/></label>
       <fieldset><legend>Accent color</legend><div className="hc-courtside-colors">{accents.map(accent=><label key={accent}><input type="radio" name={"courtside-accent-"+identity} checked={prefs.accent===accent} onChange={()=>setPrefs(current=>({...current,accent}))}/>{accent}</label>)}</div></fieldset>
-      <fieldset><legend>Shortcuts (choose 1–4, change order)</legend><div className="hc-courtside-options">{experience.links.map(item=>{
+      <fieldset><legend>Shortcuts (choose 1–4, change order)</legend><div className="hc-courtside-options">{experience.links.filter(item=>showPublicScheduleLink(item.href)).map(item=>{
         const index=prefs.links.indexOf(item.href),checked=index>=0;
         return <div key={item.href} className="hc-courtside-option"><label><input type="checkbox" checked={checked} disabled={checked?prefs.links.length<=1:prefs.links.length>=4} onChange={()=>toggle(item.href)}/>{item.label}</label>{checked&&<div><button type="button" aria-label={"Move "+item.label+" earlier"} disabled={index===0} onClick={()=>move(item.href,-1)}>↑</button><button type="button" aria-label={"Move "+item.label+" later"} disabled={index===prefs.links.length-1} onClick={()=>move(item.href,1)}>↓</button></div>}</div>;
       })}</div></fieldset>

@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated browser fixture only. */
 const { chromium } = require("playwright"), assert = require("node:assert/strict");
+const publishedMatch=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../../lib/game-schedule/release.ts'),'utf8').match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(publishedMatch,'Missing Game Schedule release switch');
+const gameSchedulePublished=publishedMatch[1]==='true';
 const base = process.env.NATIVE_TEST_URL || "http://127.0.0.1:8092";
 if (!["localhost","127.0.0.1"].includes(new URL(base).hostname)) throw Error("Local fixture only");
 const id = n => "11111111-1111-4111-8111-" + String(n).padStart(12,"0");
@@ -73,7 +76,14 @@ const matches=[
   for(const [path,name,other,side] of [["/teams/"+men[0].id,"Home Men","Away Men","mens"],["/leagues/"+ml,"Home Men","Away Men","mens"],["/womens/"+women[0].id,"Home Women","Away Women","womens"],["/womens/leagues/"+wl,"Home Women","Away Women","womens"]]){
     await page.goto(base+path);
     if (path.startsWith("/teams/") || /^\/womens\/[^/]+$/.test(path)) await page.getByRole("tab",{name:"Stats",exact:true}).click();
+    await page.getByTestId("native-page-header").waitFor();
     const schedule=page.getByTestId("entity-upcoming-games");
+    if(!gameSchedulePublished){
+      assert.equal(await schedule.count(),0);
+      assert.ok(!requests.some(r=>r.path.endsWith("/fan_live_games")));
+      console.log("PASS "+theme+" "+path+" profile without a schedule request");
+      continue;
+    }
     const row=schedule.getByRole("button",{name:name+" versus "+other+", open game",exact:true});
     await row.waitFor();assert.equal(await schedule.getByRole("button",{name:/versus.*open game/}).count(),1);
     assert.equal(await page.getByTestId("native-page-header").count(),1);

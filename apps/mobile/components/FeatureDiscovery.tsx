@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { View, Platform, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
@@ -63,7 +64,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Creator Studio",href:"/account/creator-studio",group:"Create",available:true},
   {title:"HoopCam",href:{pathname:"/account/highlight-camera",params:{capture:"1"}},group:"Create",available:NATIVE2_ENABLED.highlightCamera&&privateCaptureAllowed("highlight",role,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable(),eligible:account.hasPaidMembership===true},
   {title:"Creator Studio · Reels",href:{pathname:"/account/creator-studio",params:{section:"reels"}},group:"Create",available:nativeReelSubmissionsEnabled,releaseHeld:!nativeReelSubmissionsEnabled,eligible:player,aliases:["My Reel submissions","Reel submissions","video status"]},
-  {title:"Game Schedule",href:"/fan-live",group:"Basketball tools",available:account.features.canUseLiveGameHub},
+  {title:"Game Schedule",href:"/fan-live",group:"Basketball tools",available:gameSchedulePublished&&account.features.canUseLiveGameHub},
   {title:"Arena Check-in",href:"/account/attendance",group:"Basketball tools",eligible:player||fan,available:
     (account.features.canUseLiveGameHub&&(nativeArenaSelfEnabled||process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED==="true"))||
     process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true"||
