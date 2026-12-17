@@ -6,6 +6,7 @@ import HoopLoading from "../../../../components/HoopLoading";
 import {
   FormEvent,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -260,11 +261,18 @@ export default function LeagueReviewPage() {
     return()=>{active=false;};
   }, [id]);
 
+  const submissionInFlight = useRef(false);
+  const [submissionUnconfirmed, setSubmissionUnconfirmed] = useState(false);
+
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
-    if(reviewCheckUnavailable||loading||alreadyReviewed)return;
+    if (reviewCheckUnavailable || loading || alreadyReviewed || submitting || submissionInFlight.current || submissionUnconfirmed) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setMessage("You’re offline. Your review is still here. Reconnect before submitting.");
+      return;
+    }
 
     setMessage("");
 
@@ -310,82 +318,99 @@ export default function LeagueReviewPage() {
       return;
     }
 
+    submissionInFlight.current = true;
     setSubmitting(true);
+    let requestStarted = false;
+    let confirmed = false;
+    try {
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError?.name === "AuthRetryableFetchError") throw userError;
 
-    const {
-      data: {
-        user,
-      },
-    } = await supabase.auth.getUser();
+      if (!user) {
+        setMessage(
+          "Please log in before submitting a review."
+        );
+        return;
+      }
 
-    if (!user) {
+      /*
+       * Database RLS remains the final security layer.
+       *
+       * The insert must satisfy:
+       * - author_id = authenticated user
+       * - status = pending
+       * - active/trialing subscription OR admin/moderator
+       */
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError?.name === "AuthRetryableFetchError") throw sessionError;
+      const accessToken = sessionData.session?.access_token;
+
+      if (!accessToken || sessionData.session?.user.id !== user.id) {
+        setMessage("Your session expired. Please log in again.");
+        return;
+      }
+
+      requestStarted = true;
+      const response = await fetch("/api/reviews", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          league_id: id,
+          overall_rating: overall,
+          communication_rating: communication,
+          professionalism_rating: professionalism,
+          development_rating: development,
+          payment_rating: payment,
+          title: trimmedTitle || null,
+          body: trimmedBody,
+          is_anonymous: anonymous,
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (response.status >= 500) throw new Error("Review receipt unavailable");
+
+      if (!response.ok) {
+        if (response.status === 409 || (typeof result?.error === "string" && result.error.includes("already"))) {
+          setMessage("You have already submitted a review for this league.");
+        } else if (response.status === 401 || response.status === 403) {
+          setMessage(result?.error || "An active HoopCheck membership is required to submit a review.");
+        } else {
+          console.error("Review submission error:", result);
+          setMessage(result?.error || "Unable to submit your review.");
+        }
+        return;
+      }
+
+      if (response.status !== 201 || typeof result?.id !== "string" || !result.id || result.status !== "pending") {
+        throw new Error("Review receipt unavailable");
+      }
+      confirmed = true;
       setMessage(
-        "Please log in before submitting a review."
+        "Review submitted. It will appear after moderation."
       );
 
-      setSubmitting(false);
-      return;
-    }
-
-    /*
-     * Database RLS remains the final security layer.
-     *
-     * The insert must satisfy:
-     * - author_id = authenticated user
-     * - status = pending
-     * - active/trialing subscription OR admin/moderator
-     */
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
-
-    if (!accessToken) {
-      setMessage("Your session expired. Please log in again.");
-      setSubmitting(false);
-      return;
-    }
-
-    const response = await fetch("/api/reviews", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({
-        league_id: id,
-        overall_rating: overall,
-        communication_rating: communication,
-        professionalism_rating: professionalism,
-        development_rating: development,
-        payment_rating: payment,
-        title: trimmedTitle || null,
-        body: trimmedBody,
-        is_anonymous: anonymous,
-      }),
-    });
-
-    const result = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      if (response.status === 409 || result?.error?.includes("already")) {
-        setMessage("You have already submitted a review for this league.");
-      } else if (response.status === 401 || response.status === 403) {
-        setMessage(result?.error || "An active HoopCheck membership is required to submit a review.");
+      setTimeout(() => {
+        window.location.href =
+          `/leagues/${id}`;
+      }, 1500);
+    } catch {
+      if (requestStarted) {
+        setSubmissionUnconfirmed(true);
+        setMessage("We couldn’t confirm whether your review was sent. Your text is still here. Check your review history before trying again.");
       } else {
-        console.error("Review submission error:", result);
-        setMessage(result?.error || "Unable to submit your review.");
+        setMessage("We couldn’t check your sign-in. Your review is still here. Reconnect and try again.");
       }
-      setSubmitting(false);
-      return;
+    } finally {
+      if (!confirmed) {
+        submissionInFlight.current = false;
+        setSubmitting(false);
+      }
     }
-
-    setMessage(
-      "Review submitted. It will appear after moderation."
-    );
-
-    setTimeout(() => {
-      window.location.href =
-        `/leagues/${id}`;
-    }, 1500);
   }
 
   if (loading) {
@@ -625,7 +650,7 @@ export default function LeagueReviewPage() {
           <button
             type="submit"
             className="btn"
-            disabled={submitting}
+            disabled={submitting || submissionUnconfirmed}
           >
             {submitting
               ? "Submitting..."

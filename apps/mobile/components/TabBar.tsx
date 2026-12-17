@@ -24,7 +24,10 @@ import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useIsNativeChromeHidden } from "../src/native/nativeChromeVisibility";
-import { hideMainDock, mainDockDestinations, mainDockRoutes, mainDockSelection } from "../src/native/mainDock";
+import { hideMainDock, visibleMainDock, mainDockRoutes, mainDockSelection } from "../src/native/mainDock";
+
+import { effectiveDockLayout } from "../src/native/main-dock-preference";
+import { useMainDockPreference } from "../src/native/use-main-dock-preference";
 
 type DockIconName=ComponentProps<typeof Ionicons>["name"];
 
@@ -51,6 +54,8 @@ export const TabBar=memo(function TabBar(){
   const {language}=useNativeLanguage(),{account,loading}=useNativeAccount(),{offline}=useNetwork();
   const hidden=useIsNativeChromeHidden(),reduced=useMotionSetting(),haptic=useHaptics();
   const unread=useHoopChatUnread(loading?null:account?.user.id??null,offline);
+  const {layout}=useMainDockPreference(!loading&&Platform.OS!=="web"?account?.user.id??null:null);
+  const dockLayout=effectiveDockLayout(layout,!loading&&account?.features.canReadHoopFeed===true);
   const [keyboard,setKeyboard]=useState(()=>Keyboard.isVisible?.()??false);
   const [quick,setQuick]=useState<{owner:string;path:string;id:keyof typeof mainDockRoutes}|null>(null);
   const activeQuick=quick&&quick.owner===account?.user.id&&quick.path===path&&!offline&&!loading&&!hidden&&!keyboard?quick:null;
@@ -65,13 +70,13 @@ export const TabBar=memo(function TabBar(){
   // Keep the native camera slot discoverable without granting capture access.
   const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true)&&highlightRendererAvailable();
   const cameraUpgrade=!loading&&!offline&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
-  const selected=mainDockSelection(path);
+  const selected=mainDockSelection(path,dockLayout==="feed"||dockLayout==="chat-feed");
   const localized=(label:string)=>nativeNavigationText(language,label);
-  const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
+  const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"Notifications",href:"/notifications"}],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
   return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
     <GlassSurface navigation branded fixedBackdrop court motionKey={selected??path} testID="court-bottom-chrome" style={{borderRadius:30,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
-        {mainDockDestinations.filter(item=>item.id!=="camera"||Platform.OS!=="web").map(item=>{
+        {visibleMainDock(dockLayout).filter(item=>item.id!=="camera"||Platform.OS!=="web").map(item=>{
           const cameraUnavailable=item.id==="camera"&&!showCamera;
           const current=selected===item.id;
           const label=localized(item.label);

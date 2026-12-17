@@ -38,6 +38,25 @@ test("approved v4 attachment-metadata scope is readable but remains a partial ex
  assert.throws(()=>validateExportResponse({...snapshot,id:other},"download",id,0,now));
  assert.throws(()=>validateExportResponse({...snapshot,scope:"owned-records-v5"},"download",id,0,now));
 });
+test("canonical v6 app and web export keeps its scope, badge rows and existing ownership boundaries",async()=>{
+ const scope="owned-records-v6-premium-badges";
+ const rows=[
+  {ordinal:1,section:"comment_checks",data:{comment_id:other}},
+  {ordinal:2,section:"premium_profile_badges",data:{badge_id:"player-paint-artist",selected:true}},
+ ];
+ const job={...base,scope,state:"ready",row_count:rows.length};
+ const snapshot={...base,scope,row_count:rows.length,rows,next_after:null};
+ for (const action of ["request","status","cancel"]) {
+  const value=action==="cancel"?{...job,state:"cancelled"}:job;
+  assert.deepEqual(validateExportResponse(value,action,id,0,now),{kind:"job",value});
+ }
+ const result=await requestDurableExport("https://fixture.invalid","fixture","download",id,0,new AbortController().signal,async()=>Response.json(snapshot));
+ assert.deepEqual(result,{kind:"page",value:snapshot});
+ assert.equal(JSON.parse(JSON.stringify(result.value)).scope,scope);
+ assert.throws(()=>validateExportResponse(snapshot,"download",other,0,now));
+ assert.throws(()=>validateExportResponse({...snapshot,complete:true},"download",id,0,now));
+ assert.throws(()=>validateExportResponse({...snapshot,expires_at:new Date(now).toISOString()},"download",id,0,now));
+});
 test("invalid context, scope, IDs, cursor, expiry, rows, completeness and state reject",()=>{
  for(const [value,action,job,after,clock] of [[page,"download",id,-1,now],[page,"download",id,0.5,now],[page,"download","bad",0,now],[page,"download",id,0,NaN],[{...page,id:other},"download",id,0,now],[{...page,complete:true},"download",id,0,now],[{...page,scope:"all"},"download",id,0,now],[{...page,expires_at:"bad"},"download",id,0,now],[{...page,expires_at:new Date(now).toISOString()},"download",id,0,now],[{...page,next_after:1},"download",id,0,now],[{...page,rows:[{...page.rows[0],ordinal:2}]},"download",id,0,now],[{...base,state:"unknown"},"status",id,0,now],[{...base,state:"ready"},"status",id,1,now]])assert.throws(()=>validateExportResponse(value,action,job,after,clock));
 });
