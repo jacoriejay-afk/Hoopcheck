@@ -207,6 +207,10 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     releaseComment();
     await page.getByRole('button',{name:'Comment',exact:true}).waitFor();
     assert.equal(comments.length,2,'Moderation confirmation replaces the pending preview');
+    const commentThread=page.getByTestId('feed-comment-thread');
+    await commentThread.getByText('Checking safety…',{exact:true}).waitFor({state:'hidden'});
+    await page.getByRole('heading',{name:'Comments',exact:true}).locator('..').getByRole('button',{name:'Close',exact:true}).click();
+    await commentThread.waitFor({state:'hidden'});
     await page.getByRole('button',{name:'Check post, 0 Checks',exact:true}).first().click();const optimisticCheck=page.getByRole('button',{name:'Remove Check, 1 Checks',exact:true}).first();await optimisticCheck.waitFor();assert.equal(checked,false,'Check must render before the server response');assert.ok(await optimisticCheck.isDisabled());releaseCheck();await page.waitForFunction(()=>document.querySelector('[aria-label="Remove Check, 1 Checks"]')?.getAttribute('aria-disabled')!=='true');
     await page.getByRole('button',{name:'Save post',exact:true}).first().click();await page.getByRole('button',{name:'Remove saved post',exact:true}).first().waitFor();if(!saved)throw Error('Bookmark write was not confirmed by fixture');
     await page.getByRole('button',{name:'Share',exact:true}).first().click();
