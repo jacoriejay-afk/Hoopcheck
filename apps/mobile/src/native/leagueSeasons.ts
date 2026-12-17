@@ -53,8 +53,9 @@ export async function readLeagueClubs(client: SupabaseClient, leagueId: string, 
     for (let i = 0; i < ids.length; i += PAGE_SIZE) {
       const batch = ids.slice(i, i + PAGE_SIZE);
       const result = await readPages<LeagueClub & { active?: boolean }>((from, to) => {
-        const query = client.from("teams").select(season ? "id,name,country,active" : "id,name,country,active,logo_url").in("id", batch);
-        return (season ? query : query.eq("active", true)).order("id").range(from, to).abortSignal(controller.signal);
+        const teams = client.from("teams");
+        const query = season ? teams.select("id,name,country,active") : teams.select("id,name,country,active,logo_url").eq("active", true);
+        return query.in("id", batch).order("id").range(from, to).abortSignal(controller.signal);
       }, controller.signal);
       const accepted = result.rows.filter(row => row && batch.includes(row.id) && (season || row.active !== false));
       // Missing or out-of-scope details cannot establish complete membership coverage.
