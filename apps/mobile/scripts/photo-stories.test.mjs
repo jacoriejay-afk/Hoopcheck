@@ -140,8 +140,12 @@ test("web Stories are separately default off, scoped to the live account, and us
  test("web and native expose guarded Story navigation and recheck session before dispatch",()=>{
  const web=readFileSync(new URL("../../../components/HoopFeedPhotoStories.tsx",import.meta.url),"utf8");
  const native=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
- assert.match(native,/onPress=\{\(\)=>move\(-1\)\}/);assert.match(native,/onPress=\{\(\)=>move\(1\)\}/);
- assert.match(native,/adjacentStoryId\(visible,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
+ const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ assert.ok(viewer.includes(`label="Previous Story" action={()=>advance(-1)}`));assert.ok(viewer.includes(`label="Next Story" action={()=>advance(1)}`));
+ assert.match(viewer,/<StoryTapZone direction=\{-1\}[^\n]+<StoryTapZone direction=\{1\}/);
+ assert.match(viewer,/onPress=\{\(\)=>\{if\(!longPressed\.current\)onAdvance\(direction\);\}\}/);
+ assert.match(viewer,/if\(navigated\.current\|\|busy\|\|\(direction===-1&&!canGoBack\)\)return;/);assert.match(viewer,/move\(direction\)/);
+ assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
  for(const direction of [-1,1]){
   assert.ok(web.includes("!adjacentStoryId(visible,current.id,"+direction+",now)"));
   assert.ok(web.includes("onClick={()=>setSelected(adjacentStoryId(visible,current.id,"+direction+"))}"));
@@ -156,9 +160,11 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.match(ui,/visible\.map\(\(row,index\)=>\{const name=/);
  assert.match(ui,/<HoopStoryRing selected=\{active\} animate=\{index<8\}>/);
  assert.match(ui,/accessibilityState=\{\{selected:active\}\}/);
- assert.match(ui,/haptic\("tab"\);setReadyId\(null\);setPaused\(false\);setSelected\(row\.id\)/);
+ assert.match(ui,/haptic\("tab"\);setSelected\(row\.id\)/);
  assert.match(ui,/const current=visible.find/);
- assert.match(ui,/<FeedMedia key=\{current.id\} userId=\{uid\}/);
+ const view=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ assert.match(ui,/<HoopStoryViewer key=\{current.id\}/);
+ assert.match(view,/<FeedMedia userId=\{uid\} postId=\{current.id\}/);
 });
 
  test("HoopStories uses an authorized rail, full-screen viewer and guarded camera publication",()=>{
@@ -168,10 +174,36 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.ok(home.includes("photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed"));
  assert.ok(feed.includes("!photoStoriesEnabled||!uid||!canRead||!blocksVerified"));
  assert.ok(ui.includes('presentationStyle="fullScreen"'));
- assert.ok(ui.includes("readyId!==currentId||paused||busy||reduced"));
- assert.ok(ui.includes("onStoryReady={setReadyId}"));
+
+ const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ assert.ok(viewer.includes("onStoryReady={markReady}"));
+ assert.ok(ui.includes("<HoopStoryViewer key={current.id}"));
+ assert.ok(viewer.includes("storyVideoControls={video?"));
+ assert.ok(viewer.includes("playbackPaused=paused||held||tools||busy||!foreground"));
+ assert.ok(viewer.includes("playing=ready&&!playbackPaused"));
+ assert.ok(viewer.includes("if(video||!playing)return;"));
+ assert.ok(viewer.includes("elapsed.current=Math.min(STORY_PHOTO_DURATION_MS,initial+performance.now()-started)"));
  const media=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
  assert.ok(media.includes("story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.(postId)"));
  assert.ok(cam.includes("await publishPhotoStory("));
  assert.ok(cam.includes("storyUnconfirmed||publicationBlocked||originReviewRequired"));
  });
+
+test("only rendered authorized exact Story media can create a private viewed receipt",()=>{
+ const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ const media=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
+ const video=readFileSync(new URL("../components/StoryVideo.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/storyId===current.id&&foreground&&Date.parse\(current.expires_at\)>Date.now\(\)/);
+ assert.match(viewer,/recordStoryRailView\(uid,storyId,current.expires_at\)/);
+ assert.match(media,/onDisplay=\{story\?recordDisplay:undefined\}/);
+ assert.match(video,/onFirstFrameRender=\{onDisplay\}/);
+ assert.doesNotMatch(video,/readyToPlay[\s\S]{0,60}onDisplay\(/);
+ const proof=media.slice(media.indexOf("const recordDisplay="),media.indexOf("let active = true"));
+ assert.match(proof,/storyGrant.current!==grant\|\|latest.error\|\|latest.data.session\?\.user.id!==userId/);
+ assert.match(proof,/sameAuthSessionToken\(grant.token,latest.data.session.access_token\)/);
+ assert.match(proof,/grant.expiresAt<=Date.now\(\)\|\|AppState.currentState!=="active"/);
+ assert.match(proof,/onStoryDisplayed\(postId\)/);
+ assert.match(proof,/displayReceipt.current="recorded"/);
+ assert.doesNotMatch(media,/AsyncStorage|localStorage/);
+ assert.match(viewer,/message\?<Text accessibilityLiveRegion="polite"/);
+});
