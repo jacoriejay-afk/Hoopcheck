@@ -3,7 +3,7 @@ import { nativeDirection } from "../../src/native/languageCopy";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import { NativeProfessionalVerification } from "../../components/NativeProfessionalVerification";
 import { professionalVerificationEnabled } from "../../src/native/professionalVerification";
