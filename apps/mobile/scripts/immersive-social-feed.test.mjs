@@ -28,9 +28,9 @@ test("comments keep their rows during paging and have one request per post",()=>
   assert.doesNotMatch(row,/feed-comment-thread|renderCommentThread/);
   assert.match(row,/openCommentThread\(post.id,cell\)/);
   assert.match(feed,/const post=commentPost;/);
-  assert.match(feed,/const commentThread=post \? <Sheet/);
+  assert.match(feed,/const commentThread=<Sheet open=\{Boolean\(post\)\}/);
   assert.match(feed,/\{commentThread\}/);
-  assert.match(feed,/<Sheet open title=\{feedCopy\("comments"\)\}/);
+  assert.match(feed,/\{post \? <View testID="feed-comment-thread"/);
   assert.match(feed,/<BottomSheetTextInput editable=\{canWrite\}/);
   assert.match(feed,/const commentPost=commentPanel\?\.scope===scope&&canRead&&blocksVerified&&!reels\?displayPosts\.find/);
   assert.match(feed,/const checkPost=commentPost\?\.id/);

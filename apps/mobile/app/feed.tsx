@@ -743,8 +743,10 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if(!uid||!canWrite||!viewer.current.focused||!viewer.current.canRead||viewer.current.uid!==uid||viewer.current.scope!==scope)return;
     setDrafts(previous=>changeCommentDraft(previous,uid,postId,time,change));
   },[uid,canWrite,scope]);
-  const commentThread=post ? <Sheet open title={feedCopy("comments")} closeLabel={ft("Close")} onClose={()=>{Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
-      <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
+  // Keep the modal host mounted while its portal finishes dismissing. Only
+  // the authorized content is conditional, like the other Feed sheets.
+  const commentThread=<Sheet open={Boolean(post)} title={feedCopy("comments")} closeLabel={ft("Close")} onClose={()=>{if(!post)return;Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
+      {post ? <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
             {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
             {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.rows.length?page.offset:0)}>{ft("Try again")}</Button></View> : null}
@@ -791,8 +793,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             }}>{pending[`comment:${post.id}`] ? "Checking safety…" : "Comment"}</Button>
 
         {message ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text> : null}
-      </View>
-    </Sheet> : null;
+      </View> : null}
+    </Sheet>;
   if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{flex:1,justifyContent:"center"}}><HoopCheckLoading label={social("feedChecking")} /></View></View>;
   if (!account || !canRead) return <SafeAreaView edges={["left","right"]} style={{flex:1,direction:nativeDirection(language),backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
