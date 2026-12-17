@@ -1,0 +1,17 @@
+# Premium personal profile badges — release gate
+
+This is a collectible, cosmetic badge case. It does not prove identity, staff authority, professional standing, rankings, or account verification. Founder is held by an independent, permanent historical award.
+
+- Owner: `GET /api/profile/badges` returns `{eligible,catalog,collected,selected}` for the caller only. Requests require the signed-in account bearer. `POST` accepts only `{action:"collect"|"select",badgeId}`; `select` with `null` hides it. Collect does not set the selected badge.
+- Visible profile: signed `GET /api/profile/badges?profileId=<uuid>` returns `{selected: {id,label,description} | null}`. The SQL permits the exact owner, eligible player profile viewers via the canonical resolver, and active explicitly public fan profiles. It applies bilateral blocks and deletion freezes. Other public roles stay closed until their exact existing audience policy is available. It never discloses the collection or a failed profile lookup as a distinct response.
+- Current Premium is from `membership_entitlements`, under the same active/trialing and period-end rules as existing entitlement reads. Profile role + approved catalog are server-held. After losing Premium, collected IDs remain in the private case; a badge is not shown publicly until that account again has eligible Premium. A current-role badge previously selected returns when eligible again unless its owner hid it.
+- No migrations, grants or environment switches in this proposal are production permissions. Keep `HOOPCHECK_PROFILE_BADGES_ENABLED` unset and the private rollout row false until tested.
+
+## Before whichever verified rollout is separately authorized
+
+1. Use a disposable production-shape Supabase restore. Review existing actor/session/MFA, blocked, account-freeze and profile-read helpers. Apply the review-only foundation. Initially direct authenticated reads and writes are closed; anonymous and service-role clients cannot call the RPCs. Do not use production auth data.
+2. Attach the provided owner-scoped `hoopcheck_export_private.premium_badges_owned(scope,owner)` output to the verified, versioned account-export worker under its existing owner freeze/fence and size limits. Verify export for collected and selected states, expired subscribers, and non-owner access. Check deletion/orchestration can delete the owner profile and verify cascading collection/selection erasure; verify any export artifacts follow the existing deletion flow. The private rollout row is deliberately false until a reviewer can validate those two contracts. Installing the projection alone is **not** an export integration.
+3. Rehearse the table and role gates with synthetic owner, unpaid, foreign, expired, private, blocked, suspended, stale-session, MFA-required and deletion-frozen actors. Verify unknown roles, badge IDs and cross-role edits are rejected; verify idempotent collection, only collected choices display, and that a selection cannot target someone else. No eligibility comes from a client flag or request body.
+4. Test both web and native presentations in the approved candidate. Then, in the verified rollout only, enable the private row and server flag, and enable the respective client flags only for a compatible authorized release. No checkout or plan/price settings change.
+
+Rollback first hides UI/server access, then runs the review-only SQL below. Retain collections for export/erasure; do not delete records, weaken visibility, or award replacement badges as part of a rollback.
