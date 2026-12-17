@@ -18,7 +18,7 @@ CREATE FUNCTION hoopcheck_security.is_approved_owner() RETURNS boolean LANGUAGE 
 CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid PRIMARY KEY);
 CREATE TABLE public.admin_roles(user_id uuid,role text);
 CREATE TABLE public.public_business_inquiries(id uuid,name text,email text,type text,message text,created_at timestamptz);
-CREATE TABLE public.sponsor_inquiries(id uuid PRIMARY KEY,user_id uuid,type text,message text,status text DEFAULT 'open',created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
+CREATE TABLE public.sponsor_inquiries(id uuid PRIMARY KEY,user_id uuid,type text,message text,created_at timestamptz DEFAULT now());
 INSERT INTO public.admin_roles VALUES ('10000000-0000-4000-8000-000000000003','admin'),('10000000-0000-4000-8000-000000000004','admin');
 INSERT INTO public.sponsor_inquiries(id,user_id,type,message) VALUES
  ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','sponsor','Own message'),

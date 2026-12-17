@@ -3,6 +3,24 @@ BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='12s';
 
+-- The hosted baseline lacks both fields; some development databases already
+-- have them. Add the legacy-compatible defaults without rewriting statuses
+-- or changing any grants/policies on the underlying inquiry table.
+ALTER TABLE public.sponsor_inquiries
+ ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'open',
+ ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
+DO $compat$
+BEGIN
+ IF NOT EXISTS(SELECT FROM pg_catalog.pg_attribute a
+   WHERE a.attrelid='public.sponsor_inquiries'::regclass AND a.attname='status'
+     AND a.atttypid='text'::regtype AND a.attnotnull AND NOT a.attisdropped)
+ OR NOT EXISTS(SELECT FROM pg_catalog.pg_attribute a
+   WHERE a.attrelid='public.sponsor_inquiries'::regclass AND a.attname='updated_at'
+     AND a.atttypid='timestamptz'::regtype AND a.attnotnull AND NOT a.attisdropped)
+ THEN RAISE EXCEPTION 'Business inquiry status schema differs from the reviewed baseline'; END IF;
+END $compat$;
+
 CREATE FUNCTION public.my_business_inquiries()
 RETURNS TABLE(id uuid, type text, created_at timestamptz, inbox_status text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=''
