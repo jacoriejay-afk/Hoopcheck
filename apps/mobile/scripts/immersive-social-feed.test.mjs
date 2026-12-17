@@ -27,7 +27,9 @@ test("comments keep their rows during paging and have one request per post",()=>
   const row=feed.slice(feed.indexOf("renderItem={({ item: post, target })"),feed.indexOf("ListFooterComponent"));
   assert.doesNotMatch(row,/feed-comment-thread|renderCommentThread/);
   assert.match(row,/openCommentThread\(post.id,cell\)/);
-  assert.match(feed,/\{commentPost \? renderCommentThread\(commentPost\) : null\}/);
+  assert.match(feed,/const post=commentPost;/);
+  assert.match(feed,/const commentThread=post \? <Sheet/);
+  assert.match(feed,/\{commentThread\}/);
   assert.match(feed,/<Sheet open title=\{feedCopy\("comments"\)\}/);
   assert.match(feed,/<BottomSheetTextInput editable=\{canWrite\}/);
   assert.match(feed,/const commentPost=commentPanel\?\.scope===scope&&canRead&&blocksVerified&&!reels\?displayPosts\.find/);
