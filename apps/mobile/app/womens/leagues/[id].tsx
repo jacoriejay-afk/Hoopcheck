@@ -11,7 +11,8 @@ import { AppText as Text } from "../../../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { EntityHero } from "../../../components/EntityHero";
-import { Skeleton } from "../../../components/Motion";
+import { Reveal, Skeleton } from "../../../components/Motion";
+import { visibleDirectoryDetail } from "../../../src/native/directoryDetailTransition";
 import { OfflineBanner } from "../../../components/OfflineBanner";
 import { Button } from "../../../src/primitives";
 import { supabase } from "../../../src/lib/supabase";
@@ -80,14 +81,14 @@ export default function WomensLeagueScreen() {
       if (current === generation.current) setLoading(false);
     }
   }
-  const visible = league?.id === id ? league : null;
+  const visible = visibleDirectoryDetail(id, league);
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
     <FlatList data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12, paddingBottom: 100, gap: 8 }}
       refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}
       ListHeaderComponent={<View style={{ gap: 8, marginBottom: 8 }}>
         <OfflineBanner savedAt={savedAt} />
         {visible ? <>
-          <EntityHero name={visible.name} country={visible.country} logoUrl={visible.logo_url} kind="leagues" label="WOMEN’S LEAGUE PROFILE" path={`/womens/leagues/${visible.id}`} women />
+          <Reveal key={visible.id}><EntityHero name={visible.name} country={visible.country} logoUrl={visible.logo_url} kind="leagues" label="WOMEN’S LEAGUE PROFILE" path={`/womens/leagues/${visible.id}`} women /></Reveal>
           <DetailFacts label="League details" facts={[{label:"Competition level",value:visible.level},{label:"Country",value:visible.country}]} />
           <EntitySchedule scope={{ kind: "league", name: visible.name, country: visible.country }} side="womens" refresh={refresh} />
           <LeagueStandings key={visible.id} id={visible.id} side="womens" />
