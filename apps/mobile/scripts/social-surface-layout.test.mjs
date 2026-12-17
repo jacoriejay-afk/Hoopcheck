@@ -15,7 +15,8 @@ test("compact/large-text viewports wrap tabs and stack labels; attachment tools 
 });
 test("Feed and Groups tabs wrap on compact budgets and both overlays/forms keep keyboard-safe scroll behavior",()=>{
  const feed=read("../app/feed.tsx"),groups=read("../components/HoopGroupsChannels.tsx"),share=read("../components/FeedSharePanel.tsx");
- assert.match(feed,/flexBasis:socialLayout.wrapTabs\?"46%":0/);
+ assert.match(feed,/const wrapFeedTabs = socialLayout\.wrapTabs \|\| \(nativeCuratedReelsEnabled && width < 480\)/);
+ assert.match(feed,/flexBasis:wrapFeedTabs\?"46%":0/);
  assert.match(feed,/maxHeight:"80%",flexShrink:1/);
  assert.match(feed,/keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(share,/type\("name",ct\("sharePost"\)\),flex:1,minWidth:0/);

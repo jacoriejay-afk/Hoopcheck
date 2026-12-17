@@ -17,7 +17,8 @@ import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { Button } from "../../src/primitives";
 import { useCachedRead, useNetwork } from "../../src/native/network";
 import { OfflineBanner } from "../../components/OfflineBanner";
-import { Skeleton } from "../../components/Motion";
+import { Reveal, Skeleton } from "../../components/Motion";
+import { visibleDirectoryDetail } from "../../src/native/directoryDetailTransition";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
 import { useEffect, useRef, useState } from "react";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
@@ -123,16 +124,16 @@ export default function TeamDetailScreen() {
   }, [id, revision, refreshId, offline, read]);
 
 
-  const currentTeam = team?.id === id ? team : null;
+  const currentTeam = visibleDirectoryDetail(id, team, error);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingBottom: 100 }]}>
         <OfflineBanner savedAt={savedAt} />
-        {loading ? <Skeleton profile /> : error || !currentTeam ? (
+        {currentTeam ? <Reveal key={currentTeam.id}><TeamReferenceHero team={currentTeam} /></Reveal> : null}
+        {loading ? <Skeleton profile={!currentTeam} compact={Boolean(currentTeam)} /> : !currentTeam ? (
           <View style={styles.empty}><Text accessibilityRole="header" style={styles.title}>Team unavailable</Text><Text style={styles.body}>This team may have been removed or is not currently listed.</Text><Button secondary onPress={()=>setRefreshId(value=>value+1)}>Try again</Button></View>
         ) : (
           <>
-            <TeamReferenceHero team={currentTeam} />
         <ClubBrandStudio directory="men" clubId={currentTeam.id} owner={owner} />
             <TeamReferenceTabs showRoster={nativeVerifiedRosterEnabled} value={tab} onChange={value => setPanel({ id, value })} />
             <SwipePanel tabs={teamTabs.filter(value=>nativeVerifiedRosterEnabled||value!=="Roster")} value={tab} onChange={value=>setPanel({id,value})} style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>

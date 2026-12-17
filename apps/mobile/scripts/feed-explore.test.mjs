@@ -26,7 +26,7 @@ test("Explore is downstream of existing account, expiry, block and saved gates",
   assert.match(feed,/const displayPosts = focusedPost \? posts\.filter\(post=>post\.id===linkedId\) : exploring \? posts\.filter/);
   assert.match(feed,/data=\{displayPosts\}/);
   assert.match(feed,/const exploring = !reels && !savedOnly && explore\.owner === uid/);
-  assert.match(feed,/\["all","explore","saved","reels"\]/);
+  assert.match(feed,/\["all","following","explore","saved","reels"\]/);
   assert.match(feed,/ListHeaderComponent=\{!immersive && !focusedPost && !reels && !savedOnly && !exploring/);
 });
 
@@ -49,7 +49,7 @@ test("server Explore uses the existing RLS-visible projection and fixed session"
  assert.doesNotMatch(explore,/service_role|fetch\(/);
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
  assert.match(feed,/exploring \? readExploreFeedPage/);
- assert.match(feed,/JSON.stringify\(\[uid \?\? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget,focusedPost\?linkedId:null\]\)/);
+ assert.match(feed,/JSON.stringify\(\[uid \?\? "",reels,savedOnly,exploring,following,exploreSearch,exploreFilter,exploreTarget,focusedPost\?linkedId:null\]\)/);
 });
 
 import { createClient } from "@supabase/supabase-js";
