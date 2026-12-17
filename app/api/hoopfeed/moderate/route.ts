@@ -560,11 +560,13 @@ export async function POST(request: Request) {
     const imageOriginHints = await Promise.all(allImages.map(async photo=>detectDeclaredImageAI(new Uint8Array(await photo.arrayBuffer()),photo.type)));
     if(!isStory&&imageOriginHints.some(Boolean)&&!readFeedDisclosure(text))return NextResponse.json({allowed:false,message:"An image contains metadata indicating possible generative AI use. Review the source and add #AIGenerated, #AIEdited, or #AISourceUncertain before posting."},{status:400});
     const moderationText = [text, ...(postKind === "poll" ? pollOptions ?? [] : []), location].filter(Boolean).join("\n");
-    const result = await moderate(moderationText, allImages[0] ?? null);
+    // Independent safety checks run concurrently, but every decision must pass
+    // before any storage upload or publication. The first rejection retains priority.
+    const [result, ...otherPhotoResults] = await Promise.all([
+      moderate(moderationText, allImages[0] ?? null),
+      ...allImages.slice(1).map(photo => moderate("", photo)),
+    ]);
     if (!result.allowed) return NextResponse.json({ allowed: false, message: result.message }, { status: result.status });
-
-    // Moderate every attached photo before any storage upload or publication.
-    const otherPhotoResults = await Promise.all(allImages.slice(1).map(photo => moderate("", photo)));
     const photoRejection = otherPhotoResults.find(decision => !decision.allowed);
     if (photoRejection) return NextResponse.json({ allowed: false, message: photoRejection.message }, { status: photoRejection.status });
 

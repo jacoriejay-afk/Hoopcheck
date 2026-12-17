@@ -128,6 +128,8 @@ export default function AccountScreen() {
     if (!uid) { setIdentity(null); setAppearance(null); setPrivateBrief(null); return; }
     if (!activeScreen) return;
     let active = true;
+    // A newly focused profile must not present an old verification badge as current.
+    setIdentity(null);
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 12000);
     async function loadIdentity() {
@@ -163,7 +165,9 @@ export default function AccountScreen() {
     const uid=account?.user.id,role=account?.user.accountType,canRead=account?.features.canReadHoopFeed;
     if(!uid||!role){setStats(null);return;}
     if(!activeScreen)return;
-    setStats(previous=>previous?.owner===uid&&previous.role===role&&previous.canRead===Boolean(canRead)?previous:null);
+    // Reconcile counts from their authoritative sources on each focus; a failed
+    // request leaves counts unknown instead of displaying old values as current.
+    setStats(null);
     let live=true;
     const controller = new AbortController();
     let deadline: ReturnType<typeof setTimeout> | undefined;
