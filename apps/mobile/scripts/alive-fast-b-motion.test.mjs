@@ -28,3 +28,11 @@ test("the dock animates its glyph, preserves immediate peer navigation, and resp
   assert.match(root,/gestureEnabled: !peerRoutes\.has\(route\.name\) && !entryRoutes\.has\(route\.name\)/);
   assert.match(root,/contentStyle: \{ backgroundColor: theme\.background \}/);
 });
+
+test("shared Court buttons use immediate static feedback with Reduce Motion", () => {
+  const source = read("../components/CourtPress.tsx");
+  assert.match(source, /pressOpacity\.set\(reduced \? \.72 : withTiming\(/);
+  assert.match(source, /if\(!reduced && !disabled\)\{pressScale\.set\(withSpring/);
+  assert.match(source, /else\{pressScale\.set\(1\);pressOpacity\.set\(1\);\}/);
+  assert.match(source, /cancelAnimation\(pressOpacity\);\s*pressScale\.set\(1\);\s*pressOpacity\.set\(pressed\.current \? \.72 : 1\)/);
+});
