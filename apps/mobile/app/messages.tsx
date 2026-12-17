@@ -1,4 +1,5 @@
 import {NativeDirectMessages,nativeBasicDmEnabled} from "../components/NativeDirectMessages";
+import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {ConversationList,type ConversationListHandle} from "../components/chat/ConversationList";
 import {privateGroupNoticeEvent} from "../../../lib/hoopgroups/private-group-notice-route";
@@ -732,7 +733,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
               {item.sender_id===userId&&!item.reply_to_id&&item.body.trim()&&!item.body.trimStart().startsWith(">")?<Pressable accessibilityRole="button" accessibilityLabel="Forward my text" disabled={sending||offline} onPress={()=>{if(currentPage&&selected.status==="accepted"&&currentPage.rows.some(row=>row.id===item.id))setForwardSelection({scope:threadScope,sourceId:selected.id,messageId:item.id});}} hitSlop={{top:6,bottom:6,left:8,right:8}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>Forward</Text></Pressable>:null}
             </View>:null}
           </View></ChatMessageEnter></View>; }
-  return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
+  return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:Platform.OS==="ios"?["left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     {!embedded&&!opened?<OrangeIdentityHeader includeTopInset/>:null}
     <KeyboardAvoidingView style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>
       {opened&&selected?<GlassSurface navigation branded style={{borderRadius:25,marginHorizontal:9,marginTop:6,marginBottom:5}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
@@ -806,7 +807,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       <PrivateGroupChat key={privateNotice??"group-inbox"} owner={userId} contacts={privateContacts} noticeEvent={privateNotice}
         onClose={()=>{if(params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(false);}}/>
     :<ConversationList key={`inbox:${userId}:${mode}`} rows={matchingThreads} rowKey={row=>row.id} renderRow={inboxRow}
-      refreshControl={refreshControl} style={{flex:1}} contentStyle={{direction,padding:embedded?12:16,paddingBottom:embedded?120:35}}
+      refreshControl={refreshControl} style={{flex:1}} contentStyle={{direction,padding:embedded?12:16,paddingBottom:embedded?120:Platform.OS==="ios"?100:35}}
       header={<View style={{gap:embedded?8:12}}>      {!opened ? <View testID="hoopchat-inbox-heading" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
         <View style={{flex:1,minWidth:0,gap:4}}>
           <Text style={{...type("label",words.privateChat),color:theme.accentText}}>{words.privateChat}</Text>
@@ -825,10 +826,10 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
           onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1,borderRadius:22,backgroundColor:effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:effectiveFilter===key?theme.accent:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("All"):words[key])}}>{key==="all"?ft("All"):words[key]}</Text></Pressable>)}
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
-      {loading&&!visibleThreads.length?<HoopCheckLoading compact label="Loading conversations…" />:null}
+      {loading&&!visibleThreads.length?<ContentLoadingPlaceholder variant="inbox" label="Loading conversations…" />:null}
       {!opened&&!embedded&&nativeBasicDmEnabled?<Button secondary onPress={()=>router.push({pathname:"/messages",params:{dm:"1"}})}>Direct Messages</Button>:null}
       {offline?<Text style={{color:theme.muted}}>Reconnect to view or send messages.</Text>:null}
-      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:7,paddingVertical:12,alignItems:"center",paddingHorizontal:16}}>
+      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:10,paddingVertical:28,alignItems:"center",paddingHorizontal:16}}>
         <Ionicons name="chatbubbles-outline" size={32} color={theme.muted}/>
         <Text style={{color:theme.foreground,fontWeight:"800"}}>
           {effectiveFilter==="unread"?words.noUnread:effectiveFilter==="archived"?words.noArchived:mode==="requests"||effectiveFilter==="requests"?words.noRequests:words.noChats}

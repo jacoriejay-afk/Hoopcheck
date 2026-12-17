@@ -323,6 +323,8 @@ assert.match(feedModerationSource, /!\["discussion", "poll", "news", "story"\]\.
 
 assert.match(feedModerationSource, /const cleanupUploadedImages = async/, "uploaded photos must have failure cleanup");
 assert.match(feedModerationSource, /uploadedImagePaths\.push\(path\)/, "track each successfully uploaded photo for cleanup");
+assert.match(feedModerationSource, /const results = await Promise\.allSettled\(imageUploads\.map/, "await all bounded transfers before cleanup");
+assert.match(feedModerationSource, /results\.some\(result => result.status === "rejected"\)[\s\S]*?uploadedImagePaths\.push\(\.\.\.imageUploads\.map\(item=>item.path\)\);\s*await cleanupUploadedImages\(\)/, "clean every attempted unique path before any publication on upload failure");
 
 assert.match(feedModerationSource, /pollOptionValues\.length !== 1 \|\| typeof pollOptionValues\[0\] !== "string"/, "poll option payload must be one text field");
 

@@ -12,7 +12,7 @@ import {formatNativeNumber} from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import {useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo,useReducer} from "react";
-import {Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
+import {ActivityIndicator,Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File,Paths} from "expo-file-system";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {randomUUID} from "expo-crypto";
@@ -55,6 +55,7 @@ import {supabase} from "../src/lib/supabase";
 import {waitForPhotoForeground} from "../src/native/cameraForeground";
 import {useNetwork} from "../src/native/network";
 import {readWithDeadline} from "../src/native/readDeadline";
+import {verifyHoopCamEntry} from "../src/native/hoopCamEntryAccess";
 import {savePrivatePhotoDraft,restorePrivatePhotoDraft,deletePrivatePhotoDraft} from "../src/native/privateHoopCamPhotoDraft";
 import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
@@ -173,14 +174,11 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   if(lock.current||!current(epoch))return;
   lock.current=true;setBusy(true);setMessage("");
   try{
-   const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());
-   if(error||data.session?.user.id!==owner||!current(epoch))throw Error("Session changed");
-   const verified=await readWithDeadline(()=>supabase.auth.getUser(data.session!.access_token));
-   const after=await readWithDeadline(()=>supabase.auth.getSession());
-   if(verified.error||verified.data.user?.id!==owner||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==data.session!.access_token||!current(epoch))throw Error("Session changed");
+   await verifyHoopCamEntry(supabase,owner,()=>current(epoch));
+   if(!current(epoch))return;
    // Keep an existing highlight until the replacement has been accepted.
    setOpen(captureEpoch.current.begin());
-  }catch{if(current(epoch))setMessage("Unable to verify account access. Try again.");}
+  }catch{if(current(epoch))setMessage("Couldn’t open HoopCam. Tap Open HoopCam to try again.");}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  },[owner,current]);
  // A center-dock launch opens the existing permission surface immediately
@@ -247,34 +245,35 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   privatePhoto.current=value;setPhoto(value);setPhotoCaption("");setMessage("");
   return true;
  }
- async function fromGallery(){
+ async function fromGallery(cameraEpoch?:number){
   const epoch=generation.current;
-  if(purpose!=="highlight"||lock.current||!current(epoch))return;
+  if(purpose!=="highlight"||lock.current||(cameraEpoch!==undefined&&!captureEpoch.current.matches(cameraEpoch))||!current(epoch))return;
   const request=++galleryRevision.current;
+  const active=()=>mounted.current&&galleryRevision.current===request&&focused.current&&!invalidated.current&&(cameraEpoch===undefined||captureEpoch.current.matches(cameraEpoch));
   lock.current=true;setBusy(true);setMessage("");
   let selected:Photo|null=null,retained=false;
   try{
    await readCurrentOwnerToken();
    selected=await choosePhoto();
-   if(!selected||galleryRevision.current!==request||!focused.current||invalidated.current)return;
+   if(!selected||!active())return;
    // Android may briefly background this screen for its system picker.
    // A new authenticated foreground check is still required afterward.
-   await waitForPhotoForeground(()=>galleryRevision.current===request&&focused.current&&!invalidated.current);
+   await waitForPhotoForeground(active);
    await readCurrentOwnerToken();
-   if(galleryRevision.current===request){
-    if(retainPhoto(selected))retained=true;else setMessage(ct("photoFailed"));
+   if(active()){
+    if(retainPhoto(selected)){retained=true;if(cameraEpoch!==undefined){captureEpoch.current.invalidate();setOpen(null);}}else throw Error(ct("photoFailed"));
    }
-  }catch{if(galleryRevision.current===request&&focused.current)setMessage(ct("photoFailed"));}
+  }catch{if(active()){setMessage(ct("photoFailed"));if(cameraEpoch!==undefined)throw Error(ct("photoFailed"));}}
   finally{if(selected&&!retained&&selected.uri!==privatePhoto.current?.uri)discardCameraFile(selected.uri);lock.current=false;if(mounted.current)setBusy(false);}
  }
  function retainVideo(source:string){
   try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConsent(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");clearEditHistory();setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setOpen(null);setMessage("");return true;}catch{return false;}
  }
- async function videoFromGallery(){
+ async function videoFromGallery(cameraEpoch?:number){
   const epoch=generation.current;
-  if(purpose!=="highlight"||lock.current||open!==null||!current(epoch))return;
+  if(purpose!=="highlight"||lock.current||(open!==null&&cameraEpoch===undefined)||(cameraEpoch!==undefined&&!captureEpoch.current.matches(cameraEpoch))||!current(epoch))return;
   const request=++galleryRevision.current;
-  const active=()=>mounted.current&&galleryRevision.current===request&&focused.current&&!invalidated.current;
+  const active=()=>mounted.current&&galleryRevision.current===request&&focused.current&&!invalidated.current&&(cameraEpoch===undefined||captureEpoch.current.matches(cameraEpoch));
   lock.current=true;setBusy(true);setMessage("");
   let temporary:File|null=null,retained=false;
   try{
@@ -297,7 +296,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    if(!active())return;
    if(!retainVideo(temporary.uri))throw Error("Clip unavailable");
    retained=true;
-  }catch{if(active())setMessage("Choose an MP4 or MOV video up to 60 seconds and 50 MB, with a known duration.");}
+  }catch{if(active()){setMessage("Choose an MP4 or MOV video up to 60 seconds and 50 MB, with a known duration.");if(cameraEpoch!==undefined)throw Error(ct("videoFailed"));}}
   finally{if(temporary&&!retained)discardCameraFile(temporary.uri);lock.current=false;if(mounted.current)setBusy(false);}
  }
  function accept(epoch:number,capture:NativeCapture){
@@ -335,7 +334,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   const failure=useCallback(()=>{setMessage(socialFeedbackText(language,"previewError"));},[language]);
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
   const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
- if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{ft("Loading…")}</Text></View>;
+ if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><ActivityIndicator color={t.accent} accessibilityLabel={ft("Loading…")}/></View>;
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[
   {id:"looks",label:ct("looks"),icon:"color-palette-outline",available:hoopCamFiltersAvailable()},
@@ -348,7 +347,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  ];
  const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
- const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null;
+ const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)} onOpenGallery={purpose==="highlight"?(kind=>kind==="photo"?fromGallery(open):videoFromGallery(open)):undefined}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
  if(photo&&purpose==="highlight")return <>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
   openingCamera={busy||open!==null} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onSaveDraft={async edited=>{const epoch=generation.current;await savePrivatePhotoDraft(owner,edited,photoCaption,()=>current(epoch));}} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</>;
@@ -451,7 +450,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flexShrink:1}}>HoopCam</Text></View>
    </GlassSurface>
    <GlassCard style={{gap:10}}>
-    <Button disabled={busy||open!==null} onPress={()=>void start()}>{busy?"Checking access…":"Open HoopCam"}</Button>
+    <Button disabled={busy||open!==null} onPress={()=>void start()}>{busy?ft("Loading…"):"Open HoopCam"}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void fromGallery()}>{messagingCopy(language).photos}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void videoFromGallery()}>{ct("video")} · {messagingCopy(language).photos}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>

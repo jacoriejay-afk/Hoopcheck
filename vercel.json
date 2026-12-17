@@ -3,7 +3,6 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "feature/dm-1-basic-hoopchat": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
@@ -224,7 +223,9 @@
       "fix/hoopreels-completed-scan-evidence": false,
       "fix/reel-wait-for-captions-before-scan": false,
       "fix/reel-worker-install-ffmpeg": false,
-      "fix/build27-profile-community-polish": false
+      "fix/build27-profile-community-polish": false,
+      "fix/build26-recording-polish-20261217": false,
+      "feature/dm-1-basic-hoopchat": false
     }
   }
 }

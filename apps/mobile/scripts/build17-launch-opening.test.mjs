@@ -34,7 +34,7 @@ new Function("exports", "require", "React", compile("../components/AppOpening.na
 }, React);
 const Opening = exports.AppOpening;
 
-test("native opening follows all confirmed icon editions and clears immediately when ready", async () => {
+test("native opening retains the system splash background, respects icon accents and clears immediately when ready", async () => {
   const splash = JSON.parse(read("../app.json")).expo.plugins.find(x => Array.isArray(x) && x[0] === "expo-splash-screen")[1];
   const pickerNames = [...read("../components/AlternateIcons.tsx").matchAll(/name: "([A-Za-z]+)", label:/g)].map(m => m[1]);
   assert.deepEqual(Object.keys(palettes.openingPalettes), pickerNames);
@@ -44,7 +44,7 @@ test("native opening follows all confirmed icon editions and clears immediately 
   for (const name of pickerNames) {
     icon = name;
     await act(async () => { for (const fn of listeners) fn("active"); });
-    const palette = palettes.openingPalettes[name];
+    const palette = palettes.openingPalettes.Classic;
     const screen = tree.root.findByProps({ testID: "brand-app-opening" });
     const [mark, wordmark] = tree.root.findAllByType("Image");
     assert.equal(screen.props.style[1].backgroundColor, palette.background);
@@ -63,11 +63,11 @@ test("native opening follows all confirmed icon editions and clears immediately 
   for (const invalid of ["unknown", "__proto__"]) {
     icon = invalid;
     await act(async () => { for (const fn of listeners) fn("active"); });
-    assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Court.background);
+    assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Classic.background);
   }
   rejectRead = true;
   await act(async () => { for (const fn of listeners) fn("active"); });
-  assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Court.background);
+  assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Classic.background);
   reduced = true;
   await act(async () => tree.update(React.createElement(Opening, { ready: false })));
   assert.equal(tree.root.findAllByProps({ testID: "brand-opening-effect" }).length, 0);

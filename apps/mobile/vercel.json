@@ -3,7 +3,6 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "feature/dm-1-basic-hoopchat": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
@@ -170,7 +169,9 @@
       "fix/hoopreels-cleanup-credential-fence": false,
       "fix/hoopdata-provider-plan-isolation": false,
       "fix/team-hq-game-submission-scope": false,
-      "fix/build27-profile-community-polish": false
+      "fix/build27-profile-community-polish": false,
+      "fix/build26-recording-polish-20261217": false,
+      "feature/dm-1-basic-hoopchat": false
     }
   }
 }
