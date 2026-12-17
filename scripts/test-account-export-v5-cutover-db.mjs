@@ -150,7 +150,7 @@ test("badges rehearse the exact Founder cutoff, signed audiences, v6 export and 
   await assert.rejects(mutate(null,"select"),/Badge case unavailable/);
   await db.exec("RESET ROLE; UPDATE hoopcheck_premium_badges.rollout SET verified_export_and_erasure=false;");
   await assert.rejects(db.exec(loadSql("account_export_premium_badges_v6_rollback_review_only")),/Queued or ready exports/);
-  await db.exec("ROLLBACK; DELETE FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready');");
+  await db.exec("ROLLBACK; UPDATE hoopcheck_export_private.jobs SET expires_at=now()-interval '1 minute' WHERE id='"+job+"'; SELECT hoopcheck_export_private.expire_job('"+job+"');");
   await assert.rejects(db.exec(loadSql("account_export_premium_badges_v6_rollback_review_only")),/collected|retained|records/i);
   await db.exec("ROLLBACK; DELETE FROM public.profiles WHERE id IN ('"+owner+"','"+foreign+"'); DELETE FROM auth.users WHERE id IN ('"+owner+"','"+foreign+"');");
   for(const table of ["hoopcheck_premium_badges.collected","hoopcheck_premium_badges.selected","hoopcheck_founder_private.eligible_profiles"]){
