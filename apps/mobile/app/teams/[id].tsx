@@ -15,10 +15,11 @@ import { ClubPlayerReviews, ClubPlayerReviewCard } from "../../components/ClubPl
 import { readReviewAccess } from "../../src/native/reviewAccess";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { Button } from "../../src/primitives";
-import { useCachedRead, useNetwork } from "../../src/native/network";
+import { useNetwork } from "../../src/native/network";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Reveal, Skeleton } from "../../components/Motion";
-import { visibleDirectoryDetail } from "../../src/native/directoryDetailTransition";
+import { useDirectoryTeamDetail } from "../../src/native/useDirectoryTeamDetail";
+import {DirectoryOfflineState,DirectoryLastUpdated} from "../../components/DirectoryOfflineState";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
 import { useEffect, useRef, useState } from "react";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
@@ -32,7 +33,6 @@ import { supabase } from "../../src/lib/supabase";
 
 const reviewOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type ReviewSummary = { id: string; overall_rating: number | null; title: string | null; body: string | null; created_at: string; player_season: string | null; is_anonymous: boolean };
-type Team = { logo_url?: string | null; logo_bg?: string | null; id: string; name: string; country: string | null; city: string | null; league_name: string | null; website: string | null };
 
 export default function TeamDetailScreen() {
   const theme = useEntryTheme();
@@ -40,7 +40,6 @@ export default function TeamDetailScreen() {
   const direction=nativeDirection(language);
   const styles = createStyles(theme);
   const router = useRouter();
-  const { read, savedAt } = useCachedRead();
   const { revision, offline } = useNetwork();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshId, setRefreshId] = useState(0);
@@ -48,12 +47,12 @@ export default function TeamDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const [panel, setPanel] = useState<{ id: string | undefined; value: TeamReferenceTab }>();
   const tab = panel && panel.id === id && (panel.value !== "Roster" || nativeVerifiedRosterEnabled) ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
-  const [team, setTeam] = useState<Team | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+
 
   const { account } = useNativeAccount();
   const focused = useActiveScreen();
+  const {data:currentTeam,loading,savedAt}=useDirectoryTeamDetail(false,id,refreshId,focused);
+  useEffect(()=>{if(!loading)setRefreshing(false);},[loading]);
   const owner = account?.user.id;
   const [authRevision, setAuthRevision] = useState(0);
   const authGeneration = useRef(0);
@@ -108,29 +107,12 @@ export default function TeamDetailScreen() {
     return () => { alive=false;controller.abort();clearTimeout(deadline); };
   },[id,owner,offline,focused,reviewScope,account?.user.accountType,account?.tier,tab]);
 
-  useEffect(() => {
-    let alive = true;
-    async function load() {
-      setLoading(true);
-      if (!id) { setError(true); setLoading(false); return; }
-      const { data, error: queryError } = await read(`teams:profile:${id}`, () => supabase.from("teams").select("id,name,country,city,league_name,logo_url,logo_bg").eq("id", id).eq("active", true).eq("basketball_type", "mens").maybeSingle());
-      if (!alive) return;
-      if (queryError || !data) { setError(true); setTeam(null); } else { setError(false); setTeam(data as Team); }
-      setLoading(false);
-      setRefreshing(false);
-    }
-    void load();
-    return () => { alive = false; };
-  }, [id, revision, refreshId, offline, read]);
-
-
-  const currentTeam = visibleDirectoryDetail(id, team, error);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingBottom: 100 }]}>
-        <OfflineBanner savedAt={savedAt} />
+        <OfflineBanner savedAt={null} /><DirectoryLastUpdated savedAt={savedAt}/>
         {currentTeam ? <Reveal key={currentTeam.id}><TeamReferenceHero team={currentTeam} /></Reveal> : null}
-        {loading ? <Skeleton profile={!currentTeam} compact={Boolean(currentTeam)} /> : !currentTeam ? (
+        {loading&&!currentTeam ? <Skeleton profile /> : !currentTeam&&offline ? <DirectoryOfflineState retry={()=>setRefreshId(value=>value+1)}/> : !currentTeam ? (
           <View style={styles.empty}><Text accessibilityRole="header" style={styles.title}>Team unavailable</Text><Text style={styles.body}>This team may have been removed or is not currently listed.</Text><Button secondary onPress={()=>setRefreshId(value=>value+1)}>Try again</Button></View>
         ) : (
           <>

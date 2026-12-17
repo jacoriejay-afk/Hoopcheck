@@ -27,7 +27,7 @@ test("compact V3 removes oversized editorial captions without dropping data feat
   assert.match(feed, /canReadHoopFeed/);
   assert.match(live, /canUseLiveGameChat/);
   assert.match(groups, /readClubGroups/);
-  assert.match(player, /readPlayerProfile/);
+  assert.match(player, /readAuthorizedPlayer/);
 });
 
 test("navigation switches tabs immediately and preserves accessible selection", () => {

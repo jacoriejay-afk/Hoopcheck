@@ -1,3 +1,5 @@
+import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
+import type {PlayerViewer} from "../src/native/playerProfiles";
 import { CourtCardPress } from "../components/CourtCardPress";
 import { Sheet } from "../components/Sheet";
 import { useHaptics } from "../src/native/haptics";
@@ -14,7 +16,7 @@ import { ProfileAvatar } from "../components/ProfileAvatar";
 import { readPlayerDirectory, type PlayerCard } from "../src/native/playerDirectory";
 import { PlayerAccess } from "../components/PlayerAccess";
 import { Input, Button } from "../src/primitives";
-import { useCachedRead, useNetwork } from "../src/native/network";
+import { useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
@@ -30,17 +32,16 @@ import { supabase } from "../src/lib/supabase";
 
 const PAGE_SIZE = 30;
 
-export default function PlayersScreen() { return <PlayerAccess>{() => <PlayerDirectory />}</PlayerAccess>; }
+export default function PlayersScreen() { return <PlayerAccess>{viewer => <PlayerDirectory viewer={viewer}/>}</PlayerAccess>; }
 
-function PlayerDirectory() {
+function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
-  const { read, savedAt } = useCachedRead();
-  const { revision } = useNetwork();
+  const { revision,offline } = useNetwork();
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const [matching,setMatching]=useState(false),[criteria,setCriteria]=useState(emptyOpportunityCriteria);
   const [items, setItems] = useState<PlayerCard[]>([]);
@@ -69,7 +70,10 @@ function PlayerDirectory() {
       setRefreshing(false);
       return;
     }
-    const { data, error: queryError } = await Promise.resolve().then(() => read(`players:privacy-v3:${search.trim().toLowerCase()}:${start}`, () => readPlayerDirectory(supabase, search, start, PAGE_SIZE))).catch(() => ({ data: null, error: new Error("Player directory unavailable") }));
+    const { data, error: queryError } = await Promise.resolve().then(() => {
+      if(offline)throw Error("Player access requires a connection");
+      return readPlayerDirectory(supabase,search,start,PAGE_SIZE);
+    }).catch(() => ({ data: null, error: new Error("Player directory unavailable") }));
     if (currentRequest !== requestId.current) return;
     if (queryError) {
       setError("We couldn’t load player profiles. Check your connection and try again.");
@@ -82,7 +86,7 @@ function PlayerDirectory() {
     setItems(append ? current => [...new Map([...current, ...page].map(row => [row.id, row])).values()] : page);
     setOffset(start);
     setLoading(false); setRefreshing(false);
-  }, [read]);
+  }, [offline]);
 
   function updateTerm(value: string) {
     setTerm(value); setLoading(true);
@@ -126,7 +130,7 @@ function PlayerDirectory() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           ListHeaderComponent={<>
-<OfflineBanner savedAt={savedAt} />
+<OfflineBanner savedAt={null} />
       <View style={styles.header}>
         {PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready"&&<Button secondary onPress={()=>router.push("/player-market" as "/players")}>Player Market</Button>}
         <View style={styles.searchRow}>
@@ -144,7 +148,7 @@ function PlayerDirectory() {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} accessibilityActions={[{name:"peek",label:"Preview profile"}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="peek")setPeekId(item.id);}} onLongPress={()=>{if(target==="Cell"){haptic("tab");setPeekId(item.id);}}} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
+            <CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} accessibilityActions={[{name:"peek",label:"Preview profile"}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="peek")setPeekId(item.id);}} onLongPress={()=>{if(target==="Cell"){haptic("tab");setPeekId(item.id);}}} onPressIn={()=>prefetchPlayerProfile(viewer,item.id,offline)} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
               <ProfileAvatar url={target==="Cell" ? item.avatar_url : null} name={item.display_name || item.username || "Player"} size={44} />
               <View style={styles.cardBody}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>

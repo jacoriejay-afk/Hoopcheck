@@ -13,7 +13,7 @@ import { EntityArtwork } from "./EntityArtwork";
 import { CountryChip } from "../components/DirectoryIdentity";
 import { Input, Button } from "../src/primitives";
 import { Sheet } from "../components/Sheet";
-import { useCachedRead, useNetwork } from "../src/native/network";
+import { useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { ContentLoadingPlaceholder } from "./ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
@@ -25,14 +25,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { nativeDirection } from "../src/native/languageCopy";
-import { teamDirectoryQuery, cleanTeamSearch, TEAM_PAGE_SIZE, mergeTeamDirectoryRows, teamDirectoryScope, EMPTY_TEAM_FACET, type TeamFacet } from "../src/native/teamDirectory";
+import { cleanTeamSearch, TEAM_PAGE_SIZE, mergeTeamDirectoryRows, teamDirectoryScope, EMPTY_TEAM_FACET, type TeamFacet } from "../src/native/teamDirectory";
 import { TeamDirectoryFilters } from "./TeamDirectoryFilters";
-import { supabase } from "../src/lib/supabase";
+import {directoryTeamPage,prefetchTeamDetail,readViewedDirectory} from "../src/native/directoryPerformance";
+import {DirectoryLastUpdated,DirectoryOfflineState} from "./DirectoryOfflineState";
+import {useActiveScreen} from "../src/native/useActiveScreen";
 
 type Team = { logo_url?: string | null; logo_bg?: string | null; id: string; name: string; country: string | null; city: string | null; league_name: string | null; website?: string | null };
 const PAGE_SIZE = TEAM_PAGE_SIZE;
 
 export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
+ const {directoryRevision}=useNetwork();
+ return <TeamDirectoryContent key={String(directoryRevision)+":"+women} women={women}/>;
+}
+function TeamDirectoryContent({women}:{women:boolean}) {
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
@@ -44,8 +50,9 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
   const countryLabel=(value:string)=>directoryCountryLabel(language,value,countryFlag(value));
   const reviewMode = view === "reviews";
   const profileRoute = (id: string) => ({ pathname: women ? "/womens/[id]" as const : "/teams/[id]" as const, params: reviewMode ? { id, tab: "reviews" } : { id } });
-  const { read, savedAt } = useCachedRead();
-  const { revision } = useNetwork();
+  const { revision,offline } = useNetwork();
+  const focused=useActiveScreen();
+  const [savedAt,setSavedAt]=useState<number|null>(null);
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const requestId = useRef(0);
   const loadingRequest = useRef<number | null>(null);
@@ -69,32 +76,37 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
     setError("");
     const clean = cleanTeamSearch(search);
     const scope = teamDirectoryScope(women,clean,facet);
-    const { data, error: queryError } = await Promise.resolve().then(() => read(`team-directory:${scope}:${start}`, () => teamDirectoryQuery(supabase, women, clean, start, facet))).catch(() => ({ data: null, error: true }));
-    if (currentRequest !== requestId.current) return;
-    loadingRequest.current = null;
-    if (queryError) {
+    const show=(rows:Team[],stamp:number|null)=>{
+      if(currentRequest!==requestId.current)return;
+      setSavedAt(stamp);
+      setHasMore(rows.length>PAGE_SIZE);
+      const page=rows.slice(0,PAGE_SIZE);
+      setItems(current=>mergeTeamDirectoryRows(append?current:[],page));
+      appliedScope.current=scope;
+      setOffset(start);
+      setLoading(false);
+    };
+    const result=await readViewedDirectory(directoryTeamPage(women,clean,start,facet),offline,
+      append?undefined:entry=>show(entry.data,entry.fetchedAt));
+    if(currentRequest!==requestId.current)return;
+    loadingRequest.current=null;
+    if(result.error){
       setError("unavailable");
-      if (!append) { setItems([]); setHasMore(false); setOffset(0); appliedScope.current = null; }
-      setLoading(false); setRefreshing(false); return;
-    }
-    const rows = (data ?? []) as Team[];
-    setHasMore(rows.length > PAGE_SIZE);
-    const page = rows.slice(0, PAGE_SIZE);
-    setItems(current => mergeTeamDirectoryRows(append ? current : [], page));
-    appliedScope.current = scope;
-    setOffset(start);
+      if(!append){setItems([]);setHasMore(false);setOffset(0);setSavedAt(null);appliedScope.current=null;}
+    }else show(result.data??[],result.savedAt);
     setLoading(false); setRefreshing(false);
-  }, [read, women, facet]);
+  }, [women, facet,offline]);
 
 
 
   useEffect(() => {
+    if(!focused)return;
     const timer = setTimeout(() => {
       setAppliedTerm(term.trim());
       void load(term, 0, false);
     }, term.trim() ? motion.searchDelay : 0);
     return () => { clearTimeout(timer); requestId.current += 1; loadingRequest.current = null; appliedScope.current = null; };
-  }, [term, revision, load]);
+  }, [term, revision, load,focused]);
 
   async function nextPage() {
     if (loadingRequest.current !== null || loading || refreshing || !hasMore || cleanTeamSearch(term) !== cleanTeamSearch(appliedTerm) || appliedScope.current !== teamDirectoryScope(women,appliedTerm,facet)) return;
@@ -124,7 +136,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           ListHeaderComponent={<>
-<OfflineBanner savedAt={savedAt} />
+<OfflineBanner savedAt={null} /><DirectoryLastUpdated savedAt={savedAt}/>
       <View style={styles.header}>
         {reviewMode?<BrandHeading accessibilityRole="header" size="page">{ft("Find team reviews")}</BrandHeading>:null}
         <Text style={styles.subtitle}>{copy("browse")}</Text>
@@ -144,7 +156,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
         {!term && !facet.country ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         <Text style={styles.count}>{loading?copy("loading"):copy("count",formatNativeNumber(language,items.length)+(hasMore?"+":""))}</Text>
       </View>
-      {error ? <View style={styles.errorBox}><Text style={styles.error}>{copy("error")}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
+      {error&&!offline ? <View style={styles.errorBox}><Text style={styles.error}>{copy("error")}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
           </>}
           data={items}
           keyExtractor={item => item.id}
@@ -152,7 +164,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <CourtCardPress accessibilityRole="link" accessibilityLabel={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint={copy("teamHint")} accessibilityActions={[{name:"teamActions",label:copy("teamActions")}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
+            <CourtCardPress accessibilityRole="link" accessibilityLabel={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")} accessibilityHint={copy("teamHint")} accessibilityActions={[{name:"teamActions",label:copy("teamActions")}]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "teamActions") setPreview(item); }} onLongPress={() => setPreview(item)} onPressIn={()=>prefetchTeamDetail(women,item.id,offline)} onPress={() => router.push(profileRoute(item.id))} style={styles.card}>
               <EntityArtwork name={item.name} kind={women ? "women" : "teams"} size={46} logoUrl={target==="Cell" ? item.logo_url : null} logoBg={item.logo_bg} publicDirectoryLogo />
               <View style={styles.cardBody}>
                 <Text style={styles.teamName}>{item.name}</Text>
@@ -164,7 +176,7 @@ export function TeamDirectoryScreen({ women = false }: { women?: boolean }) {
               <Ionicons accessible={false} name={direction === "rtl" ? "chevron-back" : "chevron-forward"} size={17} color={theme.muted} />
             </CourtCardPress>
           )}
-          ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="teams" label={copy("loading")} /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>{copy("noResults")}</Text></View>)}
+          ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="teams" label={copy("loading")} /> : offline&&error ? <DirectoryOfflineState retry={refresh}/> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No teams found")}</Text><Text style={styles.emptyText}>{copy("noResults")}</Text></View>)}
           ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>{ft("Team data can change. Confirm contract details directly before signing.")}</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}
