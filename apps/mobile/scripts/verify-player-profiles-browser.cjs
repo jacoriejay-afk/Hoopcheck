@@ -39,12 +39,11 @@ async function verify(browser,theme,role='player'){
     assert.ok(/^\(expires_at\.is\.null,expires_at\.gt\./.test(url.searchParams.get('or')??''));
     return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'0-4/5'}});
   }
-  if(url.pathname==='/rest/v1/follow_relationships'){
-    assert.equal(request.method(),'HEAD');
-    assert.equal(url.searchParams.get('select'),'id');
-    assert.equal(url.searchParams.get('follower_id'),'eq.'+uid);
-    assert.ok((request.headers().prefer??'').includes('count=exact'));
-    return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'0-1/2'}});
+  if(url.pathname==='/rest/v1/rpc/get_public_follow_list'){
+    assert.equal(request.method(),'POST');
+    assert.equal(request.headers().authorization,'Bearer '+token);
+    assert.deepEqual(request.postDataJSON(),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});
+    return json([{target_type:'player',target_id:target},{target_type:'player',target_id:target},{target_type:'team',target_id:privateId}]);
   }
   throw Error('Raw profile query is forbidden in this fixture: '+url.pathname);
   }
@@ -63,7 +62,7 @@ async function verify(browser,theme,role='player'){
    countryPublic=true;await page.reload();await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Hidden exact location',{exact:true}).waitFor();await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
    const privateStart=queries.length;
    await page.goto(`${base}/players/${privateId}`);await page.getByText('This profile is unavailable for your account.',{exact:true}).waitFor();assert.ok(queries.slice(privateStart).every(path=>path.includes('/rpc/')||path==='/rest/v1/user_blocks'));
-   await page.goto(`${base}/players/${uid}`);await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByRole('heading',{name:'HoopMilestones · Career history',exact:true}).scrollIntoViewIfNeeded();assert.equal(await page.getByRole('heading',{name:'Profile highlights'}).count(),0);await page.getByText('Recorded stops',{exact:true}).waitFor();await page.getByText('Private career stop · visible to you',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page,{path:`/tmp/hoopcheck-native-ui/career-stats-${theme}.png`,fullPage:true});await page.getByRole('tab',{name:'Career Passport',exact:true}).click();await page.getByRole('button',{name:'Preview Player Passport',exact:true}).click();await page.getByText('Your Player Passport',{exact:true}).waitFor();
+   await page.goto(`${base}/players/${uid}`);await page.getByLabel('1 Following',{exact:true}).waitFor();await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByRole('heading',{name:'HoopMilestones · Career history',exact:true}).scrollIntoViewIfNeeded();assert.equal(await page.getByRole('heading',{name:'Profile highlights'}).count(),0);await page.getByText('Recorded stops',{exact:true}).waitFor();await page.getByText('Private career stop · visible to you',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page,{path:`/tmp/hoopcheck-native-ui/career-stats-${theme}.png`,fullPage:true});await page.getByRole('tab',{name:'Career Passport',exact:true}).click();await page.getByRole('button',{name:'Preview Player Passport',exact:true}).click();await page.getByText('Your Player Passport',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Export & share PDF',exact:true}).click();await page.getByText('Passport file sharing is available in the iOS and Android app.',{exact:true}).waitFor();
    await require("./compact-layout.cjs").capture(page,{path:`/tmp/hoopcheck-native-ui/passport-owner-${theme}.png`,fullPage:true});
   }
