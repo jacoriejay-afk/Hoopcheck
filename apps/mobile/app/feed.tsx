@@ -141,7 +141,6 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const uid = account?.user.id;
   const canRead = Boolean(uid && account?.features.canReadHoopFeed && !offline);
   const canWrite = Boolean(uid && account?.features.canWriteHoopFeed && !offline);
-  useNativeChromeHidden(focusedPost || (immersive && canRead));
   useEffect(()=>setImmersive(false),[uid]);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [deleteIntent, setDeleteIntent] = useState<{scope:string;postId:string;commentId?:string;reply?:boolean}|null>(null);
@@ -155,6 +154,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const tagEntryConsumed=useRef(false);
   const [mediaMode, setMediaMode] = useState(false);
   const [reels, setReels] = useState(initialReels && nativeCuratedReelsEnabled);
+  useNativeChromeHidden(focusedPost || (immersive && canRead) || (Platform.OS==="ios" && reels));
   const [savedMode, setSavedMode] = useState<{ owner: string; enabled: boolean }>({ owner: "", enabled: false });
   const savedOnly = !reels && savedMode.owner === uid && savedMode.enabled;
   const [explore, setExplore] = useState<{ owner: string; active: boolean; search: string; applied: string; filter: ExploreFilter; target: ExploreTarget }>({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" });
@@ -857,10 +857,10 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {message ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text> : null}
       </View> : null}
     </FeedCommentPanel>;
-  if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{flex:1,justifyContent:"center"}}><HoopCheckLoading label={social("feedChecking")} /></View></View>;
+  if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{width:"100%",maxWidth:680,alignSelf:"center",paddingHorizontal:16,paddingTop:14}}><ContentLoadingPlaceholder variant="feed" label={social("feedChecking")} /></View></View>;
   if (!account || !canRead) return <SafeAreaView edges={["left","right"]} style={{flex:1,direction:nativeDirection(language),backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
-    <ScrollView contentContainerStyle={{paddingBottom:100}}><View testID="feed-access-court" style={{margin:16,padding:18,gap:14,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.accent}}>
+    <ScrollView contentContainerStyle={{paddingBottom:Platform.OS==="ios"?140:100}}><View testID="feed-access-court" style={{margin:16,padding:18,gap:14,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.accent}}>
       <Ionicons accessible={false} name="chatbubbles-outline" color={theme.accentText} size={32}/>
       <BrandHeading accessibilityRole="header" size="hero">HoopFeed</BrandHeading>
       <Text style={textStyle}>{accessCopy}</Text>

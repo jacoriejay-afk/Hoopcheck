@@ -3,7 +3,6 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "polish/ios-tipoff-interaction": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
@@ -171,7 +170,9 @@
       "fix/hoopdata-provider-plan-isolation": false,
       "fix/team-hq-game-submission-scope": false,
       "fix/build27-profile-community-polish": false,
-      "design/asphalt-home-native": false
+      "design/asphalt-home-native": false,
+      "fix/build26-recording-polish-20261217": false,
+      "polish/ios-tipoff-interaction": false
     }
   }
 }

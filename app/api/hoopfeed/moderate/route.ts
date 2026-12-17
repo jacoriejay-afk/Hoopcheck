@@ -253,8 +253,11 @@ export async function POST(request: Request) {
       const scoresValid = (scoreFor === null && scoreAgainst === null) || (Number.isInteger(scoreFor) && Number.isInteger(scoreAgainst) && scoreFor! >= 0 && scoreFor! <= 300 && scoreAgainst! >= 0 && scoreAgainst! <= 300);
       if (!gameDayTeam || !gameDayOpponent || gameDayTeam.toLocaleLowerCase() === gameDayOpponent.toLocaleLowerCase() || !scoresValid) return NextResponse.json({ allowed: false, message: "Add two different teams and enter both final scores, or leave both scores blank until after the game." }, { status: 400 });
     }
-    const { data: sub } = await db.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle();
-    const { data: adminRoleRows } = await db.from("admin_roles").select("role").eq("user_id", user.id);
+    // Independent entitlement reads can run concurrently without changing authorization.
+    const [{ data: sub }, { data: adminRoleRows }] = await Promise.all([
+      db.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle(),
+      db.from("admin_roles").select("role").eq("user_id", user.id),
+    ]);
     const isAdmin = (adminRoleRows || []).some((r: any) => String(r?.role || "").trim().toLowerCase() === "admin");
     const entitlements = getHoopCheckEntitlements({ accountType: profile?.account_type, subscription: sub, isAdmin });
     if (!entitlements.canWriteHoopFeed) return NextResponse.json({ allowed: false, message: "An active Pro or Premium membership is required to use HoopFeed." }, { status: 403 });
@@ -557,11 +560,13 @@ export async function POST(request: Request) {
     const imageOriginHints = await Promise.all(allImages.map(async photo=>detectDeclaredImageAI(new Uint8Array(await photo.arrayBuffer()),photo.type)));
     if(!isStory&&imageOriginHints.some(Boolean)&&!readFeedDisclosure(text))return NextResponse.json({allowed:false,message:"An image contains metadata indicating possible generative AI use. Review the source and add #AIGenerated, #AIEdited, or #AISourceUncertain before posting."},{status:400});
     const moderationText = [text, ...(postKind === "poll" ? pollOptions ?? [] : []), location].filter(Boolean).join("\n");
-    const result = await moderate(moderationText, allImages[0] ?? null);
+    // Independent safety checks run concurrently, but every decision must pass
+    // before any storage upload or publication. The first rejection retains priority.
+    const [result, ...otherPhotoResults] = await Promise.all([
+      moderate(moderationText, allImages[0] ?? null),
+      ...allImages.slice(1).map(photo => moderate("", photo)),
+    ]);
     if (!result.allowed) return NextResponse.json({ allowed: false, message: result.message }, { status: result.status });
-
-    // Moderate every attached photo before any storage upload or publication.
-    const otherPhotoResults = await Promise.all(allImages.slice(1).map(photo => moderate("", photo)));
     const photoRejection = otherPhotoResults.find(decision => !decision.allowed);
     if (photoRejection) return NextResponse.json({ allowed: false, message: photoRejection.message }, { status: photoRejection.status });
 
@@ -591,14 +596,23 @@ export async function POST(request: Request) {
         console.error("HoopFeed orphaned photo cleanup threw:", cleanupError);
       }
     };
-    for (const f of allImages) {
-      const path = user.id + "/" + crypto.randomUUID() + "." + IMAGE_EXTENSIONS[f.type];
+    // At most four bounded photos; reserve unique paths before any write.
+    // Wait for every transfer to settle before cleanup, never race a sibling upload.
+    const imageUploads = allImages.map(f => ({f,path:user.id + "/" + crypto.randomUUID() + "." + IMAGE_EXTENSIONS[f.type]}));
+    const results = await Promise.allSettled(imageUploads.map(async ({f,path}) => {
       const bytes = Buffer.from(await f.arrayBuffer());
       const { error } = await db.storage.from("hoopfeed-private-images").upload(path,bytes,{contentType:f.type,cacheControl:"31536000",upsert:false});
-      if (error) {
-        await cleanupUploadedImages();
-        return NextResponse.json({ allowed:false,message:"Photo upload failed. Your post was not published." },{status:400});
-      }
+      if (error) throw Error("Photo upload failed");
+      return path;
+    }));
+    if (results.some(result => result.status === "rejected")) {
+      // No publication has been attempted. Include every reserved path, including
+      // ambiguous failures, since the server may have accepted a failed response.
+      uploadedImagePaths.push(...imageUploads.map(item=>item.path));
+      await cleanupUploadedImages();
+      return NextResponse.json({ allowed:false,message:"Photo upload failed. Your post was not published." },{status:400});
+    }
+    for (const {path} of imageUploads) {
       uploadedImagePaths.push(path);
       image_urls.push("hoopfeed-private-images/" + path);
     }

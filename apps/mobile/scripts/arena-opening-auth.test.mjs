@@ -11,7 +11,7 @@ test("native cold open decorates the existing startup gate without delaying read
   assert.match(opening, /fadeDuration=\{0\}/);
   assert.doesNotMatch(opening, /setTimeout|useVideoPlayer|withRepeat/);
   assert.match(opening, /useMotionSetting/);
-  assert.match(opening, /entering=\{reduced \? undefined : logoReveal\}/);
+  assert.match(opening, /entering=\{reduced \|\| decorative \? undefined : logoReveal\}/);
   assert.match(lock, /<AppOpening ready=\{false\} \/>/);
   assert.match(root, /<AppOpening ready=\{false\} decorative \/>/);
   assert.match(root, /exiting=\{reduced \? undefined : launchHandoff\}/);

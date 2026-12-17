@@ -33,6 +33,8 @@ function load(name, state, overrides = {}) {
     '../src/native/mfa': { useMfaSession: () => ({ phase: 'ready', state: null, error: '', verifiedRevision: 0, retry() {} }) },
     './MfaChallenge': { MfaChallenge: 'MfaChallenge' },
     './Motion': { Reveal: ({ children }) => children },
+    '../src/motion/Provider': { useMotionSetting: () => false },
+    'react-native-reanimated': { default: { View: 'AnimatedView' }, FadeIn: { duration: () => ({}) }, FadeInUp: { duration: () => ({}) } },
     '../assets/hoopcheck-mark.png': 1,
     'expo-local-authentication': { authenticateAsync: async () => ({ success: true }) },
     'expo-secure-store': { getItemAsync: async () => null },
@@ -311,5 +313,22 @@ test('Tip-Off dark previews and persists without changing app lock or role', asy
   assert.equal(writes[0].theme,'dark');
   assert.equal(Object.hasOwn(writes[0],'role'),false);
   assert.equal(state.preferences.appLock,true);
+  await act(async()=>tree.unmount());
+});
+
+// Automatic unlock is one attempt after owner-scoped restore, not a bypass.
+test("automatic Face ID cancellation keeps the lock and manual retry available", async () => {
+  let attempts=0;
+  const Component=load("AppLock",{ready:true,preferences:{appLock:true}}, {
+    "react-native": {Platform:{OS:"ios"},Modal:"Modal",Pressable:"Pressable",Text:"Text",View:"View",AppState:{currentState:"active",addEventListener:()=>({remove(){}})}},
+    "expo-local-authentication": {hasHardwareAsync:async()=>true,isEnrolledAsync:async()=>true,authenticateAsync:async()=>({success:++attempts>1})},
+  });
+  const tree=await render(Component,{authReady:true,protectedScreen:true,userId:"user-a"});
+  await act(async()=>{await tick();});
+  assert.equal(attempts,1);
+  assert.equal(tree.root.findByType("Modal").props.visible,true);
+  await act(async()=>{await tree.root.findAllByType("Pressable")[0].props.onPress();});
+  assert.equal(attempts,2);
+  assert.equal(tree.toJSON(),null);
   await act(async()=>tree.unmount());
 });
