@@ -19,6 +19,7 @@ import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { nativeVerifiedRosterEnabled } from "../src/native/verifiedClubRoster";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { nativeArenaSelfEnabled } from "../src/native/arenaSelfCheckIn";
+import {nativeTeamFixtureIntakeEnabled,teamFixtureIntakeRole} from "../src/native/teamFixtureIntake";
 import { nativeArenaClubEnabled } from "../src/native/arenaClubSetup";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/player-market/player-market-release";
@@ -79,6 +80,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Agent Studio",href:"/account/agent-studio",group:"Workspaces",eligible:agent,available:true},
   {title:"Club staff",href:"/account/team-hq-staff",group:"Workspaces",eligible:coach||role==="manager",available:process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED==="true"},
   {title:"Premium Club Overview",href:"/account/club-admin-overview",group:"Workspaces",eligible:role==="club_admin"&&account.hasPaidMembership&&account.tier==="premium",available:process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_CLUB_OVERVIEW==="true",aliases:["Club overview","club admin"]},
+  {title:"Team fixture proposals",href:"/account/team-fixtures",group:"Workspaces",eligible:teamFixtureIntakeRole(role),available:nativeTeamFixtureIntakeEnabled},
   {title:"Arena club setup",href:"/account/arena-club-setup",group:"Workspaces",eligible:coach||role==="manager"||role==="club_admin"||role==="admin",available:nativeArenaClubEnabled},
   {title:"Owner HQ",href:"/account/owner-hq",group:"Workspaces",eligible:!!account.workspaces?.owner,available:true},
   {title:"Ambassador HQ",href:"/account/ambassador-hq",group:"Workspaces",eligible:!!account.workspaces?.ambassador,available:true},

@@ -60,6 +60,18 @@ BEGIN
  RETURN QUERY SELECT x.section,x.payload FROM hoopcheck_export_private.historical_career_owned(p_owner) x;
 END $career$;
 REVOKE ALL ON FUNCTION hoopcheck_export_private.historical_career_v5_owned(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION hoopcheck_export_private.achievement_claims_v5_owned(p_scope text,p_owner uuid)
+RETURNS TABLE(section text,payload jsonb) LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $awards$
+BEGIN
+ IF p_scope IS DISTINCT FROM 'owned-records-v5-comment-checks' THEN RETURN; END IF;
+ IF p_owner IS NULL THEN RAISE EXCEPTION 'Verified owner required'; END IF;
+ IF to_regclass('hoopcheck_achievement_private.claims') IS NULL THEN RETURN; END IF;
+ RETURN QUERY SELECT 'player_achievement_claims'::text,to_jsonb(r) FROM (
+  SELECT id,kind,title,awarding_body,awarded_on,evidence_url,status,created_at,reviewed_at,review_note
+  FROM hoopcheck_achievement_private.claims WHERE player_id=p_owner
+ ) r;
+END $awards$;
+REVOKE ALL ON FUNCTION hoopcheck_export_private.achievement_claims_v5_owned(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 CREATE OR REPLACE FUNCTION hoopcheck_export_private.work_one() RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE pol hoopcheck_export_private.policy%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; n bigint; attachment_receipt jsonb; expired_id uuid;
 BEGIN
@@ -156,6 +168,8 @@ BEGIN
  SELECT x.section,x.payload FROM hoopcheck_export_private.comment_checks_owned(j.scope_version,j.owner_id) x
  UNION ALL
  SELECT x.section,x.payload FROM hoopcheck_export_private.historical_career_v5_owned(j.scope_version,j.owner_id) x
+ UNION ALL
+ SELECT x.section,x.payload FROM hoopcheck_export_private.achievement_claims_v5_owned(j.scope_version,j.owner_id) x
   ) q LIMIT pol.max_rows+1;
   GET DIAGNOSTICS n=ROW_COUNT;
   IF n>pol.max_rows THEN RAISE EXCEPTION 'Export exceeds approved row limit'; END IF;

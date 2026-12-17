@@ -10,7 +10,7 @@ DO $guard$ BEGIN
  THEN RAISE EXCEPTION 'Disable export and drain active jobs first'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
  WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()')
- AND md5(p.prosrc)='4de0a9148a5d25d46917c31421124307'
+ AND md5(p.prosrc)='c7c010e3e9d60b7d047be8c808906221'
  AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef
  AND p.proconfig=ARRAY['search_path=""']
  AND p.proacl=ARRAY['postgres=X/postgres'::aclitem,'service_role=X/postgres'::aclitem])
@@ -136,4 +136,5 @@ BEGIN
 END $f$;
 DROP FUNCTION hoopcheck_export_private.comment_checks_owned(text,uuid);
 DROP FUNCTION hoopcheck_export_private.historical_career_v5_owned(text,uuid);
+DROP FUNCTION hoopcheck_export_private.achievement_claims_v5_owned(text,uuid);
 COMMIT;

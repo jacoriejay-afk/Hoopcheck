@@ -37,6 +37,11 @@ DO $career$ BEGIN
  END;
 END $career$;
 \ir ../candidates/account_export_historical_career_projection_review_only.sql
+CREATE SCHEMA hoopcheck_achievement_private;
+CREATE TABLE hoopcheck_achievement_private.claims(id uuid,player_id uuid,kind text,title text,awarding_body text,awarded_on date,evidence_url text,status text,created_at timestamptz,reviewed_at timestamptz,review_note text,reviewed_by uuid);
+INSERT INTO hoopcheck_achievement_private.claims(id,player_id,title,status,reviewed_by) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-000000000085','11111111-1111-4111-8111-111111111111','Own award','pending','22222222-2222-4222-8222-222222222222'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-000000000086','22222222-2222-4222-8222-222222222222','Foreign award','approved',NULL);
 -- A deployment with no scoped tables still fulfills a complete export of
 -- existing standard reactions, without a scoped placeholder or missing rows.
 UPDATE hoopcheck_export_private.jobs SET created_at=now()-interval '1 day';
@@ -59,6 +64,12 @@ DO $proof$ BEGIN
    WHERE job_id='aaaaaaaa-aaaa-4aaa-8aaa-000000000073' AND section IN ('career_claims','historical_club_requests'))
    IS DISTINCT FROM ARRAY['aaaaaaaa-aaaa-4aaa-8aaa-000000000081','aaaaaaaa-aaaa-4aaa-8aaa-000000000083']
  THEN RAISE EXCEPTION 'v5 worker omitted or crossed owner Career Claims'; END IF;
+ IF (SELECT array_agg(payload->>'id') FROM hoopcheck_export_private.records
+   WHERE job_id='aaaaaaaa-aaaa-4aaa-8aaa-000000000073' AND section='player_achievement_claims')
+   IS DISTINCT FROM ARRAY['aaaaaaaa-aaaa-4aaa-8aaa-000000000085']
+ OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id='aaaaaaaa-aaaa-4aaa-8aaa-000000000073'
+   AND section='player_achievement_claims' AND (payload?'reviewed_by' OR payload?'player_id'))
+ THEN RAISE EXCEPTION 'v5 worker omitted or crossed owner achievement claims'; END IF;
 END $proof$;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","session_active":"true","mfa":"true"}',false);
@@ -98,6 +109,7 @@ DO $rollback$ BEGIN
  AND p.prosrc=s.prosrc AND p.proacl=s.proacl AND p.proowner=s.proowner AND p.proconfig=s.proconfig)
  OR to_regprocedure('hoopcheck_export_private.comment_checks_owned(text,uuid)') IS NOT NULL
  OR to_regprocedure('hoopcheck_export_private.historical_career_v5_owned(text,uuid)') IS NOT NULL
+ OR to_regprocedure('hoopcheck_export_private.achievement_claims_v5_owned(text,uuid)') IS NOT NULL
  THEN RAISE EXCEPTION 'v4 rollback differs'; END IF;
 END $rollback$;
 \echo PASS: owner-only comment Check projections, older scopes isolated, no raw access, exact v4 rollback

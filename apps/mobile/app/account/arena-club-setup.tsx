@@ -8,6 +8,7 @@ import {useActiveScreen} from "../../src/native/useActiveScreen";
 import {supabase} from "../../src/lib/supabase";
 import {firstPartyJsonFetch} from "../../src/native/firstPartyJsonFetch";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
+import {nativeTeamFixtureIntakeEnabled,teamFixtureIntakeRole} from "../../src/native/teamFixtureIntake";
 import {nativeArenaClubEnabled,readArenaClubSetup,clubSetupLabels,type ClubSetupGame} from "../../src/native/arenaClubSetup";
 import {Button} from "../../src/primitives";
 type Club={id:string;name:string};
@@ -64,6 +65,7 @@ export default function ArenaClubSetupScreen(){
    {value.clubs!==null&&(value.clubs.length?value.clubs.map(c=><Button key={c.id} secondary disabled={busy} onPress={()=>void load(c.id)}>{c.name}</Button>):<Text style={{color:t.muted}}>No approved clubs found.</Text>)}
    {value.games!==null&&<View style={{gap:8}}>
     <Text style={{color:t.foreground,fontWeight:"700"}}>{value.clubs?.find(c=>c.id===value.teamId)?.name??"Club"} · Home fixtures</Text>
+    {nativeTeamFixtureIntakeEnabled&&teamFixtureIntakeRole(account?.user.accountType)?<Button secondary onPress={()=>router.push({pathname:"/account/team-fixtures",params:{teamId:value.teamId}})}>Team fixture proposals</Button>:null}
     <Text style={{color:t.muted}}>{value.limited?"First 50 fixtures.":"Upcoming seven days."}</Text>
     {value.games.length?value.games.map(g=><View key={g.gameId} style={{padding:10,borderWidth:1,borderColor:t.border,borderRadius:12,gap:4}}><Text style={{color:t.foreground,fontWeight:"700"}}>vs {g.opponentName}</Text><Text style={{color:t.muted}}>{new Date(g.scheduledAt).toLocaleString()}</Text><Text style={{color:t.foreground}}>{clubSetupLabels[g.setup]}</Text></View>):<Text style={{color:t.muted}}>No upcoming home fixtures found.</Text>}
    </View>}

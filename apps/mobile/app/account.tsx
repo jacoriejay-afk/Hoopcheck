@@ -26,6 +26,7 @@ import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { nativeVerifiedRosterEnabled } from "../src/native/verifiedClubRoster";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { nativeArenaSelfEnabled } from "../src/native/arenaSelfCheckIn";
+import {nativeTeamFixtureIntakeEnabled,teamFixtureIntakeRole} from "../src/native/teamFixtureIntake";
 import { nativeArenaClubEnabled } from "../src/native/arenaClubSetup";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/player-market/player-market-release";
@@ -314,6 +315,7 @@ export default function AccountScreen() {
             <AccountRow icon="person-outline" title="Agent Studio" onPress={()=>router.push("/account/agent-studio")}/></> : null}
           {canSeeClubOverview ? <AccountRow icon="briefcase-outline" title={clubOverviewText(language,"title")} onPress={()=>router.push("/account/club-admin-overview")}/> : null}
           {canManageClub ? <AccountRow icon="shield-checkmark-outline" title="Club staff" onPress={()=>router.push("/account/team-hq-staff")}/> : null}
+          {nativeTeamFixtureIntakeEnabled && teamFixtureIntakeRole(accountType) ? <AccountRow icon="calendar-outline" title="Team fixture proposals" onPress={()=>router.push("/account/team-fixtures")}/> : null}
           {canSetUpArena ? <AccountRow icon="location-outline" title="Arena club setup" onPress={()=>router.push("/account/arena-club-setup")}/> : null}
           {account.workspaces?.owner ? <AccountRow icon="briefcase-outline" title="Owner HQ" onPress={()=>router.push("/account/owner-hq")} last={!account.workspaces?.ambassador}/> : null}
           {account.workspaces?.ambassador ? <AccountRow icon="megaphone-outline" title="Ambassador HQ" onPress={()=>router.push("/account/ambassador-hq")} last/> : null}

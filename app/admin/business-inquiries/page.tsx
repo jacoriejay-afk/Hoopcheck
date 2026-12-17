@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import SignedBusinessInquiryStatus from "../../../components/SignedBusinessInquiryStatus";
 import VerifiedAccountBoundary from "../../../components/VerifiedAccountBoundary";
 import { supabase } from "../../../lib/supabase";
 import { assertCurrentScope, verified } from "../../../lib/verified-scope";
@@ -139,5 +140,6 @@ function PrivateInbox() {
         </article>)}
       </div>
     </section>
+    <SignedBusinessInquiryStatus staff />
   </div></main>;
 }

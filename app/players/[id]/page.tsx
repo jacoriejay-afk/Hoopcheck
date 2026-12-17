@@ -15,6 +15,7 @@ import Surface from "../../../components/Surface";
 import SocialProfileHeader from "../../../components/SocialProfileHeader";
 import SocialProfileStats from "../../../components/SocialProfileStats";
 import { VerifiedBadge } from "../../../components/HoopCheckUI";
+import PlayerAchievements from "../../../components/PlayerAchievements";
 import PlayerPublishedHighlights from "../../../components/PlayerPublishedHighlights";
 import PlayerJourney from "../../../components/PlayerJourney";
 import PlayerProfileCompletionCard from "../../../components/PlayerProfileCompletionCard";
@@ -179,6 +180,7 @@ export default function PlayerProfilePage() {
               {player.bio && <p>{player.bio}</p>}
             </Surface>}
             {process.env.NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED==="true" && player.id===params.id && <PlayerPublishedHighlights playerId={player.id} />}
+            {process.env.NEXT_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENTS_ENABLED==="true" && player.id===params.id && <PlayerAchievements player={player.id} ownerView={isOwnProfile}/>}
             <PlayerJourney playerId={player.id} playerName={player.display_name || "HoopCheck Player"} verifiedPlayer={player.player_verified === true} isOwnProfile={isOwnProfile} canManage={isOwnProfile && canManageJourney} />
           </>
         )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import SignedBusinessInquiryStatus from "../../components/SignedBusinessInquiryStatus";
 import PublicBusinessInquiry from "../../components/PublicBusinessInquiry";
 import { useAuthState } from "../../components/AuthProvider";
 import { assertCurrentScope, verified } from "../../lib/verified-scope";
@@ -19,6 +20,7 @@ function PartnerInquiry() {
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState("");
   const [saving, setSaving] = useState(false);
+  const [revision, setRevision] = useState(0);
 
   const busy = useRef<AbortController | null>(null);
   const mounted = useRef(false);
@@ -62,6 +64,7 @@ function PartnerInquiry() {
         return;
       }
       setMessage("");
+      setRevision(value => value + 1);
       setSent("Thanks. Your inquiry has been submitted.");
     } catch {
       if (current()) setSent("Your inquiry couldn't be confirmed. Check your sign-in before retrying.");
@@ -103,6 +106,7 @@ function PartnerInquiry() {
           <button className="btn" disabled={saving || !signedIn} onClick={() => void submit()}>{saving ? "Submitting..." : "Submit Inquiry"}</button>
           {sent && <p className="muted">{sent}</p>}
         </section>}
+        {signedIn&&<SignedBusinessInquiryStatus revision={revision} />}
       </div>
     </main>
   );

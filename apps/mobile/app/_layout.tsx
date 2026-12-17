@@ -199,6 +199,7 @@ function RootLayout() {
         <Stack.Screen name="account/business-opportunities" options={{ title: "Business Opportunities" }} />
         <Stack.Screen name="leagues/[id]/review" options={{ title: "Write a review" }} />
         <Stack.Screen name="account/travel-mode" options={{ title: "Travel Mode" }} />
+        <Stack.Screen name="account/team-fixtures" options={{ title: "Team fixture proposals" }} />
         <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "Creator Studio · Reels" }} />
