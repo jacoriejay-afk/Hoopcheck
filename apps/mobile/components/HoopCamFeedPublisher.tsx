@@ -38,7 +38,7 @@ import {awaitAbortable} from "../src/native/awaitAbortable";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type Authorization={video:Video;token:string};
 /** Deliberately locked to the rendered receipt. No camera/library picker or raw URI path. */
-export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,onClose,onPublished,caption,setCaption,pendingId,onReserved,destination="feed"}:{owner:string;receipt:HighlightRenderReceipt;destination?:"feed"|"reels";authorize:()=>Promise<Authorization>;authorizeRecovery:()=>Promise<string>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
+export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,onClose,onPublished,caption,setCaption,pendingId,onReserved,active=true,destination="feed"}:{owner:string;receipt:HighlightRenderReceipt;active?:boolean;destination?:"feed"|"reels";authorize:()=>Promise<Authorization>;authorizeRecovery:()=>Promise<string>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
  const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
  const t=useEntryTheme(),[busy,setBusy]=useState(false),[message,setMessage]=useState<CameraEditorKey|"recoveryPublished"|"">(""),[uncertain,setUncertain]=useState(Boolean(pendingId)),[progress,setProgress]=useState<number|null>(null);
  const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
@@ -66,8 +66,9 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
  }
  const failure=useCallback(()=>setMessage("publisherPreviewFailed"),[]);
  useEffect(()=>{alive.current=true;const sub=AppState.addEventListener("change",state=>{setForeground(state==="active");if(state!=="active")controller.current?.abort();});return()=>{alive.current=false;controller.current?.abort();sub.remove();};},[]);
+ useEffect(()=>{if(!active)controller.current?.abort();},[active]);
  async function publish(){
-  if(working.current||uncertain||ownId.current||!caption.trim()||!publicationReceiptsEnabled||!reelAllowed||(reel&&!sourceConsent))return;
+  if(!active||working.current||uncertain||ownId.current||!caption.trim()||!publicationReceiptsEnabled||!reelAllowed||(reel&&!sourceConsent))return;
   const release=hoopCamPreviewLifetime.hold(receipt.uri);
   working.current=true;setBusy(true);setMessage("");setProgress(null);
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),120000);
@@ -95,7 +96,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
   finally{release();clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current){setBusy(false);setProgress(null);}}
  }
  async function saveDraft(){
-  if(!reel||!reelAllowed||working.current||uncertain)return;
+  if(!active||!reel||!reelAllowed||working.current||uncertain)return;
   const release=hoopCamPreviewLifetime.hold(receipt.uri);
   working.current=true;setBusy(true);setMessage("");
   const abort=new AbortController();controller.current=abort;
@@ -108,7 +109,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
  }
  async function recover(cancelMissing=false){
   const expected=ownId.current;
-  if(working.current||!publicationReceiptsEnabled||(cancelMissing&&!expected))return;
+  if(!active||working.current||!publicationReceiptsEnabled||(cancelMissing&&!expected))return;
   working.current=true;setBusy(true);setMessage("");
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),15000);
   try{
@@ -125,6 +126,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
   }catch{if(alive.current)setMessage("recoveryFailed");}
   finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current)setBusy(false);}
  }
+ if(!active)return null;
  return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:100,gap:14}}>
   <GlassSurface navigation branded motionKey={destination} style={{padding:12,borderRadius:24}}><View style={{flexDirection:"row",alignItems:"center",gap:12}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flex:1}}>{reel?"HoopReels":"HoopFeed"}</Text></View></GlassSurface>
   <Text style={{color:t.muted}}>{ct(reel?"reelSourceNote":"feedSourceNote")}</Text>

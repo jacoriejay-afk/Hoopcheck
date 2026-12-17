@@ -57,12 +57,13 @@ export function PrivateVideoCapture({purpose,direct=false,fromFeed=false}:{purpo
  const grant=account&&privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?account:null;
  // Keep the mounted draft only while the same secure owner is rechecking;
  // the retained grant never authorizes playback, capture or publication.
+ const canHold=security.phase==="ready"||security.phase==="loading";
  const [lastGrant,setLastGrant]=useState(grant);
  useEffect(()=>{
   if(grant)setLastGrant(grant);
-  else if(security.phase!=="ready"||lastGrant?.user.id!==security.owner||account)setLastGrant(null);
- },[grant,account,lastGrant,security.phase,security.owner]);
- const preserved=grant??(!account&&security.phase==="ready"&&lastGrant?.user.id===security.owner?lastGrant:null);
+  else if(!canHold||lastGrant?.user.id!==security.owner||account)setLastGrant(null);
+ },[grant,account,lastGrant,canHold,security.owner]);
+ const preserved=grant??(!account&&canHold&&lastGrant?.user.id===security.owner?lastGrant:null);
  if(preserved)return <CaptureContent key={preserved.user.id+":"+purpose} owner={preserved.user.id} role={preserved.user.accountType} paidMembership={preserved.hasPaidMembership===true} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={preserved.features.canWriteHoopFeed===true} accessVerified={grant!==null} validating={loading} retryAccess={retry} fromFeed={fromFeed}/>;
  const offerUpgrade=purpose==="highlight"&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
  if(!account)return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{loading?"Checking account…":"Account access could not be verified. Reconnect and try again."}</Text><Button secondary disabled={loading} onPress={retry}>Retry account access</Button><Button secondary onPress={()=>router.canGoBack()?router.back():router.replace("/account")}>Go back</Button></View>;
@@ -322,8 +323,8 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   }
   const failure=useCallback(()=>{setMessage(socialFeedbackText(language,"previewError"));},[language]);
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
-  if(!accessVerified)return <View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
- if(!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{ft("Loading…")}</Text></View>;
+  const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;;
+ if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{ft("Loading…")}</Text></View>;
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[
   {id:"looks",label:ct("looks"),icon:"color-palette-outline",available:hoopCamFiltersAvailable()},
@@ -336,11 +337,12 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  ];
  const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
  const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
- const cameraModal=open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null;
+ const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
- if(photo&&purpose==="highlight")return <><HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
-  openingCamera={busy||open!==null} cameraError={message} caption={photoCaption} onCaption={setPhotoCaption} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</>;
- if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const id=reelSourceHint(postId);if(!id||!current(generation.current))return;if(destination==="feed"){completeFeed(id,tagAfter);return;}router.navigate({pathname:"/account/creator-studio",params:{section:"reels",post:id}});clear();setMessage(reelEditorText(language,"publishedSafety"));}}/>;
+ if(photo&&purpose==="highlight")return <>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
+  openingCamera={busy||open!==null} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</>;
+ if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <>{!accessVerified?accessPending:null}<HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} active={accessVerified&&foreground&&routeFocused} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const id=reelSourceHint(postId);if(!id||!current(generation.current))return;if(destination==="feed"){completeFeed(id,tagAfter);return;}router.navigate({pathname:"/account/creator-studio",params:{section:"reels",post:id}});clear();setMessage(reelEditorText(language,"publishedSafety"));}}/></>;
+  if(!accessVerified)return accessPending;
   if(uri){
    const source=branded?.uri??uri;
    const loaded=foreground&&routeFocused&&open===null&&!busy;
@@ -428,7 +430,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    if(branded)return renderStudio(null,null);
    // Keep the canvas in one React position while switching tools. The
    // selected tool contributes only its gesture layer and controls.
-   return <HoopCamDrawingEditor {...common} strokes={drawing} onChange={setDrawing} renderStudio={(draw,drawTools)=><HoopCamTextEditor {...common} value={floatingText} onChange={setFloatingText} renderStudio={(text,textTools)=><HoopCamSpotlightEditor {...common} duration={playhead.durationSeconds} seek={seconds=>playback.current?.seek(seconds)} value={spotlight} onChange={setSpotlight} renderStudio={(spot,spotTools)=>renderStudio(activeTool==="drawing"?draw:activeTool==="text"?text:activeTool==="spotlight"?spot:null,activeTool==="drawing"?drawTools:activeTool==="text"?textTools:activeTool==="spotlight"?spotTools:standardControls)}/>}/>}/>;
+   return <HoopCamDrawingEditor key={uri} {...common} strokes={drawing} onChange={setDrawing} renderStudio={(draw,drawTools)=><HoopCamTextEditor {...common} value={floatingText} onChange={setFloatingText} renderStudio={(text,textTools)=><HoopCamSpotlightEditor {...common} duration={playhead.durationSeconds} seek={seconds=>playback.current?.seek(seconds)} value={spotlight} onChange={setSpotlight} renderStudio={(spot,spotTools)=>renderStudio(activeTool==="drawing"?draw:activeTool==="text"?text:activeTool==="spotlight"?spot:null,activeTool==="drawing"?drawTools:activeTool==="text"?textTools:activeTool==="spotlight"?spotTools:standardControls)}/>}/>}/>;
   }
   return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
    <GlassSurface navigation branded style={{padding:12,borderRadius:24}}>
