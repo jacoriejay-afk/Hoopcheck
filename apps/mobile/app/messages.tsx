@@ -13,6 +13,8 @@ import { useNativeChromeHidden } from "../src/native/nativeChromeVisibility";
 import { useChatAppearance } from "../src/native/useChatAppearance";
 import { chatAppearanceColors, chatPalettes } from "../src/native/chatAppearance";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { replySwipeDisplacement, REPLY_SWIPE_THRESHOLD } from "../src/native/hoopChatReplySwipe";
 import { HoopChatShareCard } from "../components/chat/HoopChatShareCard";
 import { parseHoopChatShare } from "../src/native/hoopChatShare";
 import { HoopChatGroupConversations } from "../components/chat/HoopChatGroupConversations";
@@ -88,11 +90,16 @@ function ChatDraftLabel({owner,thread,label}:{owner:string;thread:string;label:s
   const type=useEditorialType();
   return draft.trim()?<Text style={{color:theme.accentText,...type("label",label)}}>{label}</Text>:null;
 }
-function ReplySwipe({enabled,direction,onReply,children}:{enabled:boolean;direction:"ltr"|"rtl";onReply:()=>void;children:ReactElement}){
+function ReplySwipe({enabled,direction,reduced,onReply,children}:{enabled:boolean;direction:"ltr"|"rtl";reduced:boolean;onReply:()=>void;children:ReactElement}){
+  const displacement=useSharedValue(0);
   const gesture=useMemo(()=>Gesture.Pan().enabled(enabled)
-    .activeOffsetX(direction==="rtl"?[-12,1000]:[-1000,12]).failOffsetY([-10,10]).runOnJS(true)
-    .onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>48)onReply();}),[direction,enabled,onReply]);
-  return <GestureDetector gesture={gesture} touchAction="pan-y">{children}</GestureDetector>;
+    .activeOffsetX(direction==="rtl"?-12:12).failOffsetX(direction==="rtl"?12:-12)
+    .failOffsetY([-10,10]).maxPointers(1)
+    .onUpdate(({translationX})=>{if(!reduced)displacement.set(replySwipeDisplacement(translationX,direction));})
+    .onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>REPLY_SWIPE_THRESHOLD)runOnJS(onReply)();})
+    .onFinalize(()=>{displacement.set(reduced?0:withTiming(0,{duration:100}));}),[direction,displacement,enabled,onReply,reduced]);
+  const style=useAnimatedStyle(()=>({transform:[{translateX:enabled&&!reduced?displacement.get():0}]}),[enabled,reduced]);
+  return <GestureDetector gesture={gesture} touchAction="pan-y"><Animated.View style={style}>{children}</Animated.View></GestureDetector>;
 }
 async function verifiedChatBearer(uid:string){
   const session=await readWithDeadline(()=>supabase.auth.getSession());
@@ -702,7 +709,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           {dayLabel?<Text style={{alignSelf:"center",color:theme.muted,...type("label",dayLabel)}}>{dayLabel}</Text>:null}
           {unreadStart?<Text accessibilityRole="header" style={{alignSelf:"center",color:theme.accentText,...type("action",words.unread)}}>{words.unread}</Text>:null}
           <ChatMessageEnter fresh={!measuring&&freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{paddingHorizontal:12,paddingVertical:threadLook.appearance.compact?6:9,borderRadius:19,...(item.sender_id===userId?{borderEndEndRadius:groupEnd?7:19}:{borderEndStartRadius:groupEnd?7:19}),backgroundColor:item.sender_id===userId?(palette?.out??theme.button):theme.elevatedSurface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"88%",minWidth:0,gap:3}}>
-            <ReplySwipe enabled={Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline} direction={direction} onReply={()=>replyTo(item)}><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
+            <ReplySwipe enabled={Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline} direction={direction} reduced={reduced} onReply={()=>replyTo(item)}><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
               onPress={()=>{setMessageActions(expanded?null:{scope:threadScope,id:item.id});haptic("tab");}}
               onLongPress={()=>{setMessageActions({scope:threadScope,id:item.id});haptic("tab");}} style={{gap:3,minWidth:34}}>
             {groupStart&&item.sender_id!==userId?<Text style={{color:theme.foreground,...type("label",name(selected))}}>{name(selected)}</Text>:null}
