@@ -11,14 +11,15 @@ export function awaitAppleMfaHandoff(input:{
  return new Promise((resolve,reject)=>{
   const {signal,token,owner}=input;
   if(signal.aborted){resolve(null);return;}
-  let closed=false,running=false,pending=false,unsubscribe:(()=>void)|undefined;
+  let closed=false,running=false,pending=false;
+  const subscription:{unsubscribe?:()=>void}={};
   let scheduled:ReturnType<typeof setTimeout>|undefined;
   function finish(snapshot:StableMfaSession|null,error?:unknown){
    if(closed)return;
    closed=true;
    if(scheduled!==undefined)clearTimeout(scheduled);
    signal.removeEventListener("abort",cancel);
-   unsubscribe?.();
+   subscription.unsubscribe?.();
    if(error!==undefined)reject(error);else resolve(snapshot);
   }
   function cancel(){finish(null);}
@@ -30,7 +31,7 @@ export function awaitAppleMfaHandoff(input:{
     scheduled=undefined;
     if(closed)return;
     running=true;
-    void input.readVerified().then(snapshot=>{
+    void Promise.resolve().then(input.readVerified).then(snapshot=>{
      if(closed)return;
      if(snapshot.assurance.owner!==owner||!sameAuthSessionToken(token,snapshot.token)){cancel();return;}
      // A read begun on AAL1 can finish after the locally observed MFA event.
@@ -43,11 +44,11 @@ export function awaitAppleMfaHandoff(input:{
    },0);
   }
   signal.addEventListener("abort",cancel,{once:true});
-  unsubscribe=input.subscribe((current,id)=>{
+  subscription.unsubscribe=input.subscribe((current,id)=>{
    if(!current||id!==owner||!sameAuthSessionToken(token,current)){cancel();return;}
    schedule();
   });
-  if(closed)unsubscribe();
+  if(closed)subscription.unsubscribe();
   else schedule();
  });
 }
