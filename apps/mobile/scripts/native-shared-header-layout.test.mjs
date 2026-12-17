@@ -12,7 +12,7 @@ function component(name, { width = 320, fontScale = 1.7, language = "ar" } = {})
   const exports = {};
   const mock = {
     "react": React,
-    "react-native": { View: "View", Pressable: "Pressable", useWindowDimensions: () => ({ width, fontScale }) },
+    "react-native": { Platform: { OS:"ios" }, View: "View", Pressable: "Pressable", useWindowDimensions: () => ({ width, fontScale }) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ left: 15, right: 11, top: 50 }) },
     "@expo/vector-icons": { Ionicons: "Ionicons" },
     "expo-router": { useRouter: () => ({ navigate() {} }), usePathname: () => "/dashboard" },

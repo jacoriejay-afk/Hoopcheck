@@ -50,7 +50,7 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
    return route.abort();
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push({url:page.url(),error:e.stack||e.message}));
-  await page.addInitScript(()=>{const key='hoopcheck:device-preferences:v1';if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({haptics:false,appLock:false,onboardingDone:false}));});
+  await page.addInitScript(theme=>{const key='hoopcheck:device-preferences:v1';if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({haptics:false,appLock:false,onboardingDone:false,theme}));},theme);
   // Fresh launch: the sole startup presentation must dismiss and release input.
   await page.goto(base);await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.getByRole('button',{name:'Create an account',exact:true}).waitFor();
@@ -91,7 +91,8 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.goto(base+'/dashboard');await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.getByRole('link',{name:'Explore directory',exact:true}).filter({visible:true}).waitFor();
   const memberBanner=page.getByTestId('home-welcome-banner').filter({visible:true});
-  await memberBanner.getByRole('heading',{name:/design member/i}).waitFor();
+  await memberBanner.getByRole('heading',{name:/welcome back/i}).waitFor();
+  await memberBanner.getByText('Design Member',{exact:true}).first().waitFor();
   await memberBanner.getByText(/welcome back/i).waitFor();
   await memberBanner.getByRole('link',{name:'Membership',exact:true}).waitFor();
   assert.equal(await memberBanner.count(),1,'Home renders a single member greeting');
@@ -100,7 +101,17 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await shortcuts.getByRole('link',{name:'HoopReels',exact:true}).waitFor();
   assert.ok((await shortcuts.boundingBox()).y>(await memberBanner.boundingBox()).y,'Shortcuts follow the member greeting');
   assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Member Home omits the old promo');
-  assert.ok((await memberBanner.boundingBox()).y > (await page.getByTestId('court-search-field').filter({visible:true}).boundingBox()).y,'Bundle places search above the Home profile');
+  const chrome=page.getByTestId('tip-off-clear-header');
+  await chrome.getByRole('button',{name:'Search',exact:true}).click();
+  await chrome.getByRole('textbox',{name:'Search basketball directory'}).waitFor();
+  await chrome.getByRole('button',{name:'Cancel search',exact:true}).click();
+  const scroll=page.getByTestId('dashboard-scroll');
+  const dock=page.getByTestId('native-tab-bar');
+  assert.ok((await scroll.boundingBox()).y + (await scroll.boundingBox()).height > (await dock.boundingBox()).y,'Home content extends underneath the dock');
+  await chrome.getByTestId('web-clear-chrome-backdrop').waitFor();
+  assert.equal(await dock.getByTestId('web-clear-chrome-backdrop').count(),2);
+  const shader=await chrome.getByTestId('web-clear-chrome-backdrop').evaluate(e=>getComputedStyle(e).backdropFilter);
+  assert.ok(shader.includes('blur(8px)'),shader);
 
   await page.getByRole('button',{name:'Account tools & support',exact:true}).click();
   await page.getByText('Sign out',{exact:true}).scrollIntoViewIfNeeded();

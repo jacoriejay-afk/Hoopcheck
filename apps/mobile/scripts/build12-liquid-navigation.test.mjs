@@ -8,9 +8,9 @@ test("native glass navigation is clear without opaque overlays; content remains 
   const glass = read("../components/GlassSurface.tsx");
   assert.match(glass, /navigation = false/);
   assert.match(glass, /backgroundColor: opaque \? fill : "transparent"/);
-  assert.match(glass, /glassEffectStyle=\{dockMaterial \? policy\.style : material === "tinted"/);
+  assert.match(glass, /glassEffectStyle=\{nativeGlassStyle\}/);
   assert.match(glass, /const chromeLayers = branded && navigation && !solid && material !== "solid"\s*&& \(Platform\.OS !== "ios" \|\| !reduceTransparency\) && \(fixedBackdrop \|\| translucentContent\)/);
-  assert.match(glass, /chromeLayers && !\(dockMaterial && nativeGlass\) \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
+  assert.match(glass, /chromeLayers && !clearChrome \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
   assert.match(glass, /const liveBackdrop = chromeCanSample && !opaque && Platform\.OS === "ios"/);
   assert.match(glass, /liveBackdrop && branded && motionKey !== undefined[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
@@ -23,7 +23,7 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   const tabs = read("../components/TabBar.tsx");
   const glass = read("../components/GlassSurface.tsx");
   assert.match(tabs, /<GlassSurface navigation branded/);
-  assert.match(glass, /glassEffectStyle=\{dockMaterial \? policy\.style : material === "tinted"/);
+  assert.match(glass, /glassEffectStyle=\{nativeGlassStyle\}/);
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);

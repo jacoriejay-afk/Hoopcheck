@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { chromeMaximumWidth } from "../src/native/secondaryChrome";
@@ -25,7 +25,7 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack, 
   const ink = onArena ? "#FFFFFF" : theme.chrome.ink;
   return <View testID="native-page-header" style={{ paddingTop: insets.top + theme.spacing.xs, paddingBottom: onArena ? 0 : theme.spacing.xs,
     paddingLeft: Math.max(theme.spacing.sm, insets.left), paddingRight: Math.max(theme.spacing.sm, insets.right), backgroundColor: onArena ? "#09090B" : theme.background }}>
-    <GlassSurface navigation branded={!onArena} fixedBackdrop={!onArena} court={!onArena} darkChrome={onArena} style={{ minHeight: theme.touch.prominent, ...(onArena ? {borderRadius:0,borderWidth:0} : {width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}),
+    <GlassSurface navigation branded={!onArena} fixedBackdrop={!onArena} clearChrome={!onArena} solid={Platform.OS==="android"} darkChrome={onArena} style={{ minHeight: theme.touch.prominent, ...(onArena ? {borderRadius:0,borderWidth:0} : {width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center",...(Platform.OS==="android"?{borderWidth:0,borderRadius:0}:null)}),
       flexDirection: "row", direction:rtl?"rtl":"ltr", alignItems: "center", paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, gap: theme.spacing.xs }}>
       {onBack ? <View style={{ width: navigation.touchTarget,flexShrink:0 }}> <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")}
         onPress={onBack} style={({ pressed }) => ({ width: navigation.touchTarget, height: navigation.touchTarget, alignItems: "center", justifyContent: "center", opacity: pressed ? .65 : 1 })}>

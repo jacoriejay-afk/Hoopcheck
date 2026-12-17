@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
-async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro",supportedGlass=false,reduceTransparency=true}={}) {
+async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro",supportedGlass=false,reduceTransparency=true,finish="system"}={}) {
   const navigations = [];
   const alerts = [];
   const exports = {};
@@ -68,7 +68,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/motion/Provider': { useMotionSetting: () => true },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
     '../src/native/haptics': { useHaptics: () => () => {} },
-    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:"system"}, navigationShadow: {shadowOpacity:.09}, mode: 'light', chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
+    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
     '../../../lib/mobile-copy/messaging-copy': { messagingCopy },
     '../src/native/network': { useNetwork: () => ({ offline }) },
@@ -192,7 +192,7 @@ test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on th
       assert.equal(dock.props.style.opacity,undefined);
       assert.equal(glass.length,reduceTransparency?0:2);
       if(!reduceTransparency){
-        assert.ok(glass.every(view=>view.props.glassEffectStyle==="regular"));
+        assert.ok(glass.every(view=>view.props.glassEffectStyle==="clear"));
         assert.equal(dock.findAllByType("LinearGradient").length,0);
       }
     } finally {await act(async()=>tree.unmount());}
@@ -207,4 +207,25 @@ test("Android uses labeled tabs and ripple without loading either iOS glass pane
     assert.deepEqual(tree.root.findAllByType("Text").map(text=>text.props.children),["Home","Explore","HoopCam","HoopChat","Profile"]);
     assert.ok(tree.root.findAllByType("Pressable").every(tab=>tab.props.android_ripple&&tab.props.accessibilityRole==="tab"));
   }finally{await act(async()=>tree.unmount());}
+});
+
+test("iOS can explicitly choose tinted or solid; older iOS still uses blur", async()=>{
+  const cases=[
+    {finish:"tinted",supportedGlass:true,native:2,blur:0,style:"regular"},
+    {finish:"solid",supportedGlass:true,native:0,blur:0},
+    {finish:"system",supportedGlass:false,native:0,blur:2},
+  ];
+  for(const entry of cases){
+    const {tree}=await render("player","/dashboard","ios",0,false,{...entry,reduceTransparency:false});
+    try {
+      const views=tree.root.findAllByType("GlassView");
+      assert.equal(views.length,entry.native,entry.finish);
+      assert.equal(tree.root.findAllByType("BlurView").length,entry.blur,entry.finish);
+      if(entry.style)assert.ok(views.every(view=>view.props.glassEffectStyle===entry.style));
+      if(entry.finish==="solid"){
+        const wrapper=tree.root.findAllByType("View").find(node=>node.props.testID==="court-bottom-chrome");
+        assert.notEqual(wrapper.props.style[0].backgroundColor,"transparent");
+      }
+    }finally{await act(async()=>tree.unmount());}
+  }
 });
