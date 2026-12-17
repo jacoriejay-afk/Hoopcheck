@@ -46,6 +46,8 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   const [androidHandoff, setAndroidHandoff] = useState(false);
   const pendingBrowser = useRef(false), browserLeft = useRef(false);
   const handoffTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const finishAndroidHandoff = useCallback(() => {
     if (!pendingBrowser.current) return;
     pendingBrowser.current = false; browserLeft.current = false;
@@ -58,8 +60,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   }, []);
   const locked = useRef(false), scope = useRef(0);
   const pendingLaunch = useRef<AbortController | null>(null);
-  const mounted = useRef(true), pendingCheck = useRef<AbortController | null>(null);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const pendingCheck = useRef<AbortController | null>(null);
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const listener=AppState.addEventListener("change", state=>{
