@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import {arenaEnrollmentRoute} from "../lib/team-hq/arena-enrollment-request";
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabase";
 import {parseClubSetup,clubSetupLabels,type ClubSetupGame} from "../apps/mobile/src/native/arenaClubSetup";
@@ -32,11 +34,11 @@ export default function ManagerArenaSetupStatus({teamId}:{teamId:string}){
  }
  return <section className="card">
   <h2>Arena setup status</h2>
-  <p>Read-only setup for approved home fixtures. Venue and attendance issuer enrollment require separate approval.</p>
+  <p>Status and requests for approved home fixtures. Venue and attendance issuer enrollment require separate approval.</p>
   <button className="btn" type="button" onClick={()=>void load()} disabled={busy}>{busy?"Loading…":"Load arena setup status"}</button>
   {error?<p role="alert">{error}</p>:null}
   {data?<><p>{data.limited?"Showing the first 50 fixtures.":"Upcoming fixtures."}</p>
-   {data.games.length?<ul>{data.games.map(g=><li key={g.gameId}>{g.opponentName} · {new Date(g.scheduledAt).toLocaleString()} · {clubSetupLabels[g.setup]}</li>)}</ul>:<p>No upcoming home fixtures found.</p>}
+   {data.games.length?<ul>{data.games.map(g=>{const params=arenaEnrollmentRoute(teamId,g.gameId,g.setup);return <li key={g.gameId}>{g.opponentName} · {new Date(g.scheduledAt).toLocaleString()} · {clubSetupLabels[g.setup]}{params?<> · <Link href={{pathname:"/support",query:params}} prefetch={false}>{g.setup==="venue_required"?"Request venue review":"Request issuer review"}</Link></>:null}</li>})}</ul>:<p>No upcoming home fixtures found.</p>}
   </>:null}
  </section>;
 }

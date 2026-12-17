@@ -1,13 +1,21 @@
--- REVIEW ONLY. Owner-only comment Checks and historical Career Claims; remains disabled.
+-- REVIEW ONLY. Atomically upgrade active v4 export without disabling service.
+-- An explicitly disabled policy stays disabled. Never cancel existing jobs.
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
 LOCK TABLE hoopcheck_export_private.policy IN ACCESS EXCLUSIVE MODE;
 LOCK TABLE hoopcheck_export_private.jobs IN SHARE ROW EXCLUSIVE MODE;
 DO $guard$ BEGIN
- IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND NOT enabled)
- OR EXISTS(SELECT 1 FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready'))
- THEN RAISE EXCEPTION 'Disable export and drain active jobs first'; END IF;
+ -- Account export request and worker both acquire the policy lock first.
+ -- Fail without changing state if a request or download is still active.
+ IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy
+  WHERE singleton AND (NOT enabled OR scope_version='owned-records-v4-chat-attachments'))
+ THEN RAISE EXCEPTION 'Expected the active v4 export policy or an explicitly disabled policy'; END IF;
+ IF EXISTS(SELECT 1 FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready'))
+ THEN RAISE EXCEPTION 'Queued or ready exports exist; no cutover performed'; END IF;
+ IF to_regclass('public.historical_club_requests') IS NOT NULL AND
+ to_regprocedure('hoopcheck_export_private.historical_career_owned(uuid)') IS NULL
+ THEN RAISE EXCEPTION 'Historical career projection unavailable'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
  WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()')
  AND md5(p.prosrc)='e300adec19ea71568dd270f3aea0f90c'
@@ -192,4 +200,8 @@ BEGIN
   RETURN CASE WHEN j.attempts>=pol.max_attempts THEN 'failed' ELSE 'retry' END;
  END;
 END $f$;
+-- Preserve enablement, limits, TTL, retry and rate controls. Readers see the
+-- complete v4 or v5 setup, never a temporary disabled or half-installed policy.
+UPDATE hoopcheck_export_private.policy SET scope_version='owned-records-v5-comment-checks'
+ WHERE singleton AND enabled AND scope_version='owned-records-v4-chat-attachments';
 COMMIT;

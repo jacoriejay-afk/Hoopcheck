@@ -1,13 +1,18 @@
--- REVIEW ONLY. Roll back v5 only after the export policy is disabled and drained.
+-- REVIEW ONLY. Revert only before v5-owned records exist and with no active jobs.
+-- Do not interrupt account exports or silently omit records already collected.
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
 LOCK TABLE hoopcheck_export_private.policy IN ACCESS EXCLUSIVE MODE;
 LOCK TABLE hoopcheck_export_private.jobs IN SHARE ROW EXCLUSIVE MODE;
-DO $guard$ BEGIN
- IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND NOT enabled)
- OR EXISTS(SELECT 1 FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready'))
- THEN RAISE EXCEPTION 'Disable export and drain active jobs first'; END IF;
+DO $guard$
+DECLARE source regclass; has_rows boolean;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.policy
+  WHERE singleton AND (NOT enabled OR scope_version='owned-records-v5-comment-checks'))
+ THEN RAISE EXCEPTION 'Expected the active v5 export policy or an explicitly disabled policy'; END IF;
+ IF EXISTS(SELECT 1 FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready'))
+ THEN RAISE EXCEPTION 'Queued or ready exports exist; no rollback performed'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
  WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()')
  AND md5(p.prosrc)='c7c010e3e9d60b7d047be8c808906221'
@@ -15,6 +20,23 @@ DO $guard$ BEGIN
  AND p.proconfig=ARRAY['search_path=""']
  AND p.proacl=ARRAY['postgres=X/postgres'::aclitem,'service_role=X/postgres'::aclitem])
  THEN RAISE EXCEPTION 'Export worker baseline drift'; END IF;
+ -- An older worker must not resume if it would omit newly retained data.
+ -- Fence writes until commit; short lock timeout leaves v5 intact on contention.
+ FOR source IN SELECT to_regclass(name) FROM unnest(ARRAY[
+  'hoopcheck_comment_checks_private.hoopfeed_checks','hoopcheck_comment_checks_private.hoopgroups_checks',
+  'hoopcheck_comment_checks_private.clubgroup_checks','hoopcheck_comment_checks_private.fanfeed_checks',
+  'hoopcheck_comment_checks_private.scoped_fan_group_checks','public.historical_club_requests','public.player_team_season_claims',
+  'hoopcheck_achievement_private.claims'
+ ]) AS src(name) LOOP
+  IF source IS NOT NULL THEN
+   EXECUTE format('LOCK TABLE %s IN SHARE ROW EXCLUSIVE MODE', source);
+   IF EXISTS (SELECT 1 FROM pg_class WHERE oid=source AND relkind NOT IN ('r','p'))
+   THEN RAISE EXCEPTION 'Export source table drift'; END IF;
+   -- Do not return or inspect personal record contents.
+   EXECUTE format('SELECT EXISTS (SELECT FROM %s)', source) INTO has_rows;
+   IF has_rows THEN RAISE EXCEPTION 'Retained v5-owned records exist; keep v5 export active'; END IF;
+  END IF;
+ END LOOP;
 END $guard$;
 UPDATE hoopcheck_export_private.policy SET scope_version='owned-records-v4-chat-attachments' WHERE singleton AND scope_version='owned-records-v5-comment-checks';
 ALTER TABLE hoopcheck_export_private.policy DROP CONSTRAINT account_export_scope_comment_checks_check;

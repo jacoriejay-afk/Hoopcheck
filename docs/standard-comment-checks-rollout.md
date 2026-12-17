@@ -21,15 +21,17 @@ underlying comment is still visible.
    permitted and denied viewer/session states. Deploy the standard SQL before
    the v5 owner-export upgrade; any new Check is denied in the database while
    the export worker or the enabled v5 policy is missing.
-2. Coordinate any existing export pause and drain before running the exact
-   reviewed v5 owner export candidate. Its forward and rollback guards must
-   pass. Verify one owner-only end-to-end export and the existing account
-   deletion path in the isolated environment. Do not install fake scoped
-   tables; v5 includes scoped rows only once that real schema exists.
-3. Confirm the deployed web/native consumers accept v5. Set the policy to
-   the approved v5 scope with its existing safeguards, then confirm one
-   eligible member can Check, remove the Check, and open an exact shared
-   link after sign-in; a mismatched or blocked recipient must see no comment.
+2. Confirm the deployed web/native consumers accept v5. Rehearse the exact
+   v4 worker fingerprint, projection dependencies, and current locks in an
+   isolated production-shape environment. The upgrade can change the active
+   scope without disabling account export, but refuses to proceed while any
+   queued or ready export exists. Do not cancel, truncate, or prematurely
+   expire anyone's export to force the deployment. An already disabled
+   policy remains disabled. Do not install fake scoped history.
+3. On the verified release, validate one owner-only export and account
+   deletion path; confirm an eligible member can Check, remove the Check,
+   and open an exact shared link after sign-in. A mismatched or blocked
+   recipient must see no comment.
 4. Enable `NEXT_PUBLIC_HOOPCHECK_COMMENT_ACTIONS` and
    `EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS` only for builds/deployments already
    authorized separately. Do not enable the directory-scoped switches.

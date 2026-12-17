@@ -9,7 +9,14 @@ DO $f$ DECLARE x text; BEGIN
  EXECUTE format('INSERT INTO hoopcheck_comment_checks_private.%I VALUES (''11111111-1111-4111-8111-111111111111'',''aaaaaaaa-aaaa-4aaa-8aaa-000000000071''),(''22222222-2222-4222-8222-222222222222'',''aaaaaaaa-aaaa-4aaa-8aaa-000000000072'')',x||'_checks');
  END LOOP;
 END $f$;
+UPDATE hoopcheck_export_private.policy SET enabled=true,scope_version='owned-records-v4-chat-attachments';
+CREATE TEMP TABLE export_v4_policy AS SELECT to_jsonb(p)-'scope_version' AS settings FROM hoopcheck_export_private.policy p WHERE singleton;
 \ir ../candidates/account_export_comment_checks_v5_review_only.sql
+DO $policy$ BEGIN
+ IF NOT EXISTS(SELECT FROM hoopcheck_export_private.policy p CROSS JOIN export_v4_policy prev
+  WHERE p.singleton AND p.enabled AND p.scope_version='owned-records-v5-comment-checks' AND to_jsonb(p)-'scope_version'=prev.settings)
+ THEN RAISE EXCEPTION 'Live cutover paused service or changed control settings'; END IF;
+END $policy$;
 DO $proof$
 DECLARE v text:='owned-records-v5-comment-checks'; picked uuid:='11111111-1111-4111-8111-111111111111';
 BEGIN
@@ -45,7 +52,6 @@ INSERT INTO hoopcheck_achievement_private.claims(id,player_id,title,status,revie
 -- A deployment with no scoped tables still fulfills a complete export of
 -- existing standard reactions, without a scoped placeholder or missing rows.
 UPDATE hoopcheck_export_private.jobs SET created_at=now()-interval '1 day';
-UPDATE hoopcheck_export_private.policy SET enabled=true,scope_version='owned-records-v5-comment-checks';
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","session_active":"true","mfa":"true"}',false);
 SELECT public.account_export_job('request','aaaaaaaa-aaaa-4aaa-8aaa-000000000073');
@@ -92,7 +98,6 @@ DO $proof$ BEGIN
  THEN RAISE EXCEPTION 'frozen v5 owner records were written'; END IF;
 END $proof$;
 DELETE FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id='11111111-1111-4111-8111-111111111111';
-UPDATE hoopcheck_export_private.policy SET enabled=false;
 -- The same function adds only the owner's rows once scoped history exists.
 CREATE TABLE hoopcheck_comment_checks_private.scoped_fan_group_checks(actor_id uuid,comment_id uuid);
 INSERT INTO hoopcheck_comment_checks_private.scoped_fan_group_checks VALUES
@@ -103,6 +108,11 @@ DO $proof$ BEGIN
  WHERE payload->>'surface'='scoped_fan_group') IS DISTINCT FROM ARRAY['aaaaaaaa-aaaa-4aaa-8aaa-000000000075']
  THEN RAISE EXCEPTION 'optional scoped projection missing or crossed owner'; END IF;
 END $proof$;
+-- Reset only disposable fixture data, emulating rollback before users post.
+TRUNCATE hoopcheck_comment_checks_private.hoopfeed_checks,hoopcheck_comment_checks_private.hoopgroups_checks,
+ hoopcheck_comment_checks_private.clubgroup_checks,hoopcheck_comment_checks_private.fanfeed_checks,
+ hoopcheck_comment_checks_private.scoped_fan_group_checks,public.historical_club_requests,public.player_team_season_claims,
+ hoopcheck_achievement_private.claims;
 \ir ../candidates/account_export_comment_checks_v5_rollback_review_only.sql
 DO $rollback$ BEGIN
  IF NOT EXISTS(SELECT FROM pg_proc p CROSS JOIN export_v4_snapshot s WHERE p.oid='hoopcheck_export_private.work_one()'::regprocedure
@@ -110,6 +120,8 @@ DO $rollback$ BEGIN
  OR to_regprocedure('hoopcheck_export_private.comment_checks_owned(text,uuid)') IS NOT NULL
  OR to_regprocedure('hoopcheck_export_private.historical_career_v5_owned(text,uuid)') IS NOT NULL
  OR to_regprocedure('hoopcheck_export_private.achievement_claims_v5_owned(text,uuid)') IS NOT NULL
- THEN RAISE EXCEPTION 'v4 rollback differs'; END IF;
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.policy p CROSS JOIN export_v4_policy prev
+ WHERE p.singleton AND p.enabled AND p.scope_version='owned-records-v4-chat-attachments' AND to_jsonb(p)-'scope_version'=prev.settings)
+ THEN RAISE EXCEPTION 'v4 rollback differs or paused service'; END IF;
 END $rollback$;
 \echo PASS: owner-only comment Check projections, older scopes isolated, no raw access, exact v4 rollback
