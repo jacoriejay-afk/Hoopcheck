@@ -68,7 +68,7 @@ const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "
 const launchHandoff = new Keyframe({
   0: { opacity: 1, transform: [{ scale: 1 }] },
   100: { opacity: 0, transform: [{ scale: 1.025 }], easing: Easing.bezier(0.23, 1, 0.32, 1) },
-}).duration(180);
+}).duration(240);
 
 function RootLayout() {
   const router = useRouter();
@@ -163,9 +163,9 @@ function RootLayout() {
       <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : "slide_from_right",
+          animation: reduced ? "none" : peerRoutes.has(route.name) ? "fade" : entryRoutes.has(route.name) ? "slide_from_bottom" : "slide_from_right",
           gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
-          animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
+          animationDuration: peerRoutes.has(route.name) ? motion.tabSettle : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
             const fallback=back?null:secondaryBack(route.name,signedIn);
             const onBack=back?()=>navigation.goBack():fallback?()=>router.replace(fallback):undefined;
