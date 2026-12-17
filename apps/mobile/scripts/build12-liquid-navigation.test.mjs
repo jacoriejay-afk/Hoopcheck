@@ -45,7 +45,7 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);
   assert.match(home, /<SafeAreaView edges=\{\["top"\]\} style=\{\[styles\.pinnedHeader/);
-  assert.match(home, /<BrandLockup size=\{width<360\?29:width<400\?36:40\} ink="#FFFFFF" animated \/>/);
+  assert.match(home, /<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /label:"HoopChat",path:"\/messages"/);
   assert.match(home, /else router\.push\(item.path\)/);

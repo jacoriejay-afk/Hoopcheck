@@ -23,3 +23,12 @@ test("the association uses the Expo application ID and exact configured certific
     },
   }]);
 });
+
+
+test("the next Android archive advertises only exact, implemented paths", async () => {
+  const { expo: { android } } = JSON.parse(await readFile(new URL("../apps/mobile/app.json", import.meta.url)));
+  const [filter, ...extra] = android.intentFilters;
+  assert.equal(extra.length, 0);
+  assert.equal(filter.autoVerify, true);
+  assert.deepEqual(filter.data, ["/feed","/reels","/search","/teams","/leagues","/players","/coaches","/womens"].map(path => ({ scheme: "https", host: "hoopcheck.online", path })));
+});
