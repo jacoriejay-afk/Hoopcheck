@@ -21,7 +21,8 @@ async function fixture(language,width,platform="ios",hasFactor=true,fail=false){
   const exports={};
   const stubs={
     "react-native":{AppState:{addEventListener:()=>({remove(){}})},Platform:{OS:platform},useWindowDimensions:()=>({width}),KeyboardAvoidingView:"KeyboardAvoidingView",Pressable:"Pressable",ScrollView:"ScrollView",Text:"Text",TextInput:"TextInput",View:"View"},
-    "react-native-safe-area-context":{SafeAreaView:"SafeAreaView"},
+    "react-native-safe-area-context":{SafeAreaView:"SafeAreaView",SafeAreaProvider:"SafeAreaProvider",initialWindowMetrics:null},
+    "expo-status-bar":{StatusBar:"StatusBar"},
     "./BrandHeading":{BrandHeading:"BrandHeading"},
     "../src/native/NativeLanguageProvider":{useNativeLanguage:()=>({language})},
     "../src/native/languageCopy":{nativeDirection},

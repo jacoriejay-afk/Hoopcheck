@@ -1,4 +1,6 @@
 "use client";
+import { gameSchedulePublished } from "../lib/game-schedule/release";
+
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useState } from "react";
@@ -51,7 +53,7 @@ export default function FanTeamPosts({ teamId, teamType = "mens" }: { teamId:str
       try {
       const now=Date.now();
       const [{data:gameRows},{data:group},{data:userResult}]=await Promise.all([
-        supabase.from("fan_live_games").select("id,opponent_name,status,scheduled_at,league_name").eq("team_id",teamId).in("status",["scheduled","postponed","suspended","cancelled","canceled","abandoned"]).gte("scheduled_at",new Date(now).toISOString()).order("scheduled_at",{ascending:true}).limit(10),
+        gameSchedulePublished ? supabase.from("fan_live_games").select("id,opponent_name,status,scheduled_at,league_name").eq("team_id",teamId).in("status",["scheduled","postponed","suspended","cancelled","canceled","abandoned"]).gte("scheduled_at",new Date(now).toISOString()).order("scheduled_at",{ascending:true}).limit(10) : Promise.resolve({data:[]}),
         supabase.from("team_fan_groups").select("group_name").eq("team_id",teamId).maybeSingle(),
         supabase.auth.getUser()
       ]);
@@ -110,7 +112,7 @@ export default function FanTeamPosts({ teamId, teamType = "mens" }: { teamId:str
       <div><p className="eyebrow">{labels.kicker}</p><h2 style={{marginBottom:4}}>{labels.title}</h2><p className="muted">{labels.description}</p></div>
       <Link href={"/team-hub/groups/" + teamId} className="btn">{labels.openFeed}</Link>
     </div>
-    {!!games.length&&<div style={{display:"grid",gap:10,marginTop:14}}><h3 style={{margin:0}}>{labels.games}</h3>{games.map(game=><article key={game.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"12px 14px",border:"1px solid var(--border)",borderRadius:12,background:"var(--paper)"}}><div><strong>{labels.versus+" "+game.opponent_name}</strong><p className="muted" style={{margin:"4px 0 0",fontSize:12}}>{game.league_name||"Basketball"}{game.scheduled_at?" · "+formatDate(game.scheduled_at,{dateStyle:"medium",timeStyle:"short"}):""}</p></div><strong style={{whiteSpace:"nowrap",fontSize:18}}>{game.schedule.changed?game.schedule.label:labels.upNext}</strong></article>)}</div>}
+    {gameSchedulePublished&&!!games.length&&<div style={{display:"grid",gap:10,marginTop:14}}><h3 style={{margin:0}}>{labels.games}</h3>{games.map(game=><article key={game.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,padding:"12px 14px",border:"1px solid var(--border)",borderRadius:12,background:"var(--paper)"}}><div><strong>{labels.versus+" "+game.opponent_name}</strong><p className="muted" style={{margin:"4px 0 0",fontSize:12}}>{game.league_name||"Basketball"}{game.scheduled_at?" · "+formatDate(game.scheduled_at,{dateStyle:"medium",timeStyle:"short"}):""}</p></div><strong style={{whiteSpace:"nowrap",fontSize:18}}>{game.schedule.changed?game.schedule.label:labels.upNext}</strong></article>)}</div>}
     {!!posts.length&&<div style={{display:"grid",gap:14,marginTop:18}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><h3 style={{margin:0}}>{groupName + " posts"}</h3><Link href={"/team-hub/groups/" + teamId} style={{color:"var(--orange)",fontWeight:900}}>{labels.allUpdates} →</Link></div>{posts.map(post=><article key={post.id} style={{padding:"14px 0",borderTop:"1px solid var(--border)"}}><div style={{display:"flex",alignItems:"center",gap:10}}>{post.profiles?.avatar_url?<img src={post.profiles.avatar_url} alt="" style={{width:36,height:36,borderRadius:"50%",objectFit:"cover"}}/>:<div className="player-avatar-fallback">F</div>}<div><Link href={"/fans/"+post.author_id}><strong>{post.profiles?.display_name||ft("fan")}</strong></Link><p className="muted" style={{margin:0,fontSize:12}}>{new Date(post.created_at).toLocaleString()}</p></div></div>{post.body&&<p style={{whiteSpace:"pre-wrap",lineHeight:1.6}}>{post.body}</p>}{post.image_src&&<img src={post.image_src} alt="Fan Group post" style={{width:"100%",maxHeight:360,objectFit:"cover",borderRadius:12}}/>}{post.is_pinned&&<small className="muted">Pinned by a group moderator</small>}</article>)}</div>}
   </section>;
 }

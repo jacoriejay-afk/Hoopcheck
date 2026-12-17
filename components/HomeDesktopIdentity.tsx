@@ -1,4 +1,6 @@
 "use client";
+import { gameSchedulePublished } from "../lib/game-schedule/release";
+
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -65,7 +67,7 @@ export default function HomeDesktopIdentity({ enabled, stats }: { enabled: boole
         setTicker(games.map(g=>({id:g.id,home:nameMap.get(g.team_id)||"",away:(g.opponent_team_id?nameMap.get(g.opponent_team_id):null)||g.opponent_name||"",status:g.status,time:g.scheduled_at?new Date(g.scheduled_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):"—"})).filter(g=>g.home&&g.away));
       };
       // Isolate failures too: unavailable optional panels cannot erase others.
-      await Promise.allSettled([countries(),spotlight(),schedule()]);
+      await Promise.allSettled([countries(),spotlight(),...(gameSchedulePublished?[schedule()]:[])]);
     })().catch(()=>{if(active){setCountryCounts([]);setTicker([]);}});
     return()=>{active=false;controller.abort();};
   },[enabled]);
@@ -86,7 +88,7 @@ export default function HomeDesktopIdentity({ enabled, stats }: { enabled: boole
   }),[countryCounts]);
 
   return <>
-    {ticker.length>0&&<div className="hc-d3-ticker" aria-label="Live and upcoming fixtures"><div className="hc-d3-ticker__track">{[...ticker,...ticker].map((game,index)=><span className="hc-d3-ticker__item" key={game.id+"-"+index}>{game.status==="live"&&<i aria-label="Live"/>}<strong>{game.status==="live"?"LIVE": "UP NEXT"}</strong><span>{game.home} <b>vs</b> {game.away}</span><time>{game.time}</time></span>)}</div></div>}
+    {gameSchedulePublished&&ticker.length>0&&<div className="hc-d3-ticker" aria-label="Live and upcoming fixtures"><div className="hc-d3-ticker__track">{[...ticker,...ticker].map((game,index)=><span className="hc-d3-ticker__item" key={game.id+"-"+index}>{game.status==="live"&&<i aria-label="Live"/>}<strong>{game.status==="live"?"LIVE": "UP NEXT"}</strong><span>{game.home} <b>vs</b> {game.away}</span><time>{game.time}</time></span>)}</div></div>}
     <section className="hc-d3-hero">
       <div className="hc-d3-hero__inner">
         <div className="hc-d3-hero__copy">

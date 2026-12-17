@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import {fixtureScheduleState} from "../../../lib/game-schedule";
 import { CourtCardPress } from "./CourtCardPress";
 import { useHomeCourtCache } from "../src/native/HomeCourtCache";
@@ -81,7 +82,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
   const [reviewPromptVisible,setReviewPromptVisible]=useState(true);
   const uid=account?.user.id;
   const role=account?.user.accountType;
-  const gameAccess=Boolean(account?.features.canUseLiveGameHub || role==="player");
+  const gameAccess=gameSchedulePublished&&Boolean(account?.features.canUseLiveGameHub || role==="player");
   const feedAccess=account?.features.canReadHoopFeed===true;
   const fullGames=account?.features.canUseLiveGameHub===true;
   const scope=`${uid}:${role}:${gameAccess}:${feedAccess}:${fullGames}`;
@@ -193,7 +194,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
       {data.teams===null || (gameAccess && data.games===null) || (feedAccess && data.posts===null) ? <Button secondary onPress={()=>setRevision(v=>v+1)}>Retry unavailable content</Button> : null}
     </>}
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
-    <View style={{gap:8,paddingVertical:4}}>
+    {gameSchedulePublished&&<View style={{gap:8,paddingVertical:4}}>
       <ArenaHeading title={copy("Game center")} cta={gameAccess ? copy("All games") : undefined} onPress={()=>router.push("/fan-live")}/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
         !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>The game schedule could not load.</Text>:
@@ -201,7 +202,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished}: {refreshVers
         previewGames.map((game, index)=><CourtCardPress accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:44,paddingVertical:8,borderBottomWidth:1,borderColor:t.border,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
           <GameFixtureCard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active}/>
         </CourtCardPress>)}
-    </View>
+    </View>}
     <ArenaHeading title="My Teams" cta="Find teams" onPress={()=>router.push("/teams")}/>
     {!data||data.teams===undefined?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
       style={{color:t.muted}}>Your teams could not load. Pull down to refresh.</Text>:followTeams.length===0?
