@@ -32,6 +32,7 @@ export default function CreatorStudioScreen(){
 function CreatorStudioContent({owner}:{owner:string}){
   const t=useEntryTheme(),active=useActiveScreen();
   const [ready,setReady]=useState(false),[accountNormal,setAccountNormal]=useState(true);
+  const [categoryExpanded,setCategoryExpanded]=useState(false);
   const [publicName,setPublicName]=useState(""),[country,setCountry]=useState(""),[category,setCategory]=useState<CreatorCategory>("media");
   const [headline,setHeadline]=useState(""),[description,setDescription]=useState(""),[website,setWebsite]=useState(""),[published,setPublished]=useState(false);
   const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[revision,setRevision]=useState(0);
@@ -139,12 +140,13 @@ function CreatorStudioContent({owner}:{owner:string}){
       <Text style={{...t.type.ui,color:t.muted}}>Public country (optional) · {country.length}/80</Text>
       <Input accessibilityLabel="Public country" maxLength={80} value={country} onChangeText={setCountry} placeholder="Country you choose to share"/>
       <Text style={{...t.type.ui,color:t.muted}}>Category</Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Creator category" style={{gap:t.spacing.sm}}>
-        {creatorCategories.map(value=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={categoryLabels[value]} accessibilityState={{checked:category===value}} aria-checked={category===value} onPress={()=>setCategory(value)}
+      <Pressable accessibilityRole="button" accessibilityLabel="Choose creator category" accessibilityState={{expanded:categoryExpanded}} onPress={()=>setCategoryExpanded(value=>!value)} style={{minHeight:44,justifyContent:"center",borderWidth:1,borderColor:t.border,borderRadius:t.radius.control,paddingHorizontal:12}}><Text style={{color:t.foreground,fontWeight:"700"}}>{categoryLabels[category]} {categoryExpanded?"▴":"▾"}</Text></Pressable>
+      {categoryExpanded?<View accessibilityRole="radiogroup" accessibilityLabel="Creator category" style={{gap:t.spacing.sm}}>
+        {creatorCategories.map(value=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={categoryLabels[value]} accessibilityState={{checked:category===value}} aria-checked={category===value} onPress={()=>{setCategory(value);setCategoryExpanded(false);}}
           style={({pressed})=>({minHeight:48,flexDirection:"row",alignItems:"center",paddingHorizontal:t.spacing.md,borderRadius:t.radius.control,borderWidth:1,borderColor:category===value?t.accent:t.border,backgroundColor:category===value?t.accentSurface:t.surface,opacity:pressed?.85:1})}>
           <Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{categoryLabels[value]}{category===value?" ✓":""}</Text>
         </Pressable>)}
-      </View>
+      </View>:null}
       <Text style={{...t.type.ui,color:t.muted}}>Headline · {headline.length}/140</Text>
       <Input accessibilityLabel="Headline" maxLength={140} value={headline} onChangeText={setHeadline} placeholder="Basketball stories, film and player development"/>
       <Text style={{...t.type.ui,color:t.muted}}>About your work · {description.length}/600</Text>
