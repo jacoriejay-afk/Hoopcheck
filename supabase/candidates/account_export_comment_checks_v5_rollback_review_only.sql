@@ -10,7 +10,7 @@ DO $guard$ BEGIN
  THEN RAISE EXCEPTION 'Disable export and drain active jobs first'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
  WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()')
- AND md5(p.prosrc)='e6edda0a6132b95e8f48f8c0fc5395c2'
+ AND md5(p.prosrc)='cb561c690f854c39b209483510b6da71'
  AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef
  AND p.proconfig=ARRAY['search_path=""']
  AND p.proacl=ARRAY['postgres=X/postgres'::aclitem,'service_role=X/postgres'::aclitem])

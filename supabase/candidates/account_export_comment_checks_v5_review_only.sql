@@ -15,8 +15,9 @@ DO $guard$ BEGIN
  AND p.proconfig=ARRAY['search_path=""']
  AND p.proacl=ARRAY['postgres=X/postgres'::aclitem,'service_role=X/postgres'::aclitem])
  THEN RAISE EXCEPTION 'Export worker baseline drift'; END IF;
- IF to_regclass('hoopcheck_comment_checks_private.scoped_fan_group_checks') IS NULL
- THEN RAISE EXCEPTION 'Complete comment Checks scope not rehearsed'; END IF;
+ IF EXISTS(SELECT FROM unnest(ARRAY['hoopfeed_checks','hoopgroups_checks','clubgroup_checks','fanfeed_checks']) AS expected(name)
+  WHERE to_regclass('hoopcheck_comment_checks_private.'||expected.name) IS NULL)
+ THEN RAISE EXCEPTION 'Standard comment Checks tables unavailable'; END IF;
 END $guard$;
 ALTER TABLE hoopcheck_export_private.policy DROP CONSTRAINT account_export_scope_chat_attachments_check;
 ALTER TABLE hoopcheck_export_private.policy ADD CONSTRAINT account_export_scope_comment_checks_check
@@ -36,8 +37,14 @@ BEGIN
  SELECT 'comment_checks'::text,jsonb_build_object('surface','clubgroup','comment_id',r.comment_id) FROM hoopcheck_comment_checks_private.clubgroup_checks r WHERE r.actor_id=p_owner
  UNION ALL
  SELECT 'comment_checks'::text,jsonb_build_object('surface','fanfeed','comment_id',r.comment_id) FROM hoopcheck_comment_checks_private.fanfeed_checks r WHERE r.actor_id=p_owner
- UNION ALL
- SELECT 'comment_checks'::text,jsonb_build_object('surface','scoped_fan_group','comment_id',r.comment_id) FROM hoopcheck_comment_checks_private.scoped_fan_group_checks r WHERE r.actor_id=p_owner;
+ ;
+ -- Older installations have no scoped comments, and therefore no scoped
+ -- reactions to export. Once real scoped history is installed, include all
+ -- of this owner's scoped reactions without changing the export contract.
+ IF to_regclass('hoopcheck_comment_checks_private.scoped_fan_group_checks') IS NOT NULL THEN
+  RETURN QUERY SELECT 'comment_checks'::text,jsonb_build_object('surface','scoped_fan_group','comment_id',r.comment_id)
+    FROM hoopcheck_comment_checks_private.scoped_fan_group_checks r WHERE r.actor_id=p_owner;
+ END IF;
 END $owned$;
 REVOKE ALL ON FUNCTION hoopcheck_export_private.comment_checks_owned(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 CREATE OR REPLACE FUNCTION hoopcheck_export_private.work_one() RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
@@ -58,7 +65,7 @@ BEGIN
   AND NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(j.owner_id::text,17001))
  THEN RETURN 'idle'; END IF;
  IF j.scope_version IS DISTINCT FROM pol.scope_version
- OR (j.scope_version IN ('owned-records-v2-attendance','owned-records-v3-group-chat','owned-records-v4-chat-attachments') AND EXISTS(SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=j.owner_id))
+ OR (j.scope_version IN ('owned-records-v2-attendance','owned-records-v3-group-chat','owned-records-v4-chat-attachments','owned-records-v5-comment-checks') AND EXISTS(SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=j.owner_id))
  OR NOT EXISTS(SELECT 1 FROM public.profiles p JOIN auth.users u ON u.id=p.id WHERE p.id=j.owner_id AND p.moderation_status IN ('normal','warned','flagged') AND u.email_confirmed_at IS NOT NULL)
  THEN
   UPDATE hoopcheck_export_private.jobs SET state='failed',finished_at=clock_timestamp() WHERE id=j.id;

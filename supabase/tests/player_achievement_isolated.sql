@@ -1,6 +1,16 @@
 -- Run only against a blank disposable PostgreSQL database after the candidate.
 SET ROLE authenticated;
 SELECT set_config('fx.actor','11111111-1111-4111-8111-111111111111',false);
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.submit_player_achievement('award','Fixture award','Fixture league',DATE '2026-06-01','https://league.example/award');
+  RAISE EXCEPTION 'Release gate allowed a write';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $$;
+RESET ROLE;
+UPDATE hoopcheck_achievement_private.release_gate SET enabled=true;
+SET ROLE authenticated;
 DO $$
 DECLARE claim uuid; row_count integer;
 BEGIN
@@ -35,8 +45,13 @@ DO $$
 BEGIN
  IF NOT EXISTS(SELECT FROM public.read_published_player_achievements('11111111-1111-4111-8111-111111111111') WHERE id=current_setting('fx.claim')::uuid)
  THEN RAISE EXCEPTION 'Approved public projection absent'; END IF;
- IF EXISTS(SELECT FROM public.list_player_achievement_review_queue()) OR public.withdraw_my_player_achievement(current_setting('fx.claim')::uuid)
- THEN RAISE EXCEPTION 'Other viewer can access private evidence or mutate'; END IF;
+ BEGIN
+  PERFORM public.list_player_achievement_review_queue();
+  RAISE EXCEPTION 'Unapproved viewer can open the reviewer queue';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ IF public.withdraw_my_player_achievement(current_setting('fx.claim')::uuid)
+ THEN RAISE EXCEPTION 'Other viewer can withdraw private evidence'; END IF;
 END $$;
 RESET ROLE;
 INSERT INTO public.user_blocks VALUES('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333');
@@ -54,11 +69,27 @@ BEGIN
  THEN RAISE EXCEPTION 'Revoked session retained access'; END IF;
 END $$;
 SELECT set_config('fx.active','yes',false);
+SELECT set_config('fx.mfa','no',false);
+DO $$ BEGIN
+ IF EXISTS(SELECT FROM public.list_my_player_achievements()) OR public.withdraw_my_player_achievement(current_setting('fx.claim')::uuid)
+ THEN RAISE EXCEPTION 'Unverified MFA retained access'; END IF;
+END $$;
+SELECT set_config('fx.mfa','yes',false);
 DO $$
 BEGIN
  IF NOT public.withdraw_my_player_achievement(current_setting('fx.claim')::uuid) OR public.withdraw_my_player_achievement(current_setting('fx.claim')::uuid)
  THEN RAISE EXCEPTION 'Withdrawal contract failed'; END IF;
  IF EXISTS(SELECT FROM public.read_published_player_achievements(auth.uid())) THEN RAISE EXCEPTION 'Withdrawal did not clear projection'; END IF;
+END $$;
+RESET ROLE;
+INSERT INTO hoopcheck_deletion_private.frozen_accounts(owner_id) VALUES('11111111-1111-4111-8111-111111111111');
+SET ROLE authenticated;
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.submit_player_achievement('award','Deleted account award','Fixture league',DATE '2026-06-01','https://league.example/award');
+  RAISE EXCEPTION 'Frozen account wrote evidence';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
 END $$;
 RESET ROLE;
 DELETE FROM auth.users WHERE id='11111111-1111-4111-8111-111111111111';

@@ -2,7 +2,22 @@
 -- inventory, approved evidence-source policy, and reviewer UI acceptance.
 BEGIN;
 CREATE SCHEMA hoopcheck_achievement_private;
-REVOKE ALL ON SCHEMA hoopcheck_achievement_private FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON SCHEMA hoopcheck_achievement_private FROM PUBLIC,anon,authenticated,service_role;
+-- Installing the candidate does not expose its RPCs operationally.
+CREATE TABLE hoopcheck_achievement_private.release_gate(
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ enabled boolean NOT NULL DEFAULT false
+);
+INSERT INTO hoopcheck_achievement_private.release_gate(singleton) VALUES(true);
+ALTER TABLE hoopcheck_achievement_private.release_gate ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON hoopcheck_achievement_private.release_gate FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION hoopcheck_achievement_private.caller_allowed() RETURNS boolean
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT public.confirm_active_account_session() IS TRUE
+ AND hoopcheck_security.mfa_satisfied() IS TRUE
+ AND EXISTS(SELECT FROM hoopcheck_achievement_private.release_gate WHERE singleton AND enabled)
+$$;
+REVOKE ALL ON FUNCTION hoopcheck_achievement_private.caller_allowed() FROM PUBLIC,anon,authenticated,service_role;
 CREATE TABLE hoopcheck_achievement_private.claims(
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   player_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -19,7 +34,7 @@ CREATE TABLE hoopcheck_achievement_private.claims(
   CHECK(review_note IS NULL OR length(review_note)<=500)
 );
 ALTER TABLE hoopcheck_achievement_private.claims ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON hoopcheck_achievement_private.claims FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON hoopcheck_achievement_private.claims FROM PUBLIC,anon,authenticated,service_role;
 CREATE UNIQUE INDEX player_achievement_open_item ON hoopcheck_achievement_private.claims
  (player_id,kind,lower(title),lower(awarding_body),awarded_on) WHERE status IN ('pending','approved');
 CREATE INDEX player_achievement_visible ON hoopcheck_achievement_private.claims(player_id,awarded_on DESC,id) WHERE status='approved';
@@ -30,7 +45,10 @@ CREATE FUNCTION public.submit_player_achievement(p_kind text,p_title text,p_awar
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE actor uuid:=auth.uid(); claim_id uuid;
 BEGIN
-  IF actor IS NULL OR public.confirm_active_account_session() IS DISTINCT FROM true OR
+  IF actor IS NULL THEN RAISE EXCEPTION 'Player access required' USING ERRCODE='42501'; END IF;
+  -- Same lock and order as account deletion: prevent new evidence after freeze.
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+  IF hoopcheck_achievement_private.caller_allowed() IS DISTINCT FROM true OR
     NOT EXISTS(SELECT FROM public.profiles WHERE id=actor AND account_type='player' AND moderation_status='normal')
   THEN RAISE EXCEPTION 'Player access required' USING ERRCODE='42501'; END IF;
   IF p_awarded_on IS NULL OR p_awarded_on NOT BETWEEN DATE '1900-01-01' AND current_date
@@ -38,7 +56,7 @@ BEGIN
     OR p_evidence_url ~ '[[:space:][:cntrl:]]'
     OR p_title ~ '[[:cntrl:]]' OR p_awarding_body ~ '[[:cntrl:]]'
   THEN RAISE EXCEPTION 'Invalid achievement evidence' USING ERRCODE='22023'; END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended('hoopcheck-achievement:'||actor::text,0));
+  -- The deletion fence already serializes the owner's pending quota check.
   IF (SELECT count(*) FROM hoopcheck_achievement_private.claims WHERE player_id=actor AND status='pending')>=10
   THEN RAISE EXCEPTION 'Too many pending claims' USING ERRCODE='22023'; END IF;
   INSERT INTO hoopcheck_achievement_private.claims(player_id,kind,title,awarding_body,awarded_on,evidence_url)
@@ -51,43 +69,57 @@ RETURNS TABLE(id uuid,kind text,title text,awarding_body text,awarded_on date,ev
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT c.id,c.kind,c.title,c.awarding_body,c.awarded_on,c.evidence_url,c.status,c.review_note
  FROM hoopcheck_achievement_private.claims c
- WHERE c.player_id=auth.uid() AND public.confirm_active_account_session() IS TRUE AND (p_after IS NULL OR c.id>p_after)
+ WHERE c.player_id=auth.uid() AND hoopcheck_achievement_private.caller_allowed() IS TRUE AND (p_after IS NULL OR c.id>p_after)
  ORDER BY c.id LIMIT 50
 $$;
 
 CREATE FUNCTION public.withdraw_my_player_achievement(p_claim uuid)
-RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
- WITH changed AS (
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE actor uuid:=auth.uid();
+BEGIN
+ IF actor IS NULL THEN RETURN false; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(actor::text,17001));
+ IF hoopcheck_achievement_private.caller_allowed() IS DISTINCT FROM true THEN RETURN false; END IF;
  UPDATE hoopcheck_achievement_private.claims SET status='withdrawn'
- WHERE id=p_claim AND player_id=auth.uid() AND status IN ('pending','approved')
-   AND public.confirm_active_account_session() IS TRUE
- RETURNING 1
- ) SELECT EXISTS(SELECT FROM changed)
+ WHERE id=p_claim AND player_id=actor AND status IN ('pending','approved');
+ RETURN FOUND;
+END
 $$;
 
 CREATE FUNCTION public.list_player_achievement_review_queue(p_after uuid DEFAULT NULL)
 RETURNS TABLE(id uuid,player_id uuid,kind text,title text,awarding_body text,awarded_on date,evidence_url text)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT c.id,c.player_id,c.kind,c.title,c.awarding_body,c.awarded_on,c.evidence_url
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF hoopcheck_achievement_private.caller_allowed() IS DISTINCT FROM true OR hoopcheck_security.is_approved_owner() IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT FROM public.admin_roles r WHERE r.user_id=auth.uid() AND lower(btrim(r.role))='admin')
+ THEN RAISE EXCEPTION 'Approved reviewer required' USING ERRCODE='42501'; END IF;
+ RETURN QUERY SELECT c.id,c.player_id,c.kind,c.title,c.awarding_body,c.awarded_on,c.evidence_url
  FROM hoopcheck_achievement_private.claims c
- WHERE public.confirm_active_account_session() IS TRUE AND hoopcheck_security.is_approved_owner() IS TRUE
- AND EXISTS(SELECT FROM public.admin_roles r WHERE r.user_id=auth.uid() AND lower(btrim(r.role))='admin')
- AND c.status='pending' AND (p_after IS NULL OR c.id>p_after)
- ORDER BY c.id LIMIT 50
+ WHERE c.status='pending' AND c.player_id<>auth.uid() AND (p_after IS NULL OR c.id>p_after)
+ AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=c.player_id)
+ AND EXISTS(SELECT FROM public.profiles p WHERE p.id=c.player_id AND p.account_type='player' AND p.moderation_status='normal')
+ ORDER BY c.id LIMIT 50;
+END
 $$;
 
 CREATE FUNCTION public.moderate_player_achievement(p_claim uuid,p_approve boolean,p_review_note text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE subject_id uuid;
 BEGIN
- IF public.confirm_active_account_session() IS DISTINCT FROM true OR hoopcheck_security.is_approved_owner() IS DISTINCT FROM true
+ IF hoopcheck_achievement_private.caller_allowed() IS DISTINCT FROM true OR hoopcheck_security.is_approved_owner() IS DISTINCT FROM true
  OR NOT EXISTS(SELECT FROM public.admin_roles r WHERE r.user_id=auth.uid() AND lower(btrim(r.role))='admin')
  THEN RAISE EXCEPTION 'Approved reviewer required' USING ERRCODE='42501'; END IF;
  IF p_approve IS NULL OR length(btrim(coalesce(p_review_note,''))) NOT BETWEEN 1 AND 500
  THEN RAISE EXCEPTION 'Review evidence decision required' USING ERRCODE='22023'; END IF;
+ SELECT player_id INTO subject_id FROM hoopcheck_achievement_private.claims WHERE id=p_claim AND status='pending';
+ IF subject_id IS NULL OR subject_id=auth.uid() THEN RETURN false; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(subject_id::text,17001));
+ IF hoopcheck_achievement_private.caller_allowed() IS DISTINCT FROM true
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=subject_id) THEN RETURN false; END IF;
  UPDATE hoopcheck_achievement_private.claims
  SET status=CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END,
  reviewed_by=auth.uid(),reviewed_at=now(),review_note=btrim(p_review_note)
- WHERE id=p_claim AND player_id<>auth.uid() AND status='pending'
+ WHERE id=p_claim AND player_id=subject_id AND status='pending'
  AND EXISTS(SELECT FROM public.profiles p WHERE p.id=player_id AND p.account_type='player' AND p.moderation_status='normal');
  RETURN FOUND;
 END $$;
@@ -98,7 +130,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT c.id,c.kind,c.title,c.awarding_body,c.awarded_on FROM hoopcheck_achievement_private.claims c
  JOIN public.profiles author ON author.id=c.player_id AND author.account_type='player' AND author.moderation_status='normal'
  JOIN public.profiles viewer ON viewer.id=auth.uid() AND viewer.account_type<>'fan'
- WHERE c.player_id=p_player AND c.status='approved' AND public.confirm_active_account_session() IS TRUE AND (
+ WHERE c.player_id=p_player AND c.status='approved' AND hoopcheck_achievement_private.caller_allowed() IS TRUE
+ AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=c.player_id) AND (
   author.id=viewer.id OR (
    (author.profile_visibility='public' OR (author.profile_visibility='players_only' AND viewer.account_type='player'))
    AND (viewer.account_type<>'player' OR EXISTS(SELECT FROM public.player_contact_requests c WHERE c.player_id=author.id AND c.requester_id=viewer.id AND c.status='accepted'))

@@ -66,6 +66,7 @@ export async function POST(request:Request){
    const result=await auth.db.from(table).insert({...input.row,player_id:auth.userId}).select("id").single();
    if(result.error?.code==="23505")return reply({error:"This career claim already exists."},409);
    if(result.error?.code==="23503")return reply({error:"Team is unavailable. Submit a missing club request instead."},422);
+   if(result.error?.code==="54000")return reply({error:"You have reached the historical club request limit. Check your pending requests before retrying."},429);
    if(result.error?.code==="42501")return reply({error:"Career claim is not permitted."},403);
    if(result.error||!result.data)return reply({error:"Career claim could not be saved."},503);
    return reply({id:result.data.id,kind:input.kind,status:"pending"},201);

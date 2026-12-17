@@ -7,6 +7,10 @@ on:
       - 'supabase/candidates/build16_review_credibility_attestation_review_only.sql'
       - 'supabase/candidates/build16_historical_club_seasons_review_only.sql'
       - 'supabase/tests/build16_player_team_season_claims.sql'
+      - 'supabase/migrations/20261217085000_historical_club_claim_foundation.sql'
+      - 'supabase/candidates/historical_club_claim_access_rollback_review_only.sql'
+      - 'supabase/candidates/account_export_historical_career_projection_review_only.sql'
+      - 'supabase/tests/historical_club_claim_foundation_isolated.sql'
       - '.github/workflows/build16-career-claims-review.yml'
 permissions:
   contents: read
@@ -35,3 +39,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/build16_player_team_season_claims.sql
+      - run: createdb historical_club_fixture && psql -d historical_club_fixture -v ON_ERROR_STOP=1 -f supabase/tests/historical_club_claim_foundation_isolated.sql
