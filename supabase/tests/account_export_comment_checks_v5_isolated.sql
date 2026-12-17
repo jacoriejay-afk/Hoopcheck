@@ -20,6 +20,23 @@ BEGIN
  OR has_function_privilege('service_role','hoopcheck_export_private.comment_checks_owned(text,uuid)','EXECUTE')
  THEN RAISE EXCEPTION 'Owner-only v5 projection failed'; END IF;
 END $proof$;
+CREATE TABLE public.player_team_season_claims(id uuid,player_id uuid,team_id uuid,womens_team_id uuid,season_start_year smallint,season_end_year smallint,start_date date,end_date date,verification_status text,created_at timestamptz);
+CREATE TABLE public.historical_club_requests(id uuid,player_id uuid,historical_name text,country text,city text,league_name text,division text,basketball_type text,season_start_year smallint,season_end_year smallint,status text,resolved_snapshot_id uuid,created_at timestamptz);
+INSERT INTO public.player_team_season_claims(id,player_id,verification_status) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-000000000081','11111111-1111-4111-8111-111111111111','pending'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-000000000082','22222222-2222-4222-8222-222222222222','verified');
+INSERT INTO public.historical_club_requests(id,player_id,historical_name,status) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-000000000083','11111111-1111-4111-8111-111111111111','Own historical intake','pending'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-000000000084','22222222-2222-4222-8222-222222222222','Foreign historical intake','resolved');
+DO $career$ BEGIN
+ BEGIN
+  PERFORM hoopcheck_export_private.historical_career_v5_owned('owned-records-v5-comment-checks','11111111-1111-4111-8111-111111111111');
+  RAISE EXCEPTION 'Invalid success' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Historical career projection unavailable' THEN RAISE; END IF;
+ END;
+END $career$;
+\ir ../candidates/account_export_historical_career_projection_review_only.sql
 -- A deployment with no scoped tables still fulfills a complete export of
 -- existing standard reactions, without a scoped placeholder or missing rows.
 UPDATE hoopcheck_export_private.jobs SET created_at=now()-interval '1 day';
@@ -38,6 +55,10 @@ DO $proof$ BEGIN
  IF (SELECT count(*) FROM hoopcheck_export_private.records WHERE job_id='aaaaaaaa-aaaa-4aaa-8aaa-000000000073' AND section='comment_checks')<>4
  OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id='aaaaaaaa-aaaa-4aaa-8aaa-000000000073' AND section='comment_checks' AND payload->>'comment_id'<>'aaaaaaaa-aaaa-4aaa-8aaa-000000000071')
  THEN RAISE EXCEPTION 'v5 worker omitted or crossed owner reactions'; END IF;
+ IF (SELECT array_agg(payload->>'id' ORDER BY payload->>'id') FROM hoopcheck_export_private.records
+   WHERE job_id='aaaaaaaa-aaaa-4aaa-8aaa-000000000073' AND section IN ('career_claims','historical_club_requests'))
+   IS DISTINCT FROM ARRAY['aaaaaaaa-aaaa-4aaa-8aaa-000000000081','aaaaaaaa-aaaa-4aaa-8aaa-000000000083']
+ THEN RAISE EXCEPTION 'v5 worker omitted or crossed owner Career Claims'; END IF;
 END $proof$;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","session_active":"true","mfa":"true"}',false);
@@ -76,6 +97,7 @@ DO $rollback$ BEGIN
  IF NOT EXISTS(SELECT FROM pg_proc p CROSS JOIN export_v4_snapshot s WHERE p.oid='hoopcheck_export_private.work_one()'::regprocedure
  AND p.prosrc=s.prosrc AND p.proacl=s.proacl AND p.proowner=s.proowner AND p.proconfig=s.proconfig)
  OR to_regprocedure('hoopcheck_export_private.comment_checks_owned(text,uuid)') IS NOT NULL
+ OR to_regprocedure('hoopcheck_export_private.historical_career_v5_owned(text,uuid)') IS NOT NULL
  THEN RAISE EXCEPTION 'v4 rollback differs'; END IF;
 END $rollback$;
 \echo PASS: owner-only comment Check projections, older scopes isolated, no raw access, exact v4 rollback

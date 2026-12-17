@@ -1,8 +1,13 @@
 \set ON_ERROR_STOP on
 -- Disposable database fixture. No real players, staff, sources, or schedules.
-CREATE ROLE anon NOLOGIN;
-CREATE ROLE authenticated NOLOGIN;
-CREATE ROLE service_role NOLOGIN BYPASSRLS;
+-- Roles are shared by all databases in this disposable CI cluster.
+DO $roles$
+BEGIN
+ IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+ IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+ IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+END
+$roles$;
 CREATE SCHEMA auth;
 CREATE SCHEMA hoopcheck_security;
 CREATE SCHEMA hoopcheck_deletion_private;
