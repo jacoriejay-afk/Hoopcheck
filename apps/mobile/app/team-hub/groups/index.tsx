@@ -29,7 +29,7 @@ export default function ClubGroups() {
   useEffect(() => {
     if (!uid || offline) { setResult(null); return; }
     let valid = true;
-    setResult(null); setError("");
+    setResult(previous=>previous?.scope===scope?previous:null); setError("");
     const timer = setTimeout(() => { void (mode === "joined" ? readJoinedClubGroups(supabase, uid, query, page) : readClubGroups(supabase, query, page)).then(data => { if (valid) setResult({ scope, data }); }).catch(() => { if (valid) setError("Club groups could not load. Try again."); }); }, query ? 250 : 0);
     return () => { valid = false; clearTimeout(timer); };
   }, [uid, query, page, mode, scope, offline, revision]);
