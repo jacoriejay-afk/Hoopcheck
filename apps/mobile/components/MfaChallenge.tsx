@@ -1,7 +1,8 @@
 import { normalizeMfaEntry } from "../../../lib/auth/normalize-mfa-entry";
 import { useEffect, useRef, useState } from "react";
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { BrandHeading } from "./BrandHeading";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -37,7 +38,8 @@ export function MfaChallenge({ state, onVerified }: { state: MfaState; onVerifie
     catch { if (active.current) setMessage("signOutError"); }
     finally { if (active.current) setBusy(false); }
   }
-  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+    <StatusBar style={theme.dark?"light":"dark"}/>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: width <= 360 ? 16 : 28, paddingVertical: 20 }}>
         <View style={{ alignSelf: "center", width: "100%", maxWidth: 520, direction, gap: 16 }}>
@@ -57,5 +59,5 @@ export function MfaChallenge({ state, onVerified }: { state: MfaState; onVerifie
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
-  </SafeAreaView>;
+  </SafeAreaView></SafeAreaProvider>;
 }
