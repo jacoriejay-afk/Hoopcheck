@@ -1,0 +1,11 @@
+.case {
+  border-block: 1px solid var(--border, currentColor);
+  padding-block: 1rem;
+  margin-block: 1rem;
+}
+.case h2 { margin-block: .2rem; }
+.catalog { list-style: none; padding: 0; margin-block: .75rem; display: grid; gap: .65rem; }
+.badge { border-inline-start: 2px solid var(--orange, #ff5a1f); padding-inline-start: .75rem; }
+.badge p { margin-block: .35rem; }
+.shown { display: inline-flex; align-items: baseline; gap: .35rem; font-weight: 700; margin-block: .25rem; }
+.shown > span { color: var(--orange, #ff5a1f); }
