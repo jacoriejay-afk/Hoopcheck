@@ -40,6 +40,8 @@ test("the rollout backfills only canonical human Auth accounts and exposes only 
  assert.match(sql,/u\.is_anonymous IS FALSE/);
  assert.match(sql,/REFERENCES auth\.users\(id\) ON DELETE CASCADE/);
  assert.match(sql,/ENABLE ROW LEVEL SECURITY/);
+ assert.match(sql,/NOT COALESCE\(public\.confirm_active_account_session\(\), false\)/);
+ assert.match(sql,/frozen_accounts f WHERE f\.owner_id = p_profile_id/);
  assert.match(sql,/NOT COALESCE\(hoopcheck_security\.mfa_satisfied\(\), false\)/);
  assert.match(sql,/b\.blocker_id = p_profile_id AND b\.blocked_id = viewer/);
  assert.match(sql,/public\.get_public_player_profile\(p_profile_id\)/);

@@ -35,18 +35,21 @@ BEGIN
   IF viewer IS NULL OR p_profile_id IS NULL OR
      auth.jwt()->>'role' IS DISTINCT FROM 'authenticated' OR
      COALESCE(auth.jwt()->>'is_anonymous', 'false') <> 'false' OR
+     NOT COALESCE(public.confirm_active_account_session(), false) OR
      NOT COALESCE(hoopcheck_security.mfa_satisfied(), false)
   THEN RETURN false; END IF;
 
   IF NOT EXISTS (SELECT FROM public.profiles p WHERE p.id = viewer
-    AND p.moderation_status IS DISTINCT FROM 'suspended')
+    AND p.moderation_status IN ('normal','warned','flagged'))
   THEN RETURN false; END IF;
 
   SELECT p.account_type, p.profile_visibility, p.moderation_status
     INTO target_role, target_visibility, target_status
     FROM public.profiles p WHERE p.id = p_profile_id;
 
-  IF NOT FOUND OR target_status = 'suspended' THEN RETURN false; END IF;
+  IF NOT FOUND OR target_status IS NULL OR target_status NOT IN ('normal','warned','flagged')
+     OR EXISTS (SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id = p_profile_id)
+  THEN RETURN false; END IF;
 
   IF viewer <> p_profile_id THEN
     IF EXISTS (SELECT FROM public.user_blocks b WHERE

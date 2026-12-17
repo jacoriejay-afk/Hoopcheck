@@ -182,7 +182,9 @@ BEGIN
   -- Exact canonical player profile and only explicitly public fan profiles.
   -- Other roles have the owner badge case; no new public profile routes.
   IF v_role='player' THEN
-   IF NOT EXISTS(SELECT 1 FROM public.get_public_player_profile(p_profile_id)) THEN RETURN NULL; END IF;
+   IF hoopcheck_premium_badges.active_role(v_owner) NOT IN ('player','coach','agent','scout','manager','club_admin')
+     OR NOT EXISTS(SELECT 1 FROM public.get_public_player_profile(p_profile_id) p WHERE p.id=p_profile_id)
+   THEN RETURN NULL; END IF;
   ELSIF v_role='fan' THEN
    IF NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=p_profile_id AND p.profile_visibility='public') THEN RETURN NULL; END IF;
   ELSE RETURN NULL;

@@ -31,7 +31,8 @@ test("review-only SQL and API preserve owner, export, and public projection boun
  assert.match(sql,/mfa_satisfied\(\)/);
  assert.match(sql,/e\.plan='premium' AND e\.status IN \('active','trialing'\)/);
  assert.match(sql,/c\.account_role=v_role/);
- assert.match(sql,/get_public_player_profile\(p_profile_id\)/);
+ assert.match(sql,/active_role\(v_owner\) NOT IN \('player','coach','agent','scout','manager','club_admin'\)/);
+ assert.match(sql,/get_public_player_profile\(p_profile_id\) p WHERE p\.id=p_profile_id/);
  assert.match(sql,/b\.blocker_id=p_profile_id AND b\.blocked_id=v_owner/);
  assert.match(sql,/premium_badges_owned\(text,uuid\) FROM PUBLIC,anon,authenticated,service_role/);
  assert.match(api,/HOOPCHECK_PROFILE_BADGES_ENABLED!=="true"/);
