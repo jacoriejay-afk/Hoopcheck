@@ -27,7 +27,7 @@ test("settings prioritizes account navigation; Profile workspaces require verifi
 });
 
 test("settings retains appearance, account lock, haptics and public cache controls", () => {
-  for (const control of ["appearanceChoices", "themeChoiceLabel", "AlternateIcons"]) assert.ok(settings.includes(control), control);
+  for (const control of ["AsphaltModePicker", "AlternateIcons"]) assert.ok(settings.includes(control), control);
   for (const [key, english] of [["appLock", "Device app lock"], ["haptics", "Haptics"], ["clearCache", "Clear cached directory data"]]) {
     assert.ok(settings.includes('accessibilityLabel={devicePrivacyText(language, "' + key + '")}'), key);
     assert.equal(devicePrivacyText("en", key), english);

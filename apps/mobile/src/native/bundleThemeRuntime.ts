@@ -1,17 +1,10 @@
 import { bundleThemeTokens } from "./bundleThemeTokens.ts";
 
-export type ThemeFamily = "asphalt" | "night" | "playground" | "mixtape";
 export type BundleMode = "standard" | "light" | "darker" | "alternate";
-export const bundleAssets = {
-  asphalt: bundleThemeTokens.asphalt,
-  night: bundleThemeTokens.night,
-  playground: bundleThemeTokens.playground,
-  mixtape: bundleThemeTokens.mixtape,
-} as const;
 type Variable = `--${string}`;
-export function resolveBundleTokens(family: ThemeFamily, mode: BundleMode): Readonly<Record<Variable, string | undefined>> {
-  const base = bundleAssets[family];
-  return family === "asphalt" && mode !== "standard" ? { ...base, ...bundleThemeTokens[`asphalt + ${mode}`] } : base;
+export function resolveBundleTokens(mode: BundleMode): Readonly<Record<Variable, string | undefined>> {
+  const base = bundleThemeTokens.asphalt;
+  return mode === "standard" ? base : { ...base, ...bundleThemeTokens[`asphalt + ${mode}`] };
 }
 
 function colorParts(color: string) {
@@ -33,7 +26,4 @@ export function themeContrast(a: string, b: string) {
 }
 export function safeBundleInk(color: string, background: string, fallback: string) {
   return themeContrast(color,background)>=4.5 ? color : fallback;
-}
-export function numericFont(family: ThemeFamily) {
-  return family === "playground" || family === "mixtape" ? "HCAnton" : "HCOswald";
 }

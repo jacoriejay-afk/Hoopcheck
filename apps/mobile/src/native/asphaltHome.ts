@@ -1,9 +1,9 @@
 import type { AsphaltMode } from "./asphaltPalette";
-import { resolveBundleTokens, type BundleMode, type ThemeFamily } from "./bundleThemeRuntime.ts";
+import { resolveBundleTokens, type BundleMode } from "./bundleThemeRuntime.ts";
 
-export function asphaltHomeSurface(mode: AsphaltMode, family: ThemeFamily = "asphalt") {
+export function asphaltHomeSurface(mode: AsphaltMode) {
   const bundleMode: BundleMode = mode === "asphalt" ? "standard" : mode === "orange" ? "alternate" : mode;
-  const bundle=resolveBundleTokens(family,bundleMode);
+  const bundle=resolveBundleTokens(bundleMode);
   return {panel:bundle["--surface"]!,line:bundle["--line"]!,frame:bundle["--surface2"]!,court:bundle["--ink"]!,courtOpacity:Number(bundle["--arc-op"]??"0"),grainOpacity:Number(bundle["--teximg-op"]??"0")};
 }
 

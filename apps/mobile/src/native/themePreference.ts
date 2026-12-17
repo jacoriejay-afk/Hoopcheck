@@ -1,6 +1,5 @@
-import type { ThemeFamily } from "./bundleThemeRuntime.ts";
 import type { GlassPreference } from "./glassPreference.ts";
-export type ThemePreference = "system" | "light" | "dark" | "midnight" | "orange" | "night" | "playground" | "mixtape";
+export type ThemePreference = "dark" | "light" | "midnight" | "orange";
 let preference: ThemePreference = "dark";
 let glassPreference: GlassPreference = "system";
 const listeners = new Set<() => void>();
@@ -12,7 +11,7 @@ export function setGlassPreference(next: GlassPreference) {
   glassPreference = next;
   for (const listener of listeners) listener();
 }
-export const getServerThemePreference = (): ThemePreference => "system";
+export const getServerThemePreference = (): ThemePreference => "dark";
 export function subscribeThemePreference(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
@@ -22,18 +21,13 @@ export function setThemePreference(next: ThemePreference) {
   preference = next;
   for (const listener of listeners) listener();
 }
-export function themeIsDark(selected: ThemePreference, system: string | null | undefined) {
-  return selected === "night" || selected === "dark" || selected === "midnight" || selected === "orange" || (selected === "system" && system !== "light");
-}
+export function themeIsDark(selected: ThemePreference) { return selected !== "light"; }
 
-export const appearanceChoices = ["system", "dark", "light", "midnight", "orange", "night", "playground", "mixtape"] as const satisfies readonly ThemePreference[];
-
-export function themeFamily(value: ThemePreference): ThemeFamily {
-  return value === "night" || value === "playground" || value === "mixtape" ? value : "asphalt";
+// Keep the persisted IDs for existing Asphalt users. Old System and non-Asphalt values fall back to Standard.
+export const appearanceChoices = ["dark", "light", "midnight", "orange"] as const satisfies readonly ThemePreference[];
+export function normalizeThemePreference(value: unknown): ThemePreference {
+  return appearanceChoices.find(mode=>mode===value) ?? "dark";
 }
-export function themeChoiceLabel(value: ThemePreference, system: string, light: string): string {
-  return value === "system" ? system : value === "light" ? light : {
-    dark: "Asphalt · Standard", midnight: "Asphalt · Darker", orange: "Asphalt · Alternate",
-    night: "Night Court", playground: "Playground", mixtape: "Mixtape",
-  }[value];
+export function themeChoiceLabel(value: ThemePreference, light: string): string {
+  return value === "light" ? light : {dark:"Standard",midnight:"Dark",orange:"Alternate"}[value];
 }

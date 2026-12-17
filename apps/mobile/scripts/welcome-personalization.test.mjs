@@ -16,7 +16,7 @@ test('welcome personalization is device-scoped and role choice only prefills reg
 test('welcome exposes the shared bundle choices and resolves the selected appearance', () => {
   const screen=read('../components/Onboarding.tsx');
   const picker=read('../src/native/themePreference.ts');
-  assert.match(screen, /getPreferredEntryTheme\(appearance, system\)/);
+  assert.match(screen, /getPreferredEntryTheme\(appearance\)/);
   assert.match(screen, /appearanceChoices.map/);
-  for(const name of ['Night Court','Playground','Mixtape','Asphalt · Darker','Asphalt · Alternate']) assert.ok(picker.includes(name),name);
+  for(const name of ['Standard','Dark','Alternate']) assert.ok(picker.includes(name),name);
 });

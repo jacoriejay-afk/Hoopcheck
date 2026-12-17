@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { getThemePreference, getServerThemePreference, getGlassPreference, getServerGlassPreference, subscribeThemePreference, themeIsDark, themeFamily, type ThemePreference } from "./native/themePreference";
-import { resolveBundleTokens, numericFont, opaqueBundleColor, safeBundleInk, type ThemeFamily, type BundleMode } from "./native/bundleThemeRuntime";
+import { getThemePreference, getServerThemePreference, getGlassPreference, getServerGlassPreference, subscribeThemePreference, themeIsDark, type ThemePreference } from "./native/themePreference";
+import { resolveBundleTokens, opaqueBundleColor, safeBundleInk, type BundleMode } from "./native/bundleThemeRuntime";
 import { asphaltPaint, asphaltPalettes, type AsphaltMode } from "./native/asphaltPalette";
 import type { GlassPreference } from "./native/glassPreference";
-import { Platform, StyleSheet, useColorScheme } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
 // Mobile editorial tokens. Website tokens are intentionally independent.
 export const tokens = {
@@ -48,11 +48,11 @@ export const tokens = {
     fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }),
   },
 };
-export function getEntryTheme(dark: boolean, midnight = false, material: GlassPreference = "system", orange = false, family: ThemeFamily = "asphalt") {
+export function getEntryTheme(dark: boolean, midnight = false, material: GlassPreference = "system", orange = false) {
   midnight = dark && midnight;
   const mode: AsphaltMode = !dark ? "light" : midnight ? "darker" : orange ? "orange" : "asphalt";
   const bundleMode: BundleMode = mode === "asphalt" ? "standard" : mode === "orange" ? "alternate" : mode;
-  const bundle = resolveBundleTokens(family, bundleMode);
+  const bundle = resolveBundleTokens(bundleMode);
   const bg = bundle["--bg"]!;
   const surface = bundle["--surface"]!;
   const primary = bundle["--ink"]!;
@@ -64,16 +64,15 @@ export function getEntryTheme(dark: boolean, midnight = false, material: GlassPr
   const contentSurface = opaqueBundleColor(surface, bg);
   const chromeInk = safeBundleInk(primary, tab, "#ffffff");
   return {
-    ...tokens, ...asphaltPalettes[mode], dark, midnight, mode, family, bundleMode, bundle,
+    ...tokens, ...asphaltPalettes[mode], dark, midnight, mode, bundleMode, bundle,
     background: bg, surface: contentSurface, elevatedSurface: opaqueBundleColor(elevate,bg), foreground: primary,
     muted: safeBundleInk(bundle["--muted"]!, contentSurface, primary),
     border: line, input: contentSurface,
     // The bundled orange stays the fill. Small native labels use readable ink on light cards.
     accent, accentText: dark ? safeBundleInk(accent, contentSurface, primary) : "#a02c0d",
-    accentSurface: family === "asphalt" ? asphaltPalettes[mode].accentSurface : contentSurface,
+    accentSurface: asphaltPalettes[mode].accentSurface,
     chip: elevate, onChip: primary,
     radius: { ...tokens.radius, control: radius, card: radius, hero: radius },
-    numberFont: numericFont(family),
     glassFill: bundle["--tabbg"]!,
     glassBorder: line,
     glass: {
@@ -93,12 +92,12 @@ export function getEntryTheme(dark: boolean, midnight = false, material: GlassPr
   };
 }
 const cache = new Map<string, ReturnType<typeof getEntryTheme>>();
-export function getPreferredEntryTheme(preference: ThemePreference, system: string | null | undefined, glass: GlassPreference = "system") {
-  const dark=themeIsDark(preference,system);
+export function getPreferredEntryTheme(preference: ThemePreference, glass: GlassPreference = "system") {
+  const dark=themeIsDark(preference);
   const key=`${preference}:${dark}:${glass}`;
   let theme=cache.get(key);
   if(!theme){
-    theme=getEntryTheme(dark, preference==="midnight", glass, preference==="orange", themeFamily(preference));
+    theme=getEntryTheme(dark, preference==="midnight", glass, preference==="orange");
     cache.set(key,theme);
   }
   return theme;
@@ -107,6 +106,6 @@ export function getPreferredEntryTheme(preference: ThemePreference, system: stri
 export function useEntryTheme() {
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference, getServerThemePreference);
   const glass = useSyncExternalStore(subscribeThemePreference, getGlassPreference, getServerGlassPreference);
-  return getPreferredEntryTheme(preference,useColorScheme(),glass);
+  return getPreferredEntryTheme(preference,glass);
 }
 export type EntryTheme = ReturnType<typeof getEntryTheme>;

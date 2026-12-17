@@ -3,7 +3,7 @@ import { CourtCardPress } from "./CourtCardPress";
 import { useHomeCourtCache } from "../src/native/HomeCourtCache";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useContext, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
@@ -23,7 +23,7 @@ import { GameFixtureCard } from "./Scoreboard";
 import { MyCourtActions } from "./MyCourtActions";
 import { EntityArtwork } from "./EntityArtwork";
 import { asphaltHomeSurface } from "../src/native/asphaltHome";
-import { EditorialFontReady, useEditorialType } from "../src/editorialType";
+import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "./BrandHeading";
 import { nativeDirection } from "../src/native/languageCopy";
 
@@ -53,8 +53,6 @@ export type HomeData = { scope: string; teams: PublicConnection[] | null | undef
   logos: Record<string, { url: string | null; bg: string | null }>; };
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
   const theme=useEntryTheme();
-  const fontsReady=useContext(EditorialFontReady);
-  const marker=fontsReady&&(theme.family==="playground"||theme.family==="mixtape")&&/^[\u0020-\u007e]+$/u.test(cta??"");
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
     <Text accessible={false} style={{color:theme.bundleMode==="alternate"?"#171310":theme.accentText,fontWeight:"900",letterSpacing:-1,fontSize:17}}>///</Text><BrandHeading size="section" accessibilityRole="header" style={{flex:1,minWidth:0}}>{title}</BrandHeading>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
@@ -66,7 +64,7 @@ function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()
 export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}: {refreshVersion?:number;onRefreshFinished?:()=>void;afterFixtures?:ReactNode}) {
   const t=useEntryTheme();const router=useRouter();
   const {language}=useNativeLanguage();
-  const material=asphaltHomeSurface(t.mode,t.family);
+  const material=asphaltHomeSurface(t.mode);
   const type=useEditorialType();
   const direction=nativeDirection(language);
   const copy=(key:string)=>nativeFeatureText(language,key);
@@ -190,9 +188,8 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
       followTeams.slice(0,4).map(team=><CourtCardPress key={team.target_id}
         accessibilityRole="link" accessibilityLabel={team.display_name||"View team"}
         onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.target_id}})}
-        style={({pressed})=>({opacity:pressed?.8:1,borderRadius:t.radius.card,overflow:"hidden",borderWidth:t.family==="mixtape"||t.family==="playground"?2:1,
-          borderColor:material.line,backgroundColor:material.panel,
-          ...(t.family==="mixtape"||t.family==="playground"?{shadowColor:t.foreground,shadowOffset:{width:3,height:3},shadowRadius:0,shadowOpacity:.9}:{}),})}>
+        style={({pressed})=>({opacity:pressed?.8:1,borderRadius:t.radius.card,overflow:"hidden",borderWidth:1,
+          borderColor:material.line,backgroundColor:material.panel})}>
         <View style={{direction,flexDirection:"row",alignItems:"center",gap:11,padding:8,minHeight:70}}>
           <View style={{width:52,height:52,alignItems:"center",justifyContent:"center",borderRadius:9,overflow:"hidden",backgroundColor:material.frame}}><EntityArtwork name={team.display_name||"Team"} kind="teams" size={48} logoUrl={data.logos[team.target_id]?.url} logoBg={data.logos[team.target_id]?.bg}/></View>
           <View style={{flex:1,minWidth:0}}>

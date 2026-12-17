@@ -75,8 +75,8 @@ export const TabBar=memo(function TabBar(){
   const selected=mainDockSelection(path,dockLayout==="feed"||dockLayout==="chat-feed");
   const localized=(label:string)=>nativeNavigationText(language,label);
   const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"Notifications",href:"/notifications"}],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
-  return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(asphaltHome?0:12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
-    <GlassSurface navigation branded fixedBackdrop court motionKey={selected??path} testID="court-bottom-chrome" style={{borderRadius:asphaltHome?0:30,borderWidth:asphaltHome?0:1,borderTopWidth:1,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+  return <View testID="native-tab-bar" style={{backgroundColor:theme.background,paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+7,paddingTop:4}}>
+    <GlassSurface navigation branded fixedBackdrop court motionKey={selected??path} testID="court-bottom-chrome" style={{borderRadius:30,borderWidth:1,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
         {visibleMainDock(dockLayout).filter(item=>item.id!=="camera"||Platform.OS!=="web").map(item=>{
           const cameraUnavailable=item.id==="camera"&&!showCamera;
@@ -95,7 +95,7 @@ export const TabBar=memo(function TabBar(){
               if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
               else router.navigate(mainDockRoutes[item.id]);
             }}
-            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,alignItems:"center",justifyContent:"center",borderRadius:asphaltHome?5:24,backgroundColor:current&&!asphaltHome?theme.chrome.selected:"transparent",opacity:pressed?.72:1})}>
+            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,alignItems:"center",justifyContent:"center",borderRadius:24,backgroundColor:current?theme.chrome.selected:"transparent",opacity:pressed?.72:1})}>
             {({pressed})=><><Animated.View style={{width:item.id==="camera"?(asphaltHome?44:52):36,height:item.id==="camera"?(asphaltHome?44:48):36,borderRadius:item.id==="camera"&&asphaltHome?22:18,borderWidth:item.id==="camera"&&asphaltHome&&!cameraUnavailable?1:0,borderColor:theme.mode==="orange"?theme.onButton:theme.button,backgroundColor:item.id==="camera"&&!cameraUnavailable?cameraFill:"transparent",alignItems:"center",justifyContent:"center",
               ...(!reduced?{transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:settleEase}:{})}}>
               <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced} ink={item.id==="camera"&&!cameraUnavailable?cameraInk:asphaltHome&&current&&theme.mode!=="orange"?theme.accentText:theme.chrome.ink} quiet={item.id==="camera"&&!cameraUnavailable?cameraInk:theme.chrome.quiet}/>

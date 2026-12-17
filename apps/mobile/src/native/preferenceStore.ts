@@ -1,4 +1,4 @@
-import { appearanceChoices, type ThemePreference } from "./themePreference.ts";
+import { normalizeThemePreference, type ThemePreference } from "./themePreference.ts";
 import { normalizeGlassPreference, type GlassPreference } from "./glassPreference.ts";
 export type Role = "player" | "fan" | "coach" | "agent" | "scout" | "manager";
 export type MeasurementSystem = "metric" | "imperial";
@@ -16,7 +16,7 @@ export function restorePreferences(value: string | null): Preferences {
       // A malformed saved security setting is not evidence that lock was disabled.
       appLock: data.appLock === undefined ? false : typeof data.appLock === "boolean" ? data.appLock : true,
       onboardingDone: data.onboardingDone === true,
-      theme: appearanceChoices.some(value=>value===data.theme) ? data.theme as ThemePreference : "system",
+      theme: normalizeThemePreference(data.theme),
       ...(data.glass === undefined ? {} : { glass: normalizeGlassPreference(data.glass) }),
       ...(data.measurementSystem === "metric" || data.measurementSystem === "imperial" ? { measurementSystem: data.measurementSystem } : {}),
       ...(typeof data.role === "string" && roles.includes(data.role as Role) ? { role: data.role as Role } : {}),

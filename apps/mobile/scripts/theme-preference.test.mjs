@@ -2,28 +2,28 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getThemePreference, getServerThemePreference, setThemePreference, subscribeThemePreference, themeIsDark } from '../src/native/themePreference.ts';
 import { restorePreferences, createPreferenceWriter, defaultPreferences } from '../src/native/preferenceStore.ts';
-test('explicit appearance overrides the device and system appearance follows it', () => {
-  for (const system of ['light','dark',null,undefined]) {
-    assert.equal(themeIsDark('light',system),false);
-    assert.equal(themeIsDark('dark',system),true);
-    assert.equal(themeIsDark('midnight',system),true);
-    assert.equal(themeIsDark('system',system),system!=='light');
+test('the four explicit Asphalt treatments choose status bar and keyboard ink', () => {
+  {
+    assert.equal(themeIsDark('light'),false);
+    assert.equal(themeIsDark('dark'),true);
+    assert.equal(themeIsDark('midnight'),true);
+    assert.equal(themeIsDark('orange'),true);
   }
 });
 test('all theme subscribers update together and cleanup removes the listener', () => {
-  setThemePreference('system'); const seen=[];
+  setThemePreference('orange'); const seen=[];
   const remove=subscribeThemePreference(()=>seen.push(getThemePreference()));
   setThemePreference('dark'); setThemePreference('dark'); setThemePreference('light');
-  remove(); setThemePreference('system');
+  remove(); setThemePreference('orange');
   assert.deepEqual(seen,['dark','light']);
-  assert.equal(getServerThemePreference(),'system');
+  assert.equal(getServerThemePreference(),'dark');
 });
-test('legacy and malformed saved appearance default to system', () => {
-  assert.equal(restorePreferences('{}').theme,'system');
+test('legacy and unsupported choices fall back to Asphalt Standard', () => {
+  assert.equal(restorePreferences('{}').theme,'dark');
   assert.equal(restorePreferences('{"theme":"dark"}').theme,'dark');
   assert.equal(restorePreferences('{"theme":"light"}').theme,'light');
   assert.equal(restorePreferences('{"theme":"midnight"}').theme,'midnight');
-  assert.equal(restorePreferences('{"theme":"unknown"}').theme,'system');
+  assert.equal(restorePreferences('{"theme":"unknown"}').theme,'dark');
 });
 test('failed theme save cannot change a later unrelated persisted setting', async () => {
   let fail=true;
@@ -42,5 +42,5 @@ test('Midnight appearance persists without changing the app lock', async () => {
   assert.equal(restored.appLock,true);
   setThemePreference('midnight');
   assert.equal(getThemePreference(),'midnight');
-  setThemePreference('system');
+  setThemePreference('orange');
 });

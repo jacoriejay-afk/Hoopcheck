@@ -1,4 +1,4 @@
-import { appearanceChoices, themeChoiceLabel } from "../src/native/themePreference";
+import { AsphaltModePicker } from "../components/AsphaltModePicker";
 import { BrandHeading } from "../components/BrandHeading";
 import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
 import { useEditorialType } from "../src/editorialType";
@@ -23,13 +23,13 @@ import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
 import { clearPublicCache } from "../src/native/cache";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Switch, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useDevicePreferences } from "../src/native/preferences";
-import { getPreferredEntryTheme, useEntryTheme } from "../src/theme";
+import { useEntryTheme } from "../src/theme";
 
 export default function Settings() {
   const theme = useEntryTheme();
@@ -40,7 +40,6 @@ export default function Settings() {
   const nav=(label:string)=>nativeNavigationText(language,label);
   const local=(key:Parameters<typeof settingsAlertText>[1])=>settingsAlertText(language,key);
   const direction=nativeDirection(language);
-  const {fontScale}=useWindowDimensions();
   const chevron=direction==="rtl"?"arrow-back":"arrow-forward";
   const router = useRouter();
   const { preferences, update } = useDevicePreferences();
@@ -62,7 +61,6 @@ export default function Settings() {
       resumePush?.();setError("signOutError");
     } finally{signOutLock.current=false;setSigningOut(false);}
   }
-  const [themeBusy, setThemeBusy] = useState(false);
   const [error, setError] = useState<DevicePrivacyKey | "">("");
   const [busy, setBusy] = useState(false);
   const clearingCache = useRef(false);
@@ -121,24 +119,7 @@ export default function Settings() {
         <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchOpen(false)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
       </View>:null}
     </>)}
-    <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{gap:5}}>
-      <Text accessibilityRole="header" style={{color:theme.accentText,...type("action",nativeText(language,"appearance")),paddingHorizontal:8}}>{nativeText(language,"appearance")}</Text>
-      <View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>
-        {appearanceChoices.map(value=>{
-          const selected=preferences.theme===value;
-          const label=themeChoiceLabel(value,local("systemTheme"),local("lightTheme"));
-          const swatch=getPreferredEntryTheme(value,theme.dark?"dark":"light");
-          return <Pressable key={value} accessibilityRole="radio" accessibilityLabel={language==="en"&&value!=="system"?`${label} theme`:label} accessibilityState={{checked:selected,disabled:themeBusy}} aria-checked={selected} aria-disabled={themeBusy} disabled={themeBusy} onPress={()=>{
-            setThemeBusy(true);setError("");haptic("tab");
-            void update({theme:value}).catch(()=>setError("appearanceSaveError")).finally(()=>setThemeBusy(false));
-          }} style={{flexGrow:1,flexBasis:fontScale>=1.4?"100%":121,minWidth:0,minHeight:48,flexDirection:"row",alignItems:"center",gap:8,borderRadius:theme.radius.control,padding:8,backgroundColor:selected?theme.accentSurface:theme.surface,borderWidth:1,borderColor:selected?theme.accent:theme.border}}>
-            <View accessible={false} style={{width:24,height:20,flexShrink:0,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:swatch.background,alignItems:"center",justifyContent:"center"}}>
-              {value==="system"?<Ionicons name="contrast-outline" size={14} color={theme.foreground}/>:<View style={{width:10,height:3,backgroundColor:swatch.button,borderRadius:2}}/>}
-            </View><Text style={{...type("label",label),flex:1,minWidth:0,color:theme.foreground}}>{label}</Text>{selected?<Ionicons accessible={false} name="checkmark" size={14} color={theme.accentText}/>:null}
-          </Pressable>;
-        })}
-      </View>
-    </View>
+    <AsphaltModePicker />
     <GlassAppearancePicker />
     <AlternateIcons />
     {!accountLoading && account ? <BottomBarSetting key={account.user.id} owner={account.user.id} canUseFeed={account.features.canReadHoopFeed===true} /> : null}

@@ -32,9 +32,9 @@ test("Asphalt keeps normal-sized copy and actions readable in each palette", () 
 test("Orange persists, older Midnight remains Darker, and app lock is unaffected", async () => {
   let saved;
   const writer = createPreferenceWriter({ ...defaultPreferences, appLock: true }, async prefs => { saved = JSON.stringify(prefs); });
-  assert.deepEqual(appearanceChoices, ["system", "dark", "light", "midnight", "orange", "night", "playground", "mixtape"]);
+  assert.deepEqual(appearanceChoices, ["dark", "light", "midnight", "orange"]);
   assert.equal(restorePreferences('{"theme":"midnight"}').theme, "midnight");
-  assert.equal(themeIsDark("orange", "light"), true);
+  assert.equal(themeIsDark("orange"), true);
   await writer.update({ theme: "orange" });
   assert.equal(restorePreferences(saved).theme, "orange");
   assert.equal(restorePreferences(saved).appLock, true);

@@ -74,7 +74,7 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
       </View>
     </View>;
   }
-  const material = asphaltHomeSurface(theme.mode,theme.family);
+  const material = asphaltHomeSurface(theme.mode);
   const profileLabel = nativeNavigationText(language, "Profile");
   const membershipLabel = nativeText(language,"membership");
   const greeting = nativeText(language,"welcomeBack");

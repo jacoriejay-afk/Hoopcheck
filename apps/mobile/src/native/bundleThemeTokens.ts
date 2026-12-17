@@ -1,4 +1,4 @@
-// Exact tokens from the supplied HoopCheck design bundle. Variant values are overrides.
+// Exact Asphalt tokens from the approved HoopCheck bundle. Presets only override listed values.
 export const bundleThemeTokens = {
   "asphalt": {
     "--bg": "#151515",
@@ -31,100 +31,6 @@ export const bundleThemeTokens = {
     "--tag-ink": "#141414",
     "--tag-line": "#141414"
   },
-  "night": {
-    "--bg": "#07090f",
-    "--surface": "rgba(16,22,35,.9)",
-    "--surface2": "rgba(24,33,54,.9)",
-    "--ink": "#f5f7ff",
-    "--muted": "#8e9bb5",
-    "--accent": "#ff6a2b",
-    "--on-accent": "#ffffff",
-    "--line": "#26314d",
-    "--tabbg": "rgba(7,9,17,.94)",
-    "--teximg": "[embedded texture image — see elements/ and preview HTML]",
-    "--teximg-op": ".5",
-    "--texhero": "[embedded texture image — see elements/ and preview HTML]",
-    "--texhero-op": ".62",
-    "--radius": "14px",
-    "--display-font": "\"Oswald\", sans-serif",
-    "--display-weight": "700",
-    "--body-font": "\"Archivo\", sans-serif",
-    "--hand-font": "\"Archivo\", sans-serif",
-    "--card-shadow": "0 0 0 1px rgba(255,106,43,.06), 0 12px 30px rgba(0,0,0,.55), 0 0 22px rgba(255,106,43,.07)",
-    "--court-op": "0",
-    "--glow-op": ".35",
-    "--tile-op": "0",
-    "--paper-op": "0",
-    "--chain-op": "0",
-    "--tile-line": "rgba(160,180,220,.35)",
-    "--chain": "transparent",
-    "--glow": "rgba(255,170,80,.5)",
-    "--tag-bg": "#f2ede1",
-    "--tag-ink": "#141414",
-    "--tag-line": "#141414"
-  },
-  "playground": {
-    "--bg": "#f4edde",
-    "--surface": "#fffdf4",
-    "--surface2": "#efe6cf",
-    "--ink": "#16130d",
-    "--muted": "#6d6450",
-    "--accent": "#ff5a1f",
-    "--on-accent": "#ffffff",
-    "--line": "#16130d",
-    "--tabbg": "rgba(248,242,226,.93)",
-    "--teximg": "[embedded texture image — see elements/ and preview HTML]",
-    "--teximg-op": ".9",
-    "--texchain": "[embedded texture image — see elements/ and preview HTML]",
-    "--texchain-op": ".95",
-    "--radius": "5px",
-    "--display-font": "\"Anton\", sans-serif",
-    "--display-weight": "400",
-    "--body-font": "\"Archivo\", sans-serif",
-    "--hand-font": "\"Caveat\", cursive",
-    "--card-shadow": "5px 5px 0 rgba(22,19,13,.9)",
-    "--court-op": "0",
-    "--glow-op": "0",
-    "--tile-op": "0",
-    "--paper-op": ".5",
-    "--chain-op": ".35",
-    "--tile-line": "transparent",
-    "--chain": "rgba(22,19,13,.5)",
-    "--glow": "transparent",
-    "--tag-bg": "#fffdf4",
-    "--tag-ink": "#16130d",
-    "--tag-line": "#16130d"
-  },
-  "mixtape": {
-    "--bg": "#ede8dc",
-    "--surface": "#fffef9",
-    "--surface2": "#e5ddc9",
-    "--ink": "#111111",
-    "--muted": "#5d5748",
-    "--accent": "#ff5a1f",
-    "--on-accent": "#ffffff",
-    "--line": "#111111",
-    "--tabbg": "#111111",
-    "--teximg": "[embedded texture image — see elements/ and preview HTML]",
-    "--teximg-op": ".85",
-    "--radius": "3px",
-    "--display-font": "\"Anton\", sans-serif",
-    "--display-weight": "400",
-    "--body-font": "\"Archivo\", sans-serif",
-    "--hand-font": "\"Caveat\", cursive",
-    "--card-shadow": "4px 4px 0 rgba(17,17,17,.9)",
-    "--court-op": "0",
-    "--glow-op": "0",
-    "--tile-op": "0",
-    "--paper-op": ".55",
-    "--chain-op": "0",
-    "--tile-line": "transparent",
-    "--chain": "transparent",
-    "--glow": "transparent",
-    "--tag-bg": "#f4efe2",
-    "--tag-ink": "#111111",
-    "--tag-line": "#111111"
-  },
   "asphalt + light": {
     "--bg": "#dad4c6",
     "--surface": "rgba(255,255,255,.62)",
@@ -154,23 +60,5 @@ export const bundleThemeTokens = {
     "--line": "rgba(255,214,178,.28)",
     "--tabbg": "rgba(18,8,3,.94)",
     "--teximg-op": ".92"
-  }
-} as const;
-
-// Exact embedded textures, extracted without re-encoding. Paths are relative to assets/bundle/.
-export const bundleThemeTextureFiles = {
-  "asphalt": {
-    "--teximg": "asphalt-img.jpg"
-  },
-  "night": {
-    "--teximg": "night-img.jpg",
-    "--texhero": "night-hero.jpg"
-  },
-  "playground": {
-    "--teximg": "playground-img.jpg",
-    "--texchain": "playground-chain.jpg"
-  },
-  "mixtape": {
-    "--teximg": "mixtape-img.jpg"
   }
 } as const;

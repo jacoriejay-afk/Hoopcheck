@@ -34,30 +34,32 @@ const uid='11111111-1111-4111-8111-111111111111';
   await page.evaluate(()=>document.fonts.ready);
   await page.screenshot({path});
  }
- await group.waitFor();await background('rgb(21, 21, 21)');
- await choose('Light theme','light','rgb(218, 212, 198)');
- await captureAppearance('light');
- await page.reload();await background('rgb(218, 212, 198)');
- await choose('Asphalt · Standard theme','dark','rgb(21, 21, 21)');
- await choose('Asphalt · Darker theme','midnight','rgb(10, 10, 10)');
- await captureAppearance('midnight');
- await page.reload();await background('rgb(10, 10, 10)');
- await choose('Asphalt · Alternate theme','orange','rgb(44, 20, 8)');
- await captureAppearance('orange');
- await page.reload();await background('rgb(44, 20, 8)');
- assert.equal(await page.getByRole('radio',{name:'Asphalt · Alternate theme',exact:true}).getAttribute('aria-checked'),'true');
- await choose('Use device theme','system','rgb(21, 21, 21)');
- await page.emulateMedia({colorScheme:'light'});await background('rgb(218, 212, 198)');
+ await group.waitFor();
+ await background('rgb(21, 21, 21)');
+ for(const [label,id,color] of [
+   ['Light theme','light','rgb(218, 212, 198)'],
+   ['Dark theme','midnight','rgb(10, 10, 10)'],
+   ['Alternate theme','orange','rgb(44, 20, 8)'],
+   ['Standard theme','dark','rgb(21, 21, 21)'],
+ ]){
+   await choose(label,id,color);
+   await page.reload();
+   await background(color);
+   await page.locator(`[role="radio"][aria-label="${label}"][aria-checked="true"]`).waitFor();
+   await captureAppearance(id);
+ }
+ await group.waitFor();
+ assert.equal(await group.getByRole('radio').count(),4);
  await page.evaluate(()=>{window.fixtureOriginalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='hoopcheck:device-preferences:v1')throw new Error('Fixture storage failure');return window.fixtureOriginalSet.call(this,key,value);};});
- await page.getByRole('radio',{name:'Asphalt · Standard theme',exact:true}).click();
- await page.getByText('Couldn’t save appearance. Please try again.',{exact:true}).waitFor();await background('rgb(218, 212, 198)');
- assert.equal(await page.getByRole('radio',{name:'Use device theme',exact:true}).getAttribute('aria-checked'),'true');
+ await page.getByRole('radio',{name:'Light theme',exact:true}).click();
+ await page.getByText('Couldn’t save appearance. Please try again.',{exact:true}).waitFor();
+ await background('rgb(21, 21, 21)');
  await page.evaluate(()=>{Storage.prototype.setItem=window.fixtureOriginalSet;});
  await page.getByRole('switch',{name:'Haptics',exact:true}).click();
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('hoopcheck:device-preferences:v1')).haptics===true);
- assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('hoopcheck:device-preferences:v1')).theme),'system');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('hoopcheck:device-preferences:v1')).theme),'dark');
  await require("./compact-layout.cjs").capture(page, {path:'/tmp/hoopcheck-theme-ui.png',fullPage:true});
- console.log('PASS: theme overrides, persistence/reload, system changes, failed-save isolation');
+ console.log('PASS: theme overrides, persistence/reload, four-mode selection, failed-save isolation');
  await context.close();
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

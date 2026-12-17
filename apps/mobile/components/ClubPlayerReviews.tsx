@@ -37,7 +37,7 @@ export function ClubPlayerReviewCard({review,season,children}:{
   const t=useEntryTheme();
   const {language}=useNativeLanguage();
   const date=new Date(review.created_at);
-  const material=asphaltHomeSurface(t.mode,t.family);
+  const material=asphaltHomeSurface(t.mode);
   const when=Number.isFinite(date.getTime())?new Intl.DateTimeFormat(language,{year:"numeric",month:"short",day:"numeric"}).format(date):null;
   return <View style={{gap:t.spacing.sm,padding:t.spacing.md,backgroundColor:material.panel,borderWidth:1,borderColor:material.line,borderRadius:t.radius.card}}>
     <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",alignItems:"center",gap:8}}>

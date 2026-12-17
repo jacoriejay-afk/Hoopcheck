@@ -1,11 +1,9 @@
-# Approved HoopCheck appearance bundle
+# Approved HoopCheck appearance
 
-Source of truth: the owner's `hoopcheck-theme-bundle-verbatim-2026-12-17.zip`, its working preview, and the exact extracted variables in `src/native/bundleThemeTokens.ts`. The separate token-summary panel rounds some translucent fills; native cards use the exact CSS token where supported.
+HoopCheck ships the Asphalt family only: **Standard**, **Light**, **Dark**, and **Alternate**. Dark is the bundle's former Darker mode. The existing persisted Asphalt IDs stay unchanged. Devices with stale System or experimental non-Asphalt selections fall back safely to Standard; this does not affect haptics, lock, membership, or account data.
 
-- **Themes:** Asphalt, Night Court, Playground, Mixtape. Asphalt has four treatments: Standard, Light, Darker and Alternate. Device following remains available for existing installations. Fresh installs default to Standard. Existing stored values keep their meaning.
-- **Layout:** existing native Home, Team and Player routes retain existing authorization and data. Home has the Asphalt-only profile panel shown in the attachment. The other looks use the same native canvas and component system, with their supplied textures, fonts and radii.
-- **Imagery:** source textures in `assets/appearance/bundle` are the supplied preview layers; the three Asphalt mode files bake the bundle's texture-filter settings. Use the existing official wordmark, approved team badges/photos or fallbacks. The demo characters, scores, counts, claims and placeholder marks do not become app data.
-- **Contrast:** keep source tokens exact in the token table. A few small-text foreground pairings use contrast-safe ink, and functional modal/input surfaces are opaque. Native platform insets and text scaling remain responsive.
-- **Scope:** the selector is available without a paid tier or other permission changes. The choice persists on-device. No settings database or account entitlement changes, native build, merge or deployment.
+- The supplied asphalt textures, official wordmark, and Oswald and Archivo fonts stay. In Settings and the signed-out Appearance page, four accessible swatches show the mode before selection. The selector remains usable at large text sizes.
+- The rounded iOS-style Home header and navigation dock use the project's existing Liquid Glass implementation where the runtime supports it, with legible fallback materials when it does not. Navigation routes, permission checks, and actual data do not change.
+- No other appearance families, sample leaderboard, or fictitious scores are shipped. No native dependencies, account-sync migrations, build, OTA, or deployment.
 
-Review the same Home, Search, Player, Team and Feed views with real accounts on a signed iPhone and Android build before public release. Test native glass, phone safe areas, keyboard, and font scaling.
+Physical-device acceptance is still required for iPhone and Android safe areas, text sizing, destination touch targets, real native glass, and launch readiness.
