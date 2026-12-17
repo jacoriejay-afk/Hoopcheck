@@ -55,7 +55,7 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
 
 test("HoopCheck navigation uses recognizable Home and Search glyphs with consistent authored icon sizing", () => {
   const tabs = read("../components/TabBar.tsx");
-  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/); assert.match(tabs,/mainDockDestinations\.filter/);
+  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/); assert.match(tabs,/visibleMainDock\(dockLayout\)\.filter/);
   assert.match(tabs, /<GlassSurface navigation branded/);
   assert.match(read("../components/GlassSurface.tsx"), /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(read("../components/GlassSurface.tsx"), /observeReducedTransparency\(/);
@@ -74,7 +74,7 @@ test("Appearance shows the current five-item dock without interactive preview co
   assert.match(sample,/direction: nativeDirection\(language\)/);
   assert.doesNotMatch(sample, /onPress|Pressable|notifications-outline/);
   const dock = read("../components/TabBar.tsx");
-  assert.match(dock, /mainDockDestinations\.filter\(item=>item\.id!=="camera"\|\|Platform\.OS!=="web"\)/);
+  assert.match(dock, /visibleMainDock\(dockLayout\)\.filter\(item=>item\.id!=="camera"\|\|Platform\.OS!=="web"\)/);
 });
 
 test("appearance strings cover all supported languages and distinguish Clear from the clear action", async () => {

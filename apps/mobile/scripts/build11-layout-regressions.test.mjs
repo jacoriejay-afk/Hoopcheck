@@ -64,7 +64,7 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   assert.match(nav,/<GlassSurface navigation branded fixedBackdrop court motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/current\?<View pointerEvents="none"/);
-  assert.match(nav,/mainDockSelection\(path\)/);
+  assert.match(nav,/mainDockSelection\(path,dockLayout==="feed"\|\|dockLayout==="chat-feed"\)/);
   assert.match(nav,/accessibilityRole="tablist"/);
   assert.match(nav,/accessibilityState=\{\{selected:current\}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);

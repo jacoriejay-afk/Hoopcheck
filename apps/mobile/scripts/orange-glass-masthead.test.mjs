@@ -26,7 +26,7 @@ test("Alerts stay in the header, Messages in the dock, camera gated and all Feed
  assert.equal(mainDockDestinations.find(item => item.id === "messages")?.label,"HoopChat");
  assert.equal(mainDockRoutes.messages,"/messages");
  assert.ok(mainDockDestinations.every(item => !/alert|notification/i.test(item.label)));
- assert.match(tab,/mainDockDestinations\.filter/);
+ assert.match(tab,/visibleMainDock\(dockLayout\)\.filter/);
  assert.match(tab,/privateCaptureAllowed\("highlight"/);
  assert.match(feed,/nativeCuratedReelsEnabled/); assert.doesNotMatch(feed,/accessibilityLabel="Open messages"/);
  assert.match(feed,/privateCaptureAllowed\("highlight"/);
