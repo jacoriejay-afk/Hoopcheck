@@ -151,7 +151,7 @@ export default function DashboardScreen() {
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 18, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
-            <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier,role:accountType} : undefined} pending={!currentAccount} />
+            <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.hasPaidMembership?currentAccount.tier:"free",role:accountType} : undefined} pending={!currentAccount} />
 
           </View>
           <View style={styles.members}>

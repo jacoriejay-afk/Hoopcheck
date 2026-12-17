@@ -175,6 +175,7 @@ function RootLayout() {
               <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"}
                 onArena={route.name==="teams/[id]"||route.name==="womens/[id]"} onBack={onBack}/>;
           },
+          statusBarStyle: nativeStatusBarStyle(pathname,theme.dark),
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.accentText,
