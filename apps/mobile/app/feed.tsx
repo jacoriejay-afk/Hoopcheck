@@ -739,11 +739,10 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     const replyTarget=post&&reply&&reply.owner===uid&&reply.postId===post.id&&checkRows.some(comment=>comment.id===reply.id)?reply:null;
     const draftEntry=post&&canWrite&&drafts.owner===uid?drafts.entries.get(post.id):undefined;
     const commentDraft=draftEntry?.text??"";
-    const editDraft=(change:(text:string)=>string)=>{
-      if(!post||!uid||!canWrite||!viewer.current.focused||!viewer.current.canRead||viewer.current.uid!==uid||viewer.current.scope!==scope)return;
-      const time=Date.now();
-      setDrafts(previous=>changeCommentDraft(previous,uid,post.id,time,change));
-    };
+  const editDraft=useCallback((postId:string,time:number,change:(text:string)=>string)=>{
+    if(!uid||!canWrite||!viewer.current.focused||!viewer.current.canRead||viewer.current.uid!==uid||viewer.current.scope!==scope)return;
+    setDrafts(previous=>changeCommentDraft(previous,uid,postId,time,change));
+  },[uid,canWrite,scope]);
   const commentThread=post ? <Sheet open title={feedCopy("comments")} closeLabel={ft("Close")} onClose={()=>{Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
       <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
@@ -758,9 +757,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             {page?.more ? <Button secondary disabled={page.loading} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
             <View accessibilityLabel="Quick emoji replies" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-              {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
+              {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(post.id,Date.now(),current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
             </View>
-            <ReplyGifPicker value={commentDraft} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} color={theme.foreground} onSelect={value=>editDraft(()=>value)}/><BottomSheetTextInput editable={canWrite} accessibilityLabel={feedCopy("commentPrompt")} placeholder={feedCopy("commentPrompt")} placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value=>editDraft(()=>value)} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
+            <ReplyGifPicker value={commentDraft} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} color={theme.foreground} onSelect={value=>editDraft(post.id,Date.now(),()=>value)}/><BottomSheetTextInput editable={canWrite} accessibilityLabel={feedCopy("commentPrompt")} placeholder={feedCopy("commentPrompt")} placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value=>editDraft(post.id,Date.now(),()=>value)} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
             {outboundComments[post.id]?.scope===scope?<View accessibilityLiveRegion="polite" style={{gap:3}}><Text style={textStyle}>{socialText(outboundComments[post.id].body)}</Text><Text style={{color:theme.muted}}>{ft("Checking safety…")}</Text></View>:null}
             <Button secondary disabled={!canWrite || !commentDraft.trim() || Boolean(pending[`comment:${post.id}`])} onPress={() => {
               if(!uid||!canWrite||!draftEntry||draftEntry.expiresAt<=Date.now()||!commentDraft.trim()||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||requests.current.has(`${uid}:comment:${post.id}`))return;
