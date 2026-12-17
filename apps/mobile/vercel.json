@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "fix/ios-feature-discovery-holds": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
