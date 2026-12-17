@@ -18,8 +18,8 @@ import { supabase } from "../../../src/lib/supabase";
 import { useCachedRead, useNetwork } from "../../../src/native/network";
 import { useEntryTheme } from "../../../src/theme";
 
-type League = { id: string; name: string; country: string | null; level: string | null };
-type Team = { id: string; name: string; city: string | null; country: string | null };
+type League = { id: string; name: string; country: string | null; level: string | null; logo_url?: string | null };
+type Team = { id: string; name: string; city: string | null; country: string | null; logo_url?: string | null };
 export default function WomensLeagueScreen() {
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
@@ -48,8 +48,8 @@ export default function WomensLeagueScreen() {
       try {
         if (!id) throw new Error("Missing league");
         const [details, rows] = await Promise.all([
-          read(`womens-leagues:profile:${id}`, () => supabase.from("womens_leagues").select("id,name,country,level").eq("id", id).eq("active", true).maybeSingle()),
-          read(`womens-leagues:teams:${id}:0`, () => supabase.from("womens_teams").select("id,name,city,country").eq("league_id", id).eq("active", true).order("name").order("id").range(0, 40)),
+          read(`womens-leagues:profile:${id}`, () => supabase.from("womens_leagues").select("id,name,country,level,logo_url").eq("id", id).eq("active", true).maybeSingle()),
+          read(`womens-leagues:teams:${id}:0`, () => supabase.from("womens_teams").select("id,name,city,country,logo_url").eq("league_id", id).eq("active", true).order("name").order("id").range(0, 40)),
         ]);
         if (current !== generation.current) return;
         if (details.error || rows.error || !details.data) throw new Error("Unavailable");
@@ -87,7 +87,7 @@ export default function WomensLeagueScreen() {
       ListHeaderComponent={<View style={{ gap: 8, marginBottom: 8 }}>
         <OfflineBanner savedAt={savedAt} />
         {visible ? <>
-          <EntityHero name={visible.name} country={visible.country} kind="leagues" label="WOMEN’S LEAGUE PROFILE" path={`/womens/leagues/${visible.id}`} women />
+          <EntityHero name={visible.name} country={visible.country} logoUrl={visible.logo_url} kind="leagues" label="WOMEN’S LEAGUE PROFILE" path={`/womens/leagues/${visible.id}`} women />
           <DetailFacts label="League details" facts={[{label:"Competition level",value:visible.level},{label:"Country",value:visible.country}]} />
           <EntitySchedule scope={{ kind: "league", name: visible.name, country: visible.country }} side="womens" refresh={refresh} />
           <LeagueStandings key={visible.id} id={visible.id} side="womens" />
@@ -95,7 +95,7 @@ export default function WomensLeagueScreen() {
         </> : loading ? <Skeleton profile /> : <Text style={{ color: theme.foreground }}>League unavailable.</Text>}
       </View>}
       renderItem={({ item }) => <Pressable accessibilityRole="link" accessibilityLabel={item.name} onPress={() => router.push({ pathname: "/womens/[id]", params: { id: item.id } })} style={({pressed})=>({minHeight:62,paddingVertical:7,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
-        <DirectoryCrest name={item.name} kind="women" size={30}/>
+        <DirectoryCrest name={item.name} logoUrl={item.logo_url} kind="women" size={30}/>
         <View style={{flex:1,minWidth:0,gap:2}}><Text style={{color:theme.foreground,...theme.type.section}}>{item.name}</Text><Text style={{color:theme.muted,...theme.type.caption}}>{[item.city,item.country].filter(Boolean).join(", ")}</Text></View>
       </Pressable>}
       ListEmptyComponent={!loading && visible ? <Text style={{ color: theme.muted }}>No teams are currently listed.</Text> : null}

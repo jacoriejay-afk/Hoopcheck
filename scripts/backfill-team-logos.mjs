@@ -19,7 +19,7 @@ const SAMPLE = process.argv.includes("--sample");
 const TABLE_ARG = process.argv.find(arg => arg.startsWith("--table="))?.split("=")[1] || "all";
 const COUNTRY = process.argv.find(arg => arg.startsWith("--country="))?.slice("--country=".length) || "";
 const MANIFEST_PATH = process.argv.find(arg => arg.startsWith("--manifest="))?.slice("--manifest=".length);
-if (!["all", "teams", "womens_teams", "leagues"].includes(TABLE_ARG)) throw new Error("Invalid --table. Use all, teams, womens_teams, or leagues.");
+if (!["all", "teams", "womens_teams", "leagues", "womens_leagues"].includes(TABLE_ARG)) throw new Error("Invalid --table. Use all, teams, womens_teams, leagues, or womens_leagues.");
 if (APPLY && !MANIFEST_PATH) throw new Error("Publishing requires --manifest=<reviewed JSON>. Scraped matches are never automatically published.");
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -140,10 +140,10 @@ async function findOnWikimedia(teamName) {
   return null;
 }
 async function getRows(table) {
-  const fields = table === "leagues"
-    ? "id,name,country,logo_url,website"
+  const fields = table === "leagues" || table === "womens_leagues"
+    ? "id,name,country,logo_url" + (table === "leagues" ? ",website" : "")
     : "id,name,country,city,league_id,league_name,logo_url" + (table === "teams" ? ",website,source" : "");
-  let query = supabase.from(table).select(fields).or("logo_url.is.null,logo_url.eq.").order("name").order("id").range(OFFSET, OFFSET + LIMIT - 1);
+  let query = supabase.from(table).select(fields) .eq("active", true).or("logo_url.is.null,logo_url.eq.").order("name").order("id").range(OFFSET, OFFSET + LIMIT - 1);
   if (COUNTRY) query = query.eq("country", COUNTRY);
   const { data, error } = await query;
   if (error) throw new Error(table + ": " + error.message);
@@ -152,7 +152,7 @@ async function getRows(table) {
 }
 async function main() {
   const tables = TABLE_ARG === "all"
-    ? (SAMPLE ? ["teams"] : ["teams", "womens_teams", "leagues"])
+    ? (SAMPLE ? ["teams"] : ["teams", "womens_teams", "leagues", "womens_leagues"])
     : [TABLE_ARG];
   const rows = [];
   for (const table of tables) rows.push(...await getRows(table));
@@ -198,7 +198,7 @@ async function main() {
       report.push({ table: row.__table, team: row.name, teamId: row.id, source: sources.map((s)=>s.type).join(" → ") || "Wikimedia Commons", status: "SKIP", reason: "No plausible asset found; keep initials placeholder" });
       continue;
     }
-    const extension = candidate.mime.includes("svg") ? "svg" : candidate.mime.includes("png") ? "png" : candidate.mime.includes("gif") ? "gif" : "jpg";
+    const extension = candidate.mime.includes("svg") ? "svg" : candidate.mime.includes("png") ? "png" : candidate.mime.includes("gif") ? "gif" : candidate.mime.includes("webp") ? "webp" : "jpg";
     const sourceLabel = candidate.source + " — " + candidate.pageUrl;
     if (!APPLY) {
       report.push({ table: row.__table, team: row.name, teamId: row.id, source: sourceLabel,
@@ -214,9 +214,9 @@ async function main() {
       continue;
     }
     const { data: publicData } = supabase.storage.from(BUCKET).getPublicUrl(objectPath);
-    const { error: updateError } = await supabase.from(row.__table).update({ logo_url: publicData.publicUrl }).eq("id", row.id).is("logo_url", null);
-    if (updateError) {
-      report.push({ table: row.__table, team: row.name, source: sourceLabel, status: "ERROR", reason: "Uploaded but database update failed; object path: " + objectPath + "; " + updateError.message });
+    const { data: updated, error: updateError } = await supabase.from(row.__table).update({ logo_url: publicData.publicUrl }).eq("id", row.id).eq("active", true).or("logo_url.is.null,logo_url.eq.").select("id");
+    if (updateError || updated?.length !== 1) {
+      report.push({ table: row.__table, team: row.name, source: sourceLabel, status: "ERROR", reason: "Uploaded but database update failed; object path: " + objectPath + "; " + (updateError?.message || "Record changed concurrently; existing logo preserved") });
       continue;
     }
     report.push({ table: row.__table, team: row.name, teamId: row.id, source: sourceLabel, status: "SUCCESS", dimensions: candidate.width + "×" + candidate.height, storedUrl: publicData.publicUrl });

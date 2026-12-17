@@ -18,7 +18,7 @@ export function reviewedEntryFor(row, manifest) {
   if (matching.length !== 1) return null;
   const entry = matching[0];
   if (!uuidPattern.test(entry.teamId)) return null;
-  if (!["teams", "womens_teams", "leagues"].includes(entry.table)) return null;
+  if (!["teams", "womens_teams", "leagues", "womens_leagues"].includes(entry.table)) return null;
   if (entry.teamName !== row.name || entry.country !== (row.country ?? null)) return null;
   if (!["public-domain", "written-permission"].includes(entry.rights)) return null;
   if (entry.approved !== true || typeof entry.reviewedBy !== "string" || entry.reviewedBy.trim().length < 2) return null;

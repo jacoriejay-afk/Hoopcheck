@@ -40,3 +40,10 @@ test("empty, absent, or contradictory evidence never publishes", () => {
 test("written permission requires the same identity evidence", () => {
   assert.equal(reviewedEntryFor(row, { entries: [{ ...approved, rights: "written-permission", rightsEvidenceUrl: "https://club.example/permission" }] })?.teamId, row.id);
 });
+
+test("women's league review is exact and cannot be reused across directories", () => {
+  const league = { ...row, __table: "womens_leagues" };
+  const entry = { ...approved, table: "womens_leagues" };
+  assert.deepEqual(reviewedEntryFor(league, { entries: [entry] }), entry);
+  assert.equal(reviewedEntryFor(league, { entries: [approved] }), null);
+});

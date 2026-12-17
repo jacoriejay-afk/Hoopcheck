@@ -22,7 +22,7 @@ on:
         description: "Directory to scan"
         required: true
         type: choice
-        options: [all, teams, womens_teams, leagues]
+        options: [all, teams, womens_teams, leagues, womens_leagues]
         default: all
       country:
         description: "Optional exact country filter, e.g. Argentina"
