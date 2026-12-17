@@ -121,10 +121,10 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
   const {tree}=await render("player","/dashboard","web");
   try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
 });
-test("iOS Home floats one dock with reserved scroll clearance; other routes remain in flow and immersive routes hide it",async()=>{
-  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
+test("iOS main routes float one dock with reserved scroll clearance; secondary routes remain in flow and immersive routes hide it",async()=>{
+  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/messages","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,path==="/dashboard"?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/search","/account","/messages","/feed"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
@@ -186,4 +186,15 @@ test("floating iOS Home dock has a matching scroll reservation and transparent s
   assert.match(home,/paddingBottom:insets.bottom\+100/);
   const {tree}=await render("player","/dashboard");
   try{const dock=tree.root.findByProps({testID:"native-tab-bar"});assert.equal(dock.props.style.backgroundColor,"transparent");assert.equal(dock.props.pointerEvents,"box-none");assert.equal(dock.props.style.bottom,0);}finally{await act(async()=>tree.unmount());}
+});
+
+
+test("every floating main route reserves bottom content clearance; full screen chat and reels keep their controls",()=>{
+ const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+ assert.match(read("../app/account.tsx"),/paddingBottom:Platform.OS==="ios"\?100:theme.spacing.xl/);
+ assert.match(read("../app/search.tsx"),/paddingBottom: 100/);
+ assert.match(read("../app/messages.tsx"),/paddingBottom:embedded\?120:Platform.OS==="ios"\?100:35/);
+ assert.match(read("../app/messages.tsx"),/useNativeChromeHidden\(!embedded&&opened\)/);
+ assert.match(read("../app/feed.tsx"),/paddingBottom: focusedPost\|\|immersive\?24:Platform.OS==="ios"\?100:32/);
+ assert.match(read("../app/feed.tsx"),/useNativeChromeHidden\(focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
 });

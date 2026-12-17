@@ -15,7 +15,7 @@ for(const path of ['../components/TeamDirectoryScreen.tsx','../components/League
 });
 test('directory list navigation is in flow',()=>{
  const src=read('../components/TabBar.tsx');
- assert.match(src,/const floatingHome=Platform\.OS==="ios"&&path==="\/dashboard";/); assert.match(src,/floatingHome\?\{position:"absolute" as const/);
+ assert.match(src,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed"\]\.includes\(path\);/); assert.match(src,/floatingHome\?\{position:"absolute" as const/);
  assert.match(src,/paddingBottom: insets.bottom/);
 });
 

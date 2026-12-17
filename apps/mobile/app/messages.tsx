@@ -727,7 +727,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
               {item.sender_id===userId&&!item.reply_to_id&&item.body.trim()&&!item.body.trimStart().startsWith(">")?<Pressable accessibilityRole="button" accessibilityLabel="Forward my text" disabled={sending||offline} onPress={()=>{if(currentPage&&selected.status==="accepted"&&currentPage.rows.some(row=>row.id===item.id))setForwardSelection({scope:threadScope,sourceId:selected.id,messageId:item.id});}} hitSlop={{top:6,bottom:6,left:8,right:8}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>Forward</Text></Pressable>:null}
             </View>:null}
           </View></ChatMessageEnter></View>; }
-  return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
+  return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:Platform.OS==="ios"?["left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     {!embedded&&!opened?<OrangeIdentityHeader includeTopInset/>:null}
     <KeyboardAvoidingView style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>
       {opened&&selected?<GlassSurface navigation branded style={{borderRadius:25,marginHorizontal:9,marginTop:6,marginBottom:5}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
@@ -801,7 +801,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       <PrivateGroupChat key={privateNotice??"group-inbox"} owner={userId} contacts={privateContacts} noticeEvent={privateNotice}
         onClose={()=>{if(params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(false);}}/>
     :<ConversationList key={`inbox:${userId}:${mode}`} rows={matchingThreads} rowKey={row=>row.id} renderRow={inboxRow}
-      refreshControl={refreshControl} style={{flex:1}} contentStyle={{direction,padding:embedded?12:16,paddingBottom:embedded?120:35}}
+      refreshControl={refreshControl} style={{flex:1}} contentStyle={{direction,padding:embedded?12:16,paddingBottom:embedded?120:Platform.OS==="ios"?100:35}}
       header={<View style={{gap:embedded?8:12}}>      {!opened ? <View testID="hoopchat-inbox-heading" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
         <View style={{flex:1,minWidth:0,gap:4}}>
           <Text style={{...type("label",words.privateChat),color:theme.accentText}}>{words.privateChat}</Text>
