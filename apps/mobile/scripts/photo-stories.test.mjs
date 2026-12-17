@@ -141,7 +141,7 @@ test("web Stories are separately default off, scoped to the live account, and us
  const web=readFileSync(new URL("../../../components/HoopFeedPhotoStories.tsx",import.meta.url),"utf8");
  const native=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  assert.match(native,/onPress=\{\(\)=>move\(-1\)\}/);assert.match(native,/onPress=\{\(\)=>move\(1\)\}/);
- assert.match(native,/adjacentStoryId\(visible,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
+ assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
  for(const direction of [-1,1]){
   assert.ok(web.includes("!adjacentStoryId(visible,current.id,"+direction+",now)"));
   assert.ok(web.includes("onClick={()=>setSelected(adjacentStoryId(visible,current.id,"+direction+"))}"));
@@ -169,7 +169,11 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.ok(feed.includes("!photoStoriesEnabled||!uid||!canRead||!blocksVerified"));
  assert.ok(ui.includes('presentationStyle="fullScreen"'));
  assert.ok(ui.includes("readyId!==currentId||paused||busy||reduced"));
- assert.ok(ui.includes("onStoryReady={setReadyId}"));
+ const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ assert.ok(viewer.includes("onStoryReady={markReady}"));
+ assert.ok(ui.includes("<HoopStoryViewer key={current.id}"));
+ assert.ok(viewer.includes("storyVideoControls={video?"));
+ assert.ok(viewer.includes("playbackPaused=paused||held||tools||busy||!foreground"));
  const media=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
  assert.ok(media.includes("story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.(postId)"));
  assert.ok(cam.includes("await publishPhotoStory("));
