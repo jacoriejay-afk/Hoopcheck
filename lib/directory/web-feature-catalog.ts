@@ -75,9 +75,9 @@ export const featureCategories: FeatureCategory[] = [
     "access": "member"
   },
   {
-    "title": "My Reel submissions",
+    "title": "Creator Studio · Reels",
     "description": "Submit videos for moderation",
-    "href": "/reel-submissions",
+    "href": "/creator-studio?section=reels",
     "icon": "R",
     "color": "#FF5A1F",
     "group": "Media",

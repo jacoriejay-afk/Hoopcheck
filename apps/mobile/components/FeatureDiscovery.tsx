@@ -54,7 +54,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"HoopReels",href:"/reels",group:"Create",available:account.features.canReadHoopFeed&&nativeCuratedReelsEnabled},
   {title:"Creator Studio",href:"/account/creator-studio",group:"Create",available:true},
   {title:"HoopCam",href:{pathname:"/account/highlight-camera",params:{capture:"1"}},group:"Create",available:NATIVE2_ENABLED.highlightCamera&&privateCaptureAllowed("highlight",role,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable(),eligible:account.hasPaidMembership===true},
-  {title:"My Reel submissions",href:"/account/reel-submissions",group:"Create",available:nativeReelSubmissionsEnabled,eligible:player},
+  {title:"Creator Studio · Reels",href:{pathname:"/account/creator-studio",params:{section:"reels"}},group:"Create",available:nativeReelSubmissionsEnabled,eligible:player,aliases:["My Reel submissions","Reel submissions","video status"]},
   {title:"Game Schedule",href:"/fan-live",group:"Basketball tools",available:account.features.canUseLiveGameHub},
   {title:"Arena Check-in",href:"/account/attendance",group:"Basketball tools",eligible:player||fan,available:
     (account.features.canUseLiveGameHub&&(nativeArenaSelfEnabled||process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED==="true"))||
@@ -65,7 +65,6 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"HoopCheck Intelligence",href:"/account/intelligence",group:"Basketball tools",available:process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED==="true",aliases:["intelligence","basketball guidance","contract research","scam protection"]},
   {title:"Find a league to review",href:"/leagues",group:"Career",eligible:player&&account.features.canWriteReviews===true,available:true,aliases:["league reviews","write league review"]},
   {title:"Business Opportunities",href:"/account/business-opportunities",group:"Account",available:true,aliases:["sponsorship","partners","ambassadors","business inquiry"]},
-  {title:"Verification Video",href:"/account/verification-video",group:"Career",eligible:player,available:privateCaptureAllowed("verification",role,Platform.OS,nativeCameraEnabled)},
   {title:"Travel Mode",href:"/account/travel-mode",group:"Basketball tools",available:NATIVE2_ENABLED.travelMode},
   {title:"Watchlist",href:"/account/watchlist",group:"Basketball tools",available:true},
   {title:"Player Market",href:"/player-market",group:"Basketball tools",eligible:!!marketRole(role),available:PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready"},

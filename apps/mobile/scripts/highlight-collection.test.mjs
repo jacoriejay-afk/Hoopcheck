@@ -30,7 +30,7 @@ test("the 50-row contract and distinct source IDs remain enforced",()=>{
 });
 test("both screens use the existing owner-authorized data and expose withdrawal",()=>{
  const native=readFileSync(new URL("../app/account/reel-submissions.tsx",import.meta.url),"utf8");
- const web=readFileSync(new URL("../../../app/reel-submissions/page.tsx",import.meta.url),"utf8");
+ const web=readFileSync(new URL("../../../app/reel-submissions/ReelWorkspace.tsx",import.meta.url),"utf8");
  for(const screen of [native,web]){
   assert.match(screen,/approvedHighlightCollection\(rows\)/);
   assert.match(screen,/My approved highlights · Private/);

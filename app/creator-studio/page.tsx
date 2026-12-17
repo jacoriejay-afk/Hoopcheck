@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import ReelWorkspace from "../reel-submissions/ReelWorkspace";
 import { supabase } from "../../lib/supabase";
 import { withHoopChatDeadline } from "../../apps/mobile/src/native/hoopChatLoad";
 import { creatorStudioOwner, createStudioEpoch } from "../../lib/creator-studio-scope";
@@ -12,6 +13,8 @@ const categoryOptions:[Category,string][]=[["media","Media / journalist"],["podc
 const validHttps=(raw:string)=>{try{const u=new URL(raw);return u.protocol==="https:"&&!u.username&&!u.password&&u.hostname.includes(".")&&raw.length<=250;}catch{return false;}};
 
 export default function CreatorStudioPage(){
+  const [section,setSection]=useState<"showcase"|"reels">("showcase");
+  useEffect(()=>{if(new URLSearchParams(window.location.search).get("section")==="reels")setSection("reels");},[]);
   const [userId,setUserId]=useState("");
   const [accountNormal,setAccountNormal]=useState(true);
   const [publicName,setPublicName]=useState("");
@@ -122,7 +125,8 @@ export default function CreatorStudioPage(){
       <p>Launch a basketball creator showcase without changing your account type or subscription. Everything starts as a private draft until you publish.</p>
       <div className="hc-network-hero-actions"><Link className="hc-network-ghost" href="/account#visibility">Main profile privacy</Link>{userId&&publiclyVisible&&<Link className="hc-network-ghost" href={"/creators/"+encodeURIComponent(userId)}>View public showcase</Link>}</div>
     </div><div className="hc-network-score" aria-hidden="true"><span>CREATE</span><strong>HC</strong><small>YOUR STUDIO</small></div></header>
-    {loading?<p className="hc-network-state" role="status">Loading studio…</p>
+    {process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"&&<nav aria-label="Creator Studio sections" className="hc-network-hero-actions"><button type="button" className="hc-network-ghost" aria-pressed={section==="showcase"} onClick={()=>setSection("showcase")}>Showcase</button><button type="button" className="hc-network-ghost" aria-pressed={section==="reels"} onClick={()=>setSection("reels")}>Reels</button></nav>}
+    {section==="reels"?<ReelWorkspace/>:loading?<p className="hc-network-state" role="status">Loading studio…</p>
       :error&&!profileReady?<section className="hc-network-state" role="alert">{error}</section>
       :<form onSubmit={e=>void save(e)} className="hc-creator-editor">
         <section className="hc-network-panel">

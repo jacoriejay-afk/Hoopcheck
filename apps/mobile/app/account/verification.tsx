@@ -3,7 +3,7 @@ import { nativeDirection } from "../../src/native/languageCopy";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
@@ -15,8 +15,6 @@ import { readWithDeadline } from "../../src/native/readDeadline";
 import { checkSessionBoundVerification } from "../../src/native/verificationSession";
 import { supabase } from "../../src/lib/supabase";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
-import { privateCaptureAllowed } from "../../src/native/privateVideoCapture";
-import { nativeCameraEnabled } from "../../src/native/cameraCapture";
 import { canOpenVerification, verificationTarget, checkVerificationStatus, verificationStatusLabel, type VerificationStatus } from "../../src/native/verificationEntry";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 
@@ -140,7 +138,6 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     {message ? <Text accessibilityRole="alert" style={{ color: t.foreground }}>{message}</Text> : null}
     {role === "player" ? <Button secondary onPress={() => router.push({ pathname: "/players/[id]", params: { id: owner } })}>My Career Passport</Button> : null}
     {role === "player" && nativeCareerClaimsEnabled ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
-    {privateCaptureAllowed("verification",role,Platform.OS,nativeCameraEnabled) ? <Button secondary onPress={() => router.push("/account/verification-video")}>Record private verification video</Button> : null}
     <Button secondary onPress={() => router.push("/account/support")}>{ft("Verification help")}</Button>
   </ScrollView>;
 }

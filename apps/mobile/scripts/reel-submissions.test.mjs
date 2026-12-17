@@ -36,7 +36,7 @@ test("shared receipts reject duplicate case variants and unexpected acknowledgme
 });
 test("web and native submissions use shared exact receipts and bounded operations",async()=>{
  const {readFileSync}=await import("node:fs");
- const web=readFileSync(new URL("../../../app/reel-submissions/page.tsx",import.meta.url),"utf8");
+ const web=readFileSync(new URL("../../../app/reel-submissions/ReelWorkspace.tsx",import.meta.url),"utf8");
  assert.match(web,/reelSubmissionReceipts/);
  assert.match(web,/confirmReelSubmissionReceipt\(ack,post,/);
  assert.match(web,/bounded\(\(\)=>supabase.rpc/);

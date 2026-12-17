@@ -67,7 +67,7 @@ test("anonymous identities never send a Reel mutation",async()=>{
  const f=fixture({anonymous:true});await assert.rejects(f.run(submit));assert.deepEqual(actions(f),[]);
 });
 test("web uses same uncertain-ack recovery, checks scope before readback, and never retries writes",()=>{
- const web=readFileSync(new URL("../../../app/reel-submissions/page.tsx",import.meta.url),"utf8");
+ const web=readFileSync(new URL("../../../app/reel-submissions/ReelWorkspace.tsx",import.meta.url),"utf8");
  assert.match(web,/const \{uncertain,ack\}=await reelMutationAcknowledgement\(\(\)=>call\(action,post\)\)/);
  assert.match(web,/if\(!post\|\|!uncertain&&!confirmReelSubmissionReceipt\(ack,post,/);
  assert.match(web,/catch\(error\)\{\s*await bounded\(\(\)=>assertCurrentScope\(scope!\)\);if\(c.signal.aborted\|\|pending.current!==c\)throw Error\(\)/);
