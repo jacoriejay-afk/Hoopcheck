@@ -95,10 +95,10 @@ function ReplySwipe({enabled,direction,reduced,onReply,children}:{enabled:boolea
   const gesture=useMemo(()=>Gesture.Pan().enabled(enabled)
     .activeOffsetX(direction==="rtl"?-12:12).failOffsetX(direction==="rtl"?12:-12)
     .failOffsetY([-10,10]).maxPointers(1)
-    .onUpdate(({translationX})=>{if(!reduced)displacement.value=replySwipeDisplacement(translationX,direction);})
+    .onUpdate(({translationX})=>{if(!reduced)displacement.set(replySwipeDisplacement(translationX,direction));})
     .onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>REPLY_SWIPE_THRESHOLD)runOnJS(onReply)();})
-    .onFinalize(()=>{displacement.value=reduced?0:withTiming(0,{duration:100});}),[direction,displacement,enabled,onReply,reduced]);
-  const style=useAnimatedStyle(()=>({transform:[{translateX:enabled&&!reduced?displacement.value:0}]}),[enabled,reduced]);
+    .onFinalize(()=>{displacement.set(reduced?0:withTiming(0,{duration:100}));}),[direction,displacement,enabled,onReply,reduced]);
+  const style=useAnimatedStyle(()=>({transform:[{translateX:enabled&&!reduced?displacement.get():0}]}),[enabled,reduced]);
   return <GestureDetector gesture={gesture} touchAction="pan-y"><Animated.View style={style}>{children}</Animated.View></GestureDetector>;
 }
 async function verifiedChatBearer(uid:string){

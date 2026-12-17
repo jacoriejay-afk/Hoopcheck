@@ -17,7 +17,7 @@ test("reply keeps its normal confirmation path and restricts motion or failed ge
   const route = readFileSync(new URL("../app/messages.tsx", import.meta.url), "utf8");
   assert.match(route, /failOffsetY\(\[-10,10\]\)\.maxPointers\(1\)/);
   assert.match(route, /\.onEnd\(\(\{translationX\},success\)=>\{if\(success&&translationX\*/);
-  assert.match(route, /\.onFinalize\(\(\)=>\{displacement\.value=reduced\?0:withTiming/);
-  assert.match(route, /translateX:enabled&&!reduced\?displacement\.value:0/);
+  assert.match(route, /\.onFinalize\(\(\)=>\{displacement\.set\(reduced\?0:withTiming/);
+  assert.match(route, /translateX:enabled&&!reduced\?displacement\.get\(\):0/);
   assert.match(route, /reduced=\{reduced\} onReply=\{\(\)=>replyTo\(item\)\}/);
 });
