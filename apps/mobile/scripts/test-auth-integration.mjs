@@ -108,6 +108,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
       } };
     }
     if (name.endsWith("/native/careerClaims")) return { nativeCareerClaimsEnabled: careerEnabled };
+    if (name.endsWith("/native/signup-membership")) return compile("src/native/signup-membership.ts", require);
     if (name.endsWith("/native/careerSignup")) return compile("src/native/careerSignup.ts", require);
     if (name.endsWith("/native/socialSignup")) return compile("src/native/socialSignup.ts", require);
     if (name === "@react-native-async-storage/async-storage") return { __esModule: true, default: { getItem: async key => careerStorage.get(key) ?? null, setItem: async (key, value) => { careerStorage.set(key, value); }, removeItem: async key => { careerStorage.delete(key); } } };
@@ -499,4 +500,21 @@ test("native password sign-in rejects a second tap while the first request is pe
   try { await press(); assert.equal(requests, 1); } finally { release(); }
   await first;
   assert.deepEqual(f.calls.replace, ["/dashboard"]);
+});
+
+test("only a newly created email account sees the optional membership route; exact deep links stay first", async () => {
+  const id="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222";
+  const key="hoopcheck:membership-signup:v1:"+id;
+  for(const [identity,link,expected] of [
+    [id,null,{pathname:"/membership",params:{offer:"signup",next:"career"}}],
+    [id,"/teams/fixture","/teams/fixture"],
+    [other,null,null],
+  ]){
+    const f=screen("app/sign-in.tsx",{
+      careerEnabled:true,careerStorage:new Map([[key,String(Date.now())]]),pendingDestination:link,state:["member@example.com","password"],
+      supabase:{from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{username:"fixture",account_type:"player"}})})})}),auth:{signInWithPassword:async()=>({data:{user:{id}},error:null}),getSession:async()=>({data:{session:{user:{id:identity}}}})}},
+    });
+    await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
+    assert.deepEqual(f.calls.replace,expected?[expected]:[]);
+  }
 });
