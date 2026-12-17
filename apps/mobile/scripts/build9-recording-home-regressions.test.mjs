@@ -11,13 +11,16 @@ const fixture = (id, status, scheduled_at) => ({ id, status, scheduled_at, score
 
 test("Home header stays pinned below iPhone's top safe area", () => {
   assert.match(dash, /<SafeAreaView edges=\{\["left", "right"\]\}/);
-  const pinned = dash.indexOf('<SafeAreaView edges={["top"]} style={[styles.pinnedHeader,');
+  const pinned = dash.indexOf('<SafeAreaView pointerEvents="box-none" edges={["top"]} style={styles.pinnedHeader}');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
   const brand = dash.indexOf('<HomeBrandLockup size={width<360?29:width<400?34:39} />', pinned);
   const menu = dash.indexOf('accessibilityLabel="Open account menu"', pinned);
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");
-  assert.ok(scroll > pinned && dash.includes("pinnedHeader:"), "The pinned header requires layout styles");
+  assert.match(dash,/pinnedHeader: \{ position:"absolute",top:0,left:0,right:0,zIndex:2/);
+  assert.match(dash,/contentContainerStyle=\{\[styles.scroll,\{paddingTop:scrollTop\}\]\}/);
+  assert.match(dash,/accountMenu: \{position:"absolute",zIndex:3/);
+  assert.match(dash,/styles.statusInset,\{height:insets.top,backgroundColor:theme.background\}/);
 });
 
 test("Home shows followed teams once, labels loading, and does not lose account scope checks", () => {
@@ -100,4 +103,15 @@ test("Home reserves verified court space and keeps the scroll viewport above tab
   assert.match(tabs,/paddingBottom: insets.bottom/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
   const categories=readFileSync(new URL("../components/ReferenceCourt.tsx",import.meta.url),"utf8");
   assert.match(categories,/grid && \(item.title === "Alerts" \|\| item.title === "Reviews" \|\| item.title === "Men’s basketball"\)/);
+});
+
+test("signed-in Home has one animated brand lockup and reserves a compact accessible greeting", () => {
+  const banner = readFileSync(new URL("../components/HomeWelcomeBanner.tsx", import.meta.url), "utf8");
+  const member = banner.slice(banner.indexOf("const inlineMembership="));
+  assert.equal((dash.match(/<HomeBrandLockup /g) || []).length, 1);
+  assert.match(banner,/entering=\{reduced \? undefined : homeBrandEnter\}/);
+  assert.doesNotMatch(member, /hoopcheck-mark|source=\{mark\}|minHeight:124/);
+  assert.match(member, /width>=356 && fontScale<=1\.25/);
+  assert.match(member, /minHeight:44,minWidth:44/);
+  assert.match(member, /pending\?<View accessible=\{false\}/);
 });

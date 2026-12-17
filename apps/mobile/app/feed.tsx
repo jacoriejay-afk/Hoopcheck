@@ -13,6 +13,7 @@ import { motion } from "../src/motion/config";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import { BrandMoment } from "../components/BrandMoment";
 import {useFeedArrival} from "../src/native/useFeedArrival";
+import {acknowledgeFeedCameraReceipt,peekFeedCameraReceipt} from "../src/native/feedCameraReceipt";
 import {feedArrivalLabel} from "../../../lib/mobile-copy/feed-arrival-copy";
 import {FeedEntryMotion} from "../components/FeedEntryMotion";
 import {createFeedEntryBudget} from "../src/motion/feedEntryBudget";
@@ -112,6 +113,8 @@ function FeedCommentPanel({open,title,closeLabel,onClose,children}:{open:boolean
     </View>
   </Modal>;
 }
+type FeedBlockState = {owner:string;ids:string[];ready:boolean;failed:boolean;version:number};
+const unverifiedBlocks:FeedBlockState = {owner:"",ids:[],ready:false,failed:false,version:-1};
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
 export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
   const theme = useEntryTheme();
@@ -307,13 +310,17 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   }, [uid]);
   // Use the owner-scoped shared account block list; fail closed if unavailable.
   const [blocksVersion, setBlocksVersion] = useState(0);
-  const [blockedCreators, setBlockedCreators] = useState<{ owner: string; ids: string[]; ready: boolean; failed: boolean }>({ owner: "", ids: [], ready: false, failed: false });
+  const [blockedCreators, setBlockedCreators] = useState<FeedBlockState>(unverifiedBlocks);
+  useLayoutEffect(() => {
+    if (!uid || !canRead) setBlockedCreators(unverifiedBlocks);
+    else if (!focused) setBlockedCreators(previous=>previous.owner===uid&&previous.ready ? {...previous,ready:false} : previous);
+  }, [uid,canRead,focused]);
   useEffect(() => {
-    if (!uid || !canRead || !focused) { setBlockedCreators({ owner: "", ids: [], ready: false, failed: false }); return; }
+    if (!uid || !canRead || !focused) return;
     let alive = true;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 12000);
-    setBlockedCreators({ owner: uid, ids: [], ready: false, failed: false });
+    setBlockedCreators(previous=>previous.owner===uid ? {...previous,ready:false,failed:false} : {...unverifiedBlocks,owner:uid});
     async function loadBlocks() {
       try {
         const unavailable = "Block list unavailable";
@@ -325,9 +332,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         if (error || !Array.isArray(data) || data.length > 500 || data.some(row => !isFeedId(row.blocked_id))) throw new Error(unavailable);
         const latest = await awaitAbortable(() => supabase.auth.getSession(), controller.signal, unavailable);
         if (latest.error || latest.data.session?.user.id !== uid || latest.data.session?.access_token !== accessToken) throw new Error("Session changed");
-        if (alive && !controller.signal.aborted && viewer.current.uid === uid && viewer.current.canRead) setBlockedCreators({ owner: uid!, ids: data.map(row => row.blocked_id), ready: true, failed: false });
-        else if (alive && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: [], ready: true, failed: true });
-      } catch { if (alive && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: [], ready: true, failed: true }); }
+        if (alive && !controller.signal.aborted && viewer.current.uid === uid && viewer.current.canRead) setBlockedCreators({ owner: uid!, ids: data.map(row => row.blocked_id), ready: true, failed: false, version:blocksVersion });
+        else if (alive && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: [], ready: true, failed: true, version:blocksVersion });
+      } catch { if (alive && viewer.current.uid === uid) setBlockedCreators({ owner: uid!, ids: [], ready: true, failed: true, version:blocksVersion }); }
       finally { clearTimeout(deadline); }
     }
     void loadBlocks();
@@ -441,11 +448,16 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   }, [canRead, load, scope, reels]);
   // Re-read follows after navigating back or resuming the app; no polling and
   // no second request on initial tab selection. The old owner/scope is fenced.
+  const cameraReturn = useRef(false);
   const followingFocus = useRef<{scope:string;focused:boolean}|null>(null);
   useEffect(() => {
     const previous = followingFocus.current;
-    followingFocus.current = following && canRead ? {scope,focused} : null;
-    if (following && canRead && focused && previous?.scope === scope && !previous.focused) void load();
+    followingFocus.current = canRead ? {scope,focused} : null;
+    if (!canRead || (previous && previous.scope!==scope)) cameraReturn.current=false;
+    if (focused && previous?.scope === scope && !previous.focused) {
+      if (following && canRead && !cameraReturn.current) void load();
+      cameraReturn.current = false;
+    }
   }, [following,canRead,focused,scope,load]);
   async function refreshFeed() {
     if (refreshRequest.current !== null) return;
@@ -532,7 +544,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const sharedComment=commentActionsEnabled&&typeof params.comment==="string"&&isFeedId(params.comment)?params.comment.toLowerCase():undefined;
 
   const [sharedCommentNotice,setSharedCommentNotice]=useState("");
-  const blocksVerified = focused && blockedCreators.owner === uid && blockedCreators.ready && !blockedCreators.failed;
+  const blocksVerified = focused && blockedCreators.owner === uid && blockedCreators.ready && !blockedCreators.failed && blockedCreators.version===blocksVersion;
   async function shareComment(post:string,id:string){
     const url=feedCommentUrl(post,id);
     if(!url||viewer.current.scope!==scope||!viewer.current.canRead||!viewer.current.focused)return;
@@ -575,6 +587,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setInitialStoryId(isFeedId(entry)?entry:undefined);setStoryOwner(uid);
     router.setParams({stories:undefined});
   },[params.stories,uid,canRead,blocksVerified,linkedId,initialReels,router]);
+  // Preserve the mounted list layout behind an opaque privacy cover during block revalidation.
+  // Never reuse the prior list across owners, membership changes, or a failed block check.
+  const preserveCoveredTimeline = canRead && !reels && !savedOnly && !exploring && !linkedId && !blocksVerified && blockedCreators.owner===uid && blockedCreators.version>=0 && !blockedCreators.failed && rows.scope===scope && rows.posts.length>0;
   const posts = canRead && blocksVerified && rows.scope === scope ? rows.posts.filter(post =>
     post.post_kind !== "story" &&
     (!post.expires_at || Date.parse(post.expires_at) > now) &&
@@ -591,7 +606,31 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const newPosts=useFeedArrival(uid,scope,canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!following&&!linkedId,arrivalBaseline,blockedCreators.ids);
   const feedList=useRef<import("@shopify/flash-list").FlashListRef<FeedPost>>(null);
   const displayPosts = focusedPost ? posts.filter(post=>post.id===linkedId) : exploring ? posts.filter(post => (exploreTarget !== "mine" || post.author_id === uid) && matchesFeedExplore(post, exploreFilter, exploreSearch, exploreTarget)) : posts;
-  const commentPost=commentPanel?.scope===scope&&canRead&&blocksVerified&&!reels?displayPosts.find(post=>post.id===commentPanel.postId):undefined;
+  const visibleTimelineRows = preserveCoveredTimeline ? rows.posts.filter(post=>post.post_kind!=="story"&&(!post.expires_at||Date.parse(post.expires_at)>now)&&!blockedCreators.ids.includes(post.author_id)) : displayPosts;
+  useEffect(()=>{
+    if(!uid||!canRead||!blocksVerified||loading||rows.scope!==scope||reels||savedOnly||exploring||linkedId)return;
+    const receipt=peekFeedCameraReceipt(uid);
+    if(!receipt)return;
+    let live=true;
+    void readSharedFeedPost(supabase,uid,receipt.postId).then(post=>{
+      if(!live||viewer.current.uid!==uid||viewer.current.scope!==scope||!viewer.current.focused||!viewer.current.canRead)return;
+      if(!acknowledgeFeedCameraReceipt(receipt))return;
+      if(post?.author_id===uid && post.post_kind!=="story" && !blockedCreators.ids.includes(post.author_id)){
+        setRows(previous=>previous.scope!==scope||previous.posts.some(row=>row.id===post.id) ? previous : {scope,posts:[post,...previous.posts]});
+        const revision=checkStore.revision();
+        void readWithDeadline(()=>readFeedChecks(supabase,[post.id],uid)).then(([row])=>{
+          if(!live||row?.post_id!==post.id||viewer.current.scope!==scope||!viewer.current.canRead)return;
+          const count=Number(row.checks_count);
+          if(Number.isSafeInteger(count)&&count>=0)checkStore.seed(post.id,{count,mine:row.checked_by_me===true},revision);
+        }).catch(()=>{});
+        void readWithDeadline(()=>readFeedSaved(supabase,uid,[post.id])).then(ids=>{
+          if(live&&viewer.current.scope===scope&&viewer.current.canRead)setSaved(previous=>previous[post.id]===undefined?{...previous,[post.id]:ids.includes(post.id)}:previous);
+        }).catch(()=>{});
+      }
+      setMessage(reelEditorText(language,"publishedSafety"));
+    }).catch(()=>{/* Leave the exact receipt available for the next foreground attempt; never republish. */});
+    return()=>{live=false;};
+  },[uid,canRead,blocksVerified,loading,rows.scope,scope,reels,savedOnly,exploring,linkedId,blockedCreators.ids,language,checkStore]);commentPanel?.scope===scope&&canRead&&blocksVerified&&!reels?displayPosts.find(post=>post.id===commentPanel.postId):undefined;
   const checkPost=commentPost?.id;
   const checkRows=checkPost&&comments.owner===uid?comments.values[checkPost]?.rows.filter(row=>!blockedCreators.ids.includes(row.author_id))??[]:[];
   const commentChecks=useCommentChecks(supabase,"hoopfeed",uid,checkPost,checkRows.map(row=>row.id),commentActionsEnabled&&Boolean(checkPost));
@@ -621,6 +660,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     void load(next);
   };
   const pulseTopics = focused && canRead && blocksVerified && !exploring && !savedOnly && !reels ? loadedFeedTopics(displayPosts) : [];
+  const listTopics = preserveCoveredTimeline ? loadedFeedTopics(visibleTimelineRows) : pulseTopics;
   const sharePost = uid && focused && canRead && blocksVerified && !reels && sharePanel?.scope === scope ? displayPosts.find(post => post.id === sharePanel.id) : undefined;
   const collaborationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED==="true";
   const tagPost=tagPanel?.postId?displayPosts.find(post=>post.id===tagPanel.postId&&(post.author_id===uid||collaborationEnabled)&&post.expires_at===null&&!post.shared_post_id):undefined;
@@ -831,7 +871,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={24} color={theme.foreground}/>
       </Pressable>
       <BrandHeading accessibilityRole="header">HoopFeed</BrandHeading>
-    </View> : <><OrangeIdentityHeader>{privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>router.push("/account/highlight-camera")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null}</OrangeIdentityHeader>
+    </View> : <><OrangeIdentityHeader>{privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{cameraReturn.current=true;router.push({pathname:"/account/highlight-camera",params:{fromFeed:"1"}});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null}</OrangeIdentityHeader>
     <View style={{paddingHorizontal:13,paddingTop:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
         <BrandHeading accessibilityRole="header" size="navigation">HoopFeed</BrandHeading>
@@ -869,9 +909,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? reelViewerText(language,"unavailable") : blockedCreators.owner === uid && blockedCreators.failed ? reelEditorText(language,"verifyPlayback") : reelViewerText(language,"loading")}</Text>
       {nativeCuratedReelsEnabled && blockedCreators.owner === uid && blockedCreators.failed ? <Button secondary onPress={() => setBlocksVersion(version => version + 1)}>{reelEditorText(language,"refreshReels")}</Button> : null}
       <Button secondary onPress={() => setReels(false)}>{reelViewerText(language,"openFeed")}</Button>
-    </ScrollView>) : <View style={{flex:1}}><FlashList<FeedPost> ref={feedList} key={scope} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} data={displayPosts} keyExtractor={post => post.id} getItemType={post=>post.video_url?"video":post.image_url||post.image_urls?.length?"photos":post.post_kind==="poll"?"poll":"text"} contentContainerStyle={{ paddingTop: 4, paddingBottom: focusedPost||immersive?24:32 }} ItemSeparatorComponent={()=> <View style={{height:2}}/>} keyboardShouldPersistTaps="handled" drawDistance={260} maxItemsInRecyclePool={20} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged} onScrollBeginDrag={armLookahead} onEndReached={lookAhead} onEndReachedThreshold={0.5}
+    </ScrollView>) : <View style={{flex:1}}><View style={{flex:1,opacity:preserveCoveredTimeline?0:1}} pointerEvents={preserveCoveredTimeline?"none":"auto"} accessibilityElementsHidden={preserveCoveredTimeline} importantForAccessibility={preserveCoveredTimeline?"no-hide-descendants":"auto"}><FlashList<FeedPost> ref={feedList} key={scope} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} data={visibleTimelineRows} keyExtractor={post => post.id} getItemType={post=>post.video_url?"video":post.image_url||post.image_urls?.length?"photos":post.post_kind==="poll"?"poll":"text"} contentContainerStyle={{ paddingTop: 4, paddingBottom: focusedPost||immersive?24:32 }} ItemSeparatorComponent={()=> <View style={{height:2}}/>} keyboardShouldPersistTaps="handled" drawDistance={260} maxItemsInRecyclePool={20} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged} onScrollBeginDrag={armLookahead} onEndReached={lookAhead} onEndReachedThreshold={0.5}
       ListHeaderComponent={!immersive && !focusedPost && !reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
-        {pulseTopics.length?<View style={{paddingHorizontal:14,gap:6}}><BrandHeading accessibilityRole="header">HoopPulse</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>Topics repeated in your loaded feed</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{pulseTopics.map(({topic,count})=><InstantPressable key={topic} accessibilityRole="button" accessibilityLabel={`${topic}, ${count} loaded posts`} onPress={()=>openTopic(topic)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Text style={{color:theme.accent,fontWeight:"700"}}>{topic} · {count}</Text></InstantPressable>)}</ScrollView></View>:null}
+        {listTopics.length?<View style={{paddingHorizontal:14,gap:6}}><BrandHeading accessibilityRole="header">HoopPulse</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>Topics repeated in your loaded feed</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{listTopics.map(({topic,count})=><InstantPressable key={topic} accessibilityRole="button" accessibilityLabel={`${topic}, ${count} loaded posts`} onPress={()=>openTopic(topic)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Text style={{color:theme.accent,fontWeight:"700"}}>{topic} · {count}</Text></InstantPressable>)}</ScrollView></View>:null}
         {!composerExpanded ? <View testID="feed-social-composer" style={{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,marginTop:5,marginBottom:8,flexDirection:"row",alignItems:"center",gap:4,paddingVertical:8,paddingHorizontal:14}}>
           <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("createPost")} disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><ProfileAvatar name={account.user.displayName || "HoopCheck member"} size={36}/><View style={{flex:1,paddingHorizontal:9,paddingVertical:7}}><Text style={{color:canWrite?theme.foreground:theme.muted,...type("action",feedCopy("prompt"))}}>{feedCopy("prompt")}</Text></View></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Add photo or video to HoopFeed" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={22} color={theme.accent}/></Pressable>
@@ -972,7 +1012,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {loadError && displayPosts.length ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{social("olderError")}</Text>:null}
         <Button secondary disabled={loading} onPress={() => void load(next)}>{loading?ft("Loading…"):loadError?ft("Try again"):ft("Load more")}</Button>
       </View> : null}
-    />
+    /></View>
+      {preserveCoveredTimeline&&focused?<View style={StyleSheet.absoluteFill} pointerEvents="none"><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View>:null}
       {newPosts && !composerExpanded ? <Animated.View entering={reduced?undefined:FadeInDown.duration(160)} pointerEvents="box-none" style={{position:"absolute",top:8,left:0,right:0,alignItems:"center"}}>
         <Pressable testID="feed-new-posts" accessibilityRole="button" accessibilityState={{disabled:refreshing,busy:refreshing}} disabled={refreshing}
           onPress={()=>{arrivalSelection.current={scope,known:new Set(displayPosts.map(post=>post.id))};feedList.current?.scrollToOffset({offset:0,animated:false});void refreshFeed();}}
