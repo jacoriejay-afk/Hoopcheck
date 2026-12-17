@@ -40,7 +40,7 @@ import { supabase } from "../src/lib/supabase";
 import { useNetwork } from "../src/native/network";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { readWithDeadline } from "../src/native/readDeadline";
-import { visibleConnections } from "../src/native/connectionPresentation";
+import { connectionCounts } from "../src/native/connectionPresentation";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { profileCovers, profileSocialFields, readOwnAppearance, validProfileSocialUrl, readOwnProfile, type OwnProfile, type ProfileAppearance } from "../src/native/profileEditor";
 
@@ -128,6 +128,8 @@ export default function AccountScreen() {
     if (!uid) { setIdentity(null); setAppearance(null); setPrivateBrief(null); return; }
     if (!activeScreen) return;
     let active = true;
+    // A newly focused profile must not present an old verification badge as current.
+    setIdentity(null);
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 12000);
     async function loadIdentity() {
@@ -163,7 +165,9 @@ export default function AccountScreen() {
     const uid=account?.user.id,role=account?.user.accountType,canRead=account?.features.canReadHoopFeed;
     if(!uid||!role){setStats(null);return;}
     if(!activeScreen)return;
-    setStats(previous=>previous?.owner===uid&&previous.role===role&&previous.canRead===Boolean(canRead)?previous:null);
+    // Reconcile counts from their authoritative sources on each focus; a failed
+    // request leaves counts unknown instead of displaying old values as current.
+    setStats(null);
     let live=true;
     const controller = new AbortController();
     let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -181,7 +185,7 @@ export default function AccountScreen() {
         const after=await readWithDeadline(()=>supabase.auth.getSession());
         if(!live||controller.signal.aborted||after.error||!after.data.session||after.data.session.user.id!==uid||after.data.session.access_token!==session.data.session.access_token)return;
         let people:number|null=null,teams:number|null=null;
-        if(connections.status==="fulfilled"&&!connections.value.error){try{const rows=visibleConnections(connections.value.data,role!);people=new Set(rows.filter(row=>row.target_type!=="team").map(row=>row.target_id)).size;teams=new Set(rows.filter(row=>row.target_type==="team").map(row=>row.target_id)).size;}catch{/* Unavailable is not zero. */}}
+        if(connections.status==="fulfilled"&&!connections.value.error){try{({people,teams}=connectionCounts(connections.value.data,role!));}catch{/* Unavailable is not zero. */}}
         const count=(result:typeof posts)=>result.status==="fulfilled"&&result.value&&!result.value.error&&typeof result.value.count==="number"&&Number.isSafeInteger(result.value.count)&&result.value.count>=0?result.value.count:null;
         const reviewData=reviews.status==="fulfilled"&&!reviews.value?.error?reviews.value?.data:null;
         const reviewCount=reviewData&&reviewData.owner_id===uid&&typeof reviewData.count==="number"&&Number.isSafeInteger(reviewData.count)&&reviewData.count>=0?reviewData.count:null;
@@ -209,7 +213,7 @@ export default function AccountScreen() {
   const socialLinks=ownAppearance?profileSocialFields.filter(field=>Boolean(ownAppearance.links[field.key])&&validProfileSocialUrl(ownAppearance.links[field.key],field.key)):[];
   return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:Platform.OS==="ios"?100:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44,gap:8}}>
         <Text style={{...type("action",ft("Profile")),color:theme.muted,flex:1,minWidth:0}}>{ft("Profile")}</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:5,flexShrink:0}}>
@@ -250,9 +254,9 @@ export default function AccountScreen() {
                   {brief?.nationality.trim()?<Text style={{...type("label",brief.nationality),color:theme.foreground}}>{brief.nationality}</Text>:null}
                   {brief?.account_type==="player"&&brief.position.trim()?<Text style={{...type("label",brief.position),color:theme.muted}}>· {brief.position}</Text>:null}
                   {brief?.account_type==="player"&&!brief.free_agent&&brief.current_team.trim()?<Text style={{...type("label",brief.current_team),color:theme.muted}}>· {brief.current_team}</Text>:null}
-                  <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
                 </View>
+                <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>:null}
               </View>

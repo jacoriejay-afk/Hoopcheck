@@ -140,7 +140,7 @@ export default function DashboardScreen() {
             </Animated.View>}
           </GlassSurface>
       </SafeAreaView>
-      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:scrollTop}]}>
+      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:scrollTop},Platform.OS==="ios"?{paddingBottom:insets.bottom+100}:null]}>
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   pinnedHeader: { position:"absolute",top:0,left:0,right:0,zIndex:2,alignItems:"stretch",paddingHorizontal:12,paddingBottom:4 },
   accountMenu: {position:"absolute",zIndex:3,width:260,maxWidth:"92%"},
   scrollViewport: { flex: 1 },
-  // The in-flow tab bar already owns the bottom safe area on Home.
+  // iOS Home reserves additional clearance for the floating dock above.
   scroll: { flexGrow: 1, paddingBottom: 24 },
   members: { gap: 16, paddingHorizontal: 13, paddingTop: 6 },
   content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 13 },

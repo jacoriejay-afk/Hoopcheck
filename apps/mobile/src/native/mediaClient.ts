@@ -31,11 +31,13 @@ export async function publishMediaPost(api: string, project: string, owner: stri
   try {
     ensureActive();
     const form = new FormData(); form.append("kind", "post"); form.append("post_kind", "discussion"); form.append("audience", "community"); form.append("text", caption.trim()); appendPostLocation(form,location); appendFeedDirectoryTag(form,directoryTag); if(publicationId)form.append("publication_id",publicationId);
-    for (let index = 0; index < photos.length; index++) {
-      ensureActive();
-      const body = await awaitAbortable(() => transport.photoBody(photos[index]), signal, cancelled);
-      ensureActive();
-      form.append(index === 0 ? "image" : "images", body, "photo.jpg");
+    // At most four already-size-validated local photos. Read them concurrently,
+    // preserving original attachment order and the existing cancellation boundary.
+    ensureActive();
+    const photoBodies = await awaitAbortable(() => Promise.all(photos.map(async photo => { ensureActive(); return transport.photoBody(photo); })), signal, cancelled);
+    ensureActive();
+    for (let index = 0; index < photoBodies.length; index++) {
+      form.append(index === 0 ? "image" : "images", photoBodies[index], "photo.jpg");
     }
     if (video) {
       const response = await awaitAbortable(() => request(originUrl(api, "/api/hoopfeed/video-upload"), { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ content_type: video.type, size: video.size }), cache: "no-store", redirect: "error", signal }), signal, cancelled);
