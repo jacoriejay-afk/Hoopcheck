@@ -39,10 +39,10 @@ const rows = {
         if (url.hostname === 'api.test' && url.pathname === '/api/review-access') return json({canReadFull:false,canWrite:false,reviews:[{id:'secret',body:'MUST NOT RENDER PRIVATE REVIEW',title:'Secret',overall_rating:5,created_at:'2026-11-18'}]});
         return route.abort();
       });
-      await context.addInitScript(({token,user}) => {
+      await context.addInitScript(({token,user,theme}) => {
         localStorage.setItem('sb-fixture-auth-token', JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user}));
-        localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:true}));
-      }, {token,user});
+        localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:true,theme}));
+      }, {token,user,theme});
       const page = await context.newPage();
       page.on('pageerror', error => console.log('PAGEERROR',error.message));
       await page.goto(baseUrl);
@@ -57,7 +57,7 @@ const rows = {
       await homeSearch.fill('Olympia');
       await homeSearch.press('Enter');
       await page.waitForURL(url => url.pathname === '/search');
-      await page.getByRole('textbox',{name:'Search basketball directory',exact:true}).waitFor();
+      await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).waitFor();
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).waitFor();
       await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/search-${theme}.png`,fullPage:true});
       await page.getByText('Olympia Women',{exact:true}).filter({visible:true}).click();
@@ -75,7 +75,7 @@ const rows = {
       await page.getByTestId('orange-dock-home').click();
       await page.getByRole('link',{name:'Explore directory',exact:true}).click();
       await page.waitForURL(url => url.pathname === '/search');
-      const directorySearch=page.getByRole('textbox',{name:'Search basketball directory',exact:true});
+      const directorySearch=page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true});
       await directorySearch.fill('');
       await page.getByTestId('directory-teams').filter({visible:true}).click();
       await page.waitForURL(url => url.pathname === '/teams');
