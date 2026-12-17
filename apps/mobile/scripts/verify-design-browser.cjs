@@ -87,14 +87,14 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await page.addInitScript(({token,user})=>localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user})),{token,user});
   // Restored auth with unfinished onboarding reproduces the reported startup
   // conditions in RN Web. This cannot establish UIKit touch delivery on iPhone.
-  await page.evaluate(()=>localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:false})));
+  await page.evaluate(theme=>localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:false,theme})),theme);
   await page.goto(base+'/dashboard');await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.getByRole('link',{name:'Explore directory',exact:true}).filter({visible:true}).waitFor();
   const memberBanner=page.getByTestId('home-welcome-banner').filter({visible:true});
   await memberBanner.getByRole('heading',{name:/welcome back/i}).waitFor();
   await memberBanner.getByText('Design Member',{exact:true}).first().waitFor();
   await memberBanner.getByText(/welcome back/i).waitFor();
-  await memberBanner.getByRole('link',{name:'Membership',exact:true}).waitFor();
+  await memberBanner.getByRole('link',{name:'Account & membership',exact:true}).waitFor();
   assert.equal(await memberBanner.count(),1,'Home renders a single member greeting');
   const shortcuts=page.getByTestId('home-social-shortcuts');
   await shortcuts.getByRole('link',{name:'HoopFeed',exact:true}).waitFor();

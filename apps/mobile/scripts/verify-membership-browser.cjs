@@ -69,7 +69,7 @@ async function verify(browser,theme,role){
    return json({owner:uid,subscription:{plan:'pro',status:'active',access_status:'pro',current_period_end:'2099-01-01T00:00:00Z',cancel_at_period_end:false,billing_interval:'month',provider:'stripe'}});}
   throw Error('Unexpected external request '+url.origin+url.pathname);
  });
- await context.addInitScript(({user,token,exp})=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_at:exp,expires_in:3600,token_type:'bearer',user}));localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({appLock:false,onboardingDone:true,haptics:false}));},{user,token,exp});
+ await context.addInitScript(({user,token,exp,theme})=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_at:exp,expires_in:3600,token_type:'bearer',user}));localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({appLock:false,onboardingDone:true,haptics:false,theme}));},{user,token,exp,theme});
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
   await page.goto(base+'/account');await page.getByRole('heading',{name:'Fixture member',exact:true}).waitFor();await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).click();
@@ -86,7 +86,7 @@ async function verify(browser,theme,role){
   assert.equal(await page.getByRole('button',{name:/^Review (Pro|Premium)/}).count(),0);
   if(role==='fan')await page.getByText('No paid fan products are offered. Existing membership access and purchase restoration are preserved.',{exact:true}).waitFor();
   for(const name of ['Refresh membership','Terms of Service','Privacy Policy']){const button=page.getByRole('button',{name,exact:true});await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();assert.ok(box&&box.height>=48,name+' touch target');}
-  const expected=theme==='dark'?'rgb(5, 5, 5)':'rgb(11, 11, 11)';
+  const expected=theme==='dark'?'rgb(20, 22, 28)':'rgb(251, 248, 244)';
   const proHeadings=page.getByRole('heading',{name:'Pro',exact:true});
   assert.ok(await proHeadings.count()>=1,'Membership shows Pro plan details');
   const fillsByHeading=await proHeadings.evaluateAll(nodes=>nodes.map(el=>{const values=[];while(el){const value=getComputedStyle(el).backgroundColor;if(value!=='rgba(0, 0, 0, 0)'&&value!=='transparent')values.push(value);el=el.parentElement;}return values;}));

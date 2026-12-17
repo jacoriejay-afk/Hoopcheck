@@ -21,9 +21,11 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
-async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro",supportedGlass=false,reduceTransparency=true,finish="system"}={}) {
+async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro",supportedGlass=false,reduceTransparency=true,finish="system",reduceMotion=true}={}) {
   const navigations = [];
   const alerts = [];
+  const feedback = [];
+  const animations = [];
   const exports = {};
   const stubs = {
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
@@ -63,11 +65,11 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
       __esModule: true, default: { View: 'AnimatedView' },
       useAnimatedStyle: fn => fn(), useSharedValue: value => React.useRef({value,get(){return this.value;},set(next){this.value=next;}}).current,
       Easing: {out: fn=>fn,cubic: value=>value}, cubicBezier: (...args)=>args,
-      cancelAnimation: () => {}, withSpring: value => value, withTiming: value => value, withSequence: (...values) => values[values.length - 1],
+      cancelAnimation: () => {}, withSpring: value => { animations.push(["spring",value]);return value; }, withTiming: value => { animations.push(["timing",value]);return value; }, withSequence: (...values) => values[values.length - 1],
     },
-    '../src/motion/Provider': { useMotionSetting: () => true },
+    '../src/motion/Provider': { useMotionSetting: () => reduceMotion },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
-    '../src/native/haptics': { useHaptics: () => () => {} },
+    '../src/native/haptics': { useHaptics: () => value => feedback.push(value) },
     '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
     '../../../lib/mobile-copy/messaging-copy': { messagingCopy },
@@ -80,7 +82,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
   load(source,exports);
   let tree;
   await act(async () => { tree = create(React.createElement(exports.TabBar)); });
-  return { tree, navigations, alerts };
+  return { tree, navigations, alerts, animations, feedback };
 }
 
 
@@ -226,6 +228,26 @@ test("iOS can explicitly choose tinted or solid; older iOS still uses blur", asy
         const wrapper=tree.root.findAllByType("View").find(node=>node.props.testID==="court-bottom-chrome");
         assert.notEqual(wrapper.props.style[0].backgroundColor,"transparent");
       }
+    }finally{await act(async()=>tree.unmount());}
+  }
+});
+
+test("iOS press compresses and springs back without delaying navigation or altering glass", async()=>{
+  for(const [platform,reduceMotion] of [["ios",false],["ios",true],["android",false]]){
+    const {tree,navigations,animations,feedback}=await render("player","/dashboard",platform,0,false,{
+      supportedGlass:true,reduceTransparency:false,reduceMotion,
+    });
+    try {
+      const tab=tree.root.findAllByType("Pressable").find(node=>node.props.testID==="orange-dock-explore");
+      assert.ok(tab.props.style({pressed:false}).minHeight>=44);
+      await act(async()=>tab.props.onPressIn());
+      assert.deepEqual(navigations,[]);
+      await act(async()=>tab.props.onPressOut());
+      await act(async()=>tab.props.onPress());
+      assert.deepEqual(navigations,["/search"]);
+      assert.deepEqual(feedback,["tab"]);
+      assert.deepEqual(animations,platform==="ios"&&!reduceMotion?[["timing",.92],["spring",1]]:[]);
+      assert.equal(tree.root.findAllByType("GlassView").length,platform==="ios"?2:0);
     }finally{await act(async()=>tree.unmount());}
   }
 });
