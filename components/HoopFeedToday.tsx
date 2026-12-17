@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../lib/game-schedule/release";
 import Link from "next/link";
 import { formatViewerLocalTime, getGameAvailability } from "../lib/game-availability";
 import type { FeedWorld } from "../lib/hoopfeed-organization";
@@ -12,7 +13,7 @@ export default function HoopFeedToday({ poll, world, now, onPost, canUseChat }: 
   onPost: (id: string) => void;
 }) {
   const cards = [];
-  for (const game of world?.fixtures ?? []) {
+  for (const game of gameSchedulePublished ? world?.fixtures ?? [] : []) {
     const availability = getGameAvailability({
       status: game.status, scheduledAt: game.scheduled_at, startedAt: game.started_at, endsAt: game.ends_at, now: new Date(now),
     });

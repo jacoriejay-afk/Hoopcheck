@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { CourtCardPress } from "../components/CourtCardPress";
 import { useEditorialType } from "../src/editorialType";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
@@ -295,7 +296,7 @@ export default function AccountScreen() {
         {<AccountSection title="Basketball tools">
           <AccountRow icon="globe-outline" title="HoopWorld" onPress={()=>router.push("/account/hoopworld")}/>
           {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED==="true" ? <AccountRow icon="bulb-outline" title="HoopCheck Intelligence" onPress={()=>router.push("/account/intelligence")}/> : null}
-          {account.features.canUseLiveGameHub ? <AccountRow icon="calendar-outline" title="Game Schedule" onPress={()=>router.push("/fan-live")}/> : null}
+          {gameSchedulePublished && account.features.canUseLiveGameHub ? <AccountRow icon="calendar-outline" title="Game Schedule" onPress={()=>router.push("/fan-live")}/> : null}
           {canUseAttendance ? <AccountRow icon="location-outline" title="Arena Check-in" onPress={()=>router.push("/account/attendance")}/> : null}
           {canUseMarket ? <AccountRow icon="briefcase-outline" title="Player Market" onPress={()=>router.push("/player-market")}/> : null}
           {NATIVE2_ENABLED.travelMode ? <AccountRow icon="globe-outline" title="Travel Mode" onPress={()=>router.push("/account/travel-mode")}/> : null}
