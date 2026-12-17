@@ -20,7 +20,13 @@ export function useDirectoryTeamDetail(women:boolean,id:string|undefined,refresh
     });
     return ()=>{live=false;};
   },[id,women,scope,offline,revision,refresh,focused]);
+  const savedAt=state?.scope===scope?state.savedAt:null;
+  useEffect(()=>{
+    if(savedAt===null)return;
+    const timer=setTimeout(()=>setState(current=>current?.scope===scope&&current.savedAt===savedAt
+      ?{...current,data:null,savedAt:null,failed:true}:current),Math.max(0,savedAt+DETAIL_PUBLIC_MAX_AGE-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[scope,savedAt]);
   if(state?.scope!==scope)return {data:null,savedAt:null,loading:!!id,failed:!id};
-  const usable=state.savedAt===null||Date.now()-state.savedAt<=DETAIL_PUBLIC_MAX_AGE;
-  return {...state,data:usable?visibleDirectoryDetail(id,state.data,state.failed):null};
+  return {...state,data:visibleDirectoryDetail(id,state.data,state.failed)};
 }
