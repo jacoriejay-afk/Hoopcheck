@@ -5,6 +5,8 @@ import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
+import { NativeProfessionalVerification } from "../../components/NativeProfessionalVerification";
+import { professionalVerificationEnabled } from "../../src/native/professionalVerification";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
 import { Button, GlassCard } from "../../src/primitives";
@@ -164,7 +166,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
     }
   }
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
-  return <ScrollView style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
+  return <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
     <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Identity verification")}</Text>
     <GlassCard>
       <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{nativeIdentity ? "Use your government ID or passport and a live selfie with Stripe. HoopCheck does not collect or store your ID photos." : "Use your government ID or passport and a live selfie through the secure verification website. Sign in there with the same HoopCheck account and return here to check your status."}</Text>
@@ -173,10 +175,11 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
         <Button disabled={!active || busy || checking} onPress={() => void verifyInApp()}>{busy ? "Opening verification…" : "Verify identity in app"}</Button> : null}
       <Button secondary disabled={!active || busy || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
     </GlassCard>
-    <GlassCard>
+    {professionalVerificationEnabled && Platform.OS !== "web" && (role === "player" || role === "coach") ?
+      <NativeProfessionalVerification key={owner+":"+role} owner={owner} role={role} otherBusy={busy} /> : <GlassCard>
       <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>{ft("Professional verification")}</Text>
       <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{role === "player" ? "Use the verification website to submit eligible professional evidence and check your request status. Career history alone does not establish verification." : "The verification website checks your coach eligibility and verification status."}</Text>
-    </GlassCard>
+    </GlassCard>}
     <Button secondary={nativeIdentity} disabled={!active || busy} onPress={() => void openVerification()}>{busy ? "Opening secure website…" : "Open secure verification website"}</Button>
     <Text style={{ color: t.muted }}>Documents stay within the existing verification workflow. Opening or returning from the website does not mark your profile verified.</Text>
     {message ? <Text accessibilityRole="alert" style={{ color: t.foreground }}>{message}</Text> : null}
