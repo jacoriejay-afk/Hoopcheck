@@ -87,8 +87,8 @@ test("badges rehearse the exact Founder cutoff, signed audiences, v6 export and 
    "INSERT INTO public.profiles(id,account_type,profile_visibility,moderation_status) VALUES ('"+late+"','coach','public','normal');"+
    "CREATE TABLE public.membership_entitlements(user_id uuid,plan text,status text,current_period_end timestamptz);"+
    "INSERT INTO public.membership_entitlements VALUES ('"+owner+"','premium','active',now()+interval '1 day'),('"+foreign+"','premium','active',now()+interval '1 day');"+
-   "CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid);"+
    "CREATE FUNCTION public.get_public_player_profile(p_user_id uuid) RETURNS TABLE(id uuid) LANGUAGE sql STABLE AS $$SELECT p.id FROM public.profiles p WHERE p.id=p_user_id AND p.account_type='player' AND (p.profile_visibility='public' OR p.profile_visibility='players_only' AND EXISTS(SELECT 1 FROM public.profiles v WHERE v.id=auth.uid() AND v.account_type='player'))$$;");
+  await db.query("DELETE FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id=$1",[foreign]);
   await db.exec(loadSql("founder_badge_cohort_review_only"));
   await db.exec(loadSql("premium_profile_badges_review_only"));
   await jwt(owner);
@@ -151,7 +151,8 @@ test("badges rehearse the exact Founder cutoff, signed audiences, v6 export and 
   await db.exec("RESET ROLE; UPDATE hoopcheck_premium_badges.rollout SET verified_export_and_erasure=false;");
   await assert.rejects(db.exec(loadSql("account_export_premium_badges_v6_rollback_review_only")),/Queued or ready exports/);
   await db.exec("ROLLBACK; UPDATE hoopcheck_export_private.jobs SET expires_at=now()-interval '1 minute' WHERE id='"+job+"'; SELECT hoopcheck_export_private.expire_job('"+job+"');");
-  await assert.rejects(db.exec(loadSql("account_export_premium_badges_v6_rollback_review_only")),/collected|retained|records/i);
+  assert.equal((await db.query("SELECT 1 FROM hoopcheck_export_private.records WHERE job_id=$1 LIMIT 1",[job])).rows.length,0);
+  await assert.rejects(db.exec(loadSql("account_export_premium_badges_v6_rollback_review_only")),/Premium badge data exists: retain v6 export coverage/);
   await db.exec("ROLLBACK; DELETE FROM public.profiles WHERE id IN ('"+owner+"','"+foreign+"'); DELETE FROM auth.users WHERE id IN ('"+owner+"','"+foreign+"');");
   for(const table of ["hoopcheck_premium_badges.collected","hoopcheck_premium_badges.selected","hoopcheck_founder_private.eligible_profiles"]){
    assert.equal(await read("SELECT NOT EXISTS(SELECT 1 FROM "+table+") AS value"),true,table);
