@@ -52,9 +52,12 @@ const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoo
 // Expo loads these companions independently; neither font request delays screen mount.
 const editorialFonts = {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  HCBarlow: require("../assets/type/Barlow-Regular.ttf"),
+  HCArchivo: require("../assets/type/Archivo-Regular.ttf"),
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  HCBarlowSemi: require("../assets/type/Barlow-SemiBold.ttf"),
+  HCArchivoSemi: require("../assets/type/Archivo-Semibold.ttf"),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  HCOswald: require("../assets/type/Oswald-Bold.ttf"),
+  // Retained for older, explicitly branded UI and the existing locale-safe renderer.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   HCBarlowCondensed: require("../assets/type/BarlowCondensed-Bold.ttf"),
 };

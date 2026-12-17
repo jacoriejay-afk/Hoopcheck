@@ -33,7 +33,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
   const isRole = !signedIn && step === 1;
   const isAppearance = step === total - 1;
   const selected = roles.find(item => item.role === role);
-  const preview = getEntryTheme(themeIsDark(appearance, system), appearance === "midnight");
+  const preview = getEntryTheme(themeIsDark(appearance, system), appearance === "midnight", "system", appearance === "orange");
   async function finish(skip = false) {
     if (busy) return;
     setBusy(true); setError("");
@@ -48,7 +48,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
   // AppLock owns the sole native modal. Existing completed installs are unchanged.
   if (!ready || preferences.onboardingDone) return null;
   const choices: { value: ThemePreference; label: string }[] = [
-    { value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "midnight", label: "Midnight Black" },
+    { value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Asphalt" }, { value: "midnight", label: "Darker" }, { value: "orange", label: "Orange" },
   ];
   const heading = isRole ? "How do you join the game?" : isAppearance ? "Make it your court." : "Welcome to your court.";
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>

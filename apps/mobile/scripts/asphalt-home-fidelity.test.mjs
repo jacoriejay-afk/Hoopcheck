@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { asphaltHomeSurface, asphaltInitials } from "../src/native/asphaltHome.ts";
+const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8");
+
+test("Asphalt keeps the blacktop visible behind Home panels in every appearance", () => {
+  for (const mode of ["asphalt", "light", "darker", "orange"]) {
+    const material = asphaltHomeSurface(mode);
+    assert.match(material.panel, /^rgba\(/);
+    assert.ok(material.courtOpacity > 0 && material.courtOpacity < 1);
+  }
+  assert.equal(asphaltInitials(" Pro Hooper "), "PH");
+  assert.equal(asphaltInitials("姚 明"), "姚明");
+  assert.equal(asphaltInitials(""), "");
+  assert.notEqual(asphaltHomeSurface("light").frame, asphaltHomeSurface("asphalt").frame);
+});
+test("Home places searchable directory, identity, followed teams and fixtures in reference order without synthetic data", () => {
+  const dashboard = read("app/dashboard.tsx"), court = read("components/HomeCourtside.tsx");
+  assert.ok(dashboard.indexOf("<ReferenceSearchField asphalt") < dashboard.indexOf("<HomeWelcomeBanner member="));
+  assert.match(dashboard, /<AsphaltBackdrop court/);
+  assert.ok(court.indexOf('title={copy("My Teams")}') < court.indexOf('title={copy("Game center")}'));
+  assert.ok(court.indexOf('title={copy("Game center")}') < court.indexOf('title="From HoopFeed"'));
+  assert.match(court, /fixtureScheduleState\(game,clockMs\)\.upcoming/);
+  assert.match(court, /get_public_follow_list/);
+  assert.match(court, /followTeams.slice\(0,4\)/);
+  assert.ok(court.indexOf('title={copy("Game center")}') < court.indexOf("{afterFixtures}"));
+  assert.doesNotMatch(dashboard + court, /Pro Hooper|Blacktop Kings|Top Rated Teams|score override/);
+});
+test("Large decimal typography reuses the authorized team review and real five-point scale", () => {
+  const review = read("components/ClubPlayerReviews.tsx");
+  const scorer = read("components/team-reference.tsx");
+  assert.match(review, /<TeamReviewStars rating=\{review.overall_rating\} prominent/);
+  assert.match(scorer, /rating < 0 \|\| rating > 5/);
+  assert.match(scorer, /unit.type==="decimal"\?\{color:theme.accentText\}/);
+  assert.match(scorer, /accessibilityLabel=\{copy.stars\(displayRating, formatNativeNumber\(language, 5\)\)\}/);
+});

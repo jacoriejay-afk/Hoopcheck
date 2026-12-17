@@ -1,5 +1,5 @@
 import type { GlassPreference } from "./glassPreference.ts";
-export type ThemePreference = "system" | "light" | "dark" | "midnight";
+export type ThemePreference = "system" | "light" | "dark" | "midnight" | "orange";
 let preference: ThemePreference = "system";
 let glassPreference: GlassPreference = "system";
 const listeners = new Set<() => void>();
@@ -22,5 +22,7 @@ export function setThemePreference(next: ThemePreference) {
   for (const listener of listeners) listener();
 }
 export function themeIsDark(selected: ThemePreference, system: string | null | undefined) {
-  return selected === "dark" || selected === "midnight" || (selected === "system" && system !== "light");
+  return selected === "dark" || selected === "midnight" || selected === "orange" || (selected === "system" && system !== "light");
 }
+
+export const appearanceChoices = ["system", "light", "dark", "midnight", "orange"] as const satisfies readonly ThemePreference[];

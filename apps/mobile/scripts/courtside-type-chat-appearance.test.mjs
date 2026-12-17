@@ -4,11 +4,11 @@ import {readFileSync} from "node:fs";
 import {supportsEditorialType} from "../src/native/editorialGlyphs.ts";
 import {readChatAppearance,chatAppearanceKey,defaultChatAppearance,chatAppearanceColors} from "../src/native/chatAppearance.ts";
 const read=(p)=>readFileSync(new URL(p,import.meta.url),"utf8");
-test("Barlow supports localized Latin text without forcing unsupported scripts or emoji",()=>{
+test("Asphalt fonts support localized Latin text without forcing unsupported scripts or emoji",()=>{
   for(const value of ["Welcome back","Benvenuto","Compétition","Şəhər","Łódź","Žalgiris","@hoopcheck\n"]) assert.equal(supportsEditorialType(value),true,value);
   for(const value of ["العربية","עברית","Україна","Ελλάδα","日本語","中国","Hi 🏀"]) assert.equal(supportsEditorialType(value),false,value);
   assert.match(read("../app/_layout.tsx"),/const \[editorialReady\] = useFonts\(editorialFonts\)/);
-  assert.match(read("../src/editorialType.ts"),/ready&&supportsEditorialType\(value\)/);
+  assert.match(read("../src/editorialType.ts"),/ready&&.*supportsAsphaltDisplay\(value\):supportsEditorialType\(value\)/);
   assert.doesNotMatch(read("../src/primitives.tsx"),/Text\.defaultProps/);
 });
 test("chat preferences are local, scoped to owner and thread, and fail to defaults",()=>{

@@ -4,6 +4,7 @@ import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
+import { AsphaltBackdrop } from "../components/AsphaltBackdrop";
 import { BrandHeading } from "../components/BrandHeading";
 import { HoopStoriesRail } from "../components/HoopStoriesRail";
 import { photoStoriesEnabled } from "../src/native/photoStories";
@@ -114,11 +115,12 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.background }]}>
+      <AsphaltBackdrop court />
       <View pointerEvents="none" accessible={false} style={[styles.statusInset,{height:insets.top,backgroundColor:theme.background}]} />
       {/* Float above scrolling content so iOS glass can sample what is behind it. */}
       <SafeAreaView pointerEvents="box-none" edges={["top"]} style={styles.pinnedHeader}
         onLayout={({nativeEvent:{layout}})=>setHeaderHeight(previous=>previous===layout.height?previous:layout.height)}>
-          <GlassSurface navigation branded fixedBackdrop court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:28}}>
+          <GlassSurface navigation branded fixedBackdrop court={!searchOpen} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:searchOpen?12:0,borderWidth:searchOpen?1:0}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
@@ -128,14 +130,14 @@ export default function DashboardScreen() {
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:52,paddingHorizontal:2,paddingVertical:3,
               flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:8}}>
               <View style={{ flex:1, minWidth:0 }}><HomeBrandLockup size={width<360?29:width<400?34:39} /></View>
-              <AlertBell onOpen={()=>setMenuOpen(false)} />
+              <AlertBell ink={theme.chrome.ink} onOpen={()=>setMenuOpen(false)} />
               <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
-                  borderWidth:menuOpen?1:0,borderColor:theme.accent,
-                  backgroundColor:menuOpen?theme.accentSurface:"transparent",
+                  borderWidth:menuOpen?1:0,borderColor:theme.mode==="orange"?theme.chrome.ink:theme.accent,
+                  backgroundColor:menuOpen?theme.chrome.selected:"transparent",
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
-                <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen?theme.accent:"#FFFFFF"} />
+                <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen&&theme.mode!=="orange"?theme.accentText:theme.chrome.ink} />
               </CourtPress>
             </Animated.View>}
           </GlassSurface>
@@ -144,14 +146,16 @@ export default function DashboardScreen() {
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 13, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
-            <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier} : undefined} pending={!currentAccount} />
-            {currentAccount ? <HomeSocialShortcuts /> : null}
-            {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
-            {!searchOpen ? <ReferenceSearchField value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
+            {!searchOpen ? <ReferenceSearchField asphalt value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
+            <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier,role:accountType} : undefined} pending={!currentAccount} />
+
           </View>
           <View style={styles.members}>
           {showFanWorkspace ? <RoleHub /> : null}
-          <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
+          <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh} afterFixtures={<View style={{gap:10}}>
+            {currentAccount ? <HomeSocialShortcuts /> : null}
+            {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
+          </View>}/>
           <View style={{gap:8}}>
             <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading size="page" accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
             <ReferenceCategories grid />

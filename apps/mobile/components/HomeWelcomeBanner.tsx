@@ -6,6 +6,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection, nativeText } from "../src/native/languageCopy";
+import { asphaltHomeSurface, asphaltInitials } from "../src/native/asphaltHome";
+import { nativeNavigationText } from "../src/native/navigationCopy";
 import { BrandHeading } from "./BrandHeading";
 import Svg, { Circle, Path } from "react-native-svg";
 import { useEditorialType } from "../src/editorialType";
@@ -16,22 +18,26 @@ const darkMark = require("../assets/hoopcheck-mark.png");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- bundled original artwork.
 const lightMark = require("../assets/hoopcheck-mark-light.png");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- bundled original artwork.
-const wordmark = require("../assets/launch-wordmark.png");
+const wordmark = require("../assets/appearance/hoopcheck-wordmark.png");
 
 const homeBrandEnter = FadeInDown.duration(210).withInitialValues({ opacity: 0.82, transform: [{ translateY: -2 }] });
 
 export function HomeBrandLockup({ size }: { size: number }) {
   const reduced = useMotionSetting();
+  const { chrome } = useEntryTheme();
+  const { language } = useNativeLanguage();
+  const editorial = useEditorialType();
+  const tagline = welcomeBasketballLabel(language);
   return <Animated.View entering={reduced ? undefined : homeBrandEnter} accessible accessibilityRole="image" accessibilityLabel="HoopCheck™"
-    style={{flexDirection:"row",alignItems:"center",gap:5,maxWidth:"100%"}}>
-    <Image accessible={false} source={darkMark} resizeMode="contain" fadeDuration={0} style={{width:size,height:size}} />
+    style={{alignItems:"flex-start",justifyContent:"center",gap:1,maxWidth:"100%"}}>
     <Image accessible={false} source={wordmark} resizeMode="contain" fadeDuration={0}
-      style={{width:size*3.3,height:size*.9,flexShrink:1,minWidth:0,marginTop:size*.12}} />
+      style={{width:size*4.4,height:size*.9,flexShrink:1,minWidth:0,marginTop:size*.12,tintColor:chrome.ink}} />
+    <Text accessible={false} numberOfLines={1} style={{...editorial("label",tagline),color:chrome.quiet,fontSize:9,lineHeight:12,letterSpacing:1.7,textTransform:"uppercase"}}>{tagline}</Text>
   </Animated.View>;
 }
 
 /** Only the caller's verified profile can supply a name or membership. */
-export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string;tier:string};pending?:boolean}) {
+export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string;tier:string;role?:string};pending?:boolean}) {
   const router=useRouter();
   const theme=useEntryTheme();
   const {language}=useNativeLanguage();
@@ -68,22 +74,45 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
       </View>
     </View>;
   }
-  const inlineMembership=width>=356 && fontScale<=1.25;
-  return <View testID="home-welcome-banner" style={{direction,backgroundColor:theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
-    <View style={{paddingHorizontal:theme.spacing.sm,paddingVertical:theme.spacing.xs,minHeight:inlineMembership?76:104,
-      flexDirection:inlineMembership?"row":"column",alignItems:inlineMembership?"center":"stretch",justifyContent:"space-between",gap:theme.spacing.xs}}>
-      <View style={{flex:inlineMembership?1:undefined,minWidth:0,gap:3}}>
-        <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
-          <View accessible={false} style={{width:16,height:2,backgroundColor:theme.accent}} />
-          <Text style={{...editorial("label",nativeText(language,"welcomeBack")),color:theme.accentText,flexShrink:1,textTransform:"uppercase",letterSpacing:.7}}>{nativeText(language,"welcomeBack")}</Text>
-        </View>
-        {displayName?<BrandHeading size="page" tone={theme.foreground} accessibilityRole="header" style={{textAlign:rtl?"right":"left"}}>{displayName}</BrandHeading>:
-          pending?<View accessible={false} style={{width:104,height:16,borderRadius:3,backgroundColor:theme.border,marginVertical:4}} />:null}
+  const material = asphaltHomeSurface(theme.mode);
+  const profileLabel = nativeNavigationText(language, "Profile");
+  const membershipLabel = nativeText(language,"membership");
+  const greeting = nativeText(language,"welcomeBack");
+  const tierLabel = member ? (member.tier === "pro" ? "Pro" : member.tier === "premium" ? "Premium" : membershipLabel) : membershipLabel;
+  const initials = displayName ? asphaltInitials(displayName) : "";
+  const markSize = width < 350 ? 55 : 74;
+  const actionText = (label: string) => ({ ...editorial("label",label), color:theme.foreground, flexShrink:1 as const });
+  return <View testID="home-welcome-banner" style={{direction,backgroundColor:material.panel,borderRadius:theme.radius.card,overflow:"hidden",borderWidth:1,borderColor:material.line,padding:11,gap:10}}>
+    <View style={{flexDirection:"row",alignItems:"flex-start",gap:11,minHeight:markSize}}>
+      <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={{width:markSize,height:markSize,borderRadius:9,backgroundColor:material.frame,borderWidth:1,borderColor:material.line,alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+        <Svg width="100%" height="100%" viewBox="0 0 66 66" style={StyleSheet.absoluteFill}>
+          <Circle cx={57} cy={51} r={35} fill="none" stroke={theme.accent} strokeWidth={1.5} opacity={.5}/>
+          <Path d="M0 57 66 26M0 64 66 33M8 9H63M8 15H63M8 21H63M8 27H63M14 4v30M22 4v30M30 4v30M38 4v30M46 4v30M54 4v30M62 4v30" fill="none" stroke={theme.accent} strokeWidth={1} opacity={.32}/>
+          <Path d="M42 15h15v11H42z M43 27h13l-3 8h-7z" fill="none" stroke={theme.foreground} strokeWidth="1.1" opacity={.65}/>
+        </Svg>
+        {initials?<Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{...editorial("numbers",initials),color:theme.foreground}}>{initials}</Text>:
+          <Image accessible={false} source={mark} resizeMode="contain" fadeDuration={0} style={{width:markSize*.55,height:markSize*.55}}/>}
       </View>
-      {member ? <Pressable accessibilityRole="link" accessibilityLabel={nativeText(language,"membership")} onPress={()=>router.push("/membership")} style={({pressed})=>({alignSelf:inlineMembership?"center":"flex-start",minHeight:44,minWidth:44,maxWidth:inlineMembership?"42%":"100%",justifyContent:"center",flexDirection:"row",alignItems:"center",gap:5,opacity:pressed?.64:1})}>
-        <Text style={{...editorial("label",member.tier==="free"?nativeText(language,"membership"):member.tier==="pro"?"Pro":"Premium"),color:theme.foreground,fontWeight:"700",flexShrink:1}}>{member.tier==="free"?nativeText(language,"membership"):member.tier==="pro"?"Pro":"Premium"}</Text>
-        <Ionicons accessible={false} name={rtl?"arrow-back":"arrow-forward"} size={13} color={theme.foreground}/>
-      </Pressable> : inlineMembership?null:<View accessible={false} style={{height:44}} />}
+      <View style={{flex:1,minWidth:0,gap:3}}>
+        <View style={{flexDirection:"row",alignItems:"center",gap:6}}>
+          <Text accessible={false} style={{color:theme.accentText,...editorial("numbers","///"),fontSize:15,lineHeight:19}}>///</Text>
+          <Text style={{...editorial("label",greeting),color:theme.accentText,flexShrink:1,textTransform:"uppercase",letterSpacing:.65}}>{greeting}</Text>
+        </View>
+        {displayName?<BrandHeading size="page" accessibilityRole="header" style={{textAlign:rtl?"right":"left",textTransform:"none"}}>{displayName}</BrandHeading>:
+          pending?<View accessible={false} style={{width:104,height:16,borderRadius:3,backgroundColor:theme.border,marginVertical:4}}/>:null}
+        {member?.role?<Text style={{...editorial("label",member.role),alignSelf:"flex-start",overflow:"hidden",borderRadius:5,borderWidth:1,borderColor:material.line,paddingHorizontal:7,paddingVertical:2,color:theme.foreground,textTransform:"capitalize"}}>{member.role}</Text>:null}
+      </View>
     </View>
+    {member?<View style={{flexDirection:fontScale>1.3?"column":"row",flexWrap:"wrap",alignItems:"stretch",gap:8,borderTopColor:material.line,borderTopWidth:StyleSheet.hairlineWidth,paddingTop:8}}>
+      <Pressable accessibilityRole="link" accessibilityLabel={membershipLabel} onPress={()=>router.push("/membership")} style={({pressed})=>({flex:1,minWidth:108,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:5,borderColor:material.line,borderWidth:1,borderRadius:9,paddingHorizontal:10,opacity:pressed?.7:1})}>
+        <Text style={actionText(tierLabel)}>{tierLabel}</Text>
+        <Ionicons accessible={false} name={rtl?"chevron-back":"chevron-forward"} color={theme.accentText} size={15}/>
+      </Pressable>
+      <Pressable accessibilityRole="link" accessibilityLabel={profileLabel} onPress={()=>router.push("/account")} style={({pressed})=>({flex:1,minWidth:108,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:5,borderColor:material.line,borderWidth:1,borderRadius:9,paddingHorizontal:10,opacity:pressed?.7:1})}>
+        <Text style={actionText(profileLabel)}>{profileLabel}</Text>
+        <Ionicons accessible={false} name={rtl?"chevron-back":"chevron-forward"} color={theme.accentText} size={15}/>
+      </Pressable>
+    </View>:null}
   </View>;
 }

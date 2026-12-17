@@ -152,7 +152,7 @@ export default function ProfileEditorScreen() {
       <Pressable accessibilityRole="button" accessibilityLabel="Save changes" accessibilityState={{disabled:!canShow||pending||mediaBusy||(!detailsDirty&&!appearanceDirty),busy:pending}}
         disabled={!canShow||pending||mediaBusy||(!detailsDirty&&!appearanceDirty)} onPress={()=>void save()}
         style={{minHeight:44,minWidth:58,justifyContent:"center",alignItems:"center"}}>
-        <Text style={{color: canShow&&(detailsDirty||appearanceDirty)&&!pending&&!mediaBusy?theme.accentText:theme.muted,fontWeight:"800"}}>{pending?"Saving…":"Save"}</Text>
+        <Text style={{color: canShow&&(detailsDirty||appearanceDirty)&&!pending&&!mediaBusy?theme.chrome.ink:theme.chrome.quiet,fontWeight:"800"}}>{pending?"Saving…":"Save"}</Text>
       </Pressable>}/>
     <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1}}>
       <SafeAreaView edges={["left","right","bottom"]} style={{flex:1}}>

@@ -60,7 +60,7 @@ test("Build 11 keeps nav tabs accessible and preserves one floating island with 
   const glass=read("../components/GlassSurface.tsx");
   assert.match(nav,/<GlassSurface navigation branded/);
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/paddingHorizontal:Math\.max\(12,insets\.left,insets\.right\)/);
+  assert.match(nav,/paddingHorizontal:Math\.max\(asphaltHome\?0:12,insets\.left,insets\.right\)/);
   assert.match(nav,/<GlassSurface navigation branded fixedBackdrop court motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/current\?<View pointerEvents="none"/);

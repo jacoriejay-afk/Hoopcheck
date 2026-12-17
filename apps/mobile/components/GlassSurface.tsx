@@ -6,7 +6,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { useMotionSetting } from "../src/motion/Provider";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEntryTheme } from "../src/theme";
-import { chromeReflectionColors, courtChrome, courtChromeOpacity } from "../src/native/courtChrome";
+import { chromeReflectionColors, courtChromeOpacity } from "../src/native/courtChrome";
 import { glassMaterial } from "../src/native/glassPreference";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 
@@ -68,11 +68,14 @@ export function GlassSurface({
     ? glassMaterial(material, reduceTransparency)
     : glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, chromeCanSample);
   const opaque = policy.opaque;
-  const dark = court || darkChrome || theme.dark;
+  const dark = darkChrome || (theme.dark && (!court || theme.mode !== "orange"));
   const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
-  const courtColors = theme.dark ? courtChrome.dark : courtChrome.light;
+  const courtColors = theme.chrome.gradient;
   const fill = court ? courtColors[0] : darkChrome ? "#09090B" : theme.surface;
-  const strength = courtChromeOpacity(opaque, material);
+  // Orange paint and light limestone need a stronger floor for reliable ink contrast.
+  const strength = theme.mode === "orange" || theme.mode === "light"
+    ? Math.max(.90, courtChromeOpacity(opaque, material))
+    : courtChromeOpacity(opaque, material);
   const wash = (hex: string) => `rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${strength})`;
   // The neutral scrim protects ink; an orange rim, not an orange face, carries the brand.
   const tint = policy.brandTint && !court ? theme.glassBrandTint : undefined;
@@ -86,7 +89,7 @@ export function GlassSurface({
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: "hidden",
     backgroundColor: opaque ? fill : "transparent",
     borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
-  }, court ? {borderColor:courtChrome.border} : null, style]}>
+  }, court ? {borderColor:theme.chrome.border} : null, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={material === "tinted" ? "regular" : "clear"} tintColor={tint} colorScheme={dark ? "dark" : "light"}
       style={[StyleSheet.absoluteFill, { borderRadius: shape }]} /> :

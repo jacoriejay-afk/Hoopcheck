@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {appTextFont} from "../src/native/appTextFont.ts";
 
 test("mobile screen copy uses the installed family and preserves hierarchy",()=>{
- assert.equal(appTextFont(true,"Find a team",{}),"HCBarlow");
- assert.equal(appTextFont(true,"Club name",{weight:"600"}),"HCBarlowSemi");
- assert.equal(appTextFont(true,"Recruiter HQ",{heading:true}),"HCBarlowCondensed");
+ assert.equal(appTextFont(true,"Find a team",{}),"HCArchivo");
+ assert.equal(appTextFont(true,"Club name",{weight:"600"}),"HCArchivoSemi");
+ assert.equal(appTextFont(true,"Recruiter HQ",{heading:true}),"HCOswald");
  assert.equal(appTextFont(true,"Special title",{weight:"900"}),null);
 });
 test("brand overrides, inline style inheritance, and unavailable script glyphs stay native",()=>{
@@ -14,7 +14,7 @@ test("brand overrides, inline style inheritance, and unavailable script glyphs s
   [true,"Text",{explicit:true}],[true,"Text",{italic:true}],
   [true,"أهلا",{}],[true,"日本語",{}],[true,"Roster 🏀",{}],
  ]) assert.equal(appTextFont(ready,text,options),null);
- assert.equal(appTextFont(true,"Źródło i Çelik",{}),"HCBarlow");
+ assert.equal(appTextFont(true,"Źródło i Çelik",{}),"HCArchivo");
 });
 
 test("real text wrapper forwards accessibility and scaling props and leaves nested type intact",async()=>{
@@ -40,7 +40,7 @@ test("real text wrapper forwards accessibility and scaling props and leaves nest
    React.createElement(AppText,{testID:"rtl",style:{writingDirection:"rtl"}},"أهلا")
   )))});
  const node=id=>tree.root.findAllByType("Text").find(x=>x.props.testID===id);
- assert.equal(flatten(node("header").props.style).fontFamily,"HCBarlowCondensed");
+ assert.equal(flatten(node("header").props.style).fontFamily,"HCOswald");
  assert.equal(node("header").props.allowFontScaling,true);
  assert.equal(flatten(node("header").props.style).fontSize,21);
  assert.equal(flatten(node("parent").props.style).fontFamily,"HoopCheckDisplay");

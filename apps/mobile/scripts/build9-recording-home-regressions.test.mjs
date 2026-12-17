@@ -24,7 +24,7 @@ test("Home header stays pinned below iPhone's top safe area", () => {
 });
 
 test("Home shows followed teams once, labels loading, and does not lose account scope checks", () => {
-  assert.equal((home.match(/title="My Teams"/g) || []).length, 1);
+  assert.equal((home.match(/title=\{copy\("My Teams"\)\}/g) || []).length, 1);
   assert.doesNotMatch(home, /title="TEAMS YOU FOLLOW"/);
   assert.doesNotMatch(home, /accessibilityLabel="Find more teams"/);
   assert.match(home, /Skeleton compact rows=\{1\} label="Loading your teams/);
@@ -107,11 +107,11 @@ test("Home reserves verified court space and keeps the scroll viewport above tab
 
 test("signed-in Home has one animated brand lockup and reserves a compact accessible greeting", () => {
   const banner = readFileSync(new URL("../components/HomeWelcomeBanner.tsx", import.meta.url), "utf8");
-  const member = banner.slice(banner.indexOf("const inlineMembership="));
+  const member = banner.slice(banner.indexOf("const material = asphaltHomeSurface"));
   assert.equal((dash.match(/<HomeBrandLockup /g) || []).length, 1);
   assert.match(banner,/entering=\{reduced \? undefined : homeBrandEnter\}/);
-  assert.doesNotMatch(member, /hoopcheck-mark|source=\{mark\}|minHeight:124/);
-  assert.match(member, /width>=356 && fontScale<=1\.25/);
-  assert.match(member, /minHeight:44,minWidth:44/);
+  assert.doesNotMatch(member, /hoopcheck-mark|HomeBrandLockup|minHeight:124/);
+  assert.match(member, /fontScale>1\.3\?"column":"row"/);
+  assert.equal((member.match(/minHeight:44/g)||[]).length,2);
   assert.match(member, /pending\?<View accessible=\{false\}/);
 });

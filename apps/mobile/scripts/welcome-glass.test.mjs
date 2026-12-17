@@ -32,7 +32,7 @@ test("eyebrow is available in all 19 languages and large type owns the full colu
 });
 test("guest heading uses approved type, original artwork and no member route/action",()=>{
   const source=readFileSync(new URL("../components/HomeWelcomeBanner.tsx",import.meta.url),"utf8");
-  const guest=source.slice(source.indexOf("if (!member && !pending)"),source.indexOf('\n  const inlineMembership='));
+  const guest=source.slice(source.indexOf("if (!member && !pending)"),source.indexOf('\n  const material = asphaltHomeSurface'));
   assert.ok(guest.length>0);
   assert.match(guest,/<BrandHeading size="hero"/);
   assert.match(guest,/editorial\("label",label\)/);
@@ -45,7 +45,7 @@ test("member Home keeps original artwork and surfaces the same signed-in shortcu
   const banner=readFileSync(new URL("../components/HomeWelcomeBanner.tsx",import.meta.url),"utf8");
   const dashboard=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
   const court=readFileSync(new URL("../components/HomeCourtside.tsx",import.meta.url),"utf8");
-  assert.match(banner,/require\("\.\.\/assets\/launch-wordmark\.png"\)/);
+  assert.match(banner,/require\("\.\.\/assets\/appearance\/hoopcheck-wordmark\.png"\)/);
   assert.match(banner,/require\("\.\.\/assets\/hoopcheck-mark\.png"\)/);
   assert.match(dashboard,/currentAccount \? <HomeSocialShortcuts \/> : null/);
   assert.ok(dashboard.indexOf("<HomeSocialShortcuts") < dashboard.indexOf("<HoopStoriesRail"));

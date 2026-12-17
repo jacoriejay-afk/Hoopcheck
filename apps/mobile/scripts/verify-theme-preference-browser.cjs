@@ -28,17 +28,29 @@ const uid='11111111-1111-4111-8111-111111111111';
   return surface !== null && getComputedStyle(surface).backgroundColor===expected;
  },expected).catch(async error=>{console.log('Expected settings background',expected,'actual',await page.getByTestId('settings-theme-surface').evaluate(el=>getComputedStyle(el).backgroundColor));throw error;});}
  async function choose(name,value,color){await page.getByRole('radio',{name,exact:true}).click();await page.locator(`[role="radio"][aria-label="${name}"][aria-checked="true"]`).waitFor({timeout:5000}).catch(async e=>{console.log('RADIOS',await page.locator('[role=radio]').evaluateAll(nodes=>nodes.map(n=>n.outerHTML)));console.log('PREFS',await page.evaluate(()=>localStorage.getItem('hoopcheck:device-preferences:v1')));console.log('BODY',await page.locator('body').innerText());throw e;});await background(color);assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('hoopcheck:device-preferences:v1')).theme),value);}
- await group.waitFor();await background('rgb(5, 5, 5)');
- await choose('Light theme','light','rgb(11, 11, 11)');
+ async function captureAppearance(name){
+  if(!process.env.ASPHALT_SCREENSHOT_DIR)return;
+  const path=require('node:path').join(process.env.ASPHALT_SCREENSHOT_DIR,'appearance-'+name+'.png');
+  await page.evaluate(()=>document.fonts.ready);
+  await page.screenshot({path});
+ }
+ await group.waitFor();await background('rgb(21, 21, 21)');
+ await choose('Light theme','light','rgb(241, 238, 231)');
+ await captureAppearance('light');
+ await page.reload();await background('rgb(241, 238, 231)');
+ await choose('Asphalt theme','dark','rgb(21, 21, 21)');
+ await choose('Darker theme','midnight','rgb(11, 11, 11)');
+ await captureAppearance('midnight');
  await page.reload();await background('rgb(11, 11, 11)');
- await choose('Dark theme','dark','rgb(5, 5, 5)');
- await choose('Midnight Black theme','midnight','rgb(0, 0, 0)');
- await page.reload();await background('rgb(0, 0, 0)');
- await choose('Use device theme','system','rgb(5, 5, 5)');
- await page.emulateMedia({colorScheme:'light'});await background('rgb(11, 11, 11)');
+ await choose('Orange theme','orange','rgb(21, 21, 21)');
+ await captureAppearance('orange');
+ await page.reload();await background('rgb(21, 21, 21)');
+ assert.equal(await page.getByRole('radio',{name:'Orange theme',exact:true}).getAttribute('aria-checked'),'true');
+ await choose('Use device theme','system','rgb(21, 21, 21)');
+ await page.emulateMedia({colorScheme:'light'});await background('rgb(241, 238, 231)');
  await page.evaluate(()=>{window.fixtureOriginalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='hoopcheck:device-preferences:v1')throw new Error('Fixture storage failure');return window.fixtureOriginalSet.call(this,key,value);};});
- await page.getByRole('radio',{name:'Dark theme',exact:true}).click();
- await page.getByText('Couldn’t save appearance. Please try again.',{exact:true}).waitFor();await background('rgb(11, 11, 11)');
+ await page.getByRole('radio',{name:'Asphalt theme',exact:true}).click();
+ await page.getByText('Couldn’t save appearance. Please try again.',{exact:true}).waitFor();await background('rgb(241, 238, 231)');
  assert.equal(await page.getByRole('radio',{name:'Use device theme',exact:true}).getAttribute('aria-checked'),'true');
  await page.evaluate(()=>{Storage.prototype.setItem=window.fixtureOriginalSet;});
  await page.getByRole('switch',{name:'Haptics',exact:true}).click();

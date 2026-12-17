@@ -8,7 +8,7 @@ test("Approved Design 10 uses the authentic animated brand, orange masthead and 
   const home=read("../app/dashboard.tsx"), feed=read("../app/feed.tsx"), header=read("../components/OrangeIdentityHeader.tsx");
   assert.match(home,/<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/);
   assert.match(feed,/<OrangeIdentityHeader>/);
-  assert.match(header,/<BrandLockup size=\{markSize\} ink="#FFFFFF" animated \/>/);
+  assert.match(header,/<BrandLockup size=\{markSize\} ink=\{theme.chrome.ink\} animated \/>/);
   assert.match(header,/header: "#F54B0B"/);
   // The owner-approved social feed uses neutral theme surfaces, while the
   // shared orange masthead and its contrast contract remain unchanged.
@@ -22,7 +22,7 @@ test("Approved Design 10 uses the authentic animated brand, orange masthead and 
 });
 test("Alerts stay in the header, Messages in the dock, camera gated and all Feed tabs remain",()=>{
  const feed=read("../app/feed.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),tab=read("../components/TabBar.tsx");
- assert.match(header,/<AlertBell \/>/);
+ assert.match(header,/<AlertBell ink=\{theme.chrome.ink\} \/>/);
  assert.equal(mainDockDestinations.find(item => item.id === "messages")?.label,"HoopChat");
  assert.equal(mainDockRoutes.messages,"/messages");
  assert.ok(mainDockDestinations.every(item => !/alert|notification/i.test(item.label)));

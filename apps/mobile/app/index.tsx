@@ -1,3 +1,4 @@
+import { AsphaltBackdrop } from "../components/AsphaltBackdrop";
 import { GlassSurface } from "../components/GlassSurface";
 import { useState } from "react";
 import { useRouter } from "expo-router";
@@ -20,15 +21,16 @@ export default function WelcomeScreen() {
   const stack = fontScale > 1.25;
   const searchDirectory = () => router.push({ pathname: "/search", params: { q: search.trim() } });
   return <SafeAreaView edges={["left","right","bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
+    <AsphaltBackdrop />
     <SafeAreaView edges={["top"]} style={{backgroundColor:theme.background,paddingHorizontal:12}}>
         <GlassSurface navigation branded fixedBackdrop court style={{ paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 62, borderRadius:28 }}>
-          <BrandLockup size={34} ink="#FFFFFF" monochrome />
+          <BrandLockup size={34} ink={theme.chrome.ink} monochrome />
           <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="contrast-outline" size={22} color="#FFFFFF" />
+            <Ionicons name="contrast-outline" size={22} color={theme.chrome.ink} />
           </Pressable>
           <Pressable accessibilityRole="link" accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="person-circle-outline" size={24} color="#FFFFFF" />
+            <Ionicons name="person-circle-outline" size={24} color={theme.chrome.ink} />
           </Pressable>
           </View>
         </GlassSurface>

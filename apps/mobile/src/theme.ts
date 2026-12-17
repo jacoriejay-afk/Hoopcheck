@@ -1,16 +1,17 @@
 import { useSyncExternalStore } from "react";
 import { getThemePreference, getServerThemePreference, getGlassPreference, getServerGlassPreference, subscribeThemePreference, themeIsDark } from "./native/themePreference";
+import { asphaltPaint, asphaltPalettes, type AsphaltMode } from "./native/asphaltPalette";
 import type { GlassPreference } from "./native/glassPreference";
 import { Platform, StyleSheet, useColorScheme } from "react-native";
 
 // Mobile editorial tokens. Website tokens are intentionally independent.
 export const tokens = {
-  brand: { black: "#000000", offWhite: "#FFFFFF", orange: "#FF5A1F", women: "#FF5A1F" },
+  brand: { black: "#000000", offWhite: "#FFFFFF", orange: asphaltPaint, women: asphaltPaint },
   spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
   touch: { standard: 44, prominent: 48 },
   loading: { compactOrbit: 34, orbit: 44, compactHeight: 48, height: 96, trackWidth: 88, trackHeight: 3, trackThumb: 30, skeletonRadius: 8 },
   glass: { navigationRadius: 24, blurIntensity: 55, backdropIntensity: 24, borderWidth: 1, shadowOffset: 7, shadowRadius: 10, elevation: 8 },
-  radius: { control: 3, card: 0, hero: 0, pill: 999 },
+  radius: { control: 16, card: 16, hero: 16, pill: 999 },
   rule: StyleSheet.hairlineWidth,
   // components/TeamLogo.tsx; directory crest artwork is theme-independent.
   // TeamProfileHero.tsx: solid first gradient stop for native authored hero art.
@@ -46,53 +47,39 @@ export const tokens = {
     fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }),
   },
 };
-export function getEntryTheme(dark: boolean, midnight = false, material: GlassPreference = "system") {
+export function getEntryTheme(dark: boolean, midnight = false, material: GlassPreference = "system", orange = false) {
   midnight = dark && midnight;
+  const mode: AsphaltMode = !dark ? "light" : midnight ? "darker" : orange ? "orange" : "asphalt";
   return {
-    ...tokens, dark, midnight,
+    ...tokens, ...asphaltPalettes[mode], dark, midnight, mode,
     glass: {
       ...tokens.glass,
       material,
       blurIntensity: material === "clear" ? 30 : material === "tinted" ? 70 : tokens.glass.blurIntensity,
       backdropIntensity: material === "clear" ? 16 : material === "tinted" ? 35 : tokens.glass.backdropIntensity,
     },
-    background: midnight ? "#000000" : dark ? "#050505" : "#0B0B0B",
-    surface: midnight ? "#101010" : dark ? "#131313" : "#181818",
-    elevatedSurface: dark ? "#1A1A1A" : "#212121",
-    foreground: "#FFFFFF",
-    muted: dark ? "#BDBDBD" : "#D0D0D0",
-    border: dark ? "#454545" : "#505050",
-    input: dark ? "#101010" : "#151515",
-    accent: tokens.brand.orange,
+    chrome: mode === "light"
+      ? { gradient: ["#FFFAF1", "#ECE4D8"] as const, ink: "#171410", quiet: "#5D554A", border: "#B1A797", selected: "rgba(72,49,32,0.08)" }
+      : mode === "orange"
+        ? { gradient: ["#FF5A1F", "#F45018"] as const, ink: "#151515", quiet: "#301910", border: "#FF8A60", selected: "rgba(37,19,12,0.15)" }
+        : { gradient: mode === "darker" ? ["#0D0D0D", "#1A1A1A"] as const : ["#171717", "#242424"] as const, ink: "#FFFFFF", quiet: "#E4E2DD", border: "#555550", selected: "rgba(255,255,255,0.10)" },
     accentSoft: tokens.brand.orange,
-    accentText: tokens.brand.orange,
-    glassBrandTint: "rgba(255,90,31,0.18)",
-    glassTint: "rgba(10,10,10,0.68)",
-    accentSurface: "#2B170E",
-    chip: "#222222",
-    onChip: "#F4F4F4",
-    button: tokens.brand.orange, onButton: "#111111", cardRadius: tokens.radius.card,
-    error: "#FFD7D7",
-    success: "#F4F4F4",
-    successSurface: "#222222",
-    errorSurface: "#301916",
-    glassFill: dark ? "rgba(12,12,12,0.88)" : "rgba(25,25,25,0.88)",
-    glassBorder: "rgba(255,255,255,0.22)",
+    button: tokens.brand.orange, onButton: "#151515", cardRadius: tokens.radius.card,
     navigationShadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: tokens.glass.shadowOffset }, shadowRadius: tokens.glass.shadowRadius, shadowOpacity: dark ? .20 : .09, elevation: tokens.glass.elevation },
     shadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: 12 }, shadowRadius: 32, shadowOpacity: dark ? .32 : .12, elevation: 8 },
   };
 }
 const themes = {
-  system: [getEntryTheme(false), getEntryTheme(true), getEntryTheme(true, true)],
-  clear: [getEntryTheme(false, false, "clear"), getEntryTheme(true, false, "clear"), getEntryTheme(true, true, "clear")],
-  tinted: [getEntryTheme(false, false, "tinted"), getEntryTheme(true, false, "tinted"), getEntryTheme(true, true, "tinted")],
-  solid: [getEntryTheme(false, false, "solid"), getEntryTheme(true, false, "solid"), getEntryTheme(true, true, "solid")],
+  system: [getEntryTheme(false), getEntryTheme(true), getEntryTheme(true, true), getEntryTheme(true, false, "system", true)],
+  clear: [getEntryTheme(false, false, "clear"), getEntryTheme(true, false, "clear"), getEntryTheme(true, true, "clear"), getEntryTheme(true, false, "clear", true)],
+  tinted: [getEntryTheme(false, false, "tinted"), getEntryTheme(true, false, "tinted"), getEntryTheme(true, true, "tinted"), getEntryTheme(true, false, "tinted", true)],
+  solid: [getEntryTheme(false, false, "solid"), getEntryTheme(true, false, "solid"), getEntryTheme(true, true, "solid"), getEntryTheme(true, false, "solid", true)],
 };
 
 export function useEntryTheme() {
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference, getServerThemePreference);
   const glass = useSyncExternalStore(subscribeThemePreference, getGlassPreference, getServerGlassPreference);
   const dark = themeIsDark(preference, useColorScheme());
-  return themes[glass][preference === "midnight" ? 2 : dark ? 1 : 0];
+  return themes[glass][preference === "orange" ? 3 : preference === "midnight" ? 2 : dark ? 1 : 0];
 }
 export type EntryTheme = ReturnType<typeof getEntryTheme>;

@@ -286,7 +286,7 @@ test('signed-in welcome does not expose registration role or change account role
   const tree=await render(load('Onboarding',state),{signedIn:true});
   await pressLabel(tree,'Continue');
   assert.equal(tree.root.findAllByType('Switch').length,1);
-  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,4);
+  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,5);
   await pressLabel(tree,'Enter HoopCheck');
   assert.equal(writes.length,1);
   assert.equal(Object.hasOwn(writes[0],'role'),false);
@@ -294,7 +294,7 @@ test('signed-in welcome does not expose registration role or change account role
   await act(async()=>tree.unmount());
 });
 
-test('Midnight Black previews and persists without changing app lock or role', async () => {
+test('Darker previews and persists without changing app lock or role', async () => {
   const writes=[];
   const state={ready:true,preferences:{onboardingDone:false,appLock:true,role:'agent',theme:'midnight'},update:async value=>{writes.push(value);state.preferences={...state.preferences,...value};}};
   const tree=await render(load('Onboarding',state),{signedIn:true});
@@ -303,7 +303,7 @@ test('Midnight Black previews and persists without changing app lock or role', a
   assert.equal(preview(),'#000000');
   await pressLabel(tree,'Light');
   assert.equal(preview(),'#F5F7FB');
-  await pressLabel(tree,'Midnight Black');
+  await pressLabel(tree,'Darker');
   assert.equal(preview(),'#000000');
   await pressLabel(tree,'Enter HoopCheck');
   assert.equal(writes.length,1);
