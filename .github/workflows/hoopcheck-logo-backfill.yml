@@ -113,3 +113,42 @@ jobs:
           path: logo-backfill-report.json
           if-no-files-found: warn
           retention-days: 14
+
+  publish-verified-20261217:
+    # One explicitly approved publication, not automatic publication of future manifests.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/approved-feature-consolidation-20261217' && github.event.head_commit.message == 'Publish verified December 17 logo batch (three exact records)'
+    needs: asset-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Verify exact authorized batch
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const entries=JSON.parse(fs.readFileSync('scripts/reviewed-team-logo-manifest.json','utf8')).entries;
+          assert.deepEqual(entries.map(e=>[e.table,e.teamId,e.imageUrl]).sort(),[["leagues","760c8720-284d-45be-8354-3455e4aa1c69","https://upload.wikimedia.org/wikipedia/commons/f/f2/Liga_Portuguesa_de_Basquetebol_logo.png"],["teams","1a76a6b8-010f-4efc-af6d-ae21b9416a9a","https://upload.wikimedia.org/wikipedia/commons/8/89/Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_%28logo%29.png"],["teams","a33a49a5-0ac7-487f-9d9b-cb737468d50a","https://upload.wikimedia.org/wikipedia/commons/8/89/Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_%28logo%29.png"]]);
+          NODE
+      - run: npm ci
+      - name: Publish three verified records, preserving existing logos
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ucbdceaieyenljcwlhnj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          HOOPCHECK_LOGO_BACKFILL_APPROVED: 'YES'
+          HOOPCHECK_TEAM_LOGO_BUCKET: team-logos
+        run: |
+          set -euo pipefail
+          node scripts/backfill-team-logos.mjs --apply --approved-sample --manifest=scripts/reviewed-team-logo-manifest.json --table=all --limit=3 | tee logo-backfill-report.json
+          node -e 'const r=require("./logo-backfill-report.json"); if(r.report.some(x=>x.status!=="SUCCESS")) process.exit(1); if(r.report.length!==3) process.exit(1)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verified-logo-publication-20261217
+          path: logo-backfill-report.json
+          if-no-files-found: warn
+          retention-days: 14
