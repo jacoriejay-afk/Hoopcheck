@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { Text, type TextProps, type TextStyle } from "react-native";
-import { supportsAsphaltDisplay, supportsEditorialType } from "../src/native/editorialGlyphs";
+import { supportsHoopCheckDisplay, supportsEditorialType } from "../src/native/editorialGlyphs";
 import { EditorialFontReady, useEditorialType } from "../src/editorialType";
 import { useEntryTheme } from "../src/theme";
 
@@ -18,9 +18,9 @@ export function BrandHeading({ children, style, size = "section", tone, ...props
   const fontSize = theme.type.brandHeading[size];
   const isDisplay = size !== "label";
   const supportsBody = supportsEditorialType(children);
-  // Asphalt headlines use Oswald, with Archivo/native fallback for unsupported glyphs.
-  const type: TextStyle = isDisplay && ready && supportsAsphaltDisplay(children.toLocaleUpperCase()) ? {
-    fontFamily: "HCOswald",
+  // Brand display for supported headings; Barlow and native type handle the rest.
+  const type: TextStyle = isDisplay && ready && supportsHoopCheckDisplay(children.toLocaleUpperCase()) ? {
+    fontFamily: "HoopCheckDisplay",
     fontSize,
     lineHeight: Math.ceil(fontSize * 1.17),
     letterSpacing: size === "hero" ? .2 : .45,

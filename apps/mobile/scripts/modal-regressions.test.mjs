@@ -9,7 +9,7 @@ import { act, create } from 'react-test-renderer';
 import { lockScreenRequired } from '../src/native/lockPolicy.ts';
 import { readWithDeadline } from '../src/native/readDeadline.ts';
 import { appearanceChoices, themeChoiceLabel } from '../src/native/themePreference.ts';
-import { resolveBundleTokens } from '../src/native/bundleThemeRuntime.ts';
+import { tipOffPalette } from '../src/native/tipOffPalette.ts';
 
 // Real component/hooks, stubbed native bridges. UIKit touch delivery needs a device.
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,7 +29,7 @@ function load(name, state, overrides = {}) {
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../src/native/preferences': { useDevicePreferences: () => state },
     '../src/native/themePreference': { appearanceChoices, themeChoiceLabel },
-    '../src/theme': { useEntryTheme: () => ({radius:{control:12,card:16,hero:20,pill:999},type:{body:{},title:{},section:{},metadata:{},caption:{},display:{},ui:{}},spacing:{xs:4,sm:8,md:12,lg:16,xl:24,xxl:32}}), getPreferredEntryTheme: value => { const t=resolveBundleTokens(value==='light'?'light':value==='midnight'?'darker':value==='orange'?'alternate':'standard'); return {background:t['--bg'],surface:t['--surface'],foreground:t['--ink'],border:t['--line'],muted:t['--muted'],accent:t['--accent']}; } },
+    '../src/theme': { useEntryTheme: () => ({radius:{control:12,card:16,hero:20,pill:999},type:{body:{},title:{},section:{},metadata:{},caption:{},display:{},ui:{}},spacing:{xs:4,sm:8,md:12,lg:16,xl:24,xxl:32}}), getPreferredEntryTheme: value => ({...tipOffPalette(value!=="light","ios"),accent:"#FF5A1F"}) },
     '../src/native/mfa': { useMfaSession: () => ({ phase: 'ready', state: null, error: '', verifiedRevision: 0, retry() {} }) },
     './MfaChallenge': { MfaChallenge: 'MfaChallenge' },
     './Motion': { Reveal: ({ children }) => children },
@@ -287,7 +287,7 @@ test('signed-in welcome does not expose registration role or change account role
   const tree=await render(load('Onboarding',state),{signedIn:true});
   await pressLabel(tree,'Continue');
   assert.equal(tree.root.findAllByType('Switch').length,1);
-  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,4);
+  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,2);
   await pressLabel(tree,'Enter HoopCheck');
   assert.equal(writes.length,1);
   assert.equal(Object.hasOwn(writes[0],'role'),false);
@@ -295,20 +295,20 @@ test('signed-in welcome does not expose registration role or change account role
   await act(async()=>tree.unmount());
 });
 
-test('Darker previews and persists without changing app lock or role', async () => {
+test('Tip-Off dark previews and persists without changing app lock or role', async () => {
   const writes=[];
-  const state={ready:true,preferences:{onboardingDone:false,appLock:true,role:'agent',theme:'midnight'},update:async value=>{writes.push(value);state.preferences={...state.preferences,...value};}};
+  const state={ready:true,preferences:{onboardingDone:false,appLock:true,role:'agent',theme:'dark'},update:async value=>{writes.push(value);state.preferences={...state.preferences,...value};}};
   const tree=await render(load('Onboarding',state),{signedIn:true});
   await pressLabel(tree,'Continue');
   const preview=()=>tree.root.findAllByType('View').find(node=>node.props.testID==='welcome-theme-preview').props.style.backgroundColor;
-  assert.equal(preview(),'#0a0a0a');
+  assert.equal(preview(),'#14161C');
   await pressLabel(tree,'Light');
-  assert.equal(preview(),'#dad4c6');
+  assert.equal(preview(),'#FBF8F4');
   await pressLabel(tree,'Dark');
-  assert.equal(preview(),'#0a0a0a');
+  assert.equal(preview(),'#14161C');
   await pressLabel(tree,'Enter HoopCheck');
   assert.equal(writes.length,1);
-  assert.equal(writes[0].theme,'midnight');
+  assert.equal(writes[0].theme,'dark');
   assert.equal(Object.hasOwn(writes[0],'role'),false);
   assert.equal(state.preferences.appLock,true);
   await act(async()=>tree.unmount());

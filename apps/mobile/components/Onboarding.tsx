@@ -45,7 +45,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
   }
   // AppLock owns the sole native modal. Existing completed installs are unchanged.
   if (!ready || preferences.onboardingDone) return null;
-  const choices = appearanceChoices.map(value=>({value,label:themeChoiceLabel(value,"Light")}));
+  const choices = appearanceChoices.map(value=>({value,label:themeChoiceLabel(value,"Light","Dark")}));
   const heading = isRole ? "How do you join the game?" : isAppearance ? "Make it your court." : "Welcome to your court.";
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 20, gap: 16, width:"100%", maxWidth:640, alignSelf:"center" }} keyboardShouldPersistTaps="handled">

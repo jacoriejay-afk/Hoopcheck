@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(path, import.meta.url),"utf8");
 test("Approved Design 10 uses the authentic animated brand, orange masthead and legible controls",()=>{
   const home=read("../app/dashboard.tsx"), feed=read("../app/feed.tsx"), header=read("../components/OrangeIdentityHeader.tsx");
-  assert.match(home,/<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/);
+  assert.match(home,/<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
   assert.match(feed,/<OrangeIdentityHeader>/);
   assert.match(header,/<BrandLockup size=\{markSize\} ink=\{theme.chrome.ink\} animated \/>/);
   assert.match(header,/header: "#F54B0B"/);
@@ -36,7 +36,7 @@ test("Shared Orange Glass chrome and owner-selected navigation use one material"
  const home=read("../app/dashboard.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),dock=read("../components/TabBar.tsx"),glass=read("../components/GlassSurface.tsx");
  assert.match(home,/<GlassSurface navigation branded fixedBackdrop court=/);
  assert.match(header,/<GlassSurface navigation branded fixedBackdrop court/);
- assert.match(dock,/<GlassSurface navigation branded fixedBackdrop dockMaterial motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
+ assert.match(dock,/<GlassSurface navigation branded fixedBackdrop dockMaterial testID="court-bottom-chrome"/);
  assert.match(glass,/courtColors/);
  assert.match(home,/<HomeWelcomeBanner member=/);
  assert.match(read("../app/account.tsx"),/<OrangeIdentityHeader includeTopInset \/>/);

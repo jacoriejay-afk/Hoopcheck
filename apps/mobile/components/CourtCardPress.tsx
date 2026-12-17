@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, type PressableProps, type ViewStyle } from "react-native";
-import Animated, { cancelAnimation, cubicBezier, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useHaptics } from "../src/native/haptics";
@@ -8,8 +8,8 @@ import { useEntryTheme } from "../src/theme";
 
 const fade = {
   transitionProperty: "opacity",
-  transitionDuration: motion.pressFeedback,
-  transitionTimingFunction: cubicBezier(.23, 1, .32, 1),
+  transitionDuration: `${motion.pressFeedback}ms`,
+  transitionTimingFunction: "ease-out",
 } as const;
 const release = { ...motion.spring, overshootClamping: true };
 const press = { duration: motion.pressFeedback, easing: motion.easeOut };

@@ -13,7 +13,7 @@ test("only persistent navigation chrome explicitly opts into live background sam
   const allowed = ["app/dashboard.tsx", "app/index.tsx", "components/NativePageHeader.tsx", "components/OrangeIdentityHeader.tsx", "components/TabBar.tsx"];
   const live = usages.filter((path) => /<GlassSurface\b[^>]*\bfixedBackdrop\b/.test(read(path))).sort();
   assert.deepEqual(live, allowed);
-  for (const path of live) assert.equal([...read(path).matchAll(/<GlassSurface\b[^>]*\bfixedBackdrop\b/g)].length, 1, path);
+  for (const path of live) assert.equal([...read(path).matchAll(/<GlassSurface\b[^>]*\bfixedBackdrop\b/g)].length, path === "components/TabBar.tsx" ? 2 : 1, path);
   assert.match(glass, /fixedBackdrop = false/);
   assert.match(glass, /const chromeCanSample = navigation && fixedBackdrop && !translucentContent && !solid/);
   assert.match(glass, /chromeCanSample && !opaque && Platform.OS === "ios"/);

@@ -72,12 +72,12 @@ export function GlassSurface({
     ? glassMaterial(material, reduceTransparency)
     : glassMaterial(material, Platform.OS !== "ios" || reduceTransparency, chromeCanSample);
   const opaque = policy.opaque;
-  const dark = darkChrome || (theme.dark && (!court || theme.mode !== "orange"));
+  const dark = darkChrome || theme.dark;
   const shape = StyleSheet.flatten(style)?.borderRadius ?? (navigation ? theme.glass.navigationRadius : theme.radius.card);
   const courtColors = theme.chrome.gradient;
-  const fill = court ? courtColors[0] : darkChrome ? "#09090B" : theme.surface;
+  const fill = court || dockMaterial ? courtColors[0] : darkChrome ? "#09090B" : theme.surface;
   // Orange paint and light limestone need a stronger floor for reliable ink contrast.
-  const strength = theme.mode === "orange" || theme.mode === "light"
+  const strength = !theme.dark
     ? Math.max(.90, courtChromeOpacity(opaque, material))
     : courtChromeOpacity(opaque, material);
   const wash = (hex: string) => `rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${strength})`;

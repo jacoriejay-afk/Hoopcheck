@@ -5,7 +5,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useEditorialType } from "../src/editorialType";
-import { asphaltHomeSurface } from "../src/native/asphaltHome";
 import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -115,7 +114,7 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFoc
   const direction=nativeDirection(language),[focused,setFocused]=useState(false);
   const label=inputLabel??nativeFeatureText(language,"Search basketball directory");
   const hint=placeholder??nativeFeatureText(language,"Search teams, coaches, leagues…");
-  const material=asphaltHomeSurface(theme.mode);
+  const material={panel:theme.surface,line:theme.border,frame:theme.accentSurface};
   const clearable=typeof onClear==="function";
   const showAction=!clearable||value.length>0;
   return <View testID="court-search-field" style={[styles.search,{direction,borderBottomColor:focused?theme.accentText:theme.border},asphalt?{paddingStart:10,paddingEnd:3,borderWidth:1,borderColor:focused?theme.accentText:material.line,borderRadius:10,backgroundColor:material.panel}:null]}>

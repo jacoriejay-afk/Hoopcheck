@@ -27,8 +27,8 @@ test("account and settings flows label their controls",()=>{
   assert.match(account,/accessibilityRole="button" accessibilityLabel=\{title\}/);
   assert.match(account,/accessibilityRole="header"/);
   const settings=read("../app/settings.tsx");
-  assert.match(settings,/<AsphaltModePicker \/>/);
-  const picker=read("../components/AsphaltModePicker.tsx");
+  assert.match(settings,/<TipOffModePicker \/>/);
+  const picker=read("../components/TipOffModePicker.tsx");
   assert.match(picker,/accessibilityRole="radiogroup" accessibilityLabel=\{heading\}/);
   assert.match(picker,/accessibilityRole="radio"/);
   assert.match(picker,/accessibilityState=\{\{\s*checked:/);

@@ -22,7 +22,6 @@ import { Skeleton } from "./Motion";
 import { GameFixtureCard } from "./Scoreboard";
 import { MyCourtActions } from "./MyCourtActions";
 import { EntityArtwork } from "./EntityArtwork";
-import { asphaltHomeSurface } from "../src/native/asphaltHome";
 import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "./BrandHeading";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -54,19 +53,21 @@ export type HomeData = { scope: string; teams: PublicConnection[] | null | undef
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
   const theme=useEntryTheme();
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
-    <Text accessible={false} style={{color:theme.bundleMode==="alternate"?"#171310":theme.accentText,fontWeight:"900",letterSpacing:-1,fontSize:17}}>///</Text><BrandHeading size="section" accessibilityRole="header" style={{flex:1,minWidth:0}}>{title}</BrandHeading>
+    <BrandHeading size="section" accessibilityRole="header" style={{flex:1,minWidth:0}}>{title}</BrandHeading>
     {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
       justifyContent:"center",paddingHorizontal:5}}>
-      <Text style={{color:theme.accent,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
+      <Text style={{color:theme.accentText,fontSize:12,fontWeight:"700"}}>{cta} →</Text>
     </Pressable>:null}
   </View>;
 }
 export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}: {refreshVersion?:number;onRefreshFinished?:()=>void;afterFixtures?:ReactNode}) {
   const t=useEntryTheme();const router=useRouter();
   const {language}=useNativeLanguage();
-  const material=asphaltHomeSurface(t.mode);
+  const material={panel:t.surface,line:t.border,frame:t.accentSurface};
   const type=useEditorialType();
   const direction=nativeDirection(language);
+  const {width,fontScale}=useWindowDimensions();
+  const tiled=width>=350&&fontScale<=1.25;
   const copy=(key:string)=>nativeFeatureText(language,key);
   const { account, loading, error, retry }=useNativeAccount();
   const [revision,setRevision]=useState(0);
@@ -185,20 +186,20 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         padding:12,justifyContent:"center"}}>
         <Text style={{color:t.muted}}>Follow a team to see it here.</Text>
       </CourtCardPress>:
-      followTeams.slice(0,4).map(team=><CourtCardPress key={team.target_id}
+      <View style={{direction,flexDirection:tiled?"row":"column",flexWrap:tiled?"wrap":"nowrap",gap:10}}>{followTeams.slice(0,4).map(team=><CourtCardPress key={team.target_id}
         accessibilityRole="link" accessibilityLabel={team.display_name||"View team"}
         onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.target_id}})}
-        style={({pressed})=>({opacity:pressed?.8:1,borderRadius:t.radius.card,overflow:"hidden",borderWidth:1,
+        style={({pressed})=>({flexBasis:tiled?"46%":"auto",flexGrow:tiled?1:0,maxWidth:tiled?"50%":"100%",opacity:pressed?.8:1,borderRadius:t.radius.card,overflow:"hidden",borderWidth:StyleSheet.hairlineWidth,
           borderColor:material.line,backgroundColor:material.panel})}>
-        <View style={{direction,flexDirection:"row",alignItems:"center",gap:11,padding:8,minHeight:70}}>
-          <View style={{width:52,height:52,alignItems:"center",justifyContent:"center",borderRadius:9,overflow:"hidden",backgroundColor:material.frame}}><EntityArtwork name={team.display_name||"Team"} kind="teams" size={48} logoUrl={data.logos[team.target_id]?.url} logoBg={data.logos[team.target_id]?.bg}/></View>
+        <View style={{direction,flexDirection:tiled?"column":"row",alignItems:tiled?"flex-start":"center",gap:8,padding:11,minHeight:79}}>
+          <View style={{width:36,height:36,alignItems:"center",justifyContent:"center",borderRadius:10,overflow:"hidden",backgroundColor:material.frame}}><EntityArtwork name={team.display_name||"Team"} kind="teams" size={34} logoUrl={data.logos[team.target_id]?.url} logoBg={data.logos[team.target_id]?.bg}/></View>
           <View style={{flex:1,minWidth:0}}>
-            <Text numberOfLines={1} style={{...type("section",team.display_name||"Team"),fontSize:18,lineHeight:23,color:t.foreground}}>{team.display_name||"Team"}</Text>
+            <Text numberOfLines={tiled?2:1} style={{...type("name",team.display_name||"Team"),fontSize:15,lineHeight:20,color:t.foreground}}>{team.display_name||"Team"}</Text>
             <Text style={{color:t.muted,fontSize:11,letterSpacing:.65,textTransform:"uppercase"}}>{copy("Following")}</Text>
           </View>
-          <Ionicons name={direction==="rtl"?"chevron-back":"chevron-forward"} color={t.accentText} size={20}/>
+          <Ionicons name={direction==="rtl"?"chevron-back":"chevron-forward"} color={t.accentText} size={16} style={tiled?{position:"absolute",top:15,end:12}:undefined}/>
         </View>
-      </CourtCardPress>)}
+      </CourtCardPress>)}</View>}
 
 
     <View style={{gap:8,paddingVertical:4}}>

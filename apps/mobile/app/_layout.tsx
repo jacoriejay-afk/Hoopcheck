@@ -52,11 +52,9 @@ const launchFonts = { ...Ionicons.font, HoopCheckDisplay: require("../assets/hoo
 // Expo loads these companions independently; neither font request delays screen mount.
 const editorialFonts = {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  HCArchivo: require("../assets/type/Archivo-Regular.ttf"),
+  HCBarlow: require("../assets/type/Barlow-Regular.ttf"),
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  HCArchivoSemi: require("../assets/type/Archivo-Semibold.ttf"),
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  HCOswald: require("../assets/type/Oswald-Bold.ttf"),
+  HCBarlowSemi: require("../assets/type/Barlow-SemiBold.ttf"),
   // Retained for older, explicitly branded UI and the existing locale-safe renderer.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   HCBarlowCondensed: require("../assets/type/BarlowCondensed-Bold.ttf"),
@@ -168,6 +166,7 @@ function RootLayout() {
         screenOptions={({ route }) => ({
           animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : "slide_from_right",
           gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
+          animationMatchesGesture: Platform.OS === "ios" && !reduced && !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
             const fallback=back?null:secondaryBack(route.name,signedIn);
@@ -262,7 +261,7 @@ function RootLayout() {
 function AppRoot() {
   const [fontReady] = useFonts(launchFonts);
   const [editorialReady] = useFonts(editorialFonts);
-  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady}><MotionProvider><RootLayout /></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
+  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><RootLayout /></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
 }
 
 export default Sentry.wrap(AppRoot);

@@ -1,4 +1,4 @@
-import { AsphaltModePicker } from "../components/AsphaltModePicker";
+import { TipOffModePicker } from "../components/TipOffModePicker";
 import { BrandHeading } from "../components/BrandHeading";
 import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
 import { useEditorialType } from "../src/editorialType";
@@ -119,7 +119,7 @@ export default function Settings() {
         <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchOpen(false)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
       </View>:null}
     </>)}
-    <AsphaltModePicker />
+    <TipOffModePicker />
     <GlassAppearancePicker />
     <AlternateIcons />
     {!accountLoading && account ? <BottomBarSetting key={account.user.id} owner={account.user.id} canUseFeed={account.features.canReadHoopFeed===true} /> : null}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asphaltPaint, asphaltPalettes } from "../src/native/asphaltPalette.ts";
+import { tipOffOrange, tipOffPalette } from "../src/native/tipOffPalette.ts";
 import { appearanceChoices, themeIsDark } from "../src/native/themePreference.ts";
 import { restorePreferences, createPreferenceWriter, defaultPreferences } from "../src/native/preferenceStore.ts";
 import { appTextFont } from "../src/native/appTextFont.ts";
@@ -13,37 +13,35 @@ function luminance(hex) {
 }
 const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
-test("Asphalt keeps normal-sized copy and actions readable in each palette", () => {
-  assert.equal(asphaltPaint, "#FF5A1F");
-  assert.equal(asphaltPalettes.asphalt.background, "#151515");
-  assert.equal(asphaltPalettes.asphalt.surface, "#1E1E1E");
-  for (const [mode, colors] of Object.entries(asphaltPalettes)) {
-    for (const paper of [colors.background, colors.surface, colors.elevatedSurface, colors.input, colors.accentSurface]) {
-      for (const ink of [colors.foreground, colors.muted, colors.accentText]) {
-        assert.ok(contrast(paper, ink) >= 4.5, [mode, paper, ink].join(" "));
-      }
+test("Tip-Off keeps regular text and orange actions legible on both platforms", () => {
+  assert.equal(tipOffOrange,"#FF5A1F");
+  for (const os of ["ios","android"]) for (const dark of [false,true]) {
+    const colors=tipOffPalette(dark,os);
+    for (const surface of [colors.background,colors.surface,colors.elevatedSurface,colors.nav]) {
+      for (const ink of [colors.foreground,colors.muted,colors.accentText]) assert.ok(contrast(surface,ink)>=4.5,[os,dark,surface,ink]);
     }
-    assert.ok(contrast(colors.chip, colors.onChip) >= 4.5);
-    assert.ok(contrast(colors.errorSurface, colors.error) >= 4.5);
-    assert.ok(contrast(asphaltPaint, "#151515") >= 4.5);
+    assert.ok(contrast(colors.accentSurface,colors.foreground)>=4.5);
+    assert.ok(contrast(tipOffOrange,"#211009")>=4.5);
+    assert.ok(contrast(colors.errorSurface,colors.error)>=4.5);
+  }
+  assert.notEqual(tipOffPalette(true,"ios").nav,tipOffPalette(true,"android").nav);
+});
+test("Tip-Off restores its two choices without affecting the app lock",async()=>{
+  let saved;
+  const writer=createPreferenceWriter({...defaultPreferences,appLock:true},async prefs=>{saved=JSON.stringify(prefs);});
+  assert.deepEqual(appearanceChoices,["light","dark"]);
+  for (const retired of ["midnight","orange","system"]) assert.equal(restorePreferences(JSON.stringify({theme:retired})).theme,"dark");
+  for (const theme of appearanceChoices) {
+    await writer.update({theme});
+    assert.equal(restorePreferences(saved).theme,theme);
+    assert.equal(themeIsDark(theme),theme==="dark");
+    assert.equal(restorePreferences(saved).appLock,true);
   }
 });
-
-test("Orange persists, older Midnight remains Darker, and app lock is unaffected", async () => {
-  let saved;
-  const writer = createPreferenceWriter({ ...defaultPreferences, appLock: true }, async prefs => { saved = JSON.stringify(prefs); });
-  assert.deepEqual(appearanceChoices, ["dark", "light", "midnight", "orange"]);
-  assert.equal(restorePreferences('{"theme":"midnight"}').theme, "midnight");
-  assert.equal(themeIsDark("orange"), true);
-  await writer.update({ theme: "orange" });
-  assert.equal(restorePreferences(saved).theme, "orange");
-  assert.equal(restorePreferences(saved).appLock, true);
-});
-
-test("Oswald is for headings and Archivo is for copy, without forcing unsupported scripts", () => {
-  assert.equal(appTextFont(true, "Asphalt Home", { heading: true }), "HCOswald");
-  assert.equal(appTextFont(true, "Pro Hooper", { weight: "600" }), "HCArchivoSemi");
-  assert.equal(appTextFont(true, "Mañana", {}), "HCArchivo");
-  assert.equal(appTextFont(true, "العربية", { heading: true }), null);
-  assert.equal(appTextFont(true, "Court 🏀", {}), null);
+test("HoopCheck Display and Barlow preserve native fallback for unsupported glyphs",()=>{
+  assert.equal(appTextFont(true,"Welcome back",{heading:true}),"HoopCheckDisplay");
+  assert.equal(appTextFont(true,"Pro Hooper",{weight:"600"}),"HCBarlowSemi");
+  assert.equal(appTextFont(true,"Mañana",{}),"HCBarlow");
+  assert.equal(appTextFont(true,"العربية",{heading:true}),null);
+  assert.equal(appTextFont(true,"Court 🏀",{}),null);
 });

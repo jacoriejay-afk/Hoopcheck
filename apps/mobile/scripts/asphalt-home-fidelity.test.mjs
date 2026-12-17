@@ -17,8 +17,8 @@ test("Asphalt keeps the blacktop visible behind Home panels in every appearance"
 });
 test("Home places searchable directory, identity, followed teams and fixtures in reference order without synthetic data", () => {
   const dashboard = read("app/dashboard.tsx"), court = read("components/HomeCourtside.tsx");
-  assert.ok(dashboard.indexOf("<ReferenceSearchField asphalt") < dashboard.indexOf("<HomeWelcomeBanner member="));
-  assert.match(dashboard, /<AsphaltBackdrop court/);
+  assert.ok(dashboard.indexOf('accessibilityLabel="Search basketball directory"') < dashboard.indexOf("<HomeWelcomeBanner member="));
+  assert.doesNotMatch(dashboard, /<AsphaltBackdrop/);
   assert.ok(court.indexOf('title={copy("My Teams")}') < court.indexOf('title={copy("Game center")}'));
   assert.ok(court.indexOf('title={copy("Game center")}') < court.indexOf('title="From HoopFeed"'));
   assert.match(court, /fixtureScheduleState\(game,clockMs\)\.upcoming/);

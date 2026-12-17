@@ -59,16 +59,16 @@ test("feed comment and share actions use instant press feedback", () => {
   assert.match(feed, /<InstantPressable accessibilityRole="button" accessibilityLabel=\{ft\("Share"\)\}/);
 });
 
-test("the dock's settled motion contract is preserved, not re-litigated", () => {
-  // The tab bar's press feedback is deliberately CSS-transition based and
-  // spring-free (locked by build12-liquid-navigation, build16-icon-navigation
-  // and compact-courtside-motion). Navigation is synchronous on press with the
-  // haptic fired first, so Workstream H leaves the dock exactly as settled.
+test("iOS settles only the tab visuals while navigation remains synchronous", () => {
   const dock = read("../components/TabBar.tsx");
   assert.match(dock, /accessibilityRole="tab"/);
   assert.match(dock, /accessibilityState=\{\{selected:current\}\}/);
   assert.match(dock, /router\.navigate\(mainDockRoutes\[item\.id\]\)/);
-  assert.doesNotMatch(dock, /withSpring|withSequence/);
+  assert.match(dock, /onPressIn=\{\(\)=>\{if\(animate\)scale.set\(withTiming/);
+  assert.match(dock, /onPressOut=\{\(\)=>\{if\(animate\)scale.set\(withSpring/);
+  assert.match(dock, /animate=\{Platform.OS==="ios"&&!reduced\}/);
+  assert.match(dock, /if\(!animate\)\{cancelAnimation\(scale\);scale.set\(1\);\}/);
+  assert.doesNotMatch(dock, /withSequence/);
 });
 
 test("notification rows get UI-thread opacity feedback and small actions get hit slop", () => {

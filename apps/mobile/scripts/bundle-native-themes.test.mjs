@@ -16,7 +16,7 @@ test("the four approved Asphalt modes keep their exact canvas, translucent card,
     assert.ok(themeContrast(accent,safeBundleInk(c["--on-accent"],accent,"#151515"))>=4.5);
   }
 });
-test("new choices persist without modifying access or existing Asphalt keys",async()=>{
+test("Tip-Off choices persist without modifying account preferences",async()=>{
   let saved="";
   const writer=createPreferenceWriter({...defaultPreferences, appLock:true},async prefs=>{saved=JSON.stringify(prefs)});
   for(const value of appearanceChoices){
@@ -25,8 +25,8 @@ test("new choices persist without modifying access or existing Asphalt keys",asy
     assert.equal(restorePreferences(saved).appLock,true);
   }
   assert.equal(defaultPreferences.theme,"dark");
-  for(const retired of ["system","night","playground","mixtape"]) assert.equal(restorePreferences(JSON.stringify({theme:retired})).theme,"dark");
-  assert.equal(themeChoiceLabel("orange","Light"),"Alternate");
+  for(const retired of ["system","night","playground","mixtape","midnight","orange"]) assert.equal(restorePreferences(JSON.stringify({theme:retired})).theme,"dark");
+  assert.equal(themeChoiceLabel("dark","Light"),"Dark");
   assert.equal(themeIsDark("light"),false);
-  assert.equal(themeIsDark("midnight"),true);
+  assert.equal(themeIsDark("dark"),true);
 });

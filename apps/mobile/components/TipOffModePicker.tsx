@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText as Text } from "./AppText";
-import { asphaltTexture } from "./AsphaltBackdrop";
 import { useDevicePreferences } from "../src/native/preferences";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection, nativeText } from "../src/native/languageCopy";
@@ -12,7 +11,7 @@ import { getPreferredEntryTheme, useEntryTheme } from "../src/theme";
 import { devicePrivacyText } from "../../../lib/mobile-copy/device-privacy-copy";
 import { settingsAlertText } from "../../../lib/mobile-copy/settings-alert-copy";
 
-export function AsphaltModePicker() {
+export function TipOffModePicker() {
   const theme = useEntryTheme();
   const { language } = useNativeLanguage();
   const { preferences, ready, update } = useDevicePreferences();
@@ -28,10 +27,10 @@ export function AsphaltModePicker() {
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {appearanceChoices.map(value => {
         const mode = getPreferredEntryTheme(value);
-        const label = themeChoiceLabel(value, settingsAlertText(language, "lightTheme"));
+        const label = themeChoiceLabel(value, settingsAlertText(language, "lightTheme"), settingsAlertText(language, "darkTheme"));
         const selected = preferences.theme === value;
         const disabled = !ready || saving;
-        return <Pressable key={value} testID={`asphalt-mode-${value}`} accessibilityRole="radio"
+        return <Pressable key={value} testID={`tip-off-mode-${value}`} accessibilityRole="radio"
           accessibilityLabel={language === "en" ? `${label} theme` : label}
           accessibilityState={{ checked: selected, disabled }} aria-checked={selected}
           disabled={disabled} onPress={() => {
@@ -53,8 +52,6 @@ export function AsphaltModePicker() {
           })}>
           <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
             style={{ height: 53, overflow: "hidden", borderCurve: "continuous", borderRadius: 12, backgroundColor: mode.background }}>
-            <Image accessible={false} source={asphaltTexture(mode.bundleMode)} fadeDuration={0} resizeMode="cover"
-              style={[StyleSheet.absoluteFillObject,{width:"100%",height:"100%",opacity:Number(mode.bundle["--teximg-op"]??".7")}]} />
             <View style={{marginHorizontal:9,marginTop:8,height:9,borderRadius:5,backgroundColor:mode.chrome.gradient[0],opacity:.94}}/>
             <View style={{flexDirection:"row",gap:5,marginHorizontal:9,marginTop:5}}>
               <View style={{height:19,flex:1,borderRadius:6,backgroundColor:mode.surface,borderWidth:1,borderColor:mode.border}} />

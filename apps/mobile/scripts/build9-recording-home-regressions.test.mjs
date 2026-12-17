@@ -13,13 +13,13 @@ test("Home header stays pinned below iPhone's top safe area", () => {
   assert.match(dash, /<SafeAreaView edges=\{\["left", "right"\]\}/);
   const pinned = dash.indexOf('<SafeAreaView pointerEvents="box-none" edges={["top"]} style={styles.pinnedHeader}');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
-  const brand = dash.indexOf('<HomeBrandLockup size={width<360?29:width<400?34:39} />', pinned);
+  const brand = dash.indexOf('<HomeBrandLockup size={width<360?28:width<400?34:37} />', pinned);
   const menu = dash.indexOf('accessibilityLabel="Open account menu"', pinned);
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");
   assert.match(dash,/pinnedHeader: \{ position:"absolute",top:0,left:0,right:0,zIndex:2/);
   assert.match(dash,/contentContainerStyle=\{\[styles.scroll,\{paddingTop:scrollTop,paddingBottom:[^\n]+\}\]\}/);
-  assert.match(dash,/accountMenu: \{position:"absolute",zIndex:3/);
+  assert.match(dash,/accountMenu: \{position:"absolute",zIndex:5/);
   assert.match(dash,/styles.statusInset,\{height:insets.top,backgroundColor:theme.background\}/);
 });
 
@@ -107,11 +107,12 @@ test("Home reserves verified court space and keeps the scroll viewport above tab
 
 test("signed-in Home has one animated brand lockup and reserves a compact accessible greeting", () => {
   const banner = readFileSync(new URL("../components/HomeWelcomeBanner.tsx", import.meta.url), "utf8");
-  const member = banner.slice(banner.indexOf("const material = asphaltHomeSurface"));
+  const member = banner.slice(banner.indexOf("const profileLabel ="));
   assert.equal((dash.match(/<HomeBrandLockup /g) || []).length, 1);
   assert.match(banner,/entering=\{reduced \? undefined : homeBrandEnter\}/);
   assert.doesNotMatch(member, /hoopcheck-mark|HomeBrandLockup|minHeight:124/);
   assert.match(member, /fontScale>1\.3\?"column":"row"/);
-  assert.equal((member.match(/minHeight:44/g)||[]).length,2);
+  assert.match(member, /minHeight:44/);
+  for(const href of ["/membership","/account"]) assert.ok(member.includes(href));
   assert.match(member, /pending\?<View accessible=\{false\}/);
 });

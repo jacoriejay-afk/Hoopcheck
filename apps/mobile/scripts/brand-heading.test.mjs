@@ -15,7 +15,7 @@ test("heading roles reserve the bundled display face and keep quiet labels semib
   const { readFileSync } = await import("node:fs");
   const { runInNewContext } = await import("node:vm");
   const { default: ts } = await import("typescript");
-  const { supportsAsphaltDisplay, supportsEditorialType } = await import("../src/native/editorialGlyphs.ts");
+  const { supportsHoopCheckDisplay: editorialDisplay, supportsEditorialType } = await import("../src/native/editorialGlyphs.ts");
 
   const read = file => readFileSync(new URL(file, import.meta.url), "utf8");
   const theme = {
@@ -40,27 +40,27 @@ test("heading roles reserve the bundled display face and keep quiet labels semib
   const { useEditorialType } = load("../src/editorialType.ts", {
     react: { ...react, useContext: () => barlowReady },
     "./theme": { tokens:{type:{ui:{fontFamily:"System"}}} },
-    "./native/editorialGlyphs": { supportsAsphaltDisplay, supportsEditorialType },
+    "./native/editorialGlyphs": { supportsHoopCheckDisplay:editorialDisplay, supportsEditorialType },
   });
   const { BrandHeading } = load("../components/BrandHeading.tsx", {
     react, "react-native": { Text:"text" }, "react/jsx-runtime": {jsx:react.createElement},
-    "../src/native/brandGlyphs": {supportsHoopCheckDisplay}, "../src/native/editorialGlyphs": {supportsAsphaltDisplay,supportsEditorialType},
+    "../src/native/brandGlyphs": {supportsHoopCheckDisplay}, "../src/native/editorialGlyphs": {supportsHoopCheckDisplay:editorialDisplay,supportsEditorialType},
     "../src/theme": {useEntryTheme:()=>theme}, "../src/editorialType": {useEditorialType},
   });
   const render = (size, children="Court report", props={}) => BrandHeading({size,children,...props});
   for (const role of ["hero","page","section","navigation"]) {
     const style = render(role).props.style[1];
-    assert.equal(style.fontFamily,"HCOswald");
+    assert.equal(style.fontFamily,"HoopCheckDisplay");
     assert.equal(style.textTransform,"uppercase");
     assert.equal(style.fontSize,theme.type.brandHeading[role]);
   }
-  for (const [role,face] of [["label","HCArchivoSemi"]]) {
+  for (const [role,face] of [["label","HCBarlowSemi"]]) {
     const style = render(role).props.style[1];
     assert.equal(style.fontFamily,face);
     assert.equal(style.fontSize,theme.type.brandHeading[role]);
     assert.equal(style.textTransform,undefined);
   }
-  assert.equal(render("page","Équipes").props.style[1].fontFamily,"HCOswald");
+  assert.equal(render("page","Équipes").props.style[1].fontFamily,"HCBarlowSemi");
   for (const value of ["العربية","עברית","日本語","Court 🏀"]) {
     // Unsupported RTL and mixed runs must retain native shaping.
     const node = render("navigation",value,{accessibilityRole:"header",nativeID:"title"});
@@ -75,7 +75,7 @@ test("heading roles reserve the bundled display face and keep quiet labels semib
     assert.ok(style.lineHeight>render("navigation").props.style[1].lineHeight);
   }
   displayReady = false;
-  assert.equal(render("hero").props.style[1].fontFamily,"HCArchivoSemi");
+  assert.equal(render("hero").props.style[1].fontFamily,"HCBarlowSemi");
   barlowReady = false;
   assert.equal(render("hero").props.style[1].fontFamily,"System");
   assert.equal(render("hero","HoopCheck",{style:{fontSize:30}}).props.style[2].fontSize,30);

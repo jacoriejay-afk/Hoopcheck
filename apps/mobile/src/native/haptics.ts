@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { Platform } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useDevicePreferences } from "./preferences";
 
@@ -7,7 +8,9 @@ export function useHaptics() {
   const { preferences } = useDevicePreferences();
   return useCallback((result: Feedback) => {
     if (!preferences.haptics) return;
-    const task = result === "error"
+    const task = result === "tab" && Platform.OS === "ios"
+      ? Haptics.selectionAsync()
+      : result === "error"
       ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
       : result === "reviewSubmitted" || result === "predictionWon"
         ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)

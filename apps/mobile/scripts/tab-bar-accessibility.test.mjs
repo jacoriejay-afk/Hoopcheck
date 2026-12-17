@@ -190,11 +190,21 @@ test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on th
       assert.equal(dock.props.pointerEvents,"box-none");
       assert.equal(dock.props.style.backgroundColor,undefined);
       assert.equal(dock.props.style.opacity,undefined);
-      assert.equal(glass.length,reduceTransparency?0:1);
+      assert.equal(glass.length,reduceTransparency?0:2);
       if(!reduceTransparency){
-        assert.equal(glass[0].props.glassEffectStyle,"regular");
+        assert.ok(glass.every(view=>view.props.glassEffectStyle==="regular"));
         assert.equal(dock.findAllByType("LinearGradient").length,0);
       }
     } finally {await act(async()=>tree.unmount());}
   }
+});
+
+test("Android uses labeled tabs and ripple without loading either iOS glass panel", async()=>{
+  const {tree}=await render("player","/dashboard","android",0,false,{supportedGlass:true,reduceTransparency:false});
+  try {
+    assert.equal(tree.root.findAllByType("GlassView").length,0);
+    assert.equal(tree.root.findAllByProps({testID:"tip-off-profile-glass"}).length,0);
+    assert.deepEqual(tree.root.findAllByType("Text").map(text=>text.props.children),["Home","Explore","HoopCam","HoopChat","Profile"]);
+    assert.ok(tree.root.findAllByType("Pressable").every(tab=>tab.props.android_ripple&&tab.props.accessibilityRole==="tab"));
+  }finally{await act(async()=>tree.unmount());}
 });

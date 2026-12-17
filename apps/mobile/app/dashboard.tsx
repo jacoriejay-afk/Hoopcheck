@@ -5,13 +5,12 @@ import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
-import { AsphaltBackdrop } from "../components/AsphaltBackdrop";
 import { BrandHeading } from "../components/BrandHeading";
 import { HoopStoriesRail } from "../components/HoopStoriesRail";
 import { photoStoriesEnabled } from "../src/native/photoStories";
 import { HomeBrandLockup, HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import {PublicAnnouncement} from "../components/PublicAnnouncement";
-import { ExploreDirectoryLink, ReferenceCategories, ReferenceSearchField } from "../components/ReferenceCourt";
+import { ExploreDirectoryLink, ReferenceCategories } from "../components/ReferenceCourt";
 import { HomeCourtside, HomeSocialShortcuts } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -116,38 +115,40 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.background }]}>
-      <AsphaltBackdrop court />
       <View pointerEvents="none" accessible={false} style={[styles.statusInset,{height:insets.top,backgroundColor:theme.background}]} />
       {/* Float above scrolling content so iOS glass can sample what is behind it. */}
       <SafeAreaView pointerEvents="box-none" edges={["top"]} style={styles.pinnedHeader}
         onLayout={({nativeEvent:{layout}})=>setHeaderHeight(previous=>previous===layout.height?previous:layout.height)}>
-          <GlassSurface navigation branded fixedBackdrop court={false} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:searchOpen?18:24,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
+          <GlassSurface navigation branded fixedBackdrop court={false} solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
                 style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:16 }} />
               <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
-            </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:52,paddingHorizontal:2,paddingVertical:3,
-              flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:8}}>
-              <View style={{ flex:1, minWidth:0 }}><HomeBrandLockup size={width<360?29:width<400?34:39} /></View>
+            </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
+              flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:3}}>
+              <View style={{ flex:1, minWidth:0 }}><HomeBrandLockup size={width<360?28:width<400?34:37} /></View>
+              <CourtPress accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{setMenuOpen(false);setSearchOpen(true);}}
+                style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}>
+                <Ionicons name="search-outline" size={22} color={theme.foreground}/>
+              </CourtPress>
               <AlertBell ink={theme.foreground} onOpen={()=>setMenuOpen(false)} />
               <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
                 style={({pressed})=>({width:44,height:44,borderRadius:theme.radius.control,
-                  borderWidth:menuOpen?1:0,borderColor:theme.mode==="orange"?theme.chrome.ink:theme.accent,
+                  borderWidth:menuOpen?1:0,borderColor:theme.accentText,
                   backgroundColor:menuOpen?theme.chrome.selected:"transparent",
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
-                <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen&&theme.mode!=="orange"?theme.accentText:theme.foreground} />
+                <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen?theme.accentText:theme.foreground} />
               </CourtPress>
             </Animated.View>}
           </GlassSurface>
       </SafeAreaView>
       <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:scrollTop,paddingBottom:24+(usesFloatingMainDock("/dashboard",Platform.OS)?mainDockScrollClearance+insets.bottom:0)}]}>
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
-          <View style={{ paddingHorizontal: 13, gap: 10 }}>
+          <View style={{ paddingHorizontal: 18, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
-            {!searchOpen ? <ReferenceSearchField asphalt value={search} onChange={setSearch} onSubmit={submitSearch} /> : null}
             <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.tier,role:accountType} : undefined} pending={!currentAccount} />
 
           </View>
@@ -232,11 +233,11 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   statusInset: {position:"absolute",top:0,left:0,right:0,zIndex:1},
   pinnedHeader: { position:"absolute",top:0,left:0,right:0,zIndex:2,alignItems:"stretch",paddingHorizontal:12,paddingBottom:4 },
-  accountMenu: {position:"absolute",zIndex:3,width:260,maxWidth:"92%"},
+  accountMenu: {position:"absolute",zIndex:5,width:260,maxWidth:"92%"},
   scrollViewport: { flex: 1 },
   // The in-flow tab bar already owns the bottom safe area on Home.
   scroll: { flexGrow: 1, paddingBottom: 24 },
-  members: { gap: 16, paddingHorizontal: 13, paddingTop: 6 },
+  members: { gap: 20, paddingHorizontal: 18, paddingTop: 6 },
   content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 13 },
   title: { fontSize: 32, fontWeight: "900", letterSpacing: -0.7, marginBottom: 16 },
   directories: { gap: 8, marginTop: 6 },

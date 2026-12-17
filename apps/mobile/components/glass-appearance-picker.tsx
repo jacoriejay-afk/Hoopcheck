@@ -51,12 +51,12 @@ export function GlassAppearancePicker() {
           const camera = item.id === "camera";
           return <View key={item.id} style={{ flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" }}>
             <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center",
-              backgroundColor: camera ? (theme.mode === "orange" ? theme.onButton : theme.button) : home ? theme.chrome.selected : "transparent" }}>
+              backgroundColor: camera ? theme.button : home ? theme.chrome.selected : "transparent" }}>
               <Ionicons accessible={false} name={home ? item.active : item.icon}
-                color={camera ? (theme.mode === "orange" ? theme.button : theme.onButton) : home ? theme.chrome.ink : theme.chrome.quiet} size={21} />
+                color={camera ? theme.onButton : home ? theme.chrome.ink : theme.chrome.quiet} size={21} />
             </View>
             {home ? <View style={{ position: "absolute", bottom: -4, width: 14, height: 2,
-              borderRadius: 2, backgroundColor: theme.mode === "orange" ? theme.chrome.ink : theme.button }} /> : null}
+              borderRadius: 2, backgroundColor: theme.button }} /> : null}
           </View>;
         })}
       </GlassSurface>

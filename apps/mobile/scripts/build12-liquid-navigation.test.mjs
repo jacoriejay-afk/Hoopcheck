@@ -27,7 +27,7 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);
-  assert.match(tabs, /!reduced\?\{transform/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
+  assert.match(tabs, /animate=\{Platform.OS==="ios"&&!reduced\}/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 
@@ -45,7 +45,7 @@ test("Home safe-area header preserves glass controls and reserves the measured f
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);
   assert.match(home, /<SafeAreaView pointerEvents="box-none" edges=\{\["top"\]\} style=\{styles\.pinnedHeader\}/);
-  assert.match(home, /<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/);
+  assert.match(home, /<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /label:"HoopChat",path:"\/messages"/);
   assert.match(home, /else router\.push\(item.path\)/);

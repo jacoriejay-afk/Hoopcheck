@@ -41,7 +41,7 @@ export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
 export function Chip({ children }: { children: string }) {
   const t = useEntryTheme();
   const type=useEditorialType();
-  return <View style={{ borderStartWidth: StyleSheet.hairlineWidth, borderColor: t.accent, borderRadius: t.mode === "orange" ? t.radius.control : 0, backgroundColor: t.mode === "orange" ? t.chip : "transparent", paddingStart: t.spacing.sm, paddingEnd: t.spacing.xs, paddingVertical: 4, maxWidth: "100%", flexShrink: 1 }}><Text style={{ ...type("label",children), color: t.onChip, flexShrink: 1 }}>{children}</Text></View>;
+  return <View style={{ borderStartWidth: StyleSheet.hairlineWidth, borderColor: t.accent, borderRadius: 0, backgroundColor: "transparent", paddingStart: t.spacing.sm, paddingEnd: t.spacing.xs, paddingVertical: 4, maxWidth: "100%", flexShrink: 1 }}><Text style={{ ...type("label",children), color: t.onChip, flexShrink: 1 }}>{children}</Text></View>;
 }
 export function SectionHeader({ children }: { children: string }) {
   return <BrandHeading accessibilityRole="header" size="section">{children}</BrandHeading>;

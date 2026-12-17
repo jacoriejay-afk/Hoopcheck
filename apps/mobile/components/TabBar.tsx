@@ -1,10 +1,10 @@
 import { chromeMaximumWidth } from "../src/native/secondaryChrome";
-import { memo, useEffect, useState, type ComponentProps } from "react";
-import { Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { memo, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useHaptics } from "../src/native/haptics";
 import { useMotionSetting } from "../src/motion/Provider";
 import { motion } from "../src/motion/config";
@@ -30,13 +30,13 @@ import { useMainDockPreference } from "../src/native/use-main-dock-preference";
 
 type DockIconName=ComponentProps<typeof Ionicons>["name"];
 
-const settleEase=cubicBezier(.23,1,.32,1);
+const settleEase="ease-out" as const;
 function DockGlyph({ icon, active, current, reduced, quiet, ink }: {
   icon: DockIconName; active: DockIconName; current: boolean; reduced: boolean; quiet: string; ink: string;
 }) {
   // The dock stays still; only the two glyph layers crossfade and settle.
   const transition=reduced?{}:{
-    transitionProperty:["opacity","transform"] as const,transitionDuration:motion.tabGlyphSettle,transitionTimingFunction:settleEase,
+    transitionProperty:["opacity","transform"] as ("opacity"|"transform")[],transitionDuration:`${motion.tabGlyphSettle}ms` as const,transitionTimingFunction:settleEase,
   };
   return <View pointerEvents="none" accessible={false} style={{width:24,height:24}} importantForAccessibility="no-hide-descendants">
     <Animated.View style={{position:"absolute",opacity:current?0:1,...transition}}>
@@ -46,6 +46,21 @@ function DockGlyph({ icon, active, current, reduced, quiet, ink }: {
       <Ionicons accessible={false} name={active} size={24} color={ink}/>
     </Animated.View>
   </View>;
+}
+
+// Animate the glyph and selection capsule, never the tab's hitbox or glass layers.
+function TipOffTabPress({ children, animate, ...props }: Omit<PressableProps,"children" | "onPressIn" | "onPressOut"> & { children: ReactNode; animate: boolean }) {
+  const scale=useSharedValue(1);
+  useEffect(()=>{
+    if(!animate){cancelAnimation(scale);scale.set(1);}
+    return ()=>cancelAnimation(scale);
+  },[animate,scale]);
+  const visual=useAnimatedStyle(()=>({transform:[{scale:scale.get()}]}));
+  return <Pressable {...props}
+    onPressIn={()=>{if(animate)scale.set(withTiming(.92,{duration:motion.pressFeedback,easing:motion.easeOut}));}}
+    onPressOut={()=>{if(animate)scale.set(withSpring(1,{...motion.spring,overshootClamping:true}));}}>
+    <Animated.View pointerEvents="none" style={[{alignItems:"center",justifyContent:"center",gap:2},animate?visual:undefined]}>{children}</Animated.View>
+  </Pressable>;
 }
 
 export const TabBar=memo(function TabBar(){
@@ -69,26 +84,22 @@ export const TabBar=memo(function TabBar(){
   // Keep the native camera slot discoverable without granting capture access.
   const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true)&&highlightRendererAvailable();
   const cameraUpgrade=!loading&&!offline&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
-  const asphaltHome=path==="/dashboard";
+  const android=Platform.OS==="android";
+  const split=!android;
   const floating=usesFloatingMainDock(path,Platform.OS);
-  const cameraFill=theme.mode==="orange"?theme.onButton:theme.button;
-  const cameraInk=theme.mode==="orange"?theme.button:theme.onButton;
+  const cameraFill=theme.button;
+  const cameraInk=theme.onButton;
   const selected=mainDockSelection(path,dockLayout==="feed"||dockLayout==="chat-feed");
   const localized=(label:string)=>nativeNavigationText(language,label);
   const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"Notifications",href:"/notifications"}],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
-  return <View testID="native-tab-bar" pointerEvents="box-none" style={{
-    ...(floating?{position:"absolute",bottom:0,left:0,right:0,zIndex:3}:{backgroundColor:theme.background}),
-    paddingHorizontal:Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+mainDockBottomGap,paddingTop:4,
-  }}>
-    <GlassSurface navigation branded fixedBackdrop dockMaterial motionKey={selected??path} testID="court-bottom-chrome" style={{borderRadius:32,borderWidth:0,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
-      <View testID="native-tab-bar-content" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:6}}>
-        {visibleMainDock(dockLayout).filter(item=>item.id!=="camera"||Platform.OS!=="web").map(item=>{
+  const tabs=visibleMainDock(dockLayout).filter(item=>item.id!=="camera"||Platform.OS!=="web");
+  function renderTab(item: typeof tabs[number]) {
           const cameraUnavailable=item.id==="camera"&&!showCamera;
           const current=selected===item.id;
           const label=localized(item.label);
           const number=new Intl.NumberFormat(language);
           const badge=item.id==="messages"&&unread>0?(unread>99?number.format(99)+"+":number.format(unread)):null;
-          return <Pressable key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraUnavailable&&cameraUpgrade?localized("Membership"):undefined} accessibilityState={{selected:current}} aria-selected={current}
+          return <TipOffTabPress animate={Platform.OS==="ios"&&!reduced} key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraUnavailable&&cameraUpgrade?localized("Membership"):undefined} accessibilityState={{selected:current}} aria-selected={current}
             accessibilityActions={item.id!=="camera"&&account&&!offline&&!loading?[{name:"quickCourt",label:"Quick Court"}]:undefined}
             onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="quickCourt"&&account&&!offline&&!loading&&item.id!=="camera")setQuick({owner:account.user.id,path,id:item.id});}}
             delayLongPress={420} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
@@ -99,18 +110,38 @@ export const TabBar=memo(function TabBar(){
               if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
               else router.navigate(mainDockRoutes[item.id]);
             }}
-            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,alignItems:"center",justifyContent:"center",borderRadius:24,backgroundColor:current?(theme.dark?"rgba(255,255,255,0.13)":"rgba(0,0,0,0.09)"):"transparent",opacity:pressed?.72:1})}>
-            {({pressed})=><><Animated.View style={{width:item.id==="camera"?(asphaltHome?44:52):36,height:item.id==="camera"?(asphaltHome?44:48):36,borderRadius:item.id==="camera"&&asphaltHome?22:18,borderWidth:item.id==="camera"&&asphaltHome&&!cameraUnavailable?1:0,borderColor:theme.mode==="orange"?theme.onButton:theme.button,backgroundColor:item.id==="camera"&&!cameraUnavailable?cameraFill:"transparent",alignItems:"center",justifyContent:"center",
-              ...(!reduced?{transform:[{scale:pressed?motion.tabIconPress:1}],transitionProperty:"transform" as const,transitionDuration:motion.pressFeedback,transitionTimingFunction:settleEase}:{})}}>
-              <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced} ink={item.id==="camera"&&!cameraUnavailable?cameraInk:current?theme.accentText:theme.foreground} quiet={item.id==="camera"&&!cameraUnavailable?cameraInk:theme.foreground}/>
+            android_ripple={android?{color:theme.glassBrandTint,borderless:false}:undefined}
+            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,paddingVertical:android?3:0,alignItems:"center",justifyContent:"center",borderRadius:24,overflow:android?"hidden":"visible",opacity:pressed&&!android ? .75 : 1})}>
+            <View style={{width:item.id==="camera"?44:android?54:40,height:item.id==="camera"?44:android?30:38,borderRadius:item.id==="camera"&&android?14:22,
+              backgroundColor:item.id==="camera"&&!cameraUnavailable?cameraFill:current?theme.chrome.selected:"transparent",alignItems:"center",justifyContent:"center"}}>
+              <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced}
+                ink={item.id==="camera"&&!cameraUnavailable?cameraInk:current&&!android?theme.accentText:theme.foreground}
+                quiet={item.id==="camera"&&!cameraUnavailable?cameraInk:android?theme.muted:theme.foreground}/>
               {badge?<View testID="hoopchat-dock-unread" pointerEvents="none" accessible={false} style={{position:"absolute",top:-1,end:-4,minWidth:17,borderRadius:9,paddingHorizontal:3,backgroundColor:theme.button,alignItems:"center"}}>
                 <Text accessible={false} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{color:theme.onButton,fontWeight:"800",fontSize:10}}>{badge}</Text></View>:null}
-            </Animated.View>
-            {current?<View pointerEvents="none" accessible={false} style={{position:"absolute",bottom:1,width:14,height:2,borderRadius:2,backgroundColor:theme.mode==="orange"?theme.chrome.ink:theme.button}}/>:null}</>}
-          </Pressable>;
-        })}
+            </View>
+            {android ? <Text accessible={false} numberOfLines={2} maxFontSizeMultiplier={1.3}
+              style={{color:current?theme.foreground:theme.muted,fontSize:10,fontWeight:current?"700":"500",textAlign:"center",paddingHorizontal:1}}>
+              {item.id==="explore"&&language==="en"?"Explore":label}
+            </Text>:null}
+          </TipOffTabPress>;
+  }
+  return <View testID="native-tab-bar" pointerEvents="box-none" style={{
+    ...(floating?{position:"absolute",bottom:0,left:0,right:0,zIndex:3}:{backgroundColor:theme.background}),
+    paddingHorizontal:android?Math.max(insets.left,insets.right):Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+mainDockBottomGap,paddingTop:android?0:4,
+    ...(android?{backgroundColor:theme.chrome.gradient[0],borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}:null),
+  }}>
+    <View testID="native-tab-bar-content" pointerEvents="box-none" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),gap:split?8:0,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+      {split?<View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+        style={[StyleSheet.absoluteFillObject,{flexDirection:"row",direction:nativeDirection(language),gap:8}]}>
+        <GlassSurface navigation branded fixedBackdrop dockMaterial testID="court-bottom-chrome" style={{borderRadius:32,borderWidth:0,flex:4}}>{null}</GlassSurface>
+        <GlassSurface navigation fixedBackdrop dockMaterial testID="tip-off-profile-glass" style={{borderRadius:32,borderWidth:0,flex:1}}>{null}</GlassSurface>
+      </View>:null}
+      <View pointerEvents="box-none" style={{flex:split?4:1,flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:split?5:0}}>
+        {tabs.filter(item=>!split||item.id!=="profile").map(renderTab)}
       </View>
-    </GlassSurface>
+      {split?<View pointerEvents="box-none" style={{flex:1,paddingVertical:4,paddingHorizontal:4}}>{tabs.filter(item=>item.id==="profile").map(renderTab)}</View>:null}
+    </View>
     {activeQuick?<Sheet open onClose={()=>setQuick(null)} title="Quick Court">{shortcuts[activeQuick.id].map(item=><Pressable key={item.label} accessibilityRole="link" onPress={()=>{setQuick(null);haptic("tab");router.navigate(item.href);}} style={{minHeight:48,justifyContent:"center",borderBottomWidth:1,borderColor:theme.border}}><Text style={{color:theme.foreground,fontSize:15,fontWeight:"700"}}>{localized(item.label)}</Text></Pressable>)}</Sheet>:null}
   </View>;
 });

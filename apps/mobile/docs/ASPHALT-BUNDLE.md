@@ -1,9 +1,9 @@
-# Approved HoopCheck appearance
+# Tip-Off Mobile Appearance
+Tip-Off replaces the earlier Asphalt draft. The app ships Light and Dark only while preserving existing Light/Dark setting keys. An old Alternate, Midnight, or System value falls back to Dark. Other device preferences and account controls do not change.
 
-HoopCheck ships the Asphalt family only: **Standard**, **Light**, **Dark**, and **Alternate**. Dark is the bundle's former Darker mode. The existing persisted Asphalt IDs stay unchanged. Devices with stale System or experimental non-Asphalt selections fall back safely to Standard; this does not affect haptics, lock, membership, or account data.
+- Home uses the original HoopCheck wordmark, HoopCheck Display, and Barlow. System type handles missing glyphs and mixed-script runs. The mockup's fictional review score is not shown in the app.
+- On iOS the floating dock separates Profile from the primary tabs. Native glass is capability-gated; Reduce Transparency uses solid material. On Android, the dock is anchored with labeled destinations, an active capsule, and touch ripples. The camera, search, profile and membership access rules do not change.
+- iOS press compression and release springs are on the tab visuals, never the glass or hitboxes. Selection haptics follow the user's haptics setting. Reduced Motion removes the spring and glyph transition while preserving pressed/selected feedback. Native drill-in stack transitions and edge-back gestures are retained.
+- The mobile web rendering approximates the iOS material for local comparison only.
 
-- The supplied asphalt textures, official wordmark, and Oswald and Archivo fonts stay. In Settings and the signed-out Appearance page, four accessible swatches show the mode before selection. The selector remains usable at large text sizes.
-- The rounded iOS-style Home header and navigation dock use the project's existing Liquid Glass implementation where the runtime supports it, with legible fallback materials when it does not. On iOS the bottom dock uses adaptive native material with no heavy court wash. Home, Explore, HoopFeed and Profile scroll behind it with enough clearance for the final row. Other routes keep dedicated dock space so fixed controls are not covered. The browser shows a translucent approximation; Android and reduced-transparency retain legible fallbacks. Navigation routes, permission checks, and actual data do not change.
-- No other appearance families, sample leaderboard, or fictitious scores are shipped. No native dependencies, account-sync migrations, build, OTA, or deployment.
-
-Physical-device acceptance is still required for iPhone and Android safe areas, text sizing, destination touch targets, real native glass, and launch readiness.
+Still requires physical iPhone and Android acceptance for native compositing, motion, touch, accessibility and safe areas. This is source only: no merge, build, deployment, or OTA.

@@ -18,5 +18,5 @@ test('welcome exposes the shared bundle choices and resolves the selected appear
   const picker=read('../src/native/themePreference.ts');
   assert.match(screen, /getPreferredEntryTheme\(appearance\)/);
   assert.match(screen, /appearanceChoices.map/);
-  for(const name of ['Standard','Dark','Alternate']) assert.ok(picker.includes(name),name);
+  assert.match(picker, /\["light", "dark"\]/);
 });
