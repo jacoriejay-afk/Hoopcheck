@@ -1,5 +1,7 @@
 "use client";
 
+import { PublicPremiumBadge } from "../../../components/PremiumBadgeCase";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -50,6 +52,7 @@ export default function FanProfilePage() {
     </section>
     <section className="dashboard-card hc-fan-profile-card" style={{marginTop:14}}>
       <p>{fan.bio || copy.bioFallback}</p>
+      {fan.id===params.id&&<PublicPremiumBadge profileId={fan.id} />}
       <div className="hc-fan-profile-actions"><FollowButton targetType="fan" targetId={fan.id}/><FanConnectionButton fanId={fan.id}/></div>
     </section>
   </div></main>;
