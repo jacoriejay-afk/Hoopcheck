@@ -16,7 +16,7 @@ test("the shared instant pressable drives feedback from press-in shared values",
 
 test("court press feedback no longer waits for a press-state re-render", () => {
   const source = read("../components/CourtPress.tsx");
-  assert.match(source, /pressOpacity\.set\(withTiming\(\.72/);
+  assert.match(source, /pressOpacity\.set\(reduced \? \.72 : withTiming\(\.72/);
   assert.match(source, /pressScale\.set\(withTiming\(motion\.tabIconPress/);
   assert.doesNotMatch(source, /\(\{pressed\}\)=>/);
   assert.doesNotMatch(source, /transitionProperty/);
