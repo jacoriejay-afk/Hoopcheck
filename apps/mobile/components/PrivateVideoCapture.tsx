@@ -48,25 +48,29 @@ import {HoopCamBasketballOverlay} from "./HoopCamBasketballOverlay";
 import {hoopCamTitle,cleanHoopCamOverlayText,HOOPCAM_PRESETS,HOOPCAM_FILTERS,HOOPCAM_SPEEDS,HOOPCAM_STICKERS,HOOPCAM_STICKER_POSITIONS,validateHoopCamEdit,parseHoopCamTrim,type HoopCamPreset,type HoopCamFilter,type HoopCamSpeed,type HoopCamSticker,type HoopCamStroke,type HoopCamFloatingText,type HoopCamPoint} from "../src/native/hoopCamEdit";
 import {supabase} from "../src/lib/supabase";
 import {waitForPhotoForeground} from "../src/native/cameraForeground";
+import {useNetwork} from "../src/native/network";
 import {readWithDeadline} from "../src/native/readDeadline";
 import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
 export function PrivateVideoCapture({purpose,direct=false,fromFeed=false}:{purpose:PrivateCapturePurpose;direct?:boolean;fromFeed?:boolean}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
+ const {offline}=useNetwork();
  const {language}=useNativeLanguage(),security=useMfaSession();
- const grant=account&&privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?account:null;
+ const eligibleAccount=account&&privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?account:null;
+ const grant=!loading&&!offline&&eligibleAccount?eligibleAccount:null;
  // Keep the mounted draft only while the same secure owner is rechecking;
  // the retained grant never authorizes playback, capture or publication.
  const canHold=security.phase==="ready"||security.phase==="loading";
+ const mayPreserve=canHold&&(!account||((loading||offline)&&!!eligibleAccount));
  const [lastGrant,setLastGrant]=useState(grant);
  useEffect(()=>{
   if(grant)setLastGrant(grant);
-  else if(!canHold||lastGrant?.user.id!==security.owner||account)setLastGrant(null);
- },[grant,account,lastGrant,canHold,security.owner]);
- const preserved=grant??(!account&&canHold&&lastGrant?.user.id===security.owner?lastGrant:null);
+  else if(!mayPreserve||lastGrant?.user.id!==security.owner)setLastGrant(null);
+ },[grant,lastGrant,mayPreserve,security.owner]);
+ const preserved=grant??(mayPreserve&&lastGrant?.user.id===security.owner?lastGrant:null);
  if(preserved)return <CaptureContent key={preserved.user.id+":"+purpose} owner={preserved.user.id} role={preserved.user.accountType} paidMembership={preserved.hasPaidMembership===true} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={preserved.features.canWriteHoopFeed===true} accessVerified={grant!==null} validating={loading} retryAccess={retry} fromFeed={fromFeed}/>;
  const offerUpgrade=purpose==="highlight"&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
- if(!account)return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{loading?"Checking account…":"Account access could not be verified. Reconnect and try again."}</Text><Button secondary disabled={loading} onPress={retry}>Retry account access</Button><Button secondary onPress={()=>router.canGoBack()?router.back():router.replace("/account")}>Go back</Button></View>;
+ if(!account||loading||offline)return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{loading?"Checking account…":"Account access could not be verified. Reconnect and try again."}</Text><Button secondary disabled={loading} onPress={retry}>Retry account access</Button><Button secondary onPress={()=>router.canGoBack()?router.back():router.replace("/account")}>Go back</Button></View>;
  if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text>{offerUpgrade?<Button onPress={()=>router.push("/membership")}>{nativeNavigationText(language,"Membership")}</Button>:null}<Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
  if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
  return null;
@@ -323,7 +327,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   }
   const failure=useCallback(()=>{setMessage(socialFeedbackText(language,"previewError"));},[language]);
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
-  const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;;
+  const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
  if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{ft("Loading…")}</Text></View>;
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[

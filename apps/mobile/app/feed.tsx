@@ -630,7 +630,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       setMessage(reelEditorText(language,"publishedSafety"));
     }).catch(()=>{/* Leave the exact receipt available for the next foreground attempt; never republish. */});
     return()=>{live=false;};
-  },[uid,canRead,blocksVerified,loading,rows.scope,scope,reels,savedOnly,exploring,linkedId,blockedCreators.ids,language,checkStore]);commentPanel?.scope===scope&&canRead&&blocksVerified&&!reels?displayPosts.find(post=>post.id===commentPanel.postId):undefined;
+  },[uid,canRead,blocksVerified,loading,rows.scope,scope,reels,savedOnly,exploring,linkedId,blockedCreators.ids,language,checkStore]);
+  const commentPost=commentPanel?.scope===scope&&canRead&&blocksVerified&&!reels?displayPosts.find(post=>post.id===commentPanel.postId):undefined;
   const checkPost=commentPost?.id;
   const checkRows=checkPost&&comments.owner===uid?comments.values[checkPost]?.rows.filter(row=>!blockedCreators.ids.includes(row.author_id))??[]:[];
   const commentChecks=useCommentChecks(supabase,"hoopfeed",uid,checkPost,checkRows.map(row=>row.id),commentActionsEnabled&&Boolean(checkPost));
@@ -701,7 +702,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         if (verifyError || existing?.blocked_id !== authorId) throw new Error("Could not confirm this account is blocked. Try again.");
       }
       if (viewer.current.uid !== uid || !viewer.current.canRead) return;
-      setBlockedCreators(current => ({ owner: uid, ids: [...new Set([...(current.owner === uid ? current.ids : []), authorId])], ready: true, failed: false }));
+      setBlockedCreators(current => ({ owner: uid, ids: [...new Set([...(current.owner === uid ? current.ids : []), authorId])], ready: true, failed: false, version:current.version }));
       setBlocksVersion(version => version + 1);
       setMessage("Creator added to your HoopCheck blocked accounts.");
     });
