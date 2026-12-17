@@ -1,5 +1,5 @@
 "use client";
-import { useMarketPlayerIdentity } from "../lib/player-market/use-market-player-identity";
+import { useMarketPlayerIdentity } from "./useMarketPlayerIdentity";
 import { supabase } from "../lib/supabase";
 import Link from "next/link";
 import ProfileAvatar from "./ProfileAvatar";

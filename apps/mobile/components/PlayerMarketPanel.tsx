@@ -1,5 +1,5 @@
 import { marketHeadline, marketInitials } from "../../../lib/player-market/market-presentation";
-import { useMarketPlayerIdentity } from "../../../lib/player-market/use-market-player-identity";
+import { useMarketPlayerIdentity } from "./useMarketPlayerIdentity";
 import { supabase } from "../src/lib/supabase";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { useRouter } from "expo-router";

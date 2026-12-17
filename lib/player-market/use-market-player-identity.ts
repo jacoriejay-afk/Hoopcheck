@@ -1,8 +1,6 @@
-import {useEffect,useState} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {type MarketPlayer,marketPageSize,validMarketId} from "./player-market-client";
 export type MarketIdentity={avatar:string|null;country:string|null};
-const empty:Readonly<Record<string,MarketIdentity>>=Object.freeze({});
 export function marketPublicAvatar(value:unknown,playerId:string,projectUrl:string|undefined):string|null{
  if(typeof value!=="string"||value.length>2048||!validMarketId(playerId)||!projectUrl)return null;
  try{
@@ -17,9 +15,8 @@ export function marketPublicAvatar(value:unknown,playerId:string,projectUrl:stri
  * The canonical caller-scoped profile RPC applies profile visibility and
  * avatar moderation. Never query profiles directly, or fetch current location.
  * Data is ephemeral and scoped to the displayed page and initiating session. */
-export function useMarketPlayerIdentity(client:SupabaseClient,ownerId:string,rows:readonly MarketPlayer[],enabled:boolean,projectUrl:string|undefined){
- const [snapshot,setSnapshot]=useState<{owner:string;rows:readonly MarketPlayer[];values:Readonly<Record<string,MarketIdentity>>}|null>(null);
- useEffect(()=>{
+export type MarketIdentitySnapshot={owner:string;rows:readonly MarketPlayer[];values:Readonly<Record<string,MarketIdentity>>};
+export function subscribeMarketPlayerIdentity(client:SupabaseClient,ownerId:string,rows:readonly MarketPlayer[],enabled:boolean,projectUrl:string|undefined,setSnapshot:(value:MarketIdentitySnapshot|null)=>void){
   setSnapshot(null);
   if(!enabled||!validMarketId(ownerId)||!rows.length||rows.length>marketPageSize)return;
   let alive=true;
@@ -60,6 +57,4 @@ export function useMarketPlayerIdentity(client:SupabaseClient,ownerId:string,row
    finally{clearTimeout(timer);}
   })();
   return()=>{alive=false;controller.abort();clearTimeout(timer);subscription.subscription.unsubscribe();};
- },[client,ownerId,rows,enabled,projectUrl]);
- return enabled&&snapshot?.owner===ownerId&&snapshot.rows===rows?snapshot.values:empty;
 }

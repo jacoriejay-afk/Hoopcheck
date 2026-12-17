@@ -47,6 +47,11 @@ test("player identity uses the existing caller-scoped profile RPC and exact visi
  assert.match(source,/row\.id!==id/);
  assert.match(source,/current\.data\.session\.access_token!==token/);
  assert.match(source,/rows\.length>marketPageSize/);
- assert.match(source,/snapshot\.rows===rows/);
+ for(const path of ["components/useMarketPlayerIdentity.ts","apps/mobile/components/useMarketPlayerIdentity.ts"]){
+  const hook=await readFile(new URL("../"+path,import.meta.url),"utf8");
+  assert.match(hook,/snapshot\.rows===rows/);
+  assert.match(hook,/subscribeMarketPlayerIdentity/);
+ }
+ assert.doesNotMatch(source,/from "react"/);
  assert.doesNotMatch(source,/\.from\(|current_country|service_role/);
 });
