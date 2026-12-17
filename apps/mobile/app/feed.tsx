@@ -62,6 +62,7 @@ import { FeedReceivedShares } from "../components/FeedReceivedShares";
 import { MediaPostComposer } from "../components/MediaPostComposer";
 import { FeedPoll } from "../components/FeedPoll";
 import { ScopedFeedCheck } from "../components/ScopedFeedCheck";
+import { FeedDoubleTapCheck } from "../components/FeedDoubleTapCheck";
 import { createFeedCheckStore } from "../src/native/feedCheckStore";
 import { FeedSaveAction } from "../components/FeedSaveAction";
 import { InstantPressable } from "../components/InstantPressable";
@@ -434,10 +435,10 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if (error || !data.session || data.session.user.id !== uid || viewer.current.uid !== uid || !viewer.current.canRead) throw new Error("Sign in again before continuing.");
     return data.session.access_token;
   }
-  const submitCheck = useCallback((postId:string) => {
+  const submitCheck = useCallback((postId:string, intent:"toggle"|"add" = "toggle") => {
     const current=()=>viewer.current.scope===scope && viewer.current.uid===uid && viewer.current.canRead;
     if(!uid||!canWrite||!current()||!viewer.current.focused)return;
-    const attempt=checkStore.start(postId);
+    const attempt=checkStore.start(postId,intent);
     if(!attempt)return;
     void (async()=>{
       try {
@@ -687,8 +688,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     Keyboard.dismiss();
     router.push({pathname:"/search",params:{q:mention}});
   }
-  function socialText(body:string) {
-    return splitFeedSocialText(body).map((part,index)=>{
+  function socialText(body:string, parts=splitFeedSocialText(body)) {
+    return parts.map((part,index)=>{
       if (part.kind === "topic") return <Text key={index} accessibilityRole="link" accessibilityLabel={`Explore ${part.text}`} onPress={()=>openTopic(part.text)} style={{color:theme.accent,fontWeight:"600"}}>{part.text}</Text>;
       if (part.kind === "mention" && canBrowsePlayers(account?.user.accountType)) return <Text key={index} accessibilityRole="link" accessibilityLabel={`Search public players for ${part.text}`} onPress={()=>openMention(part.text)} style={{color:theme.accent,fontWeight:"600"}}>{part.text}</Text>;
       return part.text;
@@ -802,6 +803,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         const official=isOfficialHoopCheckAuthor(post.author_id);
         const age=formatNativeRelativeTime(language,post.created_at,now);
         const exactAge=formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"});
+        const bodyParts=post.body?splitFeedSocialText(post.body):[];
+        const staticBody=bodyParts.length>0&&bodyParts.every(part=>part.kind==="text");
         const openPostTools=()=>{if(!cell||!focused||!uid||viewer.current.scope!==scope||!viewer.current.canRead)return;haptic("tab");setSharePanel(null);setPostMenu({scope,id:post.id});};
         return <FeedEntryMotion scope={scope} rowId={post.id} ready={inView&&regularEntryMode&&!reduced&&(arriving||(initialEntry?.scope===scope&&initialEntry.ids.includes(post.id)))} claim={arriving?claimArrival:claimEntry}><View testID={`feed-post-${post.id}`} style={{
           padding:immersive?8:12,gap:10,width:"100%",maxWidth:680,alignSelf:"center",
@@ -829,7 +832,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             <Text style={linkStyle}>Reposted · View original post</Text>
           </Pressable> : null}
           {typeof post.post_location==="string"&&post.post_location.trim()?<View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="location-outline" size={14} color={theme.muted}/><Text numberOfLines={1} style={{color:theme.muted,fontSize:11,flex:1}}>{post.post_location.slice(0,100)}</Text></View>:null}
-          {post.body ? <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, ...type("reading",post.body) }}>{socialText(post.body)}</Text> : null}
+          {post.body ? <FeedDoubleTapCheck enabled={inView&&canWrite&&staticBody&&!reels} postId={post.id} submit={submitCheck}>
+            <Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, ...type("reading",post.body) }}>{staticBody?post.body:socialText(post.body,bodyParts)}</Text>
+          </FeedDoubleTapCheck> : null}
           {post.video_url || photos.length ? <View style={{marginHorizontal:-14,gap:2}} testID="feed-full-bleed-media">
             {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={inView} height={feedVideoHeight} immersive /> :
               photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={inView} immersive />)}
