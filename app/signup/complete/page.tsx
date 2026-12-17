@@ -1,11 +1,13 @@
 "use client";
 
 import HoopLoading from "../../../components/HoopLoading";
-import { useEffect, useState, Suspense } from "react";
+import { useContext, useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthCaptcha, useAuthCaptcha } from "../../../components/AuthCaptcha";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
+import { eligibleSignupReceipt, rememberSignupMembership, startSignupMembership } from "../../../lib/billing/signup-membership-offer";
+import { SignupMembershipReceipt } from "./SignupMembershipReceipt";
 import { readOwnProfile } from "../../../lib/read-own-profile";
 import TeamLeaguePicker from "../../../components/TeamLeaguePicker";
 
@@ -25,6 +27,7 @@ const roleCopy:Record<AccountType,{title:string;description:string;goals:string[
 
 function Complete(){
  const captcha=useAuthCaptcha();
+ const emailSignupReceipt=useContext(SignupMembershipReceipt);
  const params=useSearchParams(); const router=useRouter(); const email=params.get("email");
  const [authChecked,setAuthChecked]=useState(false); const [hasAuthenticatedUser,setHasAuthenticatedUser]=useState(false); const [profileVerified,setProfileVerified]=useState(false);
  const [resendLoading,setResendLoading]=useState(false); const [authMessage,setAuthMessage]=useState("");
@@ -86,7 +89,13 @@ function Complete(){
    if(!data)throw new Error("Your profile could not be updated. Please try again.");
    localStorage.setItem("hoopcheck_profile_setup","complete");
    setSaved(true);
-   router.replace("/onboarding/teams");
+   let offer = false;
+   try {
+    if (emailSignupReceipt === user.id && eligibleSignupReceipt(user.id, user.created_at))
+      rememberSignupMembership(window.sessionStorage, user.id);
+    offer = startSignupMembership(window.sessionStorage, user.id);
+   } catch { /* Browser storage is not required to finish account setup. */ }
+   router.replace(offer ? "/membership" : "/onboarding/teams");
   }catch(error){
    console.error("Signup profile completion failed:",error);
    setSaveError(error instanceof Error?error.message:"Your changes could not be saved. Please try again.");
