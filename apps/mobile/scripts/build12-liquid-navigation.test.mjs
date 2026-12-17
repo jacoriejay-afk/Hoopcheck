@@ -27,7 +27,7 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);
-  assert.match(tabs, /!reduced\?\{transform/); assert.match(tabs,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed"\]\.includes\(path\);/); assert.match(tabs,/floatingHome\?\{position:"absolute" as const/);
+  assert.match(tabs, /!reduced\?\{transform/); assert.match(tabs,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed","\/settings","\/appearance","\/account\/attendance","\/account\/personal-attendance"\]\.includes\(path\);/); assert.match(tabs,/floatingHome\?\{position:"absolute" as const/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 

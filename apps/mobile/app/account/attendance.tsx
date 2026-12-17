@@ -1,4 +1,5 @@
-import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Platform, ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import {Stack,useRouter} from "expo-router";
 import {useEntryTheme} from "../../src/theme";
@@ -12,11 +13,11 @@ const personalPrivacyEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PR
 const personalEnabled=personalWriteEnabled||personalPrivacyEnabled;
 const privacyEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true";
 export default function MyAttendance(){
- const t=useEntryTheme(),router=useRouter(),{account,loading}=useNativeAccount();
+ const t=useEntryTheme(),router=useRouter(),{account,loading}=useNativeAccount(),insets=useSafeAreaInsets();
  const eligible=!!account?.features.canUseLiveGameHub&&["player","fan"].includes(account.user.accountType);
  const allowed=nativeArenaSelfEnabled&&eligible;
  const cardStyle={gap:8,padding:14,borderWidth:1,borderColor:t.border,borderRadius:t.radius.card,backgroundColor:t.surface};
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:100,width:"100%",maxWidth:680,alignSelf:"center"}}>
+ return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:Platform.OS==="ios"?insets.bottom+100:100,width:"100%",maxWidth:680,alignSelf:"center"}}>
   <Stack.Screen options={{title:"Arena Check-in"}}/>
   <Text style={{color:t.muted,fontSize:12,fontWeight:"700"}}>GAME DAY · ATTENDANCE</Text>
   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:24,fontWeight:"800"}}>Arena Check-in</Text>
