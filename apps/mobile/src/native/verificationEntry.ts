@@ -24,7 +24,8 @@ const statusLabels = {
 } as const;
 export type VerificationStatus = keyof typeof statusLabels;
 export class VerificationStatusUnavailable extends Error {
-  constructor(readonly status: number) { super("Verification status unavailable"); }
+  readonly status: number;
+  constructor(status: number) { super("Verification status unavailable"); this.status = status; }
 }
 export function verificationStatusLabel(status: VerificationStatus): string { return statusLabels[status]; }
 export function parseVerificationStatus(value: unknown): VerificationStatus {
