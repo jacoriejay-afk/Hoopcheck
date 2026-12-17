@@ -20,8 +20,9 @@ import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
 import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
-import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
+import { IOS_HEADER_COLLAPSED_MARK_SCALE, iosScrollEdgeProgress } from "../src/motion/iosScrollEdge";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -30,6 +31,7 @@ import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
 const homeChromeHeight = 56;
+const DashboardScroll = Platform.OS === "ios" ? Animated.ScrollView : ScrollView;
 
 const menuEntering = FadeInUp.duration(motion.menuReveal).easing(motion.easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 
@@ -63,6 +65,16 @@ export default function DashboardScreen() {
   // Web can unmount this layout before a Reanimated entry cleanup completes.
   // Keep iPhone/Android entry and touch feedback; the web route swaps immediately.
   const reduced = useMotionSetting() || Platform.OS === "web";
+  const useScrollChrome=Platform.OS==="ios"&&!reduced;
+  const scrollProgress=useSharedValue(0);
+  const handleHomeScroll=useAnimatedScrollHandler({
+    onScroll:event=>{ scrollProgress.set(iosScrollEdgeProgress(event.contentOffset.y)); },
+  });
+  const brandScrollStyle=useAnimatedStyle(()=>({
+    transform:[{scale:useScrollChrome?1-(1-IOS_HEADER_COLLAPSED_MARK_SCALE)*scrollProgress.get():1}],
+  }));
+  const edgeScrollStyle=useAnimatedStyle(()=>({opacity:useScrollChrome?scrollProgress.get():0}));
+
   const closeSearch = useCallback(() => { setSearchOpen(false); Keyboard.dismiss(); }, []);
   useFocusEffect(useCallback(() => () => { closeSearch(); setMenuOpen(false); }, [closeSearch]));
   useFocusEffect(useCallback(()=>{
@@ -130,7 +142,7 @@ export default function DashboardScreen() {
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
             </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
               flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:3}}>
-              <View style={{ flex:1, minWidth:0 }}><HomeBrandLockup size={width<360?28:width<400?34:37} /></View>
+              <Animated.View style={[{flex:1,minWidth:0,transformOrigin:direction==="rtl"?"right center":"left center"},brandScrollStyle]}><HomeBrandLockup size={width<360?28:width<400?34:37} /></Animated.View>
               <CourtPress accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{setMenuOpen(false);setSearchOpen(true);}}
                 style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}>
                 <Ionicons name="search-outline" size={22} color={theme.foreground}/>
@@ -145,9 +157,11 @@ export default function DashboardScreen() {
                 <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen?theme.accentText:theme.foreground} />
               </CourtPress>
             </Animated.View>}
+            {useScrollChrome&&!searchOpen?<Animated.View pointerEvents="none" accessible={false}
+              style={[styles.scrollEdge,{backgroundColor:theme.glassBorder},edgeScrollStyle]}/>:null}
           </GlassSurface>
       </SafeAreaView>
-      <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:scrollTop,paddingBottom:24+(usesFloatingMainDock("/dashboard",Platform.OS)?mainDockScrollClearance+insets.bottom:0)}]}>
+      <DashboardScroll onScroll={useScrollChrome?handleHomeScroll:undefined} scrollEventThrottle={useScrollChrome?16:undefined} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:scrollTop,paddingBottom:24+(usesFloatingMainDock("/dashboard",Platform.OS)?mainDockScrollClearance+insets.bottom:0)}]}>
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 18, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
@@ -204,7 +218,7 @@ export default function DashboardScreen() {
           </Pressable></>:null}
           </View>
         </View>
-      </ScrollView>
+      </DashboardScroll>
           {menuOpen && !searchOpen ? <Animated.View entering={reduced ? undefined : menuEntering}
             style={[styles.accountMenu,{top:scrollTop+4,direction,...(direction==="rtl"?{left:12}:{right:12})}]}>
             <GlassSurface navigation branded style={{padding:6,borderRadius:theme.radius.card}}>
@@ -237,6 +251,7 @@ const styles = StyleSheet.create({
   pinnedHeader: { position:"absolute",top:0,left:0,right:0,zIndex:2,alignItems:"stretch",paddingHorizontal:12,paddingBottom:4 },
   accountMenu: {position:"absolute",zIndex:5,width:260,maxWidth:"92%"},
   scrollViewport: { flex: 1 },
+  scrollEdge: { position:"absolute",bottom:0,left:20,right:20,height:StyleSheet.hairlineWidth },
   // The in-flow tab bar already owns the bottom safe area on Home.
   scroll: { flexGrow: 1, paddingBottom: 24 },
   members: { gap: 20, paddingHorizontal: 18, paddingTop: 6 },
