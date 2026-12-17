@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../lib/game-schedule/release.ts";
 import { supabase } from "./supabase";
 
 export const ENTITY_TAGS = {
@@ -68,7 +69,7 @@ export async function loadFeedWorld(userId: string, profile: {
     leagueId ? supabase.from(ENTITY_TAGS[leagueColumn].table).select("id,name").eq("id", leagueId).maybeSingle() : null,
     club ? supabase.from("profiles").select("id").eq("account_type", "player").eq("selected_team_verified", true).eq(profileColumn, club.id) : null,
     leagueId ? supabase.from(ENTITY_TAGS[clubColumn].table).select("id").eq("league_id", leagueId).eq("active", true) : null,
-    leagueIds.length ? supabase.from("fan_live_games").select("id,team_id,opponent_name,status,scheduled_at,started_at,ends_at,league_name")
+    gameSchedulePublished && leagueIds.length ? supabase.from("fan_live_games").select("id,team_id,opponent_name,status,scheduled_at,started_at,ends_at,league_name")
       .in("league_id", leagueIds).gte("scheduled_at", start.toISOString()).lt("scheduled_at", end.toISOString())
       .not("status", "in", "(cancelled,canceled,postponed,abandoned)").order("scheduled_at").limit(3) : null,
     worldClubIds.length ? supabase.from("reviews").select("team_id,created_at,teams(name)").eq("status", "approved").in("team_id", worldClubIds)

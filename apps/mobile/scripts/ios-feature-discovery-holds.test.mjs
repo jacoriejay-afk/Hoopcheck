@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import * as runtime from "react/jsx-runtime";
+import {gameSchedulePublished} from "../../../lib/game-schedule/release.ts";
 import * as ranking from "../../../lib/directory/search-relevance.ts";
 
 function fixture(){
@@ -11,6 +12,7 @@ function fixture(){
  const platform={OS:"ios"},nav=[];
  const copy=(_language,label)=>label;
  const values={
+  "../../../lib/game-schedule/release":{gameSchedulePublished},
   "@expo/vector-icons":{Ionicons:"Icon"},"react-native":{View:"View",Platform:platform,StyleSheet:{hairlineWidth:1}},"react/jsx-runtime":runtime,
   "./AppText":{AppText:"Text"},"./CourtCardPress":{CourtCardPress:"Action"},"../../../lib/directory/search-relevance":ranking,
   "../src/native/useGlobalGroupSearch":{useGlobalGroupSearch:()=>[]},"../src/lib/supabase":{supabase:{}},

@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../lib/game-schedule/release";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Logo from "../../components/Logo";
@@ -22,7 +23,7 @@ const groups = [
     { href: "/membership", title: "Memberships", detail: "Compare available plans" },
   ] },
   { title: "Around the game", compact: false, links: [
-    { href: "/live-games", title: "Game Schedule", detail: "Upcoming fixtures and tip-off times" },
+    ...(gameSchedulePublished?[{ href: "/live-games", title: "Game Schedule", detail: "Upcoming fixtures and tip-off times" }]:[]),
     { href: "/feed", title: "HoopFeed™", detail: "Member community · sign-in may be required" },
     { href: "/hoopgroups", title: "HoopGroups", detail: "Community spaces · account and availability may vary" },
   ] },
