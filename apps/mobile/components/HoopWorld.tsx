@@ -34,7 +34,7 @@ export function HoopWorld({defaultOpen=false}:{defaultOpen?:boolean}={}) {
     onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>14&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,
     onPanResponderRelease:(_,g)=>{setHighlight(null);setCenter(current=>[current[0],wrapLongitude(current[1]-g.dx*.7)]);},
     onPanResponderTerminationRequest:()=>true,
-  }),[]);
+  }),[setHighlight,setCenter]);
   function searchPin() {
     if(!highlight || !pins.some(pin=>pin.country===highlight.country && pin.region===highlight.region))return;
     const q=worldSearchCountry(highlight.region,highlight.country);

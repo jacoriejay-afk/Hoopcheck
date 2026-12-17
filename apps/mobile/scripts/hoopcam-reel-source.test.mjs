@@ -33,7 +33,7 @@ test("HoopCam video and photo caption controls stay reachable with the keyboard 
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  assert.match(read("../components/HoopCamFeedPublisher.tsx"),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(read("../components/HoopCamPhotoStudio.tsx"),/<KeyboardAvoidingView/);
- assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-canvas[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{primaryAction\}/);
+ assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-canvas[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{publishFeedback\}\s*\{primaryAction\}/);
 });
 
 test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{

@@ -229,7 +229,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       </GlassSurface>
     </View>
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingVertical:8,gap:8}}>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{maxHeight:Math.min(156,windowHeight*.2)}} contentContainerStyle={{gap:6}}>
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{maxHeight:Math.min(156,windowHeight*.2)}} contentContainerStyle={{gap:6}}>
         {cameraPhotoCaptionControl}
         {originReviewRequired?<Text accessibilityRole="alert" style={{color:theme.foreground}}>An original photo contains an unverified AI-source metadata hint. Review the source and add an AI disclosure in the caption.</Text>:null}
     {cameraPhoto&&cameraPhotoShare?<Button secondary disabled={busy||!enabled||photos.length!==1} onPress={()=>void shareCameraPhoto()}>{nativeFeatureText(language,"Share")}</Button>:null}

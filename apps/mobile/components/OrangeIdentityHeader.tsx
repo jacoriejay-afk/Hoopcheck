@@ -34,8 +34,8 @@ export function OrangeIdentityHeader({ includeTopInset = false, onBack, children
   // The lockup renders an original 1× shield, an 8 dp gap, and a 3.15× wordmark.
   // Fit against the actual space left by actions instead of the outer window.
   const fittedMarkSize = Math.floor((brandWidth - 8) / 4.15);
-  const showWordmark = brandWidth === 0 || fittedMarkSize >= 24;
-  const markSize = showWordmark ? Math.min(preferredMarkSize, brandWidth === 0 ? 32 : fittedMarkSize) : Math.min(preferredMarkSize, Math.max(24, brandWidth || 24));
+  const showWordmark = fittedMarkSize >= 24;
+  const markSize = showWordmark ? Math.min(preferredMarkSize, fittedMarkSize) : Math.min(preferredMarkSize, Math.max(24, brandWidth || 24));
   const control = { minWidth: 44, minHeight: 44, alignItems: "center" as const, justifyContent: "center" as const };
   return <View testID="orange-identity-header" style={{ backgroundColor: theme.background, paddingTop: includeTopInset ? insets.top : 0, paddingLeft: Math.max(12, insets.left), paddingRight: Math.max(12, insets.right) }}>
     <GlassSurface navigation branded fixedBackdrop court motionKey={pathname} style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", minHeight: 54, gap: 4, borderRadius:28, paddingHorizontal:8, width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center" }}>
