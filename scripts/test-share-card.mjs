@@ -4,7 +4,6 @@ import {test} from "node:test";
 import {createRequire} from "node:module";
 import ts from "typescript";
 import sharp from "sharp";
-import * as shared from "../lib/share-card.ts";
 
 const require=createRequire(import.meta.url);
 async function load(relative,overrides={}){
@@ -14,6 +13,7 @@ async function load(relative,overrides={}){
  new Function("require","exports","process",outputText)(id=>Object.hasOwn(overrides,id)?overrides[id]:require(id),exports,process);
  return exports;
 }
+const shared=await load("../lib/share-card/index.ts");
 const renderer=await load("../lib/server/share-card-render.tsx",{"../share-card":shared});
 const playerId="11111111-1111-4111-8111-111111111111";
 const teamId="22222222-2222-4222-8222-222222222222";
