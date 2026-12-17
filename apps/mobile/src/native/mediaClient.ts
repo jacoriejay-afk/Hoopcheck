@@ -34,7 +34,7 @@ export async function publishMediaPost(api: string, project: string, owner: stri
     // At most four already-size-validated local photos. Read them concurrently,
     // preserving original attachment order and the existing cancellation boundary.
     ensureActive();
-    const photoBodies = await awaitAbortable(() => Promise.all(photos.map(photo => transport.photoBody(photo))), signal, cancelled);
+    const photoBodies = await awaitAbortable(() => Promise.all(photos.map(async photo => { ensureActive(); return transport.photoBody(photo); })), signal, cancelled);
     ensureActive();
     for (let index = 0; index < photoBodies.length; index++) {
       form.append(index === 0 ? "image" : "images", photoBodies[index], "photo.jpg");

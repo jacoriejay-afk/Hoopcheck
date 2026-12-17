@@ -121,10 +121,10 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
   const {tree}=await render("player","/dashboard","web");
   try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
 });
-test("all screen content remains above one in-flow dock; immersive chat, Reels and camera hide it",async()=>{
+test("iOS Home floats one dock with reserved scroll clearance; other routes remain in flow and immersive routes hide it",async()=>{
   for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,path==="/dashboard"?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
@@ -178,4 +178,12 @@ test("custom dock retains its center camera and chat, selects Feed and keeps den
       assert.deepEqual(navigations,[role==="player"?"/feed":"/search"]);
     } finally {await act(async()=>tree.unmount());}
   }
+});
+
+
+test("floating iOS Home dock has a matching scroll reservation and transparent surround",async()=>{
+  const home=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
+  assert.match(home,/paddingBottom:insets.bottom\+100/);
+  const {tree}=await render("player","/dashboard");
+  try{const dock=tree.root.findByProps({testID:"native-tab-bar"});assert.equal(dock.props.style.backgroundColor,"transparent");assert.equal(dock.props.pointerEvents,"box-none");assert.equal(dock.props.style.bottom,0);}finally{await act(async()=>tree.unmount());}
 });
