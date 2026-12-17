@@ -12,7 +12,7 @@ const {stripeHostedIdentityUrl} = hostedModule.exports;
 const source = readFileSync(new URL("../app/api/verification/identity/route.ts", import.meta.url), "utf8");
 const js = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 
-async function fixture({pointer="vs_new",role="player",providerOwner="fixture-owner",providerLive=false,providerSelfie=true,providerType="document",updateError=null,hasSession=true,authenticated=true}={}) {
+async function fixture({pointer="vs_new",role="player",providerOwner="fixture-owner",providerLive=false,providerSelfie=true,providerType="document",updateError=null,hasSession=true,authenticated=true,providerConfigured=true}={}) {
   const owner="fixture-owner", sessionId="vs_old", writes=[];
   const state={pointer,role};
   const profile={account_type:"player",stripe_identity_verification_session_id:hasSession?sessionId:null};
@@ -45,7 +45,7 @@ async function fixture({pointer="vs_new",role="player",providerOwner="fixture-ow
     if(name.endsWith("/stripe-hosted-identity"))return {stripeHostedIdentityUrl};
     throw Error("Unexpected import "+name);
   };
-  const env={STRIPE_SECRET_KEY:"sk_test_fixture",VERCEL_ENV:"preview",NEXT_PUBLIC_SUPABASE_URL:"https://fixture.invalid",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture-public",SUPABASE_SERVICE_ROLE_KEY:"fixture-admin"};
+  const env={STRIPE_SECRET_KEY:providerConfigured?"sk_test_fixture":undefined,VERCEL_ENV:"preview",NEXT_PUBLIC_SUPABASE_URL:"https://fixture.invalid",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture-public",SUPABASE_SERVICE_ROLE_KEY:"fixture-admin"};
   new Function("require","module","exports","process",js)(requireMock,routeModule,routeModule.exports,{env});
   const response=await routeModule.exports.GET(new Request("https://fixture.invalid/api/verification/identity",{headers:{Authorization:"Bearer fixture-token"}}));
   return {status:response.status,body:await response.json(),writes,cache:response.headers.get("cache-control")};
@@ -74,6 +74,13 @@ test("unverified callers cannot use the privileged lookup; no saved session is a
   const result=await fixture({hasSession:false});
   assert.equal(result.status,200);assert.deepEqual(result.body,{status:"not_started",verified:false});
   assert.equal(result.cache,"private, no-store");assert.deepEqual(result.writes,[]);
+});
+
+test("unstarted identity status does not require Stripe; saved sessions still fail closed",async()=>{
+  const missing=await fixture({hasSession:false,providerConfigured:false});
+  assert.equal(missing.status,200);assert.deepEqual(missing.body,{status:"not_started",verified:false});assert.deepEqual(missing.writes,[]);
+  const existing=await fixture({pointer:"vs_old",providerConfigured:false});
+  assert.equal(existing.status,503);assert.deepEqual(existing.writes,[]);
 });
 
 async function start({providerUrl="https://verify.stripe.com/v/fixture",active=true,revoking=false,oldMode=false,role="player",enabled=true,authenticated=true,mfa=false,coachAllowed=false,

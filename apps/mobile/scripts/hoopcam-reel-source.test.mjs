@@ -33,7 +33,7 @@ test("HoopCam video and photo caption controls stay reachable with the keyboard 
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  assert.match(read("../components/HoopCamFeedPublisher.tsx"),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(read("../components/HoopCamPhotoStudio.tsx"),/<KeyboardAvoidingView/);
- assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-canvas[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{primaryAction\}/);
+ assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-canvas[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{publishFeedback\}\s*\{primaryAction\}/);
 });
 
 test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{
@@ -41,4 +41,12 @@ test("acknowledged HoopCam publication opens the exact Feed post with or without
  assert.match(studio,/id=reelSourceHint\(postId\)/);
  assert.match(studio,/if\(id&&tagAfter\)router.navigate\(\{pathname:"\/feed",params:\{post:id,tagPost:"1"\}\}\)/);
  assert.match(studio,/else if\(fromFeed&&router.canGoBack\(\)\)router.back\(\);/);
+});
+
+
+test("media composer reconciles only the exact reserved draft and cannot replay a completed receipt",()=>{
+ const composer=readFileSync(new URL("../components/MediaPostComposer.tsx",import.meta.url),"utf8");
+ assert.match(composer,/pendingMedia.current=\{owner:userId,id,coverMs,backedUp\}/);
+ assert.match(composer,/recoverNativePublicationDetails\([^\n]*reserved\?\.id\)/);
+ assert.match(composer,/if\(reserved&&\(state==="published"\|\|state==="removed"\)\)\{[\s\S]*?setPhotos\(\[\]\);setVideo\(null\)/);
 });

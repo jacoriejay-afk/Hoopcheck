@@ -81,3 +81,6 @@ export function countryFlag(country?: string|null): string|null {
   const code=countryIsoCode(country);
   return code ? [...code].map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('') : null;
 }
+
+// Deduplicate aliases while retaining the directory's existing country codes.
+export const countryChoices = Array.from(new Map(Object.entries(countryCodes).map(([name,code])=>[code,{code,name:name.replace(/(^|\s)\S/g,letter=>letter.toUpperCase())}])).values()).sort((a,b)=>a.name.localeCompare(b.name));

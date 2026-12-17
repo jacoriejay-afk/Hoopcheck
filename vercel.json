@@ -223,7 +223,8 @@
       "fix/hoopreels-completed-scan-evidence": false,
       "fix/reel-wait-for-captions-before-scan": false,
       "fix/reel-worker-install-ffmpeg": false,
-      "fix/build27-profile-community-polish": false
+      "fix/build27-profile-community-polish": false,
+      "fix/build26-recording-polish-20261217": false
     }
   }
 }

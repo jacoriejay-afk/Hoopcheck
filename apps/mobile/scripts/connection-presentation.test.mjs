@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { visibleConnections, visibleFollowers, connectionPath } from '../src/native/connectionPresentation.ts';
+import { visibleConnections, visibleFollowers, connectionPath, connectionCounts } from '../src/native/connectionPresentation.ts';
 const id='11111111-1111-4111-8111-111111111111';
 const row=(type,account_type=type)=>({target_type:type,target_id:id,id,display_name:'Member',account_type,email:'must-not-project@example.test'});
 test('connection presentation retains website fan scope and drops malformed/unknown identities',()=>{
@@ -30,4 +30,13 @@ test('followers use the follower identity rather than the followed profile and r
  assert.deepEqual(fanRows.map(r=>r.target_id),[fan]);
  assert.deepEqual(visibleFollowers(inputs,id,'agent'),[]);
  assert.throws(()=>visibleFollowers({},id,'player'));
+});
+
+
+test("following counts match visible people, not teams or duplicate relationships",()=>{
+ const person="11111111-1111-4111-8111-111111111111",team="22222222-2222-4222-8222-222222222222",player="33333333-3333-4333-8333-333333333333";
+ const rows=[{target_type:"fan",target_id:person},{target_type:"fan",target_id:person},{target_type:"team",target_id:team},{target_type:"player",target_id:player},{target_type:"fan",target_id:"invalid"}];
+ assert.deepEqual(connectionCounts(rows,"player"),{people:2,teams:1});
+ assert.deepEqual(connectionCounts(rows,"fan"),{people:1,teams:1});
+ assert.throws(()=>connectionCounts(null,"player"));
 });

@@ -27,7 +27,7 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);
-  assert.match(tabs, /!reduced\?\{transform/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
+  assert.match(tabs, /!reduced\?\{transform/); assert.match(tabs,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed","\/settings","\/appearance","\/account\/attendance","\/account\/personal-attendance","\/teams","\/leagues","\/womens","\/womens\/leagues","\/coaches","\/players","\/connections"\]\.includes\(path\);/); assert.match(tabs,/floatingHome\?\{position:"absolute" as const/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 
@@ -40,7 +40,7 @@ test("Home safe-area header preserves glass controls and reserves the measured f
   assert.doesNotMatch(read("../components/TabBar.tsx"), /const floating = \[[^\]]*"\/dashboard"/);
   assert.match(home, /pointerEvents="none" accessible=\{false\} style=\{\[styles\.statusInset,\{height:insets\.top,backgroundColor:theme\.background\}\]\}/);
   assert.doesNotMatch(home, /(?:pinnedHeader|scrollViewport)[^\n]*paddingTop:[^\n]*insets\.top/);
-  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:scrollTop\}\]\}/);
+  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:scrollTop\},Platform\.OS==="ios"\?\{paddingBottom:insets\.bottom\+100\}:null\]\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);
