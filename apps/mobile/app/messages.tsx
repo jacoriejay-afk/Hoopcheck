@@ -1,3 +1,4 @@
+import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {ConversationList,type ConversationListHandle} from "../components/chat/ConversationList";
 import {privateGroupNoticeEvent} from "../../../lib/hoopgroups/private-group-notice-route";
@@ -819,9 +820,9 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1,borderBottomWidth:2,borderBottomColor:effectiveFilter===key?theme.accent:"transparent"})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("All"):words[key])}}>{key==="all"?ft("All"):words[key]}</Text></Pressable>)}
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
-      {loading&&!visibleThreads.length?<HoopCheckLoading compact label="Loading conversations…" />:null}
+      {loading&&!visibleThreads.length?<ContentLoadingPlaceholder variant="inbox" label="Loading conversations…" />:null}
       {offline?<Text style={{color:theme.muted}}>Reconnect to view or send messages.</Text>:null}
-      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:7,paddingVertical:12,alignItems:"center",paddingHorizontal:16}}>
+      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:10,paddingVertical:28,alignItems:"center",paddingHorizontal:16}}>
         <Ionicons name="chatbubbles-outline" size={32} color={theme.muted}/>
         <Text style={{color:theme.foreground,fontWeight:"800"}}>
           {effectiveFilter==="unread"?words.noUnread:effectiveFilter==="archived"?words.noArchived:mode==="requests"||effectiveFilter==="requests"?words.noRequests:words.noChats}
