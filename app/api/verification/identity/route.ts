@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
-import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
+import { native2MediaSessionAllowed } from "../../../../lib/native2/media-session";
+import { stripeHostedIdentityUrl } from "../../../../lib/auth/stripe-hosted-identity";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 
 
@@ -32,20 +33,20 @@ const privateHeaders = {"Cache-Control":"private, no-store"};
 const reply = (body: object, status = 200) => NextResponse.json(body,{status,headers:privateHeaders});
 
 export async function POST(req:Request){
-  const token=req.headers.get("authorization")?.replace(/^Bearer /,"");
+  const token=/^Bearer ([^\s]{1,8192})$/i.exec(req.headers.get("authorization")??"")?.[1];
   if(!token)return reply({error:"Authentication required"},401);
-  const native=req.headers.get("x-hoopcheck-identity-flow")==="native";
-  if(native && process.env.HOOPCHECK_NATIVE_IDENTITY_ENABLED!=="true")
+  const flow=req.headers.get("x-hoopcheck-identity-flow");
+  if(flow!==null && flow!=="app-hosted")return reply({error:"Unsupported verification flow."},400);
+  const hosted=flow==="app-hosted";
+  if(hosted && process.env.HOOPCHECK_HOSTED_IDENTITY_ENABLED!=="true")
     return reply({error:"In-app identity verification is not available yet."},503);
   if(!stripeIdentityModeConfigured())return reply({error:"Identity verification is temporarily unavailable."},503);
 
   const supabase=getSupabase(token);
   const {data:{user},error:userError}=await supabase.auth.getUser(token);
   if(userError||!user)return reply({error:"Invalid session"},401);
-  if(native){
-    try { if(assuranceForVerifiedUser(token,user).required) return reply({error:"Security verification required."},403); }
-    catch { return reply({error:"Session could not be verified."},401); }
-  }
+  if(hosted && !await native2MediaSessionAllowed(supabase,token,user))
+    return reply({error:"An active verified sign-in is required."},403);
 
   const admin=getAdminSupabase();
   const {data:profile,error:profileError}=await admin.from("profiles")
@@ -80,7 +81,7 @@ export async function POST(req:Request){
         session.livemode!==(process.env.VERCEL_ENV==="production"))
         return reply({error:"Verification session does not match this account."},403);
       if(session.status==="processing" || session.status==="verified"){
-        if(native)return reply({status:session.status});
+        if(hosted)return reply({status:session.status});
         return reply({error:"A verification is already submitted. Check your status before trying again."},409);
       }
       if(session.status==="canceled")session=null;
@@ -94,7 +95,7 @@ export async function POST(req:Request){
         options:{document:{require_matching_selfie:true}}
       },{idempotencyKey:`hoopcheck-identity-v2:${user.id}:${role}:${previous || "first"}`});
       if(session.status!=="requires_input"){
-        if(native && (session.status==="processing" || session.status==="verified"))return reply({status:session.status});
+        if(hosted && (session.status==="processing" || session.status==="verified"))return reply({status:session.status});
         return reply({error:"A verification is already submitted. Check your status before trying again."},409);
       }
       const {error:sessionSaveError}=await admin.from("identity_verification_sessions").upsert({
@@ -116,12 +117,15 @@ export async function POST(req:Request){
       .eq("account_type",role).eq("stripe_identity_verification_session_id",session.id).maybeSingle();
     if(readError)return reply({error:"Unable to confirm the verification session."},500);
     if(!current)return reply({error:"Verification session changed. Try again."},409);
-    if(!native)return reply({url:session.url,client_secret:session.client_secret,status:session.status});
+    if(!hosted)return reply({url:session.url,client_secret:session.client_secret,status:session.status});
 
-    // Session-specific ephemeral key only; never return document data or a web client secret.
-    const ephemeral=await stripe.ephemeralKeys.create({verification_session:session.id},{apiVersion:"2022-11-15"});
-    if(!ephemeral.secret)return reply({error:"Unable to open in-app identity verification."},502);
-    return reply({status:"requires_input",sessionId:session.id,ephemeralKeySecret:ephemeral.secret});
+    // Do not give the app a web client secret, native key, document, or
+    // provider session identifier; the first-party status route is authoritative.
+    if(!await native2MediaSessionAllowed(supabase,token,user))
+      return reply({error:"An active verified sign-in is required."},403);
+    const url=stripeHostedIdentityUrl(session.url);
+    if(!url)return reply({error:"Stripe did not provide a secure verification link."},502);
+    return reply({status:"requires_input",url});
   }catch{
     // Provider errors can contain request details. Do not log identity credentials.
     console.error("Unable to start Stripe Identity verification.");
@@ -130,7 +134,7 @@ export async function POST(req:Request){
 }
 
 export async function GET(req:Request){
-  const token=req.headers.get("authorization")?.replace(/^Bearer /,"");
+  const token=/^Bearer ([^\s]{1,8192})$/i.exec(req.headers.get("authorization")??"")?.[1];
   if(!token)return NextResponse.json({error:"Authentication required"},{status:401});
   if(!process.env.STRIPE_SECRET_KEY)return NextResponse.json({error:"Identity verification is not configured yet."},{status:503});
   if(!stripeIdentityModeConfigured())return NextResponse.json({error:"Identity verification is temporarily unavailable while payment configuration is verified."},{status:503});
@@ -147,7 +151,7 @@ export async function GET(req:Request){
     .eq("id",user.id).maybeSingle();
 
   if(profileLookupError){
-    console.error("Identity profile lookup failed:",profileLookupError);
+    console.error("Identity profile lookup failed.");
     return NextResponse.json({error:"Unable to check your identity verification right now."},{status:500});
   }
   if(!profile || !["player","coach"].includes(profile.account_type || ""))
@@ -163,11 +167,11 @@ export async function GET(req:Request){
     .eq("stripe_session_id",profile.stripe_identity_verification_session_id)
     .maybeSingle();
   if(savedSessionError){
-    console.error("Identity session ownership lookup failed:",savedSessionError);
+    console.error("Identity session ownership lookup failed.");
     return NextResponse.json({error:"Unable to verify identity session ownership."},{status:500});
   }
   if(!savedSession || savedSession.user_id!==user.id){
-    console.error("Identity session owner mismatch for user:",user.id);
+    console.error("Identity session owner mismatch.");
     return NextResponse.json({error:"Identity verification session does not belong to this account."},{status:403});
   }
 
@@ -175,19 +179,22 @@ export async function GET(req:Request){
   let session:Stripe.Identity.VerificationSession;
   try{
     session=await stripe.identity.verificationSessions.retrieve(profile.stripe_identity_verification_session_id);
-  }catch(error){
-    console.error("Stripe Identity status lookup failed:",error);
+  }catch{
+    console.error("Stripe Identity status lookup failed.");
     return NextResponse.json({error:"Unable to check your identity verification right now."},{status:502});
   }
 
   // Bind the Stripe object itself to the authenticated account and its role,
   // even if the local profile pointer or session registry is inconsistent.
   if(
+    session.id!==profile.stripe_identity_verification_session_id ||
+    session.livemode!==(process.env.VERCEL_ENV==="production") ||
+    session.type!=="document" || session.options?.document?.require_matching_selfie!==true ||
     session.client_reference_id!==user.id ||
     session.metadata?.user_id!==user.id ||
     session.metadata?.hoopcheck_role!==profile.account_type
   ){
-    console.error("Stripe Identity session metadata owner mismatch for user:",user.id);
+    console.error("Stripe Identity session metadata owner mismatch.");
     return NextResponse.json({error:"Identity verification session does not match this account."},{status:403});
   }
 
@@ -202,7 +209,7 @@ export async function GET(req:Request){
     .eq("stripe_identity_verification_session_id",session.id).select("id").maybeSingle();
 
   if(profileError){
-    console.error("Identity status profile update failed:",profileError);
+    console.error("Identity status profile update failed.");
     return NextResponse.json({error:"Verification completed but HoopCheck could not update your player badge."},{status:500});
   }
 
@@ -215,7 +222,7 @@ export async function GET(req:Request){
   }).eq("stripe_session_id",session.id).eq("user_id",user.id);
 
   if(sessionUpdateError){
-    console.error("Identity session status update failed:",sessionUpdateError);
+    console.error("Identity session status update failed.");
     return NextResponse.json({error:"Verification status was checked but HoopCheck could not save the session status."},{status:500});
   }
 

@@ -27,7 +27,6 @@ module.exports = ({ config }) => {
   plugins: [
     ...config.plugins,
     "./plugins/withAlternateIcons.cjs",
-    "./plugins/withStripeIdentity.cjs",
     ["@sentry/react-native/expo", {
       url: "https://sentry.io/",
       organization: process.env.SENTRY_ORG,

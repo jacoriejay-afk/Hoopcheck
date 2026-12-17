@@ -109,7 +109,3 @@ jobs:
             sleep "$((attempt * 45))"
           done
           exit 1
-      - name: Verify Stripe Identity bridge and app theme compile without signing
-        if: hashFiles('apps/mobile/plugins/withStripeIdentity.cjs') != ''
-        working-directory: apps/mobile/android
-        run: bash ../../../scripts/ci-gradle-maven-retry.sh ./gradlew :app:processDebugResources :app:compileDebugKotlin --no-daemon --stacktrace
