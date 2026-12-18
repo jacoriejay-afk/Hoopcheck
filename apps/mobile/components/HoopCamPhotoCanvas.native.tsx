@@ -110,7 +110,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
   </GlassSurface>:null}
   <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(8,insets.bottom),gap:6}}>
    {error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{error}</Text>:null}
-   <View style={{flexDirection:"row",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>{canSaveDraft?<Button secondary disabled={blocked} onPress={()=>void exportEdit("draft")}>{ct("saveDraft")}</Button>:null}<Button disabled={blocked} onPress={()=>void exportEdit("next")}>{exporting?st("preparing"):st("next")}</Button></View>
+   <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8}}>{canSaveDraft?<Button secondary disabled={blocked} onPress={()=>void exportEdit("draft")}>{ct("saveDraft")}</Button>:null}<View style={{flexGrow:1,flexBasis:96}}><Button disabled={blocked} onPress={()=>void exportEdit("next")}>{exporting?st("preparing"):st("next")}</Button></View></View>
   </GlassSurface>
   </View>
  </View>;

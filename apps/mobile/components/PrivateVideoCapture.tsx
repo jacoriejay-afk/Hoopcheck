@@ -216,9 +216,9 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   if(!direct||directReady||!accessVerified||!routeFocused||!foreground||busy||open!==null||invalid)return;
   void start().then(outcome=>{if(mounted.current&&outcome!=="interrupted")setDirectReady(true);});
  },[accessVerified,busy,direct,directReady,foreground,invalid,open,routeFocused,start]);
- async function highlightAction(action:"render"|"share"){
+ async function highlightAction(action:"render"|"share",approvedRender=false){
   const epoch=generation.current,local=draft.current,receipt=brandedRef.current;
-  if(purpose!=="highlight"||!highlightRendererAvailable()||!consent||!local||lock.current||!current(epoch))return;
+  if(purpose!=="highlight"||!highlightRendererAvailable()||!(action==="render"?approvedRender:consent)||!local||lock.current||!current(epoch))return;
   if(action==="share"&&(!receipt||receipt.sourceUri!==local||!brandToken.current))return;
   if(action==="render"&&receipt)return;
   const releaseSource=hoopCamPreviewLifetime.hold(local),releaseRender=receipt?hoopCamPreviewLifetime.hold(receipt.uri):undefined;
@@ -237,7 +237,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    let trim;
    try{trim=parseHoopCamTrim(trimStart,trimEnd);}catch{if(current(epoch))setMessage(ct("trimInvalid"));return;}
    try{validateHoopCamEdit({preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight});}catch(error){if(current(epoch))setMessage(error instanceof Error?error.message:"Invalid trim");return;}
-   const scope={owner,role,paidMembership,purpose,consent,stillCurrent,signal:controller.signal,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
+   const scope={owner,role,paidMembership,purpose,consent:action==="render"?approvedRender:consent,stillCurrent,signal:controller.signal,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
    if(action==="render"){
     const result=await renderPrivateHighlight(local,scope);
     if(!current(epoch)||draft.current!==local){discardPrivateHighlight(result);return;}
@@ -387,6 +387,17 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   {id:"spotlight",label:hoopCamTitle("spotlight"),icon:"locate-outline",available:hoopCamSpotlightAvailable()},
   {id:"titles",label:ct("titles"),icon:"basketball-outline",available:true}
  ];
+ const confirmRender=()=>{
+  const epoch=generation.current,original=draft.current;
+  if(!original||!current(epoch)||lock.current)return;
+  Alert.alert(hoopCamStudioText(language,"next"),ct("exportAsk"),[
+   {text:ft("Cancel"),style:"cancel"},
+   {text:ct("createHighlight"),onPress:()=>{
+    if(draft.current!==original||!current(epoch)||lock.current)return;
+    setConsent(true);setTool(null);void highlightAction("render",true);
+   }},
+  ]);
+ };
  const confirmDiscardRecording=()=>{Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:()=>clear()}]);};
  const studioToolsEnabled=hoopCamEditorAvailable();
  const visibleTools=tools.filter(item=>item.available);
@@ -413,7 +424,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
      </View>
      <GlassSurface navigation darkChrome style={{position:"absolute",top:insets.top+8,left:10,right:10,borderRadius:18,padding:4}}>
       <View style={{flexDirection:"row",justifyContent:"space-evenly",alignItems:"center",gap:4}}>
-       <Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});setPreviewVersion(v=>v+1);}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh-outline" size={22} color="#fff"/></Pressable>
+       {message===socialFeedbackText(language,"previewError")?<Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});setPreviewVersion(v=>v+1);}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh-outline" size={22} color="#fff"/></Pressable>:null}
        <Pressable accessibilityRole="button" accessibilityLabel={fitVideo?"Fill screen":"Fit entire video"} onPress={()=>setFitVideo(value=>!value)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name={fitVideo?"expand-outline":"contract-outline"} size={20} color="#fff"/></Pressable>
        <Text accessibilityRole="header" numberOfLines={1} style={{...t.type.navigationTitle,color:"#fff",flexShrink:1,textAlign:"center"}}>{branded?"Preview":"HoopCam Studio"}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel="Record replacement" disabled={busy||open!==null} onPress={()=>void start()} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={22} color="#fff"/></Pressable>
@@ -437,14 +448,9 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
       {hoopCamStoriesAvailable&&canWriteFeed&&publicationReceiptsEnabled&&hoopCamReelSourceEligible(branded)?<Button
         disabled={busy||!consent} onPress={()=>void submitVideoStory(branded)}>{confirmedStoryReceipt===branded?"Open HoopStories":"Send to HoopStories"}</Button>:null}
      </View>:<>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{checked:consent,disabled:busy}} disabled={busy} onPress={()=>setConsent(value=>!value)}
-       style={{minHeight:44,flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:4}}>
-       <Ionicons name={consent?"checkmark-circle":"ellipse-outline"} size={22} color={consent?t.accent:t.muted}/>
-       <Text style={{color:t.foreground,flexShrink:1}}>{ct(consent?"exportYes":"exportAsk")}</Text>
-      </Pressable>
-      <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+      <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:6}}>
        <Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>
-       <Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?ct("rendering"):hoopCamStudioText(language,"next")}</Button>
+       <Button disabled={busy||!loaded} onPress={confirmRender}>{busy?ct("rendering"):hoopCamStudioText(language,"next")}</Button>
       </View>
      </>}
     </GlassSurface>
