@@ -4,9 +4,9 @@ import {test} from "node:test";
 const source=readFileSync(new URL("../app/players/[id].tsx",import.meta.url),"utf8");
 test("profile routes remount all private view and report state when target or viewer changes",()=>{
   assert.match(source,/const id = typeof rawId === "string" \? rawId : ""/);
-  assert.match(source,/<PlayerAccess>\{viewer => <PlayerProfileDetails key=\{JSON\.stringify\(\[viewer\.id, viewer\.accountType, id\]\)\}/);
-  assert.match(source,/function PlayerProfileDetails\(\{ viewer, id \}/);
-  assert.match(source,/if \(!active\) return;\s*setPlayer\(result\)/);
+  assert.match(source,/<PlayerAccess>\{viewer => <PlayerProfileDetails key=\{JSON\.stringify\(\[viewer\.id, viewer\.accountType, id, section\]\)\}/);
+  assert.match(source,/function PlayerProfileDetails\(\{ viewer, id, startPosts \}/);
+  assert.match(source,/if\s*\(!active\)\s*return;[\s\S]{0,180}?setPlayer\(result\)/);
   assert.match(source,/return \(\) => \{ active = false; \}/);
 });
 test("profile reporting validates current profile and exact viewer before sending",()=>{

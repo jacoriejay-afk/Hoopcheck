@@ -96,6 +96,36 @@ export async function readFeedPage(client: SupabaseClient, userId: string, curso
   });
 }
 
+/** Permanent, approved posts for an already-visible profile. Never reuse feed
+ * cache, expose Stories, or bypass the viewer's RLS and archive preferences. */
+export async function readProfileFeedPage(client: SupabaseClient, viewerId: string, profileId: string, cursor?: FeedCursor, cancel?: AbortSignal) {
+  if (!uuid.test(viewerId) || !uuid.test(profileId) || (cursor && !validCursor(cursor))) throw Error("Invalid profile posts request");
+  const limit=6;
+  return withFeedReadSession(client,viewerId,async(header,signal)=>{
+    const verifyProfile=async()=>{
+      if(viewerId===profileId)return;
+      const [profile,block]=await Promise.all([
+        client.rpc("get_public_player_profile",{p_user_id:profileId}).setHeader("Authorization",header).abortSignal(signal),
+        client.from("user_blocks").select("blocked_id").eq("blocker_id",viewerId).eq("blocked_id",profileId).setHeader("Authorization",header).abortSignal(signal).maybeSingle(),
+      ]);
+      if(profile.error||!Array.isArray(profile.data)||!profile.data.some(row=>row.id===profileId)||block.error||block.data)throw Error("Profile unavailable");
+    };
+    await verifyProfile();
+    let query=readablePosts(client,new Date()).eq("author_id",profileId).neq("post_kind","story").is("expires_at",null)
+      .setHeader("Authorization",header).abortSignal(signal).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(limit+1);
+    if(cursor)query=query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
+    const result=await query;
+    const rows=result.data as unknown as FeedPost[]|null;
+    if(result.error||!Array.isArray(rows)||rows.length>limit+1||rows.some(row=>!row||!validCursor(row)||row.author_id!==profileId||row.post_kind==="story"||row.expires_at!==null)||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error("Profile posts unavailable");
+    const page=rows.slice(0,limit);
+    const archive=page.length?await client.from("feed_post_archives").select("post_id,user_id").eq("user_id",viewerId).in("post_id",page.map(row=>row.id)).setHeader("Authorization",header).abortSignal(signal):{data:[],error:null};
+    if(archive.error||!Array.isArray(archive.data)||archive.data.some(row=>row.user_id!==viewerId||!page.some(post=>post.id===row.post_id)))throw Error("Profile posts unavailable");
+    const hidden=new Set(archive.data.map(row=>row.post_id));
+    await verifyProfile();
+    return {posts:page.filter(row=>!hidden.has(row.id)),next:rows.length>limit?{id:page[page.length-1].id,created_at:page[page.length-1].created_at}:null};
+  },cancel);
+}
+
 const FOLLOWING_LIMIT = 500;
 const AUTHORS_PER_QUERY = 80;
 const followingTypes = ["player", "fan"] as const;

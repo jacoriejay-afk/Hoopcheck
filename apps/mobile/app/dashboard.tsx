@@ -15,6 +15,7 @@ import { HomeCourtside, HomeSocialShortcuts } from "../components/HomeCourtside"
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { AlertBell } from "../components/AlertBell";
+import { useActiveScreen } from "../src/native/useActiveScreen";
 import { GlassSurface } from "../components/GlassSurface";
 import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
@@ -56,6 +57,7 @@ export default function DashboardScreen() {
   const [headerHeight,setHeaderHeight]=useState<number>();
   const scrollTop=headerHeight??(insets.top+homeChromeHeight);
   const [search, setSearch] = useState("");
+  const activeChrome=useActiveScreen();
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [supportExpanded, setSupportExpanded] = useState(false);
@@ -133,7 +135,7 @@ export default function DashboardScreen() {
       {/* Float above scrolling content so iOS glass can sample what is behind it. */}
       <SafeAreaView pointerEvents="box-none" edges={["top"]} style={styles.pinnedHeader}
         onLayout={({nativeEvent:{layout}})=>setHeaderHeight(previous=>previous===layout.height?previous:layout.height)}>
-          <GlassSurface navigation branded fixedBackdrop clearChrome court={false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
+          <GlassSurface navigation branded fixedBackdrop clearChrome court={false} edgeTracer={activeChrome?"header":false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import PrivateCoverPhoto from "../../components/PrivateCoverPhoto";
 import SocialProfileHeader, { profileCover } from "../../components/SocialProfileHeader";
+import ProfileCourtPosts from "../../components/ProfileCourtPosts";
 import OwnProfilePostsGrid from "../../components/OwnProfilePostsGrid";
 import ProfileLatestPost from "../../components/ProfileLatestPost";
 import { getCachedSession, supabase } from "../../lib/supabase";
@@ -185,7 +186,7 @@ export default function ProfilePage() {
         </SocialProfileHeader>
         <SocialProfileStats userId={p.id} isOwn followTarget={p.account_type === "player" ? { type: "player", id: p.id } : null} />
         <nav className="hc-social-profile-nav" aria-label="Profile sections">
-          {p.account_type === "player" && <a href="#profile-posts" aria-current={section === "posts" ? "location" : undefined} onClick={() => openSection("posts")}>Posts</a>}
+          <a href="#profile-posts" aria-current={section === "posts" ? "location" : undefined} onClick={() => openSection("posts")}>Posts</a>
           <a href="#profile-about" aria-current={section === "about" ? "location" : undefined} onClick={() => openSection("about")}>About</a>
           <a href="#career-passport" aria-current={section === "career" ? "location" : undefined} onClick={() => openSection("career")}>Career</a>
           <details className="hc-profile-nav-more">
@@ -222,7 +223,7 @@ export default function ProfilePage() {
         {section === "posts" && <><details id="profile-latest-post" className="hc-profile-latest-disclosure">
           <summary>Latest post</summary><ProfileLatestPost userId={p.id} />
         </details>
-        {p.account_type === "player" && <div id="profile-posts"><OwnProfilePostsGrid userId={p.id} /></div>}</>}
+        <div id="profile-posts">{p.account_type === "player" ? <OwnProfilePostsGrid userId={p.id} /> : <ProfileCourtPosts key={p.id} profileId={p.id}/>}</div></>}
         </div>
         <div className="hc-profile-tab-content" hidden={section !== "career"}>
 
@@ -240,6 +241,7 @@ export default function ProfilePage() {
           <Link href="/membership" className="hc-profile-membership-link"><HoopIcon name="star" size={20} /><span>Membership &amp; Perks</span><HoopIcon name="chevron-right" size={18} /></Link>
           <div className="hc-profile-quick-grid">
             <Link href="/settings" className="hc-profile-quick-link"><HoopIcon name="settings" size={22} /><span>Settings</span></Link>
+            <Link href="/messages" className="hc-profile-quick-link"><HoopIcon name="message-square" size={22} /><span>HoopChat</span></Link>
             <Link href="/notifications" className="hc-profile-quick-link"><HoopIcon name="bell" size={22} /><span>Alerts</span></Link>
             <Link href="/search" className="hc-profile-quick-link"><HoopIcon name="search" size={22} /><span>Search</span></Link>
             <Link href="/creator-studio" className="hc-profile-quick-link"><HoopIcon name="users" size={22} /><span>Creator Studio</span></Link>

@@ -8,6 +8,8 @@ import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "ex
 import { useEntryTheme } from "../src/theme";
 import { chromeReflectionColors, courtChromeOpacity } from "../src/native/courtChrome";
 import { glassMaterial } from "../src/native/glassPreference";
+import { TipOffChromeTracer } from "./TipOffChromeMotion";
+import type { TipOffEdge } from "../src/motion/tipOffEdge";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 
 /**
@@ -16,7 +18,7 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false, fixedBackdrop = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, clearChrome = false, testID,
+  children, style, intensity, solid = false, native = true, navigation = false, fixedBackdrop = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, clearChrome = false, edgeTracer, testID,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -36,6 +38,8 @@ export function GlassSurface({
   translucentContent?: boolean;
   /** Persistent chrome that intentionally stays transparent, without a heavy court wash. */
   clearChrome?: boolean;
+  /** The focused top bar or main dock only; never put moving lights on cards. */
+  edgeTracer?: TipOffEdge | false;
   testID?: string;
 }) {
   const theme = useEntryTheme();
@@ -114,19 +118,27 @@ export function GlassSurface({
       <LinearGradient colors={["transparent",reflection.sheen,"transparent"]} locations={[0,.42,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:0,right:0,height:1}}/>
       <LinearGradient colors={["transparent",reflection.orange,"transparent"]} locations={[0,.63,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:0,right:0,height:1}}/>
     </View> : null}
-    {liveBackdrop && branded && motionKey !== undefined && !clearChrome ? <ChromeReflection motionKey={motionKey} /> : null}
+    {clearChrome && chromeLayers && !opaque ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+      style={[StyleSheet.absoluteFill,{borderRadius:shape,overflow:"hidden"}]}>
+      <LinearGradient colors={["transparent",theme.finish.highlight,"transparent"]} locations={[0,.38,1]}
+        start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",top:0,left:6,right:6,height:StyleSheet.hairlineWidth}}/>
+      <LinearGradient colors={["transparent",theme.finish.rim,"transparent"]} locations={[0,.65,1]}
+        start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:6,right:6,height:StyleSheet.hairlineWidth}}/>
+    </View> : null}
+    {liveBackdrop && branded && clearChrome && edgeTracer ? <TipOffChromeTracer edge={edgeTracer} radius={shape} dark={dark} /> : null}
+    {liveBackdrop && branded && edgeTracer === undefined && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} edgeOnly={clearChrome} /> : null}
     {children}
   </View>;
 }
 
 
 /** Never allocate a shared value or a UI-runtime animation for list/card glass. */
-function ChromeReflection({ motionKey }: { motionKey: string | number }) {
+function ChromeReflection({ motionKey, edgeOnly }: { motionKey: string | number; edgeOnly: boolean }) {
   const reduced = useMotionSetting();
-  return reduced ? null : <ChromeReflectionMotion motionKey={motionKey} />;
+  return reduced ? null : <ChromeReflectionMotion motionKey={motionKey} edgeOnly={edgeOnly} />;
 }
 
-function ChromeReflectionMotion({ motionKey }: { motionKey: string | number }) {
+function ChromeReflectionMotion({ motionKey, edgeOnly }: { motionKey: string | number; edgeOnly: boolean }) {
   const reflection = useSharedValue(1);
   useEffect(() => {
     cancelAnimation(reflection);
@@ -138,7 +150,7 @@ function ChromeReflectionMotion({ motionKey }: { motionKey: string | number }) {
     const progress = reflection.get();
     return { opacity: Math.sin(Math.PI * progress) * .24, transform: [{ translateX: (progress - .5) * 180 }, { skewX: "-24deg" }] };
   });
-  return <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{position:"absolute",top:0,bottom:0,left:"28%",width:"44%"},reflectionStyle]}>
+  return <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{position:"absolute",bottom:0,left:"28%",width:"44%",...(edgeOnly?{height:1}:{top:0})},reflectionStyle]}>
     <LinearGradient colors={["transparent","#FF5A1F","transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
   </Animated.View>;
 }

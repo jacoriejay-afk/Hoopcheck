@@ -4,7 +4,7 @@ const base=process.env.NATIVE_TEST_URL||'http://127.0.0.1:8106';if(!['127.0.0.1'
 async function verify(browser,theme,role){
  const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});const uid='11111111-1111-4111-8111-111111111111',exp=Math.floor(Date.now()/1000)+3600;
  const user={id:uid,aud:'authenticated',role:'authenticated',email:'fixture@example.test',factors:[]};const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp,role:'authenticated',aal:'aal1'})).toString('base64url')+'.fixture';
- const calls=[],errors=[];let membershipReads=0,failNextMembership=false;await context.routeWebSocket('**/*',socket=>socket.close());
+ const calls=[],errors=[];const post='22222222-2222-4222-8222-222222222222';let membershipReads=0,profileReads=0,failNextMembership=false;await context.routeWebSocket('**/*',socket=>socket.close());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());if(url.origin===new URL(base).origin)return route.continue();
   const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(body)});
@@ -53,13 +53,31 @@ async function verify(browser,theme,role){
     return json(3);
   }
   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/feed_posts'){
-    assert.equal(route.request().method(),'HEAD','Account activity requests counts only');
+    const method=route.request().method();
+    assert.equal(url.searchParams.get('author_id'),'eq.'+uid,'Posts stay owner-scoped');
+    assert.equal(route.request().headers().authorization,`Bearer ${token}`);
+    assert.equal(url.searchParams.get('status'),'eq.approved');
+    if(method==='GET'){
+      profileReads++;
+      assert.equal(url.searchParams.get('post_kind'),'neq.story');
+      assert.equal(url.searchParams.get('expires_at'),'is.null');
+      assert.equal(url.searchParams.get('limit'),'7','Gallery reads one bounded page');
+      return json([{id:post,author_id:uid,created_at:'2026-12-17T12:00:00Z',expires_at:null,post_kind:'discussion',body:'My profile gallery fixture'}]);
+    }
+    assert.equal(method,'HEAD','Account activity requests counts only');
     assert.equal(url.searchParams.get('select'),'id');
     assert.equal(url.searchParams.get('author_id'),'eq.'+uid,'Counts stay owner-scoped');
     assert.ok((route.request().headers().prefer||'').includes('count=exact'));
     assert.equal(url.searchParams.get('status'),'eq.approved');
     assert.match(url.searchParams.get('or')||'',/^\(expires_at\.is\.null,expires_at\.gt\./);
     return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});
+  }
+  if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/feed_post_archives'){
+    assert.equal(route.request().method(),'GET');
+    assert.equal(route.request().headers().authorization,`Bearer ${token}`);
+    assert.equal(url.searchParams.get('user_id'),'eq.'+uid);
+    assert.equal(url.searchParams.get('post_id'),`in.(${post})`);
+    return json([]);
   }
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture member',accountType:role},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:true,canUseLiveGameHub:role==='player'||role==='fan',canUseLiveGameChat:role==='player'||role==='fan',canSwitchBasketballSide:role==='fan',canUseFanGroups:role==='fan'}});
   if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
@@ -79,11 +97,18 @@ async function verify(browser,theme,role){
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
   const studioRead=page.waitForResponse(response=>new URL(response.url()).origin==='https://api.test'&&new URL(response.url()).pathname==='/api/network/creator-studio'&&response.request().method()==='GET'&&response.ok());
-  await page.goto(base+'/account');await page.getByRole('heading',{name:'Fixture member',exact:true}).waitFor();await studioRead;
+  await page.goto(base+'/account');await page.getByRole('heading',{name:'Fixture member',exact:true}).waitFor();
+  await studioRead;
   const creatorBadge=page.getByTestId('account-member-card').filter({visible:true}).getByTestId('account-creator-profile-tag');
   // Match the label itself: the badge container includes the sparkles icon-font glyph on web.
   if(role==='player')await creatorBadge.getByTestId('account-creator-profile-tag-label').filter({hasText:/^Creator$/,visible:true}).first().waitFor();
   else assert.equal(await creatorBadge.count(),0,'unpublished or restricted showcases must not render a Creator tag');
+  assert.equal(profileReads,0,'Account entry reads metadata only until Posts opens');
+  const profilePosts=page.getByTestId('profile-posts-link');
+  await profilePosts.click();
+  await page.getByRole('link',{name:'Open post: My profile gallery fixture',exact:true}).waitFor();
+  assert.equal(profileReads,1,'Opening Posts loads one approved, owner-scoped page');
+  await profilePosts.click();
   await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).click();
   await page.getByRole('heading',{name:'Your membership',exact:true}).waitFor(); await page.getByText('HOOPCHECK MEMBERSHIP',{exact:true}).waitFor();await page.getByText('Stripe · active',{exact:true}).waitFor();
   for(const appOnly of ['Restore purchases','Manage Apple subscription'])assert.equal(await page.getByRole('button',{name:appOnly,exact:true}).count(),0);

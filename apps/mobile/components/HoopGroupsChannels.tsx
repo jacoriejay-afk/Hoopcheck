@@ -735,7 +735,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           const own = post.author_id === userId;
           const approved = post.moderation_status === "approved";
           return <View key={post.id} testID="hoopgroups-discussion-post"
-            style={{borderBottomWidth:1,borderColor:theme.border,backgroundColor:sharedCommentVisible&&commentHint===post.id?theme.accentSurface:theme.surface,padding:theme.spacing.md,gap:theme.spacing.sm}}>
+            style={{borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.card,backgroundColor:sharedCommentVisible&&commentHint===post.id?theme.accentSurface:theme.surface,padding:theme.spacing.md,gap:theme.spacing.sm}}>
           <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
             <View accessible={false} style={{width:38,height:38,borderRadius:19,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}>
               <Ionicons accessible={false} name={own?"person-outline":"people-outline"} color={theme.accentText} size={19}/>

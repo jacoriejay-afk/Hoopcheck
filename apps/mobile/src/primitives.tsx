@@ -24,7 +24,7 @@ export function Button({ children, secondary = false, style, accessibilityState,
     if (parts.every(part => typeof part === "string" || typeof part === "number")) return <Text style={labelStyle(parts.join(""))}>{value}</Text>;
     return parts.map((part, index) => typeof part === "string" || typeof part === "number" ? <Text key={index} style={labelStyle(String(part))}>{part}</Text> : part);
   };
-  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderRadius: t.radius.control, borderWidth: secondary ? 1 : 0, borderColor: state.pressed && !props.disabled ? t.accent : t.border, backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : "transparent") : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
+  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderCurve: "continuous", borderRadius: t.radius.control, borderWidth: secondary ? 1 : StyleSheet.hairlineWidth, borderColor: state.pressed && !props.disabled ? t.accent : secondary ? t.border : "rgba(255,255,255,.30)", backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : t.surface) : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
     {state => content(typeof children === "function" ? children(state) : children)}
   </Pressable>;
 }
@@ -36,7 +36,7 @@ export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
   return <TextInput keyboardAppearance={t.dark ? "dark" : "light"} placeholderTextColor={t.muted} selectionColor={t.accent} {...props}
     onFocus={event => { setFocused(true); onFocus?.(event); }}
     onBlur={event => { setFocused(false); onBlur?.(event); }}
-    style={[{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingHorizontal: t.spacing.xs, borderBottomWidth: focused && editable ? 2 : 1, borderColor: focused && editable ? t.accent : t.border, color: t.foreground, backgroundColor: "transparent", ...type("body",props.value||props.defaultValue||props.placeholder||"") }, style]} />;
+    style={[{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingHorizontal: t.spacing.sm, borderRadius: 10, borderBottomWidth: focused && editable ? 2 : 1, borderColor: focused && editable ? t.accent : t.border, color: t.foreground, backgroundColor: t.surface, ...type("body",props.value||props.defaultValue||props.placeholder||"") }, style]} />;
 }
 export function Chip({ children }: { children: string }) {
   const t = useEntryTheme();

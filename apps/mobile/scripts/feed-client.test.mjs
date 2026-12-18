@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readFollowingFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, deleteOwnedFeedComment, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readProfileFeedPage, readFollowingFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, deleteOwnedFeedComment, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -557,4 +557,42 @@ test('following batches preserve the server microsecond timestamp before applyin
   assert.equal(page.posts[0].id,second.id);
   assert.equal(page.posts.length,20);
   assert.deepEqual(page.next,{id:base[2].id,created_at:base[2].created_at});
+});
+
+test("profile posts are approved, permanent, exact-author and viewer-archive scoped",async()=>{
+ const calls=[],profile=id(30),rows=Array.from({length:7},(_,i)=>({...post(i),author_id:profile,post_kind:"post"}));
+ const db=signedClient(async input=>{
+   const u=new URL(String(input));calls.push(u);
+   if(u.pathname.endsWith("/rpc/get_public_player_profile"))return Response.json([{id:profile}]);
+   if(u.pathname.endsWith("/user_blocks"))return Response.json([]);
+   if(u.pathname.endsWith("/feed_posts"))return Response.json(rows);
+   if(u.pathname.endsWith("/feed_post_archives"))return Response.json([{post_id:rows[0].id,user_id:uid}]);
+   throw Error("unexpected query");
+ });
+ const page=await readProfileFeedPage(db,uid,profile);
+ assert.deepEqual(page.posts.map(p=>p.id),rows.slice(1,6).map(p=>p.id));
+ assert.deepEqual(page.next,{id:rows[5].id,created_at:rows[5].created_at});
+ const query=calls.find(u=>u.pathname.endsWith("/feed_posts")).searchParams;
+ assert.equal(query.get("author_id"),"eq."+profile);
+ assert.equal(query.get("status"),"eq.approved");
+ assert.equal(query.get("expires_at"),"is.null");
+ assert.equal(query.get("post_kind"),"neq.story");
+ assert.equal(query.get("limit"),"7");
+ assert.equal(calls.filter(u=>u.pathname.endsWith("/rpc/get_public_player_profile")).length,2);
+ assert.equal(calls.find(u=>u.pathname.endsWith("/feed_post_archives")).searchParams.get("user_id"),"eq."+uid);
+ await readProfileFeedPage(db,uid,profile,page.next);
+ assert.match(calls.filter(u=>u.pathname.endsWith("/feed_posts"))[1].searchParams.getAll("or")[1],/id.lt/);
+});
+test("profile posts fail closed for hidden profile, block, wrong author, story or foreign archive",async()=>{
+ const profile=id(30);
+ for(const bad of ["hidden","block","author","story","expiry","archive"]) {
+  const db=signedClient(async input=>{
+   const u=new URL(String(input));
+   if(u.pathname.endsWith("/rpc/get_public_player_profile"))return Response.json(bad==="hidden"?[]:[{id:profile}]);
+   if(u.pathname.endsWith("/user_blocks"))return Response.json(bad==="block"?[{blocked_id:profile}]:[]);
+   if(u.pathname.endsWith("/feed_posts"))return Response.json([{...post(1),author_id:bad==="author"?uid:profile,post_kind:bad==="story"?"story":"post",expires_at:bad==="expiry"?now.toISOString():null}]);
+   return Response.json(bad==="archive"?[{user_id:profile,post_id:id(1)}]:[]);
+  });
+  await assert.rejects(readProfileFeedPage(db,uid,profile),/Profile/);
+ }
 });

@@ -1,3 +1,6 @@
+import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
+import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { chromeMaximumWidth } from "../src/native/secondaryChrome";
 import { memo, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
@@ -102,7 +105,14 @@ export const TabBar=memo(function TabBar(){
   const cameraInk=theme.onButton;
   const selected=mainDockSelection(path,dockLayout==="feed"||dockLayout==="chat-feed");
   const localized=(label:string)=>nativeNavigationText(language,label);
-  const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"Notifications",href:"/notifications"}],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
+  const socialShortcuts:{label:string;href:Href}[]=[{label:"HoopFeed",href:"/feed"},{label:"HoopGroups",href:"/hoopgroups"},...(nativeCuratedReelsEnabled&&account?.features.canReadHoopFeed?[{label:"Reels",href:"/reels" as const}]:[])];
+  const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={
+    home:[...socialShortcuts,...(gameSchedulePublished&&account?.features.canUseLiveGameHub?[{label:"Game Schedule",href:"/fan-live" as const}]:[]),{label:"Notifications",href:"/notifications"}],
+    explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"},...(canBrowsePlayers(account?.user.accountType)?[{label:"Players",href:"/players" as const}]:[]),...socialShortcuts],
+    camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"HoopGroups",href:"/hoopgroups"},...(nativeCuratedReelsEnabled&&account?.features.canReadHoopFeed?[{label:"Reels",href:"/reels" as const}]:[]),{label:"Notifications",href:"/notifications"}],
+    messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"},{label:"HoopGroups",href:"/hoopgroups"}],
+    profile:[{label:"Connections",href:"/connections"},{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}],
+  };
   const tabs=visibleMainDock(dockLayout).filter(item=>item.id!=="camera"||Platform.OS!=="web");
   function renderTab(item: typeof tabs[number]) {
           const cameraAccent=item.id==="camera"&&cameraStatus.accent;
@@ -125,7 +135,9 @@ export const TabBar=memo(function TabBar(){
             android_ripple={android?{color:theme.glassBrandTint,borderless:false}:undefined}
             style={({pressed})=>({flex:1,minWidth:0,minHeight:54,paddingVertical:android?3:0,alignItems:"center",justifyContent:"center",borderRadius:24,overflow:android?"hidden":"visible",opacity:pressed&&!android ? .75 : 1})}>
             <View style={{width:item.id==="camera"?44:android?54:40,height:item.id==="camera"?44:android?30:38,borderRadius:item.id==="camera"&&android?14:22,
-              backgroundColor:cameraAccent?cameraFill:current?theme.chrome.selected:"transparent",alignItems:"center",justifyContent:"center"}}>
+              backgroundColor:cameraAccent?cameraFill:current?theme.chrome.selected:"transparent",
+              borderWidth:!android&&(current||cameraAccent)?StyleSheet.hairlineWidth:0,
+              borderColor:cameraAccent?"rgba(255,255,255,.42)":theme.glassBorder,alignItems:"center",justifyContent:"center"}}>
               <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced}
                 ink={cameraAccent?cameraInk:current&&!android?theme.accentText:theme.foreground}
                 quiet={cameraAccent?cameraInk:android?theme.muted:theme.foreground}/>
@@ -146,8 +158,8 @@ export const TabBar=memo(function TabBar(){
     <View testID="native-tab-bar-content" pointerEvents="box-none" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),gap:split?8:0,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       {split?<View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
         style={[StyleSheet.absoluteFillObject,{flexDirection:"row",direction:nativeDirection(language),gap:8}]}>
-        <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4}}>{null}</GlassSurface>
-        <GlassSurface navigation fixedBackdrop clearChrome testID="tip-off-profile-glass" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1}}>{null}</GlassSurface>
+        <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4}}>{null}</GlassSurface>
+        <GlassSurface navigation branded fixedBackdrop clearChrome testID="tip-off-profile-glass" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1}}>{null}</GlassSurface>
       </View>:null}
       <View pointerEvents="box-none" style={{flex:split?4:1,flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:split?5:0}}>
         {tabs.filter(item=>!split||item.id!=="profile").map(renderTab)}

@@ -9,7 +9,7 @@ import { useEntryTheme } from "../src/theme";
 type Variant = "teams" | "leagues" | "players" | "profile" | "fixtures" | "feed" | "comments" | "inbox";
 
 function Bone({color,style}:{color:string;style:ViewStyle}){
-  return <View style={[{backgroundColor:color,borderRadius:5},style]}/>;
+  return <View style={[{backgroundColor:color,borderRadius:7},style]}/>;
 }
 
 // Static footprint immediately; a single UI-thread opacity pulse starts only
@@ -26,11 +26,11 @@ export function ContentLoadingPlaceholder({label,variant}:{label:string;variant:
     return ()=>{clearTimeout(start);cancelAnimation(opacity);};
   },[active,opacity,reduced]);
   const pulse=useAnimatedStyle(()=>({opacity:opacity.get()}));
-  const color=theme.border;
+  const color=theme.elevatedSurface;
   return <View accessible accessibilityRole="progressbar" accessibilityState={{busy:true}} accessibilityLabel={label} accessibilityLiveRegion="polite" pointerEvents="none">
     <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[{gap:variant==="fixtures"?theme.spacing.sm:theme.spacing.xs},!reduced&&active?pulse:null]}>
       {variant==="profile"?<>
-        <View style={{gap:12,paddingVertical:8}}><Bone color={color} style={{height:95,width:"100%",borderRadius:theme.radius.card}}/>
+        <View style={{gap:12,paddingVertical:8}}><Bone color={color} style={{height:104,width:"100%",borderRadius:theme.radius.card}}/>
           <View style={{flexDirection:"row",gap:12,alignItems:"center"}}><Bone color={color} style={{width:58,height:58,borderRadius:29}}/><View style={{flex:1,gap:7}}><Bone color={color} style={{height:18,width:"63%"}}/><Bone color={color} style={{height:10,width:"38%"}}/></View></View>
           <View style={{flexDirection:"row",gap:10}}>{[0,1,2].map(i=><Bone key={i} color={color} style={{flex:1,height:22}}/>)}</View>
         </View>

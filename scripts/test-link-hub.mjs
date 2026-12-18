@@ -24,7 +24,7 @@ test("bio destinations exist and use native logo/fonts and guest-only nav", () =
 
 import { getWebTabOwner } from "../lib/web-tab-owner.mjs";
 test("web tab ownership follows the app on nested destinations", () => {
-  const cases = {Home:["/","/dashboard","/team-hub","/live-games","/fan-live"],HoopFeed:["/feed","/fan-feed","/reels","/hoopgroups","/team-hub/groups/123"],Search:["/search","/directory","/teams/123","/womens/leagues/123","/players/123","/coaches/123"],Alerts:["/notifications","/messages/123"],Account:["/account/security","/profile","/membership","/settings"]};
+  const cases = {Home:["/","/dashboard","/team-hub","/live-games","/fan-live"],HoopFeed:["/feed","/fan-feed","/reels","/hoopgroups","/team-hub/groups/123"],Search:["/search","/directory","/teams/123","/womens/leagues/123","/players/123","/coaches/123"],Alerts:["/notifications"],HoopChat:["/messages","/messages/123"],Account:["/account/security","/profile","/membership","/settings"]};
   for (const [tab, routes] of Object.entries(cases)) for (const route of routes) assert.equal(getWebTabOwner(route), tab, route);
   for (const route of ["/login","/admin","/team-hub-other","/feedback"]) assert.equal(getWebTabOwner(route), null, route);
 });

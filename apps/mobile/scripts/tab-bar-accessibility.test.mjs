@@ -1,3 +1,4 @@
+import {tipOffFinish} from "../src/native/tipOffPalette.ts";
 import {hoopCamDockState} from "../src/native/hoopCamDockState.ts";
 import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
 import {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap} from "../src/native/mainDock.ts";
@@ -31,6 +32,9 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
   let status={path,accountType,loading,securityOwner:"fixture-owner",phase:"ready"};
   const Status=React.createContext(status);
   const stubs = {
+    '../src/native/nativeReelCatalog': {nativeCuratedReelsEnabled:true},
+    '../../../lib/game-schedule/release': {gameSchedulePublished:false},
+    '../src/native/playerProfiles': {canBrowsePlayers: role => ["player","coach","agent","scout","manager","club_admin"].includes(role)},
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
     '../src/native/featureCopy': {nativeFeatureText:(_language,text)=>text},
@@ -62,6 +66,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     },
     'expo-router': { usePathname: () => React.useContext(Status).path, useRouter: () => ({ navigate: route => navigations.push(route), push: route => navigations.push(route), setParams: params => navigations.push(params) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
+    './TipOffChromeMotion': { TipOffChromeTracer: () => null },
     './Sheet': { Sheet: ({open,children})=>open?React.createElement('Sheet',null,children):null },
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../src/native/reducedTransparency': { observeReducedTransparency },
@@ -76,7 +81,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/motion/Provider': { useMotionSetting: () => reduceMotion },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
     '../src/native/haptics': { useHaptics: () => value => feedback.push(value) },
-    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', button: '#f60', onButton: '#000', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
+    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', finish: tipOffFinish(false,platform), chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', button: '#f60', onButton: '#000', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
     '../../../lib/mobile-copy/messaging-copy': { messagingCopy },
     '../src/native/network': { useNetwork: () => ({ offline }) },
@@ -223,8 +228,10 @@ test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on th
       assert.equal(glass.length,reduceTransparency?0:2);
       if(!reduceTransparency){
         assert.ok(glass.every(view=>view.props.glassEffectStyle==="clear"));
-        assert.equal(dock.findAllByType("LinearGradient").length,0);
-      }
+        const rims=dock.findAllByType("LinearGradient");
+        assert.equal(rims.length,4);
+        assert.ok(rims.every(rim=>rim.props.style.height===1&&rim.props.style.left===6&&rim.props.style.right===6),"Only edge glints, never a face wash");
+      } else assert.equal(dock.findAllByType("LinearGradient").length,0);
     } finally {await act(async()=>tree.unmount());}
   }
 });

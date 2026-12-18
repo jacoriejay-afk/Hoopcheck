@@ -12,7 +12,7 @@ test("native glass navigation is clear without opaque overlays; content remains 
   assert.match(glass, /const chromeLayers = branded && navigation && !solid && material !== "solid"\s*&& \(Platform\.OS !== "ios" \|\| !reduceTransparency\) && \(fixedBackdrop \|\| translucentContent\)/);
   assert.match(glass, /chromeLayers && !clearChrome \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
   assert.match(glass, /const liveBackdrop = chromeCanSample && !opaque && Platform\.OS === "ios"/);
-  assert.match(glass, /liveBackdrop && branded && motionKey !== undefined[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
+  assert.match(glass, /liveBackdrop && branded && edgeTracer === undefined && motionKey !== undefined[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
   assert.match(glass, /glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, chromeCanSample\)/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
