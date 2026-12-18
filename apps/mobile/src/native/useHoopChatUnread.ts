@@ -1,9 +1,11 @@
+import {directMessagesClient} from "../../../../lib/hoopchat/dm1-client";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { supabase } from "../lib/supabase";
 import { readAllUnread } from "./hoopChatServerInbox";
 import { withHoopChatDeadline } from "./hoopChatLoad";
 
+const dmEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true";
 const enabled=process.env.EXPO_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED==="true";
 const invalidations=new Set<(owner:string)=>void>();
 export function invalidateHoopChatUnread(owner:string){
@@ -45,5 +47,29 @@ export function useHoopChatUnread(owner:string|null,offline:boolean){
     void refresh();
     return ()=>{alive=false;ticket.abort();clearInterval(timer);foreground.remove();auth.data.subscription.unsubscribe();invalidations.delete(invalidate);};
   },[owner,offline]);
-  return enabled&&!offline&&result&&result.owner===owner?result.count:0;
+  const [direct,setDirect]=useState<{owner:string;count:number}|null>(null);
+  useEffect(()=>{
+    if(!dmEnabled||!owner||offline)return;
+    const controller=new AbortController();
+    const api=directMessagesClient(supabase,owner);
+    let busy=false,again=false;
+    async function reload(){
+      if(controller.signal.aborted||AppState.currentState!=="active")return;
+      if(busy){again=true;return;}busy=true;
+      try{
+        const count=await api.unread(controller.signal);
+        if(!controller.signal.aborted)setDirect({owner:owner!,count});
+      }catch{if(!controller.signal.aborted)setDirect(null);}
+      finally{busy=false;if(again){again=false;void reload();}}
+    }
+    const listener=AppState.addEventListener("change",state=>{if(state==="active")void reload();});
+    const channel=supabase.channel("hoop-dm1-badge:"+owner).on("postgres_changes",
+      {event:"*",schema:"public",table:"hoop_dm_signals",filter:"member_id=eq."+owner},()=>void reload())
+      .subscribe(status=>{if(status==="SUBSCRIBED")void reload();});
+    const timer=setInterval(()=>void reload(),30000);
+    void reload();
+    return()=>{controller.abort();clearInterval(timer);listener.remove();void supabase.removeChannel(channel);};
+  },[offline,owner]);
+  const legacy=enabled&&!offline&&result?.owner===owner?result?.count??0:0;
+  return legacy+(dmEnabled&&!offline&&direct?.owner===owner?direct?.count??0:0);
 }

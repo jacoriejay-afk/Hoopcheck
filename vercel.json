@@ -224,15 +224,17 @@
       "fix/reel-wait-for-captions-before-scan": false,
       "fix/reel-worker-install-ffmpeg": false,
       "fix/build27-profile-community-polish": false,
-      "design/asphalt-home-native": false,
       "fix/build26-recording-polish-20261217": false,
-      "polish/ios-tipoff-interaction": false,
+      "fix/build26-ios-turbomodule-crash": false,
       "fix/ios-feature-discovery-holds": false,
       "fix/temporarily-pause-game-schedule": false,
       "fix/ios-apple-authenticator-handoff": false,
+      "design/asphalt-home-native": false,
+      "polish/ios-tipoff-interaction": false,
       "feature/share-1-branded-cards": false,
       "fix/hoopfeed-comment-polish": false,
-      "perf/native-directory-perf-3": false
+      "perf/native-directory-perf-3": false,
+      "feature/dm-1-basic-hoopchat": false
     }
   }
 }

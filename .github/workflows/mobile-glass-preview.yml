@@ -7,6 +7,7 @@ on:
       - "apps/mobile/scripts/ios-glass-preview/**"
       - "apps/mobile/components/glass-appearance-picker.tsx"
       - "apps/mobile/src/native/glassPreference.ts"
+      - "apps/mobile/plugins/withIosTurboModuleExceptionRepair.cjs"
   workflow_dispatch:
 
 permissions:
@@ -19,7 +20,7 @@ jobs:
   ios-screenshot:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: macos-26
-    timeout-minutes: 72
+    timeout-minutes: 92
     defaults:
       run:
         working-directory: apps/mobile

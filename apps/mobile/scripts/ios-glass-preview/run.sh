@@ -22,13 +22,13 @@ python3 scripts/ios-passport-smoke/run-bounded-xctest.py --log "$out/boot.log" -
 xcrun simctl status_bar "$device" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || echo "Simulator status-bar styling is unavailable; continuing with native captures."
 xcrun simctl ui "$device" appearance light
 ruby scripts/ios-glass-preview/add-ui-test.rb
-# A clean native Release build can take 35–40 minutes. Give XCUI its own
-# deadline so a healthy compile cannot consume the screenshot window.
+# React Native now compiles from source for the crash repair. Give that
+# cold build its own bounded window without changing the XCUI deadline.
 build_args=(-workspace ios/HoopCheck.xcworkspace -scheme HoopCheck
   -configuration Release -sdk iphonesimulator -destination "id=$device"
   -derivedDataPath "$out/derived" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
 if ! python3 scripts/ios-passport-smoke/run-bounded-xctest.py \
-  --log "$out/workflow-build.log" --timeout-seconds 2700 -- \
+  --log "$out/workflow-build.log" --timeout-seconds 3900 -- \
   xcodebuild build-for-testing "${build_args[@]}"; then
   tail -100 "$out/workflow-build.log"
   exit 1
