@@ -14,7 +14,7 @@ import {getStoryRailViews,subscribeStoryRailViews,syncStoryRailViewAccount} from
 supabase.auth.onAuthStateChange((_event,session)=>syncStoryRailViewAccount(session?.user.id??null));
 const reviewedVideo=process.env.EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED==="true";
 /** Each focus reauthorizes the rail; no media grants or cross-account cache. */
-export function HoopStoriesRail({uid,canWrite,onOpen,refreshVersion=0,blockedIds=[]}:{uid:string;canWrite:boolean;onOpen:(id?:string)=>void;refreshVersion?:number;blockedIds?:readonly string[]}){
+export function HoopStoriesRail({uid,canWrite,onOpen,onCreate,refreshVersion=0,blockedIds=[]}:{uid:string;canWrite:boolean;onOpen:(id?:string)=>void;onCreate:()=>void;refreshVersion?:number;blockedIds?:readonly string[]}){
  const t=useEntryTheme(),haptic=useHaptics();
  const [page,setPage]=useState<{owner:string;rows:Story[]}|null>(null);
  const [now,setNow]=useState(Date.now);
@@ -53,15 +53,16 @@ export function HoopStoriesRail({uid,canWrite,onOpen,refreshVersion=0,blockedIds
   if(!storyVisible(row,time)||blockedIds.includes(row.author_id)){setNow(time);return;}
   open(row.id);
  },[blockedIds,open]);
+ const create=useCallback(()=>{haptic("tab");onCreate();},[haptic,onCreate]);
  const hasOwnStory=authors.some(row=>row.author_id===uid);
  return <View testID="hoopstories-rail" style={{gap:6}}>
   <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
    <Pressable accessibilityRole="button" onPress={()=>open()} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground,fontSize:16,fontWeight:"700"}}>HoopStories</Text><Ionicons name="chevron-forward" size={19} color={t.accent}/></Pressable>
-   {canWrite&&hasOwnStory?<Pressable testID="hoopstories-create-more" accessibilityRole="button" accessibilityLabel="Create a Story" onPress={()=>open()} style={{minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}><Ionicons name="add" size={24} color={t.accent}/></Pressable>:null}
+   {canWrite&&hasOwnStory?<Pressable testID="hoopstories-create-more" accessibilityRole="button" accessibilityLabel="Create a Story" onPress={create} style={{minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}><Ionicons name="add" size={24} color={t.accent}/></Pressable>:null}
   </View>
   {appActive&&failed?<Pressable testID="hoopstories-rail-retry" accessibilityRole="button" onPress={()=>setRetry(value=>value+1)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.muted}}>Stories couldn’t load. Tap to retry.</Text></Pressable>:null}
   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingBottom:4}}>
-   {!hasOwnStory?<Pressable testID="hoopstories-your-story" accessibilityRole="button" accessibilityLabel={canWrite?"Create a Story":"Open Stories"} onPress={()=>open()} style={{width:76,alignItems:"center",gap:5,minHeight:86}}><HoopStoryRing animate={false} selected={false}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={canWrite?"add":"images-outline"} size={25} color={t.accent}/></View></HoopStoryRing><Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{canWrite?"Your Story":"Stories"}</Text></Pressable>:null}
+   {!hasOwnStory?<Pressable testID="hoopstories-your-story" accessibilityRole="button" accessibilityLabel={canWrite?"Create a Story":"Open Stories"} onPress={canWrite?create:()=>open()} style={{width:76,alignItems:"center",gap:5,minHeight:86}}><HoopStoryRing animate={false} selected={false}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={canWrite?"add":"images-outline"} size={25} color={t.accent}/></View></HoopStoryRing><Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{canWrite?"Your Story":"Stories"}</Text></Pressable>:null}
    {authors.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member",count=storyCounts.get(row.author_id)??1,unseen=firstUnseen.get(row.author_id);return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={"View Story by "+name} accessibilityHint={`${unseen?"Unseen Story":"Viewed Stories"}${count>1?`; ${count} Stories loaded`:""}`} onPress={()=>openStory(unseen??row)} style={{width:76,minHeight:86,alignItems:"center",gap:5}}><HoopStoryRing selected={false} viewed={!unseen} animate={Boolean(unseen)&&index<8}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={name} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{name}</Text></Pressable>;})}
   </ScrollView>
  </View>;

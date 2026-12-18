@@ -6,7 +6,7 @@ import {hoopCamPreviewLifetime} from "../src/native/hoopCamPreviewLifetime";
 export type HoopCamPlayback={durationSeconds:number;currentSeconds:number};
 export type HoopCamPreviewHandle={seek:(seconds:number)=>void;pause:()=>void};
 
-export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,hideControls=false,volume=1}:{uri:string;editing:boolean;hideControls?:boolean;volume?:number;onFailure:()=>void;onPlayback:(value:HoopCamPlayback)=>void;onHandle:(handle:HoopCamPreviewHandle|null)=>void}){
+export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,hideControls=false,volume=1,fill=false}:{uri:string;editing:boolean;hideControls?:boolean;volume?:number;fill?:boolean;onFailure:()=>void;onPlayback:(value:HoopCamPlayback)=>void;onHandle:(handle:HoopCamPreviewHandle|null)=>void}){
  const [owned,setOwned]=useState<{uri:string;player:VideoPlayer}|null>(null);
  const volumeRef=useRef(volume);
  const activePlayer=useRef<{uri:string;player:VideoPlayer}|null>(null);
@@ -67,5 +67,5 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
   return ()=>{active=false;activePlayer.current=null;callbacks.current.onHandle(null);pause?.();lease.detach();};
  },[uri]);
  const player=owned?.uri===uri?owned.player:null;
- return <View style={{flex:1,backgroundColor:"#111"}}>{player?<VideoView accessibilityLabel="HoopCam video preview" player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={!hideControls} surfaceType={Platform.OS==="android"&&editing?"textureView":"surfaceView"} allowsFullscreen={!editing} allowsPictureInPicture={false}/>:null}</View>;
+ return <View style={{flex:1,backgroundColor:"#111"}}>{player?<VideoView accessibilityLabel="HoopCam video preview" player={player} style={StyleSheet.absoluteFill} contentFit={fill?"cover":"contain"} nativeControls={!hideControls} surfaceType={Platform.OS==="android"&&editing?"textureView":"surfaceView"} allowsFullscreen={!editing} allowsPictureInPicture={false}/>:null}</View>;
 }

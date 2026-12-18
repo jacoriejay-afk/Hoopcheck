@@ -42,14 +42,14 @@ function destinationFixture() {
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
 function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false, darkTheme = false } = {}) {
-  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], splashHold: 0, splashHide: 0 };
+  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   let slot = 0;
   const router = { push: p => calls.push.push(p), replace: p => calls.replace.push(p) };
   function Stack() {}
   Stack.Screen = "Screen";
   const imports = name => {
-    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => [state[slot++] ?? initial, () => {}], useEffect: f => effects.push(f) };
+    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f) };
     if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
@@ -95,6 +95,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
     if (name.endsWith("/native/feedDetailNavigation")) return compile("src/native/feedDetailNavigation.ts",dependency=>{throw Error("Unexpected feed detail dependency "+dependency);});
     if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
+    if (name.endsWith("/native/recoveryEmail")) return compile("src/native/recoveryEmail.ts", require);
     if (name.endsWith("/auth/password-recovery")) return recoveryModule();
     if (name.endsWith("/lib/auth/remembered-accounts")) return compile("../../lib/auth/remembered-accounts.ts", dependency=>{throw new Error("Unexpected account picker dependency "+dependency);});
     if (name.endsWith("/native/startupSplash")) return compile("src/native/startupSplash.ts", require);
@@ -268,8 +269,10 @@ test("native recovery requests an HTTPS browser fallback and gives generic resen
   await send.props.onPress();
   await send.props.onPress();
   assert.deepEqual(requests, [["player@example.com", { redirectTo: "https://hoopcheck.online/recover-password" }]]);
-  assert.match(f.calls.alerts[0][1], /If there’s an account/);
-  assert.equal(f.calls.alerts[1][0], "Please wait");
+  const feedback = f.calls.stateWrites.map(write => write.value).filter(value => typeof value === "string" && value);
+  assert.match(feedback[0], /If there’s an account/);
+  assert.match(feedback[1], /Wait one minute/);
+  assert.deepEqual(f.calls.alerts, []);
 });
 
 test("the actual entry lays out before fonts and hands off without opening the auth gate", async () => {
