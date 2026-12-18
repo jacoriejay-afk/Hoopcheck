@@ -56,7 +56,7 @@ test("highlight preview and explicit share use only the branded receipt and curr
  const screen=read("../components/PrivateVideoCapture.tsx"),bridge=read("../src/native/highlightExport.ts");
  assert.match(screen,/purpose!=="highlight"\|\|!highlightRendererAvailable\(\)\|\|!consent/);
  assert.match(screen,/receipt.sourceUri!==local/);
- assert.match(screen,/token!==brandToken.current/);
+ assert.match(screen,/!brandToken\.current\|\|!sameAuthSessionToken\(brandToken\.current,token\)/);
  assert.match(screen,/await renderPrivateHighlight\(local,scope\)/);
  assert.match(screen,/await sharePrivateHighlight\(receipt,scope\)/);
  assert.match(screen,/const source=branded\?\.uri\?\?uri/);assert.match(screen,/<HoopCamVideoPreview [^>]+uri=\{source\}/);

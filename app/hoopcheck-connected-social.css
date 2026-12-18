@@ -33,3 +33,56 @@ html body main.hc-member-profile-page .hc-pastel-posts__tile .hc-profile-post-op
 html body main.hc-member-profile-page .hc-pastel-posts__tile>button {min-height:44px;position:static;flex-shrink:0;white-space:normal;overflow-wrap:anywhere;}
 @media(max-width:540px){html body main.hc-member-profile-page .hc-pastel-posts__grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
 .hc-connected-camera-action {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:6px 12px;border:1px solid var(--hc-border);border-radius:14px;background:var(--hc-surface-raised);color:var(--hc-accent-text);font-weight:700;align-self:flex-end;cursor:pointer;}
+
+/* The signed-in phone header has three controls, not the guest's two.
+   Reserve the bell and menu slots before sizing the brand. The drawer stays out of flow. */
+@media (max-width: 767px) {
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-template-header.hc-liquid-glass-header.hc-build25-member-header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 44px 44px;
+    grid-template-rows: minmax(44px, auto);
+    align-items: center;
+    column-gap: 6px !important;
+    row-gap: 0 !important;
+    padding-block: 4px !important;
+  }
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header > .site-header-brand {
+    grid-area: 1 / 1;
+    justify-self: start;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin: 0 !important;
+  }
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header > .hc-connected-alerts {
+    grid-area: 1 / 2;
+    margin: 0 !important;
+    padding: 0 !important;
+    inline-size: 44px !important;
+    block-size: 44px !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: var(--hc25-glass-sheen), var(--hc25-glass-base) !important;
+    box-shadow: inset 0 0 0 1px var(--hc25-glass-rim) !important;
+    color: inherit !important;
+  }
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header > .hc-mobile-menu-disclosure {
+    grid-area: 1 / 3;
+    margin: 0 !important;
+  }
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header > .hc-mobile-menu-disclosure > summary.hc-mobile-menu-toggle {
+    margin: 0 !important;
+    inline-size: 44px !important;
+    block-size: 44px !important;
+  }
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header > .hc-mobile-menu-disclosure[open] + .hc-header-nav {
+    inset-block-start: 100%;
+  }
+}
+
+@media (max-width: 767px) and (forced-colors: active) {
+  html:is(.theme-light,.theme-dark) body header.site-header-global.hc-build25-member-header > .hc-connected-alerts {
+    background: Canvas !important;
+    color: LinkText !important;
+    box-shadow: none !important;
+  }
+}

@@ -22,8 +22,9 @@ test("staff safety query only follows a verified server role and rechecks it bef
   assert.match(src,/auth\.getUser\(token\)/);
   assert.match(src,/role\.data!==true/);
   assert.ok(src.indexOf("role.data!==true")<src.indexOf('from("support_tickets")'));
-  assert.match(src,/roleAfter\.data!==true/);
-  assert.match(src,/if\(!verified\)return null/);
+  assert.match(src,/!sameVerifiedSession\(before,after\)/);
+  assert.match(src,/currentRole\.error\|\|currentRole\.data!==true\)throw Error/);
+  assert.match(src,/if\(!verified\)return accessFailed\?<Pressable[\s\S]{0,400}Retry administration access[\s\S]{0,100}:null/);
   assert.doesNotMatch(src,/service_role|user_metadata|\.update\(|\.delete\(/);
 });
 

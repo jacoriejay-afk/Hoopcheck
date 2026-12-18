@@ -13,7 +13,7 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
   for (const route of ["/account","/messages","/hoopgroups","/settings","/about"]) {
     assert.ok(dashboard.includes(`path:"${route}"`), "Menu route "+route);
   }
-  assert.match(dashboard,/<SafeAreaView pointerEvents="box-none" edges=\{\["top"\]\} style=\{styles\.pinnedHeader\}/);
+  assert.match(dashboard,/<View pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{paddingTop:insets\.top,backgroundColor:theme\.background\}\]\}/);
   assert.match(dashboard,/onScrollBeginDrag=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.doesNotMatch(dashboard,/pathname:"\/web"/);
 });
