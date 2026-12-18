@@ -10,6 +10,12 @@ Processing validates the decoded image, re-encodes without embedded file metadat
 
 The read-only candidate SQL and rollback under `supabase/candidates` reuse the existing exact-comment runtime. The authenticated JWT sets the actor, the target must be a caller-visible approved non-expiring discussion, the user's archive and block restrictions still apply, and a reply must resolve to its exact parent in that same post. The proposed server adapter verifies the bearer, email, and assurance, always uses the publishable key under the caller JWT and denies on a missing RPC or authorization failure. Candidate SQL is not a production migration and must pass isolated Postgres/RLS verification before use.
 
+## Private worker contract (no route or persistence adapter)
+
+The worker accepts only artifacts produced by this server process after explicit moderation. The in-memory proof is not a client token. It checks the canonical digest on a fresh copy, claims the exact owner/request/target/digests once, derives an immutable path from server UUIDs, writes only to a private backend with overwrites disabled, and compares the verified stored object's path, version, and digest. It supplies only reviewed textual metadata and that verified object identity to the finalization callback. Lost upload or commit acknowledgements stay pending for reconciliation. Nothing is deleted inline.
+
+The cleanup contract refuses to touch an object without an exclusive lease for an abandoned, non-visible row whose upload fence is definitively closed. A mismatched version or digest leaves the journal unfinalized. A stock unconditional storage remove call or an HTTP timeout alone cannot satisfy that contract: the production adapter must prove a unique never-reused path, an authoritative no-late-upload fence, and exact acknowledged removal before clearing the journal. These conditions are verified against a synthetic worker in local tests, not against a storage provider.
+
 ## Still required before accepting media bytes over HTTP
 
 - Install and test a per-owner bounded moderator admission and receipt store. Use a unique `(owner, request UUID)` plus submission digest; a mismatch is not a replay. A retry must either recognize the same finalized comment or recover the same pending receipt. Never let repeated uploads repeatedly invoke the provider or create duplicate comments.

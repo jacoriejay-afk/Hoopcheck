@@ -17,10 +17,21 @@ export type CommentAttachmentScope=Readonly<{postId:string;parentId:string|null;
 type ModerationDecision="clear"|"flagged"|"unavailable";
 type ReviewedMedia=Extract<Awaited<ReturnType<typeof reviewCommentMedia>>,{status:"approved"}>;
 type Rejection={status:"invalid"|"denied"|"rate-limited"|"rejected"|"unavailable"};
-type Prepared={status:"prepared";value:Readonly<{
+export type PreparedCommentAttachment=Readonly<{
  owner:string;scope:CommentAttachmentScope;text:string;kind:CommentMediaKind;
  bytes:Uint8Array;mediaDigest:string;contentType:ReviewedMedia["contentType"];width:number;height:number;frames:number;
-}>};
+}>;
+type Prepared={status:"prepared";value:PreparedCommentAttachment};
+const preparedArtifacts=new WeakSet<PreparedCommentAttachment>();
+
+/** Bytes may be mutated by a mistaken downstream consumer; hand workers an
+ * authenticated defensive copy, never arbitrary bytes from a request body. */
+export function verifiedCommentAttachmentBytes(artifact:PreparedCommentAttachment){
+ if(!preparedArtifacts.has(artifact))return null;
+ const copy=Buffer.from(artifact.bytes);
+ return digest(copy)===artifact.mediaDigest?copy:null;
+}
+
 type Dependencies={
  /** Must grant only the caller's confirmed live session, verified email, MFA,
   * write entitlement, and exact post/parent visibility through caller RLS. */
@@ -71,8 +82,10 @@ export async function prepareCommentAttachment(input:unknown,deps:Dependencies,r
   const finalOwner=id(await deps.authorize(scope,signal));
   signal.throwIfAborted();
   if(finalOwner!==owner)return {status:"denied"};
-  return {status:"prepared",value:Object.freeze({owner,scope,text,kind,bytes:reviewed.bytes,mediaDigest:digest(reviewed.bytes),
-    contentType:reviewed.contentType,width:reviewed.width,height:reviewed.height,frames:reviewed.frames})};
+  const value=Object.freeze({owner,scope,text,kind,bytes:reviewed.bytes,mediaDigest:digest(reviewed.bytes),
+    contentType:reviewed.contentType,width:reviewed.width,height:reviewed.height,frames:reviewed.frames});
+  preparedArtifacts.add(value);
+  return {status:"prepared",value};
  }catch{
   return {status:"unavailable"};
  }
