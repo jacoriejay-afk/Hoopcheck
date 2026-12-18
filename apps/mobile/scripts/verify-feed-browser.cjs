@@ -28,7 +28,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     if(url.origin===new URL(base).origin)return route.continue();
     const method=request.method();
     const body=request.postData()||'';
-    calls.push({path:url.pathname,method,body,query:url.search});
+    calls.push({host:url.hostname,path:url.pathname,method,body,query:url.search});
     const json=(data,status=200)=>route.fulfill({status,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},contentType:'application/json',body:JSON.stringify(data)});
     if(method==='OPTIONS')return json({});
     if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
@@ -146,6 +146,17 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:true}));
   },{token,user});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  async function verifyReelsHold(testId,since){
+    const hold=page.getByTestId(testId);
+    await hold.getByText("HoopReels playback isn’t available in this build yet.",{exact:true}).waitFor();
+    assert.equal(await page.getByTestId("hoopreels-curated-viewer").count(),0,"Direct Reel route must fail closed");
+    assert.ok(!calls.slice(since).some(c=>c.path.endsWith('/hoopreels/catalog')||
+      c.path.endsWith('/api/hoopfeed/media')||c.path.startsWith('/storage/v1/object/sign/')||
+      /^(?:stream|image)\.mux\.com$/.test(c.host)||
+      c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),
+      "A visible Reel hold must not fetch the catalog or signed media");
+    return hold;
+  }
   try{
     await page.goto(`${base}/feed`);
     if(!allowed){await page.getByText('An active HoopCheck membership is required to use HoopFeed.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')||c.path.endsWith('/user_blocks')));return;}
@@ -156,13 +167,15 @@ async function fixture(browser,theme,allowed=true,state='normal'){
       await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-empty-${theme}.png`});
       await page.getByRole('button',{name:'Explore posts',exact:true}).click();
       await page.getByTestId('hoopfeed-explore').waitFor();
+      await page.getByTestId("feed-tab-reels").waitFor();
+      const beforeTab=calls.length;
+      await page.getByTestId("feed-tab-reels").click();
+      await verifyReelsHold("hoopreels-provider-hold",beforeTab);
+      const beforeDirect=calls.length;
       await page.goto(`${base}/reels`);
-      await page.waitForURL(url=>url.pathname==="/feed");
-      await page.getByTestId('feed-tab-all').waitFor();
-      assert.equal(await page.getByTestId("feed-tab-reels").count(),0,"No disabled Reels tab");
-      assert.equal(await page.getByTestId("hoopreels-curated-viewer").count(),0,"No disabled Reels player");
-      assert.ok(!calls.some(c=>c.path.endsWith('/hoopreels/catalog')||c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),"No disabled Reel catalog or legacy fallback request");
-      console.log(`PASS ${theme}: empty/error recovery, authorized Explore, no disabled Reels entry or requests`);return;
+      await verifyReelsHold("hoopreels-rollout-hold",beforeDirect);
+      assert.equal(new URL(page.url()).pathname,"/reels");
+      console.log(`PASS ${theme}: empty/error recovery, authorized Explore and visible, network-quiet Reel hold`);return;
     }
     await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
     const mediaFallback=page.getByRole('button',{name:'Media unavailable. Tap to retry.',exact:true});
@@ -185,8 +198,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     assert.equal(await masthead.getByTestId("orange-header-alerts").count(),1);
     assert.equal(await page.getByTestId("orange-dock-messages").count(),1);
     assert.equal(await page.getByTestId("orange-dock-reels").count(),0);
-    for(const id of ["all","following","explore","saved"])assert.equal(await page.getByTestId("feed-tab-"+id).count(),1);
-    assert.equal(await page.getByTestId("feed-tab-reels").count(),0,"Disabled Reels must not have a visible tab");
+    for(const id of ["all","following","explore","saved","reels"])assert.equal(await page.getByTestId("feed-tab-"+id).count(),1);
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/orange-glass-feed-${theme}.png`,animations:"disabled"});
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-posts-${theme}.png`,fullPage:true});
     await page.getByTestId('feed-tab-following').click();
@@ -240,17 +252,19 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await poll.getByRole('button',{name:'Home team · 1 ✓',exact:true}).waitFor();
     assert.equal(await page.getByTestId(`feed-post-${id(1)}`).count(),0,'Focused post shows only the requested poll');
     assert.ok(calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).get('id')===`eq.${id(2)}`),'Focused post uses an exact protected read');
+    const beforeDirect=calls.length;
     await page.goto(`${base}/reels?post=${id(2)}`);
-    await page.getByTestId("hoopreels-rollout-hold").waitFor();
+    const directHold=await verifyReelsHold("hoopreels-rollout-hold",beforeDirect);
     assert.equal(new URL(page.url()).pathname,"/reels","Disabled watch entry keeps the requested destination visible");
-    assert.equal(await page.getByTestId("hoopreels-curated-viewer").count(),0,"Direct Reel route must fail closed");
-    assert.ok(!calls.some(c=>c.path.endsWith('/api/hoopreels/catalog')),'Disabled watch entry must not call the curated catalog');
-    await page.getByRole('button',{name:'Open HoopFeed',exact:true}).click();
+    await directHold.getByRole('button',{name:'Open HoopFeed',exact:true}).click();
     await page.waitForURL(url=>url.pathname==="/feed");
+    await page.getByTestId('feed-tab-reels').waitFor();
+    // Let normal Feed fixture media settle before checking only the hold lane.
+    await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
+    const beforeTab=calls.length;
     await page.getByTestId('feed-tab-reels').click();
-    await page.getByTestId('hoopreels-provider-hold').waitFor();
-    assert.equal(await page.getByTestId("hoopreels-curated-viewer").count(),0,"Disabled reader tab must remain a status view");
-    await page.getByRole('button',{name:'Open HoopFeed',exact:true}).click();
+    const tabHold=await verifyReelsHold("hoopreels-provider-hold",beforeTab);
+    await tabHold.getByRole('button',{name:'Open HoopFeed',exact:true}).click();
     assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),'No legacy Reel catalog requests');
     await page.getByTestId('orange-header-alerts').click();await page.getByText('Fixture team review',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Mark all as read',exact:true}).click();await page.getByRole('button',{name:'Unread',exact:true}).click();await page.getByText('No alerts in this category',{exact:true}).waitFor();
