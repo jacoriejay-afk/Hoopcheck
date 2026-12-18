@@ -17,5 +17,9 @@ The production web flags for Photo Stories/community audience and existing comme
 - Video Stories require a verified production review worker and media lifecycle. Photo Story availability does not establish video acceptance.
 - Comment attachment upload/erasure/export v9 remains gated pending production acceptance. Free basic DM remains gated pending account lifecycle/privacy integration (#1543); paid existing messaging is not changed.
 - Private career claims, verified arena attestation, game schedule provider, new trial and any provider-specific unsupported flows remain held pending corresponding acceptance. Do not bypass entitlements or expose user data to make a feature "public".
-- Volume 01 rewards are a separate development workstream, not delivered by this integration.
+- Volume 01 source from #1552 is now consolidated into this branch, with the shared Metro watch folder, rewards fixture, and deployment holds. All production rewards gates remain off pending actual-schema lifecycle integration, localization, and physical acceptance.
+- The held DM-1 privacy candidate from #1543 is consolidated for review only. The reader retains v9 negotiation and rejects basic DM rows under other scopes; worker/finalizer wiring, archive adapter, case-retention decision and production cutover remain outstanding.
 - Physical owner acceptance follows the final source/production verification and build. Do not release publicly on CI alone.
+
+## Consolidation evidence (2026-12-18)
+The prior Build 28 lint errors were unnamed native test mocks; the four native regressions had superseded expectations for community photo flags, relative timestamps and directory/Feed chrome. Corrected assertions retain the intended access and inset boundaries. Production read-only Supabase metadata confirmed the rewards-source columns and functions exist, and feed_posts has no permissive authenticated insert/update policy. Reel config is still fully disabled, with lifetime budget/used both zero. These checks do not establish actual-schema migration or signed client acceptance. No production SQL, deploy, OTA or EAS build was triggered.
