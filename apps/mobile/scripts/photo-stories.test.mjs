@@ -150,9 +150,9 @@ test("web Stories are separately default off, scoped to the live account, and us
  assert.match(viewer,/if\(!mayNavigate\(\)\|\|\(direction===-1&&!canGoBack\)\)return;/);assert.match(viewer,/!navigated\.current&&!navigation\.current\.busy&&storyExpiryRemaining\(current\.expires_at,Date\.now\(\)\)>0/);assert.match(viewer,/move\(direction\)/);
  assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
  const webViewer=readFileSync(new URL("../../../components/HoopFeedStoryViewer.tsx",import.meta.url),"utf8");
- assert.match(web,/if\(busy\|\|!current\)return false;[\s\S]*?const next=adjacentStoryId\(visible,current.id,direction,Date.now\(\)\);\s*if\(!next\)return false;\s*setSelected\(next\)/);
- assert.match(webViewer,/disabled=\{busy\|\|!previous\} onClick=\{\(\)=>move\(-1\)\}/);
- assert.match(webViewer,/disabled=\{busy\|\|!next\} onClick=\{\(\)=>move\(1\)\}/);
+ assert.match(web,/if\(busy\|\|!current\)return false;[\s\S]*?const next=adjacentStoryId\(visible,current\.id,direction,timestamp\);\s*if\(!next\)return false;\s*setSelected\(next\)/);
+ assert.match(webViewer,/disabled=\{busy\|\|!previous\} onClick=\{\(\)=>move\(-1,Date\.now\(\)\)\}/);
+ assert.match(webViewer,/disabled=\{busy\|\|!next\} onClick=\{\(\)=>move\(1,Date\.now\(\)\)\}/);
  assert.match(web,/if\(live\.current&&request\.current===controller\)\{setRows\(\[\]\);setSelected\(null\);setCursor\(null\);\}/);
  assert.match(native,/currentSession\.data\.session\.access_token!==data\.session\.access_token/);
  });
