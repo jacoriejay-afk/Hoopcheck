@@ -58,7 +58,8 @@ test("iOS teams get a native open and share menu; players cannot load or export 
 test("the player directory retains its existing access gate and never supplies a share action or preview route",()=>{
  const players=read("../app/players.tsx"), teams=read("../components/TeamDirectoryScreen.tsx");
  assert.match(players,/<PlayerAccess>/);
- assert.match(players,/key=\{item.id\} href=\{`\/players\/\$\{item.id\}`\}/);
+ assert.match(players,/<DirectoryContextLink href=\{`\/players\/\$\{item.id\}`\}/);
+ assert.match(players,/keyExtractor=\{item => item.id\}/);
  assert.match(players,/target==="Cell"&&!offline&&!loading&&!error/);
  assert.doesNotMatch(players,/publicPreview=|share=|write.?review/i);
  assert.match(teams,/publicPreview=\{\{title:item.name,detail:/);
