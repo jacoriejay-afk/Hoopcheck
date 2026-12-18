@@ -157,7 +157,6 @@ function CreatorStudioContent({owner,canPost,canUseCamera,offline,openReels,reel
   ];
   return <ScrollView style={{flex:1,backgroundColor:t.background}} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:t.spacing.lg,paddingBottom:112,gap:t.spacing.lg}}>
     <View style={{gap:t.spacing.sm}}>
-      <Text accessibilityRole="header" style={{...t.type.ui,...t.type.title,color:t.foreground}}>Creator Studio</Text>
       {active&&ready&&publiclyVisible?<View style={{alignSelf:"flex-start",backgroundColor:t.accentSurface,borderRadius:t.radius.control,paddingHorizontal:t.spacing.sm,paddingVertical:4}}><Text accessibilityLabel="Creator, published showcase" style={{...t.type.ui,color:t.accentText,fontWeight:"700"}}>Creator</Text></View>:null}
       <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Make basketball content and manage how people discover your work.</Text>
     </View>
