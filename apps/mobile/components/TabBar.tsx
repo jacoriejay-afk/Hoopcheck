@@ -16,6 +16,9 @@ import { GlassSurface } from "./GlassSurface";
 import { Sheet } from "./Sheet";
 import type { Href } from "expo-router";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { useMfaSession } from "../src/native/mfa";
+import { hoopCamDockState } from "../src/native/hoopCamDockState";
+import { nativeFeatureText } from "../src/native/featureCopy";
 import { useHoopChatUnread } from "../src/native/useHoopChatUnread";
 import { messagingCopy } from "../../../lib/mobile-copy/messaging-copy";
 import { useNetwork } from "../src/native/network";
@@ -66,6 +69,8 @@ function TipOffTabPress({ children, animate, ...props }: Omit<PressableProps,"ch
 export const TabBar=memo(function TabBar(){
   const path=usePathname(),router=useRouter(),theme=useEntryTheme(),insets=useSafeAreaInsets();
   const {language}=useNativeLanguage(),{account,loading}=useNativeAccount(),{offline}=useNetwork();
+  const security=useMfaSession();
+  const [lastCameraReadyOwner,setLastCameraReadyOwner]=useState<string|null>(null);
   const hidden=useIsNativeChromeHidden(),reduced=useMotionSetting(),haptic=useHaptics();
   const unread=useHoopChatUnread(loading?null:account?.user.id??null,offline);
   const {layout}=useMainDockPreference(!loading&&Platform.OS!=="web"?account?.user.id??null:null);
@@ -79,11 +84,17 @@ export const TabBar=memo(function TabBar(){
     return ()=>{show.remove();hide.remove();};
   },[]);
   useEffect(()=>{setQuick(null);},[path,account?.user.id,hidden,keyboard,offline,loading]);
+  // Keep a verified owner's camera color through a transient recheck, not their permission.
+  const cameraSupported=highlightRendererAvailable();
+  const showCamera=!loading&&!offline&&security.phase==="ready"&&account?.user.id===security.owner&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true)&&cameraSupported;
+  const cameraStatus=hoopCamDockState({owner:security.owner,lastReadyOwner:lastCameraReadyOwner,securityPhase:security.phase,checking:loading,offline,ready:showCamera});
+  useEffect(()=>{
+    if(showCamera)setLastCameraReadyOwner(security.owner);
+    else if(!cameraStatus.busy || lastCameraReadyOwner!==security.owner)setLastCameraReadyOwner(null);
+  },[showCamera,cameraStatus.busy,lastCameraReadyOwner,security.owner]);
   if(hidden||keyboard||hideMainDock(path))return null;
 
-  // Keep the native camera slot discoverable without granting capture access.
-  const showCamera=!loading&&!offline&&privateCaptureAllowed("highlight",account?.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true)&&highlightRendererAvailable();
-  const cameraUpgrade=!loading&&!offline&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
+  const cameraUpgrade=!cameraStatus.busy&&!offline&&security.phase==="ready"&&account?.user.id===security.owner&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&cameraSupported;
   const android=Platform.OS==="android";
   const split=!android;
   const floating=usesFloatingMainDock(path,Platform.OS);
@@ -94,17 +105,18 @@ export const TabBar=memo(function TabBar(){
   const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"Notifications",href:"/notifications"}],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
   const tabs=visibleMainDock(dockLayout).filter(item=>item.id!=="camera"||Platform.OS!=="web");
   function renderTab(item: typeof tabs[number]) {
-          const cameraUnavailable=item.id==="camera"&&!showCamera;
+          const cameraAccent=item.id==="camera"&&cameraStatus.accent;
+          const cameraBusy=item.id==="camera"&&cameraStatus.busy;
           const current=selected===item.id;
           const label=localized(item.label);
           const number=new Intl.NumberFormat(language);
           const badge=item.id==="messages"&&unread>0?(unread>99?number.format(99)+"+":number.format(unread)):null;
-          return <TipOffTabPress animate={Platform.OS==="ios"&&!reduced} key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraUnavailable&&cameraUpgrade?localized("Membership"):undefined} accessibilityState={{selected:current}} aria-selected={current}
+          return <TipOffTabPress animate={Platform.OS==="ios"&&!reduced} key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraBusy?nativeFeatureText(language,"Checking account…"):item.id==="camera"&&cameraUpgrade?localized("Membership"):undefined} accessibilityState={{selected:current,busy:cameraBusy}} aria-selected={current}
             accessibilityActions={item.id!=="camera"&&account&&!offline&&!loading?[{name:"quickCourt",label:"Quick Court"}]:undefined}
             onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="quickCourt"&&account&&!offline&&!loading&&item.id!=="camera")setQuick({owner:account.user.id,path,id:item.id});}}
             delayLongPress={420} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
             onPress={()=>{
-              if(cameraUnavailable&&cameraUpgrade){haptic("tab");router.push("/membership");return;}
+              if(item.id==="camera"&&cameraUpgrade){haptic("tab");router.push("/membership");return;}
               if(path===mainDockRoutes[item.id])return;
               haptic("tab");
               if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
@@ -113,10 +125,10 @@ export const TabBar=memo(function TabBar(){
             android_ripple={android?{color:theme.glassBrandTint,borderless:false}:undefined}
             style={({pressed})=>({flex:1,minWidth:0,minHeight:54,paddingVertical:android?3:0,alignItems:"center",justifyContent:"center",borderRadius:24,overflow:android?"hidden":"visible",opacity:pressed&&!android ? .75 : 1})}>
             <View style={{width:item.id==="camera"?44:android?54:40,height:item.id==="camera"?44:android?30:38,borderRadius:item.id==="camera"&&android?14:22,
-              backgroundColor:item.id==="camera"&&!cameraUnavailable?cameraFill:current?theme.chrome.selected:"transparent",alignItems:"center",justifyContent:"center"}}>
+              backgroundColor:cameraAccent?cameraFill:current?theme.chrome.selected:"transparent",alignItems:"center",justifyContent:"center"}}>
               <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced}
-                ink={item.id==="camera"&&!cameraUnavailable?cameraInk:current&&!android?theme.accentText:theme.foreground}
-                quiet={item.id==="camera"&&!cameraUnavailable?cameraInk:android?theme.muted:theme.foreground}/>
+                ink={cameraAccent?cameraInk:current&&!android?theme.accentText:theme.foreground}
+                quiet={cameraAccent?cameraInk:android?theme.muted:theme.foreground}/>
               {badge?<View testID="hoopchat-dock-unread" pointerEvents="none" accessible={false} style={{position:"absolute",top:-1,end:-4,minWidth:17,borderRadius:9,paddingHorizontal:3,backgroundColor:theme.button,alignItems:"center"}}>
                 <Text accessible={false} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{color:theme.onButton,fontWeight:"800",fontSize:10}}>{badge}</Text></View>:null}
             </View>

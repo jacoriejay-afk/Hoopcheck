@@ -8,6 +8,13 @@ export type NativeCapture = { kind:"photo"; photo:Photo } | { kind:"video"; vide
 
 export const CAMERA_READY_DEADLINE_MS = 12_000;
 
+/** SDK 54 iOS updates capture mode on its existing AVCaptureSession. Android
+ * keeps its existing rebinding and readiness handshake; a genuine iOS retry
+ * or a lens change also gets a fresh generation. */
+export function keepCameraPreviewForMode(platform: string, ready: boolean) {
+  return platform === "ios" && ready;
+}
+
 /** Native callbacks can outlive a facing/mode remount. Keep the shutter
  * closed immediately, independent of React rendering a disabled button. */
 export function createCameraPreviewGate() {

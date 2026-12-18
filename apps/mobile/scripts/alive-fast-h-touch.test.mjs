@@ -62,7 +62,7 @@ test("feed comment and share actions use instant press feedback", () => {
 test("iOS settles only the tab visuals while navigation remains synchronous", () => {
   const dock = read("../components/TabBar.tsx");
   assert.match(dock, /accessibilityRole="tab"/);
-  assert.match(dock, /accessibilityState=\{\{selected:current\}\}/);
+  assert.match(dock, /accessibilityState=\{\{selected:current(?:,busy:cameraBusy)?\}\}/);
   assert.match(dock, /router\.navigate\(mainDockRoutes\[item\.id\]\)/);
   assert.match(dock, /onPressIn=\{\(\)=>\{if\(animate\)scale.set\(withTiming/);
   assert.match(dock, /onPressOut=\{\(\)=>\{if\(animate\)scale.set\(withSpring/);
