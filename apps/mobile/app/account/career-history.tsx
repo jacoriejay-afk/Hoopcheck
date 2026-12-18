@@ -16,10 +16,11 @@ import {awaitAbortable} from "../../src/native/awaitAbortable";
 import {countryFlag} from "../../src/countryFlag";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export default function CareerClaimsScreen(){
+ const router=useRouter();
  const t=useEntryTheme(),{account,loading}=useNativeAccount();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
   <Stack.Screen options={{title:"Career history"}}/>
-  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>:!nativeCareerClaimsEnabled?(nativeVerifiedRosterEnabled?<ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}><VerifiedClubRoster/></ScrollView>:<Text style={{color:t.muted,padding:16}}>Career claims are not available yet.</Text>):<Intake key={account.user.id} userId={account.user.id}/>}
+  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>:!nativeCareerClaimsEnabled?<ScrollView contentContainerStyle={{padding:16,paddingBottom:100,gap:12}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Career team verification</Text><Text style={{color:t.muted}}>Adding past teams for verification is not available in this version. You can still choose a self-reported current team for your Passport.</Text><Button secondary onPress={()=>router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>{nativeVerifiedRosterEnabled?<VerifiedClubRoster/>:null}</ScrollView>:<Intake key={account.user.id} userId={account.user.id}/>}
  </SafeAreaView>;
 }
 function Intake({userId}:{userId:string}){

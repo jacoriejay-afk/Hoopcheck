@@ -233,7 +233,11 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab }: { viewer: PlayerV
             <View style={{display:profileTab==="Career Passport"?"flex":"none"}}><GlassCard style={styles.card}>
               <BrandHeading accessibilityRole="header">Career Passport</BrandHeading>
               <PlayerPassport player={player} />
-              {nativeCareerClaimsEnabled && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage my career history</Button> : null}
+              {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <>
+                <Info label="Current team · Self-reported" value={player.current_team || "Not listed"}/>
+                <Button secondary onPress={() => router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
+                <Button secondary onPress={() => router.push("/account/career-history")}>{nativeCareerClaimsEnabled?"Add or verify past teams":"Career team verification status"}</Button>
+              </> : null}
               {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
             </GlassCard></View>
             <View style={{display:profileTab==="Overview"?"flex":"none"}}>

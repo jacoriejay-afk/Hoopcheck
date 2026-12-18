@@ -195,3 +195,16 @@ test("app-hosted verification checks account continuity, reads status on return,
  assert.equal(pkg.dependencies["@stripe/stripe-identity-react-native"],undefined);
  assert.ok(pkg.dependencies["expo-web-browser"]);
 });
+
+test("identity and professional verification show separate website fallbacks only when needed",()=>{
+ const screen=readFileSync(new URL("../app/account/verification.tsx",import.meta.url),"utf8");
+ assert.match(screen,/Platform\.OS !== "web" && process\.env\.EXPO_PUBLIC_HOOPCHECK_HOSTED_IDENTITY_ENABLED === "true"/);
+ assert.match(screen,/const professionalInApp = professionalVerificationEnabled && Platform\.OS !== "web"/);
+ assert.match(screen,/const identityNeedsAction = status !== "verified" && status !== "processing"/);
+ assert.match(screen,/const showIdentityWebsite = identityNeedsAction && \(!hostedIdentity \|\| identityStartFailed\)/);
+ assert.match(screen,/\{hostedIdentity && identityNeedsAction \?[\s\S]+?onPress=\{\(\) => void verifyInApp\(\)\}[\s\S]+?Verify identity with Stripe/);
+ assert.match(screen,/\{showIdentityWebsite \?[\s\S]+?Continue identity verification on website/);
+ assert.match(screen,/\{professionalInApp \?[\s\S]+?<NativeProfessionalVerification[\s\S]+?: <GlassCard>[\s\S]+?Continue professional verification on website/);
+ assert.match(screen,/setIdentityStartFailed\(true\);[\s\S]*?Could not start identity verification in the app/);
+ assert.doesNotMatch(screen,/Open secure verification website/);
+});
