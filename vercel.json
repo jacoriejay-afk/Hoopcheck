@@ -260,7 +260,8 @@
       "fix/hoopcheck-motion-edges": false,
       "fix/hoopstory-viewer-avatar": false,
       "perf/flagship-speed-foundation": false,
-      "fix/hoopgroups-role-posting": false
+      "fix/hoopgroups-role-posting": false,
+      "fix/hoopreels-pilot-read-preflight": false
     }
   }
 }
