@@ -37,7 +37,7 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
     }catch(error){if(gen===generation.current)setMessage(error instanceof Error?error.message:"Cover photo unavailable.");}
     finally{if(temporary)discardCameraFile(temporary);if(gen===generation.current){working.current=false;setBusy(false);}}
   }
-  if(!enabled||!active||!owner)return null;
+  if(!enabled||!owner||(!active&&edit))return null;
   const uri=saved?.owner===owner?saved.uri:null;
   if(!edit)return uri?<Image accessible={false} source={{uri}} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",borderRadius:t.radius.card}]}/>:null;
   const crop=draft?centerCrop(draft.width,draft.height,"cover",anchor):null;
