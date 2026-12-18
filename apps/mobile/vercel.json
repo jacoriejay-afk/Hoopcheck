@@ -2,8 +2,8 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
-      "main": false,
       "polish/connected-social-experience": false,
+      "main": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
@@ -180,8 +180,10 @@
       "polish/ios-tipoff-interaction": false,
       "feature/share-1-branded-cards": false,
       "fix/hoopfeed-comment-polish": false,
+      "fix/hoopcam-preview-stability": false,
       "perf/native-directory-perf-3": false,
-      "feature/dm-1-basic-hoopchat": false
+      "feature/dm-1-basic-hoopchat": false,
+      "fix/arena-area-team-discovery": false
     }
   }
 }

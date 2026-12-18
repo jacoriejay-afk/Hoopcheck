@@ -8,7 +8,7 @@ test("primary navigation exposes tab semantics and honours reduced transparency"
   const tabBar=read("../components/TabBar.tsx");
   assert.match(tabBar,/accessibilityRole="tablist"/);
   assert.match(tabBar,/accessibilityRole="tab"/);
-  assert.match(tabBar,/accessibilityState=\{\{selected:current\}\}/);
+  assert.match(tabBar,/accessibilityState=\{\{selected:current(?:,busy:cameraBusy)?\}\}/);
   assert.match(tabBar,/accessibilityLabel=\{badge\?/);
   assert.match(tabBar,/<GlassSurface navigation branded/);
   assert.match(read("../components/GlassSurface.tsx"),/AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);

@@ -17,6 +17,7 @@ import {
 import { verified, assertCurrentScope, type VerifiedScope } from "../../lib/verified-scope";
 import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 import ArenaSelfCheckinPanel from "../../components/ArenaSelfCheckinPanel";
+import ArenaNearbyTeams from "../../components/ArenaNearbyTeams";
 
 type Venue = { gameId: string; venueId: string; venueName: string };
 type GameOption = {gameId:string;homeName:string;awayName:string;leagueName:string|null;tipoff:string|null};
@@ -180,8 +181,9 @@ function PrivatePage() {
       <header className="space-y-2">
         <p className="text-xs font-bold uppercase tracking-widest opacity-70">Game day · Attendance</p>
         <h1 className="text-2xl font-bold">Arena Check-in</h1>
-        <p>Choose how to record your attendance. Only approved venue evidence can produce verified attendance. This page sends no location.</p>
+        <p>Choose how to record your attendance. Only approved venue evidence can produce verified attendance. Check-in does not use your device location.</p>
       </header>
+      {signedIn&&<ArenaNearbyTeams/>}
       {signedIn&&<nav aria-label="Attendance modes" className="grid gap-3 sm:grid-cols-3">
         <article className="space-y-2 rounded-xl border border-current/20 p-3">
           <h2 className="font-bold">Personal Check-in</h2>

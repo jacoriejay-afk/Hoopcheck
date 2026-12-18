@@ -1,4 +1,5 @@
 import {tipOffFinish} from "../src/native/tipOffPalette.ts";
+import {hoopCamDockState} from "../src/native/hoopCamDockState.ts";
 import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
 import {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap} from "../src/native/mainDock.ts";
 import {effectiveDockLayout} from "../src/native/main-dock-preference.ts";
@@ -28,12 +29,17 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
   const feedback = [];
   const animations = [];
   const exports = {};
+  let status={path,accountType,loading,securityOwner:"fixture-owner",phase:"ready"};
+  const Status=React.createContext(status);
   const stubs = {
     '../src/native/nativeReelCatalog': {nativeCuratedReelsEnabled:true},
     '../../../lib/game-schedule/release': {gameSchedulePublished:false},
     '../src/native/playerProfiles': {canBrowsePlayers: role => ["player","coach","agent","scout","manager","club_admin"].includes(role)},
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
+    '../src/native/featureCopy': {nativeFeatureText:(_language,text)=>text},
+    '../src/native/mfa': {useMfaSession:()=>{const state=React.useContext(Status);return {owner:state.securityOwner,phase:state.phase};}},
+    '../src/native/hoopCamDockState': {hoopCamDockState},
     '../src/native/languageCopy': {nativeDirection},
     '../src/native/mainDock': {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap},
     '../src/native/main-dock-preference': {effectiveDockLayout},
@@ -58,7 +64,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
         return gesture;
       } },
     },
-    'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route), push: route => navigations.push(route), setParams: params => navigations.push(params) }) },
+    'expo-router': { usePathname: () => React.useContext(Status).path, useRouter: () => ({ navigate: route => navigations.push(route), push: route => navigations.push(route), setParams: params => navigations.push(params) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
     './TipOffChromeMotion': { TipOffChromeTracer: () => null },
     './Sheet': { Sheet: ({open,children})=>open?React.createElement('Sheet',null,children):null },
@@ -75,19 +81,21 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/motion/Provider': { useMotionSetting: () => reduceMotion },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
     '../src/native/haptics': { useHaptics: () => value => feedback.push(value) },
-    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', finish: tipOffFinish(false,platform), chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
+    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', finish: tipOffFinish(false,platform), chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', button: '#f60', onButton: '#000', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
     '../../../lib/mobile-copy/messaging-copy': { messagingCopy },
     '../src/native/network': { useNetwork: () => ({ offline }) },
-    '../src/native/useNativeAccount': { useNativeAccount: () => ({ loading, account: accountType ? { user: { id:"fixture-owner",accountType }, tier, hasPaidMembership:tier!=="free", features: {canReadHoopFeed: accountType==='player', canWriteHoopFeed: accountType==='player'} } : null }) },
+    '../src/native/useNativeAccount': { useNativeAccount: () => {const state=React.useContext(Status);return {loading:state.loading,account:state.accountType ? { user: {id:state.securityOwner,accountType:state.accountType}, tier, hasPaidMembership:tier!=="free", features: {canReadHoopFeed: state.accountType==='player', canWriteHoopFeed: state.accountType==='player'} } : null};} },
   };
   const compile = input => ts.transpileModule(input, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const load = (input, output) => vm.runInNewContext(compile(input), { exports:output, require: id => Object.hasOwn(stubs, id) ? stubs[id] : require(id) });
   const glassExports = {}; load(glassSource,glassExports); stubs['./GlassSurface']=glassExports;
   load(source,exports);
   let tree;
-  await act(async () => { tree = create(React.createElement(exports.TabBar)); });
-  return { tree, navigations, alerts, animations, feedback };
+  const element=()=>React.createElement(Status.Provider,{value:status},React.createElement(exports.TabBar));
+  await act(async () => { tree = create(element()); });
+  async function update(values){status={...status,...values};await act(async()=>tree.update(element()));}
+  return { tree, navigations, alerts, animations, feedback, update };
 }
 
 
@@ -117,6 +125,26 @@ test("camera access issues open the guarded route without a generic unavailable 
     }finally{await act(async()=>tree.unmount());}
   }
 });
+test("paid HoopCam keeps its accent during a page recheck without opening capture directly",async()=>{
+ const {tree,navigations,update}=await render("player","/dashboard");
+ const camera=()=>tree.root.findByProps({testID:"orange-dock-camera"});
+ const accent=()=>camera().findAllByType("View").some(node=>node.props.style?.backgroundColor==="#f60");
+ try{
+  assert.equal(accent(),true);
+  await update({path:"/feed",accountType:null,loading:true});
+  assert.equal(accent(),true);
+  assert.equal(camera().props.accessibilityState.busy,true);
+  assert.equal(camera().props.accessibilityHint,"Checking account…");
+  await act(async()=>camera().props.onPress());
+  assert.deepEqual(JSON.parse(JSON.stringify(navigations)),[{pathname:"/account/highlight-camera",params:{capture:"1"}}]);
+  await update({securityOwner:"other-owner"});
+  assert.equal(accent(),false);
+  await update({loading:false});
+  assert.equal(camera().props.accessibilityState.busy,false);
+  assert.equal(accent(),false);
+ }finally{await act(async()=>tree.unmount());}
+});
+
 test("verified Free accounts go to Membership before capture",async()=>{
  const {tree,navigations}=await render("player","/dashboard","ios",0,false,{tier:"free"});
  try{
