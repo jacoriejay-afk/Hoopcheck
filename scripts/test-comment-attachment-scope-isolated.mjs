@@ -24,9 +24,15 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
   // Synthetic auth helpers only. Install the exact existing Checks migration
   // and the candidate; never clone production data or connect to production.
   await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
-    CREATE SCHEMA auth; CREATE SCHEMA private; CREATE SCHEMA hoopcheck_security; CREATE SCHEMA hoopcheck_deletion_private;
+    CREATE SCHEMA auth; CREATE SCHEMA private; CREATE SCHEMA hoopcheck_security; CREATE SCHEMA hoopcheck_deletion_private; CREATE SCHEMA storage;
+    CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    CREATE TABLE storage.objects(id uuid PRIMARY KEY,version uuid,bucket_id text,name text,metadata jsonb,UNIQUE(bucket_id,name));
+    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+    GRANT USAGE ON SCHEMA storage TO authenticated;
+    GRANT SELECT,INSERT ON storage.objects TO authenticated;
+    CREATE POLICY legacy_permissive ON storage.objects TO authenticated USING(true) WITH CHECK(true);
     CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid PRIMARY KEY);
-    CREATE TABLE auth.users(id uuid PRIMARY KEY, role text, banned_until timestamptz);
+    CREATE TABLE auth.users(id uuid PRIMARY KEY, role text, banned_until timestamptz,email_confirmed_at timestamptz);
     CREATE TABLE auth.sessions(id uuid PRIMARY KEY, user_id uuid, not_after timestamptz);
     CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $jwt$SELECT jsonb_build_object('session_id',current_setting('fixture.session',true))$jwt$;
     GRANT USAGE ON SCHEMA auth,private,hoopcheck_security TO authenticated;
@@ -42,7 +48,7 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
       SELECT EXISTS(SELECT 1 FROM public.membership_authorizations m WHERE m.user_id=auth.uid() AND m.plan IN ('pro','premium')
          AND m.status='active' AND m.access_status='active' AND (m.current_period_end IS NULL OR m.current_period_end>now())) $feed$;
     CREATE TABLE public.feed_posts(id uuid primary key,author_id uuid,status text,expires_at timestamptz,post_kind text not null default 'discussion');
-    CREATE TABLE public.feed_post_comments(id uuid primary key,post_id uuid,author_id uuid,parent_id uuid,body text,created_at timestamptz);
+    CREATE TABLE public.feed_post_comments(id uuid primary key default gen_random_uuid(),post_id uuid,author_id uuid,parent_id uuid,body text,created_at timestamptz);
     CREATE TABLE public.feed_post_archives(user_id uuid,post_id uuid);
     CREATE TABLE public.hoop_group_posts(id uuid primary key,channel_id uuid,author_id uuid,reply_to_id uuid,was_reply boolean,moderation_status text,body text,created_at timestamptz);
     CREATE TABLE public.team_fan_group_posts(id uuid primary key,author_id uuid,status text);
@@ -60,7 +66,7 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
     ALTER TABLE public.feed_post_comments FORCE ROW LEVEL SECURITY;
     CREATE POLICY exact_comment_visibility ON public.feed_post_comments AS RESTRICTIVE FOR SELECT TO authenticated
       USING(id::text IS DISTINCT FROM current_setting('fixture.hidden_comment',true));
-    INSERT INTO auth.users VALUES ('${u(1)}','authenticated',NULL);
+    INSERT INTO auth.users VALUES ('${u(1)}','authenticated',NULL,now());
     INSERT INTO auth.sessions VALUES ('${u(21)}','${u(1)}',NULL),('${u(22)}','${u(1)}',NULL);
     INSERT INTO profiles VALUES ('${u(1)}','normal',true,'player'),('${u(2)}','normal',true,'fan'),('${u(3)}','normal',true,'player'),('${u(4)}','normal',true,'coach');
     INSERT INTO fixture_membership_authorizations VALUES ('${u(1)}','premium','active',NULL,'active');
@@ -198,6 +204,59 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
   assert.equal((await admit(33)).outcome,"denied");
   await db.exec("RESET ROLE;");
   assert.equal((await exec("select count(*)::int n from public.feed_post_comments"))[0].n,2,"journal never publishes anything");
+  // Atomic publication boundary: use a durable private object identity in the
+  // fixture, not real bytes or any network storage provider.
+  await db.exec("RESET ROLE;");
+  await exec("delete from hoopcheck_deletion_private.frozen_accounts where owner_id=$1",[u(1)]);
+  await db.exec("update hoopcheck_comment_attachment_private.journal set created_at=statement_timestamp()-interval '2 hours';");
+  await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_publication_review_only.sql"));
+  const publish=(a,text="Great pass.")=>exec("select public.hoopfeed_comment_attachment_publish($1,$2,$3,$4,$5) id",[a,u(5),u(10),h,text]).then(x=>x[0].id);
+  const presence=(p,ids)=>exec("select * from public.hoopfeed_comment_attachment_presence($1,$2)",[u(p),ids]);
+  const locator=(p,c)=>exec("select * from public.hoopfeed_comment_attachment_committed_locator($1,$2)",[u(p),c]);
+  const textSha=(await exec("select encode(sha256(convert_to('Great pass.','UTF8')),'hex') sha"))[0].sha;
+  await db.exec("SET ROLE service_role;");
+  assert.equal((await exec("select public.hoopfeed_comment_attachment_ready() yes"))[0].yes,false);
+  await db.exec("RESET ROLE; SET ROLE authenticated;");
+  const next=(await admit(39)).admission_id;
+  await db.exec("RESET ROLE; SET ROLE service_role;");
+  const claimed=await claim(next,98);
+  assert.equal((await exec("select public.hoopfeed_comment_attachment_record_text($1,$2,$3,$4) ok",[u(1),next,u(98),textSha]))[0].ok,false);
+  await db.exec("RESET ROLE; update hoopcheck_comment_attachment_private.policy set lifecycle_accepted=true; SET ROLE service_role;");
+  const bind=(sha=textSha)=>exec("select public.hoopfeed_comment_attachment_record_text($1,$2,$3,$4) ok",[u(1),next,u(98),sha]).then(x=>x[0].ok);
+  assert.equal(await bind(),true);
+  assert.equal(await bind(other),false);
+  const stagedKey=u(1)+"/comments/"+claimed.object_id+".jpg";
+  const providerVersion=u(80)+":"+u(81);
+  await db.exec("RESET ROLE;");
+  await exec("insert into storage.objects values ($1,$2,'hoopfeed-private-comment-media',$3,$4)",[u(80),u(81),stagedKey,{mimetype:"image/jpeg",size:24}]);
+  await db.exec("SET ROLE authenticated;");
+  assert.equal((await exec("select name from storage.objects")).length,0,"restrictive storage policy defeats prior broad permission");
+  assert.equal(await publish(next),null,"only an acknowledged stored object can publish");
+  await db.exec("RESET ROLE; SET ROLE service_role;");
+  assert.equal(await record(next,claimed.object_id,providerVersion),true);
+  await db.exec("RESET ROLE; SET ROLE authenticated;");
+  assert.equal(await publish(next,"Forged text."),null);
+  await setting("fixture.blocked",u(4));assert.equal(await publish(next),null);
+  await setting("fixture.blocked","");
+  const published=await publish(next);
+  assert.ok(published);
+  assert.equal(await publish(next),published,"retry must not duplicate a comment after lost response");
+  assert.equal((await presence(5,[published]))[0].comment_id,published);
+  assert.equal((await presence(6,[published])).length,0);
+  await assert.rejects(locator(5,published));
+  await db.exec("RESET ROLE; SET ROLE service_role;");
+  assert.equal((await locator(5,published))[0].storage_version,providerVersion);
+  assert.equal(await abandon(next,claimed.object_id,providerVersion),null);
+  await db.exec("RESET ROLE;");
+  assert.equal((await exec("select count(*)::int n from public.feed_post_comments"))[0].n,3);
+  await exec("insert into hoopcheck_deletion_private.frozen_accounts values ($1)",[u(1)]);
+  await db.exec("SET ROLE authenticated;");
+  assert.equal((await presence(5,[published])).length,0);
+  await db.exec("RESET ROLE; SET ROLE service_role;");
+  assert.equal((await locator(5,published)).length,0);
+  await db.exec("RESET ROLE;");
+  await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_publication_rollback_review_only.sql"));
+  assert.equal((await exec("select count(*)::int n from public.feed_post_comments"))[0].n,3,"rollback preserves published receipt and original records");
   await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_journal_rollback_review_only.sql"));
   assert.deepEqual(await exec("select stage from hoopcheck_comment_attachment_private.journal where admission_id in ($1,$2) order by stage",[a,b]),[{stage:"removed"},{stage:"sealed"}]);
   await db.exec("SET ROLE authenticated;");
