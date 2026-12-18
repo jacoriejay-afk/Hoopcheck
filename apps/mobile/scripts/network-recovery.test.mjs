@@ -13,6 +13,8 @@ const code = ts.transpileModule(readFileSync(new URL('../src/native/network.tsx'
 function setup() {
   const exports = {}, state = { owner: 'a', token: 'token-a', offline: false, writes: [], listener: null };
   const stubs = {
+    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+    './directoryPerformance': { directoryTeamPage: () => ({}), prefetchDirectory() {}, resetDirectoryPerformance() {} },
     './telemetry': { traceFlow: (_, run) => run() },
     './readDeadline': { readWithDeadline: async run => run() },
     '@react-native-community/netinfo': { addEventListener: listener => { state.listener = listener; return () => { state.listener = null; }; }, fetch: async () => ({ isConnected: !state.offline }) },
@@ -20,7 +22,7 @@ function setup() {
       getSession: async () => ({ data: { session: state.owner ? { user: { id: state.owner }, access_token: state.token } : null }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     } } },
-    './cache': { clearPublicCache: async () => {}, readCache: async () => ({ savedAt: 1, data: ['old'] }), writeCache: async (...args) => { state.writes.push(args); await state.pendingWrite; } },
+    './cache': { clearLegacyPlayerDirectoryCache: async () => {}, clearPublicCache: async () => {}, readCache: async () => ({ savedAt: 1, data: ['old'] }), writeCache: async (...args) => { state.writes.push(args); await state.pendingWrite; } },
   };
   new Function('require','exports',code)(id => stubs[id] ?? require(id), exports);
   return { state, ...exports };
@@ -39,7 +41,7 @@ test('unchanged network state does not trigger context consumers again', async (
     await act(async () => state.listener({ isConnected: false }));
     assert.equal(renders.length, 2);
     await act(async () => state.listener({ isConnected: true }));
-    assert.deepEqual(renders.at(-1), { offline: false, revision: 1 });
+    assert.deepEqual(renders.at(-1), { offline: false, revision: 1, directoryRevision:0 });
   } finally { await act(async () => tree.unmount()); }
 });
 test('cache reader rejects a network response after an account switch and retains normal success', async () => {

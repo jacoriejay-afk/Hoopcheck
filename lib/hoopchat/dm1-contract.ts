@@ -1,0 +1,54 @@
+export const DIRECT_MESSAGE_MAX=2000;
+export const DIRECT_MESSAGE_PAGE=40;
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const dmId=(v:unknown):v is string=>typeof v==="string"&&uuid.test(v);
+const record=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const date=(v:unknown):v is string=>typeof v==="string"&&v.length<80&&Number.isFinite(Date.parse(v));
+const text=(v:unknown,max:number):v is string=>typeof v==="string"&&v.length<=max;
+export type DirectPeer={id:string;display_name:string;avatar_url:string|null};
+export type DirectThread={id:string;peer:DirectPeer;last_message_preview:string|null;last_message_at:string|null;unread_count:number;can_send:boolean};
+export type DirectMessage={id:string;conversation_id:string;sender_id:string;body:string;created_at:string};
+export type DirectCursor=Pick<DirectMessage,"id"|"created_at">;
+export type DirectEntry={kind:"direct"|"legacy";id:string;member:string};
+export function dmEntry(value:unknown):DirectEntry{
+ if(!record(value)||(value.kind!=="direct"&&value.kind!=="legacy")||!dmId(value.conversation_id)||!dmId(value.member_id))throw Error("Conversation could not be opened.");
+ return {kind:value.kind,id:value.conversation_id,member:value.member_id};
+}
+export function dmPeer(row:unknown):DirectPeer{
+ if(!record(row)||!dmId(row.member_id)||!text(row.display_name,160)||(!text(row.avatar_url,2000)&&row.avatar_url!==null))throw Error("Member could not be verified.");
+ return {id:row.member_id,display_name:row.display_name,avatar_url:row.avatar_url};
+}
+export function dmThread(row:unknown):DirectThread{
+ if(!record(row)||!dmId(row.conversation_id)||!(row.last_message_at===null||date(row.last_message_at))||!(row.last_message_preview===null||text(row.last_message_preview,300))||typeof row.unread_count!=="number"||!Number.isSafeInteger(row.unread_count)||row.unread_count<0||typeof row.can_send!=="boolean")throw Error("Conversation could not be verified.");
+ return {id:row.conversation_id,peer:dmPeer(row),last_message_preview:row.last_message_preview,last_message_at:row.last_message_at,unread_count:row.unread_count,can_send:row.can_send};
+}
+export function dmMessage(row:unknown):DirectMessage{
+ if(!record(row)||!dmId(row.id)||!dmId(row.conversation_id)||!dmId(row.sender_id)||!text(row.body,DIRECT_MESSAGE_MAX*2)||Array.from(row.body).length>DIRECT_MESSAGE_MAX||!row.body.trim()||!date(row.created_at))throw Error("Message could not be verified.");
+ return {id:row.id,conversation_id:row.conversation_id,sender_id:row.sender_id,body:row.body,created_at:row.created_at};
+}
+export function dmRows<T>(value:unknown,parse:(row:unknown)=>T,max:number){
+ if(!Array.isArray(value)||value.length>max)throw Error("Direct messages could not be verified.");
+ return value.map(parse);
+}
+export function dmMessageBody(raw:string){
+ const body=raw.trim();
+ if(!body||Array.from(body).length>DIRECT_MESSAGE_MAX)throw Error("Enter up to 2,000 characters.");
+ return body;
+}
+function subMillisecond(value:string){
+ const fraction=/T\d{2}:\d{2}:\d{2}\.(\d+)/.exec(value)?.[1]??"";
+ return fraction.padEnd(6,"0").slice(3,6);
+}
+export function mergeDirectMessages(existing:DirectMessage[],next:DirectMessage[]){
+ return [...new Map([...existing,...next].map(row=>[row.id,row])).values()].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||subMillisecond(a.created_at).localeCompare(subMillisecond(b.created_at))||(a.id<b.id?-1:a.id>b.id?1:0));
+}
+export function dmLinkParts(text:string){
+ const parts=text.split(/(https?:\/\/[^\s<>"']+)/gi);
+ return parts.map(part=>{
+  try{
+   const url=new URL(part);
+   if((url.protocol==="http:"||url.protocol==="https:")&&!url.username&&!url.password)return {text:part,url:url.toString()};
+  }catch{/* Plain text stays plain. */}
+  return {text:part,url:null};
+ });
+}

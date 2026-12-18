@@ -20,7 +20,10 @@ test("each team and league detail animates its canonical identity without rekeyi
     ["app/leagues/[id].tsx", "currentLeague"], ["app/womens/leagues/[id].tsx", "visible"],
   ]) {
     const source = read(path);
-    assert.match(source, /visibleDirectoryDetail\(id, (team|league)/, path);
+    if(path.includes("/teams/")||path==="app/womens/[id].tsx"){
+      assert.match(source,/useDirectoryTeamDetail\((true|false),id/);
+      assert.match(read("src/native/useDirectoryTeamDetail.ts"),/visibleDirectoryDetail\(id,state.data,state.failed\)/);
+    }else assert.match(source, /visibleDirectoryDetail\(id, (team|league)/, path);
     assert.ok(source.includes("<Reveal key={" + name + ".id}>"), path);
     assert.ok(source.indexOf("<Reveal key=") < source.indexOf("<Skeleton profile"), path);
     assert.match(source, /<EntitySchedule /, path);

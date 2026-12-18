@@ -1,3 +1,5 @@
+import {readAuthorizedPlayer,BlockedPlayerProfile} from "../../src/native/playerProfilePrefetch";
+import {nativeBasicDmEnabled} from "../../components/NativeDirectMessages";
 import {NativeShareCard} from "../../components/NativeShareCard";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
@@ -20,7 +22,7 @@ import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { NativePlayerAchievements } from "../../components/NativePlayerAchievements";
 import { NativePlayerPublishedHighlights } from "../../components/NativePlayerPublishedHighlights";
 import { NativePlayerSocialStats } from "../../components/NativePlayerSocialStats";
-import { readPlayerProfile, type PlayerProfile, type PlayerViewer } from "../../src/native/playerProfiles";
+import { type PlayerProfile, type PlayerViewer } from "../../src/native/playerProfiles";
 import { GlassCard, Button } from "../../src/primitives";
 import { Ionicons } from "@expo/vector-icons";
 import { ShareSheet } from "../../components/ShareSheet";
@@ -87,24 +89,13 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
       setLoading(true); setError(""); setPlayer(null);
       try {
         if(offline||!activeScreen)throw Error("Profile unavailable.");
-        if(id!==viewerId){
-          if(!isFeedId(id))throw Error("Invalid profile.");
-          const session=await readWithDeadline(()=>supabase.auth.getSession());
-          if(session.error||!session.data.session||session.data.session.user.id!==viewerId)throw Error("Verify access.");
-          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
-          try{
-            const block=await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",viewerId).eq("blocked_id",id).setHeader("Authorization","Bearer "+session.data.session.access_token).abortSignal(controller.signal).maybeSingle();
-            if(block.error||controller.signal.aborted)throw Error("Block status unavailable.");
-            if(block.data){if(active){setError("This account is blocked. Manage blocked accounts in Settings.");setLoading(false);setRefreshing(false);}return;}
-          }finally{clearTimeout(timer);}
-        }
         if(!active)return;
-        const result = await readPlayerProfile(supabase, { id: viewerId, accountType }, id);
+        const result = await readAuthorizedPlayer({ id: viewerId, accountType }, id);
         if (!active) return;
         setPlayer(result);
         if (!result) setError("This profile is unavailable for your account.");
-      } catch {
-        if (active) { setPlayer(null); setError("This profile could not be verified. Reconnect and try again."); }
+      } catch (failure) {
+        if (active) { setPlayer(null); setError(failure instanceof BlockedPlayerProfile?"This account is blocked. Manage blocked accounts in Settings.":"This profile could not be verified. Reconnect and try again."); }
       }
       if (!active) return;
       setLoading(false);
@@ -216,6 +207,7 @@ function PlayerProfileDetails({ viewer, id }: { viewer: PlayerViewer; id: string
               {player.id === viewerId && accountType === "player" ? <Button secondary onPress={() => router.push("/account/edit")}>Edit my profile</Button> : null}
               {identityTagsEnabled && mentionLookupEnabled && activeScreen && !offline && player.id===viewerId && accountType==="player" && account?.user.id===viewerId && account.user.accountType==="player" && account.features.canReadHoopFeed ? <Button secondary onPress={()=>{if(live.current)router.push({pathname:"/feed",params:{tags:"accepted"}});}}>Tagged</Button> : null}
               <ShareSheet title={name} path={`/players/${player.id}`} />
+              {nativeBasicDmEnabled&&activeScreen&&!offline&&player.id!==viewerId?<Button secondary onPress={()=>router.push({pathname:"/messages",params:{dm:"1",peer:player.id}})}>Message</Button>:null}
               <NativeShareCard key={viewerId+":"+player.id} kind="player" id={player.id}/>
               {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/verification")}>Verification Center</Button> : null}
             </View>

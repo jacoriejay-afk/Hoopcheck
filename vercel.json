@@ -231,7 +231,9 @@
       "fix/ios-apple-authenticator-handoff": false,
       "design/asphalt-home-native": false,
       "polish/ios-tipoff-interaction": false,
-      "feature/share-1-branded-cards": false
+      "feature/share-1-branded-cards": false,
+      "perf/native-directory-perf-3": false,
+      "feature/dm-1-basic-hoopchat": false
     }
   }
 }

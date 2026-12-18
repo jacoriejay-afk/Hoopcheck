@@ -1,4 +1,5 @@
 "use client";
+import {HoopChatMessageLink} from "../../../components/HoopChatDirectMessages";
 
 import ShareCardButton from "../../../components/ShareCardButton";
 
@@ -163,7 +164,7 @@ export default function PlayerProfilePage() {
           badge={player.player_verified && <VerifiedBadge label="Verified professional player" celebrate />}
           actions={isOwnProfile ? <Link href="/account#profile-editor" className="btn">Edit profile</Link>
             : <><FollowButton targetType="player" targetId={player.id} showCount={false} showNotifications={false} />
-              <PlayerContactButton playerId={player.id} /></>}>
+              <PlayerContactButton playerId={player.id} /><HoopChatMessageLink peer={player.id}/></>}>
           <p className="hc-social-handle">{[player.player_position, player.current_team, (isOwnProfile || countryPublic) && player.current_country].filter(Boolean).join(" · ")}</p>
           {player.id===params.id&&<ShareCardButton key={player.id} kind="player" id={player.id}/>}
           <FoundingMemberBadge userId={player.id} publicProfile={!isOwnProfile} />

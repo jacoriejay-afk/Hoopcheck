@@ -1,3 +1,4 @@
+import {NativeDirectMessages,nativeBasicDmEnabled} from "../components/NativeDirectMessages";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {ConversationList,type ConversationListHandle} from "../components/chat/ConversationList";
@@ -115,7 +116,12 @@ async function verifyChatPeer(uid:string,peer:string,signal:AbortSignal){
   return header;
 }
 
-export default function MessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
+export default function MessagesScreen(props:{embedded?: boolean; mode?: "all"|"conversations"|"requests"}={}){
+ const params=useLocalSearchParams<{dm?:string|string[];peer?:string|string[]}>();
+ if(!props.embedded&&nativeBasicDmEnabled&&params.dm==="1")return <NativeDirectMessages peer={typeof params.peer==="string"?params.peer:undefined}/>;
+ return <LegacyMessagesScreen {...props}/>;
+}
+function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
   const {language}=useNativeLanguage(),copy=chatControls(language),words=messagingCopy(language);
   const direction=nativeDirection(language),reduced=useMotionSetting();
   const type=useEditorialType();
@@ -821,6 +827,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
       {loading&&!visibleThreads.length?<ContentLoadingPlaceholder variant="inbox" label="Loading conversations…" />:null}
+      {!opened&&!embedded&&nativeBasicDmEnabled?<Button secondary onPress={()=>router.push({pathname:"/messages",params:{dm:"1"}})}>Direct Messages</Button>:null}
       {offline?<Text style={{color:theme.muted}}>Reconnect to view or send messages.</Text>:null}
       {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:10,paddingVertical:28,alignItems:"center",paddingHorizontal:16}}>
         <Ionicons name="chatbubbles-outline" size={32} color={theme.muted}/>
