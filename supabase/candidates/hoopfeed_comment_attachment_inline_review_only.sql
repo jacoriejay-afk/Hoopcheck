@@ -13,6 +13,13 @@ DO $guard$ BEGIN
 END $guard$;
 
 ALTER TABLE hoopcheck_comment_attachment_private.journal ADD COLUMN inline_transport boolean NOT NULL DEFAULT false;
+-- Auth erasure must remove the inline attempt and receipt metadata as well as
+-- the bytes. Legacy external objects still require their explicit cleanup fence.
+ALTER TABLE hoopcheck_comment_attachment_private.journal
+ ADD COLUMN inline_owner uuid GENERATED ALWAYS AS (CASE WHEN inline_transport THEN owner END) STORED
+ REFERENCES auth.users(id) ON DELETE CASCADE;
+CREATE INDEX comment_attachment_inline_owner ON hoopcheck_comment_attachment_private.journal(inline_owner)
+ WHERE inline_owner IS NOT NULL;
 CREATE TABLE hoopcheck_comment_attachment_private.inline_limits(
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  accepted boolean NOT NULL DEFAULT false,
@@ -234,4 +241,32 @@ GRANT EXECUTE ON FUNCTION public.hoopfeed_comment_attachment_inline_claim(uuid,u
  public.hoopfeed_comment_attachment_inline_ready() TO service_role;
 GRANT EXECUTE ON FUNCTION public.hoopfeed_comment_attachment_inline_presence(uuid,uuid[]),
  public.hoopfeed_comment_attachment_inline_receipt(uuid) TO authenticated;
+-- Restart recovery: callers must possess the exact scoped request ID and the
+-- original live authenticated session; unknown/invalid/closed scopes look alike.
+CREATE FUNCTION public.hoopfeed_comment_attachment_inline_lookup(p_post uuid,p_parent uuid,p_request uuid)
+RETURNS TABLE(status text,comment_id uuid)
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT CASE WHEN j.stage='committed' THEN 'committed' ELSE 'pending' END,
+ CASE WHEN j.stage='committed' THEN j.comment_id END
+ FROM hoopcheck_comment_attachment_private.journal j
+ WHERE j.owner=auth.uid() AND j.session_id::text=auth.jwt()->>'session_id'
+ AND j.inline_transport AND j.request_id=p_request AND j.post_id=p_post AND j.parent_id IS NOT DISTINCT FROM p_parent
+ AND j.expires_at>statement_timestamp()
+ AND hoopcheck_comment_attachment_private.inline_allowed()
+ AND hoopcheck_comment_attachment_private.live(j.owner,j.session_id)
+ AND EXISTS(SELECT FROM auth.users u WHERE u.id=j.owner AND u.email_confirmed_at IS NOT NULL)
+ AND public.hoopfeed_comment_attachment_target(p_post,p_parent) IS TRUE
+ AND (
+   (j.stage IN ('admitted','claimed') AND j.comment_id IS NULL)
+   OR (j.stage='committed' AND EXISTS(
+     SELECT FROM hoopcheck_comment_attachment_private.inline_media m
+     JOIN LATERAL public.hoopfeed_exact_comment(p_post,m.comment_id) c
+       ON c.author_id=j.owner AND c.parent_id IS NOT DISTINCT FROM j.parent_id
+     WHERE m.admission_id=j.admission_id AND m.comment_id=j.comment_id AND m.owner=j.owner AND m.post_id=j.post_id
+       AND m.parent_id IS NOT DISTINCT FROM j.parent_id
+   ))
+ )
+$f$;
+REVOKE ALL ON FUNCTION public.hoopfeed_comment_attachment_inline_lookup(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.hoopfeed_comment_attachment_inline_lookup(uuid,uuid,uuid) TO authenticated;
 COMMIT;

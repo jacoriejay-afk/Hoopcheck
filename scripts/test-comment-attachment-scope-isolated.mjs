@@ -212,6 +212,11 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
   await db.exec("update hoopcheck_comment_attachment_private.journal set created_at=statement_timestamp()-interval '2 hours';");
   await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_publication_review_only.sql"));
   await exerciseInlineAttachment({db,exec,read,setting,admit,claim,u,h});
+  if(process.env.HOOPCHECK_DISPOSABLE_POSTGREST_BINARY){
+   assert.ok(nativeModule,"signed HTTP verification requires a real disposable database");
+   const {exerciseSignedInlineTransport}=await import("./comment-attachment-inline-postgrest-fixture.mjs");
+   await exerciseSignedInlineTransport({binary:process.env.HOOPCHECK_DISPOSABLE_POSTGREST_BINARY,db,exec,u});
+  }
   await db.exec("update hoopcheck_comment_attachment_private.journal set created_at=statement_timestamp()-interval '2 hours';");
   const publish=(a,text="Great pass.")=>exec("select public.hoopfeed_comment_attachment_publish($1,$2,$3,$4,$5) id",[a,u(5),u(10),h,text]).then(x=>x[0].id);
   const presence=(p,ids)=>exec("select * from public.hoopfeed_comment_attachment_presence($1,$2)",[u(p),ids]);

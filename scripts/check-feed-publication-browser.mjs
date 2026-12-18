@@ -138,7 +138,7 @@ try {
   if (commentMedia) {
     await page.getByRole("button",{name:"Reply",exact:true}).first().click();
     await commentMedia.checkReplay(page);
-    console.log("PASS web comment attachment preserves a pending draft and replays only its exact receipt");
+    console.log("PASS web comment attachment survives restart with an exact manual receipt and no second upload");
   }
   await page.addInitScript(() => {
     const getItem = Storage.prototype.getItem;

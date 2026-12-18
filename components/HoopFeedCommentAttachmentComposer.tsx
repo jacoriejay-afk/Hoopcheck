@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { attachmentReceiptOutcome } from "../lib/social/comment-attachment-receipts";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { sessionIdOf } from "../lib/auth/mfa-core";
-import { supabase } from "../lib/supabase";
+import { commentAttachmentReceipts, supabase } from "../lib/supabase";
 import { createAttachmentRetryVault, useAttachmentRetry } from "../lib/social/comment-attachment-retry";
 import { verified, assertCurrentScope } from "../lib/verified-scope";
 import { COMMENT_ATTACHMENT_ACCEPT, commentAttachmentAllowed, commentAttachmentMessage, commentAttachmentOutcome, type CommentAttachmentKind, type CommentAttachmentOutcome } from "../lib/social/comment-attachment";
@@ -22,16 +23,20 @@ async function verifiedAttachmentIdentity() {
   return scope&&session?{owner:scope.owner,session}:null;
 }
 
-function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCommitted, disabled, children }: {
+function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCommitted, onRecovered, disabled, children }: {
   owner: string; postId: string; parentId?: string; text: string; onText: (text: string) => void;
-  onCommitted: (text: string, parentId?: string) => void; disabled: boolean; children: ReactNode;
+  onCommitted: (text: string, parentId?: string) => void; onRecovered: () => void; disabled: boolean; children: ReactNode;
 }) {
   const [kind, setKind] = useState<CommentAttachmentKind>("photo");
   const [pickedFile, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [result, setResult] = useState<CommentAttachmentOutcome | null>(null);
-  const {attempt,associate,recovering,restore}=useAttachmentRetry(retry,owner,postId,verifiedAttachmentIdentity);
+  const {attempt,scope:retryScope,associate,recovering,restore}=useAttachmentRetry(retry,owner,postId,verifiedAttachmentIdentity);
+  useSyncExternalStore(commentAttachmentReceipts.subscribe,commentAttachmentReceipts.revision,()=>0);
+  const restartReceipt=commentAttachmentReceipts.peek(retryScope,postId);
+  const checkingRestore=recovering||(!retryScope&&commentAttachmentReceipts.hasOwnerPost(owner,postId));
+  const awaitingReceipt=!!restartReceipt&&!attempt;
   const file=attempt?.file??pickedFile;
   const attachmentKind=attempt?.kind??kind;
   const caption=attempt?.text??text;
@@ -52,7 +57,7 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
     };
   }, []);
   async function submit() {
-    if (!file || busy || disabled || !caption.trim() || request.current || result === "conflict" ||
+    if (!file || busy || disabled || !caption.trim() || request.current || result === "conflict" || awaitingReceipt ||
         document.visibilityState !== "visible") return;
     const payload = attempt ?? { id: crypto.randomUUID(), text: caption.trim(), parentId, kind: attachmentKind, file };
     const controller = new AbortController(); request.current = controller; setBusy(true); setMessage("Checking safety…");
@@ -77,6 +82,13 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
       if (payload.parentId) form.set("parentId", payload.parentId);
       if(!retry.claim(exactScope,payload))throw new Error();
       setFile(null);
+      const receipt={id:payload.id,postId,parentId:payload.parentId??null};
+      if(!await commentAttachmentReceipts.remember(exactScope,receipt)){
+        const earlier=commentAttachmentReceipts.peek(exactScope,postId);
+        if(earlier&&earlier.id!==receipt.id)retry.finish(exactScope,payload.id);
+        throw new Error("Restart recovery was not saved");
+      }
+      if(!current()||retry.get(exactScope)?.id!==payload.id)throw new Error();
       const response = await fetch("/api/hoopfeed/comment-attachment", {
         method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
         body: form, headers: {Authorization: scope.bearer}, signal: controller.signal,
@@ -86,15 +98,42 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
       if (!current() || retry.get(exactScope)?.id!==payload.id) throw new Error();
       setResult(outcome); setMessage(commentAttachmentMessage[outcome]);
       if (outcome === "committed" || outcome === "rejected") {
+        await commentAttachmentReceipts.forget(exactScope,receipt);
         retry.finish(exactScope,payload.id);
+        if (!current()) return;
         if (outcome === "committed") onCommitted(payload.text, payload.parentId);
       }
     } catch { if(mounted.current)setMessage(commentAttachmentMessage.unavailable); }
     finally { clearTimeout(timeout); if (request.current === controller) { request.current = null; if(mounted.current)setBusy(false); } }
   }
+  async function checkRestartReceipt() {
+    if(!restartReceipt||!retryScope||!awaitingReceipt||busy||disabled||request.current||document.visibilityState!=="visible")return;
+    const controller=new AbortController();request.current=controller;setBusy(true);
+    const timeout=setTimeout(()=>controller.abort(),12_000);
+    const current=()=>mounted.current&&!controller.signal.aborted&&document.visibilityState==="visible";
+    try {
+      const auth=await verified();
+      if(!auth||auth.owner!==owner||sessionIdOf(auth.bearer.slice("Bearer ".length))!==retryScope.session||!current())throw new Error();
+      await assertCurrentScope(auth);
+      if(!current())throw new Error();
+      const response=await fetch("/api/hoopfeed/comment-attachment/receipt",{method:"POST",redirect:"error",cache:"no-store",
+        credentials:"omit",headers:{Authorization:auth.bearer,"Content-Type":"application/json"},signal:controller.signal,
+        body:JSON.stringify({postId:restartReceipt.postId,parentId:restartReceipt.parentId,requestId:restartReceipt.id})});
+      const outcome=await attachmentReceiptOutcome(response);
+      await assertCurrentScope(auth);
+      if(!current())throw new Error();
+      if(outcome==="committed"){
+        await commentAttachmentReceipts.forget(retryScope,restartReceipt);
+        if(!current())return;
+        setMessage("Comment published.");onRecovered();return;
+      }
+      setMessage(outcome==="pending"?"Safety review is still pending. Check again later.":"Could not confirm this submission. Check the comments before starting another.");
+    }catch{if(mounted.current)setMessage("Could not confirm this submission. Check the comments before starting another.");}
+    finally{clearTimeout(timeout);if(request.current===controller){request.current=null;if(mounted.current)setBusy(false);}}
+  }
   return (
     <div className="hc-feed-comment-attachment">
-      {recovering?<button type="button" onClick={restore}>Restore pending attachment</button>:!file ? <div>
+      {checkingRestore?<button type="button" onClick={restore}>Restore pending attachment</button>:awaitingReceipt?<button type="button" disabled={busy||disabled} onClick={()=>void checkRestartReceipt()}>{busy?"Checking status…":"Check attachment status"}</button>:!file ? <div>
         <label>Comment attachment <select aria-label="Comment attachment" value={kind} disabled={disabled}
           onChange={event => setKind(event.target.value as CommentAttachmentKind)}>
           <option value="photo">Photo</option><option value="gif">GIF</option><option value="sticker">Sticker</option>
@@ -117,7 +156,7 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
         {attempt && <p>{attempt.parentId ? "Your original reply" : "Your original comment"} is awaiting confirmation.</p>}
       </div>}
       {!!message && <p role="status">{message}</p>}
-      {!recovering && !file && children}
+      {!checkingRestore && !awaitingReceipt && !file && children}
     </div>
   );
 }

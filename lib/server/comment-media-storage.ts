@@ -160,3 +160,23 @@ export async function readCommentAttachment(request:Request){
   return new Response(new Uint8Array(bytes),{headers:{"Content-Type":row.media_type,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Length":String(bytes.byteLength)}});
  }catch{return json("unavailable",503);}
 }
+
+/** Read-only exact receipt recovery; never takes attachment bytes. */
+export async function commentAttachmentReceipt(request:Request){
+ try{
+  const c=await setup(request);if(!c.ok)return c.error;
+  const body=await selectors(request);
+  if(!body||Object.keys(body).length!==3
+   ||typeof body.postId!=="string"||!uuid.test(body.postId)
+   ||typeof body.requestId!=="string"||!uuid.test(body.requestId)
+   ||(body.parentId!==null&&(typeof body.parentId!=="string"||!uuid.test(body.parentId))))return json("invalid",400);
+  const {data,error}=await c.viewer.rpc("hoopfeed_comment_attachment_inline_lookup",{
+   p_post:body.postId,p_parent:body.parentId,p_request:body.requestId,
+  }).abortSignal(c.signal).maybeSingle();
+  if(error)return json("unavailable",503);
+  const row=data as {status?:unknown;comment_id?:unknown}|null;
+  if(row?.status==="pending"&&row.comment_id===null)return json("pending",200);
+  if(row?.status==="committed"&&typeof row.comment_id==="string"&&uuid.test(row.comment_id))return json("committed",200,{commentId:row.comment_id});
+  return json("denied",404);
+ }catch{return json("unavailable",503);}
+}

@@ -11,11 +11,11 @@ export function createCommentMediaReplay({baseURL, ownerToken, postId, parentId,
   for (const id of [postId,parentId,commentId]) assert.match(id,validId);
   let firstAttempt = null;
   let committed = false;
-  const calls = {submit:0,presence:0,read:0};
+  const calls = {submit:0,presence:0,read:0,receipt:0};
   const caption = "Fixture attachment caption";
 
   async function intercept(route, url) {
-    if (url.origin !== baseURL || ![commentAttachment,`${commentAttachment}/presence`,`${commentAttachment}/read`].includes(url.pathname)) return false;
+    if (url.origin !== baseURL || ![commentAttachment,`${commentAttachment}/presence`,`${commentAttachment}/read`,`${commentAttachment}/receipt`].includes(url.pathname)) return false;
     const request = route.request();
     assert.equal(url.search,"");
     assert.equal(request.method(),"POST");
@@ -50,6 +50,17 @@ export function createCommentMediaReplay({baseURL, ownerToken, postId, parentId,
       return true;
     }
     const data=request.postDataJSON();
+    if(url.pathname.endsWith("/receipt")){
+      assert.deepEqual(data,{postId,parentId,requestId:firstAttempt});
+      calls.receipt++;
+      if(calls.receipt===1){await route.fulfill({json:{status:"pending"}});}
+      else{
+        assert.equal(calls.receipt,2);
+        committed=true;onCommitted();
+        await route.fulfill({json:{status:"committed",commentId}});
+      }
+      return true;
+    }
     if (url.pathname.endsWith("/presence")) {
       calls.presence++;
       assert.deepEqual(Object.keys(data).sort(),["commentIds","postId"]);
@@ -83,9 +94,18 @@ export function createCommentMediaReplay({baseURL, ownerToken, postId, parentId,
     await retry.waitFor();
     assert.equal(await text.inputValue(),caption,"Closing comments must retain the exact pending caption");
     assert.deepEqual([calls.submit,calls.read],[1,0],"Restoring must not send or read anything");
-    await retry.click();
+    await page.reload();
+    await page.getByRole("button",{name:/^View (?:[0-9]+ )?comments$/}).click();
+    const check=dialog.getByRole("button",{name:"Check attachment status",exact:true});
+    await check.waitFor();
+    assert.deepEqual([calls.submit,calls.read,calls.receipt],[1,0,0],"Restart restores only an opaque ID and sends no request");
+    await check.click();
+    await page.waitForFunction(()=>!!Array.from(document.querySelectorAll("button")).find(button=>button.textContent==="Check attachment status"&&!button.disabled));
+    assert.deepEqual([calls.submit,calls.read,calls.receipt],[1,0,1]);
+    await check.click();
     await page.getByText(caption,{exact:true}).first().waitFor();
-    assert.equal(calls.submit,2,"Exactly one deliberate retry");
+    assert.equal(calls.submit,1,"Restart recovery does not upload again");
+    assert.equal(calls.receipt,2,"Only two manual status checks");
     assert.ok(committed);
     assert.equal(calls.read,0,"Published media still requires an explicit request");
     await page.getByRole("button",{name:"View attachment",exact:true}).click();

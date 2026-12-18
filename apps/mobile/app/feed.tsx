@@ -887,7 +887,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               origin={origin} owner={uid??""} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
               token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid}
               disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} foreground={theme.foreground} muted={theme.muted} accent={theme.accent}
-              onText={value=>editDraft(post.id,Date.now(),()=>value)} onCommitted={(_text,parentId)=>{
+              onText={value=>editDraft(post.id,Date.now(),()=>value)} onRecovered={()=>void loadComments(post.id)} onCommitted={(_text,parentId)=>{
                 if(!uid||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||viewer.current.uid!==uid)return;
                 if(draftEntry)setDrafts(current=>clearConfirmedCommentDraft(current,uid,post.id,draftEntry));
                 setReply(current=>current?.owner===uid&&current.postId===post.id&&current.id===parentId?null:current);

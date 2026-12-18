@@ -86,5 +86,5 @@ export function useAttachmentRetry<File>(vault: RetryVault<File>, owner: string,
     return ()=>{active=false;};
   },[owner,postId,vault,lookup]);
   const attempt=scope?.owner===owner&&scope.postId===postId?vault.get(scope):null;
-  return {attempt,recovering:!attempt&&vault.hasOwnerPost(owner,postId),associate:setScope,restore:()=>setLookup(previous=>previous+1)};
+  return {attempt,scope:scope?.owner===owner&&scope.postId===postId?scope:null,recovering:!attempt&&vault.hasOwnerPost(owner,postId),associate:setScope,restore:()=>setLookup(previous=>previous+1)};
 }

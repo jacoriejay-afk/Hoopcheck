@@ -1052,7 +1052,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
           <HoopFeedCommentAttachmentComposer key={user.id+":"+p.id} enabled={commentAttachmentsEnabled && p.post_kind==="discussion" && p.expires_at===null && expectedOwner===user.id && attendanceCanWrite}
             owner={user.id} postId={p.id} parentId={replyTargets[p.id]?.id}
             text={drafts[p.id]??""} disabled={!!sendingComments[p.id]}
-            onText={value=>setDrafts(current=>({...current,[p.id]:value}))}
+            onText={value=>setDrafts(current=>({...current,[p.id]:value}))} onRecovered={()=>void loadComments(p.id)}
             onCommitted={(confirmed,parentId)=>{
               setDrafts(current=>(current[p.id]??"").trim()===confirmed?{...current,[p.id]:""}:current);
               setReplyTargets(current=>current[p.id]?.id===parentId?{...current,[p.id]:null}:current);

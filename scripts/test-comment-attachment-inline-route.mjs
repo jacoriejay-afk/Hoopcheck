@@ -24,6 +24,9 @@ test("attachment routes use transactional receipt, exact caller visibility, and 
    else data=args.p_sha!==current.scope?{outcome:"conflict"}:{outcome:"existing",admission_id:id(5)};
   }
   if(name.endsWith("inline_receipt"))data=current.state;
+  if(name.endsWith("inline_lookup")&&present&&current&&args.p_request===id(3)&&args.p_post===id(2)&&args.p_parent===null){
+   data=current.bytes?{status:"committed",comment_id:id(9)}:{status:"pending",comment_id:null};
+  }
   if(name.endsWith("inline_claim"))data={outcome:current.proof?"existing":"claimed",object_id:id(8),review_id:current.proof??(current.proof=args.p_proof)};
   if(name.endsWith("inline_record_text"))data=args.p_proof===current.proof;
   if(name.endsWith("inline_publish")){
@@ -55,7 +58,7 @@ test("attachment routes use transactional receipt, exact caller visibility, and 
   new Function("require","module","exports",js)(dep,mod,mod.exports);
   return mod.exports;
  }
- const {uploadCommentAttachment:upload,readCommentAttachment:read,commentAttachmentPresence:presence}=local(path.join(repo,"lib/server/comment-media-storage.ts"));
+ const {uploadCommentAttachment:upload,readCommentAttachment:read,commentAttachmentPresence:presence,commentAttachmentReceipt:receipt}=local(path.join(repo,"lib/server/comment-media-storage.ts"));
  const originalFetch=globalThis.fetch;
  const settings={HOOPFEED_COMMENT_ATTACHMENTS_SERVER_ENABLED:"true",NEXT_PUBLIC_SUPABASE_URL:"https://fixture.invalid",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture-viewer",SUPABASE_SERVICE_ROLE_KEY:"fixture-worker",OPENAI_API_KEY:"fixture-moderation"};
  const saved=Object.fromEntries(Object.keys(settings).map(k=>[k,process.env[k]]));Object.assign(process.env,settings);
@@ -77,6 +80,13 @@ test("attachment routes use transactional receipt, exact caller visibility, and 
   assert.equal((await upload(post())).status,409);
   assert.equal(postCalls,1);
   assert.equal(moderations,2);
+  const lookup={postId:id(2),parentId:null,requestId:id(3)};
+  assert.deepEqual(await (await receipt(req(lookup))).json(),{status:"committed",commentId:id(9)});
+  assert.equal((await receipt(req({...lookup,requestId:id(4)}))).status,404);
+  assert.equal((await receipt(req({postId:id(2),requestId:id(3)}))).status,400);
+  assert.equal((await receipt(req({...lookup,extra:"bytes"}))).status,400);
+  assert.equal(moderations,2);
+  assert.equal(postCalls,1);
   const replay=await upload(post());
   assert.equal(replay.status,200);
   assert.deepEqual(await replay.json(),{status:"committed",commentId:id(9)});
@@ -88,6 +98,7 @@ test("attachment routes use transactional receipt, exact caller visibility, and 
   assert.equal((await sharp(Buffer.from(await allowed.arrayBuffer())).metadata()).format,"jpeg");
   assert.equal((await read(req({postId:id(12),commentId:id(9)}))).status,404);
   present=false;
+  assert.equal((await receipt(req(lookup))).status,404);
   assert.deepEqual(await (await presence(req({postId:id(2),commentIds:[id(9)]}))).json(),{commentIds:[]});
   assert.equal((await read(req({postId:id(2),commentId:id(9)}))).status,404);
  }finally{

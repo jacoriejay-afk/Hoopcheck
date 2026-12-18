@@ -11,6 +11,7 @@ export async function exerciseInlineAttachment({db,exec,read,setting,admit,claim
  const byteRead=(p,c)=>hostStatus("select * from public.hoopfeed_comment_attachment_inline_read($1,$2)",[p,c]);
  const exported=(owner,id)=>hostStatus("select * from hoopcheck_comment_attachment_private.inline_owned_export($1,$2)",[owner,id]);
  const byteCount=()=>hostStatus("select used_bytes::int n from hoopcheck_comment_attachment_private.inline_limits").then(x=>x.n);
+ const claimInline=async (admission,proof)=>(await exec("select * from public.hoopfeed_comment_attachment_inline_claim($1,$2,$3,$4,$5,$6)",[u(1),admission,h,hashes.media,"image/png",u(proof)]))[0];
  const review=(a,proof)=>hostStatus("select public.hoopfeed_comment_attachment_inline_record_text($1,$2,$3,$4) ok",[u(1),a,u(proof),hashes.body]).then(x=>x.ok);
  const selectRole=async role=>db.exec("RESET ROLE; SET ROLE "+role);
  await selectRole("authenticated");
@@ -27,11 +28,12 @@ export async function exerciseInlineAttachment({db,exec,read,setting,admit,claim
  const withdrawn=(await admit(60)).admission_id;
  const erased=(await admit(61)).admission_id;
  await selectRole("service_role");
- const approved=await claim(a,151,hashes.media);
+ const approved=await claimInline(a,151);
+ assert.equal(approved?.outcome,"claimed");
  assert.equal(await review(legacy,150),false,"older external admission can never migrate into the inline transport");
  assert.equal(await review(a,151),true);
  for (const [id,proof] of [[retry,152],[frozen,153],[withdrawn,154],[erased,155]]){
-  await claim(id,proof,hashes.media);
+  assert.equal((await claimInline(id,proof))?.outcome,"claimed");
   assert.equal(await review(id,proof),true);
  }
  await selectRole("authenticated");
@@ -101,4 +103,3 @@ export async function exerciseInlineAttachment({db,exec,read,setting,admit,claim
  await exec("update hoopcheck_comment_attachment_private.inline_limits set accepted=false");
  assert.equal(await byteCount(),0);
 }
-
