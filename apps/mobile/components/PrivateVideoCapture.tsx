@@ -18,10 +18,9 @@ import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {randomUUID} from "expo-crypto";
 import {hoopCamAdvancedOverlayAvailable,hoopCamUnicodeAvailable,highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,hoopCamDrawingAvailable,hoopCamTextAvailable,hoopCamSpotlightAvailable,renderPrivateHighlight,sharePrivateHighlight,privateHighlightPublicationVideo,discardPrivateHighlight} from "../src/native/highlightExport";
 import type {HighlightRenderReceipt} from "../src/native/highlightExportPolicy";
-import {useFocusEffect,useRouter} from "expo-router";
+import {useFocusEffect,useNavigation,useRouter} from "expo-router";
 import {Button,GlassCard} from "../src/primitives";
 import {GlassSurface} from "./GlassSurface";
-import {BrandLogo} from "./BrandLogo";
 import {Ionicons} from "@expo/vector-icons";
 import type {ComponentProps} from "react";
 
@@ -115,6 +114,13 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const [previewVersion,setPreviewVersion]=useState(0);
  const [tool,setTool]=useState<StudioTool|null>(null);
  const [destination,setDestination]=useState<"feed"|"reels"|null>(null);
+ const navigation=useNavigation();
+ const immersiveEditor=purpose==="highlight"&&accessVerified&&!invalid&&Boolean(photo||(uri&&!destination));
+ useLayoutEffect(()=>{
+   if(purpose!=="highlight")return;
+   navigation.setOptions({headerShown:!immersiveEditor});
+   return ()=>navigation.setOptions({headerShown:true});
+ },[navigation,purpose,immersiveEditor]);
  const [publishCaption,setPublishCaption]=useState("");
  const [pendingPublication,setPendingPublication]=useState<string|null>(null);
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
@@ -351,15 +357,15 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible(branded);
  const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)} onOpenGallery={purpose==="highlight"?(kind=>kind==="photo"?fromGallery(open):videoFromGallery(open)):undefined}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
- if(photo&&purpose==="highlight")return <>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
-  openingCamera={busy||open!==null} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onSaveDraft={async edited=>{const epoch=generation.current;await savePrivatePhotoDraft(owner,edited,photoCaption,()=>current(epoch));}} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</>;
+ if(photo&&purpose==="highlight")return <View style={{flex:1,backgroundColor:t.background,paddingTop:immersiveEditor?insets.top:0}}>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
+  openingCamera={busy||open!==null} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onSaveDraft={async edited=>{const epoch=generation.current;await savePrivatePhotoDraft(owner,edited,photoCaption,()=>current(epoch));}} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</View>;
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <>{!accessVerified?accessPending:null}<HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} active={accessVerified&&foreground&&routeFocused} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const id=reelSourceHint(postId);if(!id||!current(generation.current))return;if(destination==="feed"){completeFeed(id,tagAfter);return;}router.navigate({pathname:"/account/creator-studio",params:{section:"reels",post:id}});clear();setMessage(reelEditorText(language,"publishedSafety"));}}/></>;
   if(!accessVerified)return accessPending;
   if(uri){
    const source=branded?.uri??uri;
    const loaded=foreground&&routeFocused&&open===null&&!busy;
    const interactiveTool=!branded&&(activeTool==="drawing"||activeTool==="text"||activeTool==="spotlight"||(activeTool==="stickers"&&advancedOverlay&&!!sticker));
-   const renderStudio=(overlay:ReactNode,controls:ReactNode)=><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:t.background}}>
+   const renderStudio=(overlay:ReactNode,controls:ReactNode)=><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:t.background,paddingTop:immersiveEditor?insets.top:0}}>
     <View onLayout={({nativeEvent:{layout}})=>setCanvas(old=>old.width===layout.width&&old.height===layout.height?old:{width:layout.width,height:layout.height})} style={{flex:1,minHeight:80,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",overflow:"hidden"}}>
      <View style={{width:previewWidth,height:previewHeight,backgroundColor:"#090909"}}>
       {loaded?<HoopCamVideoPreview key={source+":"+previewVersion} uri={source} editing={!branded} hideControls={interactiveTool} onFailure={failure} onPlayback={value=>setPlayhead(old=>old.durationSeconds===value.durationSeconds&&(activeTool!=="timing"||old.currentSeconds===value.currentSeconds)?old:value)} onHandle={holdPlayback}/>:null}
@@ -448,9 +454,6 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    return <HoopCamDrawingEditor key={uri} {...common} strokes={drawing} onChange={setDrawing} renderStudio={(draw,drawTools)=><HoopCamTextEditor {...common} value={floatingText} onChange={setFloatingText} renderStudio={(text,textTools)=><HoopCamSpotlightEditor {...common} duration={playhead.durationSeconds} seek={seconds=>playback.current?.seek(seconds)} value={spotlight} onChange={setSpotlight} renderStudio={(spot,spotTools)=>renderStudio(activeTool==="drawing"?draw:activeTool==="text"?text:activeTool==="spotlight"?spot:null,activeTool==="drawing"?drawTools:activeTool==="text"?textTools:activeTool==="spotlight"?spotTools:standardControls)}/>}/>}/>;
   }
   return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
-   <GlassSurface navigation branded style={{padding:12,borderRadius:24}}>
-    <View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flexShrink:1}}>HoopCam</Text></View>
-   </GlassSurface>
    <GlassCard style={{gap:10}}>
     <Button disabled={busy||open!==null} onPress={()=>void start()}>{busy?ft("Loading…"):"Open HoopCam"}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void fromGallery()}>{messagingCopy(language).photos}</Button>
