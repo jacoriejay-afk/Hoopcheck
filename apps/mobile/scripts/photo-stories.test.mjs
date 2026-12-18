@@ -224,3 +224,14 @@ test("the authorized rail preserves one Your Story tile and exposes scoped retry
  assert.match(rail,/onPress=\{\(\)=>openStory\(unseen\?\?row\)\}/);
  assert.doesNotMatch(rail,/AsyncStorage|localStorage|createSignedUrl/);
 });
+
+test("held HoopStories stays discoverable to authorized readers without a data request",()=>{
+ const home=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ const held=readFileSync(new URL("../components/HoopStoriesHeld.tsx",import.meta.url),"utf8");
+ assert.match(home,/!photoStoriesEnabled&&currentAccount\?\.features.canReadHoopFeed&&!searchOpen\?<HoopStoriesHeld/);
+ assert.match(feed,/!photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified \?[^\n]*<HoopStoriesHeld/);
+ assert.match(feed,/photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified \?[^\n]*<HoopStoriesRail/);
+ assert.match(held,/Not available in this version\./);
+ assert.doesNotMatch(held,/Pressable|onPress|supabase|fetch\(|router/);
+});

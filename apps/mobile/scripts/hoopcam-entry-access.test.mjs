@@ -63,7 +63,9 @@ test("HoopCam gates entry on the same mounted owner and keeps publication checks
 test("the shutter-side gallery is only offered by normal HoopCam and uses a single active picker",()=>{
  const camera=readFileSync(new URL("../components/HoopCheckCamera.native.tsx",import.meta.url),"utf8");
  assert.match(camera,/const galleryEnabled=!!onOpenGallery&&!verification&&!photoOnly&&!videoOnly/);
- assert.match(camera,/locked\.current\|\|audioRequest\.current\|\|galleryRequest\.current\|\|closing\.current/);
+ const gallery=camera.slice(camera.indexOf("async function pickFromGallery("),camera.indexOf("const galleryChoices="));
+ assert.match(gallery,/captureLock\.current\.isLocked\(\)\|\|audioRequest\.current\|\|galleryRequest\.current\|\|closing\.current/);
+ assert.match(gallery,/galleryRequest\.current=true;captureLock\.current\.lock\(\)[\s\S]*?await onOpenGallery\(kind\)[\s\S]*?finally[\s\S]*?galleryRequest\.current=false;captureLock\.current\.unlock\(\)/);
  assert.match(camera,/!galleryPicking\?<CameraView/);
  assert.match(camera,/name="images-outline"[\s\S]*?setGalleryMenu\(v=>!v\)/);
  assert.match(camera,/await onOpenGallery\(kind\)/);
