@@ -18,12 +18,13 @@ import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "../src/primitives";
 import { GlassSurface } from "./GlassSurface";
+import { CuratedReelEngagement } from "./CuratedReelEngagement";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeReel } from "../src/native/nativeReelCatalog";
 import { canPreloadReel, eligibleCuratedReels, reelCatalogDeadline, reelPageMode, reelVerticalStep, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer";
 
-type Props = { owner: string; origin: string; requestedReel?: string | null; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
+type Props = { owner: string; origin: string; canWrite?: boolean; requestedReel?: string | null; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
 type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number; observedAt: number };
 
@@ -123,7 +124,7 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight,
 }
 
 /** Mount only inside a foreground, verified, entitled owner scope in FeedScreen. */
-export function CuratedReels({ owner, origin, requestedReel = null, hiddenIds, excludedAuthors, onHide, onHideCreator, onBlock, onReport, onBack }: Props) {
+export function CuratedReels({ owner, origin, canWrite = false, requestedReel = null, hiddenIds, excludedAuthors, onHide, onHideCreator, onBlock, onReport, onBack }: Props) {
   const {language}=useNativeLanguage();const ct=(key:ReelEditorKey)=>reelEditorText(language,key);
   const {width,height,fontScale}=useWindowDimensions();
   const {stackActions}=socialSurfaceLayout(width,height,fontScale);
@@ -232,6 +233,7 @@ export function CuratedReels({ owner, origin, requestedReel = null, hiddenIds, e
         <Pressable accessibilityRole="button" accessibilityLabel={ct("nextReel")} accessibilityState={{disabled:index>=posts.length-1}} disabled={index>=posts.length-1} onPress={()=>step(1)} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.foreground,opacity:index>=posts.length-1?.45:1}}><Text style={{color:theme.background,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct("nextReel")}</Text><Ionicons name="chevron-down" size={20} color={theme.background}/></Pressable>
       </View>
       <View style={{ flexDirection:"row",flexWrap:"wrap",gap:8,paddingHorizontal:12 }}>
+        {activeSignal&&!activeSignal.aborted?<CuratedReelEngagement key={JSON.stringify([owner,reel.id,deadline,canWrite])} owner={owner} postId={reel.id} authorId={reel.authorId} expiresAt={Math.min(deadline,reel.source.expiresAt)} signal={activeSignal} canWrite={canWrite}/>:null}
         <Button secondary onPress={shareReel}>{ct("shareReel")}</Button>
         <Button secondary onPress={() => onReport(reel.id)}>{reportText(language,"post")}</Button>
         <Button secondary onPress={() => onHide(reel.id)}>{reelViewerText(language,"hide")}</Button>
