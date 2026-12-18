@@ -8,7 +8,7 @@ test("detail routes reserve stack header space without duplicating top safe-area
   assert.match(layout, /headerTransparent: false/);
   assert.match(layout, /headerStyle: \{ backgroundColor: theme\.background \}/);
   assert.match(header, /paddingTop: insets\.top/);
-  assert.match(header, /backgroundColor: onArena \? "#09090B" : theme\.background/);
+  assert.match(header, /backgroundColor: theme\.background/);
   for (const route of ["players/[id]", "teams/[id]", "leagues/[id]", "womens/[id]", "womens/leagues/[id]"]) {
     const screen = read("../app/" + route + ".tsx");
     const config = layout.split("\n").find(line => line.includes('name="' + route + '"'));
@@ -45,4 +45,28 @@ test("compact score rows preserve provider freshness and unavailable scores", ()
   assert.doesNotMatch(games, /<CourtsideBanner/);
   assert.doesNotMatch(games, /<PressableCard/);
   assert.match(games, /<GameFixtureCard game=\{item\}/);
+});
+
+test("iPhone directory details draw through the dock without covering their last row", async () => {
+  const { usesFloatingMainDock, mainDockScrollClearance } = await import("../src/native/mainDock.ts");
+  for (const [path, file] of [
+    ["/teams/example", "teams/[id]"], ["/womens/example", "womens/[id]"],
+    ["/leagues/example", "leagues/[id]"], ["/womens/leagues/example", "womens/leagues/[id]"],
+    ["/players/example", "players/[id]"], ["/coaches/example", "coaches/[id]"],
+  ]) {
+    assert.equal(usesFloatingMainDock(path, "ios"), true, path);
+    assert.equal(usesFloatingMainDock(path + "/", "ios"), true, path);
+    assert.equal(usesFloatingMainDock(path, "android"), false, path);
+    assert.equal(usesFloatingMainDock(path, "web"), false, path);
+    const screen=read("../app/" + file + ".tsx");
+    assert.ok(Number(screen.match(/paddingBottom:\s*(100)/)?.[1]) > mainDockScrollClearance);
+    assert.match(screen, /"bottom"\]|100\+insets\.bottom/, path);
+  }
+  for (const path of ["/teams/example/review", "/coaches/example/review", "/womens/leagues", "/player-market", "/messages", "/reels", "/account/edit"]) {
+    assert.equal(usesFloatingMainDock(path, "ios"), false, path);
+  }
+  assert.doesNotMatch(read("../app/_layout.tsx"), /onArena=/);
+  const header=read("../components/NativePageHeader.tsx");
+  assert.match(header, /<GlassSurface navigation branded fixedBackdrop clearChrome/);
+  assert.match(header, /solid=\{Platform\.OS==="android"\}/);
 });

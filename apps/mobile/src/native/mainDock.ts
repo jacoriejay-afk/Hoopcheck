@@ -42,6 +42,9 @@ export const mainDockShellHeight = 62;
 export const mainDockBottomGap = 7;
 export const mainDockScrollClearance = mainDockShellHeight + mainDockBottomGap + 4;
 export function usesFloatingMainDock(path: string, platform: string) {
-  return (platform === "ios" || platform === "web")
-    && (path === "/dashboard" || path === "/search" || path === "/feed" || path === "/account");
+  if ((platform === "ios" || platform === "web")
+      && (path === "/dashboard" || path === "/search" || path === "/feed" || path === "/account")) return true;
+  return platform === "ios" && /^\/(?:teams|players|coaches|leagues|womens(?:\/leagues)?)\/[^/]+\/?$/.test(path)
+    && !/^\/womens\/leagues\/?$/.test(path);
+
 }

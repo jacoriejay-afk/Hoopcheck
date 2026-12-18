@@ -175,8 +175,7 @@ function RootLayout() {
             const fallback=back?null:secondaryBack(route.name,signedIn);
             const onBack=back?()=>navigation.goBack():fallback?()=>router.replace(fallback):undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
-              <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"}
-                onArena={route.name==="teams/[id]"||route.name==="womens/[id]"} onBack={onBack}/>;
+              <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} onBack={onBack}/>;
           },
           statusBarStyle: nativeStatusBarStyle(pathname,theme.dark),
           headerTransparent: false,
