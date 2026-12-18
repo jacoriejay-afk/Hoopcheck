@@ -14,7 +14,7 @@ test("the own Career Passport surfaces its self-reported current club and opens 
 });
 test("directory selections only write to the existing profile draft and preserve manual typing",()=>{
  const editor=read("app/account/edit.tsx"),picker=read("components/CurrentTeamPicker.tsx"),browser=read("scripts/verify-profile-editor-browser.cjs");
- assert.match(editor,/field\("current_team",160\)/);
+ assert.match(editor,/accessibilityLabel=\{fieldNames.current_team\}[^\n]+onChangeText=\{value=>change\("current_team",value\)\}/);
  assert.match(editor,/onSelect=\{name=>change\("current_team",name\)\}/);
  assert.match(picker,/searchDirectory\(supabase,query,false,\{\},controller.signal,\{\},kind\)/);
  assert.match(picker,/controller.signal.aborted\|\|request.current!==controller/);

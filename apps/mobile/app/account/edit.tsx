@@ -1,6 +1,6 @@
 import { useNetwork } from "../../src/native/network";
 import { CurrentTeamPicker } from "../../components/CurrentTeamPicker";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { usePreventRemove } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
@@ -88,9 +88,9 @@ export default function ProfileEditorScreen() {
     })();
     return () => { alive = false; clearTimeout(avatarTimeout); avatarRead.abort(); };
   }, [uid, active, revision]);
-  function change<K extends keyof EditableProfile>(key: K, value: EditableProfile[K]) {
+  const change = useCallback(<K extends keyof EditableProfile,>(key: K, value: EditableProfile[K]) => {
     if (values && !saving.current) { setDraft(JSON.stringify({ ...values, [key]: value })); setMessage(""); }
-  }
+  }, [values]);
   const savedAppearance = appearance?.owner === uid ? appearance?.value : null;
   const ownAppearance = useMemo(() => {
     if (!savedAppearance || !appearanceDraft) return savedAppearance;
@@ -147,9 +147,18 @@ export default function ProfileEditorScreen() {
   const field = (key: keyof typeof fieldNames, max: number, multiline = false) => <View key={key} style={{ gap: theme.spacing.sm }}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:theme.spacing.sm}}><Text style={{ ...theme.type.metadata,color: theme.foreground,fontWeight:"700",flexShrink:1 }}>{fieldNames[key]}</Text>{multiline?<Text style={{...theme.type.caption,color:theme.muted}}>{(values?.[key] || "").length}/{max}</Text>:null}</View><TextInput accessibilityLabel={fieldNames[key]} value={values?.[key] || ""} onChangeText={text => change(key, text)} maxLength={max} multiline={multiline} editable={!pending} style={{ ...theme.type.ui,...theme.type.body,minHeight: multiline ? 112 : theme.touch.prominent, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, color: theme.foreground, backgroundColor: theme.input, textAlign:direction==="rtl"?"right":"left",textAlignVertical: multiline ? "top" : "center" }} /></View>;
   const toggle = (key: "free_agent" | "current_country_public", label: string) => <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}><Text style={{ color: theme.foreground, flex: 1 }}>{label}</Text><Switch accessibilityLabel={label} value={values?.[key] === true} disabled={pending} onValueChange={value => change(key, value)} trackColor={{ true: theme.accent }} /></View>;
   const careerEntry=requestedSection==="career"&&profile?.account_type==="player";
-  const currentTeamControls=<>{toggle("free_agent","Free agent")}{!values?.free_agent?<>{field("current_team",160)}
-    <CurrentTeamPicker key={uid} disabled={pending} offline={offline} onSelect={name=>change("current_team",name)}/></>:null}
-    <Text style={{color:theme.muted}}>Current team is self-reported. Save your profile to show it on your Passport. It does not verify a club or unlock reviews.</Text></>;
+  const currentTeamControls=<>
+    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}>
+      <Text style={{color:theme.foreground,flex:1}}>Free agent</Text>
+      <Switch accessibilityLabel="Free agent" value={values?.free_agent===true} disabled={pending} onValueChange={value=>change("free_agent",value)} trackColor={{true:theme.accent}}/>
+    </View>
+    {!values?.free_agent?<View style={{gap:theme.spacing.sm}}>
+      <Text style={{...theme.type.metadata,color:theme.foreground,fontWeight:"700"}}>{fieldNames.current_team}</Text>
+      <TextInput accessibilityLabel={fieldNames.current_team} value={values?.current_team||""} onChangeText={value=>change("current_team",value)} maxLength={160} editable={!pending} style={{...theme.type.ui,...theme.type.body,minHeight:theme.touch.prominent,padding:theme.spacing.md,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,color:theme.foreground,backgroundColor:theme.input,textAlign:direction==="rtl"?"right":"left"}}/>
+      <CurrentTeamPicker key={uid} disabled={pending} offline={offline} onSelect={name=>change("current_team",name)}/>
+    </View>:null}
+    <Text style={{color:theme.muted}}>Current team is self-reported. Save your profile to show it on your Passport. It does not verify a club or unlock reviews.</Text>
+  </>;
   const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading && !loading);
   const isLoading = accountLoading || Boolean(uid && loading);
   const cover = profileCovers.find(item=>item.id===ownAppearance?.cover)?.color || theme.entityHero.background;

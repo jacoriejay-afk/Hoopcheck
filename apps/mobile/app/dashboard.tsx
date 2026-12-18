@@ -1,4 +1,5 @@
 import { Volume01Shortcut } from "../components/Volume01Rewards";
+import { Volume01HomePreview } from "../components/Volume01HomePreview";
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
@@ -181,6 +182,7 @@ export default function DashboardScreen() {
             {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
             {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
           </View>
+          {currentAccount&&!searchOpen?<Volume01HomePreview/>:null}
           {showFanWorkspace ? <RoleHub /> : null}
           <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
           <View style={{gap:8}}>
