@@ -153,7 +153,7 @@ function CreatorStudioContent({owner,canPost,canUseCamera,offline,openReels,reel
   const studioTools=[
     ...(canPost?[{id:"post",label:"Create a post",description:"Write, add media, or start a poll in HoopFeed",icon:"create-outline" as const,disabled:offline,launch:()=>router.push({pathname:"/feed",params:{compose:"1"}})}]:[]),
     ...(canUseCamera?[{id:"camera",label:"Open HoopCam",description:"Capture or edit a basketball photo or clip",icon:"camera-outline" as const,disabled:false,launch:()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}]:[]),
-    ...(openReels?[{id:"reels",label:"Manage Reels",description:"Open your Reel drafts and submissions",icon:"film-outline" as const,disabled:false,launch:openReels}]:[]),
+    ...(openReels?[{id:"reels",label:"Reels workspace",description:"Create a video, resume a draft, or manage Reel submissions",icon:"film-outline" as const,disabled:false,launch:openReels}]:[]),
   ];
   return <ScrollView style={{flex:1,backgroundColor:t.background}} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:t.spacing.lg,paddingBottom:112,gap:t.spacing.lg}}>
     <View style={{gap:t.spacing.sm}}>

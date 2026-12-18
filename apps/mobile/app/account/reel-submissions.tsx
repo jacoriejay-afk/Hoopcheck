@@ -13,7 +13,7 @@ import {takeReelTags,clearReelTags} from "../../src/native/reelTagHandoff";
 import {identityTagsEnabled} from "../../src/native/identityTags";
 import {publicationReceiptsEnabled} from "../../src/native/publicationReceipt";
 import {useNetwork,requireOnline} from "../../src/native/network";
-import {Redirect,useLocalSearchParams,useRouter} from "expo-router";
+import {Redirect,useLocalSearchParams} from "expo-router";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {Button} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
@@ -39,7 +39,7 @@ export function ReelSubmissions(){
 function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;canCreate:boolean}){
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
- const router=useRouter();const [target,setTarget]=useState(selected);
+ const [target,setTarget]=useState(selected);
  const [creating,setCreating]=useState(false),[caption,setCaption]=useState("");
  const [playerTags,setPlayerTags]=useState<ReelPlayerTag[]>([]),[directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
  const [coverPreference,setCoverPreference]=useState<{postId:string;ms:number}|null>(null);
@@ -82,12 +82,12 @@ function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;can
   finally{clearTimeout(timer);if(pending.current===c){pending.current=null;if(alive.current)setBusy(false);}}
  }
  return <ScrollView contentContainerStyle={{padding:t.spacing.lg,paddingBottom:100,gap:t.spacing.md}}>
- <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Submit to HoopReels</Text>
+ <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>HoopReels workspace</Text>
  <Text style={{color:t.muted}}>Choose one of your approved permanent HoopFeed videos. This requests review, not publication. Only submit media and audio you have permission to share. You can withdraw even after approval; approval does not guarantee playback.</Text>
  <Button secondary disabled={busy} onPress={()=>setConsent(v=>!v)}>{consent?"Consent confirmed · tap to undo":"Confirm media rights and processing consent"}</Button>
  <Text style={{color:t.muted}}>I confirm I have the necessary rights and consent to video processing and moderation by HoopCheck and its approved video provider.</Text>
  {canCreate&&Platform.OS!=="web"&&!creating?<View style={{gap:8,padding:12,borderWidth:1,borderColor:t.border,borderRadius:12}}><Text style={{color:t.foreground,fontWeight:"700"}}>{reelEditorText(language,"draftTitle")}</Text><Text style={{color:t.muted}}>One saved draft per account on this device. Cache can be cleared by the operating system. Nothing is uploaded until you explicitly post the source.</Text><Button secondary disabled={busy||draftBusy} onPress={()=>void draftAction("load")}>{reelEditorText(language,"draftResume")}</Button><Button secondary disabled={busy||draftBusy} onPress={()=>Alert.alert("Delete saved draft?","This removes the local video and caption only.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void draftAction("delete")}])}>{reelEditorText(language,"draftDelete")}</Button></View>:null}
- {canCreate?<Button secondary disabled={busy||creating||draftBusy} onPress={()=>{setDraft(null);setPlayerTags([]);setDirectoryTag(undefined);setCreating(true);setRows(null);setConsent(false);setMessage("");}}>Record or choose a Reel source video</Button>:<Button secondary disabled={busy} onPress={()=>router.push("/feed")}>Create a video in HoopFeed</Button>}
+ {canCreate?<Button secondary disabled={busy||creating||draftBusy} onPress={()=>{setDraft(null);setPlayerTags([]);setDirectoryTag(undefined);setCreating(true);setRows(null);setConsent(false);setMessage("");}}>Record or choose a Reel source video</Button>:<Text style={{color:t.muted}}>New Reel sources require online access and verified HoopFeed posting permission. You can still check existing submissions.</Text>}
  {creating&&canCreate?<View style={{gap:t.spacing.sm,borderWidth:1,borderColor:t.border,padding:t.spacing.md,borderRadius:t.courtside.card.radius}}>
  <Text style={{color:t.foreground}}>Step 1 · Create your HoopFeed video. This is a community post visible under normal HoopFeed permissions, not a private Reel draft.</Text>
  <TextInput accessibilityLabel="Video caption" placeholder="Describe your video" placeholderTextColor={t.muted} value={caption} onChangeText={setCaption} editable={!composerBusy} multiline maxLength={2000} style={{minHeight:64,color:t.foreground,borderWidth:1,borderColor:t.border,padding:10,borderRadius:10}}/>

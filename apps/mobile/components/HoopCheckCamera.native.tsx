@@ -57,6 +57,11 @@ function RecordingRing({size,stopping}:{size:number;stopping:boolean}) {
    </Text>
  </View>;
 }
+// Synchronous imperative bookkeeping shared by native events and presses.
+function createCameraInteractionLock(){
+ let locked=false;
+ return {isLocked:()=>locked,lock:()=>{locked=true;},unlock:()=>{locked=false;}};
+}
 export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=false,verification=false,onOpenGallery}:Props) {
   const haptic=useHaptics();
   const reduceCameraMotion=useMotionSetting();
@@ -89,10 +94,10 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   const camera = useRef<CameraView>(null);
   function feedback(){if(!verification)haptic("tab");}
   function beginGesture(e:GestureResponderEvent){const touches=e.nativeEvent.touches;const g=gesture.current;g.distance=touchDistance(touches);g.zoom=zoom;g.multi=touches.length>1;g.x=e.nativeEvent.pageX;g.y=e.nativeEvent.pageY;}
-  function moveGesture(e:GestureResponderEvent){const touches=e.nativeEvent.touches;const g=gesture.current;if(locked.current||touches.length<2)return;const d=touchDistance(touches);g.multi=true;g.lastTap=0;if(!g.distance){g.distance=d;g.zoom=zoom;}else setZoom(value=>{const next=pinchZoom(g.zoom,g.distance,d);return Math.abs(next-value)>=.005?next:value;});}
-  function endGesture(e:GestureResponderEvent){const g=gesture.current;if(locked.current||g.multi||Math.hypot(e.nativeEvent.pageX-g.x,e.nativeEvent.pageY-g.y)>20){g.lastTap=0;return;}const now=e.nativeEvent.timestamp;if(isDoubleTap(g.lastTap,now)){g.lastTap=0;flip();feedback();}else g.lastTap=now;}
+  function moveGesture(e:GestureResponderEvent){const touches=e.nativeEvent.touches;const g=gesture.current;if(captureLock.current.isLocked()||touches.length<2)return;const d=touchDistance(touches);g.multi=true;g.lastTap=0;if(!g.distance){g.distance=d;g.zoom=zoom;}else setZoom(value=>{const next=pinchZoom(g.zoom,g.distance,d);return Math.abs(next-value)>=.005?next:value;});}
+  function endGesture(e:GestureResponderEvent){const g=gesture.current;if(captureLock.current.isLocked()||g.multi||Math.hypot(e.nativeEvent.pageX-g.x,e.nativeEvent.pageY-g.y)>20){g.lastTap=0;return;}const now=e.nativeEvent.timestamp;if(isDoubleTap(g.lastTap,now)){g.lastTap=0;flip();feedback();}else g.lastTap=now;}
   const alive = useRef(true);
-  const locked = useRef(false);
+  const captureLock = useRef(createCameraInteractionLock());
   const recordingLease = useRef<ReturnType<typeof createCameraRecordingLease>|null>(null);
   const photoOperation=useRef<NativeCameraOperation|null>(null);
   const videoOperation=useRef<NativeCameraOperation|null>(null);
@@ -113,7 +118,8 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     lease.requestStop(immediate);
   },[]);
   const cancel = useCallback(()=>{
-    if(closing.current||!alive.current)return;
+    if(closing.current)return;
+    if(!alive.current)return;
     closing.current=true;
     if(delay.current)clearTimeout(delay.current);
     delay.current=null;
@@ -141,7 +147,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       if(state!=="background"&&state!=="inactive")return;
       photoOperation.current?.interrupt();
       if(delay.current){
-        clearTimeout(delay.current);delay.current=null;locked.current=false;setBusy(false);setMessage("");
+        clearTimeout(delay.current);delay.current=null;captureLock.current.unlock();setBusy(false);setMessage("");
       }
       if(recordingLease.current){interrupted.current=true;videoOperation.current?.interrupt();stop(true);}
       else if(state==="background"&&!audioRequest.current&&!galleryRequest.current)cancel();
@@ -167,12 +173,12 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   async function take() {
     const view=camera.current;
     if(!view||!alive.current||closing.current||AppState.currentState!=="active"||!cameraCycle.current.canCapture(previewRevision)){
-      locked.current=false;
+      captureLock.current.unlock();
       if(alive.current){setBusy(false);setMessage(ct("cameraPreviewFailed"));}
       return;
     }
     const operation=nativeCameraCaptureGate.acquire();
-    if(!operation){locked.current=false;setBusy(false);setMessage(ct("captureRetry"));return;}
+    if(!operation){captureLock.current.unlock();setBusy(false);setMessage(ct("captureRetry"));return;}
     photoOperation.current=operation;
     let raw:string|undefined,prepared:string|undefined,accepted=false;
     try {
@@ -190,7 +196,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       if(prepared&&!accepted)discardCameraFile(prepared);
       operation.finish();
       if(photoOperation.current===operation)photoOperation.current=null;
-      locked.current=false;
+      captureLock.current.unlock();
       if(alive.current){
         if(closing.current){alive.current=false;closeRef.current();}
         else setBusy(false);
@@ -198,13 +204,13 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     }
   }
   function photo() {
-    if(!alive.current||closing.current||AppState.currentState!=="active"||locked.current||!ready||!cameraCycle.current.canCapture(previewRevision)||!camera.current)return;
-    feedback();locked.current=true;setBusy(true);setMessage(timer?seconds("photoCountdown",timer):ct("capturingPhoto"));
+    if(!alive.current||closing.current||AppState.currentState!=="active"||captureLock.current.isLocked()||!ready||!cameraCycle.current.canCapture(previewRevision)||!camera.current)return;
+    feedback();captureLock.current.lock();setBusy(true);setMessage(timer?seconds("photoCountdown",timer):ct("capturingPhoto"));
     if(timer){
       let remaining=timer;
       const tick=()=>{
         delay.current=null;
-        if(!alive.current||!locked.current)return;
+        if(!alive.current||!captureLock.current.isLocked())return;
         if(remaining<=0){setMessage(ct("capturingPhoto"));void take();return;}
         setMessage(seconds("photoCountdown",remaining));
         remaining--;
@@ -216,12 +222,12 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   async function startVideo(fromHold=false) {
     const view=camera.current;
     if(!alive.current||closing.current||audioRequest.current||AppState.currentState!=="active"||
-      locked.current||mode!=="video"||!ready||!cameraCycle.current.canCapture(previewRevision)||!view)return;
+      captureLock.current.isLocked()||mode!=="video"||!ready||!cameraCycle.current.canCapture(previewRevision)||!view)return;
     if(audio&&!microphone?.granted){setMessage(ct("microphoneRequired"));return;}
     const operation=nativeCameraCaptureGate.acquire();
     if(!operation){setMessage(ct("captureRetry"));return;}
     videoOperation.current=operation;
-    feedback();locked.current=true;held.current=fromHold;interrupted.current=false;recordingStalled.current=false;
+    feedback();captureLock.current.lock();held.current=fromHold;interrupted.current=false;recordingStalled.current=false;
     setBusy(true);setStopping(false);setRecording(true);setMessage("");
     const lease=createCameraRecordingLease(()=>{if(camera.current===view)view.stopRecording();},()=>{
       if(recordingLease.current!==lease)return;
@@ -252,7 +258,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       lease.finish();operation.finish();
       if(videoOperation.current===operation)videoOperation.current=null;
       if(recordingLease.current===lease){
-        recordingLease.current=null;held.current=false;locked.current=false;
+        recordingLease.current=null;held.current=false;captureLock.current.unlock();
         if(alive.current){
           if(closing.current){alive.current=false;closeRef.current();}
           else {
@@ -269,8 +275,8 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   }
   const galleryEnabled=!!onOpenGallery&&!verification&&!photoOnly&&!videoOnly;
   async function pickFromGallery(kind:"photo"|"video"){
-   if(!galleryEnabled||!onOpenGallery||locked.current||audioRequest.current||galleryRequest.current||closing.current||AppState.currentState!=="active")return;
-   galleryRequest.current=true;locked.current=true;setBusy(true);setGalleryMenu(false);setGalleryPicking(true);setTorch(false);setMessage("");
+   if(!galleryEnabled||!onOpenGallery||captureLock.current.isLocked()||audioRequest.current||galleryRequest.current||closing.current||AppState.currentState!=="active")return;
+   galleryRequest.current=true;captureLock.current.lock();setBusy(true);setGalleryMenu(false);setGalleryPicking(true);setTorch(false);setMessage("");
    let failed=false;
    try{
     await new Promise<void>(done=>requestAnimationFrame(()=>done()));
@@ -278,21 +284,21 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     await onOpenGallery(kind);
    }catch{failed=true;}
    finally{
-    galleryRequest.current=false;locked.current=false;
+    galleryRequest.current=false;captureLock.current.unlock();
     if(alive.current&&!closing.current){resetPreview();setGalleryPicking(false);setBusy(false);if(failed)setMessage(ct(kind==="photo"?"photoFailed":"videoFailed"));}
    }
   }
   const galleryChoices=galleryMenu?<GlassSurface navigation darkChrome style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8,borderRadius:18,padding:6}}><CameraControl label={ct("photo")} onPress={()=>void pickFromGallery("photo")} disabled={busy}/><CameraControl label={ct("video")} onPress={()=>void pickFromGallery("video")} disabled={busy}/></GlassSurface>:null;
   function setCameraMode(value:CameraMode) {
-    if(locked.current||audioRequest.current||closing.current||mode===value||fixedMode)return;
+    if(captureLock.current.isLocked()||audioRequest.current||closing.current||mode===value||fixedMode)return;
     if(!keepCameraPreviewForMode(Platform.OS,cameraCycle.current.canCapture(previewRevision)))resetPreview();
     else setMessage("");
     setTorch(false);
     setMode(value);
   }
-  function flip(){if(locked.current||audioRequest.current||closing.current)return;resetPreview();setZoom(0);setFlash("off");setTorch(false);setFacing(f=>f==="back"?"front":"back");}
+  function flip(){if(captureLock.current.isLocked()||audioRequest.current||closing.current)return;resetPreview();setZoom(0);setFlash("off");setTorch(false);setFacing(f=>f==="back"?"front":"back");}
   async function toggleAudio(){
-    if(!alive.current||locked.current||audioRequest.current||closing.current)return;
+    if(!alive.current||captureLock.current.isLocked()||audioRequest.current||closing.current)return;
     if(audio){setAudio(false);return;}
     audioRequest.current=true;setAudioPending(true);
     try {const allowed=microphone?.granted?microphone:await requestMicrophone();if(!alive.current||closing.current)return;setAudio(allowed.granted);if(!allowed.granted)setMessage(ct("microphoneDenied"));else setMessage("");}
@@ -313,7 +319,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
       </ScrollView></SafeAreaView>:<>
         {!galleryPicking?<CameraView key={previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} enableTorch={!verification&&facing==="back"&&mode==="video"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} onCameraReady={()=>{if(alive.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewFailed(false);}}} onMountError={()=>{if(alive.current&&cameraCycle.current.fail(previewRevision)){setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />:null}
-        {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!locked.current} onMoveShouldSetResponder={()=>!locked.current} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
+        {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!captureLock.current.isLocked()} onMoveShouldSetResponder={()=>!captureLock.current.isLocked()} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
         <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <View pointerEvents="box-none" style={{flexDirection:"row",direction:nativeDirection(language),alignItems:"center",justifyContent:"space-between",padding:shortViewport?6:12,gap:6}}>
             <IconControl name="close" label={ct("closeCamera")} onPress={()=>{feedback();cancel();}}/>
@@ -326,7 +332,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
             {mode==="picture"?<>
               <IconControl name={flash==="off"?"flash-off-outline":"flash-outline"} label={ct(flash==="off"?"flashOff":flash==="auto"?"flashAuto":"flashOn")} onPress={()=>{feedback();setFlash(f=>f==="off"?"auto":f==="auto"?"on":"off");}} disabled={busy||facing==="front"} selected={flash!=="off"}/>
               <IconControl name="timer-outline" label={timer?seconds("timerSeconds",timer):ct("timerOff")} onPress={()=>{feedback();setTimer(t=>t===0?3:t===3?10:0);}} disabled={busy} selected={timer>0}/>
-            </>:<>{!verification&&facing==="back"?<IconControl name={torch?"flashlight":"flashlight-outline"} label={ct(torch?"torchOn":"torchOff")} onPress={()=>{if(locked.current)return;feedback();setTorch(v=>!v);}} disabled={busy} selected={torch}/>:null}<IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy||audioPending} selected={audio}/></>}
+            </>:<>{!verification&&facing==="back"?<IconControl name={torch?"flashlight":"flashlight-outline"} label={ct(torch?"torchOn":"torchOff")} onPress={()=>{if(captureLock.current.isLocked())return;feedback();setTorch(v=>!v);}} disabled={busy} selected={torch}/>:null}<IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy||audioPending} selected={audio}/></>}
           </GlassSurface></View>
           <View pointerEvents="box-none" style={{alignItems:"center",gap:shortViewport?5:12,paddingHorizontal:16,paddingBottom:shortViewport?6:16}}>
             {!fixedMode?<GlassSurface navigation darkChrome solid={verification} style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8,borderRadius:24,padding:4}}><CameraControl label={ct("photo")} onPress={()=>setCameraMode("picture")} disabled={busy} selected={mode==="picture"}/><CameraControl label={ct("video")} onPress={()=>setCameraMode("video")} disabled={busy} selected={mode==="video"}/></GlassSurface>:null}

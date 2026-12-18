@@ -33,7 +33,7 @@ test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed d
   assert.match(feed,/features\.canWriteHoopFeed/);
   assert.match(feed,/features\.canReadHoopFeed/);
   assert.match(feed,/HoopCheckLoading/);
-  assert.match(feed,/<FeedMedia[^>]+video enabled=\{inView\} height=\{feedVideoHeight\} immersive/);
+  assert.match(feed,/<FeedMedia[^>]+video enabled=\{inView&&\(Platform\.OS==="web"\|\|activeFeedVideoId===post\.id\)\}[^>]+height=\{feedVideoHeight\} immersive/);
   const media=read("../components/FeedMedia.tsx");
   assert.match(media,/aspectRatio:4\/3,maxHeight:260,minHeight:120/);
 });

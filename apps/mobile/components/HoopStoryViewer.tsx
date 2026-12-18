@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
-import {AppState,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from "react-native";
+import {AppState,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,type PanResponderInstance} from "react-native";
 import Animated,{cancelAnimation,Easing,useAnimatedStyle,useSharedValue,withTiming} from "react-native-reanimated";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {Ionicons} from "@expo/vector-icons";
@@ -107,7 +107,9 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
   travelY.set(reduced?0:withTiming(0,{duration:140}));
   dragRef.current=false;setDragging(false);hold(false);
  },[hold,reduced,travelX,travelY]);
- const swipe=useMemo(()=>PanResponder.create({
+ const [swipeHandlers,setSwipeHandlers]=useState<PanResponderInstance["panHandlers"]>();
+ useEffect(()=>{
+ const responder=PanResponder.create({
   onMoveShouldSetPanResponderCapture:(_,g)=>mayNavigate()&&!navigation.current.tools&&storyDragAxis(g.dx,g.dy)!==null,
   onPanResponderGrant:()=>{dragRef.current=true;setDragging(true);},
   onPanResponderMove:(_,g)=>{
@@ -125,7 +127,11 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
    resetDrag();
   },
   onPanResponderTerminate:resetDrag,
- }),[mayNavigate,reduced,resetDrag,rtl,travelX,travelY]);
+ });
+ // Register after mount; creating PanResponder during render captures mutable gesture state.
+ const registration=requestAnimationFrame(()=>setSwipeHandlers(responder.panHandlers));
+ return ()=>cancelAnimationFrame(registration);
+ },[mayNavigate,reduced,resetDrag,rtl,travelX,travelY]);
  const videoControls=useMemo(()=>video?{playing:!playbackPaused,muted,onReady:markReady,onProgress:onVideoProgress,onEnd:finish}:undefined,
   [video,playbackPaused,muted,markReady,onVideoProgress,finish]);
  const safeToMount=foreground&&!expired;
@@ -133,7 +139,7 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
  const name=current.author_id===uid?"Your Story":current.profiles?.display_name||"HoopCheck member";
  if(expired)return <View accessibilityViewIsModal style={{flex:1,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",gap:12}}><Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>This Story has expired.</Text><StoryIcon name="close" label="Close Story" action={onClose}/></View>;
  return <View accessibilityViewIsModal testID="hoopstories-viewer" style={{flex:1,backgroundColor:"#090909"}}>
-   <View style={StyleSheet.absoluteFill} {...swipe.panHandlers}>
+   <View style={StyleSheet.absoluteFill} {...swipeHandlers}>
     {safeToMount?<Animated.View style={[StyleSheet.absoluteFill,mediaStyle]}>
      <FeedMedia userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={video} enabled story height={height}
       onStoryReady={markReady} onStoryFailure={markFailed} onStoryDisplayed={markDisplayed} storyVideoControls={videoControls}/>

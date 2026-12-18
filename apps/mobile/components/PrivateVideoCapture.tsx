@@ -347,7 +347,8 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   {id:"titles",label:ct("titles"),icon:"basketball-outline",available:true}
  ];
  const visibleTools=tools.filter(item=>item.available),activeTool=visibleTools.find(item=>item.id===tool)?.id??visibleTools[0]?.id??"titles";
- const canCreateReel=purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled&&!!branded&&hoopCamReelSourceEligible(branded);
+ const canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled;
+ const canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible(branded);
  const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)} onOpenGallery={purpose==="highlight"?(kind=>kind==="photo"?fromGallery(open):videoFromGallery(open)):undefined}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
  if(photo&&purpose==="highlight")return <>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
@@ -385,7 +386,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
       <Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}}>{ct("editAgain")}</Button>
       <Button secondary disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{ct("shareHighlight")}</Button>
       {canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setDestination("feed")}>{ft("Post to HoopFeed")}</Button>:null}
-      {nativeReelSubmissionsEnabled&&canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent||!canCreateReel} onPress={()=>setDestination("reels")}>{ct("continueReels")}</Button>:null}
+      {canUseReelDestination?<Button disabled={busy||!consent||!canCreateReel} onPress={()=>setDestination("reels")}>{ct("continueReels")}</Button>:null}
      </View>:<>
       <Button secondary disabled={busy} onPress={()=>setConsent(value=>!value)}>{ct(consent?"exportYes":"exportAsk")}</Button>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>

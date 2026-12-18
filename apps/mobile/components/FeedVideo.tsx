@@ -1,6 +1,17 @@
 import { useEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
-import { VideoView, useVideoPlayer } from "expo-video";
+import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
+
+/** expo-video exposes native player configuration via imperative setters. */
+function configureFeedPlayback(player:VideoPlayer,loop:boolean,autoplay:boolean) {
+  const shouldAutoPlay=loop||autoplay;
+  player.loop=loop;
+  player.muted = shouldAutoPlay;
+  if(autoplay){
+    player.audioMixingMode = "mixWithOthers";
+    player.showNowPlayingNotification = false;
+  }
+}
 
 /**
  * Keep the current video source stable while the card gains or loses focus.
@@ -8,7 +19,7 @@ import { VideoView, useVideoPlayer } from "expo-video";
  * rewound the stream when scrolling between reels.
  */
 export function FeedVideo({ uri, enabled, loop, autoplay = false, onFailure, height, previewVolume=1, editingOverlay=false }: { editingOverlay?:boolean;previewVolume?:number;height: number; uri: string | null; enabled: boolean; loop: boolean; autoplay?: boolean; onFailure: () => void }) {
-  const player = useVideoPlayer(null, value => { value.loop = loop; value.muted = loop || autoplay; });
+  const player = useVideoPlayer(null, value => configureFeedPlayback(value,loop,autoplay));
   const readyUri = useRef<string | null>(null);
   const shouldAutoPlay = loop || autoplay;
   const playback = useRef({ enabled, shouldAutoPlay, uri });
@@ -28,19 +39,10 @@ export function FeedVideo({ uri, enabled, loop, autoplay = false, onFailure, hei
     return () => { alive = false; player.pause(); };
   }, [uri, player, onFailure]);
 
+  // eslint-disable-next-line react-hooks/immutability -- Expo Video exposes playback options through imperative native setters.
+  useEffect(() => { configureFeedPlayback(player,loop,autoplay); },[player,loop,autoplay]);
+
   useEffect(() => {
-    // expo-video's player is an imperative native object.
-    // eslint-disable-next-line react-hooks/immutability -- expo-video player is an imperative native object.
-    player.loop = loop;
-    // Start autoplay muted; playback, audio and fullscreen remain controllable.
-    // eslint-disable-next-line react-hooks/immutability -- expo-video player is an imperative native object.
-    player.muted = shouldAutoPlay;
-    if(autoplay){
-      // eslint-disable-next-line react-hooks/immutability -- Native player configuration.
-      player.audioMixingMode = "mixWithOthers";
-      // eslint-disable-next-line react-hooks/immutability -- Native player configuration.
-      player.showNowPlayingNotification = false;
-    }
     const synchronize = () => {
       if (enabled && shouldAutoPlay && uri && readyUri.current===uri && AppState.currentState === "active") player.play();
       else player.pause();
@@ -51,7 +53,7 @@ export function FeedVideo({ uri, enabled, loop, autoplay = false, onFailure, hei
       if (event.status === "error") onFailure();
     });
     return () => { appState.remove(); status.remove(); player.pause(); };
-  }, [enabled, loop, autoplay, shouldAutoPlay, uri, player, onFailure]);
+  }, [enabled, shouldAutoPlay, uri, player, onFailure]);
 
   useEffect(()=>{
     // eslint-disable-next-line react-hooks/immutability -- native player volume.
