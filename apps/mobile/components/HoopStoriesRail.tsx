@@ -1,11 +1,12 @@
 import {useCallback,useEffect,useRef,useState,useSyncExternalStore} from "react";
-import {AppState,Pressable,ScrollView,Text,View} from "react-native";
+import {AppState,FlatList,Pressable,Text,View} from "react-native";
 import {useFocusEffect} from "expo-router";
 import {Ionicons} from "@expo/vector-icons";
 import {HoopStoryRing} from "./HoopStoryRing";
 import {ProfileAvatar} from "./ProfileAvatar";
 import {useEntryTheme} from "../src/theme";
 import {useHaptics} from "../src/native/haptics";
+import {useStoryRingViewport} from "../src/native/useStoryRingViewport";
 import {supabase} from "../src/lib/supabase";
 import {readPhotoStories,storyVisible,type Story} from "../src/native/photoStories";
 import {storyRailSnapshot} from "../src/native/storyRailSnapshot";
@@ -53,6 +54,7 @@ export function HoopStoriesRail({uid,canWrite,onOpen,refreshVersion=0,blockedIds
   if(!storyVisible(row,time)||blockedIds.includes(row.author_id)){setNow(time);return;}
   open(row.id);
  },[blockedIds,open]);
+ const ringViewport=useStoryRingViewport(authors.length>0);
  const hasOwnStory=authors.some(row=>row.author_id===uid);
  return <View testID="hoopstories-rail" style={{gap:6}}>
   <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
@@ -60,9 +62,8 @@ export function HoopStoriesRail({uid,canWrite,onOpen,refreshVersion=0,blockedIds
    {canWrite&&hasOwnStory?<Pressable testID="hoopstories-create-more" accessibilityRole="button" accessibilityLabel="Create a Story" onPress={()=>open()} style={{minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}><Ionicons name="add" size={24} color={t.accent}/></Pressable>:null}
   </View>
   {appActive&&failed?<Pressable testID="hoopstories-rail-retry" accessibilityRole="button" onPress={()=>setRetry(value=>value+1)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.muted}}>Stories couldn’t load. Tap to retry.</Text></Pressable>:null}
-  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingBottom:4}}>
-   {!hasOwnStory?<Pressable testID="hoopstories-your-story" accessibilityRole="button" accessibilityLabel={canWrite?"Create a Story":"Open Stories"} onPress={()=>open()} style={{width:76,alignItems:"center",gap:5,minHeight:86}}><HoopStoryRing animate={false} selected={false}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={canWrite?"add":"images-outline"} size={25} color={t.accent}/></View></HoopStoryRing><Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{canWrite?"Your Story":"Stories"}</Text></Pressable>:null}
-   {authors.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member",count=storyCounts.get(row.author_id)??1,unseen=firstUnseen.get(row.author_id);return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={"View Story by "+name} accessibilityHint={`${unseen?"Unseen Story":"Viewed Stories"}${count>1?`; ${count} Stories loaded`:""}`} onPress={()=>openStory(unseen??row)} style={{width:76,minHeight:86,alignItems:"center",gap:5}}><HoopStoryRing selected={false} viewed={!unseen} animate={Boolean(unseen)&&index<8}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={name} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{name}</Text></Pressable>;})}
-  </ScrollView>
+  <FlatList horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingBottom:4}} data={authors} keyExtractor={row=>row.id} onViewableItemsChanged={ringViewport.onViewableItemsChanged} ListHeaderComponent={
+   !hasOwnStory?<Pressable testID="hoopstories-your-story" accessibilityRole="button" accessibilityLabel={canWrite?"Create a Story":"Open Stories"} onPress={()=>open()} style={{width:76,alignItems:"center",gap:5,minHeight:86}}><HoopStoryRing animate={false} selected={false}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name={canWrite?"add":"images-outline"} size={25} color={t.accent}/></View></HoopStoryRing><Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{canWrite?"Your Story":"Stories"}</Text></Pressable>:null}
+   renderItem={({item:row})=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member",count=storyCounts.get(row.author_id)??1,unseen=firstUnseen.get(row.author_id);return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={"View Story by "+name} accessibilityHint={`${unseen?"Unseen Story":"Viewed Stories"}${count>1?`; ${count} Stories loaded`:""}`} onPress={()=>openStory(unseen??row)} style={{width:76,minHeight:86,alignItems:"center",gap:5}}><HoopStoryRing selected={false} viewed={!unseen} animate={ringViewport.animate(row.id)}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={name} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{name}</Text></Pressable>;}} />
  </View>;
 }

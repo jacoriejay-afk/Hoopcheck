@@ -157,10 +157,11 @@
 .hc-social-story-strip{display:flex;gap:10px;overflow-x:auto;max-inline-size:100%;padding:5px 2px 8px;scroll-snap-type:x proximity}
 .hc-social-story-button{display:grid;justify-items:center;align-content:start;flex:0 0 76px;min-width:0;gap:5px;padding:4px;border:0;background:transparent;color:inherit;cursor:pointer;scroll-snap-align:start}
 .hc-social-story-ring{position:relative;isolation:isolate;display:grid;place-items:center;width:62px;height:62px;border-radius:50%;padding:4px;box-sizing:border-box;border:1px solid var(--hc-card-border,var(--border))}
-.hc-social-story-ring::before{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid #ff5a1f;border-block-start-color:transparent;border-inline-end-color:#ffb15a;pointer-events:none}
-.hc-social-story-ring.is-spinning::before{animation:hc-story-orbit 2.6s linear infinite}
+.hc-social-story-ring::before{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid #ff5a1f;border-block-start-color:transparent;border-inline-end-color:#ffb15a;pointer-events:none;animation:hc-story-orbit 2.6s linear infinite;animation-play-state:paused}
+.hc-social-story-ring[data-viewed]::before{border-width:2px;border-color:var(--hc-card-border,var(--border));border-block-start-color:transparent;border-inline-end-color:var(--muted,#929292)}
+.hc-social-story-strip[data-story-motion=on] .hc-social-story-button[data-ring-visible=true] .hc-social-story-ring::before{animation-play-state:running}
 .hc-social-story-center{position:relative;display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:var(--hc-card-surface,var(--surface));color:var(--hc-on-card,var(--hc-foreground));font-size:18px;font-weight:800}
 .hc-social-story-name{font-size:12px;line-height:1.3;text-align:center;max-width:100%;overflow-wrap:anywhere}
 .hc-social-story-button:active .hc-social-story-ring{transform:scale(.95)}
 @keyframes hc-story-orbit{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.hc-live-typing-ball,.hc-live-typing-dots i,.hc-social-story-ring.is-spinning::before{animation:none!important}.hc-social-story-button:active .hc-social-story-ring{transform:none}}
+@media(prefers-reduced-motion:reduce){.hc-live-typing-ball,.hc-live-typing-dots i,.hc-social-story-ring::before{animation:none!important}.hc-social-story-button:active .hc-social-story-ring{transform:none}}
