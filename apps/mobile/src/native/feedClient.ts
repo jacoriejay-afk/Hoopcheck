@@ -64,7 +64,7 @@ export async function readReceivedFeedShares(client:SupabaseClient,userId:string
     return [...posts.values()];
   },cancel);
 }
-export async function readSharedFeedPost(client: SupabaseClient, userId: string, postId: string, now = new Date()): Promise<FeedPost | null> {
+export async function readSharedFeedPost(client: SupabaseClient, userId: string, postId: string, now = new Date(), cancel?: AbortSignal): Promise<FeedPost | null> {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid shared post");
   return withFeedReadSession(client,userId,async (header,signal) => {
   const result = await readablePosts(client, now).eq("id", postId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
@@ -75,7 +75,7 @@ export async function readSharedFeedPost(client: SupabaseClient, userId: string,
   const archive = await client.from("feed_post_archives").select("post_id").eq("user_id", userId).eq("post_id", postId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
   if (archive.error) throw new Error("Saved feed preferences unavailable");
   return archive.data ? null : { ...post, profiles: Array.isArray(post.profiles) ? post.profiles[0] ?? null : post.profiles };
-  });
+  },cancel);
 }
 export async function readFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, reels = false, now = new Date()) {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw new Error("Invalid feed request");
@@ -407,10 +407,10 @@ async function readAuthorizedFeedMedia(origin:string,projectOrigin:string,token:
   };
   return signal ? run(signal) : withFeedMutationDeadline(run);
 }
-export async function readFeedChecks(client: SupabaseClient, ids: string[], userId: string) {
+export async function readFeedChecks(client: SupabaseClient, ids: string[], userId: string, cancel?: AbortSignal) {
   if (!uuid.test(userId) || ids.length > FEED_PAGE_SIZE + 1 || ids.some(id => !uuid.test(id))) throw new Error("Invalid check request");
   if (!ids.length) return [];
-  return withFeedReadSession(client,userId,(header,signal)=>readPinnedFeedChecks(client,ids,header,signal));
+  return withFeedReadSession(client,userId,(header,signal)=>readPinnedFeedChecks(client,ids,header,signal),cancel);
 }
 async function readPinnedFeedChecks(client:SupabaseClient,ids:string[],header:string,signal:AbortSignal){
   const result = await client.rpc("get_hoopfeed_check_totals", { post_ids: ids }).setHeader("Authorization",header).abortSignal(signal);
@@ -430,14 +430,14 @@ async function readPinnedFeedChecks(client:SupabaseClient,ids:string[],header:st
   }
   return ids.map(post_id => totals.get(post_id) ?? { post_id, checks_count: 0, checked_by_me: false });
 }
-export async function toggleFeedCheck(client: SupabaseClient, userId: string, postId: string, currentlyChecked: boolean) {
+export async function toggleFeedCheck(client: SupabaseClient, userId: string, postId: string, currentlyChecked: boolean, cancel?: AbortSignal) {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid check request");
   return withFeedReadSession(client,userId,async (header,signal)=>{
     const query = currentlyChecked ? client.from("feed_post_checks").delete().eq("post_id", postId).eq("user_id", userId) : client.from("feed_post_checks").insert({ post_id: postId, user_id: userId });
     const result = await query.setHeader("Authorization",header).abortSignal(signal);
     if (result.error) throw new Error("Check could not be confirmed");
     return readPinnedFeedChecks(client,[postId],header,signal);
-  });
+  },cancel);
 }
 export async function repostFeedPost(origin: string, token: string, sourceId: string, quote: string, request: NativeTextFormFetch = fetch) {
   const text = quote.trim();

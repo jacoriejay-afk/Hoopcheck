@@ -1,3 +1,4 @@
+import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { CourtPress } from "../components/CourtPress";
@@ -7,6 +8,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { BrandHeading } from "../components/BrandHeading";
 import { HoopStoriesRail } from "../components/HoopStoriesRail";
+import { HoopStoriesHeld } from "../components/HoopStoriesHeld";
 import { photoStoriesEnabled } from "../src/native/photoStories";
 import { HomeBrandLockup, HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import {PublicAnnouncement} from "../components/PublicAnnouncement";
@@ -175,9 +177,11 @@ export default function DashboardScreen() {
           <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh} afterFixtures={<View style={{gap:10}}>
             {currentAccount ? <HomeSocialShortcuts /> : null}
             {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
+            {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
           </View>}/>
           <View style={{gap:8}}>
             <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading size="page" accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
+            <PlayerMarketShortcut accountType={currentAccount?.user.accountType} surface="home" />
             <ReferenceCategories grid />
           </View>
           {currentAccount ? <>

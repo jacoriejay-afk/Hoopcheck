@@ -34,7 +34,7 @@ const featureIcons:Record<string,ComponentProps<typeof Ionicons>["name"]>={
  "HoopFeed":"grid-outline","HoopChat":"chatbubbles-outline","HoopGroups":"people-circle-outline","Connections":"people-outline","HoopReels":"film-outline","Creator Studio":"videocam-outline","HoopCam":"camera-outline","Game Schedule":"calendar-outline","Arena Check-in":"location-outline","HoopWorld":"globe-outline","HoopCheck Intelligence":"bulb-outline","Travel Mode":"airplane-outline","Watchlist":"bookmark-outline","Player Market":"briefcase-outline","Career Passport":"document-text-outline","Pre-Sign Check":"shield-checkmark-outline","Membership":"diamond-outline","Settings":"settings-outline","Alerts":"notifications-outline","Edit profile":"person-outline"
 };
 type Feature = { title:string; href:Href; group:string; available:boolean; eligible?:boolean; aliases?:string[]; releaseHeld?:boolean };
-export function FeatureDiscovery({ query="" }: {query?:string}) {
+export function FeatureDiscovery({ query="", hidePlayerMarket=false }: {query?:string;hidePlayerMarket?:boolean}) {
  const {account,loading}=useNativeAccount();
  const {language}=useNativeLanguage();
  const theme=useEntryTheme();
@@ -76,7 +76,7 @@ export function FeatureDiscovery({ query="" }: {query?:string}) {
   {title:"Business Opportunities",href:"/account/business-opportunities",group:"Account",available:true,aliases:["sponsorship","partners","ambassadors","business inquiry"]},
   {title:"Travel Mode",href:"/account/travel-mode",group:"Basketball tools",available:NATIVE2_ENABLED.travelMode},
   {title:"Watchlist",href:"/account/watchlist",group:"Basketball tools",available:true},
-  {title:"Player Market",href:"/player-market",group:"Basketball tools",eligible:!!marketRole(role),available:PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready",releaseHeld:nativeMarketAvailability()==="held"},
+  {title:"Player Market",href:"/player-market",group:"Basketball tools",eligible:!hidePlayerMarket&&!!marketRole(role),available:PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready",releaseHeld:nativeMarketAvailability()==="held"},
   {title:"Verification Center",href:"/account/verification",group:"Career",eligible:player||coach,available:true},
   {title:"Coach Placement",href:"/account/coach-placement",group:"Career",eligible:coach,available:true},
   {title:"Career Claims",href:"/account/career-history",group:"Career",eligible:player&&!nativeCareerClaimsEnabled,available:false,releaseHeld:!nativeCareerClaimsEnabled},

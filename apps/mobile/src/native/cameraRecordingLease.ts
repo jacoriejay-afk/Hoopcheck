@@ -34,3 +34,27 @@ export function createCameraRecordingLease(
     },
   };
 }
+
+/**
+ * A remounted camera must not start a second native request just because
+ * the first UI timed out or closed. Only the native promise's settlement
+ * releases this process-local exclusion, not a watchdog or React cleanup.
+ */
+export function createNativeCameraCaptureGate() {
+  let active: symbol | null = null;
+  return {
+    acquire() {
+      if (active) return null;
+      const owner=Symbol("native camera capture");
+      active=owner;
+      let interrupted=false;
+      return {
+        interrupt(){interrupted=true;},
+        canAdopt(){return active===owner&&!interrupted;},
+        finish(){if(active===owner)active=null;},
+      };
+    },
+  };
+}
+export type NativeCameraOperation=NonNullable<ReturnType<ReturnType<typeof createNativeCameraCaptureGate>["acquire"]>>;
+export const nativeCameraCaptureGate=createNativeCameraCaptureGate();

@@ -50,3 +50,12 @@ test("media composer reconciles only the exact reserved draft and cannot replay 
  assert.match(composer,/recoverNativePublicationDetails\([^\n]*reserved\?\.id\)/);
  assert.match(composer,/if\(reserved&&\(state==="published"\|\|state==="removed"\)\)\{[\s\S]*?setPhotos\(\[\]\);setVideo\(null\)/);
 });
+
+test("HoopCam only offers Reel publication for a player who can access the destination",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ const studio=read("../components/PrivateVideoCapture.tsx"),panel=read("../app/account/reel-submissions.tsx");
+ assert.match(studio,/canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled/);
+ assert.match(studio,/canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible\(branded\)/);
+ assert.match(studio,/\{canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
+ assert.match(panel,/account\?\.user\.accountType==="player"/);
+});

@@ -1,6 +1,7 @@
 import { useMotionSetting } from "../src/motion/Provider";
 import { useHaptics } from "../src/native/haptics";
 import { HoopStoryRing } from "./HoopStoryRing";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback,useEffect,useRef,useState } from "react";
 import { Alert,AppState,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
@@ -166,7 +167,9 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const move=(direction:-1|1)=>{haptic("tab");setSelected(direction===1?nextId:previousId);};
  const moveAccount=(direction:-1|1)=>{
   const target=direction===1?nextAuthorId:previousAuthorId;
-  if(target){haptic("tab");setSelected(target);}
+  if(!target)return false;
+  haptic("tab");setSelected(target);
+  return true;
  };
  useEffect(()=>{if(selected&&!currentId)setSelected(null);},[selected,currentId]);
  if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={returnToRail}><HoopStoryViewer key={current.id} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail}>
@@ -176,7 +179,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
   <View style={{padding:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text><Button secondary onPress={close}>Close</Button></View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:12}}>
    <Text style={{color:t.muted}}>Photos are visible to the selected eligible audience for 24 hours. Expiration is not a promise that downloaded copies are erased.</Text>
-   {visible.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}}>{visible.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const active=selected===row.id;return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityState={{selected:active}} onPress={()=>{haptic("tab");setSelected(row.id);}} style={({pressed})=>({width:80,alignItems:"center",gap:5,minHeight:90,opacity:pressed?.72:1})}><HoopStoryRing selected={active} animate={index<8}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Text accessible={false} style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{Array.from(name.trim())[0]?.toUpperCase()||"H"}</Text></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;})}</ScrollView></View>:null}
+   {groups.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}}>{groups.map(([row,...rest],index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityHint={rest.length?`${rest.length+1} Stories loaded`:undefined} onPress={()=>{if(!storyVisible(row,Date.now())||blockedIds.includes(row.author_id)){setNow(Date.now());return;}haptic("tab");setSelected(row.id);}} style={({pressed})=>({width:80,alignItems:"center",gap:5,minHeight:90,opacity:pressed?.72:1})}><HoopStoryRing selected={false} animate={index<8}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={name} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;})}</ScrollView></View>:null}
    {!visible.length?<Text style={{color:t.muted}}>No accessible Stories on this page.</Text>:null}
    {canWrite?<View style={{gap:8,borderTopWidth:1,borderColor:t.border,paddingTop:12}}>
     <Text style={{color:t.foreground,fontWeight:"700"}}>Create a Story</Text>

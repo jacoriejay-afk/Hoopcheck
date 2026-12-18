@@ -173,10 +173,8 @@ const rows={
      record.textSample=(await page.locator('body').innerText({timeout:3000})).slice(0,500);
      await page.screenshot({path:path.join(output,name),fullPage:true,timeout:10000});
      record.screenshot=name;
-     const expectedReelsRedirect=expectReelsOff&&entry.route==='/reels'&&rendered==='/feed';
-     if(expectReelsOff&&entry.route==='/reels'&&!expectedReelsRedirect)faults.push('Expected disabled curated Reels to redirect to HoopFeed.');
-     const expectedRedirect=expectedReelsRedirect||(entry.route==='/fan-feed'&&rendered==='/feed')||(guest&&entry.route==='/choose-username'&&rendered==='/sign-in');
-     if(expectedReelsRedirect)record.expectedRedirectReason='Curated Reels disabled in audited export';
+     if(expectReelsOff&&entry.route==='/reels'&&(rendered!=='/reels'||!await page.getByTestId('hoopreels-rollout-hold').count()))faults.push('Expected disabled curated Reels to remain on the explicit rollout hold.');
+     const expectedRedirect=(entry.route==='/fan-feed'&&rendered==='/feed')||(guest&&entry.route==='/choose-username'&&rendered==='/sign-in');
      record.status=faults.length?'ERROR_NOT_ACCEPTED':record.overflow?'OVERFLOW_NOT_ACCEPTED':rendered!==entry.route&&!expectedRedirect?'REDIRECT_NOT_ACCEPTED':unhandled.length?'FIXTURE_LIMITED_NOT_ACCEPTED':expectedRedirect?'EXPECTED_REDIRECT_REVIEW_REQUIRED':'CAPTURED_REVIEW_REQUIRED';
     } catch(e){record.status='CAPTURE_FAILED_NOT_ACCEPTED';faults.push(String(e.message).slice(0,400));}
     finally{await context.close();record.unhandled=[...new Set(unhandled)];report.push(record);fs.writeFileSync(path.join(output,'route-audit.json'),JSON.stringify({sourceCount:entries.length,expected:entries.length*variants.length,records:report},null,2));}

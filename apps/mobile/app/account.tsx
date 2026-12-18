@@ -319,6 +319,7 @@ export default function AccountScreen() {
           <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat" detail="Messages and requests" onPress={()=>router.push("/messages")}/>
           {account.features.canReadHoopFeed ? <AccountRow icon="grid-outline" title="HoopFeed" onPress={()=>router.push("/feed")}/> : null}
           {canWatchReels ? <AccountRow icon="film-outline" title="HoopReels" onPress={()=>router.push("/reels")}/> : null}
+          {canWatchReels && accountType==="player"? <AccountRow icon="play-circle-outline" title="My published Reels" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id,section:"reels"}})}/> : null}
         </AccountSection>
         <AccountSection title="Saved & following">
           <AccountRow icon="bookmark-outline" title="Watchlist" detail="Saved teams, coaches and leagues with alert settings" onPress={()=>router.push("/account/watchlist")}/>
