@@ -24,6 +24,7 @@ function load(name, state, overrides = {}) {
     './BrandLockup': { BrandLockup: () => null },
     './OrangeIdentityHeader': { orangeIdentity: { header: '#F54B0B', lightBackground: '#FCF6EF', headerInk: '#FFFFFF' } },
     './AppOpening': { AppOpening: 'AppOpening' },
+    './StartupHomeSkeleton': { StartupHomeSkeleton: 'StartupHomeSkeleton' },
     './HoopCheckLoading': { HoopCheckLoading: 'HoopCheckLoading' },
     'react-native': { Platform: { OS: 'ios' }, Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', Image: 'Image', ScrollView: 'ScrollView', Switch: 'Switch', useColorScheme: () => 'dark', AppState: { addEventListener: () => ({ remove() {} }) } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
@@ -77,7 +78,8 @@ test('app lock conceals content throughout hydration', async () => {
   for (const [authReady, ready] of [[false, false], [false, true], [true, false]]) {
     const tree = await render(load('AppLock', { ready, preferences: { appLock: false } }), { authReady, protectedScreen: true, userId: "user-a" });
     assert.equal(tree.root.findByType('Modal').props.visible, true);
-    assert.equal(tree.root.findByType('AppOpening').props.ready, false);
+    assert.equal(tree.root.findAllByType('StartupHomeSkeleton').length, authReady ? 0 : 1);
+    assert.equal(tree.root.findAllByType('AppOpening').length, authReady ? 1 : 0);
     await act(async () => tree.unmount());
   }
 });
