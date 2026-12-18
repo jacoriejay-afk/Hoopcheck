@@ -69,6 +69,15 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
         <span className={styles.linkCopy}><strong>Instagram</strong><small>@_hoopcheck</small></span>
         <HoopIcon name="arrow-up-right" size={18}/>
       </a>
+      <a className={styles.socialLink} href="https://www.facebook.com/share/1E2g32zj8o/?mibextid=wwXIfr">
+        <span className={styles.socialIcon} aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <path d="M14 21v-8h2.7l.4-3H14V8.1c0-.9.3-1.5 1.6-1.5H17V4a18 18 0 0 0-2.3-.2c-2.4 0-4 1.4-4 4v2.3H8v3h2.7V21z"/>
+          </svg>
+        </span>
+        <span className={styles.linkCopy}><strong>Facebook</strong><small>HoopCheck</small></span>
+        <HoopIcon name="arrow-up-right" size={18}/>
+      </a>
     </section>
     <div className={styles.hubGrid}>{groups.map(group => {
       const links = <ul>{group.links.map(item => <li key={item.href}><Link className={styles.link} href={item.href}>

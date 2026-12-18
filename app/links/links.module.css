@@ -112,6 +112,7 @@
 .root .socials { margin: 18px 0 8px; }
 .root .socials h2 { color: var(--hc-foreground); font-size: 1rem; font-weight: 750; margin: 0 0 8px; }
 .root .socialLink { display: flex; align-items: center; gap: 12px; color: var(--hc-foreground); background: var(--hc-surface-raised); border: 1px solid var(--hc-border); border-radius: 16px; min-height: 60px; padding: 10px 12px; text-decoration: none; }
+.root .socialLink + .socialLink { margin-top: 8px; }
 .root .socialLink strong, .root .socialLink small { display: block; }
 .root .socialLink strong { font-size: .92rem; }
 .root .socialLink small { color: var(--hc-foreground-muted); font-size: .78rem; margin-top: 3px; }

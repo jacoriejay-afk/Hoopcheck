@@ -46,12 +46,12 @@ test("courtside remodel retains the public brand, guest nav and tracked signup",
 });
 
 
-test("bio exposes the official Organization social, and uses an app-style dock with working web destinations", () => {
+test("bio exposes the confirmed Instagram and Facebook links, and uses an app-style dock with working web destinations", () => {
   const rootPath = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
   const page = rootPath("app/links/page.tsx"), layout = rootPath("app/layout.tsx"), controls = rootPath("app/links/BioLinkControls.tsx");
   const official = layout.match(/sameAs: \["(https:\/\/www\.instagram\.com\/[^"]+)"\]/)?.[1];
   assert.equal(official, "https://www.instagram.com/_hoopcheck/");
-  assert.deepEqual([...page.matchAll(/href="(https:[^"]+)"/g)].map(m=>m[1]), [official]);
+  assert.deepEqual([...page.matchAll(/href="(https:[^"]+)"/g)].map(m=>m[1]), [official, "https://www.facebook.com/share/1E2g32zj8o/?mibextid=wwXIfr"]);
   assert.match(page, /aria-label="Follow HoopCheck"/);
   assert.ok(page.indexOf("Follow HoopCheck") < page.indexOf("styles.hubGrid"));
   assert.deepEqual([...controls.matchAll(/label: "([^"]+)", href: "([^"]+)"/g)].map(m=>m.slice(1)),
