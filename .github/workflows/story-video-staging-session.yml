@@ -6,6 +6,15 @@ on:
       - 'app/api/hoopfeed/story-video-review/**'
       - 'scripts/test-story-video-review-session.mjs'
       - 'scripts/test-story-video-staging-session.mjs'
+      - 'apps/mobile/src/native/storyVideo*.ts'
+      - 'apps/mobile/components/PhotoStories.tsx'
+      - 'apps/mobile/components/PrivateVideoCapture.tsx'
+      - 'apps/mobile/scripts/hoopcam-video-story.test.mjs'
+      - 'apps/mobile/scripts/photo-stories.test.mjs'
+      - 'components/HoopFeed*Stor*.tsx'
+      - 'components/HoopFeedPrivateMedia.tsx'
+      - 'lib/web-story-viewer.*'
+      - 'scripts/test-web-story-viewer.mjs'
       - '.github/workflows/story-video-staging-session.yml'
 permissions:
   contents: read
@@ -20,4 +29,4 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: node --test scripts/test-story-video-staging-session.mjs scripts/test-story-video-review-session.mjs
+      - run: node --test scripts/test-story-video-staging-session.mjs scripts/test-story-video-review-session.mjs scripts/test-web-story-viewer.mjs apps/mobile/scripts/hoopcam-video-story.test.mjs apps/mobile/scripts/photo-stories.test.mjs
