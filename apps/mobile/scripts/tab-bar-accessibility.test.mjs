@@ -159,7 +159,7 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
 test("only inset-safe scroll routes can float the dock; immersive chat, Reels and camera hide it",async()=>{
   for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/feed","/search","/account"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/feed","/search","/account","/teams/example","/players/example","/womens/leagues/example"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
