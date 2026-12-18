@@ -13,11 +13,12 @@ test("native cold open decorates the existing startup gate without delaying read
   assert.match(opening, /useMotionSetting/);
   assert.match(opening, /entering=\{reduced \|\| decorative \? undefined : logoReveal\}/);
   assert.match(lock, /<AppOpening ready=\{false\} \/>/);
-  assert.match(root, /<AppOpening ready=\{false\} decorative \/>/);
+  assert.match(root, /<StartupHomeSkeleton decorative \/>/);
   assert.match(root, /exiting=\{reduced \? undefined : launchHandoff\}/);
   assert.match(root, /pointerEvents="none" accessibilityElementsHidden/);
   assert.doesNotMatch(root.slice(root.indexOf("const launchHandoff"), root.indexOf("function RootLayout")), /delay|setTimeout/);
-  assert.match(root, /onLayout=\{hideNativeSplash\}/);
+  assert.match(root, /hideNativeSplash\(\);/);
+  assert.match(root, /onLayout=\{onRootLayout\}/);
   assert.match(root, /startSplashHandoff\(Platform.OS !== "web"/);
   assert.match(root, /motion\.splashDeadline/);
   assert.match(root, /createSessionBootstrap/);

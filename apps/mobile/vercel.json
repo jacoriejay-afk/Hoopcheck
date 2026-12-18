@@ -199,7 +199,8 @@
       "feature/hoopstories-build28-intake": false,
       "fix/tipoff-link-page": false,
       "ops/reel-production-pilot-preflight": false,
-      "ops/owner-reel-studio": false
+      "ops/owner-reel-studio": false,
+      "perf/flagship-speed-foundation": false
     }
   }
 }
