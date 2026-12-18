@@ -37,3 +37,15 @@ test("shared Glass headers match status icon contrast to the appearance", () => 
     assert.equal(nativeStatusBarStyle(path,true),"light");
   }
 });
+
+test("only measured iPhone detail routes float their top glass; forms and other platforms stay in flow", async () => {
+  const { usesFloatingDetailHeader } = await import("../src/native/secondaryChrome.ts");
+  for (const route of ["teams/[id]","womens/[id]","leagues/[id]","womens/leagues/[id]","players/[id]","coaches/[id]"]) {
+    assert.equal(usesFloatingDetailHeader(route,"ios"),true,route);
+    assert.equal(usesFloatingDetailHeader(route,"android"),false,route);
+    assert.equal(usesFloatingDetailHeader(route,"web"),false,route);
+  }
+  for (const route of ["teams/[id]/review","players","search","feed","settings","account/edit"]) {
+    assert.equal(usesFloatingDetailHeader(route,"ios"),false,route);
+  }
+});

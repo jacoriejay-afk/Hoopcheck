@@ -1,3 +1,4 @@
+import { useDetailHeaderInset } from "../../../src/native/use-detail-header-inset";
 import { useNativeLanguage } from "../../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../../src/native/languageCopy";
 import { BrandHeading } from "../../../components/BrandHeading";
@@ -22,6 +23,7 @@ import { useEntryTheme } from "../../../src/theme";
 
 type League = { id: string; name: string; country: string | null; level: string | null; logo_url?: string | null };
 export default function WomensLeagueScreen() {
+  const headerInset = useDetailHeaderInset();
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
@@ -83,7 +85,7 @@ export default function WomensLeagueScreen() {
   }
   const visible = visibleDirectoryDetail(id, league);
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
-    <FlatList data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12, paddingBottom: 100, gap: 8 }}
+    <FlatList contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12 + headerInset, paddingBottom: 100, gap: 8 }}
       refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}
       ListHeaderComponent={<View style={{ gap: 8, marginBottom: 8 }}>
         <OfflineBanner savedAt={savedAt} />
