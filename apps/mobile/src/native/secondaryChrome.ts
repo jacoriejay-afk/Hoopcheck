@@ -42,3 +42,8 @@ export function nativeStatusBarStyle(_pathname:string,darkTheme:boolean):"light"
   return darkTheme?"light":"dark";
 }
 export const chromeMaximumWidth=638;
+
+/** Only routes that reserve the measured header height in their scroll content. */
+export function usesFloatingDetailHeader(route: string, platform: string) {
+  return platform === "ios" && /^(teams|players|coaches|leagues|womens(?:\/leagues)?)\/\[id\]$/.test(route);
+}

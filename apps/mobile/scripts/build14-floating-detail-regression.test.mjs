@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const read = p => readFileSync(new URL(p, import.meta.url), "utf8");
-test("detail routes reserve stack header space without duplicating top safe-area clearance", () => {
+test("detail routes reserve measured floating-header height without duplicating safe-area clearance", () => {
   const layout = read("../app/_layout.tsx");
   const header = read("../components/NativePageHeader.tsx");
-  assert.match(layout, /headerTransparent: false/);
-  assert.match(layout, /headerStyle: \{ backgroundColor: theme\.background \}/);
+  assert.match(layout, /headerTransparent: usesFloatingDetailHeader\(route.name,Platform.OS\)/);
+  assert.match(layout, /headerStyle: \{ backgroundColor: usesFloatingDetailHeader\(route.name,Platform.OS\) \? "transparent" : theme\.background \}/);
   assert.match(header, /paddingTop: insets\.top/);
   assert.match(header, /backgroundColor: theme\.background/);
   for (const route of ["players/[id]", "teams/[id]", "leagues/[id]", "womens/[id]", "womens/leagues/[id]"]) {
@@ -17,8 +17,10 @@ test("detail routes reserve stack header space without duplicating top safe-area
     assert.doesNotMatch(screen, /insets\.top/, route);
     assert.match(screen, /edges=\{\["left", "right", "bottom"\]\}/, route);
     assert.match(screen, /paddingBottom: 100/, route);
+    assert.match(screen, /const headerInset = useDetailHeaderInset\(\)/, route);
+    assert.match(screen, /contentInsetAdjustmentBehavior="never"/, route);
     if (route === "teams/[id]" || route === "womens/[id]") assert.match(screen, /<TeamReferenceHero/, route);
-    else assert.match(screen, /paddingTop: 12, paddingBottom: 100/, route);
+    else assert.match(screen, /paddingTop: 12 \+ headerInset, paddingBottom: 100/, route);
   }
   const reviewConfig = layout.split("\n").find(line => line.includes('name="teams/[id]/review"'));
   assert.ok(reviewConfig, "teams/[id]/review");
