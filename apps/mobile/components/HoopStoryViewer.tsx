@@ -12,6 +12,7 @@ import {nativeDirection} from "../src/native/languageCopy";
 import {recordStoryRailView} from "../src/native/storyRailViews";
 import type {Story} from "../src/native/photoStories";
 import {FeedMedia} from "./FeedMedia";
+import {ProfileAvatar} from "./ProfileAvatar";
 
 type Step=(direction:-1|1)=>void;
 function StoryTapZone({direction,onHold,onAdvance}:{direction:-1|1;onHold:(held:boolean)=>void;onAdvance:Step}) {
@@ -154,9 +155,14 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
       </View>)}
      </View>
      <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
-      <View style={{flex:1,backgroundColor:"rgba(20,20,20,.78)",borderRadius:14,paddingHorizontal:10,paddingVertical:5}}>
-       <Text numberOfLines={1} style={{color:"#fff",fontWeight:"800"}}>{name}</Text>
-       <Text style={{color:"#ececec",fontSize:12}}>{age} · {current.audience==="community"?"Community":"Followers"}</Text>
+      <View style={{flex:1,backgroundColor:"rgba(20,20,20,.78)",borderRadius:14,paddingHorizontal:10,paddingVertical:5,flexDirection:"row",alignItems:"center",gap:8}}>
+       <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden={true}>
+        <ProfileAvatar name={current.profiles?.display_name||name} size={32} url={current.profiles?.avatar_url}/>
+       </View>
+       <View style={{flex:1,minWidth:0}}>
+        <Text numberOfLines={1} style={{color:"#fff",fontWeight:"800"}}>{name}</Text>
+        <Text style={{color:"#ececec",fontSize:12}}>{age} · {current.audience==="community"?"Community":"Followers"}</Text>
+       </View>
       </View>
       {video?<StoryIcon name={muted?"volume-mute":"volume-high"} label={muted?"Unmute Story":"Mute Story"} action={()=>setMuted(value=>!value)}/>:null}
       <StoryIcon name={paused?"play":"pause"} label={paused?"Resume Story":"Pause Story"} action={()=>setPaused(value=>!value)}/>
