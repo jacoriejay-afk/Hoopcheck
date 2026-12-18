@@ -89,7 +89,10 @@ const rows = {
       await page.goto(`${baseUrl}/search`);
       const world=page.getByTestId('hoopworld');
       await world.getByRole('heading',{name:'HoopWorld',exact:true}).waitFor();
-      assert.equal(await world.getByTestId('hoopworld-globe').count(),0);
+      const globe=world.getByTestId('hoopworld-globe');
+      await globe.waitFor({state:'visible'});
+      await world.getByRole('button',{name:'Hide globe',exact:true}).click();
+      await globe.waitFor({state:'hidden'});
       await world.getByRole('button',{name:'Americas',exact:true}).click();
       const mexico=world.getByRole('link',{name:'Search basketball directory for Mexico',exact:true});
       await mexico.waitFor();
