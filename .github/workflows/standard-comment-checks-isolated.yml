@@ -10,6 +10,9 @@ on:
       - scripts/comment-attachment-inline-*.mjs
       - scripts/test-comment-attachment-inline-export-actual-isolated.mjs
       - scripts/test-comment-attachment-inline-route.mjs
+      - scripts/test-comment-attachment-inline-export-route.mjs
+      - scripts/test-account-export-comment-media-client.mjs
+      - apps/mobile/src/native/accountExportCommentMedia.ts
       - scripts/test-comment-attachment-client.mjs
       - scripts/test-comment-attachment-restart.mjs
       - scripts/test-account-export-comment-v9-worker-isolated.mjs
@@ -19,6 +22,8 @@ on:
       - apps/mobile/components/FeedCommentAttachmentComposer.tsx
       - components/HoopFeedCommentAttachmentComposer.tsx
       - app/api/hoopfeed/comment-attachment/**
+      - app/api/account/export-comment-media/route.ts
+      - app/api/account/export-job/route.ts
       - scripts/comment-media-replay-browser-fixture.mjs
       - supabase/candidates/hoopfeed_comment_attachment_*
       - scripts/test-account-export-v5-cutover-db.mjs
@@ -125,5 +130,5 @@ jobs:
             sleep 2
           done
           curl --silent --fail --max-time 15 http://127.0.0.1:3000/ >/dev/null
-          node scripts/test-comment-attachment-inline-route.mjs
+          node --test scripts/test-comment-attachment-inline-route.mjs scripts/test-comment-attachment-inline-export-route.mjs scripts/test-account-export-comment-media-client.mjs
           node scripts/check-feed-publication-browser.mjs

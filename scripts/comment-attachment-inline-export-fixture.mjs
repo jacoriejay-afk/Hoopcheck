@@ -17,6 +17,7 @@ export async function exerciseLiveCommentExport({db,exec,read,setting,u,c,approv
  `);
  await db.exec(read("supabase/candidates/account_export_fulfillment_review_only.sql"));
  await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_inline_export_review_only.sql"));
+ await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_inline_export_rpc_review_only.sql"));
  const oldWorker=await val("SELECT pg_get_functiondef('hoopcheck_export_private.work_one()'::regprocedure) AS val");
  await exec("UPDATE "+p+"policy SET enabled=true, scope_version='owned-records-v1',download_ttl=interval '1 hour',max_attempts=2,retry_delay=interval '1 second',request_interval=interval '1 second',max_rows=100");
  const user=u(1),other=u(3),legacyJob=u(189),job=u(190),attachment=approved.object_id;
@@ -39,33 +40,50 @@ export async function exerciseLiveCommentExport({db,exec,read,setting,u,c,approv
  assert.match(item,/^[a-f0-9-]{36}$/);
  assert.equal(await val("SELECT "+p+"record_inline_comment_approval($1,$2,$3) AS val",[other,job,attachment]),null);
  const resolveSql="SELECT "+p+"resolve_inline_comment_export($1,$2,$3) AS val";
- const signed=()=>val("SELECT "+p+"inline_comment_manifest($1) AS val",[job]);
- // Test-only grant to run actual current auth through future manifest. Resolver
- // and bytes remain inaccessible to the ordinary credential.
- await role("authenticated");await assert.rejects(signed());
- await role("postgres");await db.exec("GRANT EXECUTE ON FUNCTION hoopcheck_export_private.inline_comment_manifest(uuid,uuid) TO authenticated");
+ const signed=(key=job)=>val("SELECT public.account_export_inline_comment_manifest($1) AS val",[key]);
+ const download=(key=job,id=item)=>val("SELECT public.account_export_inline_comment_download($1,$2) AS val",[key,id]);
+ for(const notOwnerRole of ["anon","service_role"]){
+  await role(notOwnerRole);await assert.rejects(signed());await assert.rejects(download());
+ }
  await role("authenticated");
+ await assert.rejects(val("SELECT "+p+"inline_comment_manifest($1) AS val",[job]));
+ await assert.rejects(signed(legacyJob));await assert.rejects(download(legacyJob));await assert.rejects(download(job,u(200)));
  assert.deepEqual(await signed(),{version:"inline-comment-media-v1",job_id:job,complete:false,items:[{id:item,media_type:"image/png",bytes:Buffer.from(media,"base64").length}],next_after:null});
  await assert.rejects(val(resolveSql,[user,job,item]));
  await setting("fixture.mfa","no");await assert.rejects(signed(),/Verified active owner/);await setting("fixture.mfa","yes");
  await setting("fixture.active","no");await assert.rejects(signed(),/Verified active owner/);await setting("fixture.active","yes");
  await setting("fixture.using_oauth","yes");await assert.rejects(signed(),/Verified active owner/);await setting("fixture.using_oauth","no");
- await setting("fixture.actor",other);await assert.rejects(signed());await setting("fixture.actor",user);
+ await setting("fixture.actor",other);await assert.rejects(signed());await assert.rejects(download());await setting("fixture.actor",user);
+ assert.equal(Buffer.from((await download()).media_base64,"base64").toString("base64"),media);
  await role("postgres");
  const verify=async()=>{
   await role("authenticated");
   try{await signed();return true;}catch{return false;}finally{await role("postgres");}
  };
  const verified=await readInlineCommentExportReview({ownerId:user,jobId:job,itemId:item},
-   ()=>val(resolveSql,[user,job,item]),verify,new AbortController().signal);
+   async()=>{await role("authenticated");try{return await download();}finally{await role("postgres");}},verify,new AbortController().signal);
  assert.equal(verified.bytes.toString("base64"),media);
  assert.equal(verified.mediaType,"image/png");
  // Real live journal/receipt erasure can remove bytes. No ghost manifest.
  await db.exec("BEGIN");
  await exec("DELETE FROM public.feed_post_comments WHERE id=$1",[c]);
  assert.equal(await val(resolveSql,[user,job,item]),null);
- await role("authenticated");assert.deepEqual((await signed()).items,[]);await role("postgres");
+ await role("authenticated");assert.deepEqual((await signed()).items,[]);
+ await db.exec("SAVEPOINT deny_erased_download");await assert.rejects(download());
+ await db.exec("ROLLBACK TO SAVEPOINT deny_erased_download");await role("postgres");
  await db.exec("ROLLBACK");
+ await db.exec("BEGIN");
+ await exec("INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES($1)",[user]);
+ await role("authenticated");
+ await db.exec("SAVEPOINT deny_frozen");await assert.rejects(download());
+ await db.exec("ROLLBACK TO SAVEPOINT deny_frozen");await assert.rejects(signed());
+ await db.exec("ROLLBACK");await role("postgres");
+ await db.exec("BEGIN");
+ await exec("UPDATE "+p+"jobs SET expires_at=now()-interval '1 second' WHERE id=$1",[job]);
+ await role("authenticated");
+ await db.exec("SAVEPOINT deny_expired");await assert.rejects(download());
+ await db.exec("ROLLBACK TO SAVEPOINT deny_expired");await assert.rejects(signed());
+ await db.exec("ROLLBACK");await role("postgres");
  // Existing owner-authorized cancellation retains the job row but must
  // now scrub the appended sidecar. Exact existing legacy function unchanged.
  await role("authenticated");assert.equal((await val("SELECT public.account_export_job('cancel',$1) AS val",[job])).state,"cancelled");
@@ -73,7 +91,7 @@ export async function exerciseLiveCommentExport({db,exec,read,setting,u,c,approv
  assert.equal(await val("SELECT count(*)::int AS val FROM "+p+"inline_comment_items WHERE job_id=$1",[job]),0);
  assert.equal(await val(resolveSql,[user,job,item]),null);
  assert.equal(await val("SELECT pg_get_functiondef('hoopcheck_export_private.work_one()'::regprocedure) AS val"),oldWorker);
- await db.exec("REVOKE EXECUTE ON FUNCTION hoopcheck_export_private.inline_comment_manifest(uuid,uuid) FROM authenticated");
+ await role("authenticated");await assert.rejects(signed());await assert.rejects(download());await role("postgres");
  // Restore the producer fixture's clean scoped auth posture.
  await setting("fixture.export_role","");await setting("fixture.using_oauth","");
 }

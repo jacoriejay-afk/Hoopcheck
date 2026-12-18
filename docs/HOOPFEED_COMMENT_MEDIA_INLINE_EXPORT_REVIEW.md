@@ -1,6 +1,6 @@
 # Held inline comment-attachment export bridge
 
-Comment media uses the held transactional PostgreSQL candidate because external uploads cannot prove that a timed-out write will never arrive after deletion. This review aid covers its separate, still unwired account export bridge. It makes no production SQL changes and
+Comment media uses the held transactional PostgreSQL candidate because external uploads cannot prove that a timed-out write will never arrive after deletion. This review aid covers its separate, default-off account export bridge. It makes no production SQL changes and
 does not alter v1–v8, assigned jobs, old export records, installed decoders or
 existing worker functions. The proposed new v9 scope is a placeholder until a
 full reviewed cumulative worker and clients support it. It remains default off.
@@ -27,11 +27,11 @@ data export. No overlay gets to infer or widen approval from storage ownership.
   independently reviewed metadata-only projection (no base64). Do not construct
   manifest pages by fetching N complete media bodies.
 - The exact private item resolver rechecks current owner, job scope/status,
-  frozen state, source binding and receipt. The unwired Node transport validates
+  frozen state, source binding and receipt. The default-off first-party Node transport validates
   one entire bounded canonical attachment (2 MiB), including exact PostgreSQL
   base64 folds and SHA-256, and then repeats receipt and authorization before
   returning bytes. No arbitrary path, `Range`, partial authentication or trusting
-  caller-supplied digest. Current routes and clients do not use this helper.
+  caller-supplied digest. The dedicated owner-only comment media endpoint and clients use this helper only for an exact v9 job; legacy storage routes remain unchanged. This does not activate the production job worker.
 - The sidecar retains no bytes, but contains opaque source IDs and must be
   removed by verified existing job erasure. The detached producer alone controls
   stored bytes, ownership/cascades, moderation removal and retention. Do not

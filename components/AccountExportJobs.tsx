@@ -5,17 +5,19 @@ import {loadExportMedia,downloadExportMediaToSink,type ExportMediaManifest,type 
 const commentMediaV9=process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true";
 const mediaEnabled=process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_MEDIA_ENABLED==="true";
 
-import {requestDurableExport,type ExportJob,type ExportAction} from "../apps/mobile/src/native/accountExport";
+import {commentOriginalFilename,downloadCommentOriginal,loadCommentOriginals,type CommentOriginal,type CommentOriginals} from "../apps/mobile/src/native/accountExportCommentMedia";
+import {COMMENT_MEDIA_EXPORT_SCOPE,requestDurableExport,type ExportJob,type ExportAction} from "../apps/mobile/src/native/accountExport";
 type Job=ExportJob;
 type Action=ExportAction;
 export default function AccountExportJobs({uid}:{uid:string}){
  const [job,setJob]=useState<Job|null>(null),[after,setAfter]=useState<number|null>(0),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const [media,setMedia]=useState<ExportMediaManifest|null>(null),[transfer,setTransfer]=useState<number|null>(null);
+ const [commentOriginals,setCommentOriginals]=useState<{value:CommentOriginals;page:number}|null>(null);
  const current=useRef<AbortController|null>(null),active=useRef(true),key=useRef<string|null>(null);
  useEffect(()=>{
   active.current=true;
   const sub=supabase.auth.onAuthStateChange((event,session)=>{
-   if(event==="SIGNED_OUT"||session?.user.id!==uid){active.current=false;current.current?.abort();setJob(null);setMedia(null);setTransfer(null);setAfter(0);setMessage("");}
+   if(event==="SIGNED_OUT"||session?.user.id!==uid){active.current=false;current.current?.abort();setJob(null);setMedia(null);setCommentOriginals(null);setTransfer(null);setAfter(0);setMessage("");}
   });
   return()=>{active.current=false;current.current?.abort();sub.data.subscription.unsubscribe();};
  },[uid]);
@@ -49,7 +51,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
    }else{
     const value=result.value;
     setJob(value);key.current=value.id;
-    if(value.state!=="ready")setMedia(null);
+    if(value.state!=="ready"){setMedia(null);setCommentOriginals(null);}
     if(kind==="cancel")setAfter(0);
     setMessage(kind==="request"?"Export job located. Check its status before downloading.":"Export status updated.");
    }
@@ -81,6 +83,44 @@ export default function AccountExportJobs({uid}:{uid:string}){
   }catch{if(active.current){setMedia(null);setMessage("Media could not be verified. Refresh to retry.");}}
   finally{clearTimeout(timer);if(current.current===c){current.current=null;if(active.current){setBusy(false);setTransfer(null);}}}
  }
+ async function commentOriginalAction(item?:CommentOriginal,next=false){
+  if(!commentMediaV9||!active.current||current.current||document.visibilityState!=="visible"||
+    job?.scope!==COMMENT_MEDIA_EXPORT_SCOPE||job.state!=="ready"||!job.expires_at||Date.parse(job.expires_at)<=Date.now())return;
+  const page=next?(commentOriginals?.page??0)+1:1, after=next?commentOriginals?.value.next_after??null:null;
+  if((next&&(!after||page>4))||(item&&!commentOriginals?.value.items.includes(item)))return;
+  const id=job.id,expiry=job.expires_at,c=new AbortController();current.current=c;setBusy(true);setMessage("");
+  const timeout=setTimeout(()=>c.abort(),30000);
+  const hide=()=>{if(document.visibilityState!=="visible")c.abort();};
+  document.addEventListener("visibilitychange",hide);
+  try {
+   const session=await supabase.auth.getSession();
+   if(session.error||session.data.session?.user.id!==uid)throw Error("Account changed.");
+   const token=session.data.session.access_token;
+   const verify=async()=>{
+    const identity=await supabase.auth.getUser(token),latest=await supabase.auth.getSession();
+    if(identity.error||identity.data.user?.id!==uid||latest.error||latest.data.session?.user.id!==uid||
+       latest.data.session.access_token!==token||!active.current||c.signal.aborted||Date.parse(expiry)<=Date.now())throw Error("Account changed.");
+   };
+   await verify();
+   if(item){
+    const bytes=await downloadCommentOriginal(window.location.origin,token,id,item,c.signal);
+    await verify();
+    const href=URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer],{type:item.media_type}));
+    try{const anchor=document.createElement("a");anchor.href=href;anchor.download=commentOriginalFilename(item);anchor.click();}
+    finally{setTimeout(()=>URL.revokeObjectURL(href),1000);}
+    setMessage("Approved comment original sent to your browser. Check Downloads to confirm it saved.");
+   }else{
+    const value=await loadCommentOriginals(window.location.origin,token,id,after,c.signal);
+    await verify();
+    if(page===4&&value.next_after!==null)throw Error("Comment originals unavailable.");
+    setCommentOriginals({value,page});
+   }
+  }catch{if(active.current){setCommentOriginals(null);setMessage("Comment originals could not be verified. Refresh to retry.");}}
+  finally{
+   clearTimeout(timeout);document.removeEventListener("visibilitychange",hide);
+   if(current.current===c){current.current=null;if(active.current)setBusy(false);}
+  }
+ }
  return <section aria-label="Personal data export">
   <h2>Personal data export</h2>
   <p>Request and download an available copy of selected records. This pilot is not complete privacy-request fulfillment. Saved files may remain on your device.</p>
@@ -98,7 +138,14 @@ export default function AccountExportJobs({uid}:{uid:string}){
      {media.next_after&&<button className="btn" disabled={busy} onClick={()=>void mediaAction(undefined,true)}>Next media page</button>}
     </>}
    </section>}
-   {["queued","ready"].includes(job.state)?<button className="btn" disabled={busy} onClick={()=>void action("cancel")}>Cancel export</button>:<button className="btn" disabled={busy} onClick={()=>{setJob(null);setMedia(null);setAfter(0);key.current=null;}}>New export</button>}
+   {commentMediaV9&&job.scope===COMMENT_MEDIA_EXPORT_SCOPE&&job.state==="ready"&&<section aria-label="Approved comment originals">
+    <h3>Approved comment originals</h3><p>Pictures and GIFs from your own approved HoopFeed comments. This is not a complete export.</p>
+    <button className="btn" disabled={busy} onClick={()=>void commentOriginalAction()}>Find my comment originals</button>
+    {commentOriginals&&commentOriginals.value.items.length===0&&<p role="status">No approved comment originals in this export.</p>}
+    {commentOriginals?.value.items.map(item=><button key={item.id} className="btn" disabled={busy} onClick={()=>void commentOriginalAction(item)}>Download comment original {item.id.slice(0,8)} ({Math.ceil(item.bytes/1024)} KB)</button>)}
+    {commentOriginals?.value.next_after&&<button className="btn" disabled={busy} onClick={()=>void commentOriginalAction(undefined,true)}>Next comment originals page</button>}
+   </section>}
+   {["queued","ready"].includes(job.state)?<button className="btn" disabled={busy} onClick={()=>void action("cancel")}>Cancel export</button>:<button className="btn" disabled={busy} onClick={()=>{setJob(null);setMedia(null);setCommentOriginals(null);setAfter(0);key.current=null;}}>New export</button>}
   </>}
   {message&&<p role="status">{message}</p>}
  </section>;
