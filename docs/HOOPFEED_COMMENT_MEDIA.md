@@ -1,11 +1,21 @@
 # Moderated HoopFeed comment attachments
 
-**Release held.** This draft has no route, storage bucket, feature flag, or client entry point. The existing comment endpoint still declines attachments. Do not enable anything on the strength of these unit tests.
+**Release held.** This draft has no public upload route, storage bucket, client picker, or feature flag. The existing comment endpoint still declines attachments. No production database was changed.
 
-The server can accept one photo, GIF, or transparent custom sticker with comment text. Processing recognizes the bytes rather than the extension, caps the decoded dimensions, strips embedded file metadata by re-encoding, and sends only canonical frame pixels to the existing safety moderation provider. GIF review visits every distinct final frame. A rejected frame, provider failure, or invalid input yields no publishable bytes. No legacy canned GIF-only actions return.
+## Prepared and verified in source
 
-Before activation:
-- Verify the account, active session and MFA, write access to the exact approved post and reply target, and account blocks before moderation and again before publication. Continue the existing text moderation in addition to the attachment check.
-- Store only reviewed canonical bytes in private storage with a per-comment server-issued object key, short-lived reads authorized against the exact comment and its parent post, and no caller-controlled storage paths. Do not expose held or failed uploads. Do not use transparent pixels to carry hidden source bytes.
-- Publish reply text and the reviewed object reference together, with idempotency, cleanup on failure and a sweep for abandoned objects. Connect deletion, moderation takedown and account export/erasure.
-- Add native and web pickers, accessible preview/remove, pending and rejected states, and retry without duplicate comments. Run tests against isolated authentication and storage before a production migration is considered.
+The private server pipeline accepts up to 2 MiB for one photo, GIF, or transparent custom sticker alongside a nonempty comment. It snapshots the bounded original bytes, binds the text, attachment kind, post, exact reply parent, and original SHA-256, and carries a caller-generated request UUID for the future receipt store. It requires a durable rate-limit admission callback before any provider request and repeats the same-owner, exact-target check after moderation. Legacy bundled GIF-only replies remain rejected.
+
+Processing validates the decoded image, re-encodes without embedded file metadata, and sends the canonical frame pixels to the existing safety provider. Every distinct final GIF frame must clear. Text moderation also must explicitly clear. A changed owner, revoked target, invalid media, provider error, timeout, or disconnect yields no artifact. The result stays private in memory; its canonical byte SHA-256 is for server-side verification, not a publicly redeemable receipt.
+
+The read-only candidate SQL and rollback under `supabase/candidates` reuse the existing exact-comment runtime. The authenticated JWT sets the actor, the target must be a caller-visible approved non-expiring discussion, the user's archive and block restrictions still apply, and a reply must resolve to its exact parent in that same post. The proposed server adapter verifies the bearer, email, and assurance, always uses the publishable key under the caller JWT and denies on a missing RPC or authorization failure. Candidate SQL is not a production migration and must pass isolated Postgres/RLS verification before use.
+
+## Still required before accepting media bytes over HTTP
+
+- Install and test a per-owner bounded moderator admission and receipt store. Use a unique `(owner, request UUID)` plus submission digest; a mismatch is not a replay. A retry must either recognize the same finalized comment or recover the same pending receipt. Never let repeated uploads repeatedly invoke the provider or create duplicate comments.
+- Staging and publication must use a server-issued private object name, storage write restricted to the worker, canonical bytes only, no caller signing/bucket/path, and an atomic comment + approved object binding that rechecks the exact live target and owner. Keep the object unreadable until that binding exists. Failed and ambiguous writes need a durable cleanup journal and drain worker that never delete a committed object.
+- Resolve short-lived reads from the exact comment ID and exact post ID through current caller access, including moderation takedown, account blocks and source removal. No direct public bucket or arbitrary object signing.
+- Integrate both owned-records and original-media export: existing media-locator and storage catalogs do not recognize a comment media bucket or authorized relation. Add deletion-worker coverage for failed and live objects, lock writes alongside the account deletion freeze, and verify comment deletion, post cascades, reporting and moderation removals.
+- Only after these checks should web and native expose an accessible picker, preview/remove, pending and rejected states, and idempotent retry.
+
+Local commands: `node --test scripts/test-comment-media-review.mjs scripts/test-comment-media-intake.mjs` with the repository's Node dependencies installed. Provider responses are mocked; input media is decoded and normalized by real Sharp. No production media or accounts are used.
