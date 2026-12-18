@@ -176,7 +176,8 @@
       "fix/ios-feature-discovery-holds": false,
       "fix/temporarily-pause-game-schedule": false,
       "fix/ios-apple-authenticator-handoff": false,
-      "feature/share-1-branded-cards": false
+      "feature/share-1-branded-cards": false,
+      "perf/native-directory-perf-3": false
     }
   }
 }

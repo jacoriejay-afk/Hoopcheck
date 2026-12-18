@@ -16,6 +16,7 @@ type Props = {
  hint?:string;
  feedbackRadius?:number;
  onLegacyLongPress?:()=>void;
+ onPressIn?:PressableProps["onPressIn"];
  style:PressableProps["style"];
  canUseNativeMenu:boolean;
  publicPreview?:{title:string;detail:string};
@@ -24,7 +25,7 @@ type Props = {
 };
 
 /** Directory-only actions. Opening the link still enters the existing guarded screen. */
-export function DirectoryContextLink({href,onOpen,onAccessibleDetails,openLabel,detailsLabel,label,hint,feedbackRadius,onLegacyLongPress,style,canUseNativeMenu,publicPreview,share,children}:Props){
+export function DirectoryContextLink({href,onOpen,onAccessibleDetails,openLabel,detailsLabel,label,hint,feedbackRadius,onLegacyLongPress,onPressIn,style,canUseNativeMenu,publicPreview,share,children}:Props){
  const theme=useEntryTheme(),haptic=useHaptics();
  const accessibilityActions=[{name:"directory-details",label:detailsLabel}];
  const onAccessibilityAction:NonNullable<PressableProps["onAccessibilityAction"]>=event=>{
@@ -32,11 +33,11 @@ export function DirectoryContextLink({href,onOpen,onAccessibleDetails,openLabel,
  };
  if(Platform.OS!=="ios"||!canUseNativeMenu){
   return <CourtCardPress style={style} feedbackRadius={feedbackRadius} accessibilityRole="link" accessibilityLabel={label} accessibilityHint={hint}
-   accessibilityActions={accessibilityActions} onAccessibilityAction={onAccessibilityAction} onLongPress={onLegacyLongPress??onAccessibleDetails} onPress={onOpen}>{children}</CourtCardPress>;
+   accessibilityActions={accessibilityActions} onAccessibilityAction={onAccessibilityAction} onLongPress={onLegacyLongPress??onAccessibleDetails} onPressIn={onPressIn} onPress={onOpen}>{children}</CourtCardPress>;
  }
  return <Link href={href} asChild push>
   <Link.Trigger>
-   <Pressable style={style} accessibilityRole="link" accessibilityLabel={label} accessibilityHint={hint}
+   <Pressable style={style} onPressIn={onPressIn} accessibilityRole="link" accessibilityLabel={label} accessibilityHint={hint}
     accessibilityActions={accessibilityActions} onAccessibilityAction={onAccessibilityAction}>{children}</Pressable>
   </Link.Trigger>
   {publicPreview?<Link.Preview style={{height:134,width:285}}>

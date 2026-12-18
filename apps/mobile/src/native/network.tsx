@@ -1,24 +1,38 @@
 import { traceFlow } from "./telemetry";
+import {AppState} from "react-native";
+import {directoryTeamPage,prefetchDirectory,resetDirectoryPerformance} from "./directoryPerformance";
 import NetInfo from "@react-native-community/netinfo";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
-import { clearPublicCache, readCache, writeCache } from "./cache";
+import { clearLegacyPlayerDirectoryCache, clearPublicCache, readCache, writeCache } from "./cache";
 import { readWithDeadline } from "./readDeadline";
 
-const Context = createContext({ offline: false, revision: 0 });
+const Context = createContext({ offline: false, revision: 0, directoryRevision:0 });
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const [network, setNetwork] = useState({ offline: false, revision: 0 });
+  const [directoryRevision,setDirectoryRevision]=useState(0);
   useEffect(() => NetInfo.addEventListener(state => {
     const offline = state.isConnected === false || state.isInternetReachable === false;
     setNetwork(previous => previous.offline === offline ? previous : { offline, revision: previous.offline && !offline ? previous.revision + 1 : previous.revision });
   }), []);
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange(event => {
-      if (event === "SIGNED_OUT") void clearPublicCache().catch(() => {});
+    void clearLegacyPlayerDirectoryCache().catch(()=>{});
+    let owner:string|null|undefined;
+    const { data } = supabase.auth.onAuthStateChange((event,session) => {
+      const next = session?.user.id??null;
+      if (event === "SIGNED_OUT" || (owner!==undefined&&next!==owner)) { resetDirectoryPerformance(true);setDirectoryRevision(v=>v+1); void clearPublicCache().catch(() => {}); }
+      owner=next;
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  return <Context.Provider value={network}>{children}</Context.Provider>;
+  useEffect(()=>{
+    const subscription=AppState.addEventListener("change",state=>{
+      if(state==="active"&&!network.offline)prefetchDirectory(directoryTeamPage(false,"",0),false);
+    });
+    return ()=>subscription.remove();
+  },[network.offline]);
+  const context=useMemo(()=>({...network,directoryRevision}),[network,directoryRevision]);
+  return <Context.Provider value={context}>{children}</Context.Provider>;
 }
 export const useNetwork = () => useContext(Context);
 export async function requireOnline() {

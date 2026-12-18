@@ -31,7 +31,7 @@ test("court design does not bypass privacy or membership gates", () => {
   assert.match(feed, /canReadHoopFeed/);
   assert.match(live, /canUseLiveGameChat/);
   assert.match(groups, /readClubGroups/);
-  assert.match(player, /readPlayerProfile/);
+  assert.match(player, /readAuthorizedPlayer/);
   assert.match(player, /player\.player_verified/);
   assert.match(player, /PlayerPassport/);
   assert.match(player, /Verified professional player/);

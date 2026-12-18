@@ -1,3 +1,4 @@
+import {useActiveScreen} from "../../src/native/useActiveScreen";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { ClubBrandStudio } from "../../components/ClubBrandStudio";
 import { NativeClubClaim } from "../../components/NativeClubClaim";
@@ -20,15 +21,15 @@ import { TeamReferenceActions, TeamReferenceHero, TeamReferenceTabs, teamTabs, t
 import { ClubPlayerReviews, ClubPlayerReviewCard } from "../../components/ClubPlayerReviews";
 import { OfflineBanner } from "../../components/OfflineBanner";
 import { Reveal, Skeleton } from "../../components/Motion";
-import { visibleDirectoryDetail } from "../../src/native/directoryDetailTransition";
+import { useDirectoryTeamDetail } from "../../src/native/useDirectoryTeamDetail";
+import {DirectoryOfflineState,DirectoryLastUpdated} from "../../components/DirectoryOfflineState";
 import { GlassCard } from "../../src/primitives";
 import { supabase } from "../../src/lib/supabase";
-import { useCachedRead, useNetwork } from "../../src/native/network";
+import { useNetwork } from "../../src/native/network";
 import { readReviewAccess, sameReviewSession, type ReviewAccess } from "../../src/native/reviewAccess";
 import {nativeExactSeasonReviewsEnabled} from "../../src/native/verifiedReviewSeasons";
 import { useEntryTheme } from "../../src/theme";
 
-type Team = { logo_url?: string | null; logo_bg?: string | null; id: string; name: string; country: string | null; city: string | null; league_id: string | null; league_name: string | null };
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 export default function WomensTeamScreen() {
   const theme = useEntryTheme();
@@ -41,11 +42,10 @@ export default function WomensTeamScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const [panel, setPanel] = useState<{ id: string | undefined; value: TeamReferenceTab }>();
   const tab = panel && panel.id === id && panel.value !== "Roster" ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
-  const { read, savedAt } = useCachedRead();
   const { revision, offline } = useNetwork();
-  const [team, setTeam] = useState<Team | null>(null);
-  const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const focused=useActiveScreen();
+  const {data:current,loading,savedAt}=useDirectoryTeamDetail(true,id,refresh,focused);
   const [access, setAccess] = useState<{ id: string; value: ReviewAccess } | null>(null);
   const [accessError, setAccessError] = useState(false);
   const [accessLoading, setAccessLoading] = useState(false);
@@ -56,20 +56,6 @@ export default function WomensTeamScreen() {
     const { data } = supabase.auth.onAuthStateChange(() => { authGeneration.current++; setAccess(null); setAuthRevision(value => value + 1); });
     return () => data.subscription.unsubscribe();
   }, []);
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    const load = async () => {
-      try {
-        if (!id) { if (active) setTeam(null); return; }
-        const result = await read(`womens-teams:profile:${id}`, () => supabase.from("womens_teams").select("id,name,country,city,league_id,league_name,logo_url,logo_bg").eq("id", id).eq("active", true).maybeSingle());
-        if (active) setTeam(result.error ? null : result.data as Team | null);
-      } catch { if (active) setTeam(null); }
-      finally { if (active) setLoading(false); }
-    };
-    void load();
-    return () => { active = false; };
-  }, [id, revision, refresh, read]);
   useEffect(() => {
     let active = true;
     const generation = authGeneration.current;
@@ -90,16 +76,15 @@ export default function WomensTeamScreen() {
     void load();
     return () => { active = false; controller.abort(); };
   }, [id, revision, refresh, offline, authRevision]);
-  const current = visibleDirectoryDetail(id, team);
   const permissions = access && access.id === id && !offline ? access.value : null;
   const text = { color: theme.foreground };
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
-      <OfflineBanner savedAt={savedAt} />
+      <OfflineBanner savedAt={null} /><DirectoryLastUpdated savedAt={savedAt}/>
       {current ? <Reveal key={current.id}><TeamReferenceHero team={current} women /></Reveal> : null}
-      {loading ? <Skeleton profile={!current} compact={Boolean(current)} /> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>
+      {loading&&!current ? <Skeleton profile /> : !current&&offline ? <DirectoryOfflineState retry={()=>setRefresh(value=>value+1)}/> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>
         <ClubBrandStudio directory="women" clubId={current.id} owner={owner} />
         <TeamReferenceTabs showRoster={false} value={tab} onChange={value => setPanel({ id, value })} />
         <SwipePanel tabs={teamTabs.filter(value=>value!=="Roster")} value={tab} onChange={value=>setPanel({id,value})} style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
