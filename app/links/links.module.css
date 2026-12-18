@@ -102,3 +102,25 @@
 @media(hover:hover) { .root .group .link:hover,.root .disclosure .link:hover { background:var(--hc-surface-soft,var(--hc-surface-raised)); } .root .hero .entryActions > a:hover { opacity:.88; } }
 @media(prefers-reduced-motion:reduce) { .root :is(.link,.primary,.signin,.share) { transition:none; } }
 @media(forced-colors:active) { .root .hero { background:Canvas; color:CanvasText; border-color:CanvasText; } .root .hero :is([role="img"],.eyebrow,.intro,.signin,.primary,.share) { color:CanvasText!important; } .root .hero :is(.primary,.signin,.share) { background:Canvas; border:1px solid CanvasText; } .root :is(a,button):focus-visible { outline-color:Highlight; } }
+
+
+/* Tip-Off link-in-bio: keep the glass on navigation and the social row legible. */
+.root .hero { background: #090909 radial-gradient(ellipse at 100% 0%, #321b11 0%, #111 53%, #090909 100%); border-radius: 24px; }
+.root .courtArt { color: #ff5a1f; opacity: .24; top: -18%; right: -10%; }
+.root .hero .entryActions > a { border-radius: 16px; }
+.root .hero .share { background: rgb(36 36 36 / 72%); }
+.root .socials { margin: 18px 0 8px; }
+.root .socials h2 { color: var(--hc-foreground); font-size: 1rem; font-weight: 750; margin: 0 0 8px; }
+.root .socialLink { display: flex; align-items: center; gap: 12px; color: var(--hc-foreground); background: var(--hc-surface-raised); border: 1px solid var(--hc-border); border-radius: 16px; min-height: 60px; padding: 10px 12px; text-decoration: none; }
+.root .socialLink + .socialLink { margin-top: 8px; }
+.root .socialLink strong, .root .socialLink small { display: block; }
+.root .socialLink strong { font-size: .92rem; }
+.root .socialLink small { color: var(--hc-foreground-muted); font-size: .78rem; margin-top: 3px; }
+.root .socialIcon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 12px; background: var(--hc-surface-soft, var(--hc-surface-raised)); color: var(--hc-accent-text, var(--hc-foreground)); }
+.root .guestNav { padding: 4px 6px; border-radius: 30px; }
+.root .guestNav a { min-height: 60px; gap: 2px; font-weight: 650; text-align: center; }
+.root .dockIcon { display: grid; place-items: center; width: 38px; height: 36px; border-radius: 14px; }
+.root .guestNav a[data-primary="true"] .dockIcon { background: #ff5a1f; color: #111; }
+@media(hover:hover) { .root .socialLink:hover, .root .guestNav a:hover .dockIcon { background: var(--hc-surface-soft, var(--hc-surface-raised)); } .root .guestNav a[data-primary="true"]:hover .dockIcon { background: #ff5a1f; } }
+@media(prefers-reduced-transparency: reduce), (prefers-contrast: more) { .root .hero .share { background: #252525; } }
+@media(forced-colors: active) { .root .hero { background: Canvas; } .root .socialLink, .root .guestNav a[data-primary="true"] .dockIcon { background: Canvas; color: CanvasText; border-color: CanvasText; } .root .guestNav a[data-primary="true"] .dockIcon { border: 1px solid CanvasText; } }

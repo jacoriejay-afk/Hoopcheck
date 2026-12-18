@@ -252,6 +252,7 @@
       "integration/public-launch-build28": false,
       "fix/mobile-alert-bell": false,
       "feature/hoopstories-build28-intake": false,
+      "fix/tipoff-link-page": false,
       "ops/reel-production-pilot-preflight": false,
       "ops/owner-reel-studio": false
     }
