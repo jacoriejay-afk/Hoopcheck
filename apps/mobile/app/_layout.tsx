@@ -173,8 +173,11 @@ function RootLayout() {
           fullScreenGestureEnabled: false,
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
-            const fallback=back?null:secondaryBack(route.name,signedIn);
-            const onBack=back?()=>navigation.goBack():fallback?()=>router.replace(fallback):undefined;
+            const fallback=secondaryBack(route.name,signedIn);
+            const onBack=back||fallback?()=>{
+              if(navigation.canGoBack())navigation.goBack();
+              else if(fallback)router.replace(fallback);
+            }:undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
               <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} onBack={onBack}/>;
           },

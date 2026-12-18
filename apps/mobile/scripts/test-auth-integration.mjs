@@ -315,11 +315,13 @@ test("native Arena chrome keeps a legible status bar and respects real Back hist
   const stack=f.nodes.find(node=>typeof node.props?.screenOptions==="function");
   const route={name:"womens/[id]"};
   const header=stack.props.screenOptions({route}).header;
-  let historyBack=0;
-  const navigation={goBack:()=>historyBack++},options={title:"Team profile"};
+  let historyBack=0, hasHistory=true;
+  const navigation={canGoBack:()=>hasHistory,goBack:()=>historyBack++},options={title:"Team profile"};
   header({navigation,options,route,back:{title:"Directory"}}).props.onBack();
-  assert.equal(historyBack,1);
+  header({navigation,options,route,back:undefined}).props.onBack();
+  assert.equal(historyBack,2);
   assert.deepEqual(f.calls.replace,[]);
+  hasHistory=false;
   header({navigation,options,route,back:undefined}).props.onBack();
   assert.deepEqual(f.calls.replace,["/womens"]);
 });

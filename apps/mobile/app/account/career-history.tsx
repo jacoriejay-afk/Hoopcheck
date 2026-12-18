@@ -1,10 +1,10 @@
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
-import {Stack,useRouter} from "expo-router";
+import {Stack,useFocusEffect,useRouter} from "expo-router";
 import {SafeAreaView} from "react-native-safe-area-context";
-import {Button} from "../../src/primitives";
+import {Button,GlassCard} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {supabase} from "../../src/lib/supabase";
@@ -13,15 +13,42 @@ import {VerifiedClubRoster} from "../../components/VerifiedClubRoster";
 import {nativeVerifiedRosterEnabled} from "../../src/native/verifiedClubRoster";
 import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,careerHistoryPage,confirmCareerClaim,verifiedCareerPassport,verifiedClubReviewLinks,type Club,type History,type DirectoryClub} from "../../src/native/careerClaims";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
+import {readOwnProfile,type OwnProfile} from "../../src/native/profileEditor";
 import {countryFlag} from "../../src/countryFlag";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export default function CareerClaimsScreen(){
- const router=useRouter();
  const t=useEntryTheme(),{account,loading}=useNativeAccount();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
-  <Stack.Screen options={{title:"Career history"}}/>
-  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>:!nativeCareerClaimsEnabled?<ScrollView contentContainerStyle={{padding:16,paddingBottom:100,gap:12}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Career team verification</Text><Text style={{color:t.muted}}>Adding past teams for verification is not available in this version. You can still choose a self-reported current team for your Passport.</Text><Button secondary onPress={()=>router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>{nativeVerifiedRosterEnabled?<VerifiedClubRoster/>:null}</ScrollView>:<Intake key={account.user.id} userId={account.user.id}/>}
+  <Stack.Screen options={{title:"Career Passport"}}/>
+  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career Passport is available to signed-in players.</Text>:nativeCareerClaimsEnabled?<Intake key={account.user.id} userId={account.user.id}/>:<ScrollView contentContainerStyle={{padding:16,paddingBottom:100,gap:12}}><CurrentCareerPassport key={account.user.id} owner={account.user.id}/>{nativeVerifiedRosterEnabled?<VerifiedClubRoster/>:null}<Text style={{color:t.muted}}>Past-team claims are unavailable in this build.</Text></ScrollView>}
  </SafeAreaView>;
+}
+function CurrentCareerPassport({owner}:{owner:string}){
+ const t=useEntryTheme(),router=useRouter();
+ const [profile,setProfile]=useState<OwnProfile|null>(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
+ useFocusEffect(useCallback(()=>{
+  let current=true;
+  setFailed(false);
+  void readOwnProfile(supabase,owner).then(value=>{
+   if(!current)return;
+   if(value.id!==owner||value.account_type!=="player")throw Error("Player profile unavailable.");
+   setProfile(value);
+  }).catch(()=>{if(current){setProfile(null);setFailed(true);}});
+  return()=>{current=false;};
+ },[owner,attempt]));
+ const nationality=profile?.nationality;
+ return <GlassCard style={{gap:10}}>
+  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>My Career Passport</Text>
+  {profile ? <>
+   <Text style={{color:t.foreground,fontWeight:"700"}}>{[countryFlag(nationality),profile.display_name || profile.username].filter(Boolean).join(" ")}</Text>
+   <Text style={{color:t.foreground}}>{profile.free_agent?"Free agent":profile.current_team||"Current team not set"}</Text>
+   <Text style={{color:t.muted}}>Current team is self-reported.</Text>
+   {profile.position?<Text style={{color:t.muted}}>Position · {profile.position}</Text>:null}
+  </> : <Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{failed?"Your career details couldn’t load.":"Loading career details…"}</Text>}
+  {failed?<Button secondary onPress={()=>setAttempt(value=>value+1)}>Retry career details</Button>:null}
+  <Button onPress={()=>router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
+  <Button secondary onPress={()=>router.push("/account/verification")}>Verification Center</Button>
+ </GlassCard>;
 }
 function Intake({userId}:{userId:string}){
  const t=useEntryTheme(),router=useRouter();
@@ -73,6 +100,7 @@ function Intake({userId}:{userId:string}){
  const passport=history?verifiedCareerPassport(history.claims,history.hasMore||historyOffset>0):null;
  const reviewClubs=history?verifiedClubReviewLinks(history.claims):[];
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:t.spacing.lg,paddingBottom:110,gap:t.spacing.lg,maxWidth:680,width:"100%",alignSelf:"center"}}>
+  <CurrentCareerPassport owner={userId}/>
   <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Your playing history</Text>
   <VerifiedClubRoster/>
   {reviewClubs.length ? <View style={{gap:8,padding:t.spacing.md,backgroundColor:t.accentSurface,borderRadius:t.radius.card}}>

@@ -957,8 +957,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     </View> : <>{!timelineFullScreen?<OrangeIdentityHeader>{cameraAction}</OrangeIdentityHeader>:null}
     <View style={{paddingHorizontal:timelineFullScreen?8:13,paddingTop:timelineFullScreen?2:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-        {timelineFullScreen?<Pressable testID="feed-reading-back" accessibilityRole="button" accessibilityLabel={ft("Back")}
-          onPress={()=>{if(router.canGoBack())router.back();else router.replace("/");}}
+        {timelineFullScreen&&router.canGoBack()?<Pressable testID="feed-reading-back" accessibilityRole="button" accessibilityLabel={ft("Back")}
+          onPress={()=>{if(router.canGoBack())router.back();}}
           style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={23} color={theme.foreground}/></Pressable>:null}
         <View style={{flex:1,minWidth:0}}><BrandHeading accessibilityRole="header" size="navigation">HoopFeed</BrandHeading></View>
         {timelineFullScreen?<>{cameraAction}<AlertBell ink={theme.foreground} /></>:null}

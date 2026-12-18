@@ -1,4 +1,6 @@
 import { useNetwork } from "../../src/native/network";
+import { ProfileOptionPicker } from "../../components/ProfileOptionPicker";
+import { countryChoices } from "../../src/countryFlag";
 import { CurrentTeamPicker } from "../../components/CurrentTeamPicker";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
@@ -26,6 +28,13 @@ import { useDevicePreferences } from "../../src/native/preferences";
 import { heightPreview } from "../../src/native/heightPreview";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { parseProfileDraft, privateProfileRole, profileCovers, profileLayouts, profileSocialFields, readOwnAppearance, readOwnProfile, saveOwnAppearance, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileAppearance } from "../../src/native/profileEditor";
+
+const countryOptions = countryChoices.map(country => ({ value: country.name, label: country.name }));
+const positionOptions = [
+  { value: "PG", label: "Point guard (PG)" }, { value: "SG", label: "Shooting guard (SG)" },
+  { value: "SF", label: "Small forward (SF)" }, { value: "PF", label: "Power forward (PF)" },
+  { value: "C", label: "Center (C)" },
+];
 
 export default function ProfileEditorScreen() {
   const {section:requestedSection}=useLocalSearchParams<{section?:string}>();
@@ -147,6 +156,11 @@ export default function ProfileEditorScreen() {
   const field = (key: keyof typeof fieldNames, max: number, multiline = false) => <View key={key} style={{ gap: theme.spacing.sm }}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:theme.spacing.sm}}><Text style={{ ...theme.type.metadata,color: theme.foreground,fontWeight:"700",flexShrink:1 }}>{fieldNames[key]}</Text>{multiline?<Text style={{...theme.type.caption,color:theme.muted}}>{(values?.[key] || "").length}/{max}</Text>:null}</View><TextInput accessibilityLabel={fieldNames[key]} value={values?.[key] || ""} onChangeText={text => change(key, text)} maxLength={max} multiline={multiline} editable={!pending} style={{ ...theme.type.ui,...theme.type.body,minHeight: multiline ? 112 : theme.touch.prominent, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, color: theme.foreground, backgroundColor: theme.input, textAlign:direction==="rtl"?"right":"left",textAlignVertical: multiline ? "top" : "center" }} /></View>;
   const toggle = (key: "free_agent" | "current_country_public", label: string) => <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}><Text style={{ color: theme.foreground, flex: 1 }}>{label}</Text><Switch accessibilityLabel={label} value={values?.[key] === true} disabled={pending} onValueChange={value => change(key, value)} trackColor={{ true: theme.accent }} /></View>;
   const careerEntry=requestedSection==="career"&&profile?.account_type==="player";
+  function chooseCurrentTeam(name: string) {
+    if (!values || saving.current) return;
+    setDraft(JSON.stringify({ ...values, current_team: name, free_agent: false }));
+    setMessage("");
+  }
   const currentTeamControls=<>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}>
       <Text style={{color:theme.foreground,flex:1}}>Free agent</Text>
@@ -155,12 +169,12 @@ export default function ProfileEditorScreen() {
     {!values?.free_agent?<View style={{gap:theme.spacing.sm}}>
       <Text style={{...theme.type.metadata,color:theme.foreground,fontWeight:"700"}}>{fieldNames.current_team}</Text>
       <TextInput accessibilityLabel={fieldNames.current_team} value={values?.current_team||""} onChangeText={value=>change("current_team",value)} maxLength={160} editable={!pending} style={{...theme.type.ui,...theme.type.body,minHeight:theme.touch.prominent,padding:theme.spacing.md,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,color:theme.foreground,backgroundColor:theme.input,textAlign:direction==="rtl"?"right":"left"}}/>
-      <CurrentTeamPicker key={uid} disabled={pending} offline={offline} onSelect={name=>change("current_team",name)}/>
     </View>:null}
+    <CurrentTeamPicker key={uid} disabled={pending} offline={offline} onSelect={chooseCurrentTeam}/>
     <Text style={{color:theme.muted}}>Current team is self-reported. Save your profile to show it on your Passport. It does not verify a club or unlock reviews.</Text>
   </>;
-  const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading && !loading);
-  const isLoading = accountLoading || Boolean(uid && loading);
+  const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading);
+  const isLoading = !canShow && (accountLoading || Boolean(uid && loading));
   const cover = profileCovers.find(item=>item.id===ownAppearance?.cover)?.color || theme.entityHero.background;
   const coverHeight = ownAppearance?.layout === "compact" ? 68 : ownAppearance?.layout === "showcase" ? 112 : 88;
   const avatarUri = approvedPhoto?.owner === uid ? approvedPhoto?.uri : null;
@@ -221,8 +235,8 @@ export default function ProfileEditorScreen() {
               </Pressable>)}
             </View>
           </>,"Manage who can see your profile")}
-          {fold("Background",<>{field("hometown",120)}{field("nationality",80)}</>)}
-          {profile.account_type==="player"?fold("Basketball career",<>{field("position", 30)}{field("height", 24)}<View style={{gap:8}}><Text style={{color:theme.muted}}>Height display units (this device)</Text><View accessibilityRole="radiogroup" style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{(["metric","imperial"] as const).map(unit=><Pressable key={unit} accessibilityRole="radio" accessibilityState={{checked:measurementSystem===unit,disabled:!preferencesReady||unitsBusy}} disabled={!preferencesReady||unitsBusy} onPress={()=>{setUnitsBusy(true);setUnitsError("");void updatePreferences({measurementSystem:unit}).catch(()=>setUnitsError("Couldn’t save measurement units. Try again.")).finally(()=>setUnitsBusy(false));}} style={{minHeight:48,padding:12,borderRadius:12,borderWidth:1,borderColor:measurementSystem===unit?theme.accent:theme.border}}><Text style={{color:theme.foreground}}>{unit==="metric"?"Metric (cm)":"Imperial (ft/in)"}</Text></Pressable>)}</View><Text style={{color:theme.muted}}>{heightPreview(values.height,measurementSystem) ? `Approximate height: ${heightPreview(values.height,measurementSystem)}` : "Enter an explicit unit (for example 193 cm or 6 ft 4 in) to preview a conversion."} Saved height is not changed by this preference.</Text>{unitsError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{unitsError}</Text>:null}</View><Text style={{ color: theme.muted }}>Professional years: {profile.years_pro || "Not set"}. Changes require verification.</Text>{field("current_country", 120)}{toggle("current_country_public", "Show current country publicly")}{careerEntry?null:currentTeamControls}</>,"Position, height, and current team"):null}
+          {fold("Background",<>{field("hometown",120)}<ProfileOptionPicker label="Nationality" value={values.nationality} disabled={pending} options={countryOptions} onSelect={value=>change("nationality",value)}/></>)}
+          {profile.account_type==="player"?fold("Basketball career",<><ProfileOptionPicker label="Position" value={values.position} disabled={pending} options={positionOptions} onSelect={value=>change("position",value)}/>{field("height", 24)}<View style={{gap:8}}><Text style={{color:theme.muted}}>Height display units (this device)</Text><View accessibilityRole="radiogroup" style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{(["metric","imperial"] as const).map(unit=><Pressable key={unit} accessibilityRole="radio" accessibilityState={{checked:measurementSystem===unit,disabled:!preferencesReady||unitsBusy}} disabled={!preferencesReady||unitsBusy} onPress={()=>{setUnitsBusy(true);setUnitsError("");void updatePreferences({measurementSystem:unit}).catch(()=>setUnitsError("Couldn’t save measurement units. Try again.")).finally(()=>setUnitsBusy(false));}} style={{minHeight:48,padding:12,borderRadius:12,borderWidth:1,borderColor:measurementSystem===unit?theme.accent:theme.border}}><Text style={{color:theme.foreground}}>{unit==="metric"?"Metric (cm)":"Imperial (ft/in)"}</Text></Pressable>)}</View><Text style={{color:theme.muted}}>{heightPreview(values.height,measurementSystem) ? `Approximate height: ${heightPreview(values.height,measurementSystem)}` : "Enter an explicit unit (for example 193 cm or 6 ft 4 in) to preview a conversion."} Saved height is not changed by this preference.</Text>{unitsError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{unitsError}</Text>:null}</View><Text style={{ color: theme.muted }}>Professional years: {profile.years_pro || "Not set"}. Changes require verification.</Text><ProfileOptionPicker label="Current country" value={values.current_country} disabled={pending} options={countryOptions} onSelect={value=>change("current_country",value)}/>{toggle("current_country_public", "Show current country publicly")}{careerEntry?null:currentTeamControls}</>,"Position, height, and current team"):null}
           {profile.account_type==="coach"?fold("Coaching career",field("experience_summary",1000,true)):null}
           {fold("Basketball interests",<>{field("favorite_teams",500)}{field("favorite_leagues",500)}{field("interests",500,true)}</>)}
           {(profile.account_type==="player"||profile.account_type==="coach")?<Pressable accessibilityRole="link" onPress={()=>router.push("/account/verification")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Verified identity · Verification Center →</Text></Pressable>:null}
