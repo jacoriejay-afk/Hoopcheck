@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
+import {fanGroupStarters,fanGroupStarterDraft} from "../../../../lib/social/fan-group-starters";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -227,15 +228,15 @@ export default function TeamFanGroupPage() {
       <div className="hc-fan-home-court__content">
         <p className="eyebrow">FAN HQ · OFFICIAL COMMUNITY</p>
         <h1 id="fan-home-court-title">{summary.group_name}</h1>
-        <p>{teamName} supporters, together in one official fan space.</p>
+        <p>{teamName}’s home court for match-night talk, club updates and supporter traditions.</p>
         <p className="hc-fan-home-court__roster"><strong>{formatNumber(Number(summary.member_count || 0))}</strong> members</p>
       </div>
     </section>
-    <ClubBrandStudio directory={teamBasketballSide==="womens"?"women":"men"} clubId={teamId} />
+    <ClubBrandStudio directory={teamBasketballSide==="womens"?"women":"men"} clubId={teamId} edit />
     {!summary.is_member && (!isModerator || isFan) && <section className="dashboard-card hc-feed-shared-card hc-team-fan-group-locked"><h2>{isModerator ? "Join to post or comment" : "Join to see the conversation"}</h2><p className="muted">Fans can post and comment after joining the group.</p>{summary.join_mode === "open" ? <button className="btn" disabled={busy} onClick={() => void act("join")}>Join Fan Group</button> : <button className="btn" disabled={busy || summary.has_pending_request} onClick={() => void act("join")}>{summary.has_pending_request ? "Request Pending" : "Request to Join"}</button>}</section>}
     {(summary.is_member || isModerator) && <>
       {sharedMissing?<p role="status">This shared comment is unavailable.</p>:null}
-      {canParticipate && <section className="dashboard-card hc-feed-composer hc-team-fan-group-composer hc-liquid-glass-group-composer"><div className="hc-team-group-posting-target"><span className="card-kicker">POST TO THE GROUP</span><strong>Posting to {teamName} fans</strong><small>{summary.group_name}</small></div><textarea id="fan-group-post-body" value={draft} maxLength={2000} rows={3} onChange={e => setDraft(e.target.value)} placeholder="Share something with the fans…" /><div className="hc-feed-composer__footer"><label className="hc-feed-photo-button">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="visually-hidden" onChange={e => setPhoto(e.target.files?.[0] || null)} /></label><span className="hc-feed-counter">{draft.length}/2000</span><button className="btn hc-feed-post-button" disabled={busy || (!draft.trim() && !photo)} onClick={() => void publish()}>{busy ? "Posting…" : "Post"}</button></div>{photo && <p className="muted">{photo.name} · <button type="button" onClick={() => setPhoto(null)}>Remove</button></p>}</section>}
+      {canParticipate && <section className="dashboard-card hc-feed-composer hc-team-fan-group-composer hc-liquid-glass-group-composer"><div className="hc-team-group-posting-target"><span className="card-kicker">POST TO THE GROUP</span><strong>Posting to {teamName} fans</strong><small>{summary.group_name}</small></div><div className="actions" aria-label="Supporter discussion starters">{fanGroupStarters.map(starter=><button key={starter.id} type="button" className="btn" disabled={busy} onClick={()=>{setDraft(previous=>fanGroupStarterDraft(previous,starter.id));document.getElementById("fan-group-post-body")?.focus();}}>{starter.label}</button>)}</div><textarea id="fan-group-post-body" value={draft} maxLength={2000} rows={3} onChange={e => setDraft(e.target.value)} placeholder="Share something with the fans…" /><div className="hc-feed-composer__footer"><label className="hc-feed-photo-button">Photo<input type="file" accept="image/jpeg,image/png,image/webp" className="visually-hidden" onChange={e => setPhoto(e.target.files?.[0] || null)} /></label><span className="hc-feed-counter">{draft.length}/2000</span><button className="btn hc-feed-post-button" disabled={busy || (!draft.trim() && !photo)} onClick={() => void publish()}>{busy ? "Posting…" : "Post"}</button></div>{photo && <p className="muted">{photo.name} · <button type="button" onClick={() => setPhoto(null)}>Remove</button></p>}</section>}
       <section className="hc-feed-stream" aria-label="Fan Group posts">{posts.length ? posts.map(post => <article key={post.id} className="dashboard-card hc-feed-shared-card hc-team-fan-group-post">
         <header className="hc-feed-post-header"><div className="hc-feed-shared-author"><div className="hc-feed-post-author__meta"><strong>{post.profiles?.display_name || "Fan"}</strong><small>{new Date(post.created_at).toLocaleString()}</small></div></div><span className="hc-feed-post-topic">{summary.group_name}</span>{post.is_pinned && <span className="hc-feed-post-topic">PINNED</span>}</header>
         {post.body && <div className="hc-feed-post-body"><p>{post.body}</p></div>}

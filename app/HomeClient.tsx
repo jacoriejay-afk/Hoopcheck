@@ -3,6 +3,7 @@ import { gameSchedulePublished } from "../lib/game-schedule/release";
 
 
 import Link from "next/link";
+import Volume01FrontPage from "../components/Volume01FrontPage";
 import "./hoopcheck-brand-home.css";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -91,6 +92,7 @@ function PublicHome(){
    </nav>
    <HomeDirectoryStats stats={isDesktop ? [] : stats} />
    </div>
+   <Volume01FrontPage />
    <div className="hc-d3-desktop-search"><SearchBar className="hc-ia-search" name="q" placeholder="Search basketball…" ariaLabel="Search basketball directory: teams, leagues, coaches or players"/></div>
    <div className="hc-d3-desktop-only"><Link href="/pre-sign" className="hc-smooth-presign-link"><strong>PRE-SIGN CHECK</strong><span>Research the club before you commit</span><HoopIcon name="arrow-right" size={18}/></Link></div>
    <section className="hc-ia-section"><div className="hc-ia-section-heading"><div><h2>Explore basketball</h2></div><Link href="/directory">All directories <HoopIcon name="arrow-right" size={15}/></Link></div><div className="hc-template-category-grid hc-home-category-grid hc-ia-door-grid">{categories.map(category=><CategoryTile key={category.label} label={category.label} category={category.category} href={category.href} description={category.subtitle} className="hc-home-category-tile"/>)}</div></section>
