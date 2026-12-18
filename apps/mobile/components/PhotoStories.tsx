@@ -83,7 +83,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
    if(error||data.session?.user.id!==uid||abort.signal.aborted||!alive.current)throw Error("Verify your account.");
    const token=data.session.access_token,verified=await supabase.auth.getUser(token);
    if(verified.error||verified.data.user?.id!==uid||abort.signal.aborted||!alive.current)throw Error("Verify your account.");
-   const receipt=await uploadStoryDraft(origin,process.env.EXPO_PUBLIC_SUPABASE_URL||"",uid,token,{id:videoId,content_type:videoDraft.type,size:videoDraft.size,duration_ms:videoDraft.durationMs},abort.signal,(url,headers,signal)=>uploadVideoFile(url,headers,videoDraft,signal,fraction=>{if(!signal.aborted&&alive.current)setTransfer(fraction);}),reviewStatusEnabled);
+   const receipt=await uploadStoryDraft(origin,process.env.EXPO_PUBLIC_SUPABASE_URL||"",uid,token,{id:videoId,content_type:videoDraft.type,size:videoDraft.size,duration_ms:videoDraft.durationMs},abort.signal,(url,headers,signal)=>uploadVideoFile(url,headers,videoDraft,signal,fraction=>{if(!signal.aborted&&alive.current)setTransfer(fraction);}),reviewStatusEnabled,firstPartyMediaFetch);
    const current=await supabase.auth.getSession();
    if(current.error||current.data.session?.user.id!==uid||current.data.session.access_token!==token||abort.signal.aborted||!alive.current)throw Error("Session changed.");
    setStaged(true);setVideoPhase(receipt.phase);
@@ -99,7 +99,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
    const session=await supabase.auth.getSession();
    if(session.error||session.data.session?.user.id!==uid||abort.signal.aborted)throw Error("Verify account.");
    const token=session.data.session.access_token;
-   const phase=await readVideoStoryStatus(origin,token,videoId,abort.signal);
+   const phase=await readVideoStoryStatus(origin,token,videoId,abort.signal,firstPartyMediaFetch);
    const latest=await supabase.auth.getSession();
    if(latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==token||!alive.current||abort.signal.aborted)throw Error("Account changed.");
    setVideoPhase(phase);setMessage(videoStoryPhaseLabel[phase]);
@@ -113,7 +113,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
   try{
    const session=await supabase.auth.getSession(),token=session.data.session?.access_token;
    if(session.error||!token||session.data.session?.user.id!==uid||!alive.current||abort.signal.aborted)throw Error("Verify account.");
-   const result=await readMyVideoStoryJobs(origin,token,abort.signal);
+   const result=await readMyVideoStoryJobs(origin,token,abort.signal,firstPartyMediaFetch);
    const after=await supabase.auth.getSession();
    if(!alive.current||abort.signal.aborted||after.error||after.data.session?.user.id!==uid||after.data.session.access_token!==token)throw Error("Account changed.");
    setVideoJobs(result);

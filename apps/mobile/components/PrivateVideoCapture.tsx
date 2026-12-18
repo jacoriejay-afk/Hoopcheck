@@ -6,7 +6,7 @@ import { socialFeedbackText } from "../../../lib/mobile-copy/social-feedback-cop
 import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import {HoopCamPhotoStudio} from "./HoopCamPhotoStudio";
-import {choosePhoto,chooseVideo,type Photo} from "../src/native/mediaSelection";
+import {choosePhoto,chooseVideo,uploadVideoFile,type Photo} from "../src/native/mediaSelection";
 import {hoopCamStudioText} from "../../../lib/mobile-copy/hoopcam-studio-copy";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
@@ -42,6 +42,15 @@ import {HoopCamFeedPublisher} from "./HoopCamFeedPublisher";
 import {nativeReelSubmissionsEnabled} from "../src/native/reelSubmissions";
 import {reelSourceHint,hoopCamReelSourceEligible} from "../src/native/reelSubmissionReceipts";
 import {publicationReceiptsEnabled} from "../src/native/publicationReceipt";
+import {photoStoriesEnabled} from "../src/native/photoStories";
+import {stageVideoStoryDraft,validateStoryVideoInput} from "../src/native/storyVideoStaging";
+import {firstPartyMediaFetch} from "../src/native/firstPartyJsonFetch";
+
+const hoopCamStoriesAvailable=photoStoriesEnabled
+ &&process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_STAGING_ENABLED==="true"
+ &&process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_REVIEW_LIFECYCLE_ENABLED==="true"
+ &&process.env.EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED==="true";
+
 import {HoopCamStickerDrag} from "./HoopCamStickerDrag";
 import {useHaptics} from "../src/native/haptics";
 import {initialVideoHistory,videoHistoryReducer,type VideoEditState,type VideoEditAction} from "../src/native/hoopCamVideoHistory";
@@ -125,6 +134,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const [pendingPublication,setPendingPublication]=useState<string|null>(null);
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
  const brandedRef=useRef<HighlightRenderReceipt|null>(null),brandToken=useRef<string|null>(null);
+ const storyUploads=useRef(new WeakMap<HighlightRenderReceipt,{id:string;confirmed:boolean}>());
  const uploadAbort=useRef<AbortController|null>(null);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)hoopCamPreviewLifetime.discard(previous,()=>discardCameraFile(previous));},[]);
@@ -333,6 +343,31 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   const video=await privateHighlightPublicationVideo(receipt,{owner,role,paidMembership,purpose,consent,stillCurrent});
   return {video,token};
  }
+ async function submitVideoStory(receipt:HighlightRenderReceipt){
+  const epoch=generation.current;
+  if(!hoopCamStoriesAvailable||lock.current||!current(epoch)||!canWriteFeed||receipt!==brandedRef.current||!consent)return;
+  const existing=storyUploads.current.get(receipt);
+  if(existing?.confirmed){router.navigate({pathname:"/feed",params:{stories:"1"}});return;}
+  const job=existing??{id:randomUUID(),confirmed:false};
+  lock.current=true;setBusy(true);setMessage("Checking video before sending…");
+  const controller=new AbortController(),release=hoopCamPreviewLifetime.hold(receipt.uri);
+  const timer=setTimeout(()=>controller.abort(),180000);
+  uploadAbort.current=controller;
+  try{
+   const {video,token}=await authorizeFeed(receipt);
+   if(!current(epoch)||controller.signal.aborted)return;
+   const input=validateStoryVideoInput({id:job.id,content_type:video.type,size:video.size,duration_ms:video.durationMs});
+   storyUploads.current.set(receipt,job);
+   setMessage("Sending privately for review…");
+   await stageVideoStoryDraft(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",
+    process.env.EXPO_PUBLIC_SUPABASE_URL||"",owner,token,input,controller.signal,
+    (url,headers,signal)=>uploadVideoFile(url,headers,video,signal),true,firstPartyMediaFetch);
+   if(!current(epoch)||controller.signal.aborted||token!==await readCurrentOwnerToken()||!current(epoch)||controller.signal.aborted)return;
+   job.confirmed=true;
+   setMessage("Video received for review. It isn’t published yet.");
+  }catch{if(current(epoch))setMessage(storyUploads.current.has(receipt)?"Upload not confirmed. Retry this same video or check HoopStories.":"This video couldn’t be prepared for HoopStories.");}
+  finally{clearTimeout(timer);release();if(uploadAbort.current===controller)uploadAbort.current=null;lock.current=false;if(mounted.current)setBusy(false);}
+ }
  function completeFeed(postId?:string|null,tagAfter=false){
    const id=reelSourceHint(postId);
    if(!current(generation.current))return;
@@ -400,6 +435,8 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
       <Button secondary disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{ct("shareHighlight")}</Button>
       {canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setDestination("feed")}>{ft("Post to HoopFeed")}</Button>:null}
       {canUseReelDestination?<Button disabled={busy||!consent||!canCreateReel} onPress={()=>setDestination("reels")}>{ct("continueReels")}</Button>:null}
+      {hoopCamStoriesAvailable&&canWriteFeed&&publicationReceiptsEnabled&&hoopCamReelSourceEligible(branded)?<Button
+        disabled={busy||!consent} onPress={()=>void submitVideoStory(branded)}>{storyUploads.current.get(branded)?.confirmed?"Open HoopStories":"Send to HoopStories"}</Button>:null}
      </View>:<>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:consent,disabled:busy}} disabled={busy} onPress={()=>setConsent(value=>!value)}
        style={{minHeight:44,flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:4}}>
