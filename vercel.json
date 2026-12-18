@@ -237,7 +237,8 @@
       "fix/hoopcam-preview-stability": false,
       "perf/native-directory-perf-3": false,
       "feature/dm-1-basic-hoopchat": false,
-      "fix/arena-area-team-discovery": false
+      "fix/arena-area-team-discovery": false,
+      "fix/creator-studio-creation-and-tag": false
     }
   }
 }

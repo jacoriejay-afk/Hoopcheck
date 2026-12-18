@@ -45,7 +45,7 @@ export default function CreatorProfilePage(){
         ? <img className="hc-network-avatar hc-network-profile-avatar" alt="" src={creator.profiles.avatar_url}/>
         : <span className="hc-network-avatar hc-network-profile-avatar hc-network-fallback">{name.slice(0,2).toUpperCase()}</span>}
       <div><p className="hc-network-eyebrow">CREATOR SHOWCASE / {labels[creator.category]?.toUpperCase()||"CREATOR"}</p>
-        <h1>{name}</h1><p>{creator.headline||"Basketball community creator"}</p>
+        <h1>{name}</h1><span className="hc-network-category">Creator</span><p>{creator.headline||"Basketball community creator"}</p>
         <span className="hc-network-handle">{creator.profiles.username?"@"+creator.profiles.username+" · ":""}{creator.profiles.country||"Global"}</span>
       </div>
     </div></header>
