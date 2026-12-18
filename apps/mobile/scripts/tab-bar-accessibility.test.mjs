@@ -60,6 +60,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     },
     'expo-router': { usePathname: () => path, useRouter: () => ({ navigate: route => navigations.push(route), push: route => navigations.push(route), setParams: params => navigations.push(params) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
+    './TipOffChromeMotion': { TipOffChromeTracer: () => null },
     './Sheet': { Sheet: ({open,children})=>open?React.createElement('Sheet',null,children):null },
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../src/native/reducedTransparency': { observeReducedTransparency },
