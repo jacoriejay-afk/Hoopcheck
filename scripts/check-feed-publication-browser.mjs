@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { createCommentMediaReplay } from "./comment-media-replay-browser-fixture.mjs";
 
 const baseURL = process.env.THEME_TEST_BASE_URL || "http://127.0.0.1:3000";
 if (!["127.0.0.1", "localhost"].includes(new URL(baseURL).hostname)) throw new Error("Loopback fixture required.");
@@ -7,6 +8,7 @@ const uid = "11111111-1111-4111-8111-111111111111";
 const author = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const postId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const commentId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const attachmentId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const fixturePost = { id: postId, author_id: author, body: "Fixture post to report", created_at: new Date().toISOString(), video_url: null, post_kind: "discussion" };
 const videoPath = uid + "/22222222-2222-4222-8222-222222222222.mp4";
 const user = { id: uid, aud: "authenticated", role: "authenticated", user_metadata: {}, app_metadata: {} };
@@ -27,9 +29,15 @@ try {
   let posts = 0, uploads = 0, cleanup = 0;
   let allowReport = false;
   const tickets = [];
+  let attachmentCommitted = false;
+  const commentMedia = process.env.HOOPCHECK_COMMENT_MEDIA_BROWSER_FIXTURE === "true" ? createCommentMediaReplay({
+    baseURL, ownerToken: access_token, postId, parentId: commentId, commentId: attachmentId,
+    onCommitted: () => { attachmentCommitted = true; },
+  }) : null;
   await page.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
+    if (await commentMedia?.intercept(route, url)) return;
     if (url.origin === baseURL) {
       if (url.pathname === "/api/membership") return route.fulfill({
         json: { owner: uid, subscription: { ...subscription, cancel_at_period_end: false, billing_interval: "month", provider: "stripe" } },
@@ -66,6 +74,7 @@ try {
     if (url.pathname.endsWith("/feed_post_comments")) {
       assert.equal(url.searchParams.get("post_id"), "eq." + postId);
       data = [{ id: commentId, post_id: postId, author_id: author, body: "Fixture comment", created_at: fixturePost.created_at }];
+      if (attachmentCommitted) data.push({ id: attachmentId, post_id: postId, parent_id: commentId, author_id: uid, body: commentMedia.caption, created_at: fixturePost.created_at });
     }
     if (url.pathname.endsWith("/support_tickets") && request.method() === "POST") {
       assert.equal(request.headers().authorization, "Bearer " + access_token);
@@ -120,6 +129,11 @@ try {
   await page.getByRole("button", { name: "Submit confidential report", exact: true }).click();
   await page.getByText("Confidential report submitted to HoopCheck staff.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "View comments", exact: true }).click();
+  if (commentMedia) {
+    await page.getByRole("button",{name:"Reply",exact:true}).first().click();
+    await commentMedia.checkReplay(page);
+    console.log("PASS web comment attachment preserves a pending draft and replays only its exact receipt");
+  }
   await report("comment");
   await page.getByRole("dialog").getByText("Confidential report submitted to HoopCheck staff.", { exact: true }).waitFor();
   assert.deepEqual(tickets.map(ticket => ticket.subject), ["Report a HoopFeed post", "Report a HoopFeed comment"]);

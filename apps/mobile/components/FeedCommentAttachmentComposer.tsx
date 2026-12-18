@@ -1,0 +1,104 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AppState, Platform, Pressable, Text, TextInput, View, type TextStyle } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { randomUUID } from "expo-crypto";
+import { File as ExpoFile } from "expo-file-system";
+import { sameAuthSessionToken } from "../../../lib/auth/mfa-core";
+import { commentAttachmentAllowed, commentAttachmentMessage, commentAttachmentOutcome, type CommentAttachmentKind, type CommentAttachmentOutcome } from "../../../lib/social/comment-attachment";
+import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
+
+function EnabledAttachmentComposer({ origin, postId, parentId, text, onText, onCommitted, active, token, disabled, children, foreground, muted, accent }: {
+  origin: string; postId: string; parentId?: string; text: string; onText: (value: string) => void;
+  onCommitted: (text: string, parentId?: string) => void; active: () => boolean; token: () => Promise<string>;
+  disabled: boolean; children: ReactNode; foreground: string; muted: string; accent: string;
+}) {
+  const [selection, setSelection] = useState<{ kind: CommentAttachmentKind; file: ExpoFile | File } | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<CommentAttachmentOutcome | null>(null);
+  const [attempt, setAttempt] = useState<{ id: string; text: string; parentId?: string } | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const pin = useRef<string | null>(null);
+  const picking = useRef(false);
+  const mounted = useRef(false);
+  const parent = useRef(parentId);
+  parent.current = parentId;
+  useEffect(() => {
+    mounted.current = true;
+    const sub = AppState.addEventListener("change", state => { if (state !== "active") request.current?.abort(); });
+    return () => { mounted.current = false; sub.remove(); request.current?.abort(); };
+  }, []);
+  async function pick(kind: CommentAttachmentKind) {
+    if (busy || disabled || picking.current || !active()) return;
+    picking.current = true;
+    try {
+      const chosen = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current });
+      if (chosen.canceled || !mounted.current || !active()) return;
+      const asset = chosen.assets[0];
+      const file = Platform.OS === "web" ? asset?.file : asset?.uri ? new ExpoFile(asset.uri) : undefined;
+      if (!file || !commentAttachmentAllowed(kind, file.type, file.size)) {
+        setMessage("Choose a supported image under 2 MB."); return;
+      }
+      setSelection({kind,file}); setResult(null); setMessage("");
+    } catch { if (mounted.current && active()) setMessage("The media picker could not open."); }
+    finally { picking.current = false; }
+  }
+  async function submit() {
+    if (!selection || busy || disabled || !text.trim() || request.current || !active() ||
+        (Platform.OS !== "web" && AppState.currentState !== "active") ||
+        result === "conflict" || (attempt && attempt.parentId !== parentId)) return;
+    const payload = attempt ?? { id: randomUUID(), text: text.trim(), parentId };
+    const controller = new AbortController(); request.current = controller; setBusy(true); setMessage("Checking safety…");
+    const current = () => mounted.current && active() && !controller.signal.aborted && parent.current === payload.parentId &&
+      (Platform.OS === "web" || AppState.currentState === "active");
+    try {
+      if (!commentAttachmentAllowed(selection.kind, selection.file.type, selection.file.size)) throw new Error();
+      const target = new URL(origin);
+      if (target.protocol !== "https:" || target.username || target.password || target.search || target.hash || target.pathname !== "/") throw new Error();
+      target.pathname = "/api/hoopfeed/comment-attachment";
+      const auth = await token();
+      if (!current() || (pin.current && !sameAuthSessionToken(pin.current, auth))) throw new Error();
+      const form = new FormData();
+      form.append("postId", postId); form.append("requestId", payload.id); form.append("text", payload.text);
+      form.append("kind", selection.kind); form.append("file", selection.file as unknown as Blob, selection.file.name);
+      if (payload.parentId) form.append("parentId", payload.parentId);
+      pin.current = auth;
+      setAttempt(payload);
+      const response = await firstPartyMediaFetch(target.toString(), { method: "POST", redirect: "error", cache: "no-store",
+        body: form, headers: {Authorization: "Bearer " + auth}, signal: controller.signal });
+      const outcome = await commentAttachmentOutcome(response);
+      if (!current() || !sameAuthSessionToken(auth, await token()) || !current()) throw new Error();
+      setResult(outcome); setMessage(commentAttachmentMessage[outcome]);
+      if (outcome === "committed" || outcome === "rejected") {
+        pin.current = null;
+        setAttempt(null); setSelection(null);
+        if (outcome === "committed") onCommitted(payload.text, payload.parentId);
+      }
+    } catch { if (mounted.current && active()) setMessage(commentAttachmentMessage.unavailable); }
+    finally { if (request.current === controller) { request.current = null; if (mounted.current) setBusy(false); } }
+  }
+  const control = {minHeight:44,minWidth:44,paddingHorizontal:8,justifyContent:"center"} as const;
+  const label: TextStyle = {color:accent,fontWeight:"700"};
+  return <View testID="feed-comment-attachment" style={{gap:8}}>
+    {!selection ? <View style={{flexDirection:"row",flexWrap:"wrap"}}>
+      {([["photo","Photo"],["gif","GIF"],["sticker","Sticker"]] as const).map(([kind,name]) =>
+        <Pressable key={kind} accessibilityRole="button" accessibilityLabel={"Attach "+name} disabled={disabled} style={control} onPress={()=>void pick(kind)}><Text style={label}>{name}</Text></Pressable>)}
+    </View> : <View style={{gap:5}}>
+      <Text style={{color:foreground}}>{selection.kind === "gif" ? "GIF" : selection.kind === "sticker" ? "Sticker" : "Photo"} selected</Text>
+      <TextInput accessibilityLabel="Write a comment with attachment" editable={!busy&&!attempt} maxLength={1000}
+        value={attempt?.text ?? text} onChangeText={onText} style={{color:foreground,minHeight:48,padding:8}} />
+      <Pressable accessibilityRole="button" style={control} disabled={busy || disabled || !text.trim() || result === "conflict" || (!!attempt && attempt.parentId !== parentId)} onPress={()=>void submit()}>
+        <Text style={label}>{busy ? "Checking safety…" : attempt ? "Check again" : "Send with attachment"}</Text>
+      </Pressable>
+      {!attempt && <Pressable accessibilityRole="button" style={control} disabled={busy} onPress={()=>{setSelection(null);setMessage("");}}><Text style={{color:muted}}>Remove attachment</Text></Pressable>}
+      {attempt && attempt.parentId !== parentId && <Text style={{color:muted}}>Return to the original reply before checking this submission.</Text>}
+    </View>}
+    {!!message && <Text accessibilityLiveRegion="polite" style={{color:foreground}}>{message}</Text>}
+    {!selection && children}
+  </View>;
+}
+
+export function FeedCommentAttachmentComposer({ enabled, ...props }: Parameters<typeof EnabledAttachmentComposer>[0] & { enabled: boolean }) {
+  return enabled ? <EnabledAttachmentComposer {...props}/> : <>{props.children}</>;
+}
