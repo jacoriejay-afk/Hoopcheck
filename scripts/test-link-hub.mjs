@@ -44,3 +44,18 @@ test("courtside remodel retains the public brand, guest nav and tracked signup",
  assert.match(page, /linkIcons\[item\.href\]/);
  assert.match(page, /signupLink\(params\.utm_source\)/);
 });
+
+
+test("bio exposes the official Organization social, and uses an app-style dock with working web destinations", () => {
+  const rootPath = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  const page = rootPath("app/links/page.tsx"), layout = rootPath("app/layout.tsx"), controls = rootPath("app/links/BioLinkControls.tsx");
+  const official = layout.match(/sameAs: \["(https:\/\/www\.instagram\.com\/[^"]+)"\]/)?.[1];
+  assert.equal(official, "https://www.instagram.com/hoopchexk/");
+  assert.deepEqual([...page.matchAll(/href="(https:[^"]+)"/g)].map(m=>m[1]), [official]);
+  assert.match(page, /aria-label="Follow HoopCheck"/);
+  assert.ok(page.indexOf("Follow HoopCheck") < page.indexOf("styles.hubGrid"));
+  assert.deepEqual([...controls.matchAll(/label: "([^"]+)", href: "([^"]+)"/g)].map(m=>m.slice(1)),
+    [["Home","/"],["Search","/search"],["HoopFeed","/feed"],["HoopChat","/messages"],["Account","/login"]]);
+  assert.match(controls, /label: "HoopFeed", href: "\/feed", primary: true/);
+  assert.doesNotMatch(page, /App Store|Google Play/);
+});
