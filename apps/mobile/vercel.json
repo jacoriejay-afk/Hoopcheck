@@ -201,8 +201,9 @@
       "ops/reel-production-pilot-preflight": false,
       "ops/owner-reel-studio": false,
       "fix/member-web-header-row": false,
-      "fix/hoopgroups-role-posting": false,
-      "fix/ios-glass-underlays": false
+      "fix/ios-glass-underlays": false,
+      "fix/hoopcheck-motion-edges": false,
+      "fix/hoopgroups-role-posting": false
     }
   }
 }
