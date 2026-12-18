@@ -89,7 +89,14 @@ test("legacy Reel links retain the exact post and route to Creator Studio withou
  const web=readFileSync(new URL("../../../app/reel-submissions/page.tsx",import.meta.url),"utf8");
  assert.match(native,/reelSourceHint\(post\)/);
  assert.match(native,/pathname:"\/account\/creator-studio",params:\{section:"reels",[\s\S]*?post:target/);
- assert.match(studio,/section==="reels"\?<ReelSubmissions\/>/);
+ assert.match(studio,/useLocalSearchParams<\{section\?:string\}>\(\)/);
+ assert.match(studio,/params\.section==="reels"\?"reels":"studio"/);
+ assert.match(studio,/const canManageReels=nativeReelSubmissionsEnabled&&account\.user\.accountType==="player"/);
+ assert.match(studio,/lazy\(async \(\) => \(\{ default: \(await import\("\.\/reel-submissions"\)\)\.ReelSubmissions \}\)\)/);
+ assert.match(studio,/canManageReels&&section==="reels"\?<\>[\s\S]*?<Suspense [\s\S]*?<ReelSubmissions\/><\/Suspense>/);
+ assert.equal((studio.match(/<ReelSubmissions\/>/g)||[]).length,1);
+ assert.match(native,/target=reelSourceHint\(params\.post\)/);
+ assert.match(native,/nativeReelSubmissionsEnabled&&active&&account\?\.user\.accountType==="player"\?<Panel[\s\S]*?selected=\{target\}/);
  assert.match(web,/redirect\("\/creator-studio\?section=reels"\+/);
  assert.match(web,/reelSourceHint\(\(await searchParams\)\.post\)/);
  assert.doesNotMatch(web,/<ReelWorkspace/);

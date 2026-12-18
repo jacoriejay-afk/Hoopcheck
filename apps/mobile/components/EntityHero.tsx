@@ -1,13 +1,14 @@
 import { useRouter } from "expo-router";
 import { AppText as Text } from "./AppText";
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { Button } from "../src/primitives";
 import { correctionRecordFromPath } from "../src/native/dataCorrection";
 import { dataConfidence } from "../src/native/dataConfidence";
 import { CountryChip, DirectoryCrest } from "./DirectoryIdentity";
 import { ShareSheet } from "./ShareSheet";
 import { useEntryTheme } from "../src/theme";
+import { TipOffPanel } from "./TipOffPanel";
 import { BrandHeading } from "./BrandHeading";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -26,7 +27,7 @@ export function EntityHero({ name, country, kind, label, path, logoUrl, logoHint
   const sideBySide=width>=350&&fontScale<1.32;
   const confidence=dataConfidence({kind:"directory-record"});
   return <View style={{gap:9,direction}}>
-    <View testID="league-competition-masthead" style={{borderTopWidth:2,borderTopColor:theme.accent,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,paddingVertical:22,minHeight:166,justifyContent:"center",gap:9}}>
+    <TipOffPanel identityEdge testID="league-competition-masthead" style={{paddingVertical:18,minHeight:148,justifyContent:"center",gap:9}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         <Ionicons accessible={false} name="trophy-outline" size={18} color={edge}/>
         <Text style={{...theme.type.caption,color:edge,fontWeight:"800",letterSpacing:.8,flex:1}}>{label}</Text>
@@ -35,7 +36,7 @@ export function EntityHero({ name, country, kind, label, path, logoUrl, logoHint
         <BrandHeading accessibilityRole="header" size="hero" accessibilityLabel={name} style={sideBySide ? {flex:1,minWidth:0} : {alignSelf:"stretch"}}>{name}</BrandHeading>
         <DirectoryCrest name={name} kind={kind} logoUrl={logoUrl} size={sideBySide?72:54}/>
       </View>
-    </View>
+    </TipOffPanel>
     <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:9}}><CountryChip country={country}/><Text style={{color:theme.muted,...theme.type.caption,flexShrink:1}}>{confidence.label} · {confidence.detail}</Text></View>
     {logoHint ? <Text style={{color:theme.muted,...theme.type.caption}}>{logoHint}. Official crest identity and usage rights require verification.</Text>:null}
     <ShareSheet title={name} path={path} />

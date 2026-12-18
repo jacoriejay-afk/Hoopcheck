@@ -55,20 +55,18 @@ test("web bell uses the current owner's exact unread receipt and refreshes on pr
  }finally{if(tree)await act(()=>tree.unmount());}
 });
 
-test("web dock badge uses verified account count and clears on account switch",()=>{
+test("web header badge uses verified account count and clears on account switch",()=>{
  const nav=readFileSync(new URL("../../../components/BottomNav.tsx",import.meta.url),"utf8");
  const alerts=readFileSync(new URL("../../../app/notifications/page.tsx",import.meta.url),"utf8");
  assert.match(nav,/badge\?\.owner===userId\?badge\.count:0/);
- // Role resolution is optional and only selects the player camera dock; it must never block the unified feed or expose another account’s role.
- assert.doesNotMatch(nav,/accountTypeLoading|feedResolving|\/fan-feed/);
- assert.match(nav,/const accountType=signedIn&&identity\?\.owner===userId\?identity\.role:null/);
- assert.match(nav,/setIdentity\(null\)/);
- assert.match(nav,/if\(!userId\|\|!signedIn\|\|!onFeed\)return/);
- assert.match(nav,/\.eq\("id",userId\)/);
- assert.match(nav,/if\(active\)setIdentity\(\{owner:userId,role:/);
- assert.match(nav,/\[signedIn,userId,onFeed\]/);
- assert.match(nav,/const socialDock=onFeed&&accountType==="player"/);
- assert.match(nav,/\(socialDock\?feedItems:items\)\.map/);
+ // Alerts moved from the player-only dock to the persistent signed-in header.
+ const header=readFileSync(new URL("../../../components/SiteHeader.tsx",import.meta.url),"utf8");
+ assert.match(header,/\{signedIn&&<HeaderAlertsLink\/>\}/);
+ assert.match(nav,/if\(!signedIn\)return null;\s*return <Link href="\/notifications"/);
+ assert.match(nav,/unread=signedIn&&badge\?\.owner===userId\?badge\.count:0/);
+ assert.match(nav,/if\(!signedIn\|\|!userId\)\{setBadge\(null\);return;\}/);
+ assert.doesNotMatch(nav,/accountTypeLoading|feedResolving|\/fan-feed|setIdentity|feedItems/);
+ assert.match(nav,/\{items\.map/);
  assert.match(nav,/\["\/feed", "hoopFeed", "HoopFeed"\]/);
  assert.match(nav,/const destination = href === "\/" \? "\/dashboard" : href;/);
  assert.match(nav,/setBadge\(null\)/);

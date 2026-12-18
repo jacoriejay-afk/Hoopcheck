@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer.ts";
+import { canPreloadReel, reelPageMode, reelVerticalStep, eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer.ts";
 const now=1000000;
 const row=(id,authorId,expiresAt=now+600000)=>({id,authorId,source:{expiresAt}});
 test("viewer excludes hidden and blocked creators without exposing expired streams",()=>{
@@ -31,7 +31,7 @@ test("Metro can resolve shared signed source validation and mute remains user co
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopreels"\)/);
  assert.match(viewer,/p\.muted = true/);
- assert.match(viewer,/player\.muted = !muted;\s*setMuted\(!muted\);/);
+ assert.match(viewer,/applyReelPlayerAudio\(player,!muted\);\s*setMuted\(!muted\);/);
 });
 
 test("playback requires requested foreground state and a valid unexpired grant",()=>{
@@ -40,12 +40,12 @@ test("playback requires requested foreground state and a valid unexpired grant",
  assert.equal(shouldPlaySignedReel(false,"active",now+600000,now),false);
  for(const expiry of [now+90000,now,NaN,Infinity]) assert.equal(shouldPlaySignedReel(true,"active",expiry,now),false);
 });
-test("viewer reports initial and subsequent player status without adding a second player",()=>{
+test("viewer reports initial and subsequent player status with one visible player and bounded preloading",()=>{
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/observe\(player.status\)/);
  assert.match(viewer,/statusChange/);
  assert.match(viewer,/ct\("loadingVideo"\)/);
- assert.match(viewer,/shouldPlaySignedReel\(playing && !holding, AppState.currentState, reel.source.expiresAt, Date.now\(\)\)/);
+ assert.match(viewer,/shouldPlaySignedReel\(playing && !holding, AppState.currentState, reel.source.expiresAt, now\)/);
  assert.equal((viewer.match(/useVideoPlayer\(/g)||[]).length,1);
 });
 
@@ -60,24 +60,43 @@ test("catalog renewal is limited to a live foreground grant and normal refresh e
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/expiry = setTimeout\(\(\) => renew\("deadline"\), deadline - now\)/);
  assert.match(viewer,/event === "TOKEN_REFRESHED"/);
- assert.match(viewer,/controller\.abort\(\); clearTimeout\(expiry\);\s*setState\(\{ kind: "loading" \}\);\s*setRevision/);
+ assert.match(viewer,/controller\.abort\(\); clearTimeout\(expiry\);\s*setReadyId\(null\);\s*setState\(\{ kind: "loading" \}\);\s*setRevision/);
 });
 
 test("social Reel controls use only the selected authorized catalog and real player state",()=>{
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/accessibilityLabel=\{ct\(playing\?"pauseReel":"playReel"\)\}/);
  assert.equal((viewer.match(/onPress=\{togglePlayback\}/g)||[]).length,2);
- assert.match(viewer,/playbackStatus==="readyToPlay"\?<GestureDetector gesture=\{swipe\} touchAction="pan-y"><Pressable accessible=\{false\} focusable=\{false\}/);
- assert.match(viewer,/if\(now>=authorizationDeadline\|\|!shouldPlaySignedReel\(true,AppState.currentState,reel.source.expiresAt,now\)\)return/);
+ assert.match(viewer,/<GestureDetector gesture=\{swipe\} touchAction="none"><Pressable accessible=\{false\} focusable=\{false\}/);
+ assert.match(viewer,/if\(signal\?\.aborted\|\|now>=authorizationDeadline\|\|!shouldPlaySignedReel\(true,AppState.currentState,reel.source.expiresAt,now\)\)return/);
  assert.match(viewer,/setPlaying\(value=>!value\)/);
  assert.match(viewer,/onLongPress=\{\(\)=>\{if\(playing\)\{haptic\("tab"\);setHolding\(true\);\}\}\}/);
  assert.match(viewer,/onPressOut=\{\(\)=>setHolding\(false\)\}/);
- assert.match(viewer,/eligibleCuratedReels\(\[target\], hiddenIds, excludedAuthors, dispatchTime\)/);
+ assert.match(viewer,/swipeScope\.current=state\.kind==="ready"\?\{deadline:state\.deadline,signal:state\.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors\}/);
+ assert.match(viewer,/scope\.deadline <= dispatchTime \|\| AppState\.currentState !== "active" \|\| scope\.signal\.aborted/);
+ assert.match(viewer,/eligibleCuratedReels\(\[target\], scope\.hidden, scope\.excluded, dispatchTime\)/);
  assert.doesNotMatch(viewer,/toggleFeedCheck|tapToCheck|onDoubleTap/);
  assert.match(viewer,/accessibilityLabel=\{ct\("nextReel"\)\}/);
  assert.match(viewer,/disabled=\{index>=posts.length-1\}/);
- assert.match(viewer,/setSelected\(posts\[index\+1\]\?\.id\?\?null\)/);
+ assert.match(viewer,/onPress=\{\(\)=>step\(1\)\}/);
  assert.match(viewer,/eligibleCuratedReels\(state.posts, hiddenIds, excludedAuthors, now\)/);
 });
 
 test("Reel sharing uses only canonical post ID and current authorized catalog; retry preserves selection",()=>{const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");assert.ok(viewer.includes('const path=reelSharePath(reel.id)')&&viewer.includes('message:"https://hoopcheck.online"+path')&&viewer.includes('state.deadline<=Date.now()')&&viewer.includes('eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now())')&&viewer.includes('setState({ kind: "loading" }); setRevision')&&viewer.includes('if(reelId)setSelected(reelId)'));assert.doesNotMatch(viewer,/Share\.share\([^\n]*hlsUrl/);});
+
+test("foreground window allows only the selected reel and its forward neighbour before expiry",()=>{
+ assert.deepEqual([0,1,2,3].map(index=>reelPageMode(index,1,4,true,now+5000,now)),["poster","play","preload","poster"]);
+ for(const foreground of [false,true]) assert.equal(reelPageMode(2,1,4,foreground,now,now),"poster");
+ const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/posts.slice\(index,index\+\(unmetered && readyId===reel.id \? 2 : 1\)\)/);
+ assert.match(viewer,/if \(!selected\) return null;\s*return <View/);
+ assert.match(viewer,/signal\?\.addEventListener\("abort",silence,\{once:true\}\)/);
+ assert.match(viewer,/audioMixingMode = "auto"; p.staysActiveInBackground = false; p.showNowPlayingNotification = false/);
+ assert.match(viewer,/onPress=\{\(\)=>step\(-1\)\}/);
+});
+test("preload needs confirmed unmetered network, and swipe ignores horizontal, ambiguous and small movement",()=>{
+ const wifi={type:"wifi",isConnected:true,isInternetReachable:true,details:{isConnectionExpensive:false}};
+ assert.equal(canPreloadReel(wifi),true);
+ for(const change of [{type:"cellular"},{details:null},{details:{isConnectionExpensive:true}},{isInternetReachable:null},{isConnected:false}])assert.equal(canPreloadReel({...wifi,...change}),false);
+ assert.deepEqual([[0,-75,0],[4,80,0],[4,-35,-850],[80,25,950],[35,-32,-950],[4,-35,850],[1,NaN,900]].map(x=>reelVerticalStep(...x)),[1,-1,1,0,0,0,0]);
+});

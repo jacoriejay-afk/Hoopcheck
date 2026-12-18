@@ -1,0 +1,35 @@
+/* One compact post gallery across existing member and player profile pages.
+   Colors inherit the current HoopCheck theme rather than introducing a skin. */
+.hc-profile-court-posts {padding:12px 0; min-width:0;}
+.hc-profile-court-posts>header {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;}
+.hc-profile-court-posts>header h2 {margin:0;font-size:1rem;}
+.hc-profile-court-posts>header a,.hc-profile-post-open,.hc-feed-author-profile-link {font-weight:700;color:var(--hc-accent-text);}
+.hc-profile-court-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,178px),1fr));gap:8px;}
+.hc-profile-court-grid>article {min-width:0;overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--hc-border);border-radius:12px;background:var(--hc-surface-raised);}
+.hc-profile-court-grid img {display:block;width:100%;aspect-ratio:4/3;object-fit:cover;}
+.hc-profile-court-grid>article>a {display:flex;flex-direction:column;justify-content:space-between;min-height:84px;padding:12px;gap:10px;flex:1;color:var(--hc-foreground);text-decoration:none;}
+.hc-profile-court-caption {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;}
+.hc-profile-court-grid small {color:var(--hc-accent-text);font-weight:700;}
+.hc-profile-court-paging {display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+.hc-profile-post-open {display:flex;align-items:center;justify-content:center;min-height:44px;padding:6px;}
+.hc-profile-court-posts a:focus-visible,.hc-profile-post-open:focus-visible,.hc-feed-author-profile-link:focus-visible {outline:2px solid var(--hc-accent-text);outline-offset:-2px;}
+.hc-feed-author-profile-link {color:inherit;text-decoration:none;}
+.hc-feed-author-profile-link:hover {text-decoration:underline;}
+@media(max-width:400px){.hc-profile-court-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:300px){.hc-profile-court-grid {grid-template-columns:1fr;}}
+/* Alerts are a header action, not a changing dock destination. */
+html body header.site-header-global>a.hc-connected-alerts {display:inline-flex!important;position:relative;align-items:center;justify-content:center;min-width:44px;min-height:44px;flex:0 0 44px;margin-inline-start:auto;}
+.hc-connected-alert-count {position:absolute;inset-inline-end:2px;top:2px;min-width:17px;padding:2px 4px;text-align:center;border-radius:999px;background:var(--hc-button-primary-bg,#ff5a1f);color:var(--hc-button-primary-fg,#101010);font-size:10px;font-weight:800;}
+@media(min-width:768px){html body header.site-header-global>a.hc-connected-alerts {order:3;margin-inline-start:0;}}
+/* Reserve room for actual post and pin actions, including on photo tiles. */
+html body main.hc-member-profile-page .hc-pastel-posts__tile {
+  display:flex;flex-direction:column;aspect-ratio:auto;min-height:0;
+  background:var(--hc-surface-raised);color:var(--hc-foreground);
+  border:1px solid var(--hc-border);
+}
+.hc-profile-post-preview {aspect-ratio:1;overflow:hidden;min-width:0;display:grid;align-items:center;}
+.hc-profile-post-preview .hc-owner-watermarked-media {min-width:0;max-height:100%;overflow:hidden;}
+html body main.hc-member-profile-page .hc-pastel-posts__tile .hc-profile-post-open {position:static;flex-shrink:0;background:transparent;color:var(--hc-accent-text);border-top:1px solid var(--hc-border);}
+html body main.hc-member-profile-page .hc-pastel-posts__tile>button {min-height:44px;position:static;flex-shrink:0;white-space:normal;overflow-wrap:anywhere;}
+@media(max-width:540px){html body main.hc-member-profile-page .hc-pastel-posts__grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+.hc-connected-camera-action {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:6px 12px;border:1px solid var(--hc-border);border-radius:14px;background:var(--hc-surface-raised);color:var(--hc-accent-text);font-weight:700;align-self:flex-end;cursor:pointer;}

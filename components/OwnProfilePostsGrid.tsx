@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import HoopFeedPrivateMedia from "./HoopFeedPrivateMedia";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
@@ -71,7 +72,7 @@ function VerifiedOwnProfilePostsGrid({ userId }: { userId: string }) {
       if (!active) return;
       const { data, error } = await supabase.from("feed_posts")
         .select("id,body,image_url,video_url,created_at,is_pinned,pinned_at")
-        .eq("author_id", userId).eq("status", "approved").setHeader("Authorization",bearer)
+        .eq("author_id", userId).eq("status", "approved").neq("post_kind","story").is("expires_at",null).setHeader("Authorization",bearer)
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE);
       if (!active) return;
       const page = error ? [] : (data || []) as ProfilePost[];
@@ -92,7 +93,7 @@ function VerifiedOwnProfilePostsGrid({ userId }: { userId: string }) {
       if(!live.current)return;
       const { data, error } = await supabase.from("feed_posts")
         .select("id,body,image_url,video_url,created_at,is_pinned,pinned_at")
-        .eq("author_id", userId).eq("status", "approved").setHeader("Authorization",bearer)
+        .eq("author_id", userId).eq("status", "approved").neq("post_kind","story").is("expires_at",null).setHeader("Authorization",bearer)
         .or(filter)
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE);
       if(!live.current)return;
@@ -105,15 +106,16 @@ function VerifiedOwnProfilePostsGrid({ userId }: { userId: string }) {
   }
   return (
     <section className="hc-pastel-posts" aria-label="Your recent HoopFeed posts">
-      <div className="hc-pastel-posts__heading"><h2>Posts</h2><span>Recent HoopFeed</span></div>
+      <div className="hc-pastel-posts__heading"><h2>Posts</h2><Link href="/feed#compose">Create post</Link></div>
       {pinError && <p role="alert">{pinError}</p>}
       {loading ? <p className="hc-pastel-posts__empty">Loading your posts…</p> : posts.length === 0
         ? <p className="hc-pastel-posts__empty">No posts yet. Your approved HoopFeed posts appear here and remain available.</p>
         : <div className="hc-pastel-posts__grid">
           {posts.slice().sort((a,b) => Number(b.is_pinned) - Number(a.is_pinned) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map(post => <article key={post.id} className="hc-pastel-posts__tile" aria-label={post.body || "HoopFeed media post"}>
-            {post.image_url ? <HoopFeedPrivateMedia postId={post.id} reference={post.image_url} kind="image" alt={post.body || "HoopFeed photo"} />
+            <div className="hc-profile-post-preview">{post.image_url ? <HoopFeedPrivateMedia postId={post.id} reference={post.image_url} kind="image" alt={post.body || "HoopFeed photo"} />
               : post.video_url ? <HoopFeedPrivateMedia postId={post.id} reference={post.video_url} kind="video" ariaLabel={post.body || "HoopFeed video"} />
-              : <p>{post.body || "HoopFeed post"}</p>}
+              : <p>{post.body || "HoopFeed post"}</p>}</div>
+            <Link href={"/feed#post-"+post.id} className="hc-profile-post-open">Open post</Link>
             <button type="button" disabled={pinBusy !== null} onClick={() => void togglePin(post)} aria-label={post.is_pinned ? "Unpin your post" : "Pin your post to your profile"}>{post.is_pinned ? "📌 Unpin" : "📌 Pin to profile"}</button>
             {post.video_url && <span className="hc-pastel-posts__video-mark" aria-hidden="true">▶</span>}
           </article>)}

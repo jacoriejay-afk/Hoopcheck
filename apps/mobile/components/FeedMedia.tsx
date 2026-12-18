@@ -17,7 +17,7 @@ import { authorizedFeedMediaGrant } from "../src/native/feedClient";
 import { useEntryTheme } from "../src/theme";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 const project = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
-export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, video = false, enabled, preload = false, loop = false, height = 300, immersive = false, story = false, onStoryReady, storyVideoControls, onStoryFailure, onStoryDisplayed }: { userId: string; height?: number; postId: string; reference: string; video?: boolean; enabled: boolean; preload?: boolean; loop?: boolean; immersive?: boolean; story?: boolean; onStoryReady?:(postId:string)=>void;storyVideoControls?:StoryVideoControls;onStoryFailure?:()=>void;onStoryDisplayed?:(postId:string)=>void }) {
+export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, video = false, enabled, preload = false, loop = false, inlineAutoplay = false, inlineTimeline = false, height = 300, immersive = false, story = false, onStoryReady, storyVideoControls, onStoryFailure, onStoryDisplayed }: { userId: string; height?: number; postId: string; reference: string; video?: boolean; enabled: boolean; preload?: boolean; loop?: boolean; inlineAutoplay?: boolean; inlineTimeline?: boolean; immersive?: boolean; story?: boolean; onStoryReady?:(postId:string)=>void;storyVideoControls?:StoryVideoControls;onStoryFailure?:()=>void;onStoryDisplayed?:(postId:string)=>void }) {
   const theme = useEntryTheme();
   const reduced=useMotionSetting();
   const {language}=useNativeLanguage();
@@ -68,12 +68,14 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
         objectUrl=image?URL.createObjectURL(image):undefined;
         if(story)storyGrant.current={identity:mediaIdentity,token,expiresAt};
         setSource({identity:mediaIdentity,uri:objectUrl??uri});
-        if(!video){
+        if(!video||inlineTimeline){
+          // The selected Feed video is short-lived too; reauthorize rather than replay an expired URL.
+          const remaining=expiresAt-Date.now();
           expiry=setTimeout(()=>{
             setSource(null);
             if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=undefined;}
             setRevision(value=>value+1);
-          },Math.max(1,Math.min(50000,expiresAt-Date.now())));
+          },Math.max(1,video ? remaining : Math.min(50000,remaining)));
           expiryRef.current=expiry;
         }
       } catch { if (active) { setError(true); setSource(null); } }
@@ -81,7 +83,7 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
     };
     void load();
     return () => { active = false; storyGrant.current=null; controller.abort(); clearTimeout(deadline); clearTimeout(expiry); if(objectUrl)URL.revokeObjectURL(objectUrl); };
-  }, [shouldAuthorize, userId, postId, reference, revision, video, mediaIdentity, story]);
+  }, [shouldAuthorize, userId, postId, reference, revision, video, mediaIdentity, story, inlineTimeline]);
   const uri=shouldAuthorize&&source?.identity===mediaIdentity?source.uri:null;
   const viewerOpen=immersive&&!video&&enabled&&viewerIdentity===mediaIdentity;
   useEffect(()=>{ if (viewerIdentity!==null && (!enabled || !immersive || video || viewerIdentity!==mediaIdentity)) setViewerIdentity(null); },[enabled,immersive,video,mediaIdentity,viewerIdentity]);
@@ -91,7 +93,7 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
   // Reserve the same box before authorization, while decoding, and on failure.
   // Fit the full photo inside rather than resizing a recycled row after onLoad.
   return <View style={{ ...(video||story?{height}:immersive?{width:"100%",aspectRatio:4/5,maxHeight:600,minHeight:120}:{width:"100%",aspectRatio:4/3,maxHeight:260,minHeight:120}), backgroundColor: story?"#090909":theme.elevatedSurface, borderRadius: immersive||story?0:16, overflow: "hidden", justifyContent: "center" }}>
-    {!shouldAuthorize ? <Text style={{ color: theme.muted, padding: 16 }}>Media loads when visible.</Text> : error ? <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={{ minHeight: 48, padding: 16 }}><Text style={{ color: theme.accent }}>Media unavailable. Tap to retry.</Text></Pressable> : !uri ? <ActivityIndicator accessibilityLabel="Authorizing media" color={theme.accent} /> : video ? story&&storyVideoControls?<StoryVideo key={uri} uri={uri} height={height} controls={storyVideoControls} onDisplay={recordDisplay} onFailure={fail}/>:<FeedVideo height={height} uri={uri} enabled={enabled} loop={loop} onFailure={fail} /> : <><Image key={uri} accessibilityLabel="HoopFeed photo" accessible source={{ uri }} autoplay={!reduced&&!viewerOpen} cachePolicy="none" recyclingKey={mediaIdentity} style={{ width: "100%", height:"100%" }} contentFit={immersive&&!story?"cover":"contain"} transition={immersive&&!reduced?160:0} onLoad={()=>setLoadedUri(uri)} onDisplay={story?recordDisplay:undefined} onError={fail} />{loadedUri !== uri ? <ActivityIndicator accessibilityLabel="Loading photo" color={theme.accent} style={{ position: "absolute", alignSelf: "center" }} /> : null}</>}
+    {!shouldAuthorize ? <Text style={{ color: theme.muted, padding: 16 }}>Media loads when visible.</Text> : error ? <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={{ minHeight: 48, padding: 16 }}><Text style={{ color: theme.accent }}>Media unavailable. Tap to retry.</Text></Pressable> : !uri ? <ActivityIndicator accessibilityLabel="Authorizing media" color={theme.accent} /> : video ? story&&storyVideoControls?<StoryVideo key={uri} uri={uri} height={height} controls={storyVideoControls} onDisplay={recordDisplay} onFailure={fail}/>:<FeedVideo height={height} uri={uri} enabled={enabled} loop={loop} autoplay={inlineAutoplay} onFailure={fail} /> : <><Image key={uri} accessibilityLabel="HoopFeed photo" accessible source={{ uri }} autoplay={!reduced&&!viewerOpen} cachePolicy="none" recyclingKey={mediaIdentity} style={{ width: "100%", height:"100%" }} contentFit={immersive&&!story?"cover":"contain"} transition={immersive&&!reduced?160:0} onLoad={()=>setLoadedUri(uri)} onDisplay={story?recordDisplay:undefined} onError={fail} />{loadedUri !== uri ? <ActivityIndicator accessibilityLabel="Loading photo" color={theme.accent} style={{ position: "absolute", alignSelf: "center" }} /> : null}</>}
     {enabled && uri && !error && (video || loadedUri === uri) ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{ position: "absolute", top: story?122:8, right: 8, flexDirection: "row", gap: 4, alignItems: "center", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3, backgroundColor: "rgba(8,8,8,.78)" }}><BrandMark size={18} ink="#F4F4F4" /><Text style={{ color: "#F4F4F4", fontSize: 11, fontWeight: "700" }}>HoopCheck</Text></View> : null}
     {immersive && !video && enabled && uri && loadedUri===uri && !error ? <Pressable testID="feed-open-photo" accessibilityRole="button" accessibilityLabel={label("Open photo full screen")}
       onPress={()=>setViewerIdentity(mediaIdentity)} style={{position:"absolute",top:0,right:0,bottom:0,left:0,alignItems:"flex-end",justifyContent:"flex-end",padding:12}}>

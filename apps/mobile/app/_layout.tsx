@@ -20,6 +20,7 @@ import { DevicePreferences } from "../src/native/preferences";
 import { NativeChatPush } from "../src/native/nativeChatPush";
 import { NativeAdminPush } from "../src/native/nativeAdminPush";
 import { NetworkProvider } from "../src/native/network";
+import { TipOffChromeClock } from "../components/TipOffChromeMotion";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
 import { AppOpening } from "../components/AppOpening";
@@ -264,7 +265,7 @@ function RootLayout() {
 function AppRoot() {
   const [fontReady] = useFonts(launchFonts);
   const [editorialReady] = useFonts(editorialFonts);
-  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><RootLayout /></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
+  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><TipOffChromeClock><RootLayout /></TipOffChromeClock></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
 }
 
 export default Sentry.wrap(AppRoot);

@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import {tipOffFinish,tipOffPalette} from "../src/native/tipOffPalette.ts";
+const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+function lum(hex){
+  return [1,3,5].reduce((sum,start,i)=>{
+    const x=parseInt(hex.slice(start,start+2),16)/255;
+    return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+  },0);
+}
+const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+test("Tip-Off hero finishes keep regular and secondary text legible on native and web",()=>{
+  for(const os of ["ios","android","web"])for(const dark of [true,false]){
+    const p=tipOffPalette(dark,os),f=tipOffFinish(dark,os);
+    for(const bg of [f.heroStart,f.heroEnd,f.inset,f.selection])
+      for(const ink of [p.foreground,p.muted,p.accentText])assert.ok(contrast(bg,ink)>=4.5,[os,dark,bg,ink,contrast(bg,ink)].join(" "));
+  }
+});
+test("New signature mastheads use one static opaque panel, with no additional live blur or repeating motion",()=>{
+  for(const path of ["../components/HomeWelcomeBanner.tsx","../components/EntityHero.tsx","../components/team-reference.tsx","../app/players/[id].tsx"]){
+    const src=read(path);
+    assert.equal([...src.matchAll(/<TipOffPanel\b/g)].length,1,path);
+  }
+  const src=read("../components/TipOffPanel.tsx");
+  assert.match(src,/pointerEvents="none" accessible=\{false\}/);
+  assert.match(src,/borderCurve: "continuous"/);
+  assert.doesNotMatch(src,/BlurView|GlassView|withRepeat|useSharedValue/);
+});
+test("More polished reading surfaces do not alter the membership, profile or media gates",()=>{
+  const feed=read("../app/feed.tsx"),player=read("../app/players/[id].tsx"),profile=read("../app/account.tsx");
+  assert.match(feed,/enabled=\{inView\}/);
+  assert.match(feed,/canReadHoopFeed/);
+  assert.match(player,/activeScreen&&!offline&&canReadPosts/);
+  assert.match(profile,/activeScreen&&!offline&&account.features.canReadHoopFeed/);
+  assert.match(profile,/<PrivateCoverPhoto key=\{account.user.id\} owner=\{account.user.id\}/);
+});

@@ -89,7 +89,7 @@ const rows={
        if(url.pathname==='/api/game-predictions'&&entry.route==='/leagues/'+ids.league&&url.search==='?mode=games')return receipt({games:[]});
        if(url.pathname==='/api/watchlist')return receipt({entries:[]});
        if(url.pathname==='/api/network/agent-studio'&&entry.route==='/account/agent-studio'&&role==='agent')return receipt({profile:{account_type:'agent',moderation_status:'approved',identity_checked:false},showcase:null});
-       if(url.pathname==='/api/network/creator-studio'&&entry.route==='/account/creator-studio')return receipt({profile:{id:user.id,moderation_status:'approved'},creator:null});
+       if(url.pathname==='/api/network/creator-studio'&&!url.search&&['/account','/account/creator-studio'].includes(entry.route))return receipt({profile:{id:user.id,account_type:role,moderation_status:'normal'},creator:null});
       }
       if(url.hostname==='fixture.supabase.co'&&authorized){
        const rpc=url.pathname.startsWith('/rest/v1/rpc/')?url.pathname.split('/').pop():null;
@@ -173,10 +173,8 @@ const rows={
      record.textSample=(await page.locator('body').innerText({timeout:3000})).slice(0,500);
      await page.screenshot({path:path.join(output,name),fullPage:true,timeout:10000});
      record.screenshot=name;
-     const expectedReelsRedirect=expectReelsOff&&entry.route==='/reels'&&rendered==='/feed';
-     if(expectReelsOff&&entry.route==='/reels'&&!expectedReelsRedirect)faults.push('Expected disabled curated Reels to redirect to HoopFeed.');
-     const expectedRedirect=expectedReelsRedirect||(entry.route==='/fan-feed'&&rendered==='/feed')||(guest&&entry.route==='/choose-username'&&rendered==='/sign-in');
-     if(expectedReelsRedirect)record.expectedRedirectReason='Curated Reels disabled in audited export';
+     if(expectReelsOff&&entry.route==='/reels'&&(rendered!=='/reels'||!await page.getByTestId('hoopreels-rollout-hold').count()))faults.push('Expected disabled curated Reels to remain on the explicit rollout hold.');
+     const expectedRedirect=(entry.route==='/fan-feed'&&rendered==='/feed')||(guest&&entry.route==='/choose-username'&&rendered==='/sign-in');
      record.status=faults.length?'ERROR_NOT_ACCEPTED':record.overflow?'OVERFLOW_NOT_ACCEPTED':rendered!==entry.route&&!expectedRedirect?'REDIRECT_NOT_ACCEPTED':unhandled.length?'FIXTURE_LIMITED_NOT_ACCEPTED':expectedRedirect?'EXPECTED_REDIRECT_REVIEW_REQUIRED':'CAPTURED_REVIEW_REQUIRED';
     } catch(e){record.status='CAPTURE_FAILED_NOT_ACCEPTED';faults.push(String(e.message).slice(0,400));}
     finally{await context.close();record.unhandled=[...new Set(unhandled)];report.push(record);fs.writeFileSync(path.join(output,'route-audit.json'),JSON.stringify({sourceCount:entries.length,expected:entries.length*variants.length,records:report},null,2));}

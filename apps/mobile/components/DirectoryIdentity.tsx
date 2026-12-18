@@ -28,7 +28,7 @@ function CrestSurface({name,size,url,publicDirectoryLogo}:{name:string;kind:NonN
     return ()=>clearTimeout(timer);
   },[url,failed,loaded]);
   const officialImage = Boolean(url && !failed);
-  return <View accessible accessibilityRole="image" accessibilityLabel={loaded && officialImage ? name + " logo" : name + " initials badge"} style={{ alignSelf: "center", borderBottomWidth: 1, borderBottomColor: t.accent, paddingBottom: 2 }}>
+  return <View accessible accessibilityRole="image" accessibilityLabel={loaded && officialImage ? name + " logo" : name + " initials badge"} style={{ alignSelf: "center", borderRadius: Math.round(size*.25), borderWidth: 1, borderColor: t.border, padding: 3, backgroundColor: t.surface }}>
     <View style={{width:size,height:size,alignItems:"center",justifyContent:"center"}}>
       {(!officialImage || !loaded) ? <AppText accessible={false} adjustsFontSizeToFit numberOfLines={1} style={{color:t.accentText,fontFamily:"HCBarlowCondensed",fontSize:Math.round(size*.70),maxWidth:size,textAlign:"center"}}>{initials}</AppText> : null}
       {officialImage ? <Image accessible={false} alt="" source={{uri:url!}} onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)} contentFit="contain" cachePolicy={directoryArtworkCachePolicy(url,publicDirectoryLogo)} recyclingKey={url ?? undefined} style={{position:"absolute",top:0,left:0,width:size,height:size,opacity:loaded?1:0}} /> : null}

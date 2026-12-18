@@ -8,6 +8,7 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection, nativeText } from "../src/native/languageCopy";
 import { asphaltInitials } from "../src/native/asphaltHome";
 import { nativeNavigationText } from "../src/native/navigationCopy";
+import { TipOffPanel } from "./TipOffPanel";
 import { BrandHeading } from "./BrandHeading";
 import { CourtCardPress } from "./CourtCardPress";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -84,17 +85,17 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
     {label: "HoopFeed", href:"/feed", primary:true},
     {label: nativeNavigationText(language, "Explore"), href:"/search", primary:false},
   ] as const;
-  return <View testID="home-welcome-banner" style={{direction,gap:15}}>
-    <View style={{gap:5,paddingTop:12,paddingBottom:7,minHeight:84}}>
+  return <View testID="home-welcome-banner" style={{direction,gap:10}}>
+    <TipOffPanel testID="tip-off-welcome-focus" style={{gap:5,paddingTop:13,paddingBottom:12,minHeight:84}}>
       {roomy?<Svg accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
         width={156} height={116} viewBox="0 0 156 116" style={{position:"absolute",end:0,top:0,transform:[{scaleX:rtl?-1:1}]}}>
-        <Path d="M155 8H102a50 50 0 0 0 0 100h53 M151 28h-47v60h47" stroke={theme.accent} strokeWidth={1} strokeOpacity={theme.dark?.42:.3} fill="none"/>
+        <Path d="M155 8H102a50 50 0 0 0 0 100h53 M151 28h-47v60h47" stroke={theme.accent} strokeWidth={1} strokeOpacity={theme.dark?.25:.17} fill="none"/>
         <Circle cx={104} cy={58} r={19} stroke={theme.accent} strokeOpacity={.22} strokeWidth={1} fill="none"/>
       </Svg>:null}
       <BrandHeading size="hero" accessibilityRole="header" style={{textAlign:rtl?"right":"left"}}>{greeting}</BrandHeading>
       {displayName?<Text style={{...editorial("name",displayName),color:theme.muted}}>{displayName}</Text>:
         pending?<View accessible={false} style={{width:104,height:16,borderRadius:6,backgroundColor:theme.border,marginVertical:4}}/>:null}
-    </View>
+    </TipOffPanel>
     {!!member && <View testID="tip-off-home-actions" style={{flexDirection:roomy?"row":"column",gap:10}}>
       {actions.map(({label,href,primary})=><CourtCardPress key={href} accessibilityRole="link" accessibilityLabel={label} onPress={()=>router.push(href)}
         android_ripple={Platform.OS==="android"?{color:theme.glassBrandTint}:undefined}

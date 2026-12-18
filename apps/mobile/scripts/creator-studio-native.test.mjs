@@ -91,3 +91,23 @@ test("saves send the trimmed contract body and require an explicit ok confirmati
   const vagueFetcher=async(url)=>({ok:true,redirected:false,url,json:async()=>({ok:true})});
   await assert.rejects(()=>saveCreatorStudio(origin,"tok.en",owner,draft,signal,vagueFetcher));
 });
+
+test("studio starts with entitled content tools and lazy loads only enabled Reel management",()=>{
+  const source=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
+  assert.match(source,/canPost=Boolean\(account\.features\.canReadHoopFeed&&account\.features\.canWriteHoopFeed\)/);
+  assert.match(source,/pathname:"\/feed",params:\{compose:"1"\}/);
+  assert.match(source,/privateCaptureAllowed\("highlight",account\.user\.accountType,Platform\.OS,nativeCameraEnabled,undefined,account\.hasPaidMembership===true\)&&highlightRendererAvailable\(\)/);
+  assert.match(source,/nativeReelSubmissionsEnabled&&account\.user\.accountType==="player"/);
+  assert.match(source,/lazy\(async.*import\("\.\/reel-submissions"\)/);
+  assert.doesNotMatch(source,/import\s*\{ReelSubmissions\}\s*from/);
+  assert.match(source,/class StudioRenderBoundary extends Component/);
+});
+
+test("the Studio creator tag reflects confirmed publication, not an unsaved switch",()=>{
+  const source=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
+  assert.match(source,/setPubliclyVisible\(state\.creator\?\.isPublished===true&&state\.moderationStatus==="normal"\)/);
+  assert.match(source,/setPubliclyVisible\(published&&result\.publiclyVisible===true\)/);
+  assert.match(source,/active&&ready&&publiclyVisible/);
+  assert.match(source,/if\(!value\)setPubliclyVisible\(false\)/);
+  assert.match(source,/setReady\(false\);setPubliclyVisible\(false\)/);
+});

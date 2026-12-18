@@ -16,10 +16,12 @@ test("Only visible authorized Feed cells may start signed media and Reels never 
  assert.match(feed,/blockedCreators\.owner === uid && blockedCreators\.ready && !blockedCreators\.failed/);
  assert.match(feed,/const cell=target==="Cell",inView=cell&&focused&&blocksVerified&&visible\.scope===scope&&visible\.ids\.has\(post\.id\)/);
  assert.match(feed,/<FeedMedia[^>]+enabled=\{inView\}/);
+ assert.match(feed,/<FeedMedia[^>]+video enabled=\{inView&&\(Platform\.OS==="web"\|\|activeFeedVideoId===post\.id\)\}/);
+ assert.match(feed,/activeTimelineVideo\(displayPosts,visible\.ids,Platform\.OS!=="web"&&focused&&blocksVerified&&!reels/);
  assert.match(media,/data\.session\.user\.id !== userId/);
  assert.match(media,/authorizedFeedMediaGrant\(origin,project,token,postId,reference,controller\.signal,firstPartyJsonFetch\)/);
  assert.match(media,/<FeedVideo height=\{height\} uri=\{uri\} enabled=\{enabled\}/);
- assert.match(video,/if \(enabled && loop && uri && AppState\.currentState === "active"\) player\.play\(\)/);
+ assert.match(video,/if \(enabled && shouldAutoPlay && uri && readyUri\.current===uri && AppState\.currentState === "active"\) player\.play\(\)/);
  assert.match(video,/else player\.pause\(\)/);
 });
 

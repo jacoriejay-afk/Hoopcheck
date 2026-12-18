@@ -1,3 +1,4 @@
+import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { CourtPress } from "../components/CourtPress";
@@ -7,6 +8,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { BrandHeading } from "../components/BrandHeading";
 import { HoopStoriesRail } from "../components/HoopStoriesRail";
+import { HoopStoriesHeld } from "../components/HoopStoriesHeld";
 import { photoStoriesEnabled } from "../src/native/photoStories";
 import { HomeBrandLockup, HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import {PublicAnnouncement} from "../components/PublicAnnouncement";
@@ -15,6 +17,7 @@ import { HomeCourtside, HomeSocialShortcuts } from "../components/HomeCourtside"
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { AlertBell } from "../components/AlertBell";
+import { useActiveScreen } from "../src/native/useActiveScreen";
 import { GlassSurface } from "../components/GlassSurface";
 import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
@@ -56,6 +59,7 @@ export default function DashboardScreen() {
   const [headerHeight,setHeaderHeight]=useState<number>();
   const scrollTop=headerHeight??(insets.top+homeChromeHeight);
   const [search, setSearch] = useState("");
+  const activeChrome=useActiveScreen();
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [supportExpanded, setSupportExpanded] = useState(false);
@@ -133,7 +137,7 @@ export default function DashboardScreen() {
       {/* Float above scrolling content so iOS glass can sample what is behind it. */}
       <SafeAreaView pointerEvents="box-none" edges={["top"]} style={styles.pinnedHeader}
         onLayout={({nativeEvent:{layout}})=>setHeaderHeight(previous=>previous===layout.height?previous:layout.height)}>
-          <GlassSurface navigation branded fixedBackdrop clearChrome court={false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
+          <GlassSurface navigation branded fixedBackdrop clearChrome court={false} edgeTracer={activeChrome?"header":false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
@@ -173,9 +177,11 @@ export default function DashboardScreen() {
           <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh} afterFixtures={<View style={{gap:10}}>
             {currentAccount ? <HomeSocialShortcuts /> : null}
             {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
+            {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
           </View>}/>
           <View style={{gap:8}}>
             <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading size="page" accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
+            <PlayerMarketShortcut accountType={currentAccount?.user.accountType} surface="home" />
             <ReferenceCategories grid />
           </View>
           {currentAccount ? <>

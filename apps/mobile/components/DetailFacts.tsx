@@ -13,7 +13,7 @@ export function DetailFacts({ facts, label }: { facts: ReadonlyArray<{label:stri
   const {width,fontScale}=useWindowDimensions();
   const stacked=width<350 || fontScale>1.28;
   return <View testID="detail-facts" accessibilityLabel={nativeFeatureText(language,label)}
-    style={{direction:nativeDirection(language),flexDirection:stacked?"column":"row",gap:stacked?7:10,paddingVertical:11,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,borderTopWidth:2,borderTopColor:theme.accent}}>
+    style={{direction:nativeDirection(language),flexDirection:stacked?"column":"row",gap:stacked?7:10,paddingVertical:12,paddingHorizontal:8,backgroundColor:theme.surface,borderRadius:theme.radius.card,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderTopColor:theme.accent,borderTopWidth:2}}>
     {facts.map(fact=><View key={fact.label} style={{flex:stacked?undefined:1,minWidth:0,borderStartWidth:1,borderStartColor:theme.border,paddingStart:9,gap:3}}>
       <Text style={{color:theme.muted,...type("label",nativeFeatureText(language,fact.label)),letterSpacing:.35,textTransform:"uppercase"}}>{nativeFeatureText(language,fact.label)}</Text>
       <Text selectable style={{color:theme.foreground,...type("name",fact.value||nativeFeatureText(language,"Not listed"))}}>{fact.value?.trim()||nativeFeatureText(language,"Not listed")}</Text>

@@ -17,7 +17,9 @@ export function StoryVideo({uri,height,controls,onDisplay,onFailure}:{uri:string
     const sync=()=>{if(controls.playing&&AppState.currentState==="active") player.play();else player.pause();};
     sync();
     const sub=AppState.addEventListener("change",sync);
-    return ()=>{sub.remove();player.pause();};
+    // useVideoPlayer owns native disposal. Do not call into a potentially released
+    // shared object from an effect cleanup during foreground changes or route teardown.
+    return ()=>sub.remove();
   },[controls.playing,player]);
   useEffect(()=>{
     const status=player.addListener("statusChange",event=>{

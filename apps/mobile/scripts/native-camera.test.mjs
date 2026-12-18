@@ -39,7 +39,7 @@ test("dedicated preview is opt-in, explicit capture and separate moderated compo
  assert.doesNotMatch(ui,/videoQuality=|codec\s*:/);
  assert.match(ui,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
  assert.match(ui,/base64:false,skipProcessing:false/);
- assert.match(ui,/state==="background"/);assert.match(ui,/interrupted.current=true;stop\(true\)/);assert.match(ui,/useFocusEffect/);
+ assert.match(ui,/state==="background"/);assert.match(ui,/interrupted.current=true;videoOperation.current\?\.interrupt\(\);stop\(true\)/);assert.match(ui,/useFocusEffect/);
  assert.doesNotMatch(ui,/publishMediaPost|supabase|fetch\(/);
  assert.match(composer,/Review your capture and add a caption before posting/);
 });
@@ -87,4 +87,18 @@ test("a ready iPhone switches photo/video on its existing view; unready and Andr
  assert.match(ui,/<CameraView key=\{previewRevision\}/);
  assert.match(ui,/if\(!keepCameraPreviewForMode\(Platform\.OS,cameraCycle\.current\.canCapture\(previewRevision\)\)\)resetPreview\(\)/);
  assert.match(ui,/function flip\(\)\{[^\n]*resetPreview\(\)/);
+});
+
+test("capture reservations outlive a React teardown, and stale photos never hand off",()=>{
+ const watchdog=ui.slice(ui.indexOf("const lease=createCameraRecordingLease"),ui.indexOf("recordingLease.current=lease"));
+ assert.match(watchdog,/recordingStalled.current=true;operation.interrupt\(\)/);
+ assert.doesNotMatch(watchdog,/lease.finish\(|recordingLease.current=null|resetPreview\(/);
+ const capture=ui.slice(ui.indexOf("async function take()"),ui.indexOf("function photo()"));
+ assert.match(capture,/operation.canAdopt\(\).*AppState.currentState==="active".*camera.current===view/);
+ assert.match(capture,/await preparePhoto\(picture\)[\s\S]*if\(stillCurrent\(\)\)accepted=captureRef.current/);
+ assert.match(capture,/finally\s*\{[\s\S]*operation.finish\(\)/);
+ const cleanup=ui.slice(ui.indexOf("alive.current=false;subscription.remove()"),ui.indexOf("},[cancel,resetPreview,stop])"));
+ assert.match(cleanup,/photoOperation.current\?\.interrupt\(\)/);
+ assert.match(cleanup,/videoOperation.current\?\.interrupt\(\)/);
+ assert.doesNotMatch(cleanup,/Operation.current\?\.finish\(\)/);
 });

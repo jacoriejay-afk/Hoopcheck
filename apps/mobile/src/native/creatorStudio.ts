@@ -57,6 +57,11 @@ export function parseCreatorStudio(value:unknown,ownerId:string):CreatorStudioSt
   return {profileId:profileId as string,moderationStatus,creator:parseCreator(value.creator)};
 }
 
+/** A draft, unconfirmed write, or suspended account does not earn the tag. */
+export function creatorTagApproved(state:CreatorStudioState,owner:string):boolean {
+  return Boolean(owner&&state.profileId===owner&&state.moderationStatus==="normal"&&state.creator?.isPublished===true);
+}
+
 function studioUrl(origin:string):string{
   const url=new URL(origin);
   if(url.protocol!=="https:"||url.username||url.password||url.port||url.pathname!=="/"||url.search||url.hash)throw Error("Creator Studio unavailable");
