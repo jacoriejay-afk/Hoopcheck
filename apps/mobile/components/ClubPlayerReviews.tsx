@@ -36,10 +36,11 @@ export function ClubPlayerReviewCard({review,season,children}:{
   const t=useEntryTheme();
   const {language}=useNativeLanguage();
   const date=new Date(review.created_at);
+  const material={panel:t.surface,line:t.border,frame:t.accentSurface};
   const when=Number.isFinite(date.getTime())?new Intl.DateTimeFormat(language,{year:"numeric",month:"short",day:"numeric"}).format(date):null;
-  return <View style={{gap:t.spacing.sm,padding:t.spacing.md,backgroundColor: "transparent",borderBottomWidth: 1,borderColor:t.border,borderRadius: 0}}>
+  return <View style={{gap:t.spacing.sm,padding:t.spacing.md,backgroundColor:material.panel,borderWidth:1,borderColor:material.line,borderRadius:t.radius.card}}>
     <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",alignItems:"center",gap:8}}>
-      <TeamReviewStars rating={review.overall_rating}/>
+      <TeamReviewStars rating={review.overall_rating} prominent/>
       {season?<Text style={{...t.type.body,color:t.muted,flexShrink:1}}>{season}</Text>:null}
     </View>
     {review.title?<Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{review.title}</Text>:null}

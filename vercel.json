@@ -228,7 +228,10 @@
       "fix/build26-ios-turbomodule-crash": false,
       "fix/ios-feature-discovery-holds": false,
       "fix/temporarily-pause-game-schedule": false,
-      "fix/ios-apple-authenticator-handoff": false
+      "fix/ios-apple-authenticator-handoff": false,
+      "design/asphalt-home-native": false,
+      "polish/ios-tipoff-interaction": false,
+      "feature/share-1-branded-cards": false
     }
   }
 }

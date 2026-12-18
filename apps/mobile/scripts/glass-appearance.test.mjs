@@ -5,7 +5,7 @@ import { restorePreferences, createPreferenceWriter } from "../src/native/prefer
 import { subscribeThemePreference, getGlassPreference, setGlassPreference } from "../src/native/themePreference.ts";
 
 test("device preference survives save and reload without changing theme, lock or onboarding", async () => {
-  const before = { theme: "midnight", appLock: true, onboardingDone: true, haptics: false };
+  const before = { theme: "light", appLock: true, onboardingDone: true, haptics: false };
   let saved;
   const store = createPreferenceWriter(restorePreferences(JSON.stringify(before)), next => { saved = JSON.stringify(next); });
   await store.update({glass: "tinted"});

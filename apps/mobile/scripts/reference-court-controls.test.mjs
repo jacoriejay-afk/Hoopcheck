@@ -1,3 +1,4 @@
+import { asphaltHomeSurface } from "../src/native/asphaltHome.ts";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -18,7 +19,7 @@ function fixture({language="en",dark=false,width=390,fontScale=1,role}={}){
  const stubs={
   "react-native":native,"react-native-svg":{default:"Svg",Path:"Path"},"./CourtCardPress":{CourtCardPress:"Card"},
   "./BrandHeading":{BrandHeading:"BrandHeading"},"@expo/vector-icons":{Ionicons:"Icon"},"expo-router":{useRouter:()=>({push:dest=>calls.push(dest)})},
-  "../src/theme":{useEntryTheme:()=>theme},"../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
+  "../src/native/asphaltHome":{asphaltHomeSurface}, "../src/theme":{useEntryTheme:()=>theme},"../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
   "../src/native/NativeLanguageProvider":{useNativeLanguage:()=>({language})},
   "../src/native/languageCopy":{nativeDirection:lang=>lang==="ar"||lang==="he"?"rtl":"ltr"},
   "../src/native/featureCopy":{nativeFeatureText:(_,value)=>value},

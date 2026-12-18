@@ -1,3 +1,5 @@
+import { useEditorialType } from "../src/editorialType";
+import { NativeShareCard } from "./NativeShareCard";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useHaptics } from "../src/native/haptics";
@@ -60,6 +62,7 @@ export function TeamReferenceActions({ id, name, women = false }: { id: string; 
   return <View style={{ gap: 4 }}>
     <Text style={{ color: theme.muted, fontSize: 12 }}>{teamDetailText(language).disclaimer}</Text>
     <ShareSheet title={name} path={path} />
+    <NativeShareCard key={path} kind={women?"womens-team":"team"} id={id}/>
     {process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED === "true" && correction ? <Pressable accessibilityRole="link"
       style={{ minHeight: 44, justifyContent: "center" }}
       onPress={() => router.push({ pathname: "/account/support", params: { correctionKind: correction.kind, correctionId: correction.entityId } })}>
@@ -85,12 +88,23 @@ export function TeamReferenceTabs({ value, onChange, showRoster = true }: { valu
   </View>;
 }
 
-export function TeamReviewStars({ rating }: { rating: number | null }) {
+export function TeamReviewStars({ rating, prominent = false }: { rating: number | null; prominent?: boolean }) {
   const theme = useEntryTheme();
   const { language } = useNativeLanguage();
+  const type = useEditorialType();
   const copy = teamDetailText(language);
   if (rating == null || !Number.isFinite(rating) || rating < 0 || rating > 5) return <Text style={{ color: theme.muted, fontSize: 13 }}>{copy.missingRating}</Text>;
   const displayRating = formatNativeNumber(language, rating, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (prominent) {
+    const units = new Intl.NumberFormat(language, {minimumFractionDigits:1,maximumFractionDigits:1}).formatToParts(rating);
+    const numeralStyle=type("numbers",displayRating);
+    return <View accessible accessibilityLabel={copy.stars(displayRating, formatNativeNumber(language, 5))} style={{flexDirection:"row",alignItems:"baseline",gap:3}}>
+      <Text accessible={false} style={{...numeralStyle,fontSize:42,lineHeight:53,color:theme.foreground}}>
+        {units.map((unit,index)=><Text key={index} style={unit.type==="decimal"?{color:theme.accentText}:null}>{unit.value}</Text>)}
+      </Text>
+      <Text accessible={false} style={{...theme.type.caption,color:theme.muted}}>/{formatNativeNumber(language,5)}</Text>
+    </View>;
+  }
   return <View accessible accessibilityLabel={copy.stars(displayRating, formatNativeNumber(language, 5))} style={{ direction: nativeDirection(language), flexDirection: "row", gap: 3, alignItems: "center" }}>
     {[1, 2, 3, 4, 5].map(step => <Ionicons accessible={false} key={step} name={rating >= step ? "star" : rating >= step - .5 ? "star-half" : "star-outline"} size={14} color={theme.accentText} />)}
     <Text style={{ color: theme.foreground, marginStart: 4, fontWeight: "800" }}>{displayRating}</Text>

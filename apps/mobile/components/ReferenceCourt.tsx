@@ -105,18 +105,19 @@ export function ExploreDirectoryLink() {
   </CourtCardPress>;
 }
 
-export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFocus, onBlur, placeholder, inputLabel, clearLabel }: {
+export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFocus, onBlur, placeholder, inputLabel, clearLabel, asphalt = false }: {
   value:string;onChange:(value:string)=>void;onSubmit:()=>void;onClear?:()=>void;onFocus?:()=>void;onBlur?:()=>void;
-  placeholder?:string;inputLabel?:string;clearLabel?:string;
+  placeholder?:string;inputLabel?:string;clearLabel?:string;asphalt?:boolean;
 }) {
   const theme=useEntryTheme(),type=useEditorialType();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language),[focused,setFocused]=useState(false);
   const label=inputLabel??nativeFeatureText(language,"Search basketball directory");
   const hint=placeholder??nativeFeatureText(language,"Search teams, coaches, leagues…");
+  const material={panel:theme.surface,line:theme.border,frame:theme.accentSurface};
   const clearable=typeof onClear==="function";
   const showAction=!clearable||value.length>0;
-  return <View testID="court-search-field" style={[styles.search,{direction,borderBottomColor:focused?theme.accentText:theme.border}]}>
+  return <View testID="court-search-field" style={[styles.search,{direction,borderBottomColor:focused?theme.accentText:theme.border},asphalt?{paddingStart:10,paddingEnd:3,borderWidth:1,borderColor:focused?theme.accentText:material.line,borderRadius:10,backgroundColor:material.panel}:null]}>
     <Ionicons accessible={false} name="search-outline" size={18} color={focused?theme.accentText:theme.muted}/>
     <TextInput accessibilityLabel={label} value={value} onChangeText={onChange}
       onFocus={()=>{setFocused(true);onFocus?.();}} onBlur={()=>{setFocused(false);onBlur?.();}}
@@ -124,8 +125,8 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFoc
       returnKeyType="search" onSubmitEditing={onSubmit} autoCapitalize="none" autoCorrect={false} maxLength={100}
       style={{...styles.searchInput,...type("body",value||hint),color:theme.foreground,textAlign:direction==="rtl"?"right":"left"}}/>
     {showAction ? <Pressable accessibilityRole="button" accessibilityLabel={clearable ? (clearLabel??nativeFeatureText(language,"Clear search")) : nativeFeatureText(language,"Search")} onPress={clearable?onClear:onSubmit}
-      style={({pressed})=>({...styles.searchAction,backgroundColor:clearable?(pressed?theme.accentSurface:"transparent"):theme.button,opacity:pressed?.78:1})}>
-      <Ionicons accessible={false} name={clearable?"close":direction==="rtl"?"arrow-back":"arrow-forward"} size={19} color={clearable?theme.foreground:theme.onButton}/>
+      style={({pressed})=>({...styles.searchAction,backgroundColor:clearable||asphalt?(pressed?theme.accentSurface:"transparent"):theme.button,opacity:pressed?.78:1})}>
+      <Ionicons accessible={false} name={clearable?"close":direction==="rtl"?"arrow-back":"arrow-forward"} size={19} color={clearable?theme.foreground:asphalt?theme.accentText:theme.onButton}/>
     </Pressable> : <View accessible={false} pointerEvents="none" style={styles.searchAction}/>}
   </View>;
 }

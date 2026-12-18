@@ -24,6 +24,7 @@ test("web privacy requests pin the verified bearer and recheck the account befor
 const {NextRequest}=require('next/server');
 const owner='11111111-1111-4111-8111-111111111111',factor='22222222-2222-4222-8222-222222222222';
 const pendingSignup=compile('../lib/google-auth.ts');
+const shareCard=compile('../lib/share-card/index.ts');
 const token=(aal='aal1',role='authenticated')=>Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:owner,aal,role,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.fixture';
 function fixture({aal='aal1',enrolled=true,invalid=false}={}){
  const credential=token(aal);let verified=0,tableReads=0;
@@ -33,6 +34,7 @@ function fixture({aal='aal1',enrolled=true,invalid=false}={}){
   if(name==='@supabase/supabase-js')return{createClient:()=>client};
   if(name==='./lib/server/mfa-enforcement')return enforcement;
   if(name==='./lib/google-auth')return pendingSignup;
+  if(name==='./lib/share-card')return shareCard;
   return require(name);
  }).proxy;
  return{handler,client,credential,counts:()=>({verified,tableReads})};
