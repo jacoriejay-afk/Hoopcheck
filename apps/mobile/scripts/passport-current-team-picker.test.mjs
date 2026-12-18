@@ -44,6 +44,7 @@ test("the real picker searches both directories automatically and accepts a resu
  const option=label=>tree.root.findAllByType("Pressable").find(node=>node.findAllByType("Text").some(text=>text.props.children===label));
  const launch=option("Choose from team directory");
  assert.ok(launch);
+ assert.equal(launch.props.accessibilityLabel,"Choose from team directory");
  await act(async()=>launch.props.onPress());
  await act(async()=>{
   tree.root.findByType("TextInput").props.onChangeText("Tigers");

@@ -46,10 +46,12 @@ export function CurrentTeamPicker({ disabled, offline, onSelect }: { disabled: b
   }, [canSearch, input, filter, retry]);
   const close = () => { setOpen(false); setQuery(""); setResult(null); };
   return <>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open, disabled: disabled || offline }} disabled={disabled || offline}
+    <Pressable accessibilityRole="button" accessibilityLabel="Choose from team directory" accessibilityState={{ expanded: open, disabled: disabled || offline }} disabled={disabled || offline}
       onPress={() => { setFilter("all"); setOpen(true); }} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "space-between", backgroundColor: theme.elevatedSurface, borderRadius: theme.radius.control }}>
       <Text style={{ color: theme.foreground, flex: 1, fontWeight: "700" }}>Choose from team directory</Text>
-      <Ionicons name="chevron-down" size={18} color={theme.accentText} />
+      <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden={true}>
+        <Ionicons name="chevron-down" size={18} color={theme.accentText} />
+      </View>
     </Pressable>
     {open && !disabled ? <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: theme.background }}>

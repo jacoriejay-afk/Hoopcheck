@@ -47,6 +47,7 @@ function CurrentCareerPassport({owner}:{owner:string}){
   </> : <Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{failed?"Your career details couldn’t load.":"Loading career details…"}</Text>}
   {failed?<Button secondary onPress={()=>setAttempt(value=>value+1)}>Retry career details</Button>:null}
   <Button onPress={()=>router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
+  <Button secondary onPress={()=>router.push({pathname:"/players/[id]",params:{id:owner,section:"passport"}})}>View my Passport</Button>
   <Button secondary onPress={()=>router.push("/account/verification")}>Verification Center</Button>
  </GlassCard>;
 }

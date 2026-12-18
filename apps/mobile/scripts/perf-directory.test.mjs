@@ -81,7 +81,8 @@ test("mobile entry points prefetch on touch-down and persist only public team pr
  assert.match(search,/onPressIn=\{\(\)=>\{if\(group.kind==="teams"\|\|group.kind==="women"\)prefetchTeamDetail/);
  assert.match(search,/publicTeams=groups.filter\(group=>group.kind==="teams"\|\|group.kind==="women"\)/);
  assert.match(teams,/onPressIn=\{\(\)=>prefetchTeamDetail/);
- assert.match(profile,/if\(offline\|\|!activeScreen\)throw Error/);
+ assert.match(profile,/else if \(activeScreen\) void load\(\)/);
+ assert.match(profile,/if\(offline\)throw Error/);
  assert.doesNotMatch(read("../app/players.tsx"),/useCachedRead|readViewedDirectory/);
  assert.match(read("../src/native/network.tsx"),/event === "SIGNED_OUT"[\s\S]*?resetDirectoryPerformance\(true\)/);
 });

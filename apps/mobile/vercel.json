@@ -202,7 +202,8 @@
       "ops/reel-production-pilot-preflight": false,
       "ops/owner-reel-studio": false,
       "fix/member-web-header-row": false,
-      "fix/hoopcam-simple-editor": false
+      "fix/hoopcam-simple-editor": false,
+      "fix/build28-device-feedback": false
     }
   }
 }
