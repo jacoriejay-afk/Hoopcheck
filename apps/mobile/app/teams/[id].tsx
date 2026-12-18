@@ -1,3 +1,4 @@
+import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../../lib/career/team-review-eligibility";
 import { ClubBrandStudio } from "../../components/ClubBrandStudio";
@@ -37,6 +38,7 @@ const reviewOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://h
 type ReviewSummary = { id: string; overall_rating: number | null; title: string | null; body: string | null; created_at: string; player_season: string | null; is_anonymous: boolean };
 
 export default function TeamDetailScreen() {
+  const headerInset = useDetailHeaderInset();
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
@@ -111,7 +113,7 @@ export default function TeamDetailScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
-      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingBottom: 100 }]}>
+      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: headerInset, paddingBottom: 100 }]}>
         <OfflineBanner savedAt={null} /><DirectoryLastUpdated savedAt={savedAt}/>
         {currentTeam ? <Reveal key={currentTeam.id}><TeamReferenceHero team={currentTeam} /></Reveal> : null}
         {loading&&!currentTeam ? <Skeleton profile /> : !currentTeam&&offline ? <DirectoryOfflineState retry={()=>setRefreshId(value=>value+1)}/> : !currentTeam ? (
