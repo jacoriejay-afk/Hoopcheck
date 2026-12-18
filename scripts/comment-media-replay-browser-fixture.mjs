@@ -61,7 +61,7 @@ export function createCommentMediaReplay({baseURL, ownerToken, postId, parentId,
     calls.read++;
     assert.ok(committed,"No protected image read until the comment has an accepted binding");
     assert.deepEqual(data,{postId,commentId});
-    await route.fulfill({status:200,contentType:"image/png",headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff"},body:png});
+    await route.fulfill({status:200,contentType:"image/png",headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff","content-length":String(png.length)},body:png});
     return true;
   }
 
@@ -80,6 +80,14 @@ export function createCommentMediaReplay({baseURL, ownerToken, postId, parentId,
     await page.getByText(caption,{exact:true}).first().waitFor();
     assert.equal(calls.submit,2,"Exactly one deliberate retry");
     assert.ok(committed);
+    assert.equal(calls.read,0,"Published media still requires an explicit request");
+    await page.getByRole("button",{name:"View attachment",exact:true}).click();
+    const attachment=page.getByRole("img",{name:"Comment attachment",exact:true});
+    await attachment.waitFor();
+    assert.match(await attachment.getAttribute("src")??"",/^blob:/,"Never expose a provider URL");
+    assert.equal(calls.read,1,"Exactly one caller-scoped read");
+    await page.getByRole("button",{name:"Close attachment",exact:true}).click();
+    await attachment.waitFor({state:"hidden"});
   }
 
   return {intercept,checkReplay,calls,caption};

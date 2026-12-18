@@ -146,7 +146,7 @@ export async function uploadCommentAttachment(request:Request){
   if(!staged||staged.object_key!==objectKey||staged.storage_version!==null||staged.media_sha!==v.mediaDigest||staged.media_type!==v.contentType
   ||await authorize(s,c.signal)!==c.owner)return json("pending",409);
   // Upload once, privately. A timeout leaves its journal live for reconciliation.
-  const {error:uploadError}=await c.worker.storage.from(bucket).upload(objectKey,new Blob([new Uint8Array(canonical)]),{contentType:v.contentType,cacheControl:"0",upsert:false});
+  const {error:uploadError}=await c.worker.storage.from(bucket).upload(objectKey,new Blob([new Uint8Array(canonical)],{type:v.contentType}),{contentType:v.contentType,cacheControl:"0",upsert:false});
   if(uploadError)return json("pending",409);
   const result=await resume(c,admission,s,v.text);
   return result.status===200?json("committed",201,{commentId:(await result.json()).commentId}):result;

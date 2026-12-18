@@ -661,7 +661,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json","Cache-Control":"no-store"},
         body:JSON.stringify(mode==="presence"?{postId:checkPost,commentIds:ids}:{postId:checkPost,commentId:ids[0]})});
       if(signal.aborted||!sameAuthSessionToken(bearer,await token())||signal.aborted)throw new Error();
-      return {response:response as unknown as Response,url};
+      return {response:response as unknown as Response,url,stillCurrent:async()=>!signal.aborted&&sameAuthSessionToken(bearer,await token())&&!signal.aborted};
     });
   const commentChecks=useCommentChecks(supabase,"hoopfeed",uid,checkPost,checkRows.map(row=>row.id),commentActionsEnabled&&Boolean(checkPost));
   // A drag may warm exactly one regular feed page using the same authorized

@@ -230,7 +230,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
         body:JSON.stringify(mode==="presence"?{postId:openComments,commentIds:ids}:{postId:openComments,commentId:ids[0]})});
       await assertCurrentScope(session);
       if(signal.aborted||document.visibilityState!=="visible")throw new Error();
-      return {response,url};
+      return {response,url,stillCurrent:async()=>{
+        await assertCurrentScope(session);
+        return !signal.aborted&&document.visibilityState==="visible";
+      }};
     });
   const commentChecks=useCommentChecks(supabase,"hoopfeed",expectedOwner??undefined,openComments??undefined,(openComments?comments[openComments]??[]:[]).map(row=>row.id),commentActionsEnabled&&Boolean(access));
   async function shareComment(post:string,id:string){

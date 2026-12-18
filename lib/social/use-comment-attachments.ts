@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { approvedCommentAttachmentIds, privateCommentAttachmentImage } from "./comment-attachment";
 
-type AttachmentFetch = (path: "presence" | "read", commentIds: readonly string[], signal: AbortSignal) => Promise<{response: Response; url: string}>;
+type AttachmentFetch = (path: "presence" | "read", commentIds: readonly string[], signal: AbortSignal) => Promise<{response: Response; url: string; stillCurrent: () => Promise<boolean>}>;
 
 export function useCommentAttachments(scope: string, ids: readonly string[], active: boolean, request: AttachmentFetch) {
   const requested = ids.join(",");
@@ -27,9 +27,12 @@ export function useCommentAttachments(scope: string, ids: readonly string[], act
       for (let offset=0;offset<candidates.length;offset+=100) {
         if (controller.signal.aborted || current.current!==key) return;
         const batch = candidates.slice(offset,offset+100);
-        const {response,url}=await transport.current("presence",batch,controller.signal);
-        if (response.ok && !response.redirected && response.url===url)
-          approved.push(...approvedCommentAttachmentIds(await response.json(),batch));
+        const {response,url,stillCurrent}=await transport.current("presence",batch,controller.signal);
+        if (response.ok && !response.redirected && response.url===url) {
+          const exact = approvedCommentAttachmentIds(await response.json(),batch);
+          if (!await stillCurrent()) return;
+          approved.push(...exact);
+        }
       }
       if (!controller.signal.aborted && current.current===key) setKnown({key,ids:approved});
     })().catch(()=>{}).finally(()=>clearTimeout(timer));
@@ -47,8 +50,9 @@ export function useCommentAttachments(scope: string, ids: readonly string[], act
     setOpened({key,id:commentId});
     const timer=setTimeout(()=>controller.abort(),12000);
     void (async () => {
-      const {response,url}=await transport.current("read",[commentId],controller.signal);
+      const {response,url,stillCurrent}=await transport.current("read",[commentId],controller.signal);
       const uri=await privateCommentAttachmentImage(response,url,controller.signal);
+      if(!await stillCurrent()) throw new Error("Attachment unavailable");
       if(current.current===key && selected.current===controller && !controller.signal.aborted) setOpened({key,id:commentId,uri});
     })().catch(()=>{
       if(current.current===key && selected.current===controller) setOpened({key,id:commentId,failed:true});
