@@ -100,7 +100,7 @@ function RootLayout() {
 
   useEffect(() => {
     if (!sessionReady) return;
-    const currentRoute = pathname.split("/")[1] ?? "";
+    const currentRoute = segments[0]?.split("/")[0] || pathname.split("/")[1] || "";
     const inAppArea = ["dashboard", "team-hub", "fan-live", "notifications", "messages", "feed-welcome", "hoopgroups", "feed", "fan-feed", "reels", "account", "search", "teams", "womens", "leagues", "players", "player-market", "coaches", "choose-username", "settings", "membership", "pre-sign"].includes(currentRoute);
     // A restricted identity may be restored after the app is closed mid-signup.
     // Server-side role restrictions remain authoritative; this is navigation only.
@@ -114,7 +114,7 @@ function RootLayout() {
     if (pathname === "/account/policies") return;
     if (["about", "appearance", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
     const designProtected = currentRoute === "connections";
-    if (signedIn && pathname === "/") {
+    if (signedIn && pathname === "/" && (!currentRoute || currentRoute === "index")) {
       const target = takeDestination();
       router.replace((target ?? "/dashboard") as "/dashboard");
     }

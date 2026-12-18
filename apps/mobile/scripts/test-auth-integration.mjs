@@ -295,6 +295,10 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     [["auth", "callback"], true, []], [["auth", "callback"], false, []],
     [["reset-password"], true, []], [["sign-in"], true, []],
     [["dashboard"], false, ["/sign-in"]],
+    [["account/verification"], true, []],
+    [["account/verification"], false, ["/sign-in"]],
+    [[], true, ["/dashboard"]],
+    [["index"], true, ["/dashboard"]],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: signedIn ? "user" : null, error: null }], segments });
     f.effects.at(-1)();
@@ -313,10 +317,13 @@ test("native Arena chrome keeps a legible status bar and respects real Back hist
   const route={name:"womens/[id]"};
   const header=stack.props.screenOptions({route}).header;
   let historyBack=0;
-  const navigation={goBack:()=>historyBack++},options={title:"Team profile"};
+  let previousScreen=true;
+  const navigation={goBack:()=>historyBack++, canGoBack:()=>previousScreen},options={title:"Team profile"};
   header({navigation,options,route,back:{title:"Directory"}}).props.onBack();
-  assert.equal(historyBack,1);
+  header({navigation,options,route,back:undefined}).props.onBack();
+  assert.equal(historyBack,2);
   assert.deepEqual(f.calls.replace,[]);
+  previousScreen=false;
   header({navigation,options,route,back:undefined}).props.onBack();
   assert.deepEqual(f.calls.replace,["/womens"]);
 });
