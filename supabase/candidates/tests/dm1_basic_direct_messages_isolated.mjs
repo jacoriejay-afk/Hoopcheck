@@ -44,8 +44,8 @@ await db.exec(`
  (gen_random_uuid(),'${A}','${E}','accepted',now());
  select set_config('dm.session','yes',false),set_config('dm.mfa','yes',false);
 `);
-await db.exec(await readFile(new URL('../dm1_basic_direct_messages_review_only.sql',import.meta.url),'utf8'));
-await db.exec(await readFile(new URL('../dm1_account_privacy_review_only.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../../migrations/20261219090000_dm1_basic_direct_messages.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../../migrations/20261219090100_dm1_account_privacy.sql',import.meta.url),'utf8'));
 assert.equal(await value("select count(*)::int from pg_publication_tables where tablename='hoop_dm_signals'"),1);
 await db.exec('set role anon');
 await denied(()=>query('select public.hoop_dm_inbox()'));

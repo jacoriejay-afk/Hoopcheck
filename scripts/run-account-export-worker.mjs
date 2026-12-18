@@ -18,7 +18,20 @@ function serviceKeyDiagnostic(key,expectedRef){
  return null;
 }
 const allowed=new Set(["disabled","idle","ready","retry","failed"]);
-if(process.env.ACCOUNT_EXPORT_WORKER_ENABLED!=="true"){
+// Never treat a typo in a check command as permission to consume the queue.
+const args=process.argv?.slice(2)??[];
+if(args.length>0){
+ let status="config_checked_network_not_run";
+ if(args.length!==1||args[0]!=="--check-config")status="unsupported_arguments";
+ else if(process.env.ACCOUNT_EXPORT_WORKER_ENABLED!=="true")status="worker_not_armed";
+ else {
+  const ref=process.env.ACCOUNT_EXPORT_EXPECTED_PROJECT_REF;
+  const url=exportWorkerOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL,ref);
+  status=!url ? "project_url" : serviceKeyDiagnostic(process.env.SUPABASE_SERVICE_ROLE_KEY,ref) ?? status;
+ }
+ if(status==="config_checked_network_not_run")console.log("account_export_worker_preflight: "+status);
+ else { console.error("account_export_worker_preflight: "+status); process.exitCode=2; }
+}else if(process.env.ACCOUNT_EXPORT_WORKER_ENABLED!=="true"){
  console.log("account_export_worker: disabled");
 }else{
  try{

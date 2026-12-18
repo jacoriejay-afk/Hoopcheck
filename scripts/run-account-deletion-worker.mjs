@@ -19,7 +19,26 @@ function serviceKeyDiagnostic(key,expectedRef){
  return null;
 }
 const allowed=new Set(["disabled","idle","completed","retry","busy","aborted","error","limit"]);
-if(process.env.ACCOUNT_DELETION_WORKER_ENABLED!=="true"){
+// Never treat a typo in a check command as permission to consume the queue.
+const args=process.argv?.slice(2)??[];
+if(args.length>0){
+ let status="config_checked_network_not_run";
+ if(args.length!==1||args[0]!=="--check-config")status="unsupported_arguments";
+ else if(process.env.ACCOUNT_DELETION_WORKER_ENABLED!=="true")status="worker_not_armed";
+ else {
+  const ref=process.env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF;
+  const url="https://"+ref+".supabase.co";
+  const bound=/^[a-z0-9]{20}$/.test(ref??"")&&
+   (process.env.NEXT_PUBLIC_SUPABASE_URL===url||process.env.NEXT_PUBLIC_SUPABASE_URL===url+"/");
+  const version=process.env.ACCOUNT_DELETION_APPROVED_POLICY_VERSION;
+  status=!bound ? "project_url"
+   : serviceKeyDiagnostic(process.env.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY,ref)
+   ?? (!productionDeletionScope ? "reviewed_scope_missing"
+    : !version||version!==productionDeletionScope.policyVersion ? "policy_binding_mismatch" : status);
+ }
+ if(status==="config_checked_network_not_run")console.log("account_deletion_worker_preflight: "+status);
+ else { console.error("account_deletion_worker_preflight: "+status); process.exitCode=2; }
+}else if(process.env.ACCOUNT_DELETION_WORKER_ENABLED!=="true"){
  console.log("account_deletion_worker: disabled");
 }else{
  try{
