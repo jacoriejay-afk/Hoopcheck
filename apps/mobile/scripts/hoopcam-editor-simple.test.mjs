@@ -15,7 +15,7 @@ test("compact editing chrome preserves named accessible actions, large type and 
 
 test("Video Next opens a review not an export; only explicit consent for the same original starts rendering",()=>{
  const video=read("PrivateVideoCapture.tsx");
- assert.match(video,/disabled=\{busy\|\|!loaded\} onPress=\{confirmRender\}/);
+ assert.match(video,/disabled=\{busy\|\|!loaded\|\|previewFailed\} onPress=\{confirmRender\}/);
  const review=video.slice(video.indexOf(" const confirmRender="),video.indexOf(" const confirmDiscardRecording="));
  assert.match(review,/Alert.alert\(hoopCamStudioText\(language,"next"\),ct\("exportAsk"\)/);
  assert.match(review,/text:ft\("Cancel"\),style:"cancel"/);
@@ -25,7 +25,9 @@ test("Video Next opens a review not an export; only explicit consent for the sam
  assert.match(video,/!\(action==="render"\?approvedRender:consent\)/);
  assert.match(video,/consent:action==="render"\?approvedRender:consent/);
  assert.match(video,/fitVideo\?"Fill screen":"Fit entire video"/);
- assert.match(video,/message===socialFeedbackText\(language,"previewError"\)\?/);
+ assert.match(video,/previewFailed=failedPreview===previewKey/);
+ assert.match(video,/onFailure=\{\(\)=>setFailedPreview\(previewKey\)\}/);
+ assert.match(video,/previewFailed\?<Pressable[^\n]+accessibilityLabel="Retry preview"[^\n]+setPreviewVersion/);
  assert.match(video,/draftAction\("save"\)/);
 });
 test("Photo Next and draft remain separate and in the full preview editor",()=>{

@@ -123,6 +123,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false);
  const [previewVersion,setPreviewVersion]=useState(0);
+ const [failedPreview,setFailedPreview]=useState<string|null>(null);
  const [tool,setTool]=useState<StudioTool|null>(null);
  const [destination,setDestination]=useState<"feed"|"reels"|null>(null);
  const navigation=useNavigation();
@@ -373,7 +374,6 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    else router.navigate("/feed");
    clear();
   }
-  const failure=useCallback(()=>{setMessage(socialFeedbackText(language,"previewError"));},[language]);
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
   const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
  if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><ActivityIndicator color={t.accent} accessibilityLabel={ft("Loading…")}/></View>;
@@ -412,19 +412,21 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   if(!accessVerified)return accessPending;
   if(uri){
    const source=branded?.uri??uri;
+   const previewKey=source+":"+previewVersion;
+   const previewFailed=failedPreview===previewKey;
    const loaded=foreground&&routeFocused&&open===null;
    const interactiveTool=!branded&&(activeTool==="drawing"||activeTool==="text"||activeTool==="spotlight"||(activeTool==="stickers"&&advancedOverlay&&!!sticker));
    const renderStudio=(overlay:ReactNode,controls:ReactNode)=><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:"#090909"}}>
     <View onLayout={({nativeEvent:{layout}})=>setCanvas(old=>old.width===layout.width&&old.height===layout.height?old:{width:layout.width,height:layout.height})} style={{position:"absolute",top:0,bottom:0,left:0,right:0,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",overflow:"hidden"}}>
      <View style={{width:previewWidth,height:previewHeight,backgroundColor:"#090909"}}>
-      {loaded?<HoopCamVideoPreview key={source+":"+previewVersion} uri={source} editing={!branded} fill={!fitVideo} hideControls={interactiveTool||busy} onFailure={failure} onPlayback={value=>setPlayhead(old=>old.durationSeconds===value.durationSeconds&&(activeTool!=="timing"||old.currentSeconds===value.currentSeconds)?old:value)} onHandle={holdPlayback}/>:null}
+      {loaded?<HoopCamVideoPreview key={previewKey} uri={source} editing={!branded} fill={!fitVideo} hideControls={interactiveTool||busy} onFailure={()=>setFailedPreview(previewKey)} onPlayback={value=>setPlayhead(old=>old.durationSeconds===value.durationSeconds&&(activeTool!=="timing"||old.currentSeconds===value.currentSeconds)?old:value)} onHandle={holdPlayback}/>:null}
       {loaded&&!branded?<HoopCamPreviewLayers width={previewWidth} filter={filter} sticker={sticker} drawing={activeTool==="drawing"?[]:drawing} floatingText={floatingText} preset={preset} caption={caption}/>:null}
       {loaded?overlay:null}
       {loaded&&!branded&&advancedOverlay&&activeTool==="stickers"&&sticker?<HoopCamStickerDrag width={previewWidth} height={previewHeight} busy={busy} value={sticker} onChange={setSticker}/>:null}
      </View>
      <GlassSurface navigation darkChrome style={{position:"absolute",top:insets.top+8,left:10,right:10,borderRadius:18,padding:4}}>
       <View style={{flexDirection:"row",justifyContent:"space-evenly",alignItems:"center",gap:4}}>
-       {message===socialFeedbackText(language,"previewError")?<Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});setPreviewVersion(v=>v+1);}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh-outline" size={22} color="#fff"/></Pressable>:null}
+       {previewFailed?<Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setFailedPreview(null);setPlayhead({durationSeconds:0,currentSeconds:0});setPreviewVersion(v=>v+1);}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh-outline" size={22} color="#fff"/></Pressable>:null}
        <Pressable accessibilityRole="button" accessibilityLabel={fitVideo?"Fill screen":"Fit entire video"} onPress={()=>setFitVideo(value=>!value)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name={fitVideo?"expand-outline":"contract-outline"} size={20} color="#fff"/></Pressable>
        <Text accessibilityRole="header" numberOfLines={1} style={{...t.type.navigationTitle,color:"#fff",flexShrink:1,textAlign:"center"}}>{branded?"Preview":"HoopCam Studio"}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel="Record replacement" disabled={busy||open!==null} onPress={()=>void start()} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={22} color="#fff"/></Pressable>
@@ -439,6 +441,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
      redo={{label:hoopCamStudioText(language,"redo"),enabled:editHistory.future.length>0,run:()=>{editDispatch({type:"redo"});haptic("tab");}}}/>:null}
     {activeTool&&controls?<ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flexGrow:0,maxHeight:Math.max(90,Math.min(230,height*.27))}} contentContainerStyle={{gap:8,paddingHorizontal:14,paddingVertical:8,direction:nativeDirection(language)}}>{controls}</ScrollView>:null}
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(insets.bottom,8),gap:8}}>
+     {previewFailed?<Text accessibilityRole="alert" style={{color:t.foreground}}>{socialFeedbackText(language,"previewError")}</Text>:null}
      {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
      {branded?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
       <Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setConfirmedStoryReceipt(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}}>{ct("editAgain")}</Button>
@@ -450,7 +453,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
      </View>:<>
       <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:6}}>
        <Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>
-       <Button disabled={busy||!loaded} onPress={confirmRender}>{busy?ct("rendering"):hoopCamStudioText(language,"next")}</Button>
+       <Button disabled={busy||!loaded||previewFailed} onPress={confirmRender}>{busy?ct("rendering"):hoopCamStudioText(language,"next")}</Button>
       </View>
      </>}
     </GlassSurface>
