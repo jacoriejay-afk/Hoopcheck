@@ -884,7 +884,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(post.id,Date.now(),current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
             </View>
             <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && canWrite}
-              origin={origin} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
+              origin={origin} owner={uid??""} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
               token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid}
               disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} foreground={theme.foreground} muted={theme.muted} accent={theme.accent}
               onText={value=>editDraft(post.id,Date.now(),()=>value)} onCommitted={(_text,parentId)=>{

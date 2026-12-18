@@ -14,7 +14,7 @@ const videoPath = uid + "/22222222-2222-4222-8222-222222222222.mp4";
 const user = { id: uid, aud: "authenticated", role: "authenticated", user_metadata: {}, app_metadata: {} };
 const part = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 const expires_at = Math.floor(Date.now() / 1000) + 3600;
-const access_token = `${part({ alg: "HS256" })}.${part({ sub: uid, role: user.role, exp: expires_at })}.fixture`;
+const access_token = `${part({ alg: "HS256" })}.${part({ sub: uid, role: user.role, exp: expires_at, session_id: "11111111-1111-4111-8111-111111111112" })}.fixture`;
 const session = { user, access_token, refresh_token: "fixture", token_type: "bearer", expires_at, expires_in: 3600 };
 const subscription = { plan: "pro", status: "active", access_status: "active", current_period_end: null };
 const browser = await chromium.launch({

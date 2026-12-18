@@ -7,6 +7,12 @@ on:
       - supabase/candidates/standard_comment_checks_access_rollback_review_only.sql
       - scripts/test-comment-checks-isolated.mjs
       - scripts/test-comment-attachment-scope-isolated.mjs
+      - scripts/comment-attachment-inline-*.mjs
+      - scripts/test-comment-attachment-inline-export-actual-isolated.mjs
+      - scripts/test-comment-attachment-inline-route.mjs
+      - scripts/test-comment-attachment-client.mjs
+      - scripts/check-feed-publication-browser.mjs
+      - lib/server/comment-media-*.ts
       - scripts/test-comment-attachment-privacy-isolated.mjs
       - apps/mobile/components/FeedCommentAttachmentComposer.tsx
       - components/HoopFeedCommentAttachmentComposer.tsx
@@ -40,7 +46,7 @@ jobs:
           npm install --prefix "$package_dir" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
           export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="$package_dir/node_modules/@electric-sql/pglite/dist/index.js"
           node scripts/test-comment-checks-isolated.mjs
-          node --test scripts/test-comment-attachment-scope-isolated.mjs
+          node --test scripts/test-comment-attachment-privacy-isolated.mjs scripts/test-comment-attachment-inline-export-actual-isolated.mjs scripts/test-comment-attachment-client.mjs
           node --test scripts/test-account-export-v5-cutover-db.mjs
       - name: Verify exact first-party and native sign-in link ingress
         run: node --experimental-strip-types --test scripts/test-club-comment-share.mjs scripts/test-scoped-fan-comment-share.mjs apps/mobile/scripts/comment-share-links.test.mjs
@@ -110,4 +116,5 @@ jobs:
             sleep 2
           done
           curl --silent --fail --max-time 15 http://127.0.0.1:3000/ >/dev/null
+          node scripts/test-comment-attachment-inline-route.mjs
           node scripts/check-feed-publication-browser.mjs

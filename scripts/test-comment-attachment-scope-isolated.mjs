@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
+import {exerciseInlineAttachment} from "./comment-attachment-inline-fixture.mjs";
 
 const nativeModule=process.env.HOOPCHECK_DISPOSABLE_PG_MODULE;
 const {PGlite}=nativeModule?{}:await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@electric-sql/pglite");
@@ -210,6 +211,8 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
   await exec("delete from hoopcheck_deletion_private.frozen_accounts where owner_id=$1",[u(1)]);
   await db.exec("update hoopcheck_comment_attachment_private.journal set created_at=statement_timestamp()-interval '2 hours';");
   await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_publication_review_only.sql"));
+  await exerciseInlineAttachment({db,exec,read,setting,admit,claim,u,h});
+  await db.exec("update hoopcheck_comment_attachment_private.journal set created_at=statement_timestamp()-interval '2 hours';");
   const publish=(a,text="Great pass.")=>exec("select public.hoopfeed_comment_attachment_publish($1,$2,$3,$4,$5) id",[a,u(5),u(10),h,text]).then(x=>x[0].id);
   const presence=(p,ids)=>exec("select * from public.hoopfeed_comment_attachment_presence($1,$2)",[u(p),ids]);
   const locator=(p,c)=>exec("select * from public.hoopfeed_comment_attachment_committed_locator($1,$2)",[u(p),c]);

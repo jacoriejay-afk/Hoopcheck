@@ -76,6 +76,13 @@ export function createCommentMediaReplay({baseURL, ownerToken, postId, parentId,
     await retry.waitFor();
     assert.equal(await text.inputValue(),caption,"Ambiguous result keeps the exact draft");
     assert.deepEqual([calls.submit,calls.read],[1,0],"Pending media creates no public read");
+    const dialog=page.getByRole("dialog",{name:"Comments",exact:true});
+    await dialog.getByRole("button",{name:"Close",exact:true}).click();
+    await dialog.waitFor({state:"hidden"});
+    await page.getByRole("button",{name:/^View (?:[0-9]+ )?comments$/}).click();
+    await retry.waitFor();
+    assert.equal(await text.inputValue(),caption,"Closing comments must retain the exact pending caption");
+    assert.deepEqual([calls.submit,calls.read],[1,0],"Restoring must not send or read anything");
     await retry.click();
     await page.getByText(caption,{exact:true}).first().waitFor();
     assert.equal(calls.submit,2,"Exactly one deliberate retry");
