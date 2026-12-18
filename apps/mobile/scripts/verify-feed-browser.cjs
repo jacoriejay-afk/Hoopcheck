@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated browser fixture; no real account or backend. */
+const {fulfillUnreadCount}=require("./notification-count-fixture.cjs");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -132,6 +133,8 @@ async function fixture(browser,theme,allowed=true,state='normal'){
       if(table==='get_hoopfeed_poll_totals')return json([0,1].map(option_index=>({option_index,votes_count:vote===option_index?1:0,voted_by_me:vote===option_index})));
       if(table==='feed_post_comments')return json(comments);
       if(table==='notifications'){
+        if(method==="HEAD")return fulfillUnreadCount(route,{uid,token,count:read?0:1});
+        assert.equal(request.headers().authorization,"Bearer "+token);
         assert.equal(url.searchParams.get('user_id'),`eq.${uid}`);
         if(method==='PATCH'){assert.equal(url.searchParams.get('read_at'),'is.null');read=true;return json([{id:id(7)}]);}
         return json([{id:id(7),target_type:'team',target_id:id(6),notification_type:'review',title:'Fixture team review',body:'A team you follow has a new review.',read_at:read?'2026-11-18T12:00:00Z':null,created_at:'2026-11-18T11:00:00Z'}]);
@@ -266,11 +269,15 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     const tabHold=await verifyReelsHold("hoopreels-provider-hold",beforeTab);
     await tabHold.getByRole('button',{name:'Open HoopFeed',exact:true}).click();
     assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),'No legacy Reel catalog requests');
-    await page.getByTestId('orange-header-alerts').click();await page.getByText('Fixture team review',{exact:true}).waitFor();
+    const bell=page.getByTestId('orange-header-alerts');
+    await bell.getByTestId('header-unread-alert-count').getByText('1',{exact:true}).waitFor();
+    await bell.click();await page.getByText('Fixture team review',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Mark all as read',exact:true}).click();await page.getByRole('button',{name:'Unread',exact:true}).click();await page.getByText('No alerts in this category',{exact:true}).waitFor();
     await page.getByTestId('orange-dock-profile').click();await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();
     await page.getByTestId('orange-dock-explore').click();await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
     await page.getByRole('button',{name:'Home',exact:true}).and(page.getByTestId('orange-header-home')).click();await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor();
+    await page.getByTestId('orange-header-alerts').waitFor();
+    await page.getByTestId('header-unread-alert-count').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-${theme}.png`,fullPage:true});
     console.log(`PASS ${theme}: native feed moderation/draft/reply/check/save/poll/Reels provider hold/alerts/account/search/home`);
   }catch(error){console.log('Fixture failure URL:',page.url());console.log('Browser runtime errors:',errors);console.log(await page.locator('body').innerText());throw error;}finally{releaseComment();releaseCheck();await context.close();}
