@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import {isLegacyGifOnlyReply} from "../../../../apps/mobile/src/native/replyGifs";
 import { createClient } from "@supabase/supabase-js";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
@@ -458,6 +459,7 @@ export async function POST(request: Request) {
     }
 
     if (kind === "comment") {
+      if (isLegacyGifOnlyReply(text)) return NextResponse.json({allowed:false,message:"Add text to write a comment."},{status:400});
       if (!text || text.length > 1000) {
         return NextResponse.json({ allowed: false, message: "Write a comment of up to 1,000 characters." }, { status: 400 });
       }

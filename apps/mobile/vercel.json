@@ -178,6 +178,7 @@
       "design/asphalt-home-native": false,
       "polish/ios-tipoff-interaction": false,
       "feature/share-1-branded-cards": false,
+      "fix/hoopfeed-comment-polish": false,
       "perf/native-directory-perf-3": false,
       "feature/dm-1-basic-hoopchat": false
     }
