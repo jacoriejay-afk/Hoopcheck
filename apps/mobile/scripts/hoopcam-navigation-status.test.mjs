@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { hoopCamDockState } from "../src/native/hoopCamDockState.ts";
+
+const ready={owner:"a",lastReadyOwner:"a",securityPhase:"ready",checking:false,offline:false,ready:true};
+
+test("a same-owner page recheck retains the orange highlight and announces busy",()=>{
+ assert.deepEqual(hoopCamDockState(ready),{accent:true,busy:false});
+ assert.deepEqual(hoopCamDockState({...ready,checking:true,ready:false}),{accent:true,busy:true});
+ assert.deepEqual(hoopCamDockState({...ready,securityPhase:"loading",ready:false}),{accent:true,busy:true});
+ assert.deepEqual(hoopCamDockState({...ready,ready:false}),{accent:false,busy:false});
+});
+
+test("cold start, a different user, offline and blocked sessions never inherit the highlight",()=>{
+ for(const change of [{owner:"b",checking:true},{lastReadyOwner:null,checking:true},{offline:true,checking:true},{owner:null},{securityPhase:"challenge"},{securityPhase:"error"}]){
+  assert.equal(hoopCamDockState({...ready,ready:false,...change}).accent,false);
+ }
+});
+
+test("appearance never grants camera access or prompts an upgrade mid-check",()=>{
+ const read=(rel)=>readFileSync(new URL(rel,import.meta.url),"utf8");
+ const nav=read("../components/TabBar.tsx"),screen=read("../components/PrivateVideoCapture.tsx"),account=read("../src/native/useNativeAccount.ts");
+ assert.match(nav,/cameraUpgrade=!cameraStatus\.busy/);
+ assert.match(nav,/cameraAccent\?cameraFill/);
+ assert.match(nav,/busy:cameraBusy/);
+ assert.match(nav,/router\.navigate\(\{pathname:mainDockRoutes\.camera,params:\{capture:"1"\}\}\)/);
+ assert.match(account,/setLoading\(true\);\s*setAccount\(null\);\s*setRefresh/);
+ assert.match(screen,/grant=!checking&&!offline&&eligibleAccount/);
+ assert.match(screen,/accessVerified&&open!==null\?<HoopCheckCamera/);
+ assert.match(screen,/await verifyHoopCamEntry/);
+});

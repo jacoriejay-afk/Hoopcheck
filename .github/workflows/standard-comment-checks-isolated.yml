@@ -7,7 +7,7 @@ on:
       - supabase/candidates/standard_comment_checks_access_rollback_review_only.sql
       - scripts/test-comment-checks-isolated.mjs
       - scripts/test-comment-attachment-scope-isolated.mjs
-      - supabase/candidates/hoopfeed_comment_attachment_target_*
+      - supabase/candidates/hoopfeed_comment_attachment_*
       - scripts/test-account-export-v5-cutover-db.mjs
       - supabase/candidates/account_export_comment_checks_v5_*
       - supabase/tests/account_export_comment_checks_v5_isolated.sql

@@ -6,13 +6,17 @@ const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@el
 const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
 const u=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 
-test("comment attachment scope uses exact runtime and rollback is data-neutral",async()=>{
+test("comment attachment exact access, durable journal, erasure fencing and rollback in disposable Postgres",async()=>{
  const db=new PGlite();
  try{
   // Synthetic auth helpers only. Install the exact existing Checks migration
   // and the candidate; never clone production data or connect to production.
   await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
-    CREATE SCHEMA auth; CREATE SCHEMA private; CREATE SCHEMA hoopcheck_security;
+    CREATE SCHEMA auth; CREATE SCHEMA private; CREATE SCHEMA hoopcheck_security; CREATE SCHEMA hoopcheck_deletion_private;
+    CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid PRIMARY KEY);
+    CREATE TABLE auth.users(id uuid PRIMARY KEY, role text, banned_until timestamptz);
+    CREATE TABLE auth.sessions(id uuid PRIMARY KEY, user_id uuid, not_after timestamptz);
+    CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $SELECT jsonb_build_object('session_id',current_setting('fixture.session',true))$;
     GRANT USAGE ON SCHEMA auth,private,hoopcheck_security TO authenticated;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('fixture.actor',true),'')::uuid$$;
     CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('fixture.active',true)='yes'$$;
@@ -44,6 +48,8 @@ test("comment attachment scope uses exact runtime and rollback is data-neutral",
     ALTER TABLE public.feed_post_comments FORCE ROW LEVEL SECURITY;
     CREATE POLICY exact_comment_visibility ON public.feed_post_comments AS RESTRICTIVE FOR SELECT TO authenticated
       USING(id::text IS DISTINCT FROM current_setting('fixture.hidden_comment',true));
+    INSERT INTO auth.users VALUES ('${u(1)}','authenticated',NULL);
+    INSERT INTO auth.sessions VALUES ('${u(21)}','${u(1)}',NULL),('${u(22)}','${u(1)}',NULL);
     INSERT INTO profiles VALUES ('${u(1)}','normal',true,'player'),('${u(2)}','normal',true,'fan'),('${u(3)}','normal',true,'player'),('${u(4)}','normal',true,'coach');
     INSERT INTO fixture_membership_authorizations VALUES ('${u(1)}','premium','active',NULL,'active');
     INSERT INTO feed_posts VALUES ('${u(5)}','${u(3)}','approved',NULL,'discussion'),
@@ -75,6 +81,87 @@ test("comment attachment scope uses exact runtime and rollback is data-neutral",
   assert.equal(await target(5,10),false);
   await db.exec("RESET ROLE; DELETE FROM public.feed_post_archives; SET ROLE authenticated;");
   assert.equal(await target(5,10),true);
+  // Journal candidate remains off immediately after install.
+  await db.exec("RESET ROLE;");
+  await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_journal_review_only.sql"));
+  const h="a".repeat(64),media="b".repeat(64),other="c".repeat(64);
+  const admit=(request,atPost=5,atParent=10,hash=h)=>exec("select * from public.hoopfeed_comment_attachment_admit($1,$2,$3,$4)",[u(request),u(atPost),atParent===null?null:u(atParent),hash]).then(x=>x[0]);
+  const claim=(a,proof=90,hash=media)=>exec("select * from public.hoopfeed_comment_attachment_claim_review($1,$2,$3,$4,$5,$6)",[u(1),a,h,hash,"image/jpeg",u(proof)]).then(x=>x[0]);
+  const record=(a,obj,version="storage-v1")=>exec("select public.hoopfeed_comment_attachment_record_storage($1,$2,$3,$4,$5) ok",[u(1),a,obj,media,version]).then(x=>x[0].ok);
+  const seal=a=>exec("select public.hoopfeed_comment_attachment_seal_receipt($1) ok",[a]).then(x=>x[0].ok);
+  const abandon=(a,obj,version="storage-v1",fence=91)=>exec("select public.hoopfeed_comment_attachment_abandon($1,$2,$3,$4,$5,$6) lease",[u(1),a,obj,media,version,u(fence)]).then(x=>x[0].lease);
+  const settle=(a,lease,proof=92,version="storage-v1")=>exec("select public.hoopfeed_comment_attachment_settle_cleanup($1,$2,$3,$4,$5) ok",[u(1),a,lease,version,u(proof)]).then(x=>x[0].ok);
+  await setting("fixture.session",u(21));
+  await db.exec("SET ROLE authenticated;");
+  assert.equal((await admit(23)).outcome,"denied","installed journal remains disabled");
+  await assert.rejects(exec("select * from hoopcheck_comment_attachment_private.journal"));
+  await assert.rejects(claim(u(23)));
+  await db.exec("RESET ROLE; UPDATE hoopcheck_comment_attachment_private.policy SET enabled=true; SET ROLE authenticated;");
+  assert.equal((await admit(23,6)).outcome,"denied","cross-post parent cannot gain admission");
+  // Queue concurrent attempts at the singleton disposable backend. The same
+  // SQL takes the owner erasure lock before the database uniqueness fence.
+  const dupe=await Promise.all([admit(23),admit(23)]);
+  assert.deepEqual(dupe.map(item=>item.outcome).sort(),["admitted","existing"]);
+  const a=dupe[0].admission_id;
+  assert.equal(dupe[1].admission_id,a);
+  assert.equal((await admit(23,5,10,other)).outcome,"conflict");
+  await setting("fixture.session",u(22));
+  assert.equal((await admit(23)).outcome,"conflict","other session cannot replay the receipt");
+  await setting("fixture.session",u(21));
+  assert.equal(await seal(a),false,"no moderation/storage acknowledgement cannot seal");
+  await db.exec("RESET ROLE; SET ROLE service_role;");
+  await assert.rejects(seal(a));
+  const staged=await claim(a);
+  assert.equal(staged.outcome,"claimed");
+  assert.equal((await claim(a)).object_id,staged.object_id);
+  assert.equal((await claim(a,90,other)).outcome,"conflict");
+  assert.equal(await record(a,u(24)),false);
+  assert.equal(await record(a,staged.object_id),true);
+  assert.equal(await record(a,staged.object_id,"different-version"),false);
+
+  await db.exec("RESET ROLE; SET ROLE authenticated;");
+  await setting("fixture.mfa","no");assert.equal(await seal(a),false);
+  await setting("fixture.mfa","yes");
+  await setting("fixture.blocked",u(4));assert.equal(await seal(a),false);
+  await setting("fixture.blocked","");
+  assert.equal(await seal(a),true);
+  assert.equal(await seal(a),true,"seal is idempotent and writes no comment");
+  const b=(await admit(24)).admission_id;
+  for(let i=25;i<=30;i++)assert.equal((await admit(i)).outcome,"admitted");
+  assert.equal((await admit(31)).outcome,"limited");
+
+  await db.exec("RESET ROLE; SET ROLE service_role;");
+  assert.equal((await claim(b)).outcome,"conflict","moderation proof is single-use");
+  const abandoned=await claim(b,93);
+  assert.equal(await abandon(a,staged.object_id),null,"sealed receipt cannot enter generic cleanup");
+  assert.equal(await abandon(b,abandoned.object_id),null,"no abandonment of active in-flight object");
+  await db.exec("RESET ROLE;");
+  await exec("INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES ($1)",[u(1)]);
+  await db.exec("SET ROLE service_role;");
+  assert.equal(await record(b,abandoned.object_id),false,"erasure freeze fences further storage receipts");
+  assert.equal((await claim(b,93)).outcome,"denied");
+  const lease=await abandon(b,abandoned.object_id);
+  assert.ok(lease);
+  assert.equal(await abandon(b,abandoned.object_id),lease);
+  assert.equal(await abandon(b,abandoned.object_id,"storage-v1",94),null,"a different fence cannot steal cleanup lease");
+  assert.equal(await settle(b,u(95)),false);
+  assert.equal(await settle(b,lease,92,"wrong-version"),false);
+  assert.equal(await settle(b,lease),true);
+  assert.equal(await settle(b,lease),true);
+  assert.equal(await settle(b,lease,96),false);
+  await db.exec("RESET ROLE; SET ROLE authenticated;");
+  assert.equal(await seal(a),false,"a previously sealed receipt does not bypass erasure freeze");
+  assert.equal((await admit(33)).outcome,"denied");
+  await db.exec("RESET ROLE;");
+  assert.equal((await exec("select count(*)::int n from public.feed_post_comments"))[0].n,2,"journal never publishes anything");
+  await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_journal_rollback_review_only.sql"));
+  assert.deepEqual(await exec("select stage from hoopcheck_comment_attachment_private.journal where admission_id in ($1,$2) order by stage",[a,b]),[{stage:"removed"},{stage:"sealed"}]);
+  await db.exec("SET ROLE authenticated;");
+  await assert.rejects(admit(34)); await assert.rejects(seal(a));
+  await db.exec("RESET ROLE; SET ROLE service_role;");
+  await assert.rejects(claim(b,93)); await assert.rejects(record(b,abandoned.object_id));
+  assert.equal(await settle(b,lease),true,"rollback leaves proven cleanup reconciliation available");
+  await db.exec("RESET ROLE; SET ROLE authenticated;");
   // The candidate rollback must preserve existing exact links and content.
   await db.exec("RESET ROLE;");
   await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_target_rollback_review_only.sql"));

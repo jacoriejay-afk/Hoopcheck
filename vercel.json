@@ -4,6 +4,7 @@
     "deploymentEnabled": {
       "main": false,
       "feature/moderated-comment-media": false,
+      "fix/team-review-eligibility": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,
@@ -234,6 +235,7 @@
       "polish/ios-tipoff-interaction": false,
       "feature/share-1-branded-cards": false,
       "fix/hoopfeed-comment-polish": false,
+      "fix/hoopcam-preview-stability": false,
       "perf/native-directory-perf-3": false,
       "feature/dm-1-basic-hoopchat": false,
       "fix/arena-area-team-discovery": false
