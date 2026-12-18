@@ -162,5 +162,52 @@ assert.equal(await value('select count(*)::int from public.profile_reports'),0);
 await db.exec('rollback');
 assert.equal(await value('select count(*)::int from public.profile_reports'),1);
 assert.equal(await value('select count(*)::int from hoop_dm_private.messages'),2);
-console.log('DM-1 disposable Postgres: RPC auth, consent isolation, pair uniqueness, search privacy, idempotency, limits, cursor, unread, signals, block/report, MFA/session, private author-only export and retention preflight passed');
+// The reported pair is still blocked and its evidence remains untouched.
+await denied(()=>value('select hoop_dm_private.prepare_survivor_history($1)',A),'55000');
+assert.equal(await value('select count(*)::int from public.profile_reports'),1);
+assert.equal(await value('select count(*)::int from hoop_dm_private.erasure_threads'),0);
+
+// A separate unreported pair drives the approved erase/archive transaction.
+const clean=(await query('insert into hoop_dm_private.conversations(participant_a_id,participant_b_id,started_by) values ($1,$2,$2) returning id',D,E))[0].id;
+await query('insert into hoop_dm_private.messages(id,conversation_id,sender_id,body) values (gen_random_uuid(),$1,$2,$3),(gen_random_uuid(),$1,$4,$5)',clean,D,'removed author',E,'own message');
+await denied(()=>value('select hoop_dm_private.prepare_survivor_history($1)',D));
+await query('insert into hoopcheck_deletion_private.frozen_accounts values ($1)',D);
+await denied(()=>db.transaction(async tx=>{
+ await tx.query('select hoop_dm_private.prepare_survivor_history($1)',[D]);
+}),'55000');
+assert.equal(await value('select count(*)::int from hoop_dm_private.erasure_threads'),0);
+assert.equal(await value('select count(*)::int from hoop_dm_private.messages where conversation_id=$1',clean),2);
+await db.transaction(async tx=>{
+ const result=await tx.query('select hoop_dm_private.prepare_survivor_history($1) as copied',[D]);
+ assert.equal(Number(result.rows[0].copied),1);
+ const held=await tx.query("select count(*)::int as n from pg_locks where pid=pg_backend_pid() and mode='ShareRowExclusiveLock' and granted and relation in ('public.profile_reports'::regclass,'hoop_dm_private.messages'::regclass,'hoop_dm_private.conversations'::regclass,'hoopcheck_deletion_private.frozen_accounts'::regclass)");
+ assert.equal(held.rows[0].n,4);
+ await tx.query('delete from public.profiles where id=$1',[D]);
+});
+assert.equal(await value('select count(*)::int from hoop_dm_private.conversations where id=$1',clean),0);
+assert.equal(await value('select count(*)::int from hoop_dm_private.messages where conversation_id=$1',clean),0);
+assert.equal(await value('select count(*)::int from public.profile_reports'),1);
+await actor(E);
+let history=await query('select * from hoop_dm_private.read_erasure_history($1)',clean);
+assert.deepEqual(history.map(x=>[x.sender_id,x.body]),[[E,'own message']]);
+const survivorExport=await query("select payload from hoop_dm_private.export_owned('owned-records-v7-basic-dm',$1)",E);
+assert.deepEqual(survivorExport.map(x=>[x.payload.id,x.payload.body]),[[history[0].id,'own message']]);
+assert.deepEqual(Object.keys(survivorExport[0].payload).sort(),['body','created_at','id']);
+await db.exec('set role authenticated');
+await denied(()=>query('select * from hoop_dm_private.read_erasure_history($1)',clean));
+await denied(()=>query('select * from hoop_dm_private.erasure_messages'));
+await denied(()=>value('select public.hoop_dm_send($1,$2,$3)',clean,M,'Not writable'));
+await denied(()=>value('select public.hoop_dm_report($1,$2)',clean,'No report route'));
+await db.exec('reset role');
+await query('delete from hoopcheck_deletion_private.frozen_accounts where owner_id=$1',A);
+await actor(A);
+assert.deepEqual(await query('select * from hoop_dm_private.read_erasure_history($1)',clean),[]);
+await actor(E);
+await db.exec("select set_config('dm.mfa','no',false)");
+await denied(()=>query('select * from hoop_dm_private.read_erasure_history($1)',clean));
+await db.exec("select set_config('dm.mfa','yes',false)");
+await query('delete from public.profiles where id=$1',E);
+assert.equal(await value('select count(*)::int from hoop_dm_private.erasure_threads'),0);
+assert.equal(await value('select count(*)::int from hoop_dm_private.erasure_messages'),0);
+console.log('DM-1 disposable Postgres: RPC auth, consent isolation, pair uniqueness, search privacy, idempotency, limits, cursor, unread, signals, block/report, MFA/session, private author-only export, read-only survivor archive, and retention preflight passed');
 } finally { await db.close(); }
