@@ -2,6 +2,7 @@
 import { useEffect,useRef,useState } from "react";
 import { supabase } from "../lib/supabase";
 import {loadExportMedia,downloadExportMediaToSink,type ExportMediaManifest,type ExportMediaItem} from "../apps/mobile/src/native/accountExportMedia";
+const commentMediaV9=process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true";
 const mediaEnabled=process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_MEDIA_ENABLED==="true";
 
 import {requestDurableExport,type ExportJob,type ExportAction} from "../apps/mobile/src/native/accountExport";
@@ -35,7 +36,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
     if(verified.error||verified.data.user?.id!==uid||latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==token||!active.current||c.signal.aborted)throw Error("account");
    };
    await verify();
-   const result=await requestDurableExport(window.location.origin,token,kind,id,cursor,c.signal);
+   const result=await requestDurableExport(window.location.origin,token,kind,id,cursor,c.signal,undefined,commentMediaV9);
    await verify();
    if(result.kind==="page"){
     const value=result.value;

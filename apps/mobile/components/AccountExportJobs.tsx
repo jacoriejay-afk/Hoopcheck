@@ -11,6 +11,7 @@ import {readWithDeadline} from "../src/native/readDeadline";
 import {requestDurableExport,type ExportAction,type ExportJob} from "../src/native/accountExport";
 
 import {loadExportMedia,downloadExportMediaToSink,type ExportMediaManifest,type ExportMediaItem} from "../src/native/accountExportMedia";
+const commentMediaV9=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true";
 const mediaEnabled=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_MEDIA_ENABLED==="true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}){
@@ -49,7 +50,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     if(identity.error||identity.data.user?.id!==owner||latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token||!active())throw Error("Account changed.");
    };
    await verify();
-   const result=await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch);
+   const result=await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch,commentMediaV9);
    await verify();
    if(result.kind==="page"){
     if(Platform.OS==="web"||!await Sharing.isAvailableAsync())throw Error("Private sharing unavailable.");

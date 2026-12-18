@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import {validateExportResponse,type ExportAction} from "../../../../apps/mobile/src/native/accountExport";
+import {ACCOUNT_EXPORT_SCOPE_HEADER,COMMENT_MEDIA_EXPORT_SCOPE,validateExportResponse,type ExportAction} from "../../../../apps/mobile/src/native/accountExport";
 import {readBoundedExportJson} from "../../../../lib/server/account-export-input";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 
@@ -44,7 +44,11 @@ export async function POST(request:Request){
   if(!enabled())return fail(503);
   const result=await scoped.rpc("account_export_job",{p_action:body.action,p_job:body.job,p_after:after}).abortSignal(deadline);
   if(result.error||deadline.aborted)return fail(result.error?.code==="42501"?403:503);
-  const parsed=validateExportResponse(result.data,body.action as ExportAction,body.job,after);
+  // Capability affects result decoding only. The DB owner/session, job scope
+  // policy and independently reviewed scheduler are still authoritative.
+  const v9Allowed=process.env.ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true"&&
+   request.headers.get(ACCOUNT_EXPORT_SCOPE_HEADER)===COMMENT_MEDIA_EXPORT_SCOPE;
+  const parsed=validateExportResponse(result.data,body.action as ExportAction,body.job,after,Date.now(),v9Allowed);
   const data=parsed.value;
   if(await verify()!==owner||deadline.aborted)return fail(403);
   if(parsed.kind==="page"&&Date.parse(parsed.value.expires_at)<=Date.now())return fail(403);

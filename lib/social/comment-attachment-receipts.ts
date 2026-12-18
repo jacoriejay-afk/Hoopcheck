@@ -1,6 +1,6 @@
 // Opaque restart receipts only. No media, captions, URI, auth tokens, or raw
 // identity values enter persistence. Access still requires the current server session.
-export const COMMENT_ATTACHMENT_RECEIPT_KEY="hoopcheck.comment-attachment-receipts.v1";
+export const COMMENT_ATTACHMENT_RECEIPT_KEY="hoopcheck-comment-attachment-receipts-v1";
 export const COMMENT_ATTACHMENT_RECEIPT_MS=20*60_000;
 const MAX_ENTRIES=4;
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
