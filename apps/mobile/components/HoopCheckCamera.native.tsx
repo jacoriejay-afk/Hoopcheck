@@ -6,12 +6,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
-import { AppState, AccessibilityInfo, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { AppState, AccessibilityInfo, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraMode, type CameraType, type FlashMode } from "expo-camera";
 import { preparePhoto } from "../src/native/mediaSelection";
-import { CAMERA_MAX_BYTES, CAMERA_MAX_SECONDS, CAMERA_READY_DEADLINE_MS, createCameraPreviewGate, discardCameraFile, isCameraCacheFile, prepareCameraVideo, type NativeCapture } from "../src/native/cameraCapture";
+import { CAMERA_MAX_BYTES, CAMERA_MAX_SECONDS, CAMERA_READY_DEADLINE_MS, createCameraPreviewGate, discardCameraFile, isCameraCacheFile, keepCameraPreviewForMode, prepareCameraVideo, type NativeCapture } from "../src/native/cameraCapture";
 import { tokens } from "../src/theme";
 import { GlassSurface } from "./GlassSurface";
 import { Ionicons } from "@expo/vector-icons";
@@ -250,7 +250,13 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
    }
   }
   const galleryChoices=galleryMenu?<GlassSurface navigation darkChrome style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8,borderRadius:18,padding:6}}><CameraControl label={ct("photo")} onPress={()=>void pickFromGallery("photo")} disabled={busy}/><CameraControl label={ct("video")} onPress={()=>void pickFromGallery("video")} disabled={busy}/></GlassSurface>:null;
-  function setCameraMode(value:CameraMode){if(locked.current||audioRequest.current||closing.current||mode===value||fixedMode)return;resetPreview();setTorch(false);setMode(value);}
+  function setCameraMode(value:CameraMode) {
+    if(locked.current||audioRequest.current||closing.current||mode===value||fixedMode)return;
+    if(!keepCameraPreviewForMode(Platform.OS,cameraCycle.current.canCapture(previewRevision)))resetPreview();
+    else setMessage("");
+    setTorch(false);
+    setMode(value);
+  }
   function flip(){if(locked.current||audioRequest.current||closing.current)return;resetPreview();setZoom(0);setFlash("off");setTorch(false);setFacing(f=>f==="back"?"front":"back");}
   async function toggleAudio(){
     if(!alive.current||locked.current||audioRequest.current||closing.current)return;
@@ -273,7 +279,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
         <CameraControl label={ct("closeCamera")} onPress={cancel}/>
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
       </ScrollView></SafeAreaView>:<>
-        {!galleryPicking?<CameraView key={mode+":"+facing+":"+previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} enableTorch={!verification&&facing==="back"&&mode==="video"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} onCameraReady={()=>{if(alive.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewFailed(false);}}} onMountError={()=>{if(alive.current&&cameraCycle.current.fail(previewRevision)){setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />:null}
+        {!galleryPicking?<CameraView key={previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={mode} flash={facing==="back"&&mode==="picture"?flash:"off"} enableTorch={!verification&&facing==="back"&&mode==="video"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} onCameraReady={()=>{if(alive.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewFailed(false);}}} onMountError={()=>{if(alive.current&&cameraCycle.current.fail(previewRevision)){setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />:null}
         {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!locked.current} onMoveShouldSetResponder={()=>!locked.current} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
         <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <View pointerEvents="box-none" style={{flexDirection:"row",direction:nativeDirection(language),alignItems:"center",justifyContent:"space-between",padding:shortViewport?6:12,gap:6}}>
