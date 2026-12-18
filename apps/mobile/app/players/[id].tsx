@@ -1,3 +1,5 @@
+import { useNativeVolume01Display } from "../../components/Volume01Rewards";
+import { displayLabel,styleColor } from "../../../../lib/rewards/volume01";
 import { canEnterNativeReels } from "../../src/native/nativeReelCatalog";
 import {readAuthorizedPlayer,BlockedPlayerProfile} from "../../src/native/playerProfilePrefetch";
 import {nativeBasicDmEnabled} from "../../components/NativeDirectMessages";
@@ -88,6 +90,8 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab }: { viewer: PlayerV
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const reportInFlight = useRef(false);
   const activeScreen=useActiveScreen();
+  const seasonalDisplay=useNativeVolume01Display(viewerId,id,activeScreen&&!offline&&player?.id===id);
+  const seasonalColor=styleColor(seasonalDisplay),seasonalLabel=displayLabel(seasonalDisplay);
   const [confirmBlock,setConfirmBlock]=useState(false),[blockBusy,setBlockBusy]=useState(false),[blockError,setBlockError]=useState("");
   const blockLock=useRef(false),live=useRef(false);
   useEffect(()=>{live.current=activeScreen;return()=>{live.current=false;};},[activeScreen]);
@@ -195,14 +199,15 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab }: { viewer: PlayerV
               <View style={{width:"100%",gap:theme.spacing.sm}}>
                 <TipOffPanel testID="player-registry-hero" style={{minHeight:108,paddingVertical:14,gap:10}}>
                   <View style={{flexDirection:compactHero?"column":"row",alignItems:compactHero?"flex-start":"center",gap:11}}>
-                    <View style={{padding:2,borderRadius:60,borderWidth:2,borderColor:theme.accent,backgroundColor:theme.surface}}><ProfileAvatar url={player.avatar_url} name={name} size={compactHero?56:72}/></View>
+                    <View style={{padding:2,borderRadius:60,borderWidth:seasonalColor?3:2,borderColor:seasonalColor||theme.accent,backgroundColor:theme.surface}}><ProfileAvatar url={player.avatar_url} name={name} size={compactHero?56:72}/></View>
                     <View style={{flex:compactHero?undefined:1,minWidth:0,alignSelf:compactHero?"stretch":"auto",gap:4}}>
                       <BrandHeading accessibilityRole="header" size="hero" accessibilityLabel={name}>{name}</BrandHeading>
                       <Text style={{...theme.type.metadata,color:theme.muted}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
                       {player.country?<Text style={{...theme.type.metadata,color:theme.foreground}}>{[countryFlag(player.country),player.country].filter(Boolean).join(" ")}</Text>:null}
                     </View>
                   </View>
-                  {player.id===id&&viewerId?<PublicPremiumProfileBadge viewer={viewerId} profileId={player.id} active={activeScreen&&!offline}/>:null}
+                  {seasonalLabel&&<Text style={{color:theme.accentText,fontWeight:"800",fontSize:12}}>VOL. 01 · {seasonalLabel}</Text>}
+              {player.id===id&&viewerId?<PublicPremiumProfileBadge viewer={viewerId} profileId={player.id} active={activeScreen&&!offline}/>:null}
                   <FoundingMemberBadge key={viewerId+":"+player.id} userId={player.id} activeScreen={activeScreen&&!offline&&account?.user.id===viewerId} revision={refreshId+revision} publicProfile={player.id!==viewerId} />
                   {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color={theme.accentText}/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:theme.accentText,fontWeight:"800"}}>VERIFIED</Text></View> : null}
                 </TipOffPanel>

@@ -15,14 +15,14 @@ function native(){
  const exportsCache=new Map();
  const app={currentState:"active",addEventListener(_name,handler){listener=handler;return {remove:()=>{listener=undefined;}};}};
  const handle={stopRecording(){stopped++;},recordAsync(){return new Promise(resolve=>{settle=resolve;});}};
- const Camera=React.forwardRef((props,ref)=>{
+ const Camera=React.forwardRef(function MockCamera(props,ref){
   React.useImperativeHandle(ref,()=>handle,[]);
   React.useEffect(()=>{version++;},[]);
   return React.createElement("NativeCamera",props);
  });
  const getPermission=async()=>{permissionReads++;return {granted:true};};
  const rn={AppState:app,View:"View",Text:"Text",Pressable:"Pressable",Modal:"Modal",ScrollView:"ScrollView",StyleSheet:{absoluteFill:{}},Platform:{OS:"ios"},AccessibilityInfo:{isReduceMotionEnabled:async()=>true},useWindowDimensions:()=>({height:760})};
- const component=(name)=>(props)=>React.createElement(name,props);
+ const component=(name)=>function MockNativeComponent(props){return React.createElement(name,props);};
  function local(rel){
   if(exportsCache.has(rel))return exportsCache.get(rel);
   const mod={exports:{}};exportsCache.set(rel,mod.exports);

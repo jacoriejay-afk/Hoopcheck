@@ -1,3 +1,5 @@
+import { Volume01Shortcut,useNativeVolume01Display } from "../components/Volume01Rewards";
+import { displayLabel,styleColor } from "../../../lib/rewards/volume01";
 import { NativeProfilePosts } from "../components/NativeProfilePosts";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
@@ -122,6 +124,8 @@ export default function AccountScreen() {
   );
   const {offline}=useNetwork();
   const activeScreen=useActiveScreen();
+  const seasonalDisplay=useNativeVolume01Display(owner??null,owner??"",activeScreen&&!offline);
+  const seasonalColor=styleColor(seasonalDisplay),seasonalLabel=displayLabel(seasonalDisplay);
   const [appearanceRevision,setAppearanceRevision]=useState(0);
   const [openPostsFor,setOpenPostsFor]=useState<string|null>(null);
   const [appearance,setAppearance]=useState<{owner:string;value:ProfileAppearance}|null>(null);
@@ -243,7 +247,7 @@ export default function AccountScreen() {
                 </Pressable>
               </View>
               <View style={{marginTop:-34,paddingHorizontal:8,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",gap:8}}>
-                <View style={{padding:3,backgroundColor:theme.background,borderColor:theme.accent,borderWidth:2,borderRadius:55}}>
+                <View style={{padding:3,backgroundColor:theme.background,borderColor:seasonalColor||theme.accent,borderWidth:seasonalColor?3:2,borderRadius:55}}>
                   <ProfileAvatar deferFallback size={ownAppearance?.layout==="compact"?58:ownAppearance?.layout==="showcase"?87:76} name={name} url={ownIdentity?.avatarUrl ?? null} identityPending={!ownIdentity}/>
                 </View>
               </View>
@@ -262,6 +266,8 @@ export default function AccountScreen() {
                   {activeScreen&&!offline?<CreatorProfileTag key={account.user.id} owner={account.user.id} label={ft("Creator")}/>:null}
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
                 </View>
+                {seasonalLabel&&<Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>VOL. 01 · {seasonalLabel}</Text>}
+                <Volume01Shortcut owner={account.user.id} active={activeScreen&&!offline}/>
                 <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>:null}

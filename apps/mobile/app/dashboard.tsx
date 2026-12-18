@@ -1,3 +1,4 @@
+import { Volume01Shortcut } from "../components/Volume01Rewards";
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
@@ -151,6 +152,7 @@ export default function DashboardScreen() {
                 style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}>
                 <Ionicons name="search-outline" size={22} color={theme.foreground}/>
               </CourtPress>
+              {currentAccount&&width>=400&&<Volume01Shortcut owner={currentAccount.user.id} active={activeChrome} iconOnly/>}
               <AlertBell ink={theme.foreground} onOpen={()=>setMenuOpen(false)} />
               <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
@@ -169,6 +171,7 @@ export default function DashboardScreen() {
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 18, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
+            {currentAccount&&width<400&&<Volume01Shortcut owner={currentAccount.user.id} active={activeChrome}/>}
             <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.hasPaidMembership?currentAccount.tier:"free",role:accountType} : undefined} pending={!currentAccount} />
 
           </View>

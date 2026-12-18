@@ -56,16 +56,20 @@ test("Profile surfaces existing destinations without granting access to held too
 });
 
 
-test("production enables the existing Premium Market and follower photo Story entry points without opening other release channels",()=>{
+test("production enables the existing Premium Market and eligible community photo Story entry points without opening other release channels",()=>{
   const eas=JSON.parse(readFileSync(new URL("../eas.json",import.meta.url),"utf8"));
   const transport=readFileSync(new URL("../src/native/playerMarketTransport.ts",import.meta.url),"utf8");
   const access=readFileSync(new URL("../src/native/playerMarketAccess.ts",import.meta.url),"utf8");
   assert.equal(eas.build.production.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_MARKET_ENABLED,"true");
   assert.equal(eas.build.production.env.EXPO_PUBLIC_HOOPCHECK_PHOTO_STORIES_ENABLED,"true");
-  assert.equal(eas.build.production.env.EXPO_PUBLIC_HOOPCHECK_COMMUNITY_PHOTO_STORIES_ENABLED,"false");
+  assert.equal(eas.build.production.env.EXPO_PUBLIC_HOOPCHECK_COMMUNITY_PHOTO_STORIES_ENABLED,"true");
+  for(const key of ["EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED","EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED"]){
+    assert.notEqual(eas.build.production.env[key],"true");
+  }
   for(const profile of ["development","preview","build25-private-ios","build25-private-android"]){
     assert.notEqual(eas.build[profile].env?.EXPO_PUBLIC_HOOPCHECK_PLAYER_MARKET_ENABLED,"true");
     assert.notEqual(eas.build[profile].env?.EXPO_PUBLIC_HOOPCHECK_PHOTO_STORIES_ENABLED,"true");
+    assert.notEqual(eas.build[profile].env?.EXPO_PUBLIC_HOOPCHECK_COMMUNITY_PHOTO_STORIES_ENABLED,"true");
   }
   assert.match(transport,/MARKET_CLIENT_ACCEPTED:boolean=process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_MARKET_ENABLED==="true"/);
   assert.match(access,/hasActiveMarketPremium\(membership.data\) \? \{kind:"eligible"/);
