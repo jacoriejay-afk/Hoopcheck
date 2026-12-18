@@ -9,7 +9,12 @@ async function verify(browser,theme,role='player'){
  let countryPublic=false,following=false;const queries=[],errors=[],followWrites=[];
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());if(url.origin===new URL(base).origin)return route.continue();const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
-  if(request.method()==='OPTIONS')return json({});
+  if(request.method()==='OPTIONS'){
+   if(url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/follow_relationships'){
+    return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, DELETE, OPTIONS'}});
+   }
+   return json({});
+  }
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture viewer',accountType:role},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:role==='player',canWriteHoopFeed:role==='player',canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:role==='fan'}});
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user);
@@ -78,8 +83,12 @@ async function verify(browser,theme,role='player'){
    await page.getByText('Player profiles are unavailable for fan accounts.',{exact:true}).waitFor();assert.deepEqual(queries,[]);await page.goto(`${base}/players/${target}`);await page.getByText('Player profiles are unavailable for fan accounts.',{exact:true}).waitFor();assert.deepEqual(queries,[]);
   }else{
    await page.getByPlaceholder('Enter a name or @username').fill('@player_one');await page.getByText('Fixture Visible Player',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('Fixture Visible Player',{exact:true}).click();await page.getByText('Public fixture biography',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('Verified professional player',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/player-profile-${theme}.png`,fullPage:true});
-   await page.getByRole('button',{name:'Follow',exact:true}).click();
-   await page.getByRole('button',{name:'Following',exact:true}).click();
+   const relationWrite=method=>page.waitForResponse(response=>{
+     const url=new URL(response.url());
+     return url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/follow_relationships'&&response.request().method()===method&&response.ok();
+   });
+   await Promise.all([relationWrite('POST'),page.getByRole('button',{name:'Follow',exact:true}).click()]);
+   await Promise.all([relationWrite('DELETE'),page.getByRole('button',{name:'Following',exact:true}).click()]);
    await page.getByRole('button',{name:'Follow',exact:true}).waitFor();
    assert.deepEqual(followWrites,['follow','unfollow']);
    await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
