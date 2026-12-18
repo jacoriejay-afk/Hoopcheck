@@ -22,9 +22,9 @@ test("the ordinary web and iPhone composer, Reply, and queued writes all check c
 });
 
 test("disposable SQL enforces same-role discussion, then approves clean opted-in text or rejects flagged text", async () => {
-  const module = process.env.HOOPGROUPS_POLICY_PGLITE;
-  assert.ok(module?.startsWith("file://"),"Point at the isolated local PGlite module");
-  const { PGlite }=await import(module);
+  const pgliteUrl = process.env.HOOPGROUPS_POLICY_PGLITE;
+  assert.ok(pgliteUrl?.startsWith("file://"),"Point at the isolated local PGlite module");
+  const { PGlite }=await import(pgliteUrl);
   const db=new PGlite();
   try{
     await db.exec(`
@@ -84,6 +84,7 @@ test("disposable SQL enforces same-role discussion, then approves clean opted-in
     await insert(1,41,91,{body:"Practice\n• Box out."});
     await insert(2,42,92);
     await insert(1,47,93);
+    assert.deepEqual((await db.query("SELECT moderation_status FROM public.hoop_group_posts WHERE id IN ($1,$2,$3) ORDER BY id",[id(91),id(92),id(93)])).rows.map(x=>x.moderation_status),["pending","pending","pending"]);
     const claims=(await db.query("SELECT * FROM public.claim_hoop_group_text_scan(5)")).rows;
     assert.deepEqual(claims.map(x=>x.post_id).sort(),[id(91),id(92)]);
     const decide=(row,result)=>db.query("SELECT public.decide_hoop_group_text_scan($1,$2,$3,$4,'omni-moderation-latest') AS state",
