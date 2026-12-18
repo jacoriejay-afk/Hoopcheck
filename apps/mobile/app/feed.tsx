@@ -104,6 +104,7 @@ import { useNetwork, requireOnline } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { MentionSuggestions } from "../components/MentionSuggestions";
+import {useFeedCoauthors} from "../src/native/useFeedCoauthors";
 import { IdentityTagPanel } from "../components/IdentityTagPanel";
 import { identityTagsEnabled } from "../src/native/identityTags";
 import { insertMention, mentionLookupEnabled } from "../src/native/mentionSuggestions";
@@ -727,14 +728,18 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const listTopics = preserveCoveredTimeline ? loadedFeedTopics(visibleTimelineRows) : pulseTopics;
   const sharePost = uid && focused && canRead && blocksVerified && !reels && sharePanel?.scope === scope ? displayPosts.find(post => post.id === sharePanel.id) : undefined;
   const collaborationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED==="true";
+  const [tagRevision,setTagRevision]=useState(0);
+  const coauthorNames=useFeedCoauthors(supabase,origin,uid,scope,
+    identityTagsEnabled&&collaborationEnabled&&focused&&canRead&&blocksVerified&&!reels&&visible.scope===scope,
+    displayPosts.filter(post=>visible.ids.has(post.id)&&post.expires_at===null&&!post.shared_post_id&&post.post_kind!=="story").map(post=>post.id),tagRevision,firstPartyJsonFetch);
   const tagPost=tagPanel?.postId?displayPosts.find(post=>post.id===tagPanel.postId&&(post.author_id===uid||collaborationEnabled)&&post.expires_at===null&&!post.shared_post_id):undefined;
-  const tagVisible=identityTagsEnabled && mentionLookupEnabled && Boolean(uid && focused && canRead && blocksVerified && !reels && tagPanel?.scope===scope && (!tagPanel.postId || tagPost));
+  const tagVisible=identityTagsEnabled && Boolean(uid && focused && canRead && blocksVerified && !reels && tagPanel?.scope===scope && (!tagPanel.postId || tagPost));
   const tagAccess=useRef(false);
   useLayoutEffect(()=>{tagAccess.current=tagVisible;return()=>{tagAccess.current=false;};},[tagVisible]);
   useEffect(()=>setTagPanel(null),[scope,focused]);
   useEffect(()=>{
     if(params.tags!=="accepted"&&params.tags!=="requests"){tagEntryConsumed.current=false;return;}
-    if(tagEntryConsumed.current||linkedId||initialReels||reels||!identityTagsEnabled||!mentionLookupEnabled||!uid||account?.user.accountType!=="player"||!focused||!canRead||!blocksVerified)return;
+    if(tagEntryConsumed.current||linkedId||initialReels||reels||!identityTagsEnabled||!uid||account?.user.accountType!=="player"||!focused||!canRead||!blocksVerified)return;
     tagEntryConsumed.current=true;
     setTagPanel({scope,initialTab:params.tags==="accepted"?"tagged":"requests"});
   },[params.tags,linkedId,initialReels,reels,uid,account?.user.accountType,focused,canRead,blocksVerified,scope]);
@@ -976,7 +981,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     </View></ScrollView></View></>}
     {reels&&nativeReelSubmissionsEnabled&&account.user.accountType==="player"?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>router.push("/account/reel-submissions")}>My Reel submissions</Button></View>:null}
     {(savedOnly||exploring)&&!immersive && !focusedPost && uid && focused && canRead && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Pressable accessibilityRole="button" onPress={()=>setReceivedScope(scope)} style={{alignSelf:"flex-start",minHeight:44,justifyContent:"center",paddingHorizontal:14,borderRadius:22,backgroundColor:theme.chip}}><Text style={{color:theme.accentText,fontWeight:"600"}}>{ft("Shared posts")}</Text></Pressable></View>:null}
-    {(savedOnly||exploring)&&!immersive && !focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
+    {(savedOnly||exploring)&&!immersive && !focusedPost && identityTagsEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedOnly && blocksVerified &&
       <Button secondary onPress={() => setCollections({scope})}>Manage saved collections</Button>}
     {photoStoriesEnabled && uid && storyOwner===uid && focused && canRead && blocksVerified && !reels ? <PhotoStories key={uid} uid={uid} initialStoryId={initialStoryId} canWrite={canWrite} blockedIds={blockedCreators.ids} onClose={()=>{setStoryOwner(null);setInitialStoryId(undefined);setStoryRailRevision(value=>value+1);}} onBlock={async id=>{await blockAccount(id);}} /> : null}
@@ -999,7 +1004,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {!immersive && !focusedPost && photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesRail key={uid} uid={uid} canWrite={canWrite} blockedIds={blockedCreators.ids} refreshVersion={storyRailRevision} onOpen={id=>{setInitialStoryId(id);setStoryOwner(uid);}}/></View> : null}
         {!immersive && !focusedPost && !photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesHeld/></View> : null}
         {!immersive && !focusedPost && uid && focused && canRead && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Pressable accessibilityRole="button" onPress={()=>setReceivedScope(scope)} style={{alignSelf:"flex-start",minHeight:44,justifyContent:"center",paddingHorizontal:14,borderRadius:22,backgroundColor:theme.chip}}><Text style={{color:theme.accentText,fontWeight:"600"}}>{ft("Shared posts")}</Text></Pressable></View>:null}
-        {!immersive && !focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
+        {!immersive && !focusedPost && identityTagsEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
         {listTopics.length?<View style={{paddingHorizontal:14,gap:6}}><BrandHeading accessibilityRole="header">HoopPulse</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>Topics repeated in your loaded feed</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{listTopics.map(({topic,count})=><InstantPressable key={topic} accessibilityRole="button" accessibilityLabel={`${topic}, ${count} loaded posts`} onPress={()=>openTopic(topic)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Text style={{color:theme.accent,fontWeight:"700"}}>{topic} · {count}</Text></InstantPressable>)}</ScrollView></View>:null}
         {!composerExpanded ? <View testID="feed-social-composer" style={{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,marginTop:5,marginBottom:8,flexDirection:"row",alignItems:"center",gap:4,paddingVertical:8,paddingHorizontal:14}}>
           <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("createPost")} disabled={!canWrite} onPress={()=>openPostTarget(false)} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><ProfileAvatar name={account.user.displayName || "HoopCheck member"} size={36}/><View style={{flex:1,paddingHorizontal:9,paddingVertical:7}}><Text style={{color:canWrite?theme.foreground:theme.muted,...type("action",feedCopy("prompt"))}}>{feedCopy("prompt")}</Text></View></Pressable>
@@ -1064,7 +1069,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               }
             })}>{post.is_pinned ? "Remove profile highlight" : "Highlight on profile"}</Button> : null}
           {post.author_id===uid&&postMenu?.scope===scope&&postMenu.id===post.id?<Pressable accessibilityRole="button" accessibilityLabel={feedLabel("deletePost")} disabled={deleting} onPress={()=>{setPostMenu(null);confirmDelete(post);}} style={{...touch,alignSelf:"flex-end",flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name="trash-outline" size={17} color={theme.accent}/><Text style={linkStyle}>{ft("Delete")}</Text></Pressable>:null}
-          {identityTagsEnabled && mentionLookupEnabled && canWrite && !reels && post.author_id===uid && !post.expires_at && postMenu?.scope===scope && postMenu.id===post.id?<Button secondary onPress={()=>{setPostMenu(null);setTagPanel({scope,postId:post.id});}}>Tag accounts</Button>:null}
+          {identityTagsEnabled && canWrite && !reels && post.author_id===uid && !post.expires_at && postMenu?.scope===scope && postMenu.id===post.id?<Button secondary onPress={()=>{setPostMenu(null);setTagPanel({scope,postId:post.id});}}>Tag accounts</Button>:null}
           {uid&&post.author_id!==uid&&postMenu?.scope===scope&&postMenu.id===post.id?<FeedReport key={`${scope}:${post.id}`} uid={uid} postId={post.id} authorId={post.author_id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/>:null}
           {post.shared_post_id && isFeedId(post.shared_post_id) ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/feed", params: { post: post.shared_post_id! } })} style={touch}>
             <Text style={linkStyle}>Reposted · View original post</Text>
@@ -1078,7 +1083,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               Platform.OS !== "web" && photos.length > 1 ? <FeedPhotoCarousel key={JSON.stringify([scope, post.id, photos])} userId={uid!} postId={post.id} photos={photos} enabled={inView} /> :
               photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={inView} immersive />)}
           </View> : null}
-          {collaborationEnabled && identityTagsEnabled && mentionLookupEnabled && !post.shared_post_id && post.expires_at===null && <Pressable accessibilityRole="button" style={touch}
+          {inView&&coauthorNames[post.id]?.length?<Text testID={`feed-coauthors-${post.id}`} style={{color:theme.muted}}>Co-authored with {coauthorNames[post.id].map(name=>"@"+name).join(", ")}</Text>:null}
+          {collaborationEnabled && identityTagsEnabled && !post.shared_post_id && post.expires_at===null && <Pressable accessibilityRole="button" style={touch}
             onPress={() => setTagPanel({scope,postId:post.id})}><Text style={linkStyle}>Co-authors</Text></Pressable>}
 
           {post.post_kind === "poll" && options.length ? <FeedPoll userId={uid!} postId={post.id} options={options} enabled={canWrite && inView} /> : null}
@@ -1113,7 +1119,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         </Pressable>
       </Animated.View> : null}
     </View>}
-    {uid && tagVisible && tagPanel?<Modal key={scope+(tagPanel.postId??"inbox")} visible animationType="slide" onRequestClose={()=>setTagPanel(null)}><SafeAreaView style={{flex:1,backgroundColor:theme.background}}><IdentityTagPanel owner={uid} origin={origin} postId={tagPanel.postId} initialTab={tagPanel.initialTab} canCreate={Boolean(tagPost?.author_id===uid&&canWrite)} blockedIds={blockedCreators.ids} attachments={[{kind:"post",media_index:0,label:"Post"},...(collaborationEnabled?[{kind:"collaboration" as const,media_index:0,label:"Co-author"}]:[]),...(tagPost?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...(tagPost?(Array.isArray(tagPost.image_urls)&&tagPost.image_urls.length?tagPost.image_urls:tagPost.image_url?[tagPost.image_url]:[]).slice(0,4).flatMap((item,index)=>typeof item==="string"&&item?[{kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}]:[]):[])]} active={()=>tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead} onClose={()=>setTagPanel(null)} onPost={id=>{setTagPanel(null);router.push({pathname:"/feed",params:{post:id}});}} onProfilePressIn={id=>{if(account&&viewer.current.scope===scope&&viewer.current.canRead)prefetchPlayerProfile({id:account.user.id,accountType:account.user.accountType},id,offline);}} onProfile={id=>{setTagPanel(null);router.push({pathname:"/players/[id]",params:{id}});}}/></SafeAreaView></Modal>:null}
+    {uid && tagVisible && tagPanel?<Modal key={scope+(tagPanel.postId??"inbox")} visible animationType="slide" onRequestClose={()=>setTagPanel(null)}><SafeAreaView style={{flex:1,backgroundColor:theme.background}}><IdentityTagPanel owner={uid} origin={origin} postId={tagPanel.postId} initialTab={tagPanel.initialTab} canCreate={Boolean(mentionLookupEnabled&&tagPost?.author_id===uid&&canWrite)} onChanged={()=>setTagRevision(value=>value+1)} blockedIds={blockedCreators.ids} attachments={[{kind:"post",media_index:0,label:"Post"},...(collaborationEnabled?[{kind:"collaboration" as const,media_index:0,label:"Co-author"}]:[]),...(tagPost?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...(tagPost?(Array.isArray(tagPost.image_urls)&&tagPost.image_urls.length?tagPost.image_urls:tagPost.image_url?[tagPost.image_url]:[]).slice(0,4).flatMap((item,index)=>typeof item==="string"&&item?[{kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}]:[]):[])]} active={()=>tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead} onClose={()=>setTagPanel(null)} onPost={id=>{setTagPanel(null);router.push({pathname:"/feed",params:{post:id}});}} onProfilePressIn={id=>{if(account&&viewer.current.scope===scope&&viewer.current.canRead)prefetchPlayerProfile({id:account.user.id,accountType:account.user.accountType},id,offline);}} onProfile={id=>{setTagPanel(null);router.push({pathname:"/players/[id]",params:{id}});}}/></SafeAreaView></Modal>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && uid && focused && blocksVerified && collections?.scope === scope &&
       <Modal key={scope + (collections.postId ?? "")} visible onRequestClose={() => setCollections(null)}>
         <SafeAreaView accessibilityViewIsModal style={{flex:1,backgroundColor:theme.background}}>

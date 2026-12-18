@@ -8,8 +8,8 @@ import {identityTagRequest,readPostCollaborators,type IdentityTag,type TagComman
 import {MentionSuggestions} from "./MentionSuggestions";
 import {insertMention} from "../src/native/mentionSuggestions";
 type Attachment={kind:TagCommand["kind"];media_index:number;label:string};
-type Props={owner:string;origin:string;postId?:string;initialTab?:"requests"|"tagged";attachments:Attachment[];canCreate:boolean;blockedIds:readonly string[];active:()=>boolean;onClose:()=>void;onPost:(id:string)=>void;onProfile:(id:string)=>void;onProfilePressIn?:(id:string)=>void};
-export function IdentityTagPanel({owner,origin,postId,initialTab="requests",attachments,canCreate,blockedIds,active,onClose,onPost,onProfile,onProfilePressIn}:Props){
+type Props={owner:string;origin:string;postId?:string;initialTab?:"requests"|"tagged";attachments:Attachment[];canCreate:boolean;blockedIds:readonly string[];active:()=>boolean;onClose:()=>void;onChanged?:()=>void;onPost:(id:string)=>void;onProfile:(id:string)=>void;onProfilePressIn?:(id:string)=>void};
+export function IdentityTagPanel({owner,origin,postId,initialTab="requests",attachments,canCreate,blockedIds,active,onClose,onChanged,onPost,onProfile,onProfilePressIn}:Props){
  const theme=useEntryTheme();
  const [tab,setTab]=useState<"requests"|"tagged">(initialTab);
  const [credits,setCredits]=useState<string[]>([]);
@@ -24,7 +24,7 @@ export function IdentityTagPanel({owner,origin,postId,initialTab="requests",atta
   const abort=new AbortController();controller.current=abort;
   const timer=setTimeout(()=>abort.abort(),12000);
   try{
-   if(command){const result=await identityTagRequest(supabase,origin,owner,abort.signal,undefined,command,firstPartyJsonFetch);if(!alive.current||!access.current()||abort.signal.aborted)return;setMessage(result.status==="duplicate"?"Already recorded.":result.status==="pending"?"Tag request sent.":result.status==="accepted"?"Tag accepted.":"Tag removed.");setTarget(null);setQuery("@");}
+   if(command){const result=await identityTagRequest(supabase,origin,owner,abort.signal,undefined,command,firstPartyJsonFetch);if(!alive.current||!access.current()||abort.signal.aborted)return;if(command.kind==="collaboration")onChanged?.();setMessage(result.status==="duplicate"?"Already recorded.":result.status==="pending"?"Tag request sent.":result.status==="accepted"?"Tag accepted.":"Tag removed.");setTarget(null);setQuery("@");}
    const result=await identityTagRequest(supabase,origin,owner,abort.signal,postId,undefined,firstPartyJsonFetch);
    if(alive.current&&access.current()&&!abort.signal.aborted)setTags(result.tags);
    if (postId && process.env.EXPO_PUBLIC_HOOPCHECK_COLLABORATIVE_POSTS_ENABLED === "true") {

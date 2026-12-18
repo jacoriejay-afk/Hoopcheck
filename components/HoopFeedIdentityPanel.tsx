@@ -13,9 +13,10 @@ type Props = {
   canCreate: boolean;
   collaborations: boolean;
   onClose: () => void;
+  onChanged?: () => void;
 };
 
-export default function HoopFeedIdentityPanel({owner,postId,attachments,canCreate,collaborations,onClose}:Props) {
+export default function HoopFeedIdentityPanel({owner,postId,attachments,canCreate,collaborations,onClose,onChanged}:Props) {
   const [rows,setRows]=useState<IdentityTag[]>([]);
   const [credits,setCredits]=useState<string[]>([]);
   const [query,setQuery]=useState("");
@@ -60,6 +61,7 @@ export default function HoopFeedIdentityPanel({owner,postId,attachments,canCreat
     if (command) {
       const result=await identityTagRequest(supabase,origin,owner,signal,undefined,command);
       if (signal.aborted) return;
+      if(command.kind==="collaboration"&&!signal.aborted)onChanged?.();
       setMessage(result.status==="pending"?"Invitation sent.":result.status==="accepted"?"Invitation accepted.":result.status==="removed"?"Removed.":"Already recorded.");
       setMatches([]);
     }

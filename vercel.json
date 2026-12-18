@@ -251,7 +251,8 @@
       "fix/build27-feed-and-groups": false,
       "integration/public-launch-build28": false,
       "ops/reel-production-pilot-preflight": false,
-      "ops/owner-reel-studio": false
+      "ops/owner-reel-studio": false,
+      "feature/scoped-post-collaboration": false
     }
   }
 }

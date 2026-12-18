@@ -1,4 +1,5 @@
 "use client";
+import {useFeedCoauthors} from "../../apps/mobile/src/native/useFeedCoauthors";
 import { useCommentAttachments } from "../../lib/social/use-comment-attachments";
 import { COMMENT_ATTACHMENT_PATH } from "../../lib/social/comment-attachment";
 import { HoopFeedCommentAttachmentComposer } from "../../components/HoopFeedCommentAttachmentComposer";
@@ -220,6 +221,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [sharedComment,setSharedComment]=useState<string>();
   const [sharedCommentNotice,setSharedCommentNotice]=useState("");
   const commentMediaForeground=useSyncExternalStore(subscribeCommentMediaVisibility,commentMediaVisible,commentMediaNotVisible);
+  const [tagRevision,setTagRevision]=useState(0);
+  const coauthorNames=useFeedCoauthors(supabase,commentMediaForeground?window.location.origin:"",expectedOwner??undefined,segment,
+    identityEnabled&&collaborations&&access&&commentMediaForeground&&user?.id===expectedOwner,
+    visiblePosts.slice(0,visibleLimit).filter(post=>post.expires_at===null&&!post.shared_post_id&&post.post_kind!=="story").map(post=>post.id),tagRevision);
   const commentMedia=useCommentAttachments(expectedOwner&&openComments?expectedOwner+":"+openComments:"",
     (openComments?comments[openComments]??[]:[]).map(row=>row.id),
     commentAttachmentsEnabled&&Boolean(access)&&commentMediaForeground,async(mode,ids,signal)=>{
@@ -910,7 +915,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       return <HoopFeedIdentityPanel key={user.id+":"+(post?.id??"inbox")} owner={user.id} postId={post?.id}
         canCreate={Boolean(post?.author_id===user.id)} collaborations={collaborations}
         attachments={[{kind:"post",media_index:0,label:"Post"},...(collaborations?[{kind:"collaboration" as const,media_index:0,label:"Co-author"}]:[]),...(post?.video_url?[{kind:"video" as const,media_index:0,label:"Video"}]:[]),...photos.slice(0,4).map((_,index)=>({kind:"photo" as const,media_index:index+1,label:"Photo "+(index+1)}))]}
-        onClose={()=>setIdentityPanel(null)} />;
+        onClose={()=>setIdentityPanel(null)} onChanged={()=>setTagRevision(value=>value+1)} />;
     })()}
     {process.env.NEXT_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && user?.id && access && typeFilter === "Saved" &&
       <button type="button" className="btn" onClick={() => setCollections({owner:user.id})}>Manage saved collections</button>}
@@ -1000,6 +1005,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       }} aria-label={comments[p.id] ? `View ${cs.length} comments` : "View comments"}><HoopIcon name="message-square" size={17} /><span>{cs.length || "Reply"}</span></button><button type="button" className="hc-feed-action-pill hc-feed-action-pill--share" disabled={posting} aria-label="Share post" onClick={()=>void sharePost(p)}><HoopIcon name="arrow-up-right" size={17} /><span>Share</span></button>{p.expires_at===null&&<button type="button" className="hc-feed-action-pill" aria-expanded={directShare?.postId===p.id} onClick={()=>setDirectShare(directShare?.postId===p.id?null:{postId:p.id})}><HoopIcon name="arrow-up-right" size={18}/><span>Send</span></button>}<button type="button" className={"hc-feed-action-pill hc-feed-action-pill--save"+(savedMap[p.id]?" is-active":"")} disabled={pendingBookmarks[p.id]} onClick={()=>void toggleSave(p)} aria-label={savedMap[p.id]?"Unsave post":"Save post"} aria-pressed={Boolean(savedMap[p.id])}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill={savedMap[p.id]?"currentColor":"none"} stroke="currentColor" strokeWidth="1.8"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>{savedMap[p.id]?"Saved":"Save"}</span></button>{attendanceCanWrite&&p.expires_at===null&&p.post_kind!=="poll"&&
         <button type="button" className="hc-feed-action-pill" disabled={repostBusy} aria-expanded={repostDraft?.postId===p.id}
           onClick={()=>{setRepostError("");setRepostDraft(repostDraft?.postId===p.id?null:{postId:p.id,text:""});}}><span aria-hidden="true">⇄</span><span>Repost</span></button>}
+      {coauthorNames[p.id]?.length?<p className="muted" data-testid={`feed-coauthors-${p.id}`}>Co-authored with {coauthorNames[p.id].map(name=>"@"+name).join(", ")}</p>:null}
       {identityEnabled&&user?.id&&p.expires_at===null&&!p.shared_post_id&&(p.author_id===user.id||collaborations)&&
         <button type="button" className="hc-feed-action-pill" onClick={()=>setIdentityPanel({owner:user.id,postId:p.id})}>{collaborations?"Tags and co-authors":"Tag accounts"}</button>}
       {process.env.NEXT_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedMap[p.id] && user?.id &&
