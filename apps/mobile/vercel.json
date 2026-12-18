@@ -203,7 +203,8 @@
       "ops/owner-reel-studio": false,
       "fix/build28-device-feedback": false,
       "fix/member-web-header-row": false,
-      "fix/ios-glass-underlays": false
+      "fix/ios-glass-underlays": false,
+      "fix/hoopcheck-motion-edges": false
     }
   }
 }
