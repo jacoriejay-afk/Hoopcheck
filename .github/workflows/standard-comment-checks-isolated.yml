@@ -6,6 +6,8 @@ on:
       - supabase/migrations/20261217090030_standard_comment_checks_and_exact_links.sql
       - supabase/candidates/standard_comment_checks_access_rollback_review_only.sql
       - scripts/test-comment-checks-isolated.mjs
+      - scripts/test-comment-attachment-scope-isolated.mjs
+      - supabase/candidates/hoopfeed_comment_attachment_target_*
       - scripts/test-account-export-v5-cutover-db.mjs
       - supabase/candidates/account_export_comment_checks_v5_*
       - supabase/tests/account_export_comment_checks_v5_isolated.sql
@@ -33,6 +35,7 @@ jobs:
           npm install --prefix "$package_dir" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
           export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="$package_dir/node_modules/@electric-sql/pglite/dist/index.js"
           node scripts/test-comment-checks-isolated.mjs
+          node --test scripts/test-comment-attachment-scope-isolated.mjs
           node --test scripts/test-account-export-v5-cutover-db.mjs
       - name: Verify exact first-party and native sign-in link ingress
         run: node --experimental-strip-types --test scripts/test-club-comment-share.mjs scripts/test-scoped-fan-comment-share.mjs apps/mobile/scripts/comment-share-links.test.mjs

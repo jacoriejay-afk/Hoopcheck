@@ -1,5 +1,6 @@
 import {groupCommentUrl,readExactGroupComment,useCommentChecks} from "../src/native/commentActions";
-import {findReplyGif,ReplyGif,ReplyGifPicker} from "./ReplyGif";
+import {findReplyGif,ReplyGif} from "./ReplyGif";
+import {isLegacyGifOnlyReply} from "../src/native/replyGifs";
 import { Ionicons } from "@expo/vector-icons";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import { BrandMoment } from "./BrandMoment";
@@ -588,7 +589,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     finally{clearTimeout(deadline);mutationLocked.current=false;setBusy(false);}
   }
   async function send() {
-    if (!channel || !member || !userId || busy || !draft.trim() || mutationLocked.current) return;
+    if (!channel || !member || !userId || busy || !draft.trim() || isLegacyGifOnlyReply(draft) || mutationLocked.current) return;
     const active = activeOutbox.current;
     if (outbox ? !active || outboxReady !== channel.id || Boolean(saved) : offline) return;
     mutationLocked.current = true;
@@ -939,11 +940,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           <Button secondary disabled={offline||busy||delivering} onPress={()=>void deliverQueued(saved, channel.space_id, new AbortController())}>Retry submission</Button>
           <Button secondary disabled={busy||delivering} onPress={()=>void removeSaved(saved)}>Remove saved copy</Button>
         </View>:null}
-        <View style={{paddingTop:10,borderTopWidth:1,borderColor:theme.border,gap:6}}><Text style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>{ft("Join the discussion")}</Text><ReplyGifPicker value={draft} color={theme.foreground} disabled={busy||offline} onSelect={setDraft}/><TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200}
+        <View style={{paddingTop:10,borderTopWidth:1,borderColor:theme.border,gap:6}}><Text style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>{ft("Join the discussion")}</Text><TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200}
           editable={!busy&&(!offline||Boolean(outbox))} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
             padding:12,minHeight:72,maxHeight:136,textAlignVertical:"top",borderRadius:14}} />
-        <Text style={{color:theme.muted,fontSize:11}}>Reviewed before publication · {formatNativeNumber(language,draft.length)}/{formatNativeNumber(language,1200)}</Text><Button disabled={busy||!draft.trim()||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button></View>
+        <Text style={{color:theme.muted,fontSize:11}}>Reviewed before publication · {formatNativeNumber(language,draft.length)}/{formatNativeNumber(language,1200)}</Text><Button disabled={busy||!draft.trim()||isLegacyGifOnlyReply(draft)||(outbox?outboxReady!==channel.id||Boolean(saved):offline)} onPress={()=>void send()}>{busy?"Saving…":offline?"Queue for approval":"Post for approval"}</Button></View>
       </View>:null}
     {showDirectory&&Boolean(userId)&&!loading&&!filtered.length&&!error&&!offline?<View style={{gap:6}}>{userId && filter==="discover" && !spaces.length && !query.trim() && !directoryApplied && directoryPage===1 && !directoryNext ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{color:theme.muted}}>
       {groupDirectorySearching(directoryEnabled,query,directoryApplied)?ft("No matching results."):filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities are available yet."}
