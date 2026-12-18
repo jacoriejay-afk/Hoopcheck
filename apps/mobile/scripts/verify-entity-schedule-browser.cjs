@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated browser fixture only. */
+const {fulfillUnreadCount}=require("./notification-count-fixture.cjs");
 const { chromium } = require("playwright"), assert = require("node:assert/strict");
 const publishedMatch=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../../lib/game-schedule/release.ts'),'utf8').match(/export const gameSchedulePublished: boolean = (true|false);/);
 assert.ok(publishedMatch,'Missing Game Schedule release switch');
@@ -37,6 +38,7 @@ const matches=[
     if(url.hostname!=="fixture.supabase.co")return route.abort();
     if(url.pathname==="/auth/v1/user")return json(user);
     if(url.pathname==="/rest/v1/rpc/get_own_profile"){assert.equal(route.request().method(),"POST");assert.equal(route.request().headers().authorization,"Bearer "+token);assert.deepEqual(route.request().postDataJSON()||{},{});return json({id:uid,account_type:"fan",display_name:"Schedule Member",preferred_language:"en",preferred_basketball_side:"mens",avatar_url:null,avatar_moderation_status:"pending"});}
+    if(url.pathname==="/rest/v1/notifications")return fulfillUnreadCount(route,{uid,token,count:0});
     const table=url.pathname.split("/").pop();
     if(table==="fan_live_games"){assert.equal(method,"GET");return json(matches);}
     if(table==="profiles")return json({preferred_basketball_side:"mens",avatar_url:null,avatar_moderation_status:"pending"});

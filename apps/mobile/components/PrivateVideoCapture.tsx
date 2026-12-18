@@ -6,7 +6,7 @@ import { socialFeedbackText } from "../../../lib/mobile-copy/social-feedback-cop
 import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import {HoopCamPhotoStudio} from "./HoopCamPhotoStudio";
-import {choosePhoto,chooseVideo,type Photo} from "../src/native/mediaSelection";
+import {choosePhoto,chooseVideo,uploadVideoFile,type Photo} from "../src/native/mediaSelection";
 import {hoopCamStudioText} from "../../../lib/mobile-copy/hoopcam-studio-copy";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
@@ -42,6 +42,15 @@ import {HoopCamFeedPublisher} from "./HoopCamFeedPublisher";
 import {nativeReelSubmissionsEnabled} from "../src/native/reelSubmissions";
 import {reelSourceHint,hoopCamReelSourceEligible} from "../src/native/reelSubmissionReceipts";
 import {publicationReceiptsEnabled} from "../src/native/publicationReceipt";
+import {photoStoriesEnabled} from "../src/native/photoStories";
+import {stageVideoStoryDraft,validateStoryVideoInput} from "../src/native/storyVideoStaging";
+import {firstPartyMediaFetch} from "../src/native/firstPartyJsonFetch";
+
+const hoopCamStoriesAvailable=photoStoriesEnabled
+ &&process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_STAGING_ENABLED==="true"
+ &&process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_REVIEW_LIFECYCLE_ENABLED==="true"
+ &&process.env.EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED==="true";
+
 import {HoopCamStickerDrag} from "./HoopCamStickerDrag";
 import {useHaptics} from "../src/native/haptics";
 import {initialVideoHistory,videoHistoryReducer,type VideoEditState,type VideoEditAction} from "../src/native/hoopCamVideoHistory";
@@ -125,11 +134,13 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const [pendingPublication,setPendingPublication]=useState<string|null>(null);
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
  const brandedRef=useRef<HighlightRenderReceipt|null>(null),brandToken=useRef<string|null>(null);
+ const storyUploads=useRef(new WeakMap<HighlightRenderReceipt,{id:string;confirmed:boolean}>());
+ const [confirmedStoryReceipt,setConfirmedStoryReceipt]=useState<HighlightRenderReceipt|null>(null);
  const uploadAbort=useRef<AbortController|null>(null);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)hoopCamPreviewLifetime.discard(previous,()=>discardCameraFile(previous));},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)hoopCamPreviewLifetime.discard(previous.uri,()=>discardPrivateHighlight(previous));},[]);
- const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);clearEditHistory();},[discard,discardBranded,discardPhoto,clearEditHistory,setPreset,setCaption,setFilter,setSpeed,setSticker,setDrawing,setFloatingText,setSpotlight,setTrimStart,setTrimEnd]);
+ const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConfirmedStoryReceipt(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);clearEditHistory();},[discard,discardBranded,discardPhoto,clearEditHistory,setPreset,setCaption,setFilter,setSpeed,setSticker,setDrawing,setFloatingText,setSpotlight,setTrimStart,setTrimEnd]);
  const interrupt=useCallback((closeCamera=true)=>{
     generation.current++;uploadAbort.current?.abort();
     if(closeCamera){captureEpoch.current.invalidate();setOpen(null);}
@@ -252,7 +263,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  }
  function retainPhoto(value:Photo){
   if(purpose!=="highlight"||!isCameraCacheFile(value.uri)||value.type!=="image/jpeg"||!Number.isSafeInteger(value.size)||value.size<=0||value.size>750000||privatePhoto.current?.uri===value.uri)return false;
-  discardPhoto();discard();discardBranded();setBranded(null);setUri(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setConsent(false);
+  discardPhoto();discard();discardBranded();setBranded(null);setConfirmedStoryReceipt(null);setUri(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setConsent(false);
   privatePhoto.current=value;setPhoto(value);setPhotoCaption("");setMessage("");
   return true;
  }
@@ -278,7 +289,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   finally{if(selected&&!retained&&selected.uri!==privatePhoto.current?.uri)discardCameraFile(selected.uri);lock.current=false;if(mounted.current)setBusy(false);}
  }
  function retainVideo(source:string){
-  try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConsent(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");clearEditHistory();setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setOpen(null);setMessage("");return true;}catch{return false;}
+  try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConfirmedStoryReceipt(null);setConsent(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");clearEditHistory();setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setOpen(null);setMessage("");return true;}catch{return false;}
  }
  async function videoFromGallery(cameraEpoch?:number){
   const epoch=generation.current;
@@ -333,6 +344,32 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   const video=await privateHighlightPublicationVideo(receipt,{owner,role,paidMembership,purpose,consent,stillCurrent});
   return {video,token};
  }
+ async function submitVideoStory(receipt:HighlightRenderReceipt){
+  const epoch=generation.current;
+  if(!hoopCamStoriesAvailable||lock.current||!current(epoch)||!canWriteFeed||receipt!==brandedRef.current||!consent)return;
+  const existing=storyUploads.current.get(receipt);
+  if(existing?.confirmed){router.navigate({pathname:"/feed",params:{stories:"1"}});return;}
+  const job=existing??{id:randomUUID(),confirmed:false};
+  lock.current=true;setBusy(true);setMessage("Checking video before sending…");
+  const controller=new AbortController(),release=hoopCamPreviewLifetime.hold(receipt.uri);
+  const timer=setTimeout(()=>controller.abort(),180000);
+  uploadAbort.current=controller;
+  try{
+   const {video,token}=await authorizeFeed(receipt);
+   if(!current(epoch)||controller.signal.aborted)return;
+   const input=validateStoryVideoInput({id:job.id,content_type:video.type,size:video.size,duration_ms:video.durationMs});
+   storyUploads.current.set(receipt,job);
+   setMessage("Sending privately for review…");
+   await stageVideoStoryDraft(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",
+    process.env.EXPO_PUBLIC_SUPABASE_URL||"",owner,token,input,controller.signal,
+    (url,headers,signal)=>uploadVideoFile(url,headers,video,signal),true,firstPartyMediaFetch);
+   if(!current(epoch)||controller.signal.aborted||token!==await readCurrentOwnerToken()||!current(epoch)||controller.signal.aborted)return;
+   job.confirmed=true;
+   setConfirmedStoryReceipt(receipt);
+   setMessage("Video received for review. It isn’t published yet.");
+  }catch{if(current(epoch))setMessage(storyUploads.current.has(receipt)?"Upload not confirmed. Retry this same video or check HoopStories.":"This video couldn’t be prepared for HoopStories.");}
+  finally{clearTimeout(timer);release();if(uploadAbort.current===controller)uploadAbort.current=null;lock.current=false;if(mounted.current)setBusy(false);}
+ }
  function completeFeed(postId?:string|null,tagAfter=false){
    const id=reelSourceHint(postId);
    if(!current(generation.current))return;
@@ -356,6 +393,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   {id:"spotlight",label:hoopCamTitle("spotlight"),icon:"locate-outline",available:hoopCamSpotlightAvailable()},
   {id:"titles",label:ct("titles"),icon:"basketball-outline",available:true}
  ];
+ const confirmDiscardRecording=()=>{Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:()=>clear()}]);};
  const studioToolsEnabled=hoopCamEditorAvailable();
  const visibleTools=tools.filter(item=>item.available);
  const activeTool=visibleTools.find(item=>item.id===tool)?.id??(studioToolsEnabled?null:visibleTools[0]?.id??"titles");
@@ -384,7 +422,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
        <Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});setPreviewVersion(v=>v+1);}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh-outline" size={22} color="#fff"/></Pressable>
        <Text accessibilityRole="header" numberOfLines={1} style={{...t.type.navigationTitle,color:"#fff",flexShrink:1,textAlign:"center"}}>{branded?"Preview":"HoopCam Studio"}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel="Record replacement" disabled={busy||open!==null} onPress={()=>void start()} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={22} color="#fff"/></Pressable>
-       <Pressable accessibilityRole="button" accessibilityLabel={ft("Discard recording")} disabled={busy} onPress={()=>Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:clear}])} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="trash-outline" size={22} color="#fff"/></Pressable>
+       <Pressable accessibilityRole="button" accessibilityLabel={ft("Discard recording")} disabled={busy} onPress={confirmDiscardRecording} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="trash-outline" size={22} color="#fff"/></Pressable>
       </View>
      </GlassSurface>
     </View>
@@ -396,10 +434,12 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(insets.bottom,8),gap:8}}>
      {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
      {branded?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-      <Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}}>{ct("editAgain")}</Button>
+      <Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setConfirmedStoryReceipt(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}}>{ct("editAgain")}</Button>
       <Button secondary disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{ct("shareHighlight")}</Button>
       {canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setDestination("feed")}>{ft("Post to HoopFeed")}</Button>:null}
       {canUseReelDestination?<Button disabled={busy||!consent||!canCreateReel} onPress={()=>setDestination("reels")}>{ct("continueReels")}</Button>:null}
+      {hoopCamStoriesAvailable&&canWriteFeed&&publicationReceiptsEnabled&&hoopCamReelSourceEligible(branded)?<Button
+        disabled={busy||!consent} onPress={()=>void submitVideoStory(branded)}>{confirmedStoryReceipt===branded?"Open HoopStories":"Send to HoopStories"}</Button>:null}
      </View>:<>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:consent,disabled:busy}} disabled={busy} onPress={()=>setConsent(value=>!value)}
        style={{minHeight:44,flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:4}}>

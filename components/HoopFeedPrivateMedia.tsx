@@ -16,6 +16,7 @@ type Props = {
   active?: boolean;
   autoplay?: boolean;
   loop?: boolean;
+  storyPlayback?: { display: () => void; progress: (time: number, duration: number) => void; ended: () => void; muted: boolean };
 };
 
 export default function HoopFeedPrivateMedia(props: Props) {
@@ -27,12 +28,13 @@ export default function HoopFeedPrivateMedia(props: Props) {
 
 function ScopedFeedMedia({
   postId, reference, kind, alt, className, ariaLabel,
-  active = true, autoplay = false, loop = false, owner,
+  active = true, autoplay = false, loop = false, owner, storyPlayback,
 }: Props & {owner:string|null}) {
   const isPrivate = isProtectedFeedMedia(reference);
   const [url, setUrl] = useState(isPrivate ? "" : reference);
   const [error, setError] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
+  const [manualVideo,setManualVideo]=useState(false);
 
   useEffect(() => {
     if (!active) {
@@ -84,15 +86,19 @@ function ScopedFeedMedia({
     if (!video) return;
     if (!active || !autoplay || !url) { video.pause(); return; }
     // Muted and inline autoplay is allowed on browsers that support it.
-    void video.play().catch(() => { /* User can still start playback with controls. */ });
-    return () => video.pause();
+    let cancelled=false;
+    void video.play().catch(() => {if(!cancelled)setManualVideo(true);});
+    return () => {cancelled=true;video.pause();};
   }, [kind, active, autoplay, url]);
 
   if (!active) return <span role="status" className="muted">Scroll to view video</span>;
   if (error) return <span role="status" className="muted">Media unavailable</span>;
   if (!url) return <span role="status" className="muted">Loading media…</span>;
-  if (kind === "video") return <div className="hc-owner-watermarked-media"><video ref={player} src={url} controls playsInline
-    preload="metadata" muted={autoplay} autoPlay={autoplay} loop={loop}
+  if (kind === "video") return <div className="hc-owner-watermarked-media" style={storyPlayback?{width:"100%",height:"100%",minHeight:0}:undefined}><video ref={player} src={url} controls={!storyPlayback||manualVideo} playsInline
+    preload="metadata" muted={storyPlayback?.muted ?? autoplay} autoPlay={autoplay} loop={loop}
+    style={storyPlayback?{width:"100%",height:"100%",objectFit:"contain"}:undefined}
+    onLoadedData={storyPlayback?.display} onEnded={storyPlayback?.ended}
+    onTimeUpdate={storyPlayback?event=>storyPlayback.progress(event.currentTarget.currentTime,event.currentTarget.duration):undefined}
     className={className} aria-label={ariaLabel || "HoopFeed video"} /><span className="hc-owner-media-watermark" aria-hidden="true"><img src="/hoopcheck-mark.svg" alt="" width="20" height="20" />HoopCheck</span></div>;
-  return <div className="hc-owner-watermarked-media"><img src={url} alt={alt || "HoopFeed post"} className={className} /><span className="hc-owner-media-watermark" aria-hidden="true"><img src="/hoopcheck-mark.svg" alt="" width="20" height="20" />HoopCheck</span></div>;
+  return <div className="hc-owner-watermarked-media" style={storyPlayback?{width:"100%",height:"100%",minHeight:0}:undefined}><img src={url} alt={alt || "HoopFeed post"} className={className} style={storyPlayback?{width:"100%",height:"100%",objectFit:"contain"}:undefined} onLoad={storyPlayback?.display} draggable={storyPlayback?false:undefined} /><span className="hc-owner-media-watermark" aria-hidden="true"><img src="/hoopcheck-mark.svg" alt="" width="20" height="20" />HoopCheck</span></div>;
 }

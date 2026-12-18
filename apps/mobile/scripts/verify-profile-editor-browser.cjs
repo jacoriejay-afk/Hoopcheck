@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Synthetic localhost fixture. */
+const {fulfillUnreadCount}=require("./notification-count-fixture.cjs");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');const fs=require('node:fs');
 const captures=process.env.PROFILE_SCREENSHOTS||'/tmp/hoopcheck-native-ui';
@@ -29,6 +30,7 @@ async function verify(browser,theme,role='player'){
     if(method==='PUT'){assert.equal(request.headers().authorization,`Bearer ${token}`);const body=request.postDataJSON();assert.deepEqual(Object.keys(body.data).sort(),['hoopcheck_profile_cover','hoopcheck_profile_layout','hoopcheck_social_links']);assert.equal(body.data.hoopcheck_profile_cover,'rose');assert.equal(body.data.hoopcheck_profile_layout,'compact');assert.equal(body.data.hoopcheck_social_links.website,'https://example.test/');user={...user,user_metadata:{...user.user_metadata,...body.data}};}
     return json(user);
    }
+   if(url.pathname==="/rest/v1/notifications")return fulfillUnreadCount(route,{uid,token,count:0});
    if(url.pathname==='/rest/v1/user_blocks')return json([]);
    if(url.pathname==='/rest/v1/rpc/is_admin')return json(false);
    if(url.pathname==='/rest/v1/rpc/get_public_follow_list'){assert.equal(method,'POST');assert.deepEqual(request.postDataJSON(),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});return json([]);}
