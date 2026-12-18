@@ -204,7 +204,8 @@
       "fix/build28-device-feedback": false,
       "fix/member-web-header-row": false,
       "fix/ios-glass-underlays": false,
-      "fix/hoopcheck-motion-edges": false
+      "fix/hoopcheck-motion-edges": false,
+      "fix/hoopstory-viewer-avatar": false
     }
   }
 }
