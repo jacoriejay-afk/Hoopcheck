@@ -18,6 +18,8 @@ import {publishReviewedVideoStory,readVideoStoryStatus,readMyVideoStoryJobs,vide
 import { stageVideoStoryDraft as uploadStoryDraft } from "../src/native/storyVideoStaging";
 import { FeedVideo } from "./FeedVideo";
 import { HoopStoryViewer } from "./HoopStoryViewer";
+import { PrivateStoryReplyComposer,nativeStoryReplyReviewEnabled } from "./PrivateStoryReplyComposer";
+import { createStoryReplyDraftCache } from "../src/native/storyReplyDraft";
 import { storyPlaybackOrder } from "../src/native/storyPlayback";
 import { useStoryRingViewport } from "../src/native/useStoryRingViewport";
 import { getStoryRailViews, subscribeStoryRailViews } from "../src/native/storyRailViews";
@@ -30,6 +32,8 @@ type Props={uid:string;initialStoryId?:string;canWrite:boolean;blockedIds:string
 export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onBlock}:Props){
  const t=useEntryTheme();
  const initialEntry=useRef(initialStoryId);
+ const [replyDrafts]=useState(createStoryReplyDraftCache);
+ useEffect(()=>()=>replyDrafts.dropOwner(uid),[uid,replyDrafts]);
  const reduced = useMotionSetting();
  const haptic=useHaptics();
  const [rows,setRows]=useState<Story[]>([]),[next,setNext]=useState<StoryCursor|null>(null),[selected,setSelected]=useState<string|null>(null);
@@ -177,7 +181,8 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const ringViewport=useStoryRingViewport(!current&&groups.length>0);
  const readViews=useCallback(()=>getStoryRailViews(uid),[uid]);
  const viewed=useSyncExternalStore(subscribeStoryRailViews,readViews,readViews);
- if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={returnToRail}><HoopStoryViewer key={current.id} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail}>
+ if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={returnToRail}><HoopStoryViewer key={`${uid}:${current.id}`} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail}
+  renderPrivateReply={nativeStoryReplyReviewEnabled&&current.author_id!==uid?active=><PrivateStoryReplyComposer active={active} cache={replyDrafts} scope={{owner:uid,author:current.author_id,story:current.id,expiresAt:current.expires_at}}/>:undefined}>
    {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
  </HoopStoryViewer></Modal>;
  return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>

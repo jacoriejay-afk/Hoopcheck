@@ -12,7 +12,7 @@ test("owner-approved Arena UI and secure opening survive role + chat reconciliat
   assert.ok(dash.indexOf("<HoopStoriesRail")<dash.indexOf("<HomeCourtside refreshVersion="),"Story discovery must not wait for fixture data");
   assert.match(dash,/<RoleHub \/>/);
   assert.match(home,/ArenaHeading/);
-  assert.match(layout,/<AppOpening ready=\{false\} decorative \/>/);
+  assert.match(layout,/<StartupHomeSkeleton decorative \/>/);
   assert.match(opening,/hoopcheck-mark\.png/);
   for(const route of ["messages","feed-welcome","hoopgroups"]) {
     assert.ok(layout.includes('name="'+route+'"'),route+" registered");

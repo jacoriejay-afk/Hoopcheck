@@ -148,7 +148,7 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <DirectoryContextLink key={item.id} href={`/players/${item.id}`} feedbackRadius={12}
+            <DirectoryContextLink href={`/players/${item.id}`} feedbackRadius={12}
               label={item.display_name||item.username||ft("Profile")} detailsLabel="Preview profile" openLabel={ft("Profile")}
               canUseNativeMenu={target==="Cell"&&!offline&&!loading&&!error}
               onAccessibleDetails={()=>{if(target==="Cell")setPeekId(item.id);}}

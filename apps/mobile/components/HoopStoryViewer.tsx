@@ -27,9 +27,9 @@ function StoryIcon({name,label,action,disabled=false}:{name:keyof typeof Ionicon
  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{disabled}} onPress={action}
   style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:"rgba(20,20,20,.78)",opacity:disabled ? .4 : 1}}><Ionicons name={name} size={23} color="#fff"/></Pressable>;
 }
-type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;now:number;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode};
+type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;now:number;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode;renderPrivateReply?:(active:boolean)=>ReactNode};
 
-export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack,move,moveAccount,onClose,children}:Props) {
+export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack,move,moveAccount,onClose,children,renderPrivateReply}:Props) {
  const reduced=useMotionSetting(),theme=useEntryTheme(),{language}=useNativeLanguage(),{height}=useWindowDimensions();
  const rtl=nativeDirection(language)==="rtl";
  const [ready,setReady]=useState(false),[paused,setPaused]=useState(false),[held,setHeld]=useState(false),[dragging,setDragging]=useState(false),[tools,setTools]=useState(false),[muted,setMuted]=useState(true);
@@ -172,6 +172,7 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
     <View pointerEvents="box-none" style={{gap:8,paddingBottom:8}}>
      {message?<Text accessibilityLiveRegion="polite" style={{borderRadius:14,padding:10,backgroundColor:"rgba(20,20,20,.78)",color:"#fff"}}>{message}</Text>:null}
      {current.body?<Text numberOfLines={5} style={{borderRadius:14,padding:10,backgroundColor:"rgba(20,20,20,.78)",color:"#fff"}}>{current.body}</Text>:null}
+     {renderPrivateReply?.(tools&&safeToMount&&!busy)}
      {tools?<ScrollView style={{maxHeight:height*.40,backgroundColor:theme.background,borderRadius:16}} contentContainerStyle={{padding:10,gap:8}}>{children}</ScrollView>:null}
      <View pointerEvents="box-none" style={{flexDirection:"row",justifyContent:"space-between",gap:8}}>
       <StoryIcon name="chevron-back" label="Previous Story" action={()=>advance(-1)} disabled={!canGoBack||busy}/>
