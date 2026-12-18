@@ -51,7 +51,7 @@ import { BrandHeading } from "../components/BrandHeading";
 import { CourtPress } from "../components/CourtPress";
 import { useHaptics } from "../src/native/haptics";
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
-import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
+import { firstPartyJsonFetch, firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { recoverNativePublication,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
