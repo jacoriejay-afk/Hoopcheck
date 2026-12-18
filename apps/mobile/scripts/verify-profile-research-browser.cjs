@@ -13,6 +13,12 @@ async function verify(browser,theme,role){
   const req=route.request(),url=new URL(req.url());if(url.origin===new URL(base).origin)return route.continue();
   const json=data=>route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
   if(req.method()==='OPTIONS')return json({});calls.push(url.pathname);
+  if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+   assert.equal(req.method(),'GET');
+   assert.equal(url.search,'');
+   assert.equal(req.headers().authorization,'Bearer '+token);
+   return json({profile:{id:uid,account_type:role,moderation_status:'normal'},creator:null});
+  }
   if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){
    assert.equal(req.headers().authorization,'Bearer '+token);
    const row={id:watchId,targetType:'team',targetId:team,targetName:'Research Club',targetSide:'mens',notify:false,follow:followed,createdAt:'2026-12-06',alerts:Object.fromEntries(['alert_reviews','alert_ratings','alert_updates','alert_trust_score','alert_roster_spots','alert_pay_warning'].map(k=>[k,false]))};

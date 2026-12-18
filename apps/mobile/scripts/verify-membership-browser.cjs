@@ -80,6 +80,12 @@ async function verify(browser,theme,role){
     return json([]);
   }
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture member',accountType:role},entitlements:{tier:'pro',hasPaidMembership:true,canReadHoopFeed:true,canWriteHoopFeed:true,canUseLiveGameHub:role==='player'||role==='fan',canUseLiveGameChat:role==='player'||role==='fan',canSwitchBasketballSide:role==='fan',canUseFanGroups:role==='fan'}});
+  if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+   assert.equal(route.request().method(),'GET');
+   assert.equal(url.search,'');
+   assert.equal(route.request().headers().authorization,'Bearer '+token);
+   return json({profile:{id:uid,account_type:role,moderation_status:role==='fan'&&theme==='dark'?'restricted':'normal'},creator:{public_name:'Fixture Studio',country:'',category:'media',headline:'',description:'',website_url:null,is_published:role==='player'||theme==='dark'}});
+  }
   if(url.hostname==='api.test'&&url.pathname==='/api/membership'){
    membershipReads++;
    assert.equal(route.request().headers().authorization,`Bearer ${token}`);
@@ -90,7 +96,13 @@ async function verify(browser,theme,role){
  await context.addInitScript(({user,token,exp,theme})=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_at:exp,expires_in:3600,token_type:'bearer',user}));localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({appLock:false,onboardingDone:true,haptics:false,theme}));},{user,token,exp,theme});
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  try{
+  const studioRead=page.waitForResponse(response=>new URL(response.url()).origin==='https://api.test'&&new URL(response.url()).pathname==='/api/network/creator-studio'&&response.request().method()==='GET'&&response.ok());
   await page.goto(base+'/account');await page.getByRole('heading',{name:'Fixture member',exact:true}).waitFor();
+  await studioRead;
+  const creatorBadge=page.getByTestId('account-member-card').filter({visible:true}).getByTestId('account-creator-profile-tag');
+  // Match the label itself: the badge container includes the sparkles icon-font glyph on web.
+  if(role==='player')await creatorBadge.getByTestId('account-creator-profile-tag-label').filter({hasText:/^Creator$/,visible:true}).first().waitFor();
+  else assert.equal(await creatorBadge.count(),0,'unpublished or restricted showcases must not render a Creator tag');
   assert.equal(profileReads,0,'Account entry reads metadata only until Posts opens');
   const profilePosts=page.getByTestId('profile-posts-link');
   await profilePosts.click();

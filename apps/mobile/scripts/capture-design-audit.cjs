@@ -89,7 +89,7 @@ const rows={
        if(url.pathname==='/api/game-predictions'&&entry.route==='/leagues/'+ids.league&&url.search==='?mode=games')return receipt({games:[]});
        if(url.pathname==='/api/watchlist')return receipt({entries:[]});
        if(url.pathname==='/api/network/agent-studio'&&entry.route==='/account/agent-studio'&&role==='agent')return receipt({profile:{account_type:'agent',moderation_status:'approved',identity_checked:false},showcase:null});
-       if(url.pathname==='/api/network/creator-studio'&&entry.route==='/account/creator-studio')return receipt({profile:{id:user.id,moderation_status:'approved'},creator:null});
+       if(url.pathname==='/api/network/creator-studio'&&!url.search&&['/account','/account/creator-studio'].includes(entry.route))return receipt({profile:{id:user.id,account_type:role,moderation_status:'normal'},creator:null});
       }
       if(url.hostname==='fixture.supabase.co'&&authorized){
        const rpc=url.pathname.startsWith('/rest/v1/rpc/')?url.pathname.split('/').pop():null;

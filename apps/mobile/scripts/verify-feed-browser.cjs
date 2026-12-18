@@ -31,6 +31,12 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     calls.push({path:url.pathname,method,body,query:url.search});
     const json=(data,status=200)=>route.fulfill({status,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},contentType:'application/json',body:JSON.stringify(data)});
     if(method==='OPTIONS')return json({});
+    if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+     assert.equal(request.method(),'GET');
+     assert.equal(url.search,'');
+     assert.equal(request.headers().authorization,'Bearer '+token);
+     return json({profile:{id:uid,account_type:'player',moderation_status:'normal'},creator:null});
+    }
     if(url.hostname==='api.test'){
       assert.ok(request.headers().authorization?.startsWith('Bearer '),'API must receive bearer');
       if(url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture Member',accountType:'player'},entitlements:{tier:allowed?'pro':'free',hasPaidMembership:allowed,canReadHoopFeed:allowed,canWriteHoopFeed:allowed,canUseLiveGameHub:allowed,canUseLiveGameChat:allowed,canSwitchBasketballSide:allowed,canUseFanGroups:allowed}});

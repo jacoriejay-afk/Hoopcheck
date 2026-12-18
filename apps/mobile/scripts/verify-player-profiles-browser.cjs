@@ -6,7 +6,7 @@ async function verify(browser,theme,role='player'){
  const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});await context.routeWebSocket('**/*',socket=>socket.close());
  const exp=Math.floor(Date.now()/1000)+3600,user={id:uid,aud:'authenticated',user_metadata:{account_type:'player'}},token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,exp,role:'authenticated'})).toString('base64url')+'.fixture';
  const card={id:target,display_name:'Fixture Visible Player',username:'player_one',country:'Public country',current_country:null,current_team:'Fixture Club',position:'PG',years_pro:3,free_agent:true,avatar_url:'https://fixture.supabase.co/storage/v1/object/public/profile-avatars/approved.jpg',player_verified:true};
- let countryPublic=false;const queries=[],errors=[];
+ let countryPublic=false,following=false;const queries=[],errors=[],followWrites=[];
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());if(url.origin===new URL(base).origin)return route.continue();const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
   if(request.method()==='OPTIONS')return json({});
@@ -30,6 +30,27 @@ async function verify(browser,theme,role='player'){
    if(url.pathname==='/rest/v1/player_career_stops'){assert.equal(url.searchParams.get('player_id'),'eq.'+uid);assert.equal(request.headers().authorization,'Bearer '+token);assert.equal(url.searchParams.has('is_public'),false);return json([{id:'44444444-4444-4444-8444-444444444441',team_name:'Fixture Club',country:'Spain',seasons:'2025–26',position:'PG',is_public:true},{id:'44444444-4444-4444-8444-444444444442',team_name:'Fixture Club',country:'Spain',seasons:'2026–27',position:'PG',is_public:false}]);}
    if(url.pathname==='/rest/v1/player_team_affiliations'){assert.equal(url.searchParams.get('user_id'),'eq.'+uid);assert.equal(url.searchParams.get('verified'),'eq.true');return json([]);}
    if(url.pathname==='/rest/v1/player_contact_requests'){assert.equal(url.searchParams.get('player_id'),'eq.'+target);assert.equal(url.searchParams.get('requester_id'),'eq.'+uid);assert.equal(url.searchParams.get('status'),'eq.accepted');return json(null);}
+   if(url.pathname==='/rest/v1/follow_relationships'){
+    assert.equal(request.headers().authorization,'Bearer '+token);
+    const method=request.method();
+    if(method==='POST'){
+      assert.deepEqual(request.postDataJSON(),{follower_id:uid,target_type:'player',target_id:target,notify_reviews:true,notify_ratings:true,notify_updates:true});
+      assert.equal(following,false,'Never create a duplicate follow');
+      following=true;followWrites.push('follow');
+      return json(null,201);
+    }
+    assert.equal(url.searchParams.get('follower_id'),'eq.'+uid);
+    assert.equal(url.searchParams.get('target_type'),'eq.player');
+    assert.equal(url.searchParams.get('target_id'),'eq.'+target,'Never query a private or unrelated player follow');
+    if(method==='DELETE'){
+      assert.equal(following,true);
+      following=false;followWrites.push('unfollow');
+      return json(null);
+    }
+    assert.equal(method,'GET');
+    assert.equal(url.searchParams.get('select'),'id','Only relationship presence is read');
+    return json(following?[{id:'55555555-5555-4555-8555-555555555555'}]:[]);
+   }
    if(url.pathname==='/rest/v1/feed_posts'){
     assert.equal(request.method(),'HEAD');
     assert.equal(url.searchParams.get('select'),'id');
@@ -57,6 +78,10 @@ async function verify(browser,theme,role='player'){
    await page.getByText('Player profiles are unavailable for fan accounts.',{exact:true}).waitFor();assert.deepEqual(queries,[]);await page.goto(`${base}/players/${target}`);await page.getByText('Player profiles are unavailable for fan accounts.',{exact:true}).waitFor();assert.deepEqual(queries,[]);
   }else{
    await page.getByPlaceholder('Enter a name or @username').fill('@player_one');await page.getByText('Fixture Visible Player',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('Fixture Visible Player',{exact:true}).click();await page.getByText('Public fixture biography',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('Verified professional player',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/player-profile-${theme}.png`,fullPage:true});
+   await page.getByRole('button',{name:'Follow',exact:true}).click();
+   await page.getByRole('button',{name:'Following',exact:true}).click();
+   await page.getByRole('button',{name:'Follow',exact:true}).waitFor();
+   assert.deepEqual(followWrites,['follow','unfollow']);
    await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
    assert.ok(!queries.includes('/rest/v1/player_career_stops'),'unconnected peers must not query career history');
    countryPublic=true;await page.reload();await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Hidden exact location',{exact:true}).waitFor();await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();

@@ -19,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { PremiumBadgeCase } from "../components/PremiumProfileBadges";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
+import { CreatorProfileTag } from "../components/CreatorProfileTag";
 import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { verifiedSocialCount } from "../src/native/socialProfileStats";
@@ -258,6 +259,7 @@ export default function AccountScreen() {
                   {brief?.nationality.trim()?<Text style={{...type("label",brief.nationality),color:theme.foreground}}>{brief.nationality}</Text>:null}
                   {brief?.account_type==="player"&&brief.position.trim()?<Text style={{...type("label",brief.position),color:theme.muted}}>· {brief.position}</Text>:null}
                   {brief?.account_type==="player"&&!brief.free_agent&&brief.current_team.trim()?<Text style={{...type("label",brief.current_team),color:theme.muted}}>· {brief.current_team}</Text>:null}
+                  {activeScreen&&!offline?<CreatorProfileTag key={account.user.id} owner={account.user.id} label={ft("Creator")}/>:null}
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
                 </View>
                 <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
