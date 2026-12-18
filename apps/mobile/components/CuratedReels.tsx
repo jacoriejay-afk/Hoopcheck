@@ -26,11 +26,11 @@ import { canPreloadReel, eligibleCuratedReels, reelCatalogDeadline, reelPageMode
 
 type Props = { owner: string; origin: string; canWrite?: boolean; requestedReel?: string | null; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
-type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number; observedAt: number };
+type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number; observedAt: number; signal: AbortSignal };
 
 /** Called only on the Share press; a render-time snapshot cannot authorize sharing. */
-async function shareAuthorizedReel(reel: CuratedNativeReel | undefined, state: CatalogState, hiddenIds: readonly string[], excludedAuthors: readonly string[], signal?: AbortSignal) {
-  if(!reel||state.kind!=="ready"||state.deadline<=Date.now()||AppState.currentState!=="active"||!signal||signal.aborted)return;
+async function shareAuthorizedReel(reel: CuratedNativeReel | undefined, state: CatalogState, hiddenIds: readonly string[], excludedAuthors: readonly string[]) {
+  if(!reel||state.kind!=="ready"||state.deadline<=Date.now()||AppState.currentState!=="active"||state.signal.aborted)return;
   if(!eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now()).length)return;
   const path=reelSharePath(reel.id);
   if(path) await Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online"+path});
@@ -189,7 +189,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
       if (!catalog.configured) { setState({ kind: "unavailable" }); return; }
       const now = Date.now(), deadline = reelCatalogDeadline(catalog.posts, now);
       if (deadline <= now) { invalidate(); return; }
-      setState({ kind: "ready", posts: catalog.posts, deadline, observedAt: now });
+      setState({ kind: "ready", posts: catalog.posts, deadline, observedAt: now, signal: controller.signal });
       expiry = setTimeout(() => renew("deadline"), deadline - now);
     }).catch(() => { if (active()) invalidate(); });
     return () => { live = false; controller.abort(); clearTimeout(expiry); auth.data.subscription.unsubscribe(); app.remove(); };
@@ -202,28 +202,34 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
   const reelId=reel?.id;
-  // Recheck authorization at gesture dispatch, never during render.
+  const previous=posts[index-1], next=posts[index+1];
+  const swipeScope=useRef<{deadline:number;signal:AbortSignal;previous?:CuratedNativeReel;next?:CuratedNativeReel;hidden:readonly string[];excluded:readonly string[]}|null>(null);
+  useLayoutEffect(()=>{
+    swipeScope.current=state.kind==="ready"?{deadline:state.deadline,signal:state.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors}:null;
+    return ()=>{swipeScope.current=null;};
+  },[state,previous,next,hiddenIds,excludedAuthors]);
+  // Read the current authorized scope at gesture dispatch, never in render.
   const step = useCallback((delta: number) => {
-    const dispatchTime = Date.now();
-    if (state.kind !== "ready" || state.deadline <= dispatchTime || AppState.currentState !== "active" || !currentController.current || currentController.current.signal.aborted) return;
-    const target = posts[index + delta];
-    if (target && eligibleCuratedReels([target], hiddenIds, excludedAuthors, dispatchTime).length) setSelected(target.id);
-  }, [state, posts, index, hiddenIds, excludedAuthors]);
+    const scope=swipeScope.current, dispatchTime=Date.now();
+    if (!scope || scope.deadline <= dispatchTime || AppState.currentState !== "active" || scope.signal.aborted) return;
+    const target = delta === 1 ? scope.next : delta === -1 ? scope.previous : undefined;
+    if (target && eligibleCuratedReels([target], scope.hidden, scope.excluded, dispatchTime).length) setSelected(target.id);
+  }, []);
   useEffect(()=>{if(reelId)setSelected(reelId);setShareError(false);},[reelId]);
   const deadline = state.kind === "ready" ? state.deadline : 0;
-  const activeSignal = currentController.current?.signal;
+  const activeSignal = state.kind === "ready" ? state.signal : undefined;
   const playerWindow = reel ? posts.slice(index,index+(unmetered && readyId===reel.id ? 2 : 1)) : [];
   async function shareReel(){
     try {
       setShareError(false);
-      await shareAuthorizedReel(reel,state,hiddenIds,excludedAuthors,currentController.current?.signal);
+      await shareAuthorizedReel(reel,state,hiddenIds,excludedAuthors);
     } catch { setShareError(true); }
   }
   return <ScrollView testID="hoopreels-curated-viewer" onLayout={event=>{const h=event.nativeEvent.layout.height;if(h>0)setViewerHeight(h);}} style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={{ direction:nativeDirection(language),paddingHorizontal: 0, paddingBottom: 112, gap: 8 }}>
     {reel ? <>
       <View style={{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:16}}><Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontWeight:"700" }}>{ct("reelCount").replace("{index}",formatNativeNumber(language,index+1)).replace("{total}",formatNativeNumber(language,posts.length))}</Text><View accessible={false} style={{flex:1,height:4,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{width:`${((index+1)/posts.length)*100}%`,height:4,backgroundColor:theme.accent}}/></View></View>
       {playerWindow.map((item,offset) => {
-        const mode=reelPageMode(index+offset,index,posts.length,state.kind==="ready"&&!activeSignal?.aborted,deadline,now);
+        const mode=reelPageMode(index+offset,index,posts.length,state.kind==="ready",deadline,now);
         if(mode==="poster")return null;
         return <SignedReelPlayer key={item.id + ":" + item.source.expiresAt} reel={item} selected={mode==="play"} signal={activeSignal} videoHeight={reelVideoHeight(viewerHeight ?? Math.min(height,360),fontScale)} authorizationDeadline={deadline} onFailure={fail} onStep={step} onReady={onReady} />;
       })}
@@ -233,7 +239,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
         <Pressable accessibilityRole="button" accessibilityLabel={ct("nextReel")} accessibilityState={{disabled:index>=posts.length-1}} disabled={index>=posts.length-1} onPress={()=>step(1)} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.foreground,opacity:index>=posts.length-1?.45:1}}><Text style={{color:theme.background,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct("nextReel")}</Text><Ionicons name="chevron-down" size={20} color={theme.background}/></Pressable>
       </View>
       <View style={{ flexDirection:"row",flexWrap:"wrap",gap:8,paddingHorizontal:12 }}>
-        {activeSignal&&!activeSignal.aborted?<CuratedReelEngagement key={JSON.stringify([owner,reel.id,deadline,canWrite])} owner={owner} postId={reel.id} authorId={reel.authorId} expiresAt={Math.min(deadline,reel.source.expiresAt)} signal={activeSignal} canWrite={canWrite}/>:null}
+        {activeSignal?<CuratedReelEngagement key={JSON.stringify([owner,reel.id,deadline,canWrite])} owner={owner} postId={reel.id} authorId={reel.authorId} expiresAt={Math.min(deadline,reel.source.expiresAt)} signal={activeSignal} canWrite={canWrite}/>:null}
         <Button secondary onPress={shareReel}>{ct("shareReel")}</Button>
         <Button secondary onPress={() => onReport(reel.id)}>{reportText(language,"post")}</Button>
         <Button secondary onPress={() => onHide(reel.id)}>{reelViewerText(language,"hide")}</Button>

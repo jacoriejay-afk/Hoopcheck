@@ -72,7 +72,9 @@ test("social Reel controls use only the selected authorized catalog and real pla
  assert.match(viewer,/setPlaying\(value=>!value\)/);
  assert.match(viewer,/onLongPress=\{\(\)=>\{if\(playing\)\{haptic\("tab"\);setHolding\(true\);\}\}\}/);
  assert.match(viewer,/onPressOut=\{\(\)=>setHolding\(false\)\}/);
- assert.match(viewer,/eligibleCuratedReels\(\[target\], hiddenIds, excludedAuthors, dispatchTime\)/);
+ assert.match(viewer,/swipeScope\.current=state\.kind==="ready"\?\{deadline:state\.deadline,signal:state\.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors\}/);
+ assert.match(viewer,/scope\.deadline <= dispatchTime \|\| AppState\.currentState !== "active" \|\| scope\.signal\.aborted/);
+ assert.match(viewer,/eligibleCuratedReels\(\[target\], scope\.hidden, scope\.excluded, dispatchTime\)/);
  assert.doesNotMatch(viewer,/toggleFeedCheck|tapToCheck|onDoubleTap/);
  assert.match(viewer,/accessibilityLabel=\{ct\("nextReel"\)\}/);
  assert.match(viewer,/disabled=\{index>=posts.length-1\}/);
