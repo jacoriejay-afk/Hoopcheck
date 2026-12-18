@@ -44,7 +44,8 @@ test("web and mobile display server-bound credits as plain text only inside scop
   const source=readFileSync(new URL(path,import.meta.url),"utf8");
   assert.match(source,/creditsEnabled:scopedFanCreditsAccepted/);
   assert.match(source,/key=\{\[membership\.directory,membership\.clubId,membership\.groupId,membership\.userId\]\.join\(":"\)\}/);
-  assert.match(source,/\{!postId&&<>\s*\{scopedFanCreditsAccepted&&row\.credits&&/);
+  const postOnly=source.split("{!postId&&<>")[1]?.split("</>")[0]??"";
+  assert.match(postOnly,/\{scopedFanCreditsAccepted&&row\.credits&&/);
   assert.match(source,/row\.credits\.collaborator/);
  }
 });
