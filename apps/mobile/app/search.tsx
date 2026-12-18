@@ -1,3 +1,7 @@
+import {DIRECTORY_PUBLIC_MAX_AGE} from "../src/native/directoryPerfStore";
+import {DirectoryLastUpdated,DirectoryOfflineState} from "../components/DirectoryOfflineState";
+import {openDirectorySearchCache,prefetchTeamDetail} from "../src/native/directoryPerformance";
+import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { DirectoryCrest } from "../components/DirectoryIdentity";
 import { BrandMoment } from "../components/BrandMoment";
@@ -69,7 +73,7 @@ export default function SearchScreen() {
   const { q, worldCountry } = useLocalSearchParams<{ q?: string; worldCountry?: string }>();
   const routeCountry = worldRouteCountry(q, worldCountry);
   const [term, setTerm] = useState(typeof q === "string" ? q : "");
-  const [result, setResult] = useState<{ term: string; scope: string; filtersKey: string; offsets: Partial<Record<SearchKind,number>>; groups: SearchGroup[] } | null>(null);
+  const [result, setResult] = useState<{ term: string; scope: string; filtersKey: string; offsets: Partial<Record<SearchKind,number>>; groups: SearchGroup[]; savedAt?:number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [kind, setKind] = useState<SearchKind | "all">("all");
   const [country, setCountry] = useState(routeCountry);
@@ -87,9 +91,10 @@ export default function SearchScreen() {
   const retrySearch = () => { publicResults.current.delete(resultKey); setRetryId(value => value + 1); };
   const selectedKind = kind === "players" && !includePlayers ? "all" : kind;
   useEffect(()=>{if (!includePlayers && kind === "players") setKind("all");},[includePlayers,kind]);
-  const { offline, revision } = useNetwork();
+  const { offline, revision, directoryRevision } = useNetwork();
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   useEffect(() => { if (typeof q === "string") { setTerm(q); setCountry(routeCountry); setVerifiedOnly(false); setKind("all"); setFiltersOpen(false); setCountryTerm(""); } }, [q, routeCountry]);
+  useEffect(() => { publicResults.current.clear(); setCountries([]);setResult(null); }, [directoryRevision]);
   useEffect(() => { publicResults.current.clear(); setCountries([]); }, [scope, revision, offline]);
   useEffect(() => { setCountry(routeCountry); setVerifiedOnly(false); }, [scope, routeCountry]);
   useEffect(() => {
@@ -101,8 +106,9 @@ export default function SearchScreen() {
   }, [focused, filtersOpen, offline, revision, scope]);
   useEffect(() => {
     if (!focused) return;
-    if (query.length < 2 || offline) { setLoading(false); return; }
-    const cached = includePlayers ? undefined : publicResults.current.get(resultKey);
+    if (query.length < 2) { setLoading(false); return; }
+    if(offline&&term.trim().startsWith("@")){setLoading(false);setResult(null);return;}
+    const cached = !offline&&!includePlayers ? publicResults.current.get(resultKey) : undefined;
     if (cached && Date.now() - cached.checkedAt < publicSearchMaxAge) {
       setResult({ term, scope, filtersKey, offsets, groups: cached.groups });
       setLoading(false);
@@ -110,11 +116,21 @@ export default function SearchScreen() {
       return;
     }
     const controller = new AbortController();
-    setLoading(true); setFailed(false);
+    let settled=false,shownSaved=false;
+    setLoading(!offline);setFailed(false);
+    const disk=term.trim().startsWith("@")||selectedKind==="players"?Promise.resolve(null):openDirectorySearchCache().catch(()=>null);
+    void disk.then(async store=>{
+      const row=await store?.read<SearchGroup[]>(resultKey);
+      if(controller.signal.aborted||!row||settled)return;
+      shownSaved=true;
+      setResult({term,scope,filtersKey,offsets,groups:row.data,savedAt:row.fetchedAt});
+      setLoading(false);
+    });
+    if(offline)return()=>controller.abort();
     const timer = setTimeout(() => {
       void searchDirectory(supabase, term, includePlayers, offsets, controller.signal, { country, verifiedOnly }, selectedKind).then(groups => {
         if (controller.signal.aborted) return;
-        // Player visibility stays server-verified. Only public directory results are reusable.
+        settled=true;
         if (!includePlayers && groups.every(group => !group.failed)) {
           const cache = publicResults.current;
           if (cache.size >= 12) {
@@ -123,14 +139,27 @@ export default function SearchScreen() {
           }
           cache.set(resultKey, { groups, checkedAt: Date.now() });
         }
-        setResult({ term, scope, filtersKey, offsets, groups });
+        // Persist only the public team results. Player rows are role- and
+        // privacy-filtered by a live RPC and never cross the disk boundary.
+        const publicTeams=groups.filter(group=>group.kind==="teams"||group.kind==="women");
+        if((selectedKind==="all"||selectedKind==="teams"||selectedKind==="women")&&publicTeams.length&&publicTeams.every(group=>!group.failed))void disk.then(store=>{if(!controller.signal.aborted)store?.save(resultKey,publicTeams);});
+        if(!shownSaved||groups.some(group=>!group.failed&&group.rows.length)||publicTeams.every(group=>!group.failed))setResult({ term, scope, filtersKey, offsets, groups });
       }).catch(() => {
-        if (!controller.signal.aborted) { setResult(null); setFailed(true); }
+        settled=true;
+        if (!controller.signal.aborted) { if(!shownSaved)setResult(null); setFailed(!shownSaved); }
       }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, motion.searchDelay);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [focused, query, resultKey, term, offline, revision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind]);
-  const groups = result?.term === term && result.scope === scope && result.filtersKey === filtersKey && result.offsets === offsets && !offline ? result.groups : EMPTY_SEARCH_GROUPS;
+  }, [focused, query, resultKey, term, offline, revision, directoryRevision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind]);
+  const currentResult=result?.term === term && result.scope === scope && result.filtersKey === filtersKey && result.offsets === offsets ? result : null;
+  const savedAt=currentResult?.savedAt;
+  useEffect(()=>{
+    if(savedAt===undefined)return;
+    const timer=setTimeout(()=>setResult(previous=>previous===currentResult?null:previous),
+      Math.max(0,savedAt+DIRECTORY_PUBLIC_MAX_AGE-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[currentResult,savedAt]);
+  const groups = offline?(currentResult?.savedAt?currentResult.groups:EMPTY_SEARCH_GROUPS):currentResult?.groups??EMPTY_SEARCH_GROUPS;
   const countryOptions = [...new Set([...countries, ...groups.flatMap(group => group.rows.map(row => row.country).filter((value): value is string => typeof value === "string" && value.length > 0)), ...(country ? [country] : [])])].sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language));
   const visibleCountries = countryOptions.filter(value=>directoryLabelMatches(language,countryLabel(value),value,countryTerm));
   const visibleGroups = useMemo(() => groups.filter(group => (group.kind !== "players" || includePlayers) && (selectedKind === "all" || selectedKind === group.kind)), [groups, includePlayers, selectedKind]);
@@ -164,7 +193,7 @@ export default function SearchScreen() {
     return <CourtCardPress testID="directory-search-result" style={({ pressed }) => ({
       minHeight:60,opacity:!path ? .6 : 1,paddingVertical:8,paddingHorizontal:10,flexDirection:"row",alignItems:"center",gap:10,minWidth:0,marginBottom:6,
       borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:12,backgroundColor:pressed?theme.accentSurface:theme.surface,
-    })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}>
+    })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPressIn={()=>{if(group.kind==="teams"||group.kind==="women")prefetchTeamDetail(group.kind==="women",row.id,offline);else if(group.kind==="players"&&account)prefetchPlayerProfile({id:account.user.id,accountType:account.user.accountType},row.id,offline);}} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}>
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:33,height:33,alignItems:"center",justifyContent:"center",}}>
         {group.kind === "players" || group.kind === "coaches" ? <Ionicons accessible={false} name={marks[group.kind]} size={19} color={theme.accentText}/> : <DirectoryCrest name={row.name || ""} kind={group.kind === "women" ? "women" : group.kind === "teams" ? "teams" : "leagues"} logoUrl={row.logo_url} size={33} publicDirectoryLogo/>}
       </View>
@@ -217,7 +246,8 @@ export default function SearchScreen() {
       <FeatureDiscovery query={term} />
       {!term.trim() ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
       {!term.trim() ? <View style={{ gap: 7 }}><BrandHeading accessibilityRole="header">{state("explore")}</BrandHeading><ExploreLinks compact hideCoreDirectories /></View> : null}
-      {offline ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{state("offline")}</Text> : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>{state("short")}</Text> : null) : loading ? <Skeleton compact rows={3} label={state("loading")} /> : failed ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>{state("error")}</Text><Button secondary onPress={retrySearch}>{state("retry")}</Button></View> : result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <View style={{gap:6}}>{visibleGroups.length>0 && visibleGroups.every(group=>!group.hasMore && (offsets[group.kind]??0)===0) ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{ color: theme.muted }}>{state("empty")}</Text></View> : null}
+      <DirectoryLastUpdated savedAt={currentResult?.savedAt??null}/>
+      {offline ? (groups.length?null:<DirectoryOfflineState retry={retrySearch}/>) : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>{state("short")}</Text> : null) : loading ? <Skeleton compact rows={3} label={state("loading")} /> : failed ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>{state("error")}</Text><Button secondary onPress={retrySearch}>{state("retry")}</Button></View> : result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <View style={{gap:6}}>{visibleGroups.length>0 && visibleGroups.every(group=>!group.hasMore && (offsets[group.kind]??0)===0) ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{ color: theme.muted }}>{state("empty")}</Text></View> : null}
       </View>}
     />
   </SafeAreaView>;

@@ -8,8 +8,8 @@ import {identityTagRequest,readPostCollaborators,type IdentityTag,type TagComman
 import {MentionSuggestions} from "./MentionSuggestions";
 import {insertMention} from "../src/native/mentionSuggestions";
 type Attachment={kind:TagCommand["kind"];media_index:number;label:string};
-type Props={owner:string;origin:string;postId?:string;initialTab?:"requests"|"tagged";attachments:Attachment[];canCreate:boolean;blockedIds:readonly string[];active:()=>boolean;onClose:()=>void;onPost:(id:string)=>void;onProfile:(id:string)=>void};
-export function IdentityTagPanel({owner,origin,postId,initialTab="requests",attachments,canCreate,blockedIds,active,onClose,onPost,onProfile}:Props){
+type Props={owner:string;origin:string;postId?:string;initialTab?:"requests"|"tagged";attachments:Attachment[];canCreate:boolean;blockedIds:readonly string[];active:()=>boolean;onClose:()=>void;onPost:(id:string)=>void;onProfile:(id:string)=>void;onProfilePressIn?:(id:string)=>void};
+export function IdentityTagPanel({owner,origin,postId,initialTab="requests",attachments,canCreate,blockedIds,active,onClose,onPost,onProfile,onProfilePressIn}:Props){
  const theme=useEntryTheme();
  const [tab,setTab]=useState<"requests"|"tagged">(initialTab);
  const [credits,setCredits]=useState<string[]>([]);
@@ -64,7 +64,7 @@ export function IdentityTagPanel({owner,origin,postId,initialTab="requests",atta
    <Text style={{color:theme.foreground,fontWeight:"700"}}>{row.state==="pending"?"Pending request":row.kind==="collaboration"?"Accepted co-author":"Accepted tag"} · {row.kind==="collaboration"?"Collaboration":row.kind==="photo"?"Photo "+row.media_index:row.kind==="video"?"Video":"Post"}</Text>
    <Text style={{color:theme.muted}}>{row.tagged_id===owner?"Tagged you":"Your tag request"} · {new Date(row.created_at).toLocaleDateString()}</Text>
    <Button secondary disabled={busy} onPress={()=>{if(access.current())onPost(row.post_id);}}>View post</Button>
-   <Button secondary disabled={busy} onPress={()=>{if(access.current())onProfile(row.tagged_id===owner?row.author_id:row.tagged_id);}}>View {row.tagged_id===owner?"author":"tagged player"}</Button>
+   <Button secondary disabled={busy} onPressIn={()=>{if(access.current())onProfilePressIn?.(row.tagged_id===owner?row.author_id:row.tagged_id);}} onPress={()=>{if(access.current())onProfile(row.tagged_id===owner?row.author_id:row.tagged_id);}}>View {row.tagged_id===owner?"author":"tagged player"}</Button>
    {row.state==="pending"&&row.tagged_id===owner?<Button disabled={busy} onPress={()=>action(row,"accept")}>{row.kind==="collaboration"?"Accept invitation":"Accept tag"}</Button>:null}
    <Button secondary disabled={busy} onPress={()=>action(row,"remove")}>{row.kind==="collaboration"?"Remove collaboration":"Remove tag"}</Button>
   </View>)}

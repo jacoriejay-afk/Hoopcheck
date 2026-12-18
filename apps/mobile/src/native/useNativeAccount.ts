@@ -9,6 +9,7 @@ import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
+import {prefetchPlayerProfile} from "./playerProfilePrefetch";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core";
 import { accountDiagnosticSummary, requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage, type ResponseOriginFailure } from "./accountClient";
 const focusFreshnessMs = 15_000;
@@ -141,6 +142,15 @@ function useAccountRequest() {
 const AccountContext = createContext<ReturnType<typeof useAccountRequest>>({ account: null, loading: true, error: "", retry: () => {}, refreshOnFocus: () => {} });
 export function NativeAccountProvider({ children }: { children: ReactNode }) {
   const value = useAccountRequest();
+  const owner=value.account?.user.id,role=value.account?.user.accountType;
+  const {offline}=useNetwork();
+  useEffect(()=>{
+    if(!owner||role!=="player"||offline||AppState.currentState!=="active")return;
+    // Account bootstrap is authoritative, and remains on the critical path.
+    // The signed-in user's own profile can warm only after bootstrap succeeds.
+    const idle=setTimeout(()=>{if(AppState.currentState==="active")prefetchPlayerProfile({id:owner,accountType:role},owner,false);},320);
+    return ()=>clearTimeout(idle);
+  },[owner,role,offline]);
   return createElement(AccountContext.Provider, { value }, children);
 }
 export function useNativeAccount() { return useContext(AccountContext); }

@@ -25,12 +25,15 @@ test("iOS teams get a native open and share menu; players cannot load or export 
   href:"/teams/club-id",label:"Club Insider",openLabel:"Open",detailsLabel:"Details",
   canUseNativeMenu:true,onOpen:()=>calls.push("open"),onAccessibleDetails:()=>calls.push("details"),children:"Club Insider",...props,
  });
- const team=render({publicPreview:{title:"Club Insider",detail:"Public league"},share:{label:"Share",run:()=>calls.push("share")}});
+ const prefetch=()=>calls.push("prefetch");
+ const team=render({onPressIn:prefetch,publicPreview:{title:"Club Insider",detail:"Public league"},share:{label:"Share",run:()=>calls.push("share")}});
  assert.equal(team.type,link);
  assert.equal(team.props.push,true);
  const [trigger,preview,menu]=team.props.children;
  assert.equal(trigger.type,link.Trigger);
  assert.equal(trigger.props.children.props.onLongPress,undefined);
+ trigger.props.children.props.onPressIn();
+ assert.deepEqual(calls.splice(0),["prefetch"]);
  assert.equal(preview.type,link.Preview);
  assert.equal(preview.props.children.props.children[1].props.children,"Public league");
  const [open,share]=menu.props.children;
@@ -43,8 +46,10 @@ test("iOS teams get a native open and share menu; players cannot load or export 
  assert.equal(player.props.children[2].props.children.length,1);
  assert.equal(render({canUseNativeMenu:false}).type,"FallbackCard");
  platform.OS="android";
- const fallback=render({});
+ const fallback=render({onPressIn:prefetch});
  assert.equal(fallback.type,"FallbackCard");
+ fallback.props.onPressIn();
+ assert.equal(calls.at(-1),"prefetch");
  fallback.props.onLongPress();
  fallback.props.onAccessibilityAction({nativeEvent:{actionName:"directory-details"}});
  assert.deepEqual(calls.slice(-2),["details","details"]);
