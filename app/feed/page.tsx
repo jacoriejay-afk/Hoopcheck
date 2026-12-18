@@ -1,5 +1,7 @@
 "use client";
-import {findReplyGif,ReplyGif,ReplyGifPicker} from "../../components/ReplyGif";
+import {findReplyGif,ReplyGif} from "../../components/ReplyGif";
+import {orderCommentThreads} from "../../apps/mobile/src/native/commentThreads";
+import {isLegacyGifOnlyReply} from "../../apps/mobile/src/native/replyGifs";
 import { DestructiveActionDialog } from "../../components/DestructiveActionDialog";
 import { useLanguage } from "../../components/LanguageProvider";
 import { socialFeedbackText } from "../../lib/mobile-copy/social-feedback-copy";
@@ -52,27 +54,6 @@ type TypeFilter = "All Posts" | "Discussion" | "News" | "Media" | "Polls" | "Sav
 const TYPE_FILTERS: TypeFilter[] = ["All Posts","Discussion","News","Media","Polls","Saved"];
 const ROLE_PILLS: Record<string,{label:string}> = { player:{label:"Player"}, team:{label:"Team"}, coach:{label:"Coach"}, fan:{label:"Fan"}, agent:{label:"Agent"}, scout:{label:"Scout"}, manager:{label:"Manager"} };
 type Comment = { id:string; post_id:string; parent_id?:string|null; body:string; created_at:string; author_id:string; profiles?:MiniProfile|null };
-function orderCommentThreads(items:Comment[]):Array<Comment & {depth:number}>{
-  const byParent=new Map<string,Comment[]>();
-  const ids=new Set(items.map(item=>item.id));
-  for(const item of items){
-    const parent=item.parent_id && ids.has(item.parent_id) && item.parent_id!==item.id ? item.parent_id : "";
-    const siblings=byParent.get(parent)||[];
-    siblings.push(item);
-    byParent.set(parent,siblings);
-  }
-  const ordered:Array<Comment & {depth:number}>=[];
-  const visited=new Set<string>();
-  const visit=(item:Comment,depth:number)=>{
-    if(visited.has(item.id))return;
-    visited.add(item.id);
-    ordered.push({...item,depth});
-    for(const child of byParent.get(item.id)||[])visit(child,Math.min(depth+1,3));
-  };
-  for(const item of byParent.get("")||[])visit(item,0);
-  for(const item of items)visit(item,0);
-  return ordered;
-}
 type Profile = { account_type: string; display_name: string | null; avatar_url: string | null;
   selected_team_id: string | null; selected_womens_team_id: string | null; basketball_type: string | null };
 type Subscription = { plan:string|null; status:string|null; access_status:string|null; current_period_end:string|null };
@@ -382,7 +363,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     setCommentErrors(current => ({ ...current, [postId]: "" }));
     const { data, error } = await supabase.from("feed_post_comments")
       .select("id,post_id,body,created_at,author_id,parent_id,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url)")
-      .eq("post_id", postId).order("created_at").order("id");
+      .eq("post_id", postId).order("created_at",{ascending:false}).order("id",{ascending:false});
     if (error) {
       setCommentErrors(current => ({ ...current, [postId]: "Comments could not load." }));
       return;
@@ -803,7 +784,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   }
 
   async function comment(post_id:string){
-    const text=(drafts[post_id]||"").trim();if(!user||!access||!text||commentRequests.current.has(post_id))return;
+    const text=(drafts[post_id]||"").trim();if(!user||!access||!text||isLegacyGifOnlyReply(text)||commentRequests.current.has(post_id))return;
     commentRequests.current.add(post_id);
     setSendingComments(x=>({...x,[post_id]:true}));
     const reportError = (message: string) => setCommentErrors(current => ({ ...current, [post_id]: message }));
@@ -1031,10 +1012,10 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
             Replying to {replyTargets[p.id]?.name} ×</button>}
           {commentErrors[p.id] && <p role="alert">{commentErrors[p.id]} {!comments[p.id] &&
             <button type="button" onClick={() => { void loadComments(p.id); }}>Retry</button>}</p>}
-          <ReplyGifPicker value={drafts[p.id]??""} disabled={Boolean(sendingComments[p.id])} onSelect={value=>setDrafts(current=>({...current,[p.id]:value}))}/><div><input aria-label="Write a comment" value={drafts[p.id] || ""} maxLength={1000}
+          <div><input aria-label="Write a comment" value={drafts[p.id] || ""} maxLength={1000}
             onChange={event => setDrafts(current => ({ ...current, [p.id]: event.target.value }))}
             placeholder={replyTargets[p.id] ? "Write a reply…" : "Add a comment…"} />
-            <button type="submit" disabled={!drafts[p.id]?.trim() || sendingComments[p.id]}>
+            <button type="submit" disabled={!drafts[p.id]?.trim() || isLegacyGifOnlyReply(drafts[p.id] ?? "") || sendingComments[p.id]}>
               {sendingComments[p.id] ? "Sending…" : "Send"}
             </button></div>
         </form>
