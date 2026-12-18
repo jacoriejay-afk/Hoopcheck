@@ -47,6 +47,7 @@ test("comments keep their rows during paging and have one request per post",()=>
 test("HoopGroups timeline keeps reply and safety actions gated on approved posts",()=>{
   const groups=read("../components/HoopGroupsChannels.tsx");
   assert.match(groups,/approved && !own\?<Pressable[^\n]+onPress=\{\(\)=>actions\(post\)\}/);
-  assert.match(groups,/approved && repliesEnabled\?<View/);
+  assert.match(groups,/approved && repliesEnabled && roleCanPost\?<View/);
+  assert.match(groups,/moderation_status===\"approved\"\|\|post\.author_id===userId&&post\.moderation_status===\"pending\"/);
   assert.match(groups,/Pending review · visible only to you/);
 });
