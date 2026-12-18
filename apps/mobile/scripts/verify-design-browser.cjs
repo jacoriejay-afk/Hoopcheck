@@ -17,9 +17,17 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
  try {for(const theme of ['light','dark']) {
   const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});const errors=[];let fail=true;let rpcCalls=0;let useLargeInbox=false;let alertsOlder=0;
   const user={id:uid,aud:'authenticated',role:'authenticated',email:'fixture@example.test',user_metadata:{account_type:'fan'}};
+  const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'})).toString('base64url')+'.fixture';
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin===new URL(base).origin)return route.continue();
    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+   if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization','access-control-allow-methods':'GET'}});
+    assert.equal(route.request().method(),'GET');
+    assert.equal(url.search,'');
+    assert.equal(route.request().headers().authorization,'Bearer '+token);
+    return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({profile:{id:uid,account_type:'fan',moderation_status:'normal'},creator:null})});
+   }
    if(url.hostname==='api.test' && url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Design Member',accountType:'fan'},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:true}});
    if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){assert.equal(route.request().method(),'GET');assert.match(route.request().headers().authorization||'',/^Bearer /);assert.equal(url.searchParams.get('targetType'),'team');assert.equal(url.searchParams.get('targetId'),team);return json({entries:[]});}
    if(url.hostname==='fixture.supabase.co') {
@@ -86,7 +94,6 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   // Capture only after the Reanimated entrance settles.
   await page.waitForTimeout(850);
   await require("./compact-layout.cjs").capture(page, {path:`${output}/sign-in-arena-${theme}.png`,fullPage:true});
-  const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'})).toString('base64url')+'.fixture';
   await page.addInitScript(({token,user})=>localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user})),{token,user});
   // Restored auth with unfinished onboarding reproduces the reported startup
   // conditions in RN Web. This cannot establish UIKit touch delivery on iPhone.

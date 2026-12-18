@@ -18,6 +18,12 @@ async function verify(browser,theme,role='player'){
   const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
   if(method==='OPTIONS')return json({});
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture Member',accountType:role},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:role==='player',canWriteHoopFeed:role==='player',canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:role==='fan'}});
+  if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+   assert.equal(request.method(),'GET');
+   assert.equal(url.search,'');
+   assert.equal(request.headers().authorization,'Bearer '+token);
+   return json({profile:{id:uid,account_type:role,moderation_status:'normal'},creator:null});
+  }
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user'){
     if(method==='PUT'){assert.equal(request.headers().authorization,`Bearer ${token}`);const body=request.postDataJSON();assert.deepEqual(Object.keys(body.data).sort(),['hoopcheck_profile_cover','hoopcheck_profile_layout','hoopcheck_social_links']);assert.equal(body.data.hoopcheck_profile_cover,'rose');assert.equal(body.data.hoopcheck_profile_layout,'compact');assert.equal(body.data.hoopcheck_social_links.website,'https://example.test/');user={...user,user_metadata:{...user.user_metadata,...body.data}};}
