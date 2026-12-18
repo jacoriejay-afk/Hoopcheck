@@ -1,0 +1,45 @@
+name: Group tags and credits isolated rehearsal
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/hoopgroups_group_credits_review_only.sql'
+      - 'scripts/test-hoopgroups-group-credits-isolated.mjs'
+      - 'docs/team-hq-claim-boundary-review/fan-group-collab-*'
+      - 'apps/mobile/scripts/group-credit-display.test.mjs'
+      - 'lib/hoopgroups/group-credit-display.ts'
+      - 'lib/hoopgroups/group-credit-reader.ts'
+      - 'scripts/test-hoopgroups-group-credit-reader.mjs'
+      - 'lib/team-hq/scoped-group-history.*'
+      - '**/ScopedFanGroupHistory.tsx'
+      - 'scripts/test-scoped-fan-group-credits.mjs'
+      - 'app/api/hoopgroups/credits/**'
+      - 'app/api/team-hq/fan-group-credits/**'
+      - 'lib/hoopgroups/group-credit-command.*'
+      - 'lib/hoopgroups/group-credit-mutation.ts'
+      - 'lib/team-hq/fan-group-credit-mutation.*'
+      - 'supabase/candidates/hoopgroups_group_credit_signed_api_review_only.sql'
+      - 'scripts/test-group-credit-command.mjs'
+      - 'scripts/test-hoopgroups-group-credit-mutation.mjs'
+      - 'scripts/test-fan-group-credit-mutation.mjs'
+      - '.github/workflows/group-credits-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  disposable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run local in-memory database and display fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/group-credits" --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.3.15
+          export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="file://$RUNNER_TEMP/group-credits/node_modules/@electric-sql/pglite/dist/index.js"
+          export FAN_GROUP_COLLAB_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
+          node --experimental-strip-types --test scripts/test-hoopgroups-group-credits-isolated.mjs docs/team-hq-claim-boundary-review/fan-group-collab-isolated.mjs apps/mobile/scripts/group-credit-display.test.mjs apps/mobile/scripts/hoopfeed-coauthor-credits.test.mjs scripts/test-hoopgroups-group-credit-reader.mjs scripts/test-scoped-fan-group-credits.mjs scripts/test-group-credit-command.mjs scripts/test-hoopgroups-group-credit-mutation.mjs scripts/test-fan-group-credit-mutation.mjs
