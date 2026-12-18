@@ -251,6 +251,7 @@
       "fix/build27-feed-and-groups": false,
       "integration/public-launch-build28": false,
       "fix/mobile-alert-bell": false,
+      "feature/hoopstories-build28-intake": false,
       "ops/reel-production-pilot-preflight": false,
       "ops/owner-reel-studio": false
     }

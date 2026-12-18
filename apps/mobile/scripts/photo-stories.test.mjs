@@ -117,7 +117,10 @@ test("web Stories are separately default off, scoped to the live account, and us
  const feed=readFileSync(new URL("../../../app/feed/page.tsx",import.meta.url),"utf8");
  assert.match(web,/NEXT_PUBLIC_HOOPCHECK_PHOTO_STORIES_ENABLED === "true"/);
  assert.match(web,/userId !== uid/);assert.match(web,/request.current\?\.abort\(\)/);
- assert.match(web,/storyVisible\(row,now\)/);assert.match(web,/HoopFeedPrivateMedia/);
+ const webViewer=readFileSync(new URL("../../../components/HoopFeedStoryViewer.tsx",import.meta.url),"utf8");
+ assert.match(web,/storyVisible\(row,now\)/);assert.match(web,/<HoopFeedStoryViewer key=\{current.id\} current=\{current\}/);
+ assert.match(webViewer,/<HoopFeedPrivateMedia postId=\{current.id\} reference=\{current.video_url\|\|current.image_url\}/);
+ assert.match(webViewer,/Date\.now\(\)>=Date\.parse\(current.expires_at\)/);
  assert.match(web,/HoopFeedReportAction/);assert.match(web,/blockNativeAccount/);
  assert.match(web,/eq\("author_id",uid\).eq\("post_kind","story"\)/);
  assert.match(feed,/r.post_kind !== "story"/);assert.match(feed,/<HoopFeedPhotoStories key=\{user.id\} uid=\{user.id\}/);
@@ -146,10 +149,10 @@ test("web Stories are separately default off, scoped to the live account, and us
  assert.match(viewer,/onPress=\{\(\)=>\{if\(!longPressed\.current\)onAdvance\(direction\);\}\}/);
  assert.match(viewer,/if\(!mayNavigate\(\)\|\|\(direction===-1&&!canGoBack\)\)return;/);assert.match(viewer,/!navigated\.current&&!navigation\.current\.busy&&storyExpiryRemaining\(current\.expires_at,Date\.now\(\)\)>0/);assert.match(viewer,/move\(direction\)/);
  assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
- for(const direction of [-1,1]){
-  assert.ok(web.includes("!adjacentStoryId(visible,current.id,"+direction+",now)"));
-  assert.ok(web.includes("onClick={()=>setSelected(adjacentStoryId(visible,current.id,"+direction+"))}"));
- }
+ const webViewer=readFileSync(new URL("../../../components/HoopFeedStoryViewer.tsx",import.meta.url),"utf8");
+ assert.match(web,/if\(busy\|\|!current\)return false;[\s\S]*?const next=adjacentStoryId\(visible,current\.id,direction,timestamp\);\s*if\(!next\)return false;\s*setSelected\(next\)/);
+ assert.match(webViewer,/disabled=\{busy\|\|!previous\} onClick=\{\(\)=>move\(-1,Date\.now\(\)\)\}/);
+ assert.match(webViewer,/disabled=\{busy\|\|!next\} onClick=\{\(\)=>move\(1,Date\.now\(\)\)\}/);
  assert.match(web,/if\(live\.current&&request\.current===controller\)\{setRows\(\[\]\);setSelected\(null\);setCursor\(null\);\}/);
  assert.match(native,/currentSession\.data\.session\.access_token!==data\.session\.access_token/);
  });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuthState } from "./AuthProvider";
-import HoopFeedPrivateMedia from "./HoopFeedPrivateMedia";
+import HoopFeedStoryViewer from "./HoopFeedStoryViewer";
 import HoopFeedReportAction from "./HoopFeedReportAction";
 import { readPhotoStories, publishPhotoStory, storyVisible, adjacentStoryId, type Story, type StoryCursor, type StoryAudience } from "../apps/mobile/src/native/photoStories";
 import { PublicationUnconfirmed } from "../apps/mobile/src/native/mediaClient";
@@ -36,6 +36,7 @@ function StoriesPanel({uid,close}:{uid:string;close:()=>void}){
   const localPreview=useRef<string|null>(null);
   const [file,setFile]=useState<File|null>(null),[caption,setCaption]=useState(""),[audience,setAudience]=useState<StoryAudience>("followers");
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[now,setNow]=useState(Date.now);
+  const [viewed,setViewed]=useState<ReadonlySet<string>>(()=>new Set());
   const live=useRef(false),request=useRef<AbortController|null>(null);
   const active=useCallback((controller:AbortController)=>live.current&&request.current===controller&&!controller.signal.aborted,[]);
   const run=useCallback(async(task:(controller:AbortController)=>Promise<void>,timeout=12000)=>{
@@ -150,6 +151,12 @@ function StoriesPanel({uid,close}:{uid:string;close:()=>void}){
   }
   const visible=rows.filter(row=>storyVisible(row,now));
   const current=visible.find(row=>row.id===selected);
+  function move(direction: -1 | 1, timestamp: number) {
+    if(busy||!current)return false;
+    const next=adjacentStoryId(visible,current.id,direction,timestamp);
+    if(!next)return false;
+    setSelected(next);return true;
+  }
   return <div className="hc-feed-editor-surface">
     <div className="hc-feed-editor-heading"><h2>Photo Stories</h2><button type="button" onClick={close}>Close</button></div>
     <p className="muted">Photos are visible to the selected eligible audience for 24 hours. Expiration does not erase copies already downloaded.</p>
@@ -162,17 +169,11 @@ function StoriesPanel({uid,close}:{uid:string;close:()=>void}){
     <div className="actions"><button className="btn" type="button" disabled={!file||!!video||busy||uncertain} onClick={()=>void publish()}>Publish Story · 24h</button><button className="btn dark" type="button" disabled={busy} onClick={()=>void refresh()}>Refresh Stories</button></div>
     {uncertain&&<p role="status">Publication was uncertain. Review the Stories list before discarding your draft; do not repost automatically.</p>}
     {message&&<p role="status">{message}</p>}
-    {current?<div>
-      <p>{current.profiles?.display_name||"HoopCheck member"} · {current.audience} · expires {new Date(current.expires_at).toLocaleString()}</p>
-      <HoopFeedPrivateMedia key={current.id} postId={current.id} reference={current.video_url||current.image_url} kind={current.video_url?"video":"image"} alt="Story media"/>
-      {current.body&&<p>{current.body}</p>}
+    {current?<HoopFeedStoryViewer key={current.id} current={current} segments={visible.filter(row=>row.author_id===current.author_id)}
+      previous={adjacentStoryId(visible,current.id,-1,now)!==null} next={adjacentStoryId(visible,current.id,1,now)!==null}
+      busy={busy} close={()=>setSelected(null)} move={move} onViewed={id=>setViewed(ids=>ids.has(id)?ids:new Set([...ids,id]))}>
       {current.author_id===uid?<button type="button" disabled={busy} onClick={()=>void remove(current)}>Remove Story</button>:<><HoopFeedReportAction uid={uid} postId={current.id} authorId={current.author_id}/><button type="button" disabled={busy} onClick={()=>void block(current)}>Block account</button></>}
-      <div className="actions">
-        <button type="button" disabled={busy||!adjacentStoryId(visible,current.id,-1,now)} onClick={()=>setSelected(adjacentStoryId(visible,current.id,-1))}>Previous Story</button>
-        <button type="button" disabled={busy||!adjacentStoryId(visible,current.id,1,now)} onClick={()=>setSelected(adjacentStoryId(visible,current.id,1))}>Next Story</button>
-      </div>
-      <button type="button" onClick={()=>setSelected(null)}>Back to Stories</button>
-    </div>:visible.length?<div className="hc-social-story-strip">{visible.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";return <button className="hc-social-story-button" key={row.id} type="button" aria-label={`View Story by ${name}`} onClick={()=>setSelected(row.id)}><span className={"hc-social-story-ring"+(index<8?" is-spinning":"")} aria-hidden="true"><span className="hc-social-story-center">{Array.from(name.trim())[0]?.toUpperCase()||"H"}</span></span><span className="hc-social-story-name">{name}</span></button>;})}</div>:<p role="status">{busy?"Checking Stories…":"No accessible photo Stories on this page."}</p>}
+    </HoopFeedStoryViewer>:visible.length?<div className="hc-social-story-strip">{visible.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const seen=viewed.has(row.id);return <button className="hc-social-story-button" key={row.id} type="button" aria-label={`View Story by ${name}${seen?", viewed":", unviewed"}`} onClick={()=>{if(storyVisible(row,Date.now()))setSelected(row.id);}}><span className={"hc-social-story-ring"+(!seen&&index<8?" is-spinning":"")} style={seen?{background:"#646464"}:undefined} aria-hidden="true"><span className="hc-social-story-center">{Array.from(name.trim())[0]?.toUpperCase()||"H"}</span></span><span className="hc-social-story-name">{name}</span></button>;})}</div>:<p role="status">{busy?"Checking Stories…":"No accessible Stories on this page."}</p>}
     {cursor&&<button type="button" disabled={busy} onClick={()=>void refresh(cursor)}>Load more Stories</button>}
   </div>;
 }
