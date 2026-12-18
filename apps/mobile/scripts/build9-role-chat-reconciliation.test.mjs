@@ -7,7 +7,9 @@ test("owner-approved Arena UI and secure opening survive role + chat reconciliat
   const dash=read("../app/dashboard.tsx"),opening=read("../components/AppOpening.native.tsx");
   const layout=read("../app/_layout.tsx"),home=read("../components/HomeCourtside.tsx");
   assert.match(dash,/<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
-  assert.match(dash,/<HomeCourtside refreshVersion=\{refreshVersion\} onRefreshFinished=\{finishRefresh\} afterFixtures=/);
+  assert.match(dash,/<HomeCourtside refreshVersion=\{refreshVersion\} onRefreshFinished=\{finishRefresh\}\/>/);
+  assert.ok(dash.indexOf("<HomeSocialShortcuts />")>=0&&dash.indexOf("<HomeSocialShortcuts />")<dash.indexOf("<HomeCourtside refreshVersion="),"social discovery must not wait for court data");
+  assert.ok(dash.indexOf("<HoopStoriesRail")<dash.indexOf("<HomeCourtside refreshVersion="),"Story discovery must not wait for fixture data");
   assert.match(dash,/<RoleHub \/>/);
   assert.match(home,/ArenaHeading/);
   assert.match(layout,/<AppOpening ready=\{false\} decorative \/>/);

@@ -27,7 +27,7 @@ export function mainDockSelection(path:string, hasFeedTab=false):MainDockTab|nul
   if(hasFeedTab&&/^\/team-hub\/groups(\/|$)/.test(path))return "feed";
   if(hasFeedTab&&/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return "home";
   if(path===mainDockRoutes.camera)return "camera";
-  if(/^\/messages(\/|$)/.test(path))return "messages";
+  if(/^\/(messages|notifications)(\/|$)/.test(path))return "messages";
   if(/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return "explore";
   if(/^\/(account|settings|appearance|connections|membership)(\/|$)/.test(path))return "profile";
   if(/^\/(dashboard|feed|fan-feed|feed-welcome|hoopgroups|team-hub|fan-live|player-market)(\/|$)/.test(path))return "home";

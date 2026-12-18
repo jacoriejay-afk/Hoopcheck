@@ -37,9 +37,16 @@ test("settings retains appearance, account lock, haptics and public cache contro
 
 test("Profile surfaces existing destinations without granting access to held tools", () => {
   const account=readFileSync(new URL("../app/account.tsx",import.meta.url),"utf8");
-  assert.match(account,/PLAYER_MARKET_NAVIGATION_ACCEPTED && marketRole\(accountType\) && nativeMarketAvailability\(\) === "ready"/);
+  assert.match(account,/PLAYER_MARKET_NAVIGATION_ACCEPTED && marketRole\(accountType\)/);
+  assert.match(account,/nativeMarketAvailability\(\)==="ready"\?"Premium":"Not available in this build"/);
+  const market=readFileSync(new URL("../app/player-market.tsx",import.meta.url),"utf8");
+  assert.match(market,/availability==="held"\)return <MarketStatus/);
+  assert.match(market,/return <MarketAccount\/>/);
   assert.match(account,/canUseMarket \? <AccountRow[^\n]*"\/player-market"/);
-  assert.match(account,/account\?\.features\.canReadHoopFeed && nativeCuratedReelsEnabled/);
+  assert.match(account,/const canWatchReels = Boolean\(account\?\.features\.canReadHoopFeed\)/);
+  assert.match(account,/nativeCuratedReelsEnabled\?undefined:"Not available in this build"/);
+  const reels=readFileSync(new URL("../app/reels.tsx",import.meta.url),"utf8");
+  assert.match(reels,/return nativeCuratedReelsEnabled\s*\? <FeedScreen[\s\S]*?: <ReelsUnavailable \/>/);
   assert.match(account,/canWatchReels \? <AccountRow[^\n]*"\/reels"/);
   assert.match(account,/canUseAttendance \? <AccountRow[^\n]*"\/account\/attendance"/);
   assert.match(account,/agentWorkspace \? <><AccountRow[^\n]*"\/account\/agents-hq"/);
