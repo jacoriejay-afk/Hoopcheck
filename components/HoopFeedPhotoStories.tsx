@@ -151,9 +151,9 @@ function StoriesPanel({uid,close}:{uid:string;close:()=>void}){
   }
   const visible=rows.filter(row=>storyVisible(row,now));
   const current=visible.find(row=>row.id===selected);
-  function move(direction: -1 | 1) {
+  function move(direction: -1 | 1, timestamp: number) {
     if(busy||!current)return false;
-    const next=adjacentStoryId(visible,current.id,direction,Date.now());
+    const next=adjacentStoryId(visible,current.id,direction,timestamp);
     if(!next)return false;
     setSelected(next);return true;
   }

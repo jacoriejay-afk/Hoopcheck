@@ -135,11 +135,12 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const [branded,setBranded]=useState<HighlightRenderReceipt|null>(null);
  const brandedRef=useRef<HighlightRenderReceipt|null>(null),brandToken=useRef<string|null>(null);
  const storyUploads=useRef(new WeakMap<HighlightRenderReceipt,{id:string;confirmed:boolean}>());
+ const [confirmedStoryReceipt,setConfirmedStoryReceipt]=useState<HighlightRenderReceipt|null>(null);
  const uploadAbort=useRef<AbortController|null>(null);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)hoopCamPreviewLifetime.discard(previous,()=>discardCameraFile(previous));},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)hoopCamPreviewLifetime.discard(previous.uri,()=>discardPrivateHighlight(previous));},[]);
- const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);clearEditHistory();},[discard,discardBranded,discardPhoto,clearEditHistory,setPreset,setCaption,setFilter,setSpeed,setSticker,setDrawing,setFloatingText,setSpotlight,setTrimStart,setTrimEnd]);
+ const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConfirmedStoryReceipt(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);clearEditHistory();},[discard,discardBranded,discardPhoto,clearEditHistory,setPreset,setCaption,setFilter,setSpeed,setSticker,setDrawing,setFloatingText,setSpotlight,setTrimStart,setTrimEnd]);
  const interrupt=useCallback((closeCamera=true)=>{
     generation.current++;uploadAbort.current?.abort();
     if(closeCamera){captureEpoch.current.invalidate();setOpen(null);}
@@ -262,7 +263,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  }
  function retainPhoto(value:Photo){
   if(purpose!=="highlight"||!isCameraCacheFile(value.uri)||value.type!=="image/jpeg"||!Number.isSafeInteger(value.size)||value.size<=0||value.size>750000||privatePhoto.current?.uri===value.uri)return false;
-  discardPhoto();discard();discardBranded();setBranded(null);setUri(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setConsent(false);
+  discardPhoto();discard();discardBranded();setBranded(null);setConfirmedStoryReceipt(null);setUri(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setConsent(false);
   privatePhoto.current=value;setPhoto(value);setPhotoCaption("");setMessage("");
   return true;
  }
@@ -288,7 +289,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   finally{if(selected&&!retained&&selected.uri!==privatePhoto.current?.uri)discardCameraFile(selected.uri);lock.current=false;if(mounted.current)setBusy(false);}
  }
  function retainVideo(source:string){
-  try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConsent(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");clearEditHistory();setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setOpen(null);setMessage("");return true;}catch{return false;}
+  try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConfirmedStoryReceipt(null);setConsent(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");clearEditHistory();setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setOpen(null);setMessage("");return true;}catch{return false;}
  }
  async function videoFromGallery(cameraEpoch?:number){
   const epoch=generation.current;
@@ -364,6 +365,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     (url,headers,signal)=>uploadVideoFile(url,headers,video,signal),true,firstPartyMediaFetch);
    if(!current(epoch)||controller.signal.aborted||token!==await readCurrentOwnerToken()||!current(epoch)||controller.signal.aborted)return;
    job.confirmed=true;
+   setConfirmedStoryReceipt(receipt);
    setMessage("Video received for review. It isn’t published yet.");
   }catch{if(current(epoch))setMessage(storyUploads.current.has(receipt)?"Upload not confirmed. Retry this same video or check HoopStories.":"This video couldn’t be prepared for HoopStories.");}
   finally{clearTimeout(timer);release();if(uploadAbort.current===controller)uploadAbort.current=null;lock.current=false;if(mounted.current)setBusy(false);}
@@ -431,12 +433,12 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(insets.bottom,8),gap:8}}>
      {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
      {branded?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-      <Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}}>{ct("editAgain")}</Button>
+      <Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setConfirmedStoryReceipt(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}}>{ct("editAgain")}</Button>
       <Button secondary disabled={busy||!consent} onPress={()=>void highlightAction("share")}>{ct("shareHighlight")}</Button>
       {canWriteFeed&&publicationReceiptsEnabled?<Button disabled={busy||!consent} onPress={()=>setDestination("feed")}>{ft("Post to HoopFeed")}</Button>:null}
       {canUseReelDestination?<Button disabled={busy||!consent||!canCreateReel} onPress={()=>setDestination("reels")}>{ct("continueReels")}</Button>:null}
       {hoopCamStoriesAvailable&&canWriteFeed&&publicationReceiptsEnabled&&hoopCamReelSourceEligible(branded)?<Button
-        disabled={busy||!consent} onPress={()=>void submitVideoStory(branded)}>{storyUploads.current.get(branded)?.confirmed?"Open HoopStories":"Send to HoopStories"}</Button>:null}
+        disabled={busy||!consent} onPress={()=>void submitVideoStory(branded)}>{confirmedStoryReceipt===branded?"Open HoopStories":"Send to HoopStories"}</Button>:null}
      </View>:<>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:consent,disabled:busy}} disabled={busy} onPress={()=>setConsent(value=>!value)}
        style={{minHeight:44,flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:4}}>

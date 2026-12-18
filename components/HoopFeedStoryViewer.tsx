@@ -7,7 +7,7 @@ import type { Story } from "../apps/mobile/src/native/photoStories";
 
 type Props = {
   current: Story; segments: Story[]; previous: boolean; next: boolean; busy: boolean;
-  close: () => void; move: (direction: -1 | 1) => boolean; onViewed: (id: string) => void;
+  close: () => void; move: (direction: -1 | 1, timestamp: number) => boolean; onViewed: (id: string) => void;
   children: ReactNode;
 };
 export default function HoopFeedStoryViewer({current,segments,previous,next,busy,close,move,onViewed,children}: Props) {
@@ -40,7 +40,7 @@ export default function HoopFeedStoryViewer({current,segments,previous,next,busy
       last=now;
       const fraction=storyProgress(elapsed.current,PHOTO_STORY_MS);
       setProgress(fraction);
-      if(fraction===1){window.clearInterval(timer);if(!controls.current.move(1))controls.current.close();}
+      if(fraction===1){window.clearInterval(timer);if(!controls.current.move(1,Date.now()))controls.current.close();}
     },50);
     return () => {window.clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);};
   }, [current.expires_at,paused,ready,video]);
@@ -76,7 +76,7 @@ export default function HoopFeedStoryViewer({current,segments,previous,next,busy
           if(!start||start.id!==event.pointerId)return;
           pausedByPress.current=null;setPressed(false);
           const action=storySwipe(event.clientX-start.x,event.clientY-start.y);
-          if(!busy){if(action==="close")close();if(action==="next")move(1);if(action==="previous")move(-1);}
+          if(!busy){if(action==="close")close();if(action==="next")move(1,Date.now());if(action==="previous")move(-1,Date.now());}
         }}
         onPointerCancel={()=>{pausedByPress.current=null;setPressed(false);}}
         onLostPointerCapture={()=>{pausedByPress.current=null;setPressed(false);}}>
@@ -84,15 +84,15 @@ export default function HoopFeedStoryViewer({current,segments,previous,next,busy
           alt="Story media" ariaLabel="Story video" autoplay={video&&!paused} storyPlayback={{
             display: displayed, muted,
             progress: (time,duration)=>setProgress(storyProgress(time,duration)),
-            ended: ()=>{if(!paused&&!controls.current.move(1))controls.current.close();}
+            ended: ()=>{if(!paused&&!controls.current.move(1,Date.now()))controls.current.close();}
           }}/>
       </div>
       <div style={{display:"grid",gap:8,maxHeight:"27vh",overflow:"auto"}}>
         {current.body&&<p style={{margin:0,overflowWrap:"anywhere"}}>{current.body}</p>}
         <div className="actions" style={{gap:6,flexWrap:"wrap"}}>
-          <button type="button" className="btn dark" disabled={busy||!previous} onClick={()=>move(-1)}>Previous Story</button>
+          <button type="button" className="btn dark" disabled={busy||!previous} onClick={()=>move(-1,Date.now())}>Previous Story</button>
           <button type="button" className="btn dark" aria-pressed={manualPause} onClick={()=>setManualPause(value=>!value)}>{manualPause?"Resume":"Pause"}</button>
-          <button type="button" className="btn dark" disabled={busy||!next} onClick={()=>move(1)}>Next Story</button>
+          <button type="button" className="btn dark" disabled={busy||!next} onClick={()=>move(1,Date.now())}>Next Story</button>
           {video&&<button type="button" className="btn dark" aria-pressed={muted} onClick={()=>setMuted(value=>!value)}>{muted?"Unmute":"Mute"}</button>}
           {children}
         </div>
