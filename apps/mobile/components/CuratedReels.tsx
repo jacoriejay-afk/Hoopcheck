@@ -14,7 +14,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useHaptics } from "../src/native/haptics";
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { VideoView, useVideoPlayer } from "expo-video";
+import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "../src/primitives";
 import { GlassSurface } from "./GlassSurface";
@@ -33,6 +33,13 @@ async function shareAuthorizedReel(reel: CuratedNativeReel | undefined, state: C
   if(!eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now()).length)return;
   const path=reelSharePath(reel.id);
   if(path) await Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online"+path});
+}
+
+// Expo VideoPlayer wraps native properties; imperative changes are isolated
+// from React render data (including the selected player returned by the hook).
+function applyReelPlayerAudio(player:VideoPlayer,muted:boolean){player.muted=muted;}
+function applyReelPlayerBuffer(player:VideoPlayer,selected:boolean){
+ player.bufferOptions={preferredForwardBufferDuration:selected?(Platform.OS==="android"?20:0):4};
 }
 
 /** Only the selected player has a surface. One silent neighbour can warm its in-memory HLS buffer. */
@@ -70,16 +77,16 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight,
 
   // Layout cleanup silences the former active player before a warmed neighbour runs.
   useLayoutEffect(() => {
-    const silence = () => { try { player.muted = true; player.pause(); } catch { /* native release may have completed */ } };
+    const silence = () => { try { applyReelPlayerAudio(player,true); player.pause(); } catch { /* native release may have completed */ } };
     const synchronize = () => {
       const now = Date.now();
       if (selected && !signal?.aborted && now < authorizationDeadline && shouldPlaySignedReel(playing && !holding, AppState.currentState, reel.source.expiresAt, now)) {
-        player.muted = muted;
+        applyReelPlayerAudio(player,muted);
         player.play();
       } else silence();
     };
     // Restore the platform buffer strategy when the warmed reel becomes active.
-    player.bufferOptions = { preferredForwardBufferDuration: selected ? (Platform.OS === "android" ? 20 : 0) : 4 };
+    applyReelPlayerBuffer(player,selected);
     synchronize();
     signal?.addEventListener("abort",silence,{once:true});
     const app = AppState.addEventListener("change", synchronize);
@@ -108,9 +115,7 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight,
     <GlassSurface navigation branded style={{flexDirection:stackActions?"column":"row",direction:nativeDirection(language),gap:8,padding:4}}>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(playing?"pauseReel":"playReel")} onPress={togglePlayback} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Ionicons name={playing?"pause":"play"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct(playing?"pauseReel":"playReel")}</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(muted?"soundOn":"muteReel")} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}} onPress={() => {
-        // Expo VideoPlayer is an imperative native shared object, not React state.
-        // eslint-disable-next-line react-hooks/immutability
-        player.muted = !muted;
+        applyReelPlayerAudio(player,!muted);
         setMuted(!muted);
       }}><Ionicons name={muted?"volume-mute-outline":"volume-high-outline"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct(muted?"soundOn":"muteReel")}</Text></Pressable>
     </GlassSurface>

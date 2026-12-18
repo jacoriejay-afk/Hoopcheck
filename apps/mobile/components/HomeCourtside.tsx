@@ -1,3 +1,4 @@
+import { canEnterNativeReels } from "../src/native/nativeReelCatalog";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import {fixtureScheduleState} from "../../../lib/game-schedule";
 import { CourtCardPress } from "./CourtCardPress";
@@ -28,6 +29,8 @@ import { BrandHeading } from "./BrandHeading";
 import { nativeDirection } from "../src/native/languageCopy";
 
 export function HomeSocialShortcuts() {
+  const {account}=useNativeAccount();
+  const watchReels=canEnterNativeReels(account?.features.canReadHoopFeed);
   const router = useRouter();
   const theme = useEntryTheme();
   const { language } = useNativeLanguage();
@@ -38,7 +41,7 @@ export function HomeSocialShortcuts() {
     {([
       { label: "HoopFeed", icon: "chatbubbles-outline", href: "/feed" },
       { label: "HoopReels", icon: "play-circle-outline", href: "/reels" },
-    ] as const).map(({label,icon,href})=><CourtCardPress key={href} accessibilityRole="link" accessibilityLabel={label}
+    ] as const).filter(item=>item.href!=="/reels"||watchReels).map(({label,icon,href})=><CourtCardPress key={href} accessibilityRole="link" accessibilityLabel={label}
       onPress={()=>router.push(href)} style={{flex:stacked?undefined:1,minWidth:0,minHeight:56,borderTopWidth:2,borderTopColor:theme.accent,
         borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:5,paddingVertical:8}}>
       <Ionicons accessible={false} name={icon} size={19} color={theme.accentText} />

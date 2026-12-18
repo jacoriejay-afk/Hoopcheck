@@ -8,6 +8,10 @@ import { awaitAbortable } from "./awaitAbortable.ts";
 // Explicit candidate opt-in only. Server catalog acceptance, membership and
 // signed provider verification remain independently authoritative.
 export const nativeCuratedReelsEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED === "true";
+/** Watch shortcuts are for confirmed readers; creator submission settings are independent. */
+export function canEnterNativeReels(canReadHoopFeed:boolean|undefined, enabled=nativeCuratedReelsEnabled):boolean{
+ return enabled && canReadHoopFeed===true;
+}
 export { parseNativeReelCatalog, type CuratedNativeReel, type NativeReelCatalog } from "../../../../lib/hoopreels/catalog-response.ts";
 const invalid = () => new Error("Reels catalog unavailable.");
 

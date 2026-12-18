@@ -1,3 +1,4 @@
+import { canEnterNativeReels } from "../../src/native/nativeReelCatalog";
 import {readAuthorizedPlayer,BlockedPlayerProfile} from "../../src/native/playerProfilePrefetch";
 import {nativeBasicDmEnabled} from "../../components/NativeDirectMessages";
 import {NativeShareCard} from "../../components/NativeShareCard";
@@ -49,16 +50,16 @@ import { identityTagsEnabled } from "../../src/native/identityTags";
 import { mentionLookupEnabled } from "../../src/native/mentionSuggestions";
 
 // The native bottom-sheet input integrates with mobile keyboards; RN Web does not expose its focus API.
-const profileTabs=["Posts","Career Passport","Overview","Career"] as const;
+const profileTabs=["Posts","Reels","Career Passport","Overview","Career"] as const;
 const ProfileReportInput=Platform.OS==="web"?TextInput:BottomSheetTextInput;
 
 export default function PlayerDetailScreen() {
   const { id: rawId, section } = useLocalSearchParams<{ id: string; section?: string }>();
   const id = typeof rawId === "string" ? rawId : "";
-  return <PlayerAccess>{viewer => <PlayerProfileDetails key={JSON.stringify([viewer.id, viewer.accountType, id, section])} viewer={viewer} id={id} startPosts={section==="posts"} />}</PlayerAccess>;
+  return <PlayerAccess>{viewer => <PlayerProfileDetails key={JSON.stringify([viewer.id, viewer.accountType, id, section])} viewer={viewer} id={id} initialMediaTab={section==="posts"?"Posts":section==="reels"?"Reels":null} />}</PlayerAccess>;
 }
 
-function PlayerProfileDetails({ viewer, id, startPosts }: { viewer: PlayerViewer; id: string; startPosts: boolean }) {
+function PlayerProfileDetails({ viewer, id, initialMediaTab }: { viewer: PlayerViewer; id: string; initialMediaTab: "Posts"|"Reels"|null }) {
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
@@ -70,10 +71,11 @@ function PlayerProfileDetails({ viewer, id, startPosts }: { viewer: PlayerViewer
   const { account } = useNativeAccount();
   const router = useRouter();
   const haptic = useHaptics();
-  const [selectedTab,setProfileTab]=useState<(typeof profileTabs)[number]>(startPosts?"Posts":"Career Passport");
+  const [selectedTab,setProfileTab]=useState<(typeof profileTabs)[number]>(initialMediaTab??"Career Passport");
   const canReadPosts=account?.user.id===viewerId&&account.features.canReadHoopFeed;
-  const profileTab=selectedTab==="Posts"&&!canReadPosts?"Career Passport":selectedTab;
-  const visibleProfileTabs=canReadPosts?profileTabs:profileTabs.filter(tab=>tab!=="Posts");
+  const canWatchReels=canEnterNativeReels(canReadPosts);
+  const visibleProfileTabs=profileTabs.filter(tab=>tab==="Posts"?canReadPosts:tab==="Reels"?canWatchReels:true);
+  const profileTab=visibleProfileTabs.includes(selectedTab)?selectedTab:"Career Passport";
   const { revision, offline } = useNetwork();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshId, setRefreshId] = useState(0);
@@ -222,6 +224,7 @@ function PlayerProfileDetails({ viewer, id, startPosts }: { viewer: PlayerViewer
             <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:fontScale>1.15||width<370?"wrap":"nowrap",borderBottomWidth:1,borderColor:theme.border}}>{visibleProfileTabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:profileTab===item}} onPress={()=>{if(item!==profileTab){haptic("tab");setProfileTab(item);}}} style={{minHeight:48,flex:1,minWidth:fontScale>1.15||width<370?110:0,justifyContent:"center",alignItems:"center",paddingHorizontal:6,paddingVertical:6,borderRadius:10,backgroundColor:profileTab===item?theme.accentSurface:"transparent",borderBottomWidth:2,borderBottomColor:profileTab===item?theme.accent:"transparent"}}><Text style={{color:profileTab===item?theme.accentText:theme.muted,fontWeight:"700",textAlign:"center",fontSize:13}}>{item==="Posts"?feedInteractionText(language,"posts"):nativeFeatureText(language,item)}</Text></Pressable>)}</View>
             <SwipePanel tabs={visibleProfileTabs} value={profileTab} onChange={setProfileTab} style={{minHeight:180}}>
             {profileTab==="Posts"&&activeScreen&&!offline&&canReadPosts?<NativeProfilePosts key={JSON.stringify([viewerId,id,refreshId,revision])} viewerId={viewerId} profileId={id}/>:null}
+            {profileTab==="Reels"&&activeScreen&&canWatchReels?(offline?<Text style={styles.body}>Reconnect to check published Reels.</Text>:<NativePlayerPublishedHighlights key={JSON.stringify([viewerId,player.id,refreshId,revision])} owner={viewerId} playerId={player.id}/>):null}
             <View style={{display:profileTab==="Career Passport"?"flex":"none"}}><GlassCard style={styles.card}>
               <BrandHeading accessibilityRole="header">Career Passport</BrandHeading>
               <PlayerPassport player={player} />
@@ -230,7 +233,7 @@ function PlayerProfileDetails({ viewer, id, startPosts }: { viewer: PlayerViewer
             </GlassCard></View>
             <View style={{display:profileTab==="Overview"?"flex":"none"}}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENTS_ENABLED==="true"&&profileTab==="Overview"&&activeScreen&&!offline&&account?.user.id===viewerId?<NativePlayerAchievements viewer={viewerId} player={player.id}/>:null}
-            {profileTab==="Overview"&&activeScreen&&!offline&&account?.user.id===viewerId&&account.features.canReadHoopFeed?<NativePlayerPublishedHighlights key={JSON.stringify([viewerId,player.id,refreshId,revision])} owner={viewerId} playerId={player.id}/>:null}
+
             {activeScreen && player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <PlayerProfileReadiness player={player} onEdit={() => router.push("/account/edit")} onVerify={() => router.push("/account/verification")} /> : null}
             <GlassCard style={styles.card}>
               <Text style={styles.sectionTitle}>Player details</Text>
