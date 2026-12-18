@@ -9,7 +9,7 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
   assert.match(dashboard,/accessibilityState=\{\{expanded:menuOpen\}\}/);
   assert.match(dashboard,/setMenuOpen\(open=>!open\)/);
   assert.match(dashboard,/menuOpen && !searchOpen \? <Animated\.View entering=\{reduced \? undefined : menuEntering\}/);
-  assert.match(dashboard, /<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/, 'Header logo must remain legible in light and dark glass');
+  assert.match(dashboard, /<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/, 'Header logo must remain legible in light and dark glass');
   for (const route of ["/account","/messages","/hoopgroups","/settings","/about"]) {
     assert.ok(dashboard.includes(`path:"${route}"`), "Menu route "+route);
   }
@@ -55,15 +55,16 @@ test("Build 11 Account owns its header and keeps private membership and safety t
   assert.match(account,/<Skeleton profile compact/);
 });
 
-test("Build 11 keeps nav tabs accessible and preserves one floating island with the Courtside active tab treatment",()=>{
+test("Build 11 keeps nav tabs accessible and preserves iOS split glass and an in-flow Android dock",()=>{
   const nav=read("../components/TabBar.tsx");
   const glass=read("../components/GlassSurface.tsx");
   assert.match(nav,/<GlassSurface navigation branded/);
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/paddingHorizontal:Math\.max\(12,insets\.left,insets\.right\)/);
-  assert.match(nav,/<GlassSurface navigation branded fixedBackdrop court motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
+  assert.match(nav,/paddingHorizontal:android\?Math\.max\(insets\.left,insets\.right\):Math\.max\(12,insets\.left,insets\.right\)/);
+  assert.match(nav,/<GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome"/);
   assert.match(nav,/pointerEvents="none"/);
-  assert.match(nav,/current\?<View pointerEvents="none"/);
+  assert.match(nav,/current\?theme.chrome.selected/);
+  assert.match(nav,/tip-off-profile-glass/);
   assert.match(nav,/mainDockSelection\(path,dockLayout==="feed"\|\|dockLayout==="chat-feed"\)/);
   assert.match(nav,/accessibilityRole="tablist"/);
   assert.match(nav,/accessibilityState=\{\{selected:current\}\}/);

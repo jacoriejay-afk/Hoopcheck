@@ -18,13 +18,13 @@ test("the refresh mark reflects real refresh state without intercepting touches"
   assert.match(mark,/if \(!refreshing \|\| Platform\.OS === "web"\) return null/);
   assert.match(mark,/pointerEvents="none"/);
   assert.match(mark,/<BrandMark size=\{22\} animated/);
-  assert.match(read("../app/feed.tsx"),/onRefresh=\{refreshFeed\}/);
+  assert.match(read("../app/feed.tsx"),/onRefresh=\{\(\)=>void refreshFeed\(true\)\}/);
 });
 test("the dock animates its glyph, preserves immediate peer navigation, and respects reduced motion",()=>{
   const dock=read("../components/TabBar.tsx"),root=read("../app/_layout.tsx");
   assert.match(dock,/reduced\?\{\}:\{\s*transitionProperty:\["opacity","transform"\]/);
   assert.match(dock,/router\.navigate\(mainDockRoutes\[item.id\]\)/);
-  assert.match(root,/reduced \? "none" : peerRoutes\.has\(route\.name\) \? "fade"/);
+  assert.match(root,/reduced \|\| peerRoutes\.has\(route\.name\) \? "none"/);
   assert.match(root,/gestureEnabled: !peerRoutes\.has\(route\.name\) && !entryRoutes\.has\(route\.name\)/);
   assert.match(root,/contentStyle: \{ backgroundColor: theme\.background \}/);
 });

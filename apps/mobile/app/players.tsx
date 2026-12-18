@@ -1,8 +1,8 @@
 import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
 import type {PlayerViewer} from "../src/native/playerProfiles";
-import { CourtCardPress } from "../components/CourtCardPress";
-import { Sheet } from "../components/Sheet";
+import { DirectoryContextLink } from "../components/DirectoryContextLink";
 import { useHaptics } from "../src/native/haptics";
+import { Sheet } from "../components/Sheet";
 import { DirectoryListSeparator } from "../components/DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
@@ -148,7 +148,13 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} accessibilityActions={[{name:"peek",label:"Preview profile"}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="peek")setPeekId(item.id);}} onLongPress={()=>{if(target==="Cell"){haptic("tab");setPeekId(item.id);}}} onPressIn={()=>prefetchPlayerProfile(viewer,item.id,offline)} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
+            <DirectoryContextLink key={item.id} href={`/players/${item.id}`} feedbackRadius={12}
+              label={item.display_name||item.username||ft("Profile")} detailsLabel="Preview profile" openLabel={ft("Profile")}
+              canUseNativeMenu={target==="Cell"&&!offline&&!loading&&!error}
+              onAccessibleDetails={()=>{if(target==="Cell")setPeekId(item.id);}}
+              onLegacyLongPress={()=>{if(target==="Cell"){haptic("tab");setPeekId(item.id);}}}
+              onPressIn={()=>prefetchPlayerProfile(viewer,item.id,offline)}
+              onOpen={()=>router.push(`/players/${item.id}`)} style={styles.card}>
               <ProfileAvatar url={target==="Cell" ? item.avatar_url : null} name={item.display_name || item.username || "Player"} size={44} />
               <View style={styles.cardBody}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
@@ -161,7 +167,7 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
                 {item.free_agent ? <Text style={styles.freeAgent}>Free agent · self-listed</Text> : null}
               </View>
               <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={17} color={theme.accentText}/>
-            </CourtCardPress>
+            </DirectoryContextLink>
           )}
           ListEmptyComponent={error?null:!appliedTerm ? (<View style={styles.empty}>
           <Ionicons accessible={false} name="search-outline" size={28} color={theme.accentText}/>

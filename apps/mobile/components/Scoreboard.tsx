@@ -1,3 +1,4 @@
+import { useEditorialType } from "../src/editorialType";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { fixtureScheduleState } from "../../../lib/game-schedule";
 import { useEffect, useRef, useState } from "react";
@@ -109,8 +110,8 @@ export function Scoreboard({ game, teams, checkedAtMs, nowMs, featured = false, 
 }
 
 /** Shared schedule-only fixture card for Home, lists and room deep links. */
-export function GameFixtureCard({game,teams,nowMs,featured=false,compact=false}:{
-  game:LiveGame;teams:Record<string,GameTeam>;checkedAtMs?:number;nowMs?:number;featured?:boolean;active?:boolean;compact?:boolean;
+export function GameFixtureCard({game,teams,nowMs,featured=false,compact=false,asphalt=false}:{
+  game:LiveGame;teams:Record<string,GameTeam>;checkedAtMs?:number;nowMs?:number;featured?:boolean;active?:boolean;compact?:boolean;asphalt?:boolean;
 }) {
   const theme=useEntryTheme();
   const {language}=useNativeLanguage();
@@ -118,7 +119,23 @@ export function GameFixtureCard({game,teams,nowMs,featured=false,compact=false}:
   const fixture=fixtureScheduleState(game,nowMs??firstRenderedAt);
   const teamsInGame=[teams[game.team_id]??{name:"Home team",logo_url:null,logo_bg:null},
     teams[game.opponent_team_id??""]??{name:game.opponent_name||"Opponent",logo_url:null,logo_bg:null}];
+  const type=useEditorialType();
   const time=Number.isFinite(fixture.tipoff)?new Date(fixture.tipoff).toLocaleString(language, {month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}):"Tip-off not confirmed";
+  if(asphalt) {
+    const validTime = Number.isFinite(fixture.tipoff);
+    const clock = validTime ? new Date(fixture.tipoff).toLocaleTimeString(language, {hour:"numeric", minute:"2-digit"}) : "—";
+    const matchup = `${teamsInGame[0].name} vs ${teamsInGame[1].name}`;
+    return <View testID="scheduled-game-card" style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:12,padding:10,minHeight:65}}>
+      <View style={{borderEndColor:theme.border,borderEndWidth:1,paddingEnd:10}}>
+        <Text accessible={false} style={{...type("numbers",clock),color:theme.accentText}}>{clock}</Text>
+        <Text style={{...theme.type.caption,color:theme.muted}}>{fixture.label}</Text>
+      </View>
+      <View style={{flex:1,minWidth:126}}>
+        <Text style={{...type("section",matchup),fontSize:17,lineHeight:23,color:theme.foreground}}>{matchup}</Text>
+        <Text style={{...theme.type.caption,color:theme.muted}}>{time}{fixture.changed&&validTime?" · Original time":""}</Text>
+      </View>
+    </View>;
+  }
   if(compact)return <View testID="scheduled-game-card" style={{gap:4,padding:10,borderRadius:16,backgroundColor:theme.surface}}>
     <Text style={{color:theme.foreground,...theme.type.section}}>{teamsInGame[0].name} vs {teamsInGame[1].name}</Text>
     <Text style={{color:theme.muted,...theme.type.caption}}>{fixture.label} · {time}{fixture.changed&&Number.isFinite(fixture.tipoff)?" · Original time":""}</Text>

@@ -141,7 +141,7 @@ function CreatorStudioContent({owner}:{owner:string}){
       <Input accessibilityLabel="Public country" maxLength={80} value={country} onChangeText={setCountry} placeholder="Country you choose to share"/>
       <Text style={{...t.type.ui,color:t.muted}}>Category</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Choose creator category" accessibilityState={{expanded:categoryExpanded}} onPress={()=>setCategoryExpanded(value=>!value)} style={{minHeight:44,justifyContent:"center",borderWidth:1,borderColor:t.border,borderRadius:t.radius.control,paddingHorizontal:12}}><Text style={{color:t.foreground,fontWeight:"700"}}>{categoryLabels[category]} {categoryExpanded?"▴":"▾"}</Text></Pressable>
-      {categoryExpanded?<View accessibilityRole="radiogroup" accessibilityLabel="Creator category" style={{gap:t.spacing.sm}}> 
+      {categoryExpanded?<View accessibilityRole="radiogroup" accessibilityLabel="Creator category" style={{gap:t.spacing.sm}}>
         {creatorCategories.map(value=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={categoryLabels[value]} accessibilityState={{checked:category===value}} aria-checked={category===value} onPress={()=>{setCategory(value);setCategoryExpanded(false);}}
           style={({pressed})=>({minHeight:48,flexDirection:"row",alignItems:"center",paddingHorizontal:t.spacing.md,borderRadius:t.radius.control,borderWidth:1,borderColor:category===value?t.accent:t.border,backgroundColor:category===value?t.accentSurface:t.surface,opacity:pressed?.85:1})}>
           <Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{categoryLabels[value]}{category===value?" ✓":""}</Text>

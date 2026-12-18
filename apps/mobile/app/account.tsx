@@ -1,3 +1,4 @@
+import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { CourtCardPress } from "../components/CourtCardPress";
 import { useEditorialType } from "../src/editorialType";
@@ -214,7 +215,7 @@ export default function AccountScreen() {
   const socialLinks=ownAppearance?profileSocialFields.filter(field=>Boolean(ownAppearance.links[field.key])&&validProfileSocialUrl(ownAppearance.links[field.key],field.key)):[];
   return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:Platform.OS==="ios"?100:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl+(usesFloatingMainDock("/account",Platform.OS)?mainDockScrollClearance:0),gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44,gap:8}}>
         <Text style={{...type("action",ft("Profile")),color:theme.muted,flex:1,minWidth:0}}>{ft("Profile")}</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:5,flexShrink:0}}>

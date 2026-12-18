@@ -36,7 +36,7 @@ test("Home menu sits over a stable scroll viewport and stays below the measured 
   assert.match(page, /pinnedHeader: \{ position:"absolute",top:0/);
   assert.match(page, /scrollViewport: \{ flex: 1 \}/);
   assert.match(page, /styles\.accountMenu,\{top:scrollTop\+4,direction/);
-  assert.match(page, /<\/ScrollView>\s*\{menuOpen && !searchOpen/);
+  assert.match(page, /<\/DashboardScroll>\s*\{menuOpen && !searchOpen/);
   assert.match(page, /onScrollBeginDrag=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.match(page, /scrollEnabled=\{!searchOpen\}/);
 });

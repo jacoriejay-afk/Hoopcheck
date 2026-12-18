@@ -24,7 +24,7 @@ export function Button({ children, secondary = false, style, accessibilityState,
     if (parts.every(part => typeof part === "string" || typeof part === "number")) return <Text style={labelStyle(parts.join(""))}>{value}</Text>;
     return parts.map((part, index) => typeof part === "string" || typeof part === "number" ? <Text key={index} style={labelStyle(String(part))}>{part}</Text> : part);
   };
-  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderRadius: 2, borderBottomWidth: secondary ? 1 : 0, borderColor: state.pressed && !props.disabled ? t.accent : t.border, backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : "transparent") : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
+  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderRadius: t.radius.control, borderWidth: secondary ? 1 : 0, borderColor: state.pressed && !props.disabled ? t.accent : t.border, backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : "transparent") : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
     {state => content(typeof children === "function" ? children(state) : children)}
   </Pressable>;
 }
@@ -41,7 +41,7 @@ export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
 export function Chip({ children }: { children: string }) {
   const t = useEntryTheme();
   const type=useEditorialType();
-  return <View style={{ borderStartWidth: StyleSheet.hairlineWidth, borderColor: t.accent, paddingStart: t.spacing.sm, paddingEnd: t.spacing.xs, paddingVertical: 4, maxWidth: "100%", flexShrink: 1 }}><Text style={{ ...type("label",children), color: t.onChip, flexShrink: 1 }}>{children}</Text></View>;
+  return <View style={{ borderStartWidth: StyleSheet.hairlineWidth, borderColor: t.accent, borderRadius: 0, backgroundColor: "transparent", paddingStart: t.spacing.sm, paddingEnd: t.spacing.xs, paddingVertical: 4, maxWidth: "100%", flexShrink: 1 }}><Text style={{ ...type("label",children), color: t.onChip, flexShrink: 1 }}>{children}</Text></View>;
 }
 export function SectionHeader({ children }: { children: string }) {
   return <BrandHeading accessibilityRole="header" size="section">{children}</BrandHeading>;

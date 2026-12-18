@@ -2,6 +2,7 @@ import {DIRECTORY_PUBLIC_MAX_AGE} from "../src/native/directoryPerfStore";
 import {DirectoryLastUpdated,DirectoryOfflineState} from "../components/DirectoryOfflineState";
 import {openDirectorySearchCache,prefetchTeamDetail} from "../src/native/directoryPerformance";
 import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
+import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { DirectoryCrest } from "../components/DirectoryIdentity";
 import { BrandMoment } from "../components/BrandMoment";
 import { CourtCardPress } from "../components/CourtCardPress";
@@ -213,7 +214,7 @@ export default function SearchScreen() {
       renderItem={renderSearchRow}
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 100 }}
+      contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: Math.max(100, usesFloatingMainDock("/search",Platform.OS)?mainDockScrollClearance:0) }}
       ListHeaderComponent={<View style={{gap:12}}>
       {!term.trim() ? <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,paddingTop:8,paddingBottom:6}}>
         <View style={{flex:1,minWidth:0,gap:6}}>

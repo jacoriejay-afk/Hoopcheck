@@ -67,7 +67,7 @@ test("card overlay uses the shared duration without affecting the single touch t
   assert.equal(layer.style[1].borderRadius, 12);
   assert.ok(layer.style[1].opacity > 0);
   assert.equal(layer.style[2].transitionProperty, "opacity");
-  assert.equal(layer.style[2].transitionDuration, 90);
+  assert.equal(layer.style[2].transitionDuration, "90ms");
   assert.deepEqual(feedback, [], "a press-in does not send haptics");
   const evt = { nativeEvent: { property: "original" } };
   await act(async () => tree.root.findByType("Pressable").props.onPressIn(evt));
