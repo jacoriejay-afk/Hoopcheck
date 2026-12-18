@@ -192,7 +192,7 @@ test("group fan-out errors leave account-scoped stored alerts readable", async()
 test("native push refresh waits for active alert actions and is cleared on account transitions", () => {
  const screen=readFileSync(new URL("../app/notifications.tsx",import.meta.url),"utf8");
  assert.match(screen,/if\(!focused.current\|\|owner.current!==uid\)\{queuedPushRefresh.current=null;return;\}/);
- assert.match(screen,/if\(marking.current\|\|paging.current\|\|pushLock.current!==null\)return;\s*queuedPushRefresh.current=null;\s*void load\(\);/);
+ assert.match(screen,/if\(marking.current\|\|paging.current\|\|pushLock.current!==null\)return;\s*queuedPushRefresh.current=null;\s*void load\(true\);/);
  assert.match(screen,/paging.current = false; setLoadingOlder\(false\); flushPushRefresh\(\);/);
  assert.match(screen,/marking.current = false; setBusy\(false\); flushPushRefresh\(\);/);
  assert.match(screen,/if\(!navigated\)flushPushRefresh\(\);/);

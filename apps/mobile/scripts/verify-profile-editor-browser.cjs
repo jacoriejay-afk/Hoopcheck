@@ -75,20 +75,20 @@ async function verify(browser,theme,role='player'){
     await page.getByRole('button',{name:'Basketball career',exact:true}).click();
     await page.getByRole('button',{name:'Choose from team directory',exact:true}).click();
     await page.getByRole('textbox',{name:'Search current team',exact:true}).fill('Tigers');
-    await page.getByRole('button',{name:'Search teams',exact:true}).click();
     await page.getByRole('button',{name:'Fixture Tigers · Portugal',exact:true}).click();
     const team=page.getByRole('textbox',{name:'Current team',exact:true});
     assert.equal(await team.inputValue(),'Fixture Tigers');
     assert.equal(writes.length,0,'Selecting a directory label only changes the signed-owner draft');
     await team.fill('Fixture club not in directory');assert.equal(await team.inputValue(),'Fixture club not in directory');
-    await page.getByRole('textbox',{name:'Position',exact:true}).fill('SG');
+    await page.getByRole('button',{name:'Choose position',exact:true}).click();
+    await page.getByRole('radio',{name:'Shooting Guard',exact:true}).click();
     await page.getByRole('switch',{name:'Free agent',exact:true}).click();assert.equal(await team.count(),0);
   }
   if(role==='coach'){await page.getByRole('button',{name:'Coaching career',exact:true}).click();await page.getByRole('textbox',{name:'Coaching experience',exact:true}).fill('Fixture coach experience');assert.equal(await page.getByRole('textbox',{name:'Position',exact:true}).count(),0);}
   if(role==='fan'){await page.getByText('Your account uses a private profile.',{exact:true}).waitFor();assert.equal(await page.getByRole('radio',{name:'Public profile',exact:true}).count(),0);}
   const bio=page.getByRole('textbox',{name:'Bio',exact:true});await bio.fill('Fixture retained biography');assert.equal(await bio.inputValue(),'Fixture retained biography');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Profile details: Profile save could not be confirmed. Your draft is unchanged.',{exact:true}).waitFor();assert.equal(await bio.inputValue(),'Fixture retained biography');
   await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Changes saved.',{exact:true}).waitFor();assert.equal(profile.bio,'Fixture retained biography');
-  if(role==='player'){assert.equal(profile.current_team,null);assert.equal(profile.free_agent,true);assert.equal(profile.position,'SG');}
+  if(role==='player'){assert.equal(profile.current_team,null);assert.equal(profile.free_agent,true);assert.equal(profile.position,'Shooting Guard');}
   if(role==='fan')assert.equal('profile_visibility' in writes.at(-1),false);
   if(role==='coach')assert.equal(profile.experience_summary,'Fixture coach experience');
   await page.getByRole('button',{name:'Edit member cover and style',exact:true}).click();await page.getByRole('radio',{name:'Rose cover',exact:true}).click();await page.getByRole('radio',{name:'Compact · more on screen',exact:true}).click();await page.getByRole('textbox',{name:'Website URL',exact:true}).fill('https://example.test/');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Changes saved.',{exact:true}).waitFor();assert.equal(user.user_metadata.hoopcheck_profile_cover,'rose');assert.equal(user.user_metadata.hoopcheck_profile_layout,'compact');assert.equal(user.user_metadata.hoopcheck_social_links.website,'https://example.test/');

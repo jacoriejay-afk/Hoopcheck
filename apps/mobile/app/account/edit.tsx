@@ -48,6 +48,7 @@ export default function ProfileEditorScreen() {
   const [appearance, setAppearance] = useState<{ owner: string; value: ProfileAppearance } | null>(null);
   const [appearanceDraft, setAppearanceDraft] = useNativeDraft(`profile:appearance:${uid}`, uid);
   const [coverError, setCoverError] = useState("");
+  const [positionOptionsOpen, setPositionOptionsOpen] = useState(false);
   const [appearanceLoading, setAppearanceLoading] = useState(true);
   const [failed, setFailed] = useState<EditPart[]>([]);
   const [section, setSection] = useState<"photo" | "cover" | null>(null);
@@ -64,7 +65,7 @@ export default function ProfileEditorScreen() {
   useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(requestedSection==="cover"?"cover":null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid,requestedSection]);
   useEffect(() => {
     if (!uid || !active) return;
-    let alive = true; setLoading(true); setAppearanceLoading(true); setMessage("");
+    let alive = true; setAppearanceLoading(true);
     void readOwnProfile(supabase, uid).then(result => {
       if (!alive) return; setProfile(result);
     }).catch(() => { if (alive) {setProfile(null);setMessage("Your profile could not be loaded. Try again.");} }).finally(() => { if (alive) setLoading(false); });
@@ -147,6 +148,17 @@ export default function ProfileEditorScreen() {
   const field = (key: keyof typeof fieldNames, max: number, multiline = false) => <View key={key} style={{ gap: theme.spacing.sm }}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:theme.spacing.sm}}><Text style={{ ...theme.type.metadata,color: theme.foreground,fontWeight:"700",flexShrink:1 }}>{fieldNames[key]}</Text>{multiline?<Text style={{...theme.type.caption,color:theme.muted}}>{(values?.[key] || "").length}/{max}</Text>:null}</View><TextInput accessibilityLabel={fieldNames[key]} value={values?.[key] || ""} onChangeText={text => change(key, text)} maxLength={max} multiline={multiline} editable={!pending} style={{ ...theme.type.ui,...theme.type.body,minHeight: multiline ? 112 : theme.touch.prominent, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, color: theme.foreground, backgroundColor: theme.input, textAlign:direction==="rtl"?"right":"left",textAlignVertical: multiline ? "top" : "center" }} /></View>;
   const toggle = (key: "free_agent" | "current_country_public", label: string) => <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}><Text style={{ color: theme.foreground, flex: 1 }}>{label}</Text><Switch accessibilityLabel={label} value={values?.[key] === true} disabled={pending} onValueChange={value => change(key, value)} trackColor={{ true: theme.accent }} /></View>;
   const careerEntry=requestedSection==="career"&&profile?.account_type==="player";
+  const positionOptions = <>
+    <Text style={{...theme.type.metadata,color:theme.foreground,fontWeight:"700"}}>Position</Text>
+    <Button secondary disabled={pending} accessibilityLabel="Choose position" accessibilityState={{expanded: positionOptionsOpen}}
+      onPress={() => setPositionOptionsOpen(open => !open)}>{values?.position || "Choose position"}</Button>
+    {positionOptionsOpen ? <View accessibilityRole="radiogroup" accessibilityLabel="Basketball positions" style={{gap:theme.spacing.sm}}>
+      {basketballPositions.map(position => <Button key={position} secondary accessibilityRole="radio"
+        accessibilityState={{checked: values?.position === position}} disabled={pending}
+        onPress={() => { change("position", position); setPositionOptionsOpen(false); }}>{position}</Button>)}
+      {field("position", 30)}
+    </View> : null}
+  </>;
   const currentTeamControls=<>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}>
       <Text style={{color:theme.foreground,flex:1}}>Free agent</Text>
@@ -154,13 +166,13 @@ export default function ProfileEditorScreen() {
     </View>
     {!values?.free_agent?<View style={{gap:theme.spacing.sm}}>
       <Text style={{...theme.type.metadata,color:theme.foreground,fontWeight:"700"}}>{fieldNames.current_team}</Text>
-      <TextInput accessibilityLabel={fieldNames.current_team} value={values?.current_team||""} onChangeText={value=>change("current_team",value)} maxLength={160} editable={!pending} style={{...theme.type.ui,...theme.type.body,minHeight:theme.touch.prominent,padding:theme.spacing.md,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,color:theme.foreground,backgroundColor:theme.input,textAlign:direction==="rtl"?"right":"left"}}/>
+      <TextInput accessibilityLabel={fieldNames.current_team} placeholder="Enter team name manually" placeholderTextColor={theme.muted} value={values?.current_team||""} onChangeText={value=>change("current_team",value)} maxLength={160} editable={!pending} style={{...theme.type.ui,...theme.type.body,minHeight:theme.touch.prominent,padding:theme.spacing.md,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,color:theme.foreground,backgroundColor:theme.input,textAlign:direction==="rtl"?"right":"left"}}/>
       <CurrentTeamPicker key={uid} disabled={pending} offline={offline} onSelect={name=>change("current_team",name)}/>
     </View>:null}
     <Text style={{color:theme.muted}}>Current team is self-reported. Save your profile to show it on your Passport. It does not verify a club or unlock reviews.</Text>
   </>;
   const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading && !loading);
-  const isLoading = accountLoading || Boolean(uid && loading);
+  const isLoading = accountLoading || Boolean(uid && profile?.id !== uid && loading);
   const cover = profileCovers.find(item=>item.id===ownAppearance?.cover)?.color || theme.entityHero.background;
   const coverHeight = ownAppearance?.layout === "compact" ? 68 : ownAppearance?.layout === "showcase" ? 112 : 88;
   const avatarUri = approvedPhoto?.owner === uid ? approvedPhoto?.uri : null;
@@ -222,7 +234,7 @@ export default function ProfileEditorScreen() {
             </View>
           </>,"Manage who can see your profile")}
           {fold("Background",<>{field("hometown",120)}{field("nationality",80)}</>)}
-          {profile.account_type==="player"?fold("Basketball career",<>{field("position", 30)}{field("height", 24)}<View style={{gap:8}}><Text style={{color:theme.muted}}>Height display units (this device)</Text><View accessibilityRole="radiogroup" style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{(["metric","imperial"] as const).map(unit=><Pressable key={unit} accessibilityRole="radio" accessibilityState={{checked:measurementSystem===unit,disabled:!preferencesReady||unitsBusy}} disabled={!preferencesReady||unitsBusy} onPress={()=>{setUnitsBusy(true);setUnitsError("");void updatePreferences({measurementSystem:unit}).catch(()=>setUnitsError("Couldn’t save measurement units. Try again.")).finally(()=>setUnitsBusy(false));}} style={{minHeight:48,padding:12,borderRadius:12,borderWidth:1,borderColor:measurementSystem===unit?theme.accent:theme.border}}><Text style={{color:theme.foreground}}>{unit==="metric"?"Metric (cm)":"Imperial (ft/in)"}</Text></Pressable>)}</View><Text style={{color:theme.muted}}>{heightPreview(values.height,measurementSystem) ? `Approximate height: ${heightPreview(values.height,measurementSystem)}` : "Enter an explicit unit (for example 193 cm or 6 ft 4 in) to preview a conversion."} Saved height is not changed by this preference.</Text>{unitsError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{unitsError}</Text>:null}</View><Text style={{ color: theme.muted }}>Professional years: {profile.years_pro || "Not set"}. Changes require verification.</Text>{field("current_country", 120)}{toggle("current_country_public", "Show current country publicly")}{careerEntry?null:currentTeamControls}</>,"Position, height, and current team"):null}
+          {profile.account_type==="player"?fold("Basketball career",<>{positionOptions}{field("height", 24)}<View style={{gap:8}}><Text style={{color:theme.muted}}>Height display units (this device)</Text><View accessibilityRole="radiogroup" style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{(["metric","imperial"] as const).map(unit=><Pressable key={unit} accessibilityRole="radio" accessibilityState={{checked:measurementSystem===unit,disabled:!preferencesReady||unitsBusy}} disabled={!preferencesReady||unitsBusy} onPress={()=>{setUnitsBusy(true);setUnitsError("");void updatePreferences({measurementSystem:unit}).catch(()=>setUnitsError("Couldn’t save measurement units. Try again.")).finally(()=>setUnitsBusy(false));}} style={{minHeight:48,padding:12,borderRadius:12,borderWidth:1,borderColor:measurementSystem===unit?theme.accent:theme.border}}><Text style={{color:theme.foreground}}>{unit==="metric"?"Metric (cm)":"Imperial (ft/in)"}</Text></Pressable>)}</View><Text style={{color:theme.muted}}>{heightPreview(values.height,measurementSystem) ? `Approximate height: ${heightPreview(values.height,measurementSystem)}` : "Enter an explicit unit (for example 193 cm or 6 ft 4 in) to preview a conversion."} Saved height is not changed by this preference.</Text>{unitsError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{unitsError}</Text>:null}</View><Text style={{ color: theme.muted }}>Professional years: {profile.years_pro || "Not set"}. Changes require verification.</Text>{field("current_country", 120)}{toggle("current_country_public", "Show current country publicly")}{careerEntry?null:currentTeamControls}</>,"Position, height, and current team"):null}
           {profile.account_type==="coach"?fold("Coaching career",field("experience_summary",1000,true)):null}
           {fold("Basketball interests",<>{field("favorite_teams",500)}{field("favorite_leagues",500)}{field("interests",500,true)}</>)}
           {(profile.account_type==="player"||profile.account_type==="coach")?<Pressable accessibilityRole="link" onPress={()=>router.push("/account/verification")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Verified identity · Verification Center →</Text></Pressable>:null}
@@ -244,5 +256,7 @@ function EditSection({title,detail,children}:{title:string;detail?:string;childr
     {expanded?<View style={{gap:theme.spacing.sm,paddingBottom:theme.spacing.md}}>{children}</View>:null}
   </View>;
 }
+
+const basketballPositions = ["Point Guard", "Shooting Guard", "Small Forward", "Power Forward", "Center"];
 
 const fieldNames = { display_name: "Display name", bio: "Bio", hometown: "Hometown", nationality: "Nationality", favorite_teams: "Favorite teams", favorite_leagues: "Favorite leagues", interests: "Interests and specialties", experience_summary: "Coaching experience", position: "Position", height: "Height", current_country: "Current country", current_team: "Current team" } as const;

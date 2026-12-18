@@ -23,23 +23,27 @@ function useAccountRequest() {
   const pending = useRef<{ owner: string; generation: number } | null>(null);
   const lastCheck = useRef<{ owner: string; finishedAt: number; verified: boolean } | null>(null);
   const observedToken = useRef<string | null>(null);
+  const backgroundRefresh = useRef(false);
   const { offline, revision } = useNetwork();
   const security = useMfaSession();
-  const retry = useCallback(() => {
+  const revalidate = useCallback((keepVerifiedAccount: boolean) => {
+    backgroundRefresh.current = keepVerifiedAccount;
     generation.current++;
     pending.current = null;
     lastCheck.current = null;
-    // Consumers must see a recheck, not a momentary absent membership.
-    setLoading(true);
-    setAccount(null);
+    if (!keepVerifiedAccount) {
+      setLoading(true);
+      setAccount(null);
+    }
     setRefresh(value => value + 1);
   }, []);
+  const retry = useCallback(() => revalidate(false), [revalidate]);
   const refreshOnFocus = useCallback(() => {
     if (pending.current?.owner === security.owner && pending.current.generation === generation.current) return;
     const checked = lastCheck.current;
     if (!offline && security.phase === "ready" && checked && checked.owner === security.owner
-      && Date.now() - checked.finishedAt >= focusFreshnessMs) retry();
-  }, [offline, retry, security.owner, security.phase]);
+      && Date.now() - checked.finishedAt >= focusFreshnessMs) revalidate(checked.verified);
+  }, [offline, revalidate, security.owner, security.phase]);
   useEffect(() => {
     const refreshIfIdle = (checkFreshness: boolean) => {
       // A foreground notification during the same verified owner's startup
@@ -47,12 +51,14 @@ function useAccountRequest() {
       if (pending.current?.owner === security.owner && pending.current.generation === generation.current) return;
       const checked = lastCheck.current;
       if (checkFreshness && checked?.verified && checked.owner === security.owner && Date.now() - checked.finishedAt < focusFreshnessMs) return;
-      if (!offline && security.phase === "ready" && security.owner) retry();
+      if (!offline && security.phase === "ready" && security.owner) {
+        revalidate(checked?.verified === true && checked.owner === security.owner);
+      }
     };
     const listener = AppState.addEventListener("change", state => { if (state === "active") refreshIfIdle(true); });
     const refreshTimer = setInterval(() => { if (AppState.currentState === "active") refreshIfIdle(false); }, 15 * 60 * 1000);
     return () => { listener.remove(); clearInterval(refreshTimer); };
-  }, [retry, offline, security.owner, security.phase]);
+  }, [revalidate, offline, security.owner, security.phase]);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const nextId = session?.user.id ?? null;
@@ -78,7 +84,11 @@ function useAccountRequest() {
     // secure-storage calls that cannot themselves be interrupted.
     const readAccount = <T>(read: () => PromiseLike<T>, milliseconds = 10000) =>
       awaitAbortable(() => readWithDeadline(read, milliseconds), controller.signal, "Account verification timed out");
-    setAccount(null); setError(""); setLoading(true);
+    // Revalidation for the same verified owner can finish behind the current screen.
+    const keepVerifiedAccount = Boolean(backgroundRefresh.current && requestIdentity);
+    backgroundRefresh.current = false;
+    if (!keepVerifiedAccount) { setAccount(null); setLoading(true); }
+    setError("");
     let verified = false;
     let stage: BootstrapStage | "startup-security" = "startup-security";
     const serverReferences: string[] = [];
@@ -117,6 +127,7 @@ function useAccountRequest() {
             : controller.signal.aborted ? "Account verification timed out. Retry when your connection is stable."
             : failure instanceof NativeAccountEndpointUnavailable || failure instanceof NativeAccountEndpointError ? failure.message
             : "Your account could not be verified. Try again or sign in again.";
+          setAccount(null);
           setError(`${message}\n\n${accountDiagnosticSummary(diagnostic)}`);
         }
       } finally {

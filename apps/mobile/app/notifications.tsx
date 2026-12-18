@@ -19,7 +19,7 @@ import { hoopChatAuthAction } from "../src/native/hoopChatLoad";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlashList } from "@shopify/flash-list";
 import type { NativeLanguage } from "../src/native/languageCopy";
-import { Platform, Pressable, RefreshControl, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, Platform, Pressable, RefreshControl, TextInput, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -78,6 +78,7 @@ export default function Notifications() {
   const marking = useRef(false);
   const paging = useRef(false);
   const queuedPushRefresh = useRef<string|null>(null);
+  const inboxRequest = useRef<number|null>(null);
   const autoPage = useRef<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -108,23 +109,40 @@ export default function Notifications() {
     ).catch(()=>null);
     if(rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current){setTotalUnread(count);if(count!==null)publishAlertsBadge(uid,count);}
   },[]);
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
+    const expected = quiet ? owner.current : null;
+    if (quiet && (!expected || offline || inboxRequest.current !== null || marking.current || paging.current || pushLock.current !== null)) return;
     const current = ++generation.current;
-    queuedPushRefresh.current=null;
-    setTotalUnread(null);
-    owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); paging.current = false; marking.current=false;setBusy(false);setLoadingOlder(false); setHasMore(false); setRows([]); setLoading(true); setError(""); setFailed(false);
+    inboxRequest.current = current;
+    const unreadAtStart = unreadRevision.current;
+    queuedPushRefresh.current = null;
+    if (!quiet) {
+      setTotalUnread(null);
+      owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); paging.current = false; marking.current=false;setBusy(false);setLoadingOlder(false); setHasMore(false); setRows([]); setLoading(true); setError(""); setFailed(false);
+    }
     try {
       if (offline) throw new Error("Reconnect to view alerts.");
-      await requireOnline();
+      if (!quiet) await requireOnline();
       const {uid,items,groupsRefreshed}=await withAlertDeadline(async signal=>{
-        const scope=await verifiedAlertSession(supabase,signal);
+        const scope=await verifiedAlertSession(supabase,signal,expected ?? undefined);
         if(current!==generation.current||!focused.current)throw Error("Account session changed.");
-        const groupsRefreshed=process.env.EXPO_PUBLIC_HOOPGROUPS_ALERTS_ENABLED!=="true"||await refreshGroupAlertsForInbox(supabase,scope);
+        const groupsRefreshed=quiet||process.env.EXPO_PUBLIC_HOOPGROUPS_ALERTS_ENABLED!=="true"||await refreshGroupAlertsForInbox(supabase,scope);
         if(current!==generation.current||!focused.current)throw Error("Account session changed.");
         return {uid:scope.uid,items:await readNotifications(supabase,scope.uid,undefined,scope),groupsRefreshed};
       });
       if (current !== generation.current||!focused.current) return;
-      owner.current = uid; setRows(items); setHasMore(items.length === NOTIFICATION_PAGE_SIZE);
+      // Keep paged history after the refreshed page's last known row.
+      // An action that started during a quiet refresh owns the visible rows.
+      if (quiet && (marking.current || paging.current || pushLock.current !== null || unreadRevision.current !== unreadAtStart)) return;
+      const fullPage = items.length === NOTIFICATION_PAGE_SIZE;
+      owner.current = uid;
+      setRows(previous => {
+        if (!quiet || !fullPage) return items;
+        const last = items[items.length - 1].id;
+        const boundary = previous.findIndex(item => item.id === last);
+        return boundary === -1 ? items : [...items, ...previous.slice(boundary + 1)];
+      });
+      setHasMore(fullPage);
       if(!groupsRefreshed)setError("New HoopGroups activity could not be refreshed. Earlier alerts are still available.");
       void refreshUnread(uid,current);
       if(identityTagsEnabled&&mentionLookupEnabled){
@@ -138,8 +156,11 @@ export default function Notifications() {
         });
       }
     } catch (failure) {
-      if (current === generation.current) { setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again."); }
-    } finally { if (current === generation.current) setLoading(false); }
+      if (!quiet && current === generation.current) { setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again."); }
+    } finally {
+      if (inboxRequest.current === current) inboxRequest.current = null;
+      if (current === generation.current) setLoading(false);
+    }
   }, [offline,refreshUnread]);
   const flushPushRefresh=useCallback(()=>{
     const uid=queuedPushRefresh.current;
@@ -149,7 +170,7 @@ export default function Notifications() {
     // older-page fetch, or notification preference change.
     if(marking.current||paging.current||pushLock.current!==null)return;
     queuedPushRefresh.current=null;
-    void load();
+    void load(true);
   },[load]);
   useEffect(() => subscribeChatPushRefresh(uid => {
     if(focused.current&&owner.current===uid){
@@ -178,6 +199,15 @@ export default function Notifications() {
     });
     return () => { clearTimeout(timer); data.subscription.unsubscribe(); };
   }, [load]);
+  useEffect(() => {
+    if (offline || section !== "activity") return;
+    const refresh = () => {
+      if (focused.current && AppState.currentState === "active") void load(true);
+    };
+    const subscription = AppState.addEventListener("change", state => { if (state === "active") refresh(); });
+    const interval = setInterval(refresh, 30_000);
+    return () => { subscription.remove(); clearInterval(interval); };
+  }, [load, offline, section]);
   async function loadOlder() {
     const cursor = rows[rows.length - 1];
     const userId = owner.current;
@@ -282,7 +312,7 @@ export default function Notifications() {
   }
   const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
   return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
-    <OrangeIdentityHeader includeTopInset />
+    <OrangeIdentityHeader includeTopInset onBack={() => { if (router.canGoBack()) router.back(); else router.replace("/dashboard"); }} />
     <View style={{marginTop:4,paddingHorizontal:16,paddingTop:14,gap:8}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:theme.accent}}/><View style={{flex:1}}><BrandHeading accessibilityRole="header" size="hero">{ft("Alerts")}</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap:"wrap", gap: 7 }}>
