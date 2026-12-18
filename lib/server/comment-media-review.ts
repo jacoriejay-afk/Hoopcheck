@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import sharp from "sharp";
+import sharp, { type Metadata } from "sharp";
 
 export type CommentMediaKind = "photo" | "gif" | "sticker";
 type FrameDecision = "clear" | "flagged" | "unavailable";
@@ -22,7 +22,7 @@ function formatOf(data: Buffer) {
   return null;
 }
 
-function readShape(metadata: sharp.Metadata) {
+function readShape(metadata: Metadata) {
   const width = metadata.width ?? 0;
   const height = metadata.pageHeight ?? metadata.height ?? 0;
   const frames = metadata.pages ?? 1;
@@ -30,7 +30,7 @@ function readShape(metadata: sharp.Metadata) {
   return { width, height, frames };
 }
 
-function withinGifBudget(shape: NonNullable<ReturnType<typeof readShape>>, metadata: sharp.Metadata) {
+function withinGifBudget(shape: NonNullable<ReturnType<typeof readShape>>, metadata: Metadata) {
   const delays = metadata.delay;
   return shape.frames <= gifLimit && shape.width <= gifSideLimit && shape.height <= gifSideLimit
     && (shape.frames === 1 || (delays?.length === shape.frames && delays.every(ms => Number.isInteger(ms) && ms >= 20 && ms <= 2000)
