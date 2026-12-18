@@ -22,6 +22,16 @@ for (const name of ['content-origin','post-screening','trust-screening','visual-
   screeningModules.set('../../../../lib/hoopfeed/' + name, exports);
 }
 
+
+// Load the real historical GIF token recognizer, so the moderation fixtures
+// exercise the same admission rule as the production route.
+const replyGifExports = {};
+const replyGifSource = readFileSync(new URL('../apps/mobile/src/native/replyGifs.ts', import.meta.url), 'utf8');
+compileFunction(ts.transpileModule(replyGifSource, {
+  compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022},
+}).outputText, ['exports'])(replyGifExports);
+screeningModules.set('../../../../apps/mobile/src/native/replyGifs', replyGifExports);
+
 function fixture(secondResult, failure = null, options = {}) {
   const events = [];
   const rows = [];

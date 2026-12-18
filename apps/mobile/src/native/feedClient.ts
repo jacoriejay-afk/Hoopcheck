@@ -304,7 +304,7 @@ export async function readFeedComments(client: SupabaseClient, postId: string, o
         const session = initial.data.session;
         if (controller.signal.aborted || initial.error || !session || session.user.id !== userId || !validFeedToken(session.access_token)) throw Error("Sign in again to read comments");
         const token = session.access_token;
-        const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at").order("id").range(offset, offset + 50).setHeader("Authorization", "Bearer " + token).abortSignal(controller.signal);
+        const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at", {ascending:false}).order("id", {ascending:false}).range(offset, offset + 50).setHeader("Authorization", "Bearer " + token).abortSignal(controller.signal);
         if (result.error || !Array.isArray(result.data)) throw Error("Comments unavailable");
         const rows = result.data as unknown as FeedComment[];
         if (rows.length > 51 || rows.some(row => !row || !validCursor(row) || !uuid.test(row.author_id) || (row.parent_id !== null && !uuid.test(row.parent_id)) || typeof row.body !== "string") || new Set(rows.map(row=>row.id)).size !== rows.length) throw Error("Invalid comments");
