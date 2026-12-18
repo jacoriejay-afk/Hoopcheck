@@ -14,6 +14,7 @@ test("private career passport remains gated and is not part of public or PDF pro
  const pdf=readFileSync(new URL("../src/native/playerPassport.ts",import.meta.url),"utf8");
  assert.match(screen,/!nativeCareerClaimsEnabled/);
  assert.match(screen,/verifiedCareerPassport\(history\.claims,history\.hasMore\|\|historyOffset>0\)/);
- assert.match(profile,/nativeCareerClaimsEnabled && player\.id === viewerId/);
+ assert.match(profile,/player\.id === viewerId && accountType === "player" && account\?\.user\.id === viewerId/);
+ assert.match(profile,/nativeCareerClaimsEnabled\?"Add or verify past teams":"Career team verification status"/);
  assert.doesNotMatch(pdf,/verifiedCareerPassport|history\.claims/);
 });

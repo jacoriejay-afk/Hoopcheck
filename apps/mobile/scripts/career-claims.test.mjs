@@ -102,3 +102,15 @@ test("career screen bounds both auth checks and cancels on unmount or account ch
  assert.equal((screen.match(/await awaitAbortable\(\(\)=>supabase\.auth\.getSession\(\)/g)||[]).length,2);
  assert.match(screen,/setSessionInvalidated\(true\);cancelRequests\(\)/);assert.match(screen,/cancelRequests\(\);subscription\.unsubscribe\(\)/);
 });
+
+import {validCareerReply,verifiedCareerPassport} from "../src/native/careerClaims.ts";
+test("current directory labels are pending-only and never verified passport evidence",()=>{
+ const club={id:"club",name:"Current Club",country:"Example",league_name:null,source:"teams"};
+ assert.equal(validCareerReply({results:[],hasMore:false,directoryResults:[club]},"historical-clubs"),true);
+ assert.equal(validCareerReply({results:[],hasMore:false,directoryResults:[{...club,source:"profiles"}]},"historical-clubs"),false);
+ const row={id:"claim",team_id:"club",womens_team_id:null,season_start_year:2023,season_end_year:2024,verification_status:"pending",historicalClub:null,currentDirectoryClub:{name:"Current Club"}};
+ assert.equal(validCareerReply({claims:[row],missingClubs:[],hasMore:false},"claims"),true);
+ assert.match(careerTimeline([row])[0].name,/season unverified/);
+ assert.equal(verifiedCareerPassport([row],false).clubs,0);
+ assert.equal(validCareerReply({claims:[{...row,verification_status:"verified"}],missingClubs:[],hasMore:false},"claims"),false);
+});

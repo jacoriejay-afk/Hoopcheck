@@ -157,9 +157,9 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
   try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
 });
 test("only inset-safe scroll routes can float the dock; immersive chat, Reels and camera hide it",async()=>{
-  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
+  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/coaches/example","/leagues/example","/womens/example","/womens/leagues","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/feed","/search","/account"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/feed","/search","/account","/teams/example","/players/example","/coaches/example","/leagues/example","/womens/example","/womens/leagues/example"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
@@ -290,6 +290,7 @@ test("iOS press compresses and springs back without delaying navigation or alter
 // A reel opened within Feed must hide the native dock as well as the dedicated Reels route.
 test("embedded iOS reels preserve immersive controls and Feed uses dock-aware clearance",()=>{
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
- assert.match(feed,/useNativeChromeHidden\(focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
- assert.match(feed,/paddingBottom: focusedPost\|\|immersive\?24:32\+\(usesFloatingMainDock\("\/feed",Platform.OS\)\?mainDockScrollClearance:0\)/);
+ assert.match(feed,/useNativeChromeHidden\(timelineFullScreen \|\| focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
+ assert.match(feed,/const edgeToEdge=timelineFullScreen\|\|focusedPost\|\|immersive/);
+ assert.match(feed,/paddingBottom: edgeToEdge\?24:32\+\(usesFloatingMainDock\("\/feed",Platform.OS\)\?mainDockScrollClearance:0\)/);
 });

@@ -30,3 +30,13 @@ test("appearance never grants camera access or prompts an upgrade mid-check",()=
  assert.match(screen,/accessVerified&&open!==null\?<HoopCheckCamera/);
  assert.match(screen,/await verifyHoopCamEntry/);
 });
+
+test("Feed and dock both enter direct capture and interrupted launch remains pending",()=>{
+ const read=rel=>readFileSync(new URL(rel,import.meta.url),"utf8");
+ const feed=read("../app/feed.tsx"),route=read("../app/account/highlight-camera.tsx"),screen=read("../components/PrivateVideoCapture.tsx");
+ assert.match(feed,/testID="feed-hoopcam"[^\n]+params:\{capture:"1",fromFeed:"1"\}/);
+ assert.match(route,/direct=\{capture==="1"\}/);
+ assert.match(screen,/if\(!direct\|\|directReady\|\|!accessVerified\|\|!routeFocused\|\|!foreground/);
+ assert.match(screen,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\)\);\s*if\(!current\(epoch\)\)return "interrupted"/);
+ assert.match(screen,/outcome!=="interrupted"\)setDirectReady\(true\)/);
+});

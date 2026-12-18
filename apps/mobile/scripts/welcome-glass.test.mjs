@@ -47,7 +47,9 @@ test("member Home keeps original artwork and surfaces the same signed-in shortcu
   const court=readFileSync(new URL("../components/HomeCourtside.tsx",import.meta.url),"utf8");
   assert.match(banner,/require\("\.\.\/assets\/appearance\/hoopcheck-wordmark\.png"\)/);
   assert.match(banner,/require\("\.\.\/assets\/hoopcheck-mark\.png"\)/);
-  assert.match(dashboard,/currentAccount \? <HomeSocialShortcuts \/> : null/);
+  assert.match(dashboard,/<HomeSocialShortcuts \/>/);
+  assert.doesNotMatch(dashboard,/currentAccount \? <HomeSocialShortcuts/);
+  assert.ok(dashboard.indexOf("<HomeSocialShortcuts") < dashboard.indexOf("<HomeCourtside refreshVersion"));
   assert.ok(dashboard.indexOf("<HomeSocialShortcuts") < dashboard.indexOf("<HoopStoriesRail"));
   assert.match(court,/label: "HoopFeed"[^}]+href: "\/feed"/);
   assert.match(court,/label: "HoopReels"[^}]+href: "\/reels"/);

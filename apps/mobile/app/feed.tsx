@@ -42,7 +42,7 @@ import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
 import {chatSafetyText} from "../../../lib/mobile-copy/chat-safety-copy";
 import {feedInteractionText,type FeedInteractionKey} from "../../../lib/mobile-copy/feed-interaction-copy";
 import {socialAccessText,type SocialAccessKey} from "../../../lib/mobile-copy/social-access-copy";
-import {followingTabLabel,formatNativeDate,formatNativeNumber,formatNativeRelativeTime} from "../src/native/languageFormat";
+import {followingTabLabel,formatNativeDate,formatNativeNumber,formatNativeFeedPostAge} from "../src/native/languageFormat";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import {nativeDirection} from "../src/native/languageCopy";
@@ -75,6 +75,8 @@ import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { FeedSharePanel } from "../components/FeedSharePanel";
 import { FeedReceivedShares } from "../components/FeedReceivedShares";
 import { MediaPostComposer } from "../components/MediaPostComposer";
+import { PostDestinationList } from "../components/PostDestinationList";
+import { postDestinationState, type DestinationAccess, type PostDestination } from "../src/native/postDestination";
 import { FeedPoll } from "../components/FeedPoll";
 import { ScopedFeedCheck } from "../components/ScopedFeedCheck";
 import { FeedDoubleTapCheck } from "../components/FeedDoubleTapCheck";
@@ -94,6 +96,7 @@ import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useEntryTheme } from "../src/theme";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useActiveScreen } from "../src/native/useActiveScreen";
+import {useFeedPolicyFocus} from "../src/native/useFeedPolicyFocus";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useNativeDraft } from "../src/native/drafts";
 import { changeCommentDraft, clearConfirmedCommentDraft, emptyCommentDrafts, isExpiredCommentDraft, pruneCommentDrafts } from "../src/native/commentDraftMemory";
@@ -154,6 +157,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const canWrite = Boolean(uid && account?.features.canWriteHoopFeed && !offline);
   useEffect(()=>setImmersive(false),[uid]);
   const [composerExpanded, setComposerExpanded] = useState(false);
+  const [postTarget,setPostTarget]=useState<{scope:string;media:boolean}|null>(null);
+  const postTargetRef=useRef<typeof postTarget>(null);
   const [deleteIntent, setDeleteIntent] = useState<{scope:string;postId:string;commentId?:string;reply?:boolean}|null>(null);
   const [deleting, setDeleting] = useState(false);
   const deletionLock=useRef(false);
@@ -165,15 +170,17 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const tagEntryConsumed=useRef(false);
   const [mediaMode, setMediaMode] = useState(false);
   const [reels, setReels] = useState(initialReels && nativeCuratedReelsEnabled);
-  useNativeChromeHidden(focusedPost || (immersive && canRead) || (Platform.OS==="ios" && reels));
   const [savedMode, setSavedMode] = useState<{ owner: string; enabled: boolean }>({ owner: "", enabled: false });
   const savedOnly = !reels && savedMode.owner === uid && savedMode.enabled;
   const [explore, setExplore] = useState<{ owner: string; active: boolean; search: string; applied: string; filter: ExploreFilter; target: ExploreTarget }>({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" });
   const exploring = !reels && !savedOnly && explore.owner === uid && explore.active;
   const [followingOwner, setFollowingOwner] = useState<string | null>(null);
   const following = Boolean(uid && followingOwner === uid && !reels && !savedOnly && !exploring && !linkedId);
+  const timelineFullScreen=Platform.OS!=="web"&&canRead&&!reels&&!savedOnly&&!exploring&&!linkedId;
+  const edgeToEdge=timelineFullScreen||focusedPost||immersive;
+  useNativeChromeHidden(timelineFullScreen || focusedPost || (immersive && canRead) || (Platform.OS==="ios" && reels));
   const followingLabel = followingTabLabel(language);
-  const wrapFeedTabs = socialLayout.wrapTabs || width < 480;
+
   useEffect(() => { setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); }, [uid]);
   useEffect(() => { if (linkedId) { setFollowingOwner(null); setSavedMode({ owner: "", enabled: false }); setExplore({ owner: "", active: false, search: "", applied: "", filter: "all", target: "posts" }); } }, [linkedId]);
   // A collection link selects only the current account's existing saved tab.
@@ -204,6 +211,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const exploreTarget = exploring ? explore.target : "posts";
   const scope = JSON.stringify([uid ?? "",reels,savedOnly,exploring,following,exploreSearch,exploreFilter,exploreTarget,focusedPost?linkedId:null]);
   const focused = useActiveScreen();
+  const [blocksVersion, setBlocksVersion] = useState(0);
+  const invalidateBlockProof=useCallback(()=>setBlocksVersion(version=>version+1),[]);
+  const policyFocused=useFeedPolicyFocus(invalidateBlockProof);
   const journalState=useNativePublicationJournal(uid,canWrite&&focused&&composerExpanded&&!mediaMode);
   const publicationBlocked=journalState!=="ready";
   const reduced=useMotionSetting();
@@ -298,7 +308,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setOutboundComments({});
     setComments({owner:"",values:{}}); setCommentPanel(null); setAutoOpened(undefined);
     return () => { commentEpoch.current++; commentRequests.current.clear(); };
-  }, [uid, canRead, scope, focused]);
+  }, [uid, canRead, scope, policyFocused]);
   const [visible, setVisible] = useState<{scope:string;ids:Set<string>}>({scope:"",ids:new Set()});
   const [hiddenReels, setHiddenReels] = useState<{ owner: string; ids: string[] }>({ owner: "", ids: [] });
   useEffect(() => {
@@ -321,14 +331,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     return () => { alive = false; };
   }, [uid]);
   // Use the owner-scoped shared account block list; fail closed if unavailable.
-  const [blocksVersion, setBlocksVersion] = useState(0);
   const [blockedCreators, setBlockedCreators] = useState<FeedBlockState>(unverifiedBlocks);
   useLayoutEffect(() => {
     if (!uid || !canRead) setBlockedCreators(unverifiedBlocks);
-    else if (!focused) setBlockedCreators(previous=>previous.owner===uid&&previous.ready ? {...previous,ready:false} : previous);
-  }, [uid,canRead,focused]);
+    else if (!policyFocused) setBlockedCreators(previous=>previous.owner===uid&&previous.ready ? {...previous,ready:false} : previous);
+  }, [uid,canRead,policyFocused]);
   useEffect(() => {
-    if (!uid || !canRead || !focused) return;
+    if (!uid || !canRead || !policyFocused) return;
     let alive = true;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 12000);
@@ -351,7 +360,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     }
     void loadBlocks();
     return () => { alive = false; clearTimeout(deadline); controller.abort(); };
-  }, [uid, canRead, focused, blocksVersion]);
+  }, [uid, canRead, policyFocused, blocksVersion]);
   const viewability = useMemo(() => ({ itemVisiblePercentThreshold:30 }), []);
   const viewChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken<FeedPost>[] }) => {
     if(viewer.current.scope!==scope||!viewer.current.canRead)return;
@@ -365,11 +374,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!focused) return;
+    if (!focused||!canRead||reels) return;
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, [focused]);
+    const timer=setInterval(()=>setNow(Date.now()),15_000);
+    return ()=>clearInterval(timer);
+  },[focused,canRead,reels]);
   const load = useCallback(async (cursor?: FeedCursor) => {
     // The legacy storage-video list is not an approved HoopReels streaming source.
     // Keep this mode fail-closed until the provider-backed viewer is integrated.
@@ -464,13 +473,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const followingFocus = useRef<{scope:string;focused:boolean}|null>(null);
   useEffect(() => {
     const previous = followingFocus.current;
-    followingFocus.current = canRead ? {scope,focused} : null;
+    followingFocus.current = canRead ? {scope,focused:policyFocused} : null;
     if (!canRead || (previous && previous.scope!==scope)) cameraReturn.current=false;
-    if (focused && previous?.scope === scope && !previous.focused) {
+    if (policyFocused && previous?.scope === scope && !previous.focused) {
       if (following && canRead && !cameraReturn.current) void load();
       cameraReturn.current = false;
     }
-  }, [following,canRead,focused,scope,load]);
+  }, [following,canRead,policyFocused,scope,load]);
   async function refreshFeed(fromPull = false) {
     if (refreshRequest.current !== null) return;
     if (fromPull) haptic("refresh");
@@ -559,6 +568,31 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
 
   const [sharedCommentNotice,setSharedCommentNotice]=useState("");
   const blocksVerified = focused && blockedCreators.owner === uid && blockedCreators.ready && !blockedCreators.failed && blockedCreators.version===blocksVersion;
+  const destinationAccess:DestinationAccess={
+    active:focused&&canRead,canWriteFeed:canWrite,canWriteStory:blocksVerified,storyEnabled:photoStoriesEnabled,
+    reelViewerEnabled:nativeCuratedReelsEnabled,reelSubmissionsEnabled:nativeReelSubmissionsEnabled,player:account?.user.accountType==="player",
+  };
+  const closePostTarget=useCallback(()=>{postTargetRef.current=null;setPostTarget(null);},[]);
+  useEffect(()=>{if(!focused||!canRead||!canWrite||postTargetRef.current?.scope!==scope)closePostTarget();},[focused,canRead,canWrite,scope,closePostTarget]);
+  function openFeedComposer(media:boolean){
+    setMessage("");setComposerExpanded(true);setMediaMode(media);
+    if(media)setPoll(current=>({...current,owner:uid!,enabled:false}));
+  }
+  function openPostTarget(media:boolean){
+    if(!focused||!canRead||!canWrite||!uid)return;
+    if(Platform.OS==="web"){openFeedComposer(media);return;}
+    const request={scope,media};postTargetRef.current=request;setPostTarget(request);
+  }
+  function choosePostTarget(destination:PostDestination){
+    const request=postTargetRef.current;
+    if(!request||request.scope!==scope||!uid||viewer.current.scope!==scope||!viewer.current.canRead||
+      !viewer.current.focused||postDestinationState(destination,destinationAccess)!=="ready")return;
+    closePostTarget();
+    if(destination==="feed"){openFeedComposer(request.media);return;}
+    if(destination==="story"){setInitialStoryId(undefined);setStoryOwner(uid);return;}
+    router.push({pathname:"/account/creator-studio",params:{section:"reels"}});
+  }
+
   async function shareComment(post:string,id:string){
     const url=feedCommentUrl(post,id);
     if(!url||viewer.current.scope!==scope||!viewer.current.canRead||!viewer.current.focused)return;
@@ -912,19 +946,24 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       <Button secondary onPress={() => router.push("/account")}>Your account</Button>
     </View></ScrollView>
   </SafeAreaView>;
+  const cameraAction=privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{cameraReturn.current=true;router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1"}});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}><View style={{flex:1,direction:nativeDirection(language)}}>
-    {focusedPost || immersive ? <View style={{minHeight:56,flexDirection:"row",paddingHorizontal:12,alignItems:"center",gap:12,borderBottomWidth:1,borderColor:theme.border}}>
+    {reels && Platform.OS!=="web" ? null : focusedPost || immersive ? <View style={{minHeight:56,flexDirection:"row",paddingHorizontal:12,alignItems:"center",gap:12,borderBottomWidth:1,borderColor:theme.border}}>
       <Pressable accessibilityRole="button" accessibilityLabel={ft(focusedPost?"Back to HoopFeed":"Close")} onPress={()=>{if(!focusedPost){setImmersive(false);haptic("tab");return;}if(router.canGoBack())router.back();else router.replace("/feed");}} style={{minWidth:48,minHeight:48,alignItems:"center",justifyContent:"center"}}>
         <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={24} color={theme.foreground}/>
       </Pressable>
       <BrandHeading accessibilityRole="header">HoopFeed</BrandHeading>
-    </View> : <><OrangeIdentityHeader>{privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{cameraReturn.current=true;router.push({pathname:"/account/highlight-camera",params:{fromFeed:"1"}});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null}</OrangeIdentityHeader>
-    <View style={{paddingHorizontal:13,paddingTop:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
+    </View> : <>{!timelineFullScreen?<OrangeIdentityHeader>{cameraAction}</OrangeIdentityHeader>:null}
+    <View style={{paddingHorizontal:timelineFullScreen?8:13,paddingTop:timelineFullScreen?2:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-        <BrandHeading accessibilityRole="header" size="navigation">HoopFeed</BrandHeading>
+        {timelineFullScreen?<Pressable testID="feed-reading-back" accessibilityRole="button" accessibilityLabel={ft("Back")}
+          onPress={()=>{if(router.canGoBack())router.back();else router.replace("/");}}
+          style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={23} color={theme.foreground}/></Pressable>:null}
+        <View style={{flex:1,minWidth:0}}><BrandHeading accessibilityRole="header" size="navigation">HoopFeed</BrandHeading></View>
+        {timelineFullScreen?cameraAction:null}
         <Pressable accessibilityRole="button" accessibilityLabel={ft("Full screen")} onPress={()=>{haptic("tab");setImmersive(true);}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="expand-outline" color={theme.accentText} size={22}/></Pressable>
       </View>
-      <View accessibilityRole="tablist" style={{flexDirection:"row",gap:5,flexWrap:wrapFeedTabs?"wrap":"nowrap",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{flexGrow:1}}><View accessibilityRole="tablist" style={{flexGrow:1,flexDirection:"row",gap:3,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
       {(["all","following","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:value==="following"?following:!savedOnly&&!exploring&&!following);
         return <Pressable key={value} testID={`feed-tab-${value}`} accessibilityRole="tab" accessibilityState={{selected}} aria-selected={selected} accessibilityLabel={value==="all"?"HoopFeed":value==="following"?followingLabel:value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"} onPress={()=>{
@@ -932,16 +971,14 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           setFollowingOwner(value==="following" ? uid! : null);
           if (value==="following" && linkedId) router.setParams({post:undefined,comment:undefined,comments:undefined,focus:undefined});
           if(value!=="reels"){setSavedMode({owner:uid!,enabled:value==="saved"});setExplore(current=>({owner:uid!,active:value==="explore",search:current.owner===uid?current.search:"",applied:current.owner===uid?current.applied:"",filter:current.owner===uid?current.filter:"all",target:current.owner===uid?current.target:"posts"}));}
-        }} style={{flexGrow:1,flexBasis:wrapFeedTabs?"46%":0,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderBottomWidth:2,borderBottomColor:selected?theme.accent:"transparent",backgroundColor:selected?theme.accentSurface:"transparent",borderTopStartRadius:12,borderTopEndRadius:12,paddingHorizontal:6,paddingVertical:4}}><Text style={{width:"100%",color:selected?theme.accentText:theme.muted,fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"600",fontSize:14,textAlign:"center"}}>{value==="all"?feedCopy("posts"):value==="following"?followingLabel:value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"}</Text></Pressable>;
+        }} style={{flexGrow:1,flexShrink:0,minWidth:58,minHeight:44,alignItems:"center",justifyContent:"center",borderBottomWidth:2,borderBottomColor:selected?theme.accent:"transparent",backgroundColor:selected?theme.accentSurface:"transparent",borderTopStartRadius:12,borderTopEndRadius:12,paddingHorizontal:6,paddingVertical:4}}><Text style={{color:selected?theme.accentText:theme.muted,fontFamily:theme.type.ui.fontFamily,fontWeight:selected?"700":"600",fontSize:14,textAlign:"center"}}>{value==="all"?feedCopy("posts"):value==="following"?followingLabel:value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"}</Text></Pressable>;
       })}
-    </View></View></>}
+    </View></ScrollView></View></>}
     {reels&&nativeReelSubmissionsEnabled&&account.user.accountType==="player"?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>router.push("/account/reel-submissions")}>My Reel submissions</Button></View>:null}
-    {!immersive && !focusedPost && uid && focused && canRead && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Pressable accessibilityRole="button" onPress={()=>setReceivedScope(scope)} style={{alignSelf:"flex-start",minHeight:44,justifyContent:"center",paddingHorizontal:14,borderRadius:22,backgroundColor:theme.chip}}><Text style={{color:theme.accentText,fontWeight:"600"}}>{ft("Shared posts")}</Text></Pressable></View>:null}
-    {!immersive && !focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
+    {(savedOnly||exploring)&&!immersive && !focusedPost && uid && focused && canRead && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Pressable accessibilityRole="button" onPress={()=>setReceivedScope(scope)} style={{alignSelf:"flex-start",minHeight:44,justifyContent:"center",paddingHorizontal:14,borderRadius:22,backgroundColor:theme.chip}}><Text style={{color:theme.accentText,fontWeight:"600"}}>{ft("Shared posts")}</Text></Pressable></View>:null}
+    {(savedOnly||exploring)&&!immersive && !focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedOnly && blocksVerified &&
       <Button secondary onPress={() => setCollections({scope})}>Manage saved collections</Button>}
-    {!immersive && !focusedPost && photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesRail key={uid} uid={uid} canWrite={canWrite} blockedIds={blockedCreators.ids} refreshVersion={storyRailRevision} onOpen={id=>{setInitialStoryId(id);setStoryOwner(uid);}}/></View> : null}
-    {!immersive && !focusedPost && !photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesHeld/></View> : null}
     {photoStoriesEnabled && uid && storyOwner===uid && focused && canRead && blocksVerified && !reels ? <PhotoStories key={uid} uid={uid} initialStoryId={initialStoryId} canWrite={canWrite} blockedIds={blockedCreators.ids} onClose={()=>{setStoryOwner(null);setInitialStoryId(undefined);setStoryRailRevision(value=>value+1);}} onBlock={async id=>{await blockAccount(id);}} /> : null}
     {exploring ? <View style={{paddingHorizontal:14,paddingVertical:6,gap:6}} testID="hoopfeed-explore">
       <TextInput accessibilityLabel={feedLabel("search")} placeholder={feedLabel(exploreTarget==="creators"?"searchCreator":exploreTarget==="mine"?"searchMine":"searchTopics")} placeholderTextColor={theme.muted} maxLength={100} value={explore.search} onChangeText={search=>setExplore(current=>current.owner===uid?{...current,search}:current)} returnKeyType="search" onSubmitEditing={()=>setExplore(current=>({...current,applied:cleanExploreSearch(current.search)}))} style={{color:theme.foreground,backgroundColor:theme.input,minHeight:44,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,paddingHorizontal:12}} />
@@ -957,12 +994,16 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? "HoopReels playback isn’t available in this build yet." : blockedCreators.owner === uid && blockedCreators.failed ? reelEditorText(language,"verifyPlayback") : reelViewerText(language,"loading")}</Text>
       {nativeCuratedReelsEnabled && blockedCreators.owner === uid && blockedCreators.failed ? <Button secondary onPress={() => setBlocksVersion(version => version + 1)}>{reelEditorText(language,"refreshReels")}</Button> : null}
       <Button secondary onPress={() => setReels(false)}>{reelViewerText(language,"openFeed")}</Button>
-    </ScrollView>) : <View style={{flex:1}}><View style={{flex:1,opacity:preserveCoveredTimeline?0:1}} pointerEvents={preserveCoveredTimeline?"none":"auto"} accessibilityElementsHidden={preserveCoveredTimeline} importantForAccessibility={preserveCoveredTimeline?"no-hide-descendants":"auto"}><FlashList<FeedPost> ref={feedList} key={scope} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} data={visibleTimelineRows} keyExtractor={post => post.id} getItemType={post=>post.video_url?"video":post.image_url||post.image_urls?.length?"photos":post.post_kind==="poll"?"poll":"text"} contentContainerStyle={{ paddingTop: 4, paddingBottom: focusedPost||immersive?24:32+(usesFloatingMainDock("/feed",Platform.OS)?mainDockScrollClearance:0) }} ItemSeparatorComponent={()=> <View style={{height:2}}/>} keyboardShouldPersistTaps="handled" drawDistance={260} maxItemsInRecyclePool={20} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged} onScrollBeginDrag={armLookahead} onEndReached={lookAhead} onEndReachedThreshold={0.5}
+    </ScrollView>) : <View style={{flex:1}}><View style={{flex:1,opacity:preserveCoveredTimeline?0:1}} pointerEvents={preserveCoveredTimeline?"none":"auto"} accessibilityElementsHidden={preserveCoveredTimeline} importantForAccessibility={preserveCoveredTimeline?"no-hide-descendants":"auto"}><FlashList<FeedPost> ref={feedList} key={scope} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} data={visibleTimelineRows} extraData={now} keyExtractor={post => post.id} getItemType={post=>post.video_url?"video":post.image_url||post.image_urls?.length?"photos":post.post_kind==="poll"?"poll":"text"} contentContainerStyle={{ paddingTop: 4, paddingBottom: edgeToEdge?24:32+(usesFloatingMainDock("/feed",Platform.OS)?mainDockScrollClearance:0) }} ItemSeparatorComponent={()=> <View style={{height:2}}/>} keyboardShouldPersistTaps="handled" drawDistance={260} maxItemsInRecyclePool={20} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged} onScrollBeginDrag={armLookahead} onEndReached={lookAhead} onEndReachedThreshold={0.5}
       ListHeaderComponent={!immersive && !focusedPost && !reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 7 }}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
+        {!immersive && !focusedPost && photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesRail key={uid} uid={uid} canWrite={canWrite} blockedIds={blockedCreators.ids} refreshVersion={storyRailRevision} onOpen={id=>{setInitialStoryId(id);setStoryOwner(uid);}}/></View> : null}
+        {!immersive && !focusedPost && !photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesHeld/></View> : null}
+        {!immersive && !focusedPost && uid && focused && canRead && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Pressable accessibilityRole="button" onPress={()=>setReceivedScope(scope)} style={{alignSelf:"flex-start",minHeight:44,justifyContent:"center",paddingHorizontal:14,borderRadius:22,backgroundColor:theme.chip}}><Text style={{color:theme.accentText,fontWeight:"600"}}>{ft("Shared posts")}</Text></Pressable></View>:null}
+        {!immersive && !focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
         {listTopics.length?<View style={{paddingHorizontal:14,gap:6}}><BrandHeading accessibilityRole="header">HoopPulse</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>Topics repeated in your loaded feed</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{listTopics.map(({topic,count})=><InstantPressable key={topic} accessibilityRole="button" accessibilityLabel={`${topic}, ${count} loaded posts`} onPress={()=>openTopic(topic)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Text style={{color:theme.accent,fontWeight:"700"}}>{topic} · {count}</Text></InstantPressable>)}</ScrollView></View>:null}
         {!composerExpanded ? <View testID="feed-social-composer" style={{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,marginTop:5,marginBottom:8,flexDirection:"row",alignItems:"center",gap:4,paddingVertical:8,paddingHorizontal:14}}>
-          <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("createPost")} disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);}} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><ProfileAvatar name={account.user.displayName || "HoopCheck member"} size={36}/><View style={{flex:1,paddingHorizontal:9,paddingVertical:7}}><Text style={{color:canWrite?theme.foreground:theme.muted,...type("action",feedCopy("prompt"))}}>{feedCopy("prompt")}</Text></View></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Add photo or video to HoopFeed" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(true);setPoll(current=>({...current,owner:uid!,enabled:false}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={22} color={theme.accent}/></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("createPost")} disabled={!canWrite} onPress={()=>openPostTarget(false)} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><ProfileAvatar name={account.user.displayName || "HoopCheck member"} size={36}/><View style={{flex:1,paddingHorizontal:9,paddingVertical:7}}><Text style={{color:canWrite?theme.foreground:theme.muted,...type("action",feedCopy("prompt"))}}>{feedCopy("prompt")}</Text></View></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add photo or video to HoopFeed" disabled={!canWrite} onPress={()=>openPostTarget(true)} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={22} color={theme.accent}/></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Create HoopFeed poll" disabled={!canWrite} onPress={()=>{setMessage("");setComposerExpanded(true);setMediaMode(false);setPoll(current=>({owner:uid!,enabled:true,options:current.owner===uid?current.options:["",""]}));}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="stats-chart-outline" size={20} color={theme.accent}/></Pressable>
         </View> : <View style={{ gap: 10, padding: 16, borderBottomWidth: 1, borderColor: theme.border, backgroundColor: theme.background }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><BrandHeading accessibilityRole="header">{ft("Create a post")}</BrandHeading><Pressable accessibilityRole="button" accessibilityLabel="Close composer" onPress={() => setComposerExpanded(false)} style={touch}><Ionicons name="close-outline" size={22} color={theme.foreground}/></Pressable></View>
@@ -996,7 +1037,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
         const arriving=arrivalMotionRows?.scope===scope&&arrivalMotionRows.ids.includes(post.id);
         const official=isOfficialHoopCheckAuthor(post.author_id);
-        const age=formatNativeRelativeTime(language,post.created_at,now);
+        const age=formatNativeFeedPostAge(language,post.created_at,now);
         const exactAge=formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"});
         const bodyParts=post.body?splitFeedSocialText(post.body):[];
         const staticBody=bodyParts.length>0&&bodyParts.every(part=>part.kind==="text");
@@ -1004,12 +1045,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         const authorDestination=socialAuthorDestination(uid,account.user.accountType,post.author_id,post.profiles?.account_type,official);
         const openAuthor=()=>{if(!cell||!focused||!uid||viewer.current.scope!==scope||!viewer.current.canRead)return;haptic("tab");if(authorDestination==="own")router.push("/account");else if(authorDestination==="player")router.push({pathname:"/players/[id]",params:{id:post.author_id,section:"posts"}});else if(authorDestination==="official")router.push("/about");};
         return <FeedEntryMotion scope={scope} rowId={post.id} ready={inView&&regularEntryMode&&!reduced&&(arriving||(initialEntry?.scope===scope&&initialEntry.ids.includes(post.id)))} claim={arriving?claimArrival:claimEntry}><View testID={`feed-post-${post.id}`} style={{
-          paddingHorizontal:immersive?8:14,paddingVertical:14,gap:10,width:"100%",maxWidth:680,alignSelf:"center",
+          paddingHorizontal:edgeToEdge?8:14,paddingVertical:14,gap:10,width:"100%",maxWidth:680,alignSelf:"center",
           borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,backgroundColor:theme.background,
         }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Pressable accessibilityRole={authorDestination?"link":"button"} accessibilityLabel={authorDestination?"View "+(post.profiles?.display_name||"HoopCheck member")+" profile":"Post options"} accessibilityHint={authorDestination?"Hold for post actions":"Tap or hold for actions"} disabled={!cell||!uid} delayLongPress={420} onPress={authorDestination?openAuthor:openPostTools} onLongPress={openPostTools} style={({pressed})=>({padding:2,borderRadius:24,minWidth:44,minHeight:44,opacity:pressed?.68:1})}><ProfileAvatar url={cell&&post.profiles?.avatar_moderation_status === "approved" ? post.profiles.avatar_url : null} name={post.profiles?.display_name || "HoopCheck member"} size={40} /></Pressable>
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>{official?<Pressable accessibilityRole="link" accessibilityLabel="Official HoopCheck brand account" onPress={()=>router.push("/about")} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",officialHoopCheckIdentity.name),fontWeight:"800"}}>{officialHoopCheckIdentity.name}</Text><Text style={{color:theme.accentText,fontWeight:"700"}}>✓ Official · {officialHoopCheckIdentity.handle}</Text></Pressable>:authorDestination?<Pressable accessibilityRole="link" disabled={!cell} accessibilityLabel={"View "+(post.profiles?.display_name||"HoopCheck member")+" profile"} onPress={openAuthor} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",post.profiles?.display_name||"HoopCheck member")}}>{post.profiles?.display_name||"HoopCheck member"}</Text></Pressable>:<Text style={{ ...textStyle, ...type("name",post.profiles?.display_name || "HoopCheck member") }}>{post.profiles?.display_name || "HoopCheck member"}</Text>}<Text accessibilityLabel={[age,exactAge].filter(Boolean).join(", ")} style={{ color: theme.muted, ...type("label",age) }}>{age}</Text></View>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>{official?<Pressable accessibilityRole="link" accessibilityLabel="Official HoopCheck brand account" onPress={()=>router.push("/about")} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",officialHoopCheckIdentity.name),fontWeight:"800"}}>{officialHoopCheckIdentity.name}</Text><Text style={{color:theme.accentText,fontWeight:"700"}}>✓ Official · {officialHoopCheckIdentity.handle}</Text></Pressable>:authorDestination?<Pressable accessibilityRole="link" disabled={!cell} accessibilityLabel={"View "+(post.profiles?.display_name||"HoopCheck member")+" profile"} onPress={openAuthor} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",post.profiles?.display_name||"HoopCheck member")}}>{post.profiles?.display_name||"HoopCheck member"}</Text></Pressable>:<Text style={{ ...textStyle, ...type("name",post.profiles?.display_name || "HoopCheck member") }}>{post.profiles?.display_name || "HoopCheck member"}</Text>}<Text testID={`feed-post-age-${post.id}`} accessibilityLabel={[age,exactAge].filter(Boolean).join(", ")} style={{ color: theme.muted, ...type("label",age) }}>{age}</Text></View>
             {uid ? <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} onPress={()=>{setSharePanel(null);setPostMenu(current=>current?.scope===scope&&current.id===post.id?null:{scope,id:post.id});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="ellipsis-horizontal" size={23} color={theme.muted}/></Pressable>:null}
           </View>
           {postMenu?.scope===scope&&postMenu.id===post.id?<Animated.View entering={reduced||!cell?undefined:FadeInDown.duration(140)} style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:8,borderRadius:12,borderWidth:1,borderColor:theme.border,backgroundColor:theme.elevatedSurface}}><Pressable accessibilityRole="button" onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:post.id});}} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setPostMenu(null);if(reels){router.push({pathname:"/feed",params:{post:post.id,comments:"1"}});return;}openCommentThread(post.id,cell);}} style={touch}><Text style={linkStyle}>{feedCopy("comments")}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={ft("Close")} onPress={()=>setPostMenu(null)} style={touch}><Ionicons name="close" size={18} color={theme.muted}/></Pressable></Animated.View>:null}
@@ -1030,9 +1071,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           </Pressable> : null}
           {typeof post.post_location==="string"&&post.post_location.trim()?<View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="location-outline" size={14} color={theme.muted}/><Text numberOfLines={1} style={{color:theme.muted,fontSize:11,flex:1}}>{post.post_location.slice(0,100)}</Text></View>:null}
           {post.body ? <FeedDoubleTapCheck enabled={inView&&canWrite&&staticBody&&!reels} postId={post.id} submit={submitCheck}>
-            <View style={!reels&&!post.video_url&&!photos.length?{backgroundColor:theme.surface,borderRadius:theme.radius.card,borderCurve:"continuous",borderStartWidth:2,borderStartColor:theme.accent,paddingHorizontal:14,paddingVertical:13}:undefined}><Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, ...type("reading",post.body) }}>{staticBody?post.body:socialText(post.body,bodyParts)}</Text></View>
+            <View style={!edgeToEdge&&!reels&&!post.video_url&&!photos.length?{backgroundColor:theme.surface,borderRadius:theme.radius.card,borderCurve:"continuous",borderStartWidth:2,borderStartColor:theme.accent,paddingHorizontal:14,paddingVertical:13}:undefined}><Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, ...type("reading",post.body) }}>{staticBody?post.body:socialText(post.body,bodyParts)}</Text></View>
           </FeedDoubleTapCheck> : null}
-          {post.video_url || photos.length ? <View style={{marginHorizontal:immersive?-8:-14,gap:2}} testID="feed-full-bleed-media">
+          {post.video_url || photos.length ? <View style={{marginHorizontal:edgeToEdge?-8:-14,gap:2}} testID="feed-full-bleed-media">
             {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={inView&&(Platform.OS==="web"||activeFeedVideoId===post.id)} inlineTimeline={Platform.OS!=="web"} inlineAutoplay={Platform.OS!=="web"&&!reduced} height={feedVideoHeight} immersive /> :
               Platform.OS !== "web" && photos.length > 1 ? <FeedPhotoCarousel key={JSON.stringify([scope, post.id, photos])} userId={uid!} postId={post.id} photos={photos} enabled={inView} /> :
               photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={inView} immersive />)}
@@ -1094,6 +1135,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       </KeyboardAvoidingView>
     </Modal>:null}
     {commentThread}
+    <FeedCommentPanel open={postTarget?.scope===scope&&focused&&canWrite&&canRead} title={ft("Create a post")} closeLabel={ft("Cancel")} onClose={closePostTarget}>
+      <PostDestinationList access={destinationAccess} choose={choosePostTarget} text={ft} direction={nativeDirection(language)}/>
+    </FeedCommentPanel>
     <DestructiveActionSheet open={!!deleteIntent&&deleteIntent.scope===scope&&focused&&canRead}
       title={deleteIntent?.commentId?contentDeletionText(language,deleteIntent.reply?"deleteReply":"deleteComment"):feedback("deleteTitle")}
       body={deleteIntent?.commentId?contentDeletionText(language,"commentBody"):feedback("deleteBody")}

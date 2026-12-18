@@ -25,6 +25,7 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/security"),
   path.resolve(__dirname, "../../lib/career"),
   path.resolve(__dirname, "../../lib/achievements"),
+  path.resolve(__dirname, "../../lib/rewards"),
   path.resolve(__dirname, "../../lib/directory"),
   path.resolve(__dirname, "../../lib/game-schedule"),
   path.resolve(__dirname, "../../lib/share-card"),

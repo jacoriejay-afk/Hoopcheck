@@ -5,6 +5,7 @@ import {useRouter} from "expo-router";
 import {randomUUID} from "expo-crypto";
 import {Ionicons} from "@expo/vector-icons";
 import {dmId,dmLinkParts,type DirectMessage} from "../../../lib/hoopchat/dm1-contract";
+import {useDmArchive} from "../../../lib/hoopchat/use-dm-archive";
 import {useDirectMessages} from "../../../lib/hoopchat/use-direct-messages";
 import {supabase} from "../src/lib/supabase";
 import {useMfaSession} from "../src/native/mfa";
@@ -74,6 +75,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
      </Pressable>)}
      {dm.olderInbox?<Button secondary disabled={dm.loading} onPress={dm.loadNewerInbox}>Newer conversations</Button>:null}
      {dm.moreInbox?<Button secondary disabled={dm.loading} onPress={()=>void dm.loadOlderInbox()}>Older conversations</Button>:null}
+     {active?<NativeSentArchive key={owner} owner={owner}/>:null}
     </>:null}</>:<>
      {online&&dm.hasEarlier?<Button secondary disabled={dm.older} onPress={()=>void dm.loadEarlier()}>Load earlier messages</Button>:null}
      {dm.rows.map(bubble)}
@@ -97,4 +99,27 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
    </View>
   </Sheet>
  </SafeAreaView>;
+}
+
+function NativeSentArchive({owner}:{owner:string}){
+ const theme=useEntryTheme(),a=useDmArchive(supabase,owner);
+ const line={color:theme.foreground},muted={color:theme.muted};
+ if(!a.opened)return <Button secondary onPress={()=>void a.inbox()}>My sent-message archive</Button>;
+ return <View style={{gap:8,borderTopWidth:1,borderColor:theme.border,paddingTop:12}}>
+  <Text accessibilityRole="header" style={{...theme.type.section,...line}}>My sent-message archive</Text>
+  <Text style={muted}>Read-only messages you sent in conversations with deleted accounts. Received messages and former account identities are removed.</Text>
+  <Button secondary onPress={a.reset}>Close archive</Button>
+  {a.busy?<Text accessibilityLiveRegion="polite" style={muted}>Loading archive…</Text>:null}
+  {a.error?<Text accessibilityRole="alert" style={{color:theme.error}}>{a.error}</Text>:null}
+  {a.selected?<><Button secondary disabled={a.busy} onPress={()=>void a.inbox()}>Back to archive</Button>
+   {a.messages.map(message=><View key={message.id} style={{backgroundColor:theme.surface,padding:12,borderRadius:16,gap:4}}><Text style={muted}>{new Date(message.created_at).toLocaleString()}</Text><Text style={line}>{message.body}</Text></View>)}
+   {a.messages.length===40?<Button secondary disabled={a.busy} onPress={()=>{if(a.selected)void a.history(a.selected,true);}}>Earlier sent messages</Button>:null}
+   {a.error?<Button secondary disabled={a.busy} onPress={()=>{if(a.selected)void a.history(a.selected);}}>Retry</Button>:null}
+  </>:<>
+   {!a.busy&&!a.error&&!a.threads.length?<Text style={muted}>No archived conversations.</Text>:null}
+   {a.threads.map(thread=><Button key={thread.id} secondary disabled={a.busy} onPress={()=>void a.history(thread)}>{new Date(thread.last_message_at).toLocaleDateString()} · {thread.message_count} sent</Button>)}
+   {a.threads.length===30?<Button secondary disabled={a.busy} onPress={()=>void a.inbox(true)}>Older archived conversations</Button>:null}
+   <Button secondary disabled={a.busy} onPress={()=>void a.inbox()}>Refresh archive</Button>
+  </>}
+ </View>;
 }

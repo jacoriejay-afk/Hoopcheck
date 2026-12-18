@@ -32,7 +32,7 @@ await db.exec(`
  grant insert,delete,select on public.user_blocks to authenticated;
  create policy blocks_own on public.user_blocks for all to authenticated using (blocker_id=auth.uid()) with check(blocker_id=auth.uid());
  create table public.player_contact_requests(id uuid primary key,requester_id uuid,player_id uuid,status text,responded_at timestamptz);
- create table public.profile_reports(id uuid primary key default gen_random_uuid(),profile_id uuid,reporter_id uuid,reason text,status text);
+ create table public.profile_reports(id uuid primary key default gen_random_uuid(),profile_id uuid not null references public.profiles(id) on delete cascade,reporter_id uuid not null references public.profiles(id) on delete cascade,reason text,status text);
  create publication supabase_realtime;
  insert into auth.users(id) values ('${A}'),('${B}'),('${C}'),('${D}'),('${E}');
  insert into public.profiles(id,account_type,display_name,username) values
@@ -45,6 +45,7 @@ await db.exec(`
  select set_config('dm.session','yes',false),set_config('dm.mfa','yes',false);
 `);
 await db.exec(await readFile(new URL('../dm1_basic_direct_messages_review_only.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../dm1_account_privacy_review_only.sql',import.meta.url),'utf8'));
 assert.equal(await value("select count(*)::int from pg_publication_tables where tablename='hoop_dm_signals'"),1);
 await db.exec('set role anon');
 await denied(()=>query('select public.hoop_dm_inbox()'));
@@ -114,8 +115,99 @@ await query('update hoop_dm_private.config set send_burst=1');
 await db.exec('set role authenticated');
 await denied(()=>value('select public.hoop_dm_send($1,$2,$3)',cid,LEG,'burst'),'54000');
 await db.exec('reset role');
+const own = await query("select * from hoop_dm_private.export_owned('owned-records-v7-basic-dm',$1)",A);
+assert.equal(own.length,1);
+assert.equal(own[0].section,'basic_dm_sent_messages');
+assert.deepEqual(Object.keys(own[0].payload).sort(),['body','created_at','id']);
+assert.equal(own[0].payload.body,'Hi! 🏀');
+assert.equal(own[0].payload.id,M);
+assert.deepEqual(await query("select * from hoop_dm_private.export_owned('owned-records-v6-premium-badges',$1)",A),[]);
+assert.deepEqual(await query("select * from hoop_dm_private.export_owned('owned-records-v7-basic-dm',$1)",C),[]);
+await denied(()=>query('select hoop_dm_private.erasure_preflight($1)',A));
+await query('insert into hoopcheck_deletion_private.frozen_accounts values ($1),($2),($3)',A,B,C);
+await denied(()=>query("select * from hoop_dm_private.export_owned('owned-records-v7-basic-dm',$1)",A));
+for (const owner of [A,B]) assert.deepEqual(await value('select hoop_dm_private.erasure_preflight($1)',owner),
+ {profile_report_count:1,shared_thread_count:1,requires_retention_review:true});
+assert.deepEqual(await value('select hoop_dm_private.erasure_preflight($1)',C),
+ {profile_report_count:0,shared_thread_count:0,requires_retention_review:false});
+for (const role of ['anon','authenticated','service_role']) {
+ await db.exec('set role '+role);
+ await denied(()=>query("select * from hoop_dm_private.export_owned('owned-records-v7-basic-dm',$1)",A));
+ await denied(()=>query('select hoop_dm_private.erasure_preflight($1)',A));
+ await denied(()=>query('select hoop_dm_private.assert_unencumbered_erasure($1)',A));
+ await db.exec('reset role');
+}
+assert.equal(await value('select count(*)::int from public.profile_reports'),1,'preflight must not mutate reports');
+await denied(()=>db.transaction(async tx=>{
+ await tx.query('select hoop_dm_private.assert_unencumbered_erasure($1)',[B]);
+ await tx.query('delete from public.profiles where id=$1',[B]);
+}),'55000');
+assert.equal(await value('select count(*)::int from public.profiles where id=$1',B),1);
+assert.equal(await value('select count(*)::int from public.profile_reports'),1);
+assert.equal(await value('select count(*)::int from hoop_dm_private.messages'),2);
+await db.transaction(async tx=>{
+ await tx.query('select hoop_dm_private.assert_unencumbered_erasure($1)',[C]);
+ await tx.query('delete from public.profiles where id=$1',[C]);
+});
+assert.equal(await value('select count(*)::int from public.profiles where id=$1',C),0);
+assert.equal(await value('select count(*)::int from public.profile_reports'),1);
+assert.equal(await value('select count(*)::int from hoop_dm_private.messages'),2);
+// Demonstrate why an unchecked profile delete is not a retention adapter.
+// The fixture uses the checked-in FK disposition, and the deletion is rolled back.
+await db.exec('begin');
 await query('delete from public.profiles where id=$1',B);
 assert.equal(await value('select count(*)::int from hoop_dm_private.messages'),0);
 assert.equal(await value('select count(*)::int from public.hoop_dm_signals'),0);
-console.log('DM-1 disposable Postgres: RPC auth, consent isolation, pair uniqueness, search privacy, idempotency, limits, cursor, unread, signals, block/report, MFA/session and deletion passed');
+assert.equal(await value('select count(*)::int from public.profile_reports'),0);
+await db.exec('rollback');
+assert.equal(await value('select count(*)::int from public.profile_reports'),1);
+assert.equal(await value('select count(*)::int from hoop_dm_private.messages'),2);
+// The reported pair is still blocked and its evidence remains untouched.
+await denied(()=>value('select hoop_dm_private.prepare_survivor_history($1)',A),'55000');
+assert.equal(await value('select count(*)::int from public.profile_reports'),1);
+assert.equal(await value('select count(*)::int from hoop_dm_private.erasure_threads'),0);
+
+// A separate unreported pair drives the approved erase/archive transaction.
+const clean=(await query('insert into hoop_dm_private.conversations(participant_a_id,participant_b_id,started_by) values ($1,$2,$2) returning id',D,E))[0].id;
+await query('insert into hoop_dm_private.messages(id,conversation_id,sender_id,body) values (gen_random_uuid(),$1,$2,$3),(gen_random_uuid(),$1,$4,$5)',clean,D,'removed author',E,'own message');
+await denied(()=>value('select hoop_dm_private.prepare_survivor_history($1)',D));
+await query('insert into hoopcheck_deletion_private.frozen_accounts values ($1)',D);
+await denied(()=>db.transaction(async tx=>{
+ await tx.query('select hoop_dm_private.prepare_survivor_history($1)',[D]);
+}),'55000');
+assert.equal(await value('select count(*)::int from hoop_dm_private.erasure_threads'),0);
+assert.equal(await value('select count(*)::int from hoop_dm_private.messages where conversation_id=$1',clean),2);
+await db.transaction(async tx=>{
+ const result=await tx.query('select hoop_dm_private.prepare_survivor_history($1) as copied',[D]);
+ assert.equal(Number(result.rows[0].copied),1);
+ const held=await tx.query("select count(*)::int as n from pg_locks where pid=pg_backend_pid() and mode='ShareRowExclusiveLock' and granted and relation in ('public.profile_reports'::regclass,'hoop_dm_private.messages'::regclass,'hoop_dm_private.conversations'::regclass,'hoopcheck_deletion_private.frozen_accounts'::regclass)");
+ assert.equal(held.rows[0].n,4);
+ await tx.query('delete from public.profiles where id=$1',[D]);
+});
+assert.equal(await value('select count(*)::int from hoop_dm_private.conversations where id=$1',clean),0);
+assert.equal(await value('select count(*)::int from hoop_dm_private.messages where conversation_id=$1',clean),0);
+assert.equal(await value('select count(*)::int from public.profile_reports'),1);
+await actor(E);
+let history=await query('select * from hoop_dm_private.read_erasure_history($1)',clean);
+assert.deepEqual(history.map(x=>[x.sender_id,x.body]),[[E,'own message']]);
+const survivorExport=await query("select payload from hoop_dm_private.export_owned('owned-records-v7-basic-dm',$1)",E);
+assert.deepEqual(survivorExport.map(x=>[x.payload.id,x.payload.body]),[[history[0].id,'own message']]);
+assert.deepEqual(Object.keys(survivorExport[0].payload).sort(),['body','created_at','id']);
+await db.exec('set role authenticated');
+await denied(()=>query('select * from hoop_dm_private.read_erasure_history($1)',clean));
+await denied(()=>query('select * from hoop_dm_private.erasure_messages'));
+await denied(()=>value('select public.hoop_dm_send($1,$2,$3)',clean,M,'Not writable'));
+await denied(()=>value('select public.hoop_dm_report($1,$2)',clean,'No report route'));
+await db.exec('reset role');
+await query('delete from hoopcheck_deletion_private.frozen_accounts where owner_id=$1',A);
+await actor(A);
+assert.deepEqual(await query('select * from hoop_dm_private.read_erasure_history($1)',clean),[]);
+await actor(E);
+await db.exec("select set_config('dm.mfa','no',false)");
+await denied(()=>query('select * from hoop_dm_private.read_erasure_history($1)',clean));
+await db.exec("select set_config('dm.mfa','yes',false)");
+await query('delete from public.profiles where id=$1',E);
+assert.equal(await value('select count(*)::int from hoop_dm_private.erasure_threads'),0);
+assert.equal(await value('select count(*)::int from hoop_dm_private.erasure_messages'),0);
+console.log('DM-1 disposable Postgres: RPC auth, consent isolation, pair uniqueness, search privacy, idempotency, limits, cursor, unread, signals, block/report, MFA/session, private author-only export, read-only survivor archive, and retention preflight passed');
 } finally { await db.close(); }

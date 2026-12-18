@@ -1,3 +1,5 @@
+import { Volume01Shortcut,useNativeVolume01Display } from "../components/Volume01Rewards";
+import { displayLabel,styleColor } from "../../../lib/rewards/volume01";
 import { NativeProfilePosts } from "../components/NativeProfilePosts";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
@@ -108,8 +110,8 @@ export default function AccountScreen() {
     },
   };
   const accountType = account?.user.accountType;
-  const canWatchReels = Boolean(account?.features.canReadHoopFeed && nativeCuratedReelsEnabled);
-  const canUseMarket = Boolean(PLAYER_MARKET_NAVIGATION_ACCEPTED && marketRole(accountType) && nativeMarketAvailability() === "ready");
+  const canWatchReels = Boolean(account?.features.canReadHoopFeed);
+  const canUseMarket = Boolean(PLAYER_MARKET_NAVIGATION_ACCEPTED && marketRole(accountType));
   const canSeeClubOverview = process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_CLUB_OVERVIEW === "true" && accountType === "club_admin" && account?.hasPaidMembership && account.tier === "premium";
   const canManageClub = (accountType === "coach" || accountType === "manager") && process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED === "true";
   const canSetUpArena = nativeArenaClubEnabled && (accountType === "coach" || accountType === "manager" || accountType === "club_admin" || accountType === "admin");
@@ -122,6 +124,8 @@ export default function AccountScreen() {
   );
   const {offline}=useNetwork();
   const activeScreen=useActiveScreen();
+  const seasonalDisplay=useNativeVolume01Display(owner??null,owner??"",activeScreen&&!offline);
+  const seasonalColor=styleColor(seasonalDisplay),seasonalLabel=displayLabel(seasonalDisplay);
   const [appearanceRevision,setAppearanceRevision]=useState(0);
   const [openPostsFor,setOpenPostsFor]=useState<string|null>(null);
   const [appearance,setAppearance]=useState<{owner:string;value:ProfileAppearance}|null>(null);
@@ -243,7 +247,7 @@ export default function AccountScreen() {
                 </Pressable>
               </View>
               <View style={{marginTop:-34,paddingHorizontal:8,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",gap:8}}>
-                <View style={{padding:3,backgroundColor:theme.background,borderColor:theme.accent,borderWidth:2,borderRadius:55}}>
+                <View style={{padding:3,backgroundColor:theme.background,borderColor:seasonalColor||theme.accent,borderWidth:seasonalColor?3:2,borderRadius:55}}>
                   <ProfileAvatar deferFallback size={ownAppearance?.layout==="compact"?58:ownAppearance?.layout==="showcase"?87:76} name={name} url={ownIdentity?.avatarUrl ?? null} identityPending={!ownIdentity}/>
                 </View>
               </View>
@@ -262,6 +266,8 @@ export default function AccountScreen() {
                   {activeScreen&&!offline?<CreatorProfileTag key={account.user.id} owner={account.user.id} label={ft("Creator")}/>:null}
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
                 </View>
+                {seasonalLabel&&<Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>VOL. 01 · {seasonalLabel}</Text>}
+                <Volume01Shortcut owner={account.user.id} active={activeScreen&&!offline}/>
                 <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>:null}
@@ -283,7 +289,7 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </CourtCardPress> : null}
             </View>
-            {stats?.owner===account.user.id?activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
+            {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:<View accessibilityLabel="Account activity unavailable" style={{minHeight:76,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Text style={{color:theme.muted,...theme.type.metadata}}>—</Text></View>}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>
@@ -304,7 +310,7 @@ export default function AccountScreen() {
           {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED==="true" ? <AccountRow icon="bulb-outline" title="HoopCheck Intelligence" onPress={()=>router.push("/account/intelligence")}/> : null}
           {gameSchedulePublished && account.features.canUseLiveGameHub ? <AccountRow icon="calendar-outline" title="Game Schedule" onPress={()=>router.push("/fan-live")}/> : null}
           {canUseAttendance ? <AccountRow icon="location-outline" title="Arena Check-in" onPress={()=>router.push("/account/attendance")}/> : null}
-          {canUseMarket ? <AccountRow icon="briefcase-outline" title="Player Market" onPress={()=>router.push("/player-market")}/> : null}
+          {canUseMarket ? <AccountRow icon="briefcase-outline" title="Player Market" detail={nativeMarketAvailability()==="ready"?"Premium":"Not available in this build"} onPress={()=>router.push("/player-market")}/> : null}
           {NATIVE2_ENABLED.travelMode ? <AccountRow icon="globe-outline" title="Travel Mode" onPress={()=>router.push("/account/travel-mode")}/> : null}
         </AccountSection>}
         {account.user.accountType === "player" || account.user.accountType === "coach" ? <AccountSection title="Career">
@@ -318,8 +324,8 @@ export default function AccountScreen() {
           <AccountRow icon="people-circle-outline" title="HoopGroups" detail={process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true" ? "Independent basketball communities" : "Community availability and status"} onPress={()=>router.push("/hoopgroups")}/>
           <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat" detail="Messages and requests" onPress={()=>router.push("/messages")}/>
           {account.features.canReadHoopFeed ? <AccountRow icon="grid-outline" title="HoopFeed" onPress={()=>router.push("/feed")}/> : null}
-          {canWatchReels ? <AccountRow icon="film-outline" title="HoopReels" onPress={()=>router.push("/reels")}/> : null}
-          {canWatchReels && accountType==="player"? <AccountRow icon="play-circle-outline" title="My published Reels" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id,section:"reels"}})}/> : null}
+          {canWatchReels ? <AccountRow icon="film-outline" title="HoopReels" detail={nativeCuratedReelsEnabled?undefined:"Not available in this build"} onPress={()=>router.push("/reels")}/> : null}
+          {canWatchReels && nativeCuratedReelsEnabled && accountType==="player"? <AccountRow icon="play-circle-outline" title="My published Reels" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id,section:"reels"}})}/> : null}
         </AccountSection>
         <AccountSection title="Saved & following">
           <AccountRow icon="bookmark-outline" title="Watchlist" detail="Saved teams, coaches and leagues with alert settings" onPress={()=>router.push("/account/watchlist")}/>

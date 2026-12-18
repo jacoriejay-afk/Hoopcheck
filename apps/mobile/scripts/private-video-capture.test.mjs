@@ -94,5 +94,5 @@ test("camera recording guards stale views, permission races and repeated close",
  assert.match(camera,/onPressIn=\{\(\)=>\{pressWasHold.current=false;\}\}/);
  assert.match(camera,/if\(pressWasHold.current\)return;/);
  assert.match(camera,/disabled=\{!ready\|\|audioPending\|\|stopping\|\|\(busy&&!recording\)\}/);
- assert.match(camera,/disabled=\{busy\} selected=\{torch\}/);
+ assert.match(camera,/disabled=\{!ready\|\|busy\} selected=\{torch\}/);
 });

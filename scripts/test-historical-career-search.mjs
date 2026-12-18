@@ -25,7 +25,7 @@ test("exact historical season, Unicode name, explicit category",()=>{
 });
 test("route is gated, caller-authenticated, bounded and fails closed",async()=>{
  const calls=[];
- const fixture={role:"player",authError:false,dbError:false};
+ const fixture={role:"player",authError:false,dbError:false,emptyHistory:false};
  const responseMock="data:text/javascript,"+encodeURIComponent("export const NextResponse={json:(body,options)=>({body,...options})};");
  const dbMock="data:text/javascript,"+encodeURIComponent("export const createClient=(...args)=>globalThis.__careerSearchFixture(...args);");
  globalThis.__careerSearchFixture=(...args)=>{
@@ -35,7 +35,7 @@ test("route is gated, caller-authenticated, bounded and fails closed",async()=>{
      const chain={};
      for(const method of ["select","eq","not","ilike","order"]) chain[method]=(...a)=>{calls.push([method,...a]);return chain;};
      chain.maybeSingle=async()=>({data:{account_type:fixture.role},error:null});
-     chain.limit=async(n)=>{calls.push(["limit",n]);return {data:Array.from({length:31},(_,i)=>({id:i})),error:fixture.dbError?{}:null};};
+     chain.limit=async(n)=>{calls.push(["limit",n]);return {data:table==="historical_club_seasons"?(fixture.emptyHistory?[]:Array.from({length:31},(_,i)=>({id:i}))):[{id:"current-club",name:"Current Club",country:"Example",league_name:"League"}],error:fixture.dbError?{}:null};};
      chain.range=async(start,end)=>{calls.push(["range",start,end]);return {data:Array.from({length:2},(_,i)=>({id:start+i})),error:fixture.dbError?{}:null};};
      return chain;
    }};
@@ -60,6 +60,11 @@ test("route is gated, caller-authenticated, bounded and fails closed",async()=>{
    for(const expected of [["from","historical_club_seasons"],["eq","season_start_year",2023],["eq","season_end_year",2024],["not","womens_team_id","is",null],["ilike","historical_name","%Old Club%"],["limit",31]]) assert.ok(calls.some(c=>JSON.stringify(c)===JSON.stringify(expected)),JSON.stringify(expected));
    const page2=await GET(new Request(request().url+"&offset=30",{headers:{authorization:"Bearer fixture-token"}}));
    assert.equal(page2.status,200);assert.equal(page2.body.hasMore,false);assert.deepEqual(page2.body.results,[{id:30},{id:31}]);assert.ok(calls.some(c=>JSON.stringify(c)===JSON.stringify(["range",30,60])));
+   fixture.emptyHistory=true;
+   const fallback=await GET(request());
+   assert.deepEqual(fallback.body,{results:[],hasMore:false,directoryResults:[{id:"current-club",name:"Current Club",country:"Example",league_name:"League",source:"womens_teams"}]});
+   assert.ok(calls.some(c=>JSON.stringify(c)===JSON.stringify(["eq","active",true])));
+   assert.ok(calls.some(c=>JSON.stringify(c)===JSON.stringify(["limit",8])));
    fixture.dbError=true;assert.equal((await GET(request())).status,503);
  } finally {
    for(const k of vars) if(old[k]===undefined) delete process.env[k]; else process.env[k]=old[k];

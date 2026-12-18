@@ -39,6 +39,11 @@ async function verify(browser,theme,role='player'){
     return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});
    }
    if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(request.headers().authorization,`Bearer ${token}`);assert.deepEqual(request.postDataJSON(),{});await initialProfileGate;return json(profile);}
+   if(url.pathname==='/rest/v1/teams'){
+    assert.equal(method,'GET');assert.equal(role,'player');
+    assert.equal(url.searchParams.get('active'),'eq.true');assert.equal(url.searchParams.get('basketball_type'),'eq.mens');
+    return json([{id:'22222222-2222-4222-8222-000000000001',name:'Fixture Tigers',country:'Portugal'}]);
+   }
    if(url.pathname==='/rest/v1/profiles'){
     assert.equal(url.searchParams.get('id'),`eq.${uid}`);
     if(method==='PATCH'){
@@ -64,7 +69,19 @@ async function verify(browser,theme,role='player'){
     await page.screenshot({path:`${captures}/edit-profile-draft-preview.png`,animations:'disabled'});
   }
   assert.equal(await page.getByRole('textbox',{name:'Display name',exact:true}).inputValue(),'Fixture Member');assert.equal(await page.getByRole('textbox',{name:'First name',exact:true}).count(),0);
-  if(role==='player'){await page.getByRole('button',{name:'Basketball career',exact:true}).click();await page.getByRole('textbox',{name:'Position',exact:true}).fill('SG');await page.getByRole('switch',{name:'Free agent',exact:true}).click();assert.equal(await page.getByRole('textbox',{name:'Current team',exact:true}).count(),0);}
+  if(role==='player'){
+    await page.getByRole('button',{name:'Basketball career',exact:true}).click();
+    await page.getByRole('button',{name:'Choose from team directory',exact:true}).click();
+    await page.getByRole('textbox',{name:'Search current team',exact:true}).fill('Tigers');
+    await page.getByRole('button',{name:'Search teams',exact:true}).click();
+    await page.getByRole('button',{name:'Fixture Tigers · Portugal',exact:true}).click();
+    const team=page.getByRole('textbox',{name:'Current team',exact:true});
+    assert.equal(await team.inputValue(),'Fixture Tigers');
+    assert.equal(writes.length,0,'Selecting a directory label only changes the signed-owner draft');
+    await team.fill('Fixture club not in directory');assert.equal(await team.inputValue(),'Fixture club not in directory');
+    await page.getByRole('textbox',{name:'Position',exact:true}).fill('SG');
+    await page.getByRole('switch',{name:'Free agent',exact:true}).click();assert.equal(await team.count(),0);
+  }
   if(role==='coach'){await page.getByRole('button',{name:'Coaching career',exact:true}).click();await page.getByRole('textbox',{name:'Coaching experience',exact:true}).fill('Fixture coach experience');assert.equal(await page.getByRole('textbox',{name:'Position',exact:true}).count(),0);}
   if(role==='fan'){await page.getByText('Your account uses a private profile.',{exact:true}).waitFor();assert.equal(await page.getByRole('radio',{name:'Public profile',exact:true}).count(),0);}
   const bio=page.getByRole('textbox',{name:'Bio',exact:true});await bio.fill('Fixture retained biography');assert.equal(await bio.inputValue(),'Fixture retained biography');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Profile details: Profile save could not be confirmed. Your draft is unchanged.',{exact:true}).waitFor();assert.equal(await bio.inputValue(),'Fixture retained biography');

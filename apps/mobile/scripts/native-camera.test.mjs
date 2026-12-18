@@ -39,7 +39,7 @@ test("dedicated preview is opt-in, explicit capture and separate moderated compo
  assert.doesNotMatch(ui,/videoQuality=|codec\s*:/);
  assert.match(ui,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
  assert.match(ui,/base64:false,skipProcessing:false/);
- assert.match(ui,/state==="background"/);assert.match(ui,/interrupted.current=true;videoOperation.current\?\.interrupt\(\);stop\(true\)/);assert.match(ui,/useFocusEffect/);
+ assert.match(ui,/state==="background"&&verification/);assert.match(ui,/interrupted.current=true;videoOperation.current\?\.interrupt\(\);stop\(true\)/);assert.match(ui,/useFocusEffect/);
  assert.doesNotMatch(ui,/publishMediaPost|supabase|fetch\(/);
  assert.match(composer,/Review your capture and add a caption before posting/);
 });
@@ -97,7 +97,7 @@ test("capture reservations outlive a React teardown, and stale photos never hand
  assert.match(capture,/operation.canAdopt\(\).*AppState.currentState==="active".*camera.current===view/);
  assert.match(capture,/await preparePhoto\(picture\)[\s\S]*if\(stillCurrent\(\)\)accepted=captureRef.current/);
  assert.match(capture,/finally\s*\{[\s\S]*operation.finish\(\)/);
- const cleanup=ui.slice(ui.indexOf("alive.current=false;subscription.remove()"),ui.indexOf("},[cancel,resetPreview,stop])"));
+ const cleanup=ui.slice(ui.indexOf("alive.current=false;subscription.remove()"),ui.indexOf("},[cancel,getPermission,resumePreview,stop,verification])"));
  assert.match(cleanup,/photoOperation.current\?\.interrupt\(\)/);
  assert.match(cleanup,/videoOperation.current\?\.interrupt\(\)/);
  assert.doesNotMatch(cleanup,/Operation.current\?\.finish\(\)/);

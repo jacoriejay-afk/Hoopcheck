@@ -75,3 +75,14 @@ test("HoopWorld may prefill a known travel country but only the Travel Mode save
   assert.match(travel,/pendingHint\.current=null/);
   assert.match(travel,/onPress=\{\(\)=>void save\(\)\}/);
 });
+
+test("HoopWorld renders the globe by default for both account and Explore entry",()=>{
+ const map=readFileSync(new URL("../components/HoopWorld.tsx",import.meta.url),"utf8");
+ const account=readFileSync(new URL("../app/account/hoopworld.tsx",import.meta.url),"utf8");
+ assert.match(account,/<HoopWorld defaultOpen\/>/);
+ assert.match(map,/defaultOpen=true/);
+ assert.match(map,/useState\(defaultOpen\)/);
+ assert.ok(map.indexOf("expanded:mapOpen")<map.indexOf('testID="hoopworld-globe"'));
+ assert.match(map,/width:"100%",maxWidth:320,aspectRatio:1/);
+ assert.match(map,/<Svg width="100%" height="100%" viewBox="0 0 240 240">/);
+});

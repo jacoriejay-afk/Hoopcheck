@@ -56,8 +56,9 @@ test("deadline and route interruption prevent late verification from progressing
 });
 test("HoopCam gates entry on the same mounted owner and keeps publication checks separate",()=>{
  const source=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
- assert.match(source,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\)\);\s*if\(!current\(epoch\)\)return;[\s\S]*?setOpen\(captureEpoch.current.begin\(\)\)/);
+ assert.match(source,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\)\);\s*if\(!current\(epoch\)\)return "interrupted";[\s\S]*?setOpen\(captureEpoch.current.begin\(\)\)/);
  assert.match(source,/accessVerified&&open!==null\?<HoopCheckCamera/);
+ assert.match(source,/if\(!accessVerified\)\{[\s\S]*?if\(direct&&open!==null\)setDirectReady\(false\);\s*interrupt\(\);/);
  assert.match(source,/async function authorizeFeed[\s\S]*brandToken.current/);
 });
 test("the shutter-side gallery is only offered by normal HoopCam and uses a single active picker",()=>{
@@ -66,10 +67,10 @@ test("the shutter-side gallery is only offered by normal HoopCam and uses a sing
  const gallery=camera.slice(camera.indexOf("async function pickFromGallery("),camera.indexOf("const galleryChoices="));
  assert.match(gallery,/captureLock\.current\.isLocked\(\)\|\|audioRequest\.current\|\|galleryRequest\.current\|\|closing\.current/);
  assert.match(gallery,/galleryRequest\.current=true;captureLock\.current\.lock\(\)[\s\S]*?await onOpenGallery\(kind\)[\s\S]*?finally[\s\S]*?galleryRequest\.current=false;captureLock\.current\.unlock\(\)/);
- assert.match(camera,/!galleryPicking\?<CameraView/);
+ assert.match(camera,/!galleryPicking&&\(!suspended\|\|keepSuspendedView\)\?<CameraView/);
  assert.match(camera,/name="images-outline"[\s\S]*?setGalleryMenu\(v=>!v\)/);
  assert.match(camera,/await onOpenGallery\(kind\)/);
- assert.match(camera,/state==="background"&&!audioRequest.current&&!galleryRequest.current/);
+ assert.match(camera,/state==="background"&&verification&&!audioRequest.current&&!galleryRequest.current/);
 });
 test("picker results stay tied to their original capture and require review",()=>{
  const source=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");

@@ -1,3 +1,5 @@
+import { Volume01Shortcut } from "../components/Volume01Rewards";
+import { Volume01HomePreview } from "../components/Volume01HomePreview";
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
@@ -151,6 +153,7 @@ export default function DashboardScreen() {
                 style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}>
                 <Ionicons name="search-outline" size={22} color={theme.foreground}/>
               </CourtPress>
+              {currentAccount&&width>=400&&<Volume01Shortcut owner={currentAccount.user.id} active={activeChrome} iconOnly/>}
               <AlertBell ink={theme.foreground} onOpen={()=>setMenuOpen(false)} />
               <CourtPress accessibilityRole="button" accessibilityLabel="Open account menu"
                 accessibilityState={{expanded:menuOpen}} onPress={()=>setMenuOpen(open=>!open)}
@@ -169,16 +172,19 @@ export default function DashboardScreen() {
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 18, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
+            {currentAccount&&width<400&&<Volume01Shortcut owner={currentAccount.user.id} active={activeChrome}/>}
             <HomeWelcomeBanner member={currentAccount ? {name:identityLabel,tier:currentAccount.hasPaidMembership?currentAccount.tier:"free",role:accountType} : undefined} pending={!currentAccount} />
 
           </View>
           <View style={styles.members}>
-          {showFanWorkspace ? <RoleHub /> : null}
-          <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh} afterFixtures={<View style={{gap:10}}>
-            {currentAccount ? <HomeSocialShortcuts /> : null}
+          <View style={{gap:8}}>
+            <HomeSocialShortcuts />
             {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
             {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
-          </View>}/>
+          </View>
+          {currentAccount&&!searchOpen?<Volume01HomePreview/>:null}
+          {showFanWorkspace ? <RoleHub /> : null}
+          <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
           <View style={{gap:8}}>
             <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading size="page" accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
             <PlayerMarketShortcut accountType={currentAccount?.user.accountType} surface="home" />

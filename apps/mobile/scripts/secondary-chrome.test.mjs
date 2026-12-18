@@ -27,9 +27,10 @@ test("known screens and navigation translations do not surface internal route sl
 });
 
 
-test("Arena mastheads never show dark status icons on black", () => {
+test("shared Glass headers match status icon contrast to the appearance", () => {
   for (const path of ["/teams/club-123","/womens/club-234","/womens/club-234/"]) {
-    assert.equal(nativeStatusBarStyle(path,false),"light");
+    assert.equal(nativeStatusBarStyle(path,false),"dark");
+    assert.equal(nativeStatusBarStyle(path,true),"light");
   }
   for (const path of ["/womens/leagues","/womens/leagues/","/womens/leagues/123","/teams/123/review","/account"]) {
     assert.equal(nativeStatusBarStyle(path,false),"dark");

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {socialAccessCopy,socialAccessText} from "../../../lib/mobile-copy/social-access-copy.ts";
-import {followingTabLabel,formatNativeRelativeTime} from "../src/native/languageFormat.ts";
+import {followingTabLabel,formatNativeRelativeTime,formatNativeFeedPostAge} from "../src/native/languageFormat.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
@@ -18,7 +18,7 @@ test("all 19 locales supply their own social access, playback and camera strings
 test("real Feed and Reel playback use localized presentation without rewriting posts or captions",()=>{
  const feed=read("../app/feed.tsx"),web=read("../../../app/reels/ReelsViewer.tsx");
  assert.match(feed,/social\("feedChecking"\)/);
- assert.match(feed,/formatNativeRelativeTime\(language,post\.created_at,now\)/);
+ assert.match(feed,/formatNativeFeedPostAge\(language,post\.created_at,now\)/);
  assert.match(feed,/direction:nativeDirection\(language\)/);
  assert.match(feed,/paddingStart: comment\.depth \? 8 : 0/);
  assert.match(feed,/socialText\(comment\.body\)/);
@@ -98,6 +98,8 @@ test("live post labels show full elapsed time and translate the Following naviga
   const tick=Date.parse("2026-12-17T12:00:00Z");
   assert.equal(formatNativeRelativeTime("en","2026-12-17T09:00:00Z",tick),"3 hours ago");
   assert.equal(formatNativeRelativeTime("en","2026-12-17T09:00:00Z",tick+3600000),"4 hours ago");
+  assert.equal(formatNativeFeedPostAge("en","2026-12-01T12:00:00Z",tick),"2 weeks ago");
+  assert.equal(formatNativeFeedPostAge("en","2026-12-17T09:00:00Z",tick),"3 hours ago");
   assert.equal(followingTabLabel("en"),"Following");
   for(const language of ["es","ar","ja","az"]) assert.notEqual(followingTabLabel(language),"Following");
 });
