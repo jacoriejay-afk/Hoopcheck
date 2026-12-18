@@ -1,4 +1,4 @@
--- Review only. The isolated worker and every individual community are opt-in.
+-- Review only. Requires the posting-roles candidate. Worker and communities stay opt-in.
 BEGIN;
 CREATE SCHEMA hoopgroups_text_scan_private;
 REVOKE ALL ON SCHEMA hoopgroups_text_scan_private FROM PUBLIC, anon, authenticated, service_role;
@@ -56,11 +56,12 @@ SELECT EXISTS (
     AND p.created_at>=a.enabled_at AND p.created_at>=now()-interval '24 hours' AND p.created_at<=now()
     AND p.reply_to_id IS NULL AND p.was_reply IS FALSE
     AND pr.is_adult IS TRUE AND pr.moderation_status='normal'
+    AND hoopgroups_posting_private.role_matches(pr.account_type::text,g.category::text)
     AND u.role='authenticated' AND u.email_confirmed_at IS NOT NULL AND (u.banned_until IS NULL OR u.banned_until<=now())
     AND NOT EXISTS (SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=p.author_id)
     AND char_length(btrim(p.body)) BETWEEN 1 AND 1200
     AND p.body !~* '(https?:|ftp:|data:|blob:|www[.]|[<>@]|[[:alnum:]-]+[.][[:alpha:]]{2,}([/[:space:]]|$))'
-    AND p.body !~ '[[:cntrl:]]'
+    AND replace(p.body,chr(10),'') !~ '[[:cntrl:]]'
 );
 $eligible$;
 REVOKE ALL ON FUNCTION hoopgroups_text_scan_private.eligible(uuid) FROM PUBLIC, anon, authenticated, service_role;
@@ -130,10 +131,9 @@ BEGIN
      OR NOT hoopgroups_text_scan_private.eligible(p_post_id)
      OR EXISTS(SELECT 1 FROM hoopgroups_text_scan_private.system_events e WHERE e.post_id=p_post_id)
   THEN RETURN 'stale'; END IF;
-  IF p_decision='approved' THEN
-    UPDATE public.hoop_group_posts SET moderation_status='approved' WHERE id=p_post_id AND moderation_status='pending';
-    IF NOT FOUND THEN RETURN 'stale'; END IF;
-  END IF;
+  UPDATE public.hoop_group_posts SET moderation_status=CASE p_decision WHEN 'approved' THEN 'approved' ELSE 'rejected' END
+    WHERE id=p_post_id AND moderation_status='pending';
+  IF NOT FOUND THEN RETURN 'stale'; END IF;
   INSERT INTO hoopgroups_text_scan_private.system_events(post_id,policy_version,actor_kind,provider,model,digest,decision)
     VALUES(p_post_id,'hoopgroups-public-text-v1','automated_moderation','openai',p_model,p_content_digest,p_decision);
   DELETE FROM hoopgroups_text_scan_private.leases WHERE post_id=p_post_id AND lease_id=p_lease_id;
