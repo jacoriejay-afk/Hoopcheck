@@ -21,8 +21,6 @@ export default function MyAttendance(){
  const cardStyle={gap:8,padding:14,borderWidth:1,borderColor:t.border,borderRadius:t.radius.card,backgroundColor:t.surface};
  return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:16,gap:12,paddingBottom:Platform.OS==="ios"?insets.bottom+100:100,width:"100%",maxWidth:680,alignSelf:"center"}}>
   <Stack.Screen options={{title:"Arena Check-in"}}/>
-  <Text style={{color:t.muted,fontSize:12,fontWeight:"700"}}>GAME DAY · ATTENDANCE</Text>
-  <Text accessibilityRole="header" style={{color:t.foreground,fontSize:24,fontWeight:"800"}}>Arena Check-in</Text>
   <Text style={{color:t.muted}}>Choose how to record your attendance. Only approved venue evidence can produce verified attendance.</Text>
   {account?<View style={{gap:12}}>
    <ArenaNearbyTeams key={account.user.id}/>

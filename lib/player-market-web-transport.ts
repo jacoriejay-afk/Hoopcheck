@@ -16,7 +16,7 @@ export function webMarketAvailable(){
 }
 export function webMarketTransport(ownerId:string){
  const qa=webQaConfig();
- return createMarketTransport({enabled:webMarketAvailable(),qa,ownerId,platform:"web",fetcher:fetch,getSession:async()=>{
+ return createMarketTransport({enabled:webMarketAvailable(),qa,ownerId,platform:"web",fetcher:(input:RequestInfo|URL,init?:RequestInit)=>globalThis.fetch(input,init),getSession:async()=>{
   const {data,error}=await supabase.auth.getSession();
   if(error||!data.session)return null;
   return {userId:data.session.user.id,token:data.session.access_token};

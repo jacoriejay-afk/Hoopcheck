@@ -29,6 +29,7 @@ import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
 import {nativeStatusBarStyle,secondaryBack,secondaryTitle} from "../src/native/secondaryChrome";
 import { NativePageHeader } from "../components/NativePageHeader";
+import { feedDetailStackMotion } from "../src/native/feedDetailNavigation";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
@@ -175,8 +176,7 @@ function RootLayout() {
             const fallback=back?null:secondaryBack(route.name,signedIn);
             const onBack=back?()=>navigation.goBack():fallback?()=>router.replace(fallback):undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
-              <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"}
-                onArena={route.name==="teams/[id]"||route.name==="womens/[id]"} onBack={onBack}/>;
+              <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} onBack={onBack}/>;
           },
           statusBarStyle: nativeStatusBarStyle(pathname,theme.dark),
           headerTransparent: false,
@@ -198,7 +198,7 @@ function RootLayout() {
         <Stack.Screen name="feed-welcome" options={{ title: "HoopFeed Welcome" }} />
         <Stack.Screen name="hoopgroups" options={{ title: "HoopGroups Communities" }} />
         <Stack.Screen name="hoopgroups/[slug]" options={{ title: "HoopGroup" }} />
-        <Stack.Screen name="feed" options={{ headerShown: false }} />
+        <Stack.Screen name="feed" options={({route})=>({headerShown:false,...feedDetailStackMotion(route.params,Platform.OS,reduced)})} />
         <Stack.Screen name="fan-feed" options={{ headerShown: false }} />
         <Stack.Screen name="reels" options={{ headerShown: false }} />
         <Stack.Screen name="account" options={{ headerShown: false }} />
@@ -217,7 +217,7 @@ function RootLayout() {
         <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "Creator Studio · Reels" }} />
-        <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam" }} />
+        <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam", animation: "none" }} />
         <Stack.Screen name="account/owner-hq" options={{ title: "Owner HQ" }} />
         <Stack.Screen name="account/ambassador-hq" options={{ title: "Ambassador HQ" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />

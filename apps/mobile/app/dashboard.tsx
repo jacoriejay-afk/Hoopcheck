@@ -173,12 +173,13 @@ export default function DashboardScreen() {
 
           </View>
           <View style={styles.members}>
-          {showFanWorkspace ? <RoleHub /> : null}
-          <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh} afterFixtures={<View style={{gap:10}}>
-            {currentAccount ? <HomeSocialShortcuts /> : null}
+          <View style={{gap:8}}>
+            <HomeSocialShortcuts />
             {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
             {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
-          </View>}/>
+          </View>
+          {showFanWorkspace ? <RoleHub /> : null}
+          <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
           <View style={{gap:8}}>
             <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading size="page" accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
             <PlayerMarketShortcut accountType={currentAccount?.user.accountType} surface="home" />

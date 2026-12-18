@@ -13,12 +13,12 @@ test("compact/large-text viewports wrap tabs and stack labels; attachment tools 
  assert.equal(socialSurfaceLayout(430,200,1.75).toolsMaxHeight,96);
  assert.ok(Number.isFinite(socialSurfaceLayout(NaN,NaN,NaN).toolsMaxHeight));
 });
-test("Feed and Groups tabs wrap on compact budgets and both overlays/forms keep keyboard-safe scroll behavior",()=>{
+test("Feed tabs scroll in one row, Groups tabs wrap, and overlays/forms keep keyboard-safe scroll behavior",()=>{
  const feed=read("../app/feed.tsx"),groups=read("../components/HoopGroupsChannels.tsx"),share=read("../components/FeedSharePanel.tsx");
- assert.match(feed,/const wrapFeedTabs = socialLayout\.wrapTabs \|\| width < 480/);
- // Five discoverable tabs must wrap even while the Reel player is disabled.
+ assert.match(feed,/<ScrollView horizontal showsHorizontalScrollIndicator=\{false\} keyboardShouldPersistTaps="handled" style=\{\{flexGrow:0\}\} contentContainerStyle=\{\{flexGrow:1\}\}><View accessibilityRole="tablist"/);
+ // All five tabs stay reachable even on narrow screens and while the Reel player is disabled.
  assert.match(feed,/\["all","following","explore","saved","reels"\] as const\)\.map/);
- assert.match(feed,/flexBasis:wrapFeedTabs\?"46%":0/);
+ assert.match(feed,/flexGrow:1,flexShrink:0,minWidth:58,minHeight:44/);
  assert.match(feed,/maxHeight:"80%",flexShrink:1/);
  assert.match(feed,/keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(share,/type\("name",ct\("sharePost"\)\),flex:1,minWidth:0/);

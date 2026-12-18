@@ -241,7 +241,14 @@
       "perf/native-directory-perf-3": false,
       "feature/dm-1-basic-hoopchat": false,
       "fix/arena-area-team-discovery": false,
-      "fix/creator-studio-creation-and-tag": false
+      "fix/creator-studio-creation-and-tag": false,
+      "fix/player-market-access-receipts": false,
+      "fix/native-directory-glass": false,
+      "fix/final-ios-screen-recording-polish": false,
+      "fix/hoopcam-build27-device": false,
+      "fix/build27-feed-and-groups": false,
+      "integration/public-launch-build28": false,
+      "ops/reel-production-pilot-preflight": false
     }
   }
 }

@@ -36,9 +36,8 @@ export function secondaryBack(routeName:string,signedIn:boolean):
   if(routeName.startsWith("account/")||["settings","membership","appearance","connections"].includes(routeName))return "/account";
   return "/dashboard";
 }
-/** The Arena masthead is black in either appearance, including for members. */
-export function nativeStatusBarStyle(pathname:string,darkTheme:boolean):"light"|"dark" {
-  const arenaTeamProfile=/^\/(teams|womens)\/(?!leagues\/?$)[^/]+\/?$/.test(pathname);
-  return darkTheme||arenaTeamProfile?"light":"dark";
+/** The shared header now follows the active appearance on every route. */
+export function nativeStatusBarStyle(_pathname:string,darkTheme:boolean):"light"|"dark" {
+  return darkTheme?"light":"dark";
 }
 export const chromeMaximumWidth=638;

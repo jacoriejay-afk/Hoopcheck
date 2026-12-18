@@ -17,7 +17,7 @@ test("all feed modes require verified, account-scoped blocking and exclude block
   assert.match(source, /!blockedCreators\.ids\.includes\(post\.author_id\)/);
   assert.match(source, /data\.length > 500/);
   assert.match(source, /session\.session\.user\.id !== uid/);
-  assert.match(source, /\[uid, canRead, focused, blocksVersion\]/);
+  assert.match(source, /\[uid, canRead, policyFocused, blocksVersion\]/);
 });
 test("blocking uses verified bearer and owner-scoped insert, then refreshes block list", () => {
   assert.match(source, /const accessToken = await token\(\)/);
