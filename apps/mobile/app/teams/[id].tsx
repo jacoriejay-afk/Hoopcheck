@@ -1,3 +1,5 @@
+import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
+import { teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../../lib/team-review-eligibility";
 import { ClubBrandStudio } from "../../components/ClubBrandStudio";
 import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
@@ -57,7 +59,7 @@ export default function TeamDetailScreen() {
   const [authRevision, setAuthRevision] = useState(0);
   const authGeneration = useRef(0);
   const reviewScope = JSON.stringify([owner, account?.tier, account?.user.accountType, id, revision, refreshId, authRevision, tab]);
-  const [receipt, setReceipt] = useState<{scope:string;rows:ReviewSummary[];failed:boolean;canWrite?:boolean}|null>(null);
+  const [receipt, setReceipt] = useState<{scope:string;rows:ReviewSummary[];failed:boolean;canWrite?:boolean;eligibility?:TeamReviewEligibility}|null>(null);
   const currentReceipt = !offline && focused && owner && receipt?.scope === reviewScope ? receipt : null;
   const reviews = currentReceipt?.rows ?? [];
   const reviewsLoading = Boolean(owner && focused && !offline && !currentReceipt);
@@ -94,11 +96,11 @@ export default function TeamDetailScreen() {
           .eq("team_id",id).eq("status","approved")
           .order("created_at",{ascending:false}).limit(3)
           .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
-        const writer = tab === "Reviews" && account?.user.accountType === "player" && account.tier !== "free" && id
+        const writer = tab === "Reviews" && account?.user.accountType === "player" && id
           ? await readReviewAccess(reviewOrigin,token,id,controller.signal,firstPartyJsonFetch,"team").catch(()=>null) : null;
         const after=await readWithDeadline(()=>supabase.auth.getSession());
         if(queryError||after.error||!after.data.session||after.data.session.user.id!==owner||after.data.session.access_token!==token||!current())throw Error("Review access unavailable");
-        setReceipt({scope:reviewScope,rows:(data??[]) as ReviewSummary[],failed:false,canWrite:writer?.canWrite});
+        setReceipt({scope:reviewScope,rows:(data??[]) as ReviewSummary[],failed:false,canWrite:writer?.canWrite,eligibility:writer?.teamReviewEligibility});
       }catch{
         if(current())setReceipt({scope:reviewScope,rows:[],failed:true});
       }finally{clearTimeout(deadline);}
@@ -143,8 +145,10 @@ export default function TeamDetailScreen() {
                  reviews.length ? reviews.map(review => <ClubPlayerReviewCard key={review.id} review={review} season={review.player_season}>
                    <OfficialReply clubId={currentTeam.id} directory="men" reviewId={review.id} />
                  </ClubPlayerReviewCard>) : <Text style={styles.reviewsEmpty}>No approved reviews are available to this account.</Text>}
-                {account?.user.accountType === "player" && !offline && currentReceipt && !currentReceipt.canWrite && !reviewsError ?
-                  <Text style={styles.body}>{account.tier === "free" ? "Writing a review requires Player Pro or Premium and confirmed playing history for this club." : currentReceipt.canWrite === false ? "HoopCheck could not confirm that you can review this club. Check your verified playing history." : "Review eligibility could not be checked. Pull to refresh."}</Text> : null}
+                {account?.user.accountType === "player" && !offline && currentReceipt && !reviewsError ?
+                  <><Text style={styles.body}>{currentReceipt.canWrite ? teamReviewEligibilityMessage("eligible") : teamReviewEligibilityMessage(currentReceipt.eligibility)}</Text>
+                  {nativeCareerClaimsEnabled ? <Button secondary onPress={() => router.push("/account/career-history")}>Browse my verified clubs</Button> : null}
+                  {teamReviewEligibilityStep(currentReceipt.eligibility) ? <Button secondary onPress={() => router.push(teamReviewEligibilityStep(currentReceipt.eligibility) === "membership" ? "/membership" : "/account/verification")}>{currentReceipt.eligibility === "membership" ? "View membership" : "Open Verification Center"}</Button> : null}</> : null}
               </ClubPlayerReviews> : null}
             </SwipePanel>
           </>

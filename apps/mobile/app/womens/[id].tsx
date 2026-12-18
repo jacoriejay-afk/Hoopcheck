@@ -1,3 +1,6 @@
+import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
+import { teamReviewEligibilityMessage, teamReviewEligibilityStep } from "../../../../lib/team-review-eligibility";
+import { Button } from "../../src/primitives";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { ClubBrandStudio } from "../../components/ClubBrandStudio";
@@ -103,7 +106,12 @@ export default function WomensTeamScreen() {
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
           <TeamTrustIndex key={current.id} id={current.id} entity="womens-team" refresh={refresh} />
         </> : null}
-        {tab === "Reviews" ? <ClubPlayerReviews onWrite={permissions?.canWrite && nativeExactSeasonReviewsEnabled ? () => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}}) : undefined}>
+        {tab === "Reviews" ? <ClubPlayerReviews onWrite={account?.user.accountType === "player" && permissions?.canWrite && nativeExactSeasonReviewsEnabled ? () => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}}) : undefined}>
+          {account?.user.accountType === "player" && permissions ? <>
+            <Text style={text}>{permissions.canWrite && !nativeExactSeasonReviewsEnabled ? "You’re eligible to review this team on the HoopCheck website." : teamReviewEligibilityMessage(permissions.canWrite ? "eligible" : permissions.teamReviewEligibility)}</Text>
+            {nativeCareerClaimsEnabled ? <Button secondary onPress={() => router.push("/account/career-history")}>Browse my verified clubs</Button> : null}
+            {!permissions.canWrite && teamReviewEligibilityStep(permissions.teamReviewEligibility) ? <Button secondary onPress={() => router.push(teamReviewEligibilityStep(permissions.teamReviewEligibility) === "membership" ? "/membership" : "/account/verification")}>{permissions.teamReviewEligibility === "membership" ? "View membership" : "Open Verification Center"}</Button> : null}
+          </> : null}
           {offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessLoading ? <Skeleton review /> :
            accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> :
            permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <ClubPlayerReviewCard key={review.id} review={review}>
