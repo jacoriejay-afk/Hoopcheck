@@ -166,7 +166,9 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const move=(direction:-1|1)=>{haptic("tab");setSelected(direction===1?nextId:previousId);};
  const moveAccount=(direction:-1|1)=>{
   const target=direction===1?nextAuthorId:previousAuthorId;
-  if(target){haptic("tab");setSelected(target);}
+  if(!target)return false;
+  haptic("tab");setSelected(target);
+  return true;
  };
  useEffect(()=>{if(selected&&!currentId)setSelected(null);},[selected,currentId]);
  if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={returnToRail}><HoopStoryViewer key={current.id} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail}>

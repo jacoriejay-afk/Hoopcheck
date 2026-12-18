@@ -20,7 +20,7 @@ import { StatusBar } from "expo-status-bar";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import Svg, { Circle } from "react-native-svg";
 import Animated, { cancelAnimation, Easing, useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
-import { createCameraRecordingLease } from "../src/native/cameraRecordingLease";
+import { createCameraRecordingLease, nativeCameraCaptureGate, type NativeCameraOperation } from "../src/native/cameraRecordingLease";
 import { pinchZoom, touchDistance, isDoubleTap } from "../src/native/hoopCamGestures";
 
 type Props = { onClose:()=>void; onCapture:(capture:NativeCapture)=>boolean; videoOnly?:boolean; photoOnly?:boolean; verification?:boolean;onOpenGallery?:(kind:"photo"|"video")=>Promise<void> };
@@ -94,6 +94,9 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   const alive = useRef(true);
   const locked = useRef(false);
   const recordingLease = useRef<ReturnType<typeof createCameraRecordingLease>|null>(null);
+  const photoOperation=useRef<NativeCameraOperation|null>(null);
+  const videoOperation=useRef<NativeCameraOperation|null>(null);
+  const recordingStalled=useRef(false);
   const held = useRef(false);
   const pressWasHold = useRef(false);
   const closing = useRef(false);
@@ -110,11 +113,17 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     lease.requestStop(immediate);
   },[]);
   const cancel = useCallback(()=>{
-    if(closing.current)return;
+    if(closing.current||!alive.current)return;
     closing.current=true;
     if(delay.current)clearTimeout(delay.current);
     delay.current=null;
-    if(recordingLease.current){stop();return;}
+    photoOperation.current?.interrupt();
+    videoOperation.current?.interrupt();
+    // Finish a native still capture before dismissing the CameraView.
+    if(photoOperation.current)return;
+    // When native has already timed out the user may leave the broken view;
+    // this does not release capture exclusion or allow its output to publish.
+    if(recordingLease.current&&!recordingStalled.current){stop();return;}
     alive.current=false;
     closeRef.current();
   },[stop]);
@@ -130,12 +139,18 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
         return;
       }
       if(state!=="background"&&state!=="inactive")return;
-      if(recordingLease.current){interrupted.current=true;stop(true);}
+      photoOperation.current?.interrupt();
+      if(delay.current){
+        clearTimeout(delay.current);delay.current=null;locked.current=false;setBusy(false);setMessage("");
+      }
+      if(recordingLease.current){interrupted.current=true;videoOperation.current?.interrupt();stop(true);}
       else if(state==="background"&&!audioRequest.current&&!galleryRequest.current)cancel();
     });
     return ()=>{
       alive.current=false;subscription.remove();
       if(delay.current)clearTimeout(delay.current);
+      photoOperation.current?.interrupt();
+      videoOperation.current?.interrupt();
       recordingLease.current?.requestStop(true);
       recordingLease.current?.finish();recordingLease.current=null;
     };
@@ -151,25 +166,35 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   },[language,permission?.granted,previewRevision]);
   async function take() {
     const view=camera.current;
-    if(!view||!alive.current||!cameraCycle.current.canCapture(previewRevision)){
+    if(!view||!alive.current||closing.current||AppState.currentState!=="active"||!cameraCycle.current.canCapture(previewRevision)){
       locked.current=false;
       if(alive.current){setBusy(false);setMessage(ct("cameraPreviewFailed"));}
       return;
     }
+    const operation=nativeCameraCaptureGate.acquire();
+    if(!operation){locked.current=false;setBusy(false);setMessage(ct("captureRetry"));return;}
+    photoOperation.current=operation;
     let raw:string|undefined,prepared:string|undefined,accepted=false;
     try {
       const picture=await view.takePictureAsync({quality:1,exif:false,base64:false,skipProcessing:false});
       raw=picture?.uri;
-      if(!raw||!isCameraCacheFile(raw)||!alive.current)throw Error("Photo capture was interrupted.");
+      const stillCurrent=()=>alive.current&&!closing.current&&operation.canAdopt()&&AppState.currentState==="active"&&camera.current===view&&cameraCycle.current.canCapture(previewRevision);
+      if(!raw||!isCameraCacheFile(raw)||!stillCurrent())throw Error("Photo capture was interrupted.");
       const photo=await preparePhoto(picture);prepared=photo.uri;
-      if(alive.current)accepted=captureRef.current({kind:"photo",photo});
+      if(stillCurrent())accepted=captureRef.current({kind:"photo",photo});
       if(accepted)alive.current=false;
-      else if(alive.current)setMessage(ct("captureRetry"));
-    }catch{if(alive.current)setMessage(ct("photoFailed"));}
+      else if(alive.current&&!closing.current)setMessage(ct("captureRetry"));
+    }catch{if(alive.current&&!closing.current)setMessage(ct("photoFailed"));}
     finally {
       if(raw&&raw!==prepared)discardCameraFile(raw);
       if(prepared&&!accepted)discardCameraFile(prepared);
-      locked.current=false;if(alive.current)setBusy(false);
+      operation.finish();
+      if(photoOperation.current===operation)photoOperation.current=null;
+      locked.current=false;
+      if(alive.current){
+        if(closing.current){alive.current=false;closeRef.current();}
+        else setBusy(false);
+      }
     }
   }
   function photo() {
@@ -193,16 +218,19 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     if(!alive.current||closing.current||audioRequest.current||AppState.currentState!=="active"||
       locked.current||mode!=="video"||!ready||!cameraCycle.current.canCapture(previewRevision)||!view)return;
     if(audio&&!microphone?.granted){setMessage(ct("microphoneRequired"));return;}
-    feedback();locked.current=true;held.current=fromHold;interrupted.current=false;
+    const operation=nativeCameraCaptureGate.acquire();
+    if(!operation){setMessage(ct("captureRetry"));return;}
+    videoOperation.current=operation;
+    feedback();locked.current=true;held.current=fromHold;interrupted.current=false;recordingStalled.current=false;
     setBusy(true);setStopping(false);setRecording(true);setMessage("");
     const lease=createCameraRecordingLease(()=>{if(camera.current===view)view.stopRecording();},()=>{
       if(recordingLease.current!==lease)return;
-      lease.finish();recordingLease.current=null;held.current=false;locked.current=false;
+      // A watchdog is not proof native settled. Keep the lease, old view,
+      // and disabled controls until recordAsync returns or the user leaves.
+      recordingStalled.current=true;operation.interrupt();held.current=false;
       if(!alive.current)return;
       if(closing.current){alive.current=false;closeRef.current();return;}
-      setRecording(false);setStopping(false);setBusy(false);
-      if(AppState.currentState==="active"){interrupted.current=false;resetPreview();setMessage(ct("videoFailed"));}
-      else interrupted.current=true;
+      setRecording(false);setMessage(ct("videoFailed"));
     });
     recordingLease.current=lease;
     // Retain duration and storage ceilings, but let the device choose its codec.
@@ -212,7 +240,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     try {
       const result=await view.recordAsync({maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES});
       raw=result?.uri;
-      if(!raw||!alive.current||closing.current||interrupted.current||recordingLease.current!==lease)throw Error("Recording was interrupted.");
+      if(!raw||!alive.current||closing.current||interrupted.current||!operation.canAdopt()||AppState.currentState!=="active"||camera.current!==view||recordingLease.current!==lease)throw Error("Recording was interrupted.");
       const video=prepareCameraVideo(raw);
       accepted=captureRef.current({kind:"video",video});
       if(accepted)alive.current=false;
@@ -221,14 +249,19 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     finally{
       clearTimeout(limit);
       if(raw&&!accepted)discardCameraFile(raw);
-      lease.finish();
+      lease.finish();operation.finish();
+      if(videoOperation.current===operation)videoOperation.current=null;
       if(recordingLease.current===lease){
         recordingLease.current=null;held.current=false;locked.current=false;
         if(alive.current){
           if(closing.current){alive.current=false;closeRef.current();}
           else {
             setRecording(false);setStopping(false);setBusy(false);
-            if(interrupted.current&&AppState.currentState==="active"){interrupted.current=false;resetPreview();setMessage(ct("videoFailed"));}
+            if(interrupted.current||recordingStalled.current){
+              interrupted.current=AppState.currentState!=="active";
+              recordingStalled.current=false;
+              if(!interrupted.current){resetPreview();setMessage(ct("videoFailed"));}
+            }
           }
         }
       }

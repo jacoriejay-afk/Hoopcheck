@@ -1,12 +1,14 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
-import {AppState,I18nManager,PanResponder,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from "react-native";
+import {AppState,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from "react-native";
+import Animated,{cancelAnimation,Easing,useAnimatedStyle,useSharedValue,withTiming} from "react-native-reanimated";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {Ionicons} from "@expo/vector-icons";
 import {useMotionSetting} from "../src/motion/Provider";
 import {useEntryTheme} from "../src/theme";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {formatNativeRelativeTime} from "../src/native/languageFormat";
-import {classifyStorySwipe,STORY_PHOTO_DURATION_MS,storyFraction} from "../src/native/storyPlayback";
+import {classifyStorySwipe,storyDragAxis,storyExpiryRemaining,STORY_PHOTO_DURATION_MS,storyFraction} from "../src/native/storyPlayback";
+import {nativeDirection} from "../src/native/languageCopy";
 import {recordStoryRailView} from "../src/native/storyRailViews";
 import type {Story} from "../src/native/photoStories";
 import {FeedMedia} from "./FeedMedia";
@@ -24,17 +26,36 @@ function StoryIcon({name,label,action,disabled=false}:{name:keyof typeof Ionicon
  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{disabled}} onPress={action}
   style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:"rgba(20,20,20,.78)",opacity:disabled ? .4 : 1}}><Ionicons name={name} size={23} color="#fff"/></Pressable>;
 }
-type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;now:number;canGoBack:boolean;move:Step;moveAccount:Step;onClose:()=>void;children:ReactNode};
+type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;now:number;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode};
 
 export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack,move,moveAccount,onClose,children}:Props) {
  const reduced=useMotionSetting(),theme=useEntryTheme(),{language}=useNativeLanguage(),{height}=useWindowDimensions();
- const [ready,setReady]=useState(false),[paused,setPaused]=useState(false),[held,setHeld]=useState(false),[tools,setTools]=useState(false),[progress,setProgress]=useState(0),[muted,setMuted]=useState(true);
- const [foreground,setForeground]=useState(()=>AppState.currentState==="active");
- useEffect(()=>{const sub=AppState.addEventListener("change",state=>setForeground(state==="active"));return ()=>sub.remove();},[]);
- const elapsed=useRef(0),navigated=useRef(false);
- const navigation=useRef({busy,canGoBack,move});
- useEffect(()=>{navigation.current={busy,canGoBack,move};},[busy,canGoBack,move]);
- const playbackPaused=paused||held||tools||busy||!foreground;
+ const rtl=nativeDirection(language)==="rtl";
+ const [ready,setReady]=useState(false),[paused,setPaused]=useState(false),[held,setHeld]=useState(false),[dragging,setDragging]=useState(false),[tools,setTools]=useState(false),[muted,setMuted]=useState(true);
+ const [foreground,setForeground]=useState(()=>AppState.currentState==="active"||Platform.OS==="web"&&AppState.currentState==null);
+ const [expired,setExpired]=useState(()=>storyExpiryRemaining(current.expires_at,Date.now())===0);
+ const elapsed=useRef(0),navigated=useRef(false),holdRef=useRef(false),dragRef=useRef(false);
+ const progress=useSharedValue(0),travelX=useSharedValue(0),travelY=useSharedValue(0),reveal=useSharedValue(1);
+ const progressStyle=useAnimatedStyle(()=>({width:`${progress.get()*100}%` as const}));
+ const mediaStyle=useAnimatedStyle(()=>({opacity:reveal.get(),transform:[{translateX:travelX.get()},{translateY:travelY.get()}]}));
+ useEffect(()=>{
+  const sub=AppState.addEventListener("change",state=>{
+   const active=state==="active";
+   if(!active){
+    setReady(false);setHeld(false);setDragging(false);holdRef.current=false;dragRef.current=false;
+    cancelAnimation(travelX);cancelAnimation(travelY);travelX.set(0);travelY.set(0);
+   }
+   setForeground(active);
+   if(!storyExpiryRemaining(current.expires_at,Date.now()))setExpired(true);
+  });
+  return ()=>sub.remove();
+ },[current.expires_at,travelX,travelY]);
+ useEffect(()=>{
+  // Expiration is wall-clock based; a paused/background clip never gets extra time.
+  const deadline=setTimeout(()=>setExpired(true),storyExpiryRemaining(current.expires_at,Date.now()));
+  return ()=>clearTimeout(deadline);
+ },[current.expires_at]);
+ const playbackPaused=paused||held||dragging||tools||busy||!foreground||expired;
  const playing=ready&&!playbackPaused;
  const activeIndex=segments.findIndex(row=>row.id===current.id);
  const markReady=useCallback(()=>setReady(true),[]);
@@ -42,49 +63,88 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
  const markDisplayed=useCallback((storyId:string)=>{
   if(storyId===current.id&&foreground&&Date.parse(current.expires_at)>Date.now())recordStoryRailView(uid,storyId,current.expires_at);
  },[current.id,current.expires_at,foreground,uid]);
+ const navigation=useRef({busy,canGoBack,move,moveAccount,onClose,tools,paused});
+ useEffect(()=>{navigation.current={busy,canGoBack,move,moveAccount,onClose,tools,paused};},[busy,canGoBack,move,moveAccount,onClose,tools,paused]);
+ const mayNavigate=useCallback(()=>
+  !navigated.current&&!navigation.current.busy&&storyExpiryRemaining(current.expires_at,Date.now())>0,
+ [current.expires_at]);
  const advance=useCallback((direction:-1|1)=>{
-  const {busy,canGoBack,move}=navigation.current;
-  if(navigated.current||busy||(direction===-1&&!canGoBack))return;
+  const {canGoBack,move}=navigation.current;
+  if(!mayNavigate()||(direction===-1&&!canGoBack))return;
   navigated.current=true;
   move(direction);
- },[]);
- const finish=useCallback(()=>advance(1),[advance]);
+ },[mayNavigate]);
+ const finish=useCallback(()=>{
+  if(!holdRef.current&&!dragRef.current&&!navigation.current.paused&&!navigation.current.tools&&
+    (AppState.currentState==="active"||Platform.OS==="web"&&AppState.currentState==null))advance(1);
+ },[advance]);
  const video=Boolean(current.video_url);
+ const onVideoProgress=useCallback((fraction:number)=>{progress.set(fraction);},[progress]);
  useEffect(()=>{
   if(video||!playing)return;
-  const started=performance.now();
-  const initial=elapsed.current;
-  const tick=()=>{
-   const fraction=storyFraction(initial+performance.now()-started,STORY_PHOTO_DURATION_MS);
-   setProgress(fraction);
-   if(fraction===1)finish();
+  const started=performance.now(),initial=elapsed.current;
+  // If a press wins the end-of-clip race, retain a small deterministic resume interval.
+  const remaining=Math.max(40,STORY_PHOTO_DURATION_MS-initial);
+  progress.set(storyFraction(initial,STORY_PHOTO_DURATION_MS));
+  progress.set(withTiming(1,{duration:remaining,easing:Easing.linear}));
+  const clock=setTimeout(finish,remaining);
+  return ()=>{
+   clearTimeout(clock);cancelAnimation(progress);
+   elapsed.current=Math.min(STORY_PHOTO_DURATION_MS,initial+performance.now()-started);
+   progress.set(storyFraction(elapsed.current,STORY_PHOTO_DURATION_MS));
   };
-  const clock=setInterval(tick,reduced?250:100);
-  return ()=>{clearInterval(clock);elapsed.current=Math.min(STORY_PHOTO_DURATION_MS,initial+performance.now()-started);};
- },[finish,playing,reduced,video]);
+ },[finish,playing,progress,video]);
+ useEffect(()=>{
+  cancelAnimation(reveal);
+  if(!reduced&&ready){reveal.set(.72);reveal.set(withTiming(1,{duration:160}));}
+  else reveal.set(1);
+  return ()=>cancelAnimation(reveal);
+ },[ready,reduced,reveal]);
+ const hold=useCallback((value:boolean)=>{holdRef.current=value;setHeld(value);},[]);
+ const resetDrag=useCallback(()=>{
+  cancelAnimation(travelX);cancelAnimation(travelY);
+  travelX.set(reduced?0:withTiming(0,{duration:140}));
+  travelY.set(reduced?0:withTiming(0,{duration:140}));
+  dragRef.current=false;setDragging(false);hold(false);
+ },[hold,reduced,travelX,travelY]);
  const swipe=useMemo(()=>PanResponder.create({
-  onMoveShouldSetPanResponderCapture:(_,g)=>!busy&&!tools&&(Math.abs(g.dx)>18&&Math.abs(g.dx)>Math.abs(g.dy)*1.4||g.dy>22&&g.dy>Math.abs(g.dx)*1.4),
-  onPanResponderRelease:(_,g)=>{
-   setHeld(false);
-   const intent=classifyStorySwipe(g.dx,g.dy,I18nManager.isRTL);
-   if(intent==="close")onClose();else if(intent)moveAccount(intent==="next"?1:-1);
+  onMoveShouldSetPanResponderCapture:(_,g)=>mayNavigate()&&!navigation.current.tools&&storyDragAxis(g.dx,g.dy)!==null,
+  onPanResponderGrant:()=>{dragRef.current=true;setDragging(true);},
+  onPanResponderMove:(_,g)=>{
+   if(reduced)return;
+   const axis=storyDragAxis(g.dx,g.dy);
+   travelX.set(axis==="horizontal"?Math.max(-54,Math.min(54,g.dx*.36)):0);
+   travelY.set(axis==="vertical"?Math.min(64,g.dy*.42):0);
   },
-  onPanResponderTerminate:()=>setHeld(false),
- }),[busy,moveAccount,onClose,tools]);
+  onPanResponderRelease:(_,g)=>{
+   if(mayNavigate()){
+    const intent=classifyStorySwipe(g.dx,g.dy,rtl);
+    if(intent==="close"){navigated.current=true;navigation.current.onClose();}
+    else if(intent&&navigation.current.moveAccount(intent==="next"?1:-1))navigated.current=true;
+   }
+   resetDrag();
+  },
+  onPanResponderTerminate:resetDrag,
+ }),[mayNavigate,reduced,resetDrag,rtl,travelX,travelY]);
+ const videoControls=useMemo(()=>video?{playing:!playbackPaused,muted,onReady:markReady,onProgress:onVideoProgress,onEnd:finish}:undefined,
+  [video,playbackPaused,muted,markReady,onVideoProgress,finish]);
+ const safeToMount=foreground&&!expired;
  const age=formatNativeRelativeTime(language,current.created_at,now);
  const name=current.author_id===uid?"Your Story":current.profiles?.display_name||"HoopCheck member";
+ if(expired)return <View accessibilityViewIsModal style={{flex:1,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",gap:12}}><Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>This Story has expired.</Text><StoryIcon name="close" label="Close Story" action={onClose}/></View>;
  return <View accessibilityViewIsModal testID="hoopstories-viewer" style={{flex:1,backgroundColor:"#090909"}}>
    <View style={StyleSheet.absoluteFill} {...swipe.panHandlers}>
-    <FeedMedia userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={video} enabled story height={height}
-      onStoryReady={markReady} onStoryFailure={markFailed} onStoryDisplayed={markDisplayed}
-      storyVideoControls={video?{playing:!playbackPaused,muted,onReady:markReady,onProgress:setProgress,onEnd:finish}:undefined}/>
-    {ready&&!tools?<View style={[StyleSheet.absoluteFill,{flexDirection:I18nManager.isRTL?"row-reverse":"row"}]}><StoryTapZone direction={-1} onHold={setHeld} onAdvance={advance}/><StoryTapZone direction={1} onHold={setHeld} onAdvance={advance}/></View>:null}
+    {safeToMount?<Animated.View style={[StyleSheet.absoluteFill,mediaStyle]}>
+     <FeedMedia userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={video} enabled story height={height}
+      onStoryReady={markReady} onStoryFailure={markFailed} onStoryDisplayed={markDisplayed} storyVideoControls={videoControls}/>
+    </Animated.View>:null}
+    {ready&&safeToMount&&!tools?<View style={[StyleSheet.absoluteFill,{direction:rtl?"rtl":"ltr",flexDirection:"row"}]}><StoryTapZone direction={-1} onHold={hold} onAdvance={advance}/><StoryTapZone direction={1} onHold={hold} onAdvance={advance}/></View>:null}
    </View>
    <SafeAreaView pointerEvents="box-none" style={[StyleSheet.absoluteFill,{justifyContent:"space-between",paddingHorizontal:12}]}>
     <View pointerEvents="box-none" style={{gap:6}}>
-     <View accessible accessibilityLabel={`Story ${activeIndex+1} of ${segments.length}`} style={{flexDirection:"row",gap:3,paddingTop:5}}>
+     <View accessible accessibilityLabel={`Story ${activeIndex+1} of ${segments.length}`} style={{direction:rtl?"rtl":"ltr",flexDirection:"row",gap:3,paddingTop:5}}>
       {segments.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:"rgba(255,255,255,.42)",overflow:"hidden"}}>
-       <View style={{width:`${(index<activeIndex?1:index===activeIndex?progress:0)*100}%`,height:3,backgroundColor:theme.accent}}/>
+       {index===activeIndex?<Animated.View style={[{height:3,backgroundColor:theme.accent},progressStyle]}/>:index<activeIndex?<View style={{width:"100%",height:3,backgroundColor:theme.accent}}/>:null}
       </View>)}
      </View>
      <View style={{flexDirection:"row",alignItems:"center",gap:7}}>

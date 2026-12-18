@@ -34,3 +34,16 @@ export function reelPageMode(index:number,selected:number,count:number,foregroun
  if(!foreground||!Number.isFinite(deadline)||!Number.isFinite(now)||deadline<=now||!Number.isSafeInteger(index)||!Number.isSafeInteger(selected)||index<0||index>=count||selected<0||selected>=count)return "poster";
  return index===selected?"play":index===selected+1?"preload":"poster";
 }
+
+
+/** Native preload is opt-in per measured, unmetered connection. Unknown is off. */
+export function canPreloadReel(connection:{type:string;isConnected:boolean|null;isInternetReachable:boolean|null;details:{isConnectionExpensive?:boolean}|null}):boolean{
+ return (connection.type==="wifi"||connection.type==="ethernet")&&connection.isConnected===true&&connection.isInternetReachable===true&&connection.details?.isConnectionExpensive===false;
+}
+
+/** A swipe must actually travel vertically; diagonal drags and quick taps do not page. */
+export function reelVerticalStep(x:number,y:number,velocityY:number):0|1|-1{
+ if(![x,y,velocityY].every(Number.isFinite)||Math.abs(y)<=Math.abs(x)*1.5)return 0;
+ if(Math.abs(y)<60&&!(Math.abs(y)>=30&&Math.sign(y)===Math.sign(velocityY)&&Math.abs(velocityY)>=700))return 0;
+ return y<0?1:-1;
+}

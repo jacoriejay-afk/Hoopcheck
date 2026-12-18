@@ -18,6 +18,7 @@ import { motion } from "../src/motion/config";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import { BrandMoment } from "../components/BrandMoment";
 import {useFeedArrival} from "../src/native/useFeedArrival";
+import {activeTimelineVideo} from "../src/native/feedPlaybackPolicy";
 import {acknowledgeFeedCameraReceipt,peekFeedCameraReceipt} from "../src/native/feedCameraReceipt";
 import {feedArrivalLabel} from "../../../lib/mobile-copy/feed-arrival-copy";
 import {FeedEntryMotion} from "../components/FeedEntryMotion";
@@ -637,6 +638,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     }).catch(()=>{/* Leave the exact receipt available for the next foreground attempt; never republish. */});
     return()=>{live=false;};
   },[uid,canRead,blocksVerified,loading,rows.scope,scope,reels,savedOnly,exploring,linkedId,blockedCreators.ids,language,checkStore]);
+  // One native timeline decoder at a time. The existing post/blocks gate
+  // supplies the authorized rows; never request an off-screen source.
+  const activeFeedVideoId=activeTimelineVideo(displayPosts,visible.ids,Platform.OS!=="web"&&focused&&blocksVerified&&!reels&&commentPanel?.scope!==scope&&sharePanel?.scope!==scope&&visible.scope===scope);
   const commentPost=commentPanel?.scope===scope&&canRead&&blocksVerified&&!reels?displayPosts.find(post=>post.id===commentPanel.postId):undefined;
   const checkPost=commentPost?.id;
   const checkRows=orderCommentThreads(checkPost&&comments.owner===uid?comments.values[checkPost]?.rows.filter(row=>!blockedCreators.ids.includes(row.author_id))??[]:[]);
@@ -992,7 +996,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             <View style={!reels&&!post.video_url&&!photos.length?{backgroundColor:theme.surface,borderRadius:theme.radius.card,borderCurve:"continuous",borderStartWidth:2,borderStartColor:theme.accent,paddingHorizontal:14,paddingVertical:13}:undefined}><Text numberOfLines={reels ? 3 : undefined} style={{ ...textStyle, ...type("reading",post.body) }}>{staticBody?post.body:socialText(post.body,bodyParts)}</Text></View>
           </FeedDoubleTapCheck> : null}
           {post.video_url || photos.length ? <View style={{marginHorizontal:immersive?-8:-14,gap:2}} testID="feed-full-bleed-media">
-            {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={inView} height={feedVideoHeight} immersive /> :
+            {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={inView&&(Platform.OS==="web"||activeFeedVideoId===post.id)} inlineTimeline={Platform.OS!=="web"} inlineAutoplay={Platform.OS!=="web"&&!reduced} height={feedVideoHeight} immersive /> :
               Platform.OS !== "web" && photos.length > 1 ? <FeedPhotoCarousel key={JSON.stringify([scope, post.id, photos])} userId={uid!} postId={post.id} photos={photos} enabled={inView} /> :
               photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={inView} immersive />)}
           </View> : null}

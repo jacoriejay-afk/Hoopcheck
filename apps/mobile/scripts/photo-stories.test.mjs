@@ -144,7 +144,7 @@ test("web Stories are separately default off, scoped to the live account, and us
  assert.ok(viewer.includes(`label="Previous Story" action={()=>advance(-1)}`));assert.ok(viewer.includes(`label="Next Story" action={()=>advance(1)}`));
  assert.match(viewer,/<StoryTapZone direction=\{-1\}[^\n]+<StoryTapZone direction=\{1\}/);
  assert.match(viewer,/onPress=\{\(\)=>\{if\(!longPressed\.current\)onAdvance\(direction\);\}\}/);
- assert.match(viewer,/if\(navigated\.current\|\|busy\|\|\(direction===-1&&!canGoBack\)\)return;/);assert.match(viewer,/move\(direction\)/);
+ assert.match(viewer,/if\(!mayNavigate\(\)\|\|\(direction===-1&&!canGoBack\)\)return;/);assert.match(viewer,/!navigated\.current&&!navigation\.current\.busy&&storyExpiryRemaining\(current\.expires_at,Date\.now\(\)\)>0/);assert.match(viewer,/move\(direction\)/);
  assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
  for(const direction of [-1,1]){
   assert.ok(web.includes("!adjacentStoryId(visible,current.id,"+direction+",now)"));
@@ -178,9 +178,13 @@ test("social story rings only render authorized visible rows and preserve the gu
  const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
  assert.ok(viewer.includes("onStoryReady={markReady}"));
  assert.ok(ui.includes("<HoopStoryViewer key={current.id}"));
- assert.ok(viewer.includes("storyVideoControls={video?"));
- assert.ok(viewer.includes("playbackPaused=paused||held||tools||busy||!foreground"));
+ assert.ok(viewer.includes("storyVideoControls={videoControls}"));
+ assert.ok(viewer.includes("playbackPaused=paused||held||dragging||tools||busy||!foreground||expired"));
  assert.ok(viewer.includes("playing=ready&&!playbackPaused"));
+ assert.match(viewer,/const safeToMount=foreground&&!expired/);
+ assert.match(viewer,/safeToMount\?<Animated\.View [^\n]+[\s]*<FeedMedia/);
+ assert.match(viewer,/const deadline=setTimeout\(\(\)=>setExpired\(true\),storyExpiryRemaining\(current\.expires_at,Date\.now\(\)\)\)/);
+ assert.doesNotMatch(viewer,/setInterval\(/);
  assert.ok(viewer.includes("if(video||!playing)return;"));
  assert.ok(viewer.includes("elapsed.current=Math.min(STORY_PHOTO_DURATION_MS,initial+performance.now()-started)"));
  const media=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
