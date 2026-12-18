@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AppState, Platform, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { AppState, Platform, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
 import { tipOffOrange } from "../src/native/tipOffPalette";
 import { tipOffEdgeSample, tipOffTracerWidth, tipOffSweepMs, type TipOffEdge } from "../src/motion/tipOffEdge";
 
+type ChromeRadius = NonNullable<ViewStyle["borderRadius"]>;
 type ChromeClock = {phase: SharedValue<number>; setSubscriber: () => () => void};
 const Clock = createContext<ChromeClock | null>(null);
 
@@ -37,13 +38,13 @@ function IOSChromeClock({children}: {children: ReactNode}) {
   return <Clock.Provider value={value}>{children}</Clock.Provider>;
 }
 
-export function TipOffChromeTracer({edge,radius,dark}: {edge:TipOffEdge;radius:number;dark:boolean}) {
+export function TipOffChromeTracer({edge,radius,dark}: {edge:TipOffEdge;radius:ChromeRadius;dark:boolean}) {
   const clock=useContext(Clock);
   const reduced=useMotionSetting();
   return !clock||reduced ? null : <MotionTracer clock={clock} edge={edge} radius={radius} dark={dark} />;
 }
 
-function MotionTracer({clock,edge,radius,dark}: {clock:ChromeClock;edge:TipOffEdge;radius:number;dark:boolean}) {
+function MotionTracer({clock,edge,radius,dark}: {clock:ChromeClock;edge:TipOffEdge;radius:ChromeRadius;dark:boolean}) {
   const [width,setWidth]=useState(0);
   const {phase,setSubscriber}=clock;
   const measure=useCallback((event:LayoutChangeEvent)=>setWidth(Math.round(event.nativeEvent.layout.width)),[]);
