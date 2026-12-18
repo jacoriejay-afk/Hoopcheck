@@ -201,8 +201,9 @@
       "ops/reel-production-pilot-preflight": false,
       "ops/owner-reel-studio": false,
       "fix/member-web-header-row": false,
-      "perf/flagship-speed-foundation": false,
-      "fix/ios-glass-underlays": false
+      "fix/ios-glass-underlays": false,
+      "fix/hoopcheck-motion-edges": false,
+      "perf/flagship-speed-foundation": false
     }
   }
 }
