@@ -36,7 +36,7 @@ export function TeamReferenceHero({ team, women = false }: {
   const compactIdentity=width<345||fontScale>1.4;
   const country=team.country ? directoryCountryLabel(language,team.country,countryFlag(team.country)) : null;
   const edge=theme.accentText;
-  return <TipOffPanel testID="team-program-hero" style={{direction,justifyContent:"center",paddingHorizontal:16,paddingVertical:14,gap:9}}>
+  return <TipOffPanel identityEdge testID="team-program-hero" style={{direction,justifyContent:"center",paddingHorizontal:16,paddingVertical:14,gap:9}}>
     <Text style={{color:edge,fontWeight:"800",textTransform:"uppercase",letterSpacing:1,fontSize:11}}>{t(women ? "Women’s basketball" : "Men’s basketball")}</Text>
     <View style={{flexDirection:compactIdentity?"column":"row",alignItems:compactIdentity?"stretch":"center",gap:11}}>
       <EntityArtwork name={team.name} kind={women ? "women" : "teams"} size={69} logoUrl={team.logo_url} logoBg={team.logo_bg} />

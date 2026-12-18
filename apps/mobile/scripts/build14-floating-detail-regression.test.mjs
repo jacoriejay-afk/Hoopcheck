@@ -26,7 +26,13 @@ test("detail routes reserve stack header space without duplicating top safe-area
 });
 test("team and league identity uses a solid accent-edged section without an outlined hero card", () => {
   const hero = read("../components/EntityHero.tsx");
-  assert.match(hero, /testID="league-competition-masthead"[^\n]*borderTopWidth:2/);
+  const panel = read("../components/TipOffPanel.tsx");
+  const team = read("../components/team-reference.tsx");
+  assert.match(hero, /<TipOffPanel identityEdge testID="league-competition-masthead"/);
+  assert.match(team, /<TipOffPanel identityEdge testID="team-program-hero"/);
+  assert.match(panel, /backgroundColor: t\.surface, borderWidth: identityEdge \? 0 : StyleSheet\.hairlineWidth/);
+  assert.match(panel, /identityEdge && \{ borderTopWidth: 2, borderTopColor: t\.accent \}/);
+  assert.doesNotMatch(panel, /BlurView|GlassView/);
   assert.match(hero, /<DirectoryCrest name=\{name\}/);
   assert.match(hero, /<ShareSheet title=\{name\} path=\{path\}/);
 });

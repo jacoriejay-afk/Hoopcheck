@@ -27,7 +27,7 @@ export function EntityHero({ name, country, kind, label, path, logoUrl, logoHint
   const sideBySide=width>=350&&fontScale<1.32;
   const confidence=dataConfidence({kind:"directory-record"});
   return <View style={{gap:9,direction}}>
-    <TipOffPanel testID="league-competition-masthead" style={{paddingVertical:18,minHeight:148,justifyContent:"center",gap:9}}>
+    <TipOffPanel identityEdge testID="league-competition-masthead" style={{paddingVertical:18,minHeight:148,justifyContent:"center",gap:9}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         <Ionicons accessible={false} name="trophy-outline" size={18} color={edge}/>
         <Text style={{...theme.type.caption,color:edge,fontWeight:"800",letterSpacing:.8,flex:1}}>{label}</Text>
