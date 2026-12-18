@@ -198,3 +198,17 @@ test("native push refresh waits for active alert actions and is cleared on accou
  assert.match(screen,/if\(!navigated\)flushPushRefresh\(\);/);
  assert.match(screen,/queuedPushRefresh\.current=null;owner\.current = null;/);
 });
+
+
+test("the fullscreen HoopFeed header keeps the same accessible bell as Home", () => {
+  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+  const dashboard=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
+  const bell=readFileSync(new URL("../components/AlertBell.tsx",import.meta.url),"utf8");
+  const badge=readFileSync(new URL("../src/native/NativeAlertsBadge.tsx",import.meta.url),"utf8");
+  assert.match(feed,/timelineFullScreen\?<>{cameraAction}<AlertBell ink={theme.foreground}/);
+  assert.match(dashboard,/<AlertBell\b/);
+  assert.match(bell,/pathname:"\/notifications",params:{tab:"activity"}/);
+  assert.match(bell,/count>0\?<View testID="header-unread-alert-count"/);
+  assert.match(badge,/void refresh\(\);\s*const periodic=visible\?setInterval\(\(\)=>void refresh\(\),30_000\):null/);
+  assert.match(badge,/result\?\.owner===owner&&!offline\?result.count:0/);
+});
