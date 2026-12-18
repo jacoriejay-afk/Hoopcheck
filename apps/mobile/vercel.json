@@ -4,6 +4,7 @@
     "deploymentEnabled": {
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/team-review-eligibility": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,
       "fix/apple-id-token-intent-exchange": false,

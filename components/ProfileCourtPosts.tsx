@@ -7,7 +7,7 @@ import {useAuthState} from "./AuthProvider";
 import {readOwnProfile} from "../lib/read-own-profile";
 import {getEffectiveMembership} from "../lib/billing/client-membership";
 import {getHoopCheckEntitlements} from "../lib/membership-tier";
-import {useProfileFeed} from "../lib/use-profile-feed";
+import {useProfileFeed} from "../lib/social/use-profile-feed";
 import HoopFeedPrivateMedia from "./HoopFeedPrivateMedia";
 
 /** Existing feed entitlements and RLS remain the gate for profile posts. */

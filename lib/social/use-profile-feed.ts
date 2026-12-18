@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {readProfileFeedPage,type FeedCursor,type FeedPost} from "../apps/mobile/src/native/feedClient";
+import {readProfileFeedPage,type FeedCursor,type FeedPost} from "../../apps/mobile/src/native/feedClient";
 
 // The hook owns a deliberately small page. On auth, focus or target changes,
 // unmount the scoped consumer; never show its previous account's post rows.

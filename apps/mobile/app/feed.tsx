@@ -1,4 +1,4 @@
-import { socialAuthorDestination } from "../../../lib/social-profile-route";
+import { socialAuthorDestination } from "../../../lib/social/social-profile-route";
 import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import {Share} from "react-native";

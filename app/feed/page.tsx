@@ -1,5 +1,5 @@
 "use client";
-import { socialAuthorDestination } from "../../lib/social-profile-route";
+import { socialAuthorDestination } from "../../lib/social/social-profile-route";
 import {findReplyGif,ReplyGif} from "../../components/ReplyGif";
 import {orderCommentThreads} from "../../apps/mobile/src/native/commentThreads";
 import {isLegacyGifOnlyReply} from "../../apps/mobile/src/native/replyGifs";

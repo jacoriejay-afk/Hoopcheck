@@ -3,7 +3,7 @@ import {Pressable,StyleSheet,View,Text,useWindowDimensions} from "react-native";
 import {useRouter} from "expo-router";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
-import {useProfileFeed} from "../../../lib/use-profile-feed";
+import {useProfileFeed} from "../../../lib/social/use-profile-feed";
 import {FeedMedia} from "./FeedMedia";
 import {useHaptics} from "../src/native/haptics";
 import {feedInteractionText} from "../../../lib/mobile-copy/feed-interaction-copy";
