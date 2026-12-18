@@ -10,6 +10,7 @@ const secondaryTitles: Record<string, string> = {
   "account/creator-studio": "Creator Studio",
   "account/network": "Connections",
   "account/personal-attendance": "My attendance",
+  "account/rewards": "Volume 01 · Tip-Off",
   "account/policies": "HoopCheck Legal",
   "coaches/[id]/review": "Write a review",
   "player-market": "Player Market",
