@@ -41,7 +41,7 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
+function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", darkTheme = false, careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false } = {}) {
   const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   let slot = 0;
@@ -61,7 +61,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/mobile-copy/account-status-copy")) return compile("../../lib/mobile-copy/account-status-copy.ts", dependency => { throw Error("Unexpected account status dependency " + dependency); });
     if (name.endsWith("/languageCopy")) return compile("src/native/languageCopy.ts",dependency=>{throw Error("Unexpected language dependency "+dependency);});
     if (name.endsWith("/HoopCheckLoading")) return {HoopCheckLoading:"HoopCheckLoading"};
-    if (name.endsWith("/theme")) return { useEntryTheme: () => theme };
+    if (name.endsWith("/theme")) return { useEntryTheme: () => ({...theme,dark:darkTheme}) };
     if (name === "expo-linear-gradient") return { LinearGradient: "LinearGradient" };
     if (name.endsWith("/ReferenceCourt")) return compile("components/ReferenceCourt.tsx", imports);
     if (name.endsWith("/featureCopy")) return { nativeFeatureText: (_, label) => label };
@@ -301,11 +301,13 @@ test("layout does not interrupt callback exchange, but retains protected-route r
   }
 });
 
-test("native Arena chrome keeps a legible status bar and respects real Back history", () => {
+test("native directory chrome follows appearance contrast and respects real Back history", () => {
   const f=screen("app/_layout.tsx", {
     state:[{ready:true,userId:"user",error:null}], segments:["womens","[id]"], pathname:"/womens/club-123",
   });
-  assert.equal(f.nodes.find(node=>node.type==="StatusBar").props.style,"light");
+  assert.equal(f.nodes.find(node=>node.type==="StatusBar").props.style,"dark");
+  const dark=screen("app/_layout.tsx",{state:[{ready:true,userId:"user",error:null}],segments:["womens","[id]"],pathname:"/womens/club-123",darkTheme:true});
+  assert.equal(dark.nodes.find(node=>node.type==="StatusBar").props.style,"light");
   const stack=f.nodes.find(node=>typeof node.props?.screenOptions==="function");
   const route={name:"womens/[id]"};
   const header=stack.props.screenOptions({route}).header;
