@@ -8,6 +8,8 @@ import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "ex
 import { useEntryTheme } from "../src/theme";
 import { chromeReflectionColors, courtChromeOpacity } from "../src/native/courtChrome";
 import { glassMaterial } from "../src/native/glassPreference";
+import { TipOffChromeTracer } from "./TipOffChromeMotion";
+import type { TipOffEdge } from "../src/motion/tipOffEdge";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
 
 /**
@@ -16,7 +18,7 @@ import { observeReducedTransparency } from "../src/native/reducedTransparency";
  * alternatives. Never blur a long scrolling list item by default.
  */
 export function GlassSurface({
-  children, style, intensity, solid = false, native = true, navigation = false, fixedBackdrop = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, clearChrome = false, testID,
+  children, style, intensity, solid = false, native = true, navigation = false, fixedBackdrop = false, branded = false, darkChrome = false, motionKey, court = false, translucentContent = false, clearChrome = false, edgeTracer, testID,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -36,6 +38,8 @@ export function GlassSurface({
   translucentContent?: boolean;
   /** Persistent chrome that intentionally stays transparent, without a heavy court wash. */
   clearChrome?: boolean;
+  /** The focused top bar or main dock only; never put moving lights on cards. */
+  edgeTracer?: TipOffEdge | false;
   testID?: string;
 }) {
   const theme = useEntryTheme();
@@ -121,7 +125,8 @@ export function GlassSurface({
       <LinearGradient colors={["transparent",theme.finish.rim,"transparent"]} locations={[0,.65,1]}
         start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:6,right:6,height:StyleSheet.hairlineWidth}}/>
     </View> : null}
-    {liveBackdrop && branded && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} edgeOnly={clearChrome} /> : null}
+    {liveBackdrop && branded && clearChrome && edgeTracer ? <TipOffChromeTracer edge={edgeTracer} radius={shape} dark={dark} /> : null}
+    {liveBackdrop && branded && edgeTracer === undefined && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} edgeOnly={clearChrome} /> : null}
     {children}
   </View>;
 }
