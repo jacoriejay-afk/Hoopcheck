@@ -1,3 +1,4 @@
+import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { NativeWatchButton } from "../../components/NativeWatchButton";
@@ -26,6 +27,7 @@ type ReviewSummary = { id: string; overall_rating: number | null; title: string 
 type League = { id: string; name: string; country: string | null; level: string | null; season: string | null; logo_url: string | null };
 
 export default function LeagueDetailScreen() {
+  const headerInset = useDetailHeaderInset();
   const theme = useEntryTheme();
   const router=useRouter();
   const {language}=useNativeLanguage();
@@ -100,7 +102,7 @@ export default function LeagueDetailScreen() {
   const currentLeague = visibleDirectoryDetail(id, league, error);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]}>
+      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12 + headerInset, paddingBottom: 100 }]}>
         <OfflineBanner savedAt={savedAt} />
         {currentLeague ? <Reveal key={currentLeague.id}><EntityHero name={currentLeague.name} country={currentLeague.country} kind="leagues" label="LEAGUE PROFILE" path={`/leagues/${currentLeague.id}`} logoUrl={currentLeague.logo_url}
               logoHint={currentLeague.logo_url?"League logo URL on record":"League badge placeholder"} /></Reveal> : null}

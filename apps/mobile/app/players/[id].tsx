@@ -1,3 +1,4 @@
+import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { useNativeVolume01Display } from "../../components/Volume01Rewards";
 import { displayLabel,styleColor } from "../../../../lib/rewards/volume01";
 import { canEnterNativeReels } from "../../src/native/nativeReelCatalog";
@@ -56,12 +57,13 @@ const profileTabs=["Posts","Reels","Career Passport","Overview","Career"] as con
 const ProfileReportInput=Platform.OS==="web"?TextInput:BottomSheetTextInput;
 
 export default function PlayerDetailScreen() {
+  const headerInset = useDetailHeaderInset();
   const { id: rawId, section } = useLocalSearchParams<{ id: string; section?: string }>();
   const id = typeof rawId === "string" ? rawId : "";
-  return <PlayerAccess>{viewer => <PlayerProfileDetails key={JSON.stringify([viewer.id, viewer.accountType, id, section])} viewer={viewer} id={id} initialMediaTab={section==="posts"?"Posts":section==="reels"?"Reels":null} />}</PlayerAccess>;
+  return <PlayerAccess headerInset={headerInset}>{viewer => <PlayerProfileDetails headerInset={headerInset} key={JSON.stringify([viewer.id, viewer.accountType, id, section])} viewer={viewer} id={id} initialMediaTab={section==="posts"?"Posts":section==="reels"?"Reels":null} />}</PlayerAccess>;
 }
 
-function PlayerProfileDetails({ viewer, id, initialMediaTab }: { viewer: PlayerViewer; id: string; initialMediaTab: "Posts"|"Reels"|null }) {
+function PlayerProfileDetails({ viewer, id, initialMediaTab, headerInset = 0 }: { viewer: PlayerViewer; id: string; headerInset?: number; initialMediaTab: "Posts"|"Reels"|null }) {
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
@@ -190,7 +192,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab }: { viewer: PlayerV
   const name = player?.display_name || ("Player profile");
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
-      <ScrollView keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12 + headerInset, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
         {loading ? <ContentLoadingPlaceholder variant="profile" label="Loading player profile" /> : error ? (
           <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/edit")}>Edit my profile</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>
         ) : player ? (

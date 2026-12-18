@@ -1,3 +1,4 @@
+import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandHeading } from "../../components/BrandHeading";
 import { Ionicons } from "@expo/vector-icons";
@@ -21,10 +22,11 @@ type Coach={id:string;name:string;country:string|null;city:string|null;current_t
 type Team={id:string;name:string;basketball_type:string|null;league_name:string|null};
 const safeId=/^[A-Za-z0-9_-]{1,100}$/;
 export default function CoachProfile(){
+  const headerInset = useDetailHeaderInset();
  const params=useLocalSearchParams<{id?:string}>(); const id=typeof params.id==="string"?params.id:"";
- return <CoachDetails key={id} id={id}/>;
+ return <CoachDetails key={id} id={id} headerInset={headerInset}/>;
 }
-function CoachDetails({id}:{id:string}){
+function CoachDetails({id,headerInset=0}:{id:string;headerInset?:number}){
  const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
  const insets=useSafeAreaInsets();
  const [refresh,setRefresh]=useState(0),[loading,setLoading]=useState(true),[coach,setCoach]=useState<Coach|null>(null),[team,setTeam]=useState<Team|null>(null),[error,setError]=useState(""),[teamError,setTeamError]=useState(false);
@@ -83,7 +85,7 @@ function CoachDetails({id}:{id:string}){
    }catch{if(live&&current===generation.current)setReviewError(true);}finally{clearTimeout(timeout);}})();
    return ()=>{live=false;clearTimeout(timeout);ctrl.abort();};
  },[coach,id,offline,refresh,revision,authRevision]);
- return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,gap:t.spacing.lg,paddingBottom:100+insets.bottom,maxWidth:720,width:"100%",alignSelf:"center"}} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>setRefresh(v=>v+1)}/>}>
+ return <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingTop:t.spacing.lg+headerInset,gap:t.spacing.lg,paddingBottom:100+insets.bottom,maxWidth:720,width:"100%",alignSelf:"center"}} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>setRefresh(v=>v+1)}/>}>
   {loading?<Skeleton profile/>:error||!coach?<><Text accessibilityRole="alert" style={{color:t.foreground}}>{error||"Coach unavailable."}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>Try again</Button></>:<>
    <View testID="coach-sideline-hero" style={{backgroundColor:t.surface,borderRadius:t.radius.card,borderStartWidth:4,borderStartColor:t.accent,overflow:"hidden",minHeight:136,padding:14,gap:9,justifyContent:"center"}}>
     <View accessible={false} pointerEvents="none" style={{position:"absolute",end:-18,top:-26,width:126,height:126,borderRadius:63,borderWidth:1,borderColor:t.border}}/>
