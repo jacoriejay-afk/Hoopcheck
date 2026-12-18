@@ -39,7 +39,7 @@ test("navigation switches tabs immediately and preserves accessible selection wi
   assert.doesNotMatch(tabs, /withSequence|onPanResponderMove/);
   assert.doesNotMatch(read("../app/_layout.tsx"), /RouteFade/);
   assert.match(tabs, /accessibilityRole="tablist"/);
-  assert.match(tabs, /accessibilityState=\{\{selected:current\}\}/);
+  assert.match(tabs, /accessibilityState=\{\{selected:current(?:,busy:cameraBusy)?\}\}/);
   assert.match(motion, /ReducedMotionConfig/);
   assert.match(theme, /ios: "System", android: "sans-serif", default: "system-ui"/);
   assert.match(theme, /featuredPadding: 16/);

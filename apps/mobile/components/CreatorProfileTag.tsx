@@ -43,7 +43,7 @@ export function CreatorProfileTag({ owner, label }: { owner: string; label: stri
     return () => { clearTimeout(deadline); controller.abort(); data.subscription.unsubscribe(); };
   }, [owner]);
   if (!visible) return null;
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: theme.elevatedSurface, borderColor: theme.border, borderWidth: 1 }}>
+  return <View testID="account-creator-profile-tag" style={{ flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: theme.elevatedSurface, borderColor: theme.border, borderWidth: 1 }}>
     <Ionicons accessibilityElementsHidden importantForAccessibility="no" name="sparkles-outline" size={13} color={theme.accentText}/>
     <Text style={{ color: theme.accentText, fontSize: 12, fontWeight: "700" }}>{label}</Text>
   </View>;
