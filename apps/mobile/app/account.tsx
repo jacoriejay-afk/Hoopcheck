@@ -122,6 +122,7 @@ export default function AccountScreen() {
   const {offline}=useNetwork();
   const activeScreen=useActiveScreen();
   const [appearanceRevision,setAppearanceRevision]=useState(0);
+  const [openPostsFor,setOpenPostsFor]=useState<string|null>(null);
   const [appearance,setAppearance]=useState<{owner:string;value:ProfileAppearance}|null>(null);
   const [stats,setStats]=useState<{owner:string;role:string;canRead:boolean;people:number|null;teams:number|null;posts:number|null;reviews:number|null;followers:number|null}|null>(null);
   const [identity, setIdentity] = useState<{ owner: string; avatarUrl: string | null; username: string | null; verified: boolean; available: boolean } | null>(null);
@@ -285,11 +286,11 @@ export default function AccountScreen() {
           </View>
         </View>
         <View style={{flexDirection:"row",flexWrap:"wrap",borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
-          {account.features.canReadHoopFeed?<CourtCardPress accessibilityRole="link" testID="profile-posts-link" accessibilityLabel="My posts" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="grid-outline" size={21} color={theme.accentText}/><Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>Posts</Text></CourtCardPress>:null}
+          {account.features.canReadHoopFeed?<CourtCardPress accessibilityRole="button" testID="profile-posts-link" accessibilityLabel={ft("My posts")} accessibilityState={{expanded:openPostsFor===account.user.id}} onPress={()=>setOpenPostsFor(current=>current===account.user.id?null:account.user.id)} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="grid-outline" size={21} color={theme.accentText}/><Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>Posts</Text></CourtCardPress>:null}
           <CourtCardPress accessibilityRole="link" accessibilityLabel="Followers and following" onPress={()=>router.push("/connections")} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="people-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12,textAlign:"center"}}>Connections</Text></CourtCardPress>
           {account.user.accountType==="player"?<CourtCardPress accessibilityRole="link" accessibilityLabel="HoopJourney · Career Passport" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></CourtCardPress>:null}
         </View>
-        {activeScreen&&!offline&&account.features.canReadHoopFeed?<NativeProfilePosts key={JSON.stringify([account.user.id,appearanceRevision])} viewerId={account.user.id} profileId={account.user.id}/>:null}
+        {activeScreen&&!offline&&account.features.canReadHoopFeed&&openPostsFor===account.user.id?<View style={{gap:6}}><NativeProfilePosts key={JSON.stringify([account.user.id,appearanceRevision])} viewerId={account.user.id} profileId={account.user.id}/><AccountRow icon="basketball-outline" title="View my posts in HoopFeed" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})}/></View>:null}
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           <AccountRow icon="videocam-outline" title="Creator Studio" onPress={()=>router.push("/account/creator-studio")}/>
