@@ -3,7 +3,11 @@ on:
   pull_request:
     paths:
       - 'supabase/candidates/volume01_rewards_review_only.sql'
+      - 'supabase/candidates/dm1*_review_only.sql'
+      - 'supabase/tests/dm1_report_retention_isolated.sql'
       - 'supabase/tests/volume01_rewards_isolated.sql'
+      - 'supabase/candidates/reel_production_intake_fence_review_only.sql'
+      - 'supabase/tests/reel_production_intake_fence_isolated.sql'
       - 'lib/rewards/**'
       - 'scripts/test-volume01-rewards.mjs'
       - '.github/workflows/volume01-rewards-fixture.yml'
@@ -38,3 +42,17 @@ jobs:
         env:
           PGPASSWORD: fixture
         run: psql -X -h 127.0.0.1 -U postgres -d fixture -v ON_ERROR_STOP=1 -f supabase/tests/volume01_rewards_isolated.sql
+
+      - name: Bounded Reel intake fixture (no production credentials)
+        env:
+          PGPASSWORD: fixture
+        run: |
+          createdb -h 127.0.0.1 -U postgres reel_fixture
+          psql -X -h 127.0.0.1 -U postgres -d reel_fixture -v ON_ERROR_STOP=1 -f supabase/tests/reel_production_intake_fence_isolated.sql
+
+      - name: DM report retention and survivor fixture (no production credentials)
+        env:
+          PGPASSWORD: fixture
+        run: |
+          createdb -h 127.0.0.1 -U postgres dm_fixture
+          psql -X -h 127.0.0.1 -U postgres -d dm_fixture -v ON_ERROR_STOP=1 -f supabase/tests/dm1_report_retention_isolated.sql

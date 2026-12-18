@@ -23,3 +23,5 @@ The production web flags for Photo Stories/community audience and existing comme
 
 ## Consolidation evidence (2026-12-18)
 The prior Build 28 lint errors were unnamed native test mocks; the four native regressions had superseded expectations for community photo flags, relative timestamps and directory/Feed chrome. Corrected assertions retain the intended access and inset boundaries. Production read-only Supabase metadata confirmed the rewards-source columns and functions exist, and feed_posts has no permissive authenticated insert/update policy. Reel config is still fully disabled, with lifetime budget/used both zero. These checks do not establish actual-schema migration or signed client acceptance. No production SQL, deploy, OTA or EAS build was triggered.
+
+Owner decisions: season starts on the actual UTC public launch date; DM report retention uses minimized case details and reviewed/redacted evidence, with originals only under justified active holds. Pilot intake cap candidate is source-only and remains disabled; provider/worker acceptance and privacy lifecycle wiring remain required.

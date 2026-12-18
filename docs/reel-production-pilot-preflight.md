@@ -21,3 +21,5 @@ On main, dispatch **Reviewed Reel production pilot preflight**. The workflow run
 - Enable signed production playback only after the actual authorized and moderated clip satisfies publication, privacy and provider acceptance checks.
 
 Initial production readback: intake, worker, review, publication and cleanup disabled; budget 0, used 0; approved sources, requests, reviews and work items all 0. This PR does not change these settings.
+
+The review-only `supabase/candidates/reel_production_intake_fence_review_only.sql` implements the separate global-ten accepted-submission ceiling. It is held by default, permits only the specifically configured pilot owner, and does not refund accepted submissions upon withdrawal/deletion. Its disposable fixture checks the disabled state, non-owner denial, transaction rollback, lifetime cap, client denial and owner deletion. Production worker, Mux identity, moderation and cleanup acceptance remain required; do not activate based on the admission fence alone.
