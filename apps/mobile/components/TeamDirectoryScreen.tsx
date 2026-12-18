@@ -183,7 +183,7 @@ function TeamDirectoryContent({women}:{women:boolean}) {
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <DirectoryContextLink key={item.id} href={profileRoute(item.id)}
+            <DirectoryContextLink href={profileRoute(item.id)}
               label={[item.name,item.country?countryLabel(item.country):null,item.league_name,item.city].filter(Boolean).join(", ")}
               hint={copy("teamHint")} detailsLabel={copy("teamActions")} openLabel={copy("open")}
               canUseNativeMenu={target==="Cell"&&!offline} onAccessibleDetails={()=>setPreview(item)}

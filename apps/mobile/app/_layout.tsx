@@ -23,7 +23,8 @@ import { NetworkProvider } from "../src/native/network";
 import { TipOffChromeClock } from "../components/TipOffChromeMotion";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
-import { AppOpening } from "../components/AppOpening";
+import { StartupHomeSkeleton } from "../components/StartupHomeSkeleton";
+import { afterStartupFrame } from "../src/native/afterStartupFrame";
 import { AppLock } from "../components/AppLock";
 import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
@@ -35,7 +36,7 @@ import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -82,6 +83,18 @@ function RootLayout() {
   const bootstrap = useRef<ReturnType<typeof createSessionBootstrap> | null>(null);
   const sessionReady = session.ready;
   const signedIn = Boolean(session.userId);
+  const [rootLaidOut, setRootLaidOut] = useState(false);
+  const [framePassed, setFramePassed] = useState(false);
+  const onRootLayout = useCallback(() => {
+    hideNativeSplash();
+    if (Platform.OS !== "web") setRootLaidOut(true);
+  }, []);
+  useEffect(() => {
+    if (!rootLaidOut || Platform.OS === "web") return;
+    return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => setFramePassed(true));
+  }, [rootLaidOut]);
+  const pushOwner = (Platform.OS === "web" || framePassed) && sessionReady && !session.error && !session.pendingSocialSignup
+    ? session.userId : null;
   const pathname = usePathname();
   const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; fanGroup?: string | string[]; fanPost?: string | string[]; fanComment?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
 
@@ -157,9 +170,9 @@ function RootLayout() {
   // Mount the navigator and hand off from the native splash at first layout.
   // Font loading and secure session restoration run independently.
   return (
-    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
-      <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
-      <NativeAdminPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
+    <GestureHandlerRootView onLayout={onRootLayout} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
+      <NativeChatPush owner={pushOwner} />
+      <NativeAdminPush owner={pushOwner} />
       <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
       <Stack
         screenOptions={({ route }) => ({
@@ -253,7 +266,7 @@ function RootLayout() {
       {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ?
         <Animated.View collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           exiting={reduced ? undefined : launchHandoff} style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>
-          <AppOpening ready={false} decorative />
+          <StartupHomeSkeleton decorative />
         </Animated.View> : null}
     </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
