@@ -10,13 +10,18 @@ const Context = createContext({ ...initial, verifiedRevision: 0, retry: () => {}
 export function MfaSessionProvider({ userId, children }: { userId: string | null; children: ReactNode }) {
   const [snapshot, setSnapshot] = useState(initial); const [revision, setRevision] = useState(0); const [verifiedRevision, setVerifiedRevision] = useState(0);
   const verified = useRef<MfaState | null>(null);
+  const observed = useRef<{owner: string; token: string} | null>(null);
   const { offline } = useNetwork();
   const retry = useCallback(() => { setSnapshot({ owner: userId, phase: "loading", state: null, error: "" }); setRevision(value => value + 1); }, [userId]);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       // The userId effect owns startup verification; INITIAL_SESSION is an
       // echo from each new subscription, not an additional security change.
+      const last = observed.current;
+      observed.current = session ? { owner: session.user.id, token: session.access_token } : null;
       if (event === "INITIAL_SESSION") return;
+      // The SDK can emit SIGNED_IN repeatedly for the exact same session.
+      if (event === "SIGNED_IN" && session?.user.id === userId && !!session.access_token && last?.owner === userId && last.token === session.access_token) return;
       // Keep this callback synchronous: auth work runs in the effect below.
       verified.current = null;
       if (event === "MFA_CHALLENGE_VERIFIED" && session?.user.id === userId) { recordFreshSignIn(userId); setVerifiedRevision(value => value + 1); }

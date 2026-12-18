@@ -64,11 +64,12 @@ import {supabase} from "../src/lib/supabase";
 import {waitForPhotoForeground} from "../src/native/cameraForeground";
 import {useNetwork} from "../src/native/network";
 import {readWithDeadline} from "../src/native/readDeadline";
+import {readStableMfaSession,sameAuthSessionToken} from "../../../lib/auth/mfa-core";
 import {verifyHoopCamEntry} from "../src/native/hoopCamEntryAccess";
 import {savePrivatePhotoDraft,restorePrivatePhotoDraft,deletePrivatePhotoDraft} from "../src/native/privateHoopCamPhotoDraft";
 import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
-export function PrivateVideoCapture({purpose,direct=false,fromFeed=false}:{purpose:PrivateCapturePurpose;direct?:boolean;fromFeed?:boolean}){
+export function PrivateVideoCapture({purpose,direct=false,fromFeed=false,storyEntry=false}:{purpose:PrivateCapturePurpose;direct?:boolean;fromFeed?:boolean;storyEntry?:boolean}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
  const {offline}=useNetwork();
  const {language}=useNativeLanguage(),security=useMfaSession();
@@ -85,14 +86,14 @@ export function PrivateVideoCapture({purpose,direct=false,fromFeed=false}:{purpo
   else if(!mayPreserve||lastGrant?.user.id!==security.owner)setLastGrant(null);
  },[grant,lastGrant,mayPreserve,security.owner]);
  const preserved=grant??(mayPreserve&&lastGrant?.user.id===security.owner?lastGrant:null);
- if(preserved)return <CaptureContent key={preserved.user.id+":"+purpose} owner={preserved.user.id} role={preserved.user.accountType} paidMembership={preserved.hasPaidMembership===true} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={preserved.features.canWriteHoopFeed===true} accessVerified={grant!==null} validating={checking} retryAccess={retry} fromFeed={fromFeed}/>;
+ if(preserved)return <CaptureContent key={preserved.user.id+":"+purpose} owner={preserved.user.id} role={preserved.user.accountType} paidMembership={preserved.hasPaidMembership===true} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={preserved.features.canWriteHoopFeed===true} accessVerified={grant!==null} validating={checking} retryAccess={retry} fromFeed={fromFeed} storyEntry={storyEntry}/>;
  const offerUpgrade=purpose==="highlight"&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
  if(!account||checking||offline)return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{offline?"Reconnect to check HoopCam access.":checking?"Checking HoopCam access…":"Couldn’t verify HoopCam access. Try again."}</Text><Button secondary disabled={checking||offline} onPress={retry}>Retry account access</Button><Button secondary onPress={()=>router.canGoBack()?router.back():router.replace("/account")}>Go back</Button></View>;
  if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text>{offerUpgrade?<Button onPress={()=>router.push("/membership")}>{nativeNavigationText(language,"Membership")}</Button>:null}<Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
  if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
  return null;
 }
-function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,accessVerified,validating,retryAccess,fromFeed}:{owner:string;role:string;paidMembership:boolean;purpose:PrivateCapturePurpose;direct:boolean;canWriteFeed:boolean;accessVerified:boolean;validating:boolean;retryAccess:()=>void;fromFeed:boolean}){
+function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,accessVerified,validating,retryAccess,fromFeed,storyEntry}:{owner:string;role:string;paidMembership:boolean;purpose:PrivateCapturePurpose;direct:boolean;canWriteFeed:boolean;accessVerified:boolean;validating:boolean;retryAccess:()=>void;fromFeed:boolean;storyEntry:boolean}){
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
@@ -102,7 +103,8 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const haptic=useHaptics(),advancedOverlay=hoopCamAdvancedOverlayAvailable();
  const [canvas,setCanvas]=useState({width,height:0});
   const canvasHeight=canvas.height||Math.max(120,height-insets.top-insets.bottom-230);
-  const previewWidth=Math.min(canvas.width,canvasHeight*9/16),previewHeight=previewWidth*16/9;
+  const [fitVideo,setFitVideo]=useState(false);
+  const previewWidth=(fitVideo?Math.min:Math.max)(canvas.width,canvasHeight*9/16),previewHeight=previewWidth*16/9;
   const playback=useRef<HoopCamPreviewHandle|null>(null),[playhead,setPlayhead]=useState<HoopCamPlayback>({durationSeconds:0,currentSeconds:0});
   const captureAccess=useRef(accessVerified);
   const [foreground,setForeground]=useState(()=>AppState.currentState==="active");
@@ -121,14 +123,14 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const [open,setOpen]=useState<number|null>(null),[uri,setUri]=useState<string|null>(null),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[invalid,setInvalid]=useState(false);
  const [consent,setConsent]=useState(false);
  const [previewVersion,setPreviewVersion]=useState(0);
+ const [failedPreview,setFailedPreview]=useState<string|null>(null);
  const [tool,setTool]=useState<StudioTool|null>(null);
  const [destination,setDestination]=useState<"feed"|"reels"|null>(null);
  const navigation=useNavigation();
- const immersiveEditor=purpose==="highlight"&&accessVerified&&!invalid&&Boolean(photo||(uri&&!destination));
+ const immersiveEditor=purpose==="highlight"&&!invalid&&(direct||Boolean(photo||uri));
  useLayoutEffect(()=>{
    if(purpose!=="highlight")return;
    navigation.setOptions({headerShown:!immersiveEditor});
-   return ()=>navigation.setOptions({headerShown:true});
  },[navigation,purpose,immersiveEditor]);
  const [publishCaption,setPublishCaption]=useState("");
  const [pendingPublication,setPendingPublication]=useState<string|null>(null);
@@ -215,31 +217,28 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   if(!direct||directReady||!accessVerified||!routeFocused||!foreground||busy||open!==null||invalid)return;
   void start().then(outcome=>{if(mounted.current&&outcome!=="interrupted")setDirectReady(true);});
  },[accessVerified,busy,direct,directReady,foreground,invalid,open,routeFocused,start]);
- async function highlightAction(action:"render"|"share"){
+ async function highlightAction(action:"render"|"share",approvedRender=false){
   const epoch=generation.current,local=draft.current,receipt=brandedRef.current;
-  if(purpose!=="highlight"||!highlightRendererAvailable()||!consent||!local||lock.current||!current(epoch))return;
+  if(purpose!=="highlight"||!highlightRendererAvailable()||!(action==="render"?approvedRender:consent)||!local||lock.current||!current(epoch))return;
   if(action==="share"&&(!receipt||receipt.sourceUri!==local||!brandToken.current))return;
   if(action==="render"&&receipt)return;
   const releaseSource=hoopCamPreviewLifetime.hold(local),releaseRender=receipt?hoopCamPreviewLifetime.hold(receipt.uri):undefined;
   const controller=new AbortController();uploadAbort.current=controller;
+  playback.current?.pause();
   lock.current=true;setBusy(true);setMessage("");
   try{
-   const initial=await readWithDeadline(()=>supabase.auth.getSession());
-   const token=initial.data.session?.access_token;
-   if(initial.error||initial.data.session?.user.id!==owner||!token||!current(epoch))throw Error("Session changed");
-   if(action==="share"&&token!==brandToken.current)throw Error("Session changed");
+   // Verify once before the native operation, then fence before and after it.
+   const token=await readCurrentOwnerToken();
+   if(action==="share"&&(!brandToken.current||!sameAuthSessionToken(brandToken.current,token)))throw Error("Session changed");
    const stillCurrent=async()=>{
     if(!current(epoch)||draft.current!==local)return false;
     const session=await readWithDeadline(()=>supabase.auth.getSession());
-    if(session.error||session.data.session?.user.id!==owner||session.data.session?.access_token!==token||!current(epoch))return false;
-    const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
-    const after=await readWithDeadline(()=>supabase.auth.getSession());
-    return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&draft.current===local;
+    return !session.error&&session.data.session?.user.id===owner&&session.data.session?.access_token===token&&current(epoch)&&draft.current===local;
    };
    let trim;
    try{trim=parseHoopCamTrim(trimStart,trimEnd);}catch{if(current(epoch))setMessage(ct("trimInvalid"));return;}
    try{validateHoopCamEdit({preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight});}catch(error){if(current(epoch))setMessage(error instanceof Error?error.message:"Invalid trim");return;}
-   const scope={owner,role,paidMembership,purpose,consent,stillCurrent,signal:controller.signal,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
+   const scope={owner,role,paidMembership,purpose,consent:action==="render"?approvedRender:consent,stillCurrent,signal:controller.signal,...(preset!=="none"||caption.trim()||filter!=="original"||trim||speed!==100||sticker||drawing.length||floatingText||spotlight?{edit:{preset,caption:caption.trim(),filter,trim,speed,sticker,drawing,floatingText,spotlight}}:{})};
    if(action==="render"){
     const result=await renderPrivateHighlight(local,scope);
     if(!current(epoch)||draft.current!==local){discardPrivateHighlight(result);return;}
@@ -253,13 +252,9 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  }
  async function readCurrentOwnerToken(){
   const epoch=generation.current;
-  const before=await readWithDeadline(()=>supabase.auth.getSession());
-  const token=before.data.session?.access_token;
-  if(!token||before.error||before.data.session?.user.id!==owner||!current(epoch))throw Error("Session changed.");
-  const identity=await readWithDeadline(()=>supabase.auth.getUser(token));
-  const after=await readWithDeadline(()=>supabase.auth.getSession());
-  if(identity.error||identity.data.user?.id!==owner||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==token||!current(epoch))throw Error("Session changed.");
-  return token;
+  const proof=await readWithDeadline(()=>readStableMfaSession(supabase,owner));
+  if(proof.assurance.required||!current(epoch))throw Error("Session changed.");
+  return proof.token;
  }
  function retainPhoto(value:Photo){
   if(purpose!=="highlight"||!isCameraCacheFile(value.uri)||value.type!=="image/jpeg"||!Number.isSafeInteger(value.size)||value.size<=0||value.size>750000||privatePhoto.current?.uri===value.uri)return false;
@@ -332,14 +327,13 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  async function authorizeFeed(receipt:HighlightRenderReceipt){
   const epoch=generation.current,local=draft.current;
   if(purpose!=="highlight"||!canWriteFeed||!publicationReceiptsEnabled||!consent||!local||receipt!==brandedRef.current||receipt.sourceUri!==local||!current(epoch))throw Error("HoopFeed access unavailable");
-  const initial=await readWithDeadline(()=>supabase.auth.getSession());
-  const token=initial.data.session?.access_token;
-  if(initial.error||initial.data.session?.user.id!==owner||!token||token!==brandToken.current)throw Error("Session changed");
+  const anchor=brandToken.current;
+  const token=await readCurrentOwnerToken();
+  if(!anchor||!sameAuthSessionToken(anchor,token))throw Error("Session changed");
   const stillCurrent=async()=>{
-   if(!current(epoch)||draft.current!==local||brandedRef.current!==receipt||brandToken.current!==token)return false;
-   const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
+   if(!current(epoch)||draft.current!==local||brandedRef.current!==receipt||brandToken.current!==anchor)return false;
    const after=await readWithDeadline(()=>supabase.auth.getSession());
-   return !verified.error&&verified.data.user?.id===owner&&!after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&brandedRef.current===receipt;
+   return !after.error&&after.data.session?.user.id===owner&&after.data.session?.access_token===token&&current(epoch)&&brandedRef.current===receipt;
   };
   const video=await privateHighlightPublicationVideo(receipt,{owner,role,paidMembership,purpose,consent,stillCurrent});
   return {video,token};
@@ -375,11 +369,11 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    if(!current(generation.current))return;
    if(id)stageFeedCameraReceipt(owner,id);
    if(id&&tagAfter)router.navigate({pathname:"/feed",params:{post:id,tagPost:"1"}});
+   else if(storyEntry&&!id)router.navigate({pathname:"/feed",params:{stories:"1"}});
    else if(fromFeed&&router.canGoBack())router.back();
    else router.navigate("/feed");
    clear();
   }
-  const failure=useCallback(()=>{setMessage(socialFeedbackText(language,"previewError"));},[language]);
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
   const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
  if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><ActivityIndicator color={t.accent} accessibilityLabel={ft("Loading…")}/></View>;
@@ -393,6 +387,17 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   {id:"spotlight",label:hoopCamTitle("spotlight"),icon:"locate-outline",available:hoopCamSpotlightAvailable()},
   {id:"titles",label:ct("titles"),icon:"basketball-outline",available:true}
  ];
+ const confirmRender=()=>{
+  const epoch=generation.current,original=draft.current;
+  if(!original||!current(epoch)||lock.current)return;
+  Alert.alert(hoopCamStudioText(language,"next"),ct("exportAsk"),[
+   {text:ft("Cancel"),style:"cancel"},
+   {text:ct("createHighlight"),onPress:()=>{
+    if(draft.current!==original||!current(epoch)||lock.current)return;
+    setConsent(true);setTool(null);void highlightAction("render",true);
+   }},
+  ]);
+ };
  const confirmDiscardRecording=()=>{Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:()=>clear()}]);};
  const studioToolsEnabled=hoopCamEditorAvailable();
  const visibleTools=tools.filter(item=>item.available);
@@ -401,37 +406,42 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible(branded);
  const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);}}} onCapture={capture=>accept(open,capture)} onOpenGallery={purpose==="highlight"?(kind=>kind==="photo"?fromGallery(open):videoFromGallery(open)):undefined}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
- if(photo&&purpose==="highlight")return <View style={{flex:1,backgroundColor:t.background,paddingTop:immersiveEditor?insets.top:0}}>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
-  openingCamera={busy||open!==null} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onSaveDraft={async edited=>{const epoch=generation.current;await savePrivatePhotoDraft(owner,edited,photoCaption,()=>current(epoch));}} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</View>;
+ if(photo&&purpose==="highlight")return <View style={{flex:1,backgroundColor:t.background}}>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
+  openingCamera={busy||open!==null} preferStory={storyEntry} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onSaveDraft={async edited=>{const epoch=generation.current;await savePrivatePhotoDraft(owner,edited,photoCaption,()=>current(epoch));}} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={clear} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</View>;
  if(destination&&branded&&purpose==="highlight"&&canWriteFeed&&publicationReceiptsEnabled&&(destination==="feed"||canCreateReel))return <>{!accessVerified?accessPending:null}<HoopCamFeedPublisher key={branded.uri+":"+destination} owner={owner} receipt={branded} active={accessVerified&&foreground&&routeFocused} destination={destination} caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>setDestination(null)} onPublished={(postId,tagAfter)=>{const id=reelSourceHint(postId);if(!id||!current(generation.current))return;if(destination==="feed"){completeFeed(id,tagAfter);return;}router.navigate({pathname:"/account/creator-studio",params:{section:"reels",post:id}});clear();setMessage(reelEditorText(language,"publishedSafety"));}}/></>;
   if(!accessVerified)return accessPending;
   if(uri){
    const source=branded?.uri??uri;
-   const loaded=foreground&&routeFocused&&open===null&&!busy;
+   const previewKey=source+":"+previewVersion;
+   const previewFailed=failedPreview===previewKey;
+   const loaded=foreground&&routeFocused&&open===null;
    const interactiveTool=!branded&&(activeTool==="drawing"||activeTool==="text"||activeTool==="spotlight"||(activeTool==="stickers"&&advancedOverlay&&!!sticker));
-   const renderStudio=(overlay:ReactNode,controls:ReactNode)=><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:t.background,paddingTop:immersiveEditor?insets.top:0}}>
-    <View onLayout={({nativeEvent:{layout}})=>setCanvas(old=>old.width===layout.width&&old.height===layout.height?old:{width:layout.width,height:layout.height})} style={{flex:1,minHeight:80,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",overflow:"hidden"}}>
+   const renderStudio=(overlay:ReactNode,controls:ReactNode)=><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:"#090909"}}>
+    <View onLayout={({nativeEvent:{layout}})=>setCanvas(old=>old.width===layout.width&&old.height===layout.height?old:{width:layout.width,height:layout.height})} style={{position:"absolute",top:0,bottom:0,left:0,right:0,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",overflow:"hidden"}}>
      <View style={{width:previewWidth,height:previewHeight,backgroundColor:"#090909"}}>
-      {loaded?<HoopCamVideoPreview key={source+":"+previewVersion} uri={source} editing={!branded} hideControls={interactiveTool} onFailure={failure} onPlayback={value=>setPlayhead(old=>old.durationSeconds===value.durationSeconds&&(activeTool!=="timing"||old.currentSeconds===value.currentSeconds)?old:value)} onHandle={holdPlayback}/>:null}
+      {loaded?<HoopCamVideoPreview key={previewKey} uri={source} editing={!branded} fill={!fitVideo} hideControls={interactiveTool||busy} onFailure={()=>setFailedPreview(previewKey)} onPlayback={value=>setPlayhead(old=>old.durationSeconds===value.durationSeconds&&(activeTool!=="timing"||old.currentSeconds===value.currentSeconds)?old:value)} onHandle={holdPlayback}/>:null}
       {loaded&&!branded?<HoopCamPreviewLayers width={previewWidth} filter={filter} sticker={sticker} drawing={activeTool==="drawing"?[]:drawing} floatingText={floatingText} preset={preset} caption={caption}/>:null}
       {loaded?overlay:null}
       {loaded&&!branded&&advancedOverlay&&activeTool==="stickers"&&sticker?<HoopCamStickerDrag width={previewWidth} height={previewHeight} busy={busy} value={sticker} onChange={setSticker}/>:null}
      </View>
-     <GlassSurface navigation darkChrome style={{position:"absolute",top:8,left:10,right:10,borderRadius:18,padding:4}}>
+     <GlassSurface navigation darkChrome style={{position:"absolute",top:insets.top+8,left:10,right:10,borderRadius:18,padding:4}}>
       <View style={{flexDirection:"row",justifyContent:"space-evenly",alignItems:"center",gap:4}}>
-       <Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});setPreviewVersion(v=>v+1);}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh-outline" size={22} color="#fff"/></Pressable>
+       {previewFailed?<Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setFailedPreview(null);setPlayhead({durationSeconds:0,currentSeconds:0});setPreviewVersion(v=>v+1);}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh-outline" size={22} color="#fff"/></Pressable>:null}
+       <Pressable accessibilityRole="button" accessibilityLabel={fitVideo?"Fill screen":"Fit entire video"} onPress={()=>setFitVideo(value=>!value)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name={fitVideo?"expand-outline":"contract-outline"} size={20} color="#fff"/></Pressable>
        <Text accessibilityRole="header" numberOfLines={1} style={{...t.type.navigationTitle,color:"#fff",flexShrink:1,textAlign:"center"}}>{branded?"Preview":"HoopCam Studio"}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel="Record replacement" disabled={busy||open!==null} onPress={()=>void start()} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={22} color="#fff"/></Pressable>
        <Pressable accessibilityRole="button" accessibilityLabel={ft("Discard recording")} disabled={busy} onPress={confirmDiscardRecording} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="trash-outline" size={22} color="#fff"/></Pressable>
       </View>
      </GlassSurface>
     </View>
+    <View pointerEvents="box-none" style={{marginTop:"auto"}}>
     {!branded&&studioToolsEnabled?<HoopCamEditorToolRail tools={visibleTools} selected={activeTool}
      rtl={nativeDirection(language)==="rtl"} blocked={busy} onTool={id=>{setTool(previous=>previous===id?null:id);haptic("tab");}}
      undo={{label:ct("undoDrawing"),enabled:editHistory.past.length>0,run:()=>{editDispatch({type:"undo"});haptic("tab");}}}
      redo={{label:hoopCamStudioText(language,"redo"),enabled:editHistory.future.length>0,run:()=>{editDispatch({type:"redo"});haptic("tab");}}}/>:null}
     {activeTool&&controls?<ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flexGrow:0,maxHeight:Math.max(90,Math.min(230,height*.27))}} contentContainerStyle={{gap:8,paddingHorizontal:14,paddingVertical:8,direction:nativeDirection(language)}}>{controls}</ScrollView>:null}
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(insets.bottom,8),gap:8}}>
+     {previewFailed?<Text accessibilityRole="alert" style={{color:t.foreground}}>{socialFeedbackText(language,"previewError")}</Text>:null}
      {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
      {branded?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
       <Button secondary disabled={busy} onPress={()=>{discardBranded();setBranded(null);setConfirmedStoryReceipt(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}}>{ct("editAgain")}</Button>
@@ -441,17 +451,13 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
       {hoopCamStoriesAvailable&&canWriteFeed&&publicationReceiptsEnabled&&hoopCamReelSourceEligible(branded)?<Button
         disabled={busy||!consent} onPress={()=>void submitVideoStory(branded)}>{confirmedStoryReceipt===branded?"Open HoopStories":"Send to HoopStories"}</Button>:null}
      </View>:<>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{checked:consent,disabled:busy}} disabled={busy} onPress={()=>setConsent(value=>!value)}
-       style={{minHeight:44,flexDirection:"row",gap:8,alignItems:"center",paddingHorizontal:4}}>
-       <Ionicons name={consent?"checkmark-circle":"ellipse-outline"} size={22} color={consent?t.accent:t.muted}/>
-       <Text style={{color:t.foreground,flexShrink:1}}>{ct(consent?"exportYes":"exportAsk")}</Text>
-      </Pressable>
-      <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+      <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:6}}>
        <Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>
-       <Button disabled={busy||!consent} onPress={()=>void highlightAction("render")}>{busy?ct("rendering"):hoopCamStudioText(language,"next")}</Button>
+       <Button disabled={busy||!loaded||previewFailed} onPress={confirmRender}>{busy?ct("rendering"):hoopCamStudioText(language,"next")}</Button>
       </View>
      </>}
     </GlassSurface>
+    </View>
     {cameraModal}
    </KeyboardAvoidingView>;
    const common={width:previewWidth,height:previewHeight,busy:busy||!foreground||!routeFocused||open!==null};
@@ -504,8 +510,9 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    // selected tool contributes only its gesture layer and controls.
    return <HoopCamDrawingEditor key={uri} {...common} strokes={drawing} onChange={setDrawing} renderStudio={(draw,drawTools)=><HoopCamTextEditor {...common} value={floatingText} onChange={setFloatingText} renderStudio={(text,textTools)=><HoopCamSpotlightEditor {...common} duration={playhead.durationSeconds} seek={seconds=>playback.current?.seek(seconds)} value={spotlight} onChange={setSpotlight} renderStudio={(spot,spotTools)=>renderStudio(activeTool==="drawing"?draw:activeTool==="text"?text:activeTool==="spotlight"?spot:null,activeTool==="drawing"?drawTools:activeTool==="text"?textTools:activeTool==="spotlight"?spotTools:standardControls)}/>}/>}/>;
   }
-  return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
+  return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingTop:immersiveEditor?insets.top+t.spacing.lg:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
    <GlassCard style={{gap:10}}>
+    {direct?<Button secondary onPress={()=>router.canGoBack()?router.back():router.replace("/dashboard")}>{ft("Go back")}</Button>:null}
     <Button disabled={busy||open!==null} onPress={()=>void start()}>{busy?ft("Loading…"):"Open HoopCam"}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void fromGallery()}>{messagingCopy(language).photos}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void videoFromGallery()}>{ct("video")} · {messagingCopy(language).photos}</Button>

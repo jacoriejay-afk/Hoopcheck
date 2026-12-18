@@ -19,7 +19,8 @@ export function searchResultPath(kind: SearchKind, id: string): string | null {
   if (kind === "womens-leagues") return `/womens/leagues/${id}`;
   return `/${kind}/${id}`;
 }
-const PAGE_SIZE = 6;
+export const DIRECTORY_SEARCH_PAGE_SIZE = 6;
+const PAGE_SIZE = DIRECTORY_SEARCH_PAGE_SIZE;
 const MAX_OFFSET = 5994;
 export function exactDirectoryUsername(input: string): string | null {
   return /^@[a-z0-9_]{3,20}$/i.test(input.trim()) ? input.trim().slice(1).toLowerCase() : null;

@@ -4,6 +4,8 @@
     "deploymentEnabled": {
       "fix/privacy-worker-safe-preflight": false,
       "ops/reel-preflight-sanitized-diagnostics": false,
+      "fix/hoopcam-simple-editor": false,
+      "fix/build28-native-acceptance": false,
       "review/dm1-account-privacy-v7": false,
       "feature/volume01-rewards": false,
       "fix/mobile-media-launch-reliability": false,
@@ -255,6 +257,7 @@
       "fix/mobile-alert-bell": false,
       "feature/hoopstories-build28-intake": false,
       "fix/tipoff-link-page": false,
+      "fix/build28-device-feedback": false,
       "ops/reel-production-pilot-preflight": false,
       "ops/owner-reel-studio": false,
       "fix/member-web-header-row": false,
