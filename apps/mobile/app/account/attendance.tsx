@@ -9,6 +9,7 @@ import {nativeArenaSelfEnabled} from "../../src/native/arenaSelfCheckIn";
 import {NATIVE2_ENABLED} from "../../src/lib/native2/contracts";
 import {ArenaSelfAttendance} from "../../components/ArenaSelfAttendance";
 import {Button} from "../../src/primitives";
+import {ArenaNearbyTeams} from "../../components/ArenaNearbyTeams";
 const personalWriteEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true";
 const personalPrivacyEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true";
 const personalEnabled=personalWriteEnabled||personalPrivacyEnabled;
@@ -24,6 +25,7 @@ export default function MyAttendance(){
   <Text accessibilityRole="header" style={{color:t.foreground,fontSize:24,fontWeight:"800"}}>Arena Check-in</Text>
   <Text style={{color:t.muted}}>Choose how to record your attendance. Only approved venue evidence can produce verified attendance.</Text>
   {account?<View style={{gap:12}}>
+   <ArenaNearbyTeams key={account.user.id}/>
    <View style={cardStyle}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontSize:17,fontWeight:"800"}}>Personal Check-in</Text>
     <Text style={{color:t.muted}}>Unlisted game · Private · Unverified</Text>
