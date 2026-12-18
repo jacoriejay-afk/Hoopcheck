@@ -195,7 +195,8 @@
       "fix/hoopcam-build27-device": false,
       "fix/build27-feed-and-groups": false,
       "integration/public-launch-build28": false,
-      "ops/reel-production-pilot-preflight": false
+      "ops/reel-production-pilot-preflight": false,
+      "ops/owner-reel-studio": false
     }
   }
 }

@@ -75,12 +75,19 @@ export default function CreatorStudioPage(){
       const response=await fetch("/api/network/creator-studio",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store",signal});
       const payload=await response.json();
       if(!current()||signal.aborted)return;
+      let pilot=false;
+      if(payload?.profile?.account_type==="player" && process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED!=="true"){
+        try{
+          const result=await supabase.rpc("my_reel_pilot_enabled").setHeader("Authorization","Bearer "+session.access_token).abortSignal(signal);
+          pilot=!result.error && result.data===true;
+        }catch{pilot=false;}
+      }
       const latest=await supabase.auth.getSession();
       if(!current()||signal.aborted)return;
       if(latest.error||!creatorStudioOwner(uid,latest.data.session?.user.id))throw Error("Account changed.");
       if(!response.ok||!creatorStudioOwner(uid,payload.profile?.id)){setError("Creator Studio is unavailable.");setLoading(false);return;}
       setUserId(uid);
-      setCanManageReels(process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"&&payload.profile.account_type==="player");
+      setCanManageReels((pilot||process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true")&&payload.profile.account_type==="player");
       setAccountNormal(payload.profile.moderation_status==="normal");setProfileReady(true);
       setPubliclyVisible(payload.creator?.is_published===true&&payload.profile.moderation_status==="normal");
       if(payload.creator){
@@ -138,7 +145,7 @@ export default function CreatorStudioPage(){
       <div className="hc-network-hero-actions"><Link className="hc-network-ghost" href="/account#visibility">Main profile privacy</Link>{userId&&publiclyVisible&&<Link className="hc-network-ghost" href={"/creators/"+encodeURIComponent(userId)}>View public showcase</Link>}</div>
     </div><div className="hc-network-score" aria-hidden="true"><span>CREATE</span><strong>HC</strong><small>YOUR STUDIO</small></div></header>
     {canManageReels&&<nav aria-label="Creator Studio sections" className="hc-network-hero-actions"><button type="button" className="hc-network-ghost" aria-pressed={section==="showcase"} onClick={()=>setSection("showcase")}>Showcase</button><button type="button" className="hc-network-ghost" aria-pressed={section==="reels"} onClick={()=>setSection("reels")}>Reels</button></nav>}
-    {canManageReels&&section==="reels"?<ReelWorkspace/>:loading?<p className="hc-network-state" role="status">Loading studio…</p>
+    {canManageReels&&section==="reels"?<ReelWorkspace pilot={canManageReels}/>:loading?<p className="hc-network-state" role="status">Loading studio…</p>
       :error&&!profileReady?<section className="hc-network-state" role="alert">{error}</section>
       :<form onSubmit={e=>void save(e)} className="hc-creator-editor">
         <section className="hc-network-panel">

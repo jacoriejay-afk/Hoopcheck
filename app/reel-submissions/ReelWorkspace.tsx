@@ -6,8 +6,8 @@ import {verified,assertCurrentScope} from "../../lib/verified-scope";
 import VerifiedAccountBoundary from "../../components/VerifiedAccountBoundary";
 import {parseReelSubmissions as parse,parseExactReelSource,confirmReelSubmissionReceipt,reelMutationAcknowledgement,ReelMutationTransportUncertain,approvedHighlightCollection,reelSubmissionId,reelProgressLabel,reelSourceHint,type ReelSubmission as Row} from "../../apps/mobile/src/native/reelSubmissionReceipts";
 import {awaitAbortable} from "../../apps/mobile/src/native/awaitAbortable";
-export default function ReelWorkspace(){
- return <section aria-label="Reel management"><h2>Reels · submissions and review status</h2>{process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true"?<VerifiedAccountBoundary><Panel/></VerifiedAccountBoundary>:<p>Reel submissions are not available yet.</p>}</section>;
+export default function ReelWorkspace({pilot=false}:{pilot?:boolean}={}){
+ return <section aria-label="Reel management"><h2>Reels · submissions and review status</h2>{(pilot||process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true")?<VerifiedAccountBoundary><Panel/></VerifiedAccountBoundary>:<p>Reel submissions are not available yet.</p>}</section>;
 }
 function Panel(){
  const [rows,setRows]=useState<Row[]|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
