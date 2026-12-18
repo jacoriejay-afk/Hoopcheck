@@ -52,7 +52,8 @@ test('remaining JSON POST callers explicitly select redirect-blocking native tra
  }
  const market=read('../src/native/playerMarketTransport.ts');
  assert.match(market,/platform:"native",qa:nativeQaConfig\(\),fetcher:firstPartyJsonFetch/);
- assert.match(market,/MARKET_CLIENT_ACCEPTED:boolean=false/);
+ assert.match(market,/MARKET_CLIENT_ACCEPTED:boolean=process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_MARKET_ENABLED==="true"/);
+ assert.match(market,/enabled:nativeMarketAvailability\(\)==="ready"/);
 });
 test('export and feed JSON contracts reject reported redirects without accepting protected results',async()=>{
  const {requestDurableExport}=await import('../src/native/accountExport.ts');
