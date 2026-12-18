@@ -18,6 +18,7 @@ test("HoopCam photo/video share one labeled rail while keeping original canvas a
  assert.match(photo,/exportEdit\("draft"\)/);assert.match(photo,/exportEdit\("next"\)/);
  assert.match(video,/studioToolsEnabled\?null:visibleTools\[0\]/);
  assert.match(video,/activeTool&&controls\?<ScrollView/);
- assert.match(video,/HoopCamVideoPreview key=\{source\+":"\+previewVersion\}/);
+ assert.match(video,/const previewKey=source\+":"\+previewVersion/);
+ assert.match(video,/HoopCamVideoPreview key=\{previewKey\}/);
  assert.match(video,/disabled=\{busy\|\|!consent\}/);
 });
