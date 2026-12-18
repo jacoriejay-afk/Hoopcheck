@@ -1,7 +1,8 @@
-export type FanGroupCreditArgs={
- p_directory:"men"|"women";p_club:string;p_group:string;p_post:string;
- p_action:"invite"|"accept"|"decline"|"revoke";p_target:string|null;p_expected_invite:string|null;
-};
+type FanGroupCreditScope={p_directory:"men"|"women";p_club:string;p_group:string;p_post:string};
+export type FanGroupCreditArgs=FanGroupCreditScope&(
+ {p_action:"invite";p_recipient_capability:string}|
+ {p_action:"accept"|"decline"|"revoke";p_target:null;p_expected_invite:string}
+);
 export function parseFanGroupCreditMutation(value:unknown):FanGroupCreditArgs|null;
 export function executeFanGroupCreditMutation(options:{enabled:boolean;token:string;payload:unknown;signal:AbortSignal;
  authorize:(token:string)=>Promise<boolean>;rpc:(args:FanGroupCreditArgs,token:string,signal:AbortSignal)=>PromiseLike<{data:unknown;error:unknown}>}

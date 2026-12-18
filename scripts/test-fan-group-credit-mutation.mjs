@@ -4,14 +4,15 @@ import {test} from "node:test";
 import {confirmedFanGroupPending,executeFanGroupCreditMutation,parseFanGroupCreditMutation,parseFanGroupPendingQuery} from "../lib/team-hq/fan-group-credit-mutation.mjs";
 const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const base={directory:"women",clubId:id(1),groupId:id(2),postId:id(3)};
-const invite={...base,action:"invite",kind:"collaboration",targetId:id(4)};
+const recipientCapability="A".repeat(43);
+const invite={...base,action:"invite",kind:"collaboration",recipientCapability};
 const action=(name)=>({...base,action:name,inviteToken:id(5)});
 const signal=new AbortController().signal;
 test("mutation requires exact scope and excludes caller IDs or a second target",()=>{
- for(const value of [null,{...invite,owner:id(4)},{...invite,targetId:"anyone"},{...invite,directory:"womens"},{...invite,kind:"mention"},{...invite,postId:null},{...action("accept"),targetId:id(4)},{...action("status")}]){
+ for(const value of [null,{...invite,owner:id(4)},{...invite,targetId:id(4)},{...base,action:"invite",kind:"collaboration",targetId:id(4)},{...invite,recipientCapability:id(4)},{...invite,recipientCapability:"+".repeat(43)},{...invite,directory:"womens"},{...invite,kind:"mention"},{...invite,postId:null},{...action("accept"),targetId:id(4)},{...action("status")}]){
   assert.equal(parseFanGroupCreditMutation(value),null);
  }
- assert.deepEqual(parseFanGroupCreditMutation(invite),{p_action:"invite",p_directory:"women",p_club:id(1),p_group:id(2),p_post:id(3),p_target:id(4),p_expected_invite:null});
+ assert.deepEqual(parseFanGroupCreditMutation(invite),{p_action:"invite",p_directory:"women",p_club:id(1),p_group:id(2),p_post:id(3),p_recipient_capability:recipientCapability});
  for(const name of ["accept","decline","revoke"])assert.equal(parseFanGroupCreditMutation(action(name)).p_expected_invite,id(5));
 });
 test("hard hold never invokes auth or RPC, and an unverified session never mutates",async()=>{
@@ -40,7 +41,7 @@ test("invalid, private, obsolete and unconfirmed receipts do not expose records 
 test("website source uses a fixed held route, publishable key, and existing verified session",()=>{
  const route=readFileSync(new URL("../app/api/team-hq/fan-group-credits/route.ts",import.meta.url),"utf8");
  assert.match(route,/FAN_GROUP_CREDITS_SERVER_ACCEPTED:boolean=false/);
- assert.match(route,/verifiedMediaSessionState/);assert.match(route,/client\.rpc\("fan_group_scoped_credit_mutate"/);
+ assert.match(route,/verifiedMediaSessionState/);assert.match(route,/client\.rpc\("fan_group_scoped_invite_by_capability"/);assert.doesNotMatch(route,/targetId/);assert.match(route,/client\.rpc\("fan_group_scoped_credit_mutate"/);
  assert.match(route,/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);assert.equal((route.match(/startsWith\("sb_publishable_"\)/g)??[]).length,2);assert.doesNotMatch(route,/SUPABASE_SERVICE_ROLE_KEY/);
 });
 
@@ -64,4 +65,23 @@ test("a Fan Group receipt does not survive loss of the signed session after a su
   rpc:async()=>{writes++;return {data:{ok:true,state:"pending"},error:null};}
  });
  assert.equal(writes,1);assert.equal(result.status,403);assert.equal(result.body.ok,false);
+});
+
+test("legacy raw invite is rejected before authorization; unavailable capabilities have no ID fallback",async()=>{
+ const never=()=>assert.fail("No request expected");
+ const legacy=await executeFanGroupCreditMutation({enabled:true,token:"signed-author",payload:{...base,action:"invite",kind:"collaboration",targetId:id(4)},signal,authorize:never,rpc:never});
+ assert.equal(legacy.status,400);
+ for(const privateReason of ["expired","opted out","wrong group","replayed"]){
+  let calls=0;
+  const response=await executeFanGroupCreditMutation({enabled:true,token:"signed-author",payload:invite,signal,
+   authorize:async token=>token==="signed-author",rpc:async (args,token)=>{
+    calls++;
+    assert.equal(token,"signed-author");
+    assert.equal(args.p_recipient_capability,recipientCapability);
+    assert.equal(Object.hasOwn(args,"p_target"),false);
+    return {data:null,error:{code:"42501",details:privateReason}};
+   }});
+  assert.equal(calls,1);
+  assert.deepEqual(response,{status:403,body:{ok:false,error:"Fan Group action unavailable."}});
+ }
 });

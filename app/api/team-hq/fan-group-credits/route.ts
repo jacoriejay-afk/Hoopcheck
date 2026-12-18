@@ -32,7 +32,16 @@ export async function POST(request:Request){
    },
    // The same verified bearer invokes one fixed RPC; membership/post/nonce and
    // actor are evaluated atomically in the DB. No privileged client or retry.
-   rpc:(args,_jwt,rpcSignal)=>client.rpc("fan_group_scoped_credit_mutate",args).abortSignal(rpcSignal),
+   rpc:(args,_jwt,rpcSignal)=>{
+    if(args.p_action==="invite"){
+     const {p_directory,p_club,p_group,p_post,p_recipient_capability}=args;
+     // Review-only RPC contract: the signed resolver/consume/opt-in recheck
+     // and invite write must be one transaction, with no raw-ID fallback.
+     return client.rpc("fan_group_scoped_invite_by_capability",
+      {p_directory,p_club,p_group,p_post,p_recipient_capability}).abortSignal(rpcSignal);
+    }
+    return client.rpc("fan_group_scoped_credit_mutate",args).abortSignal(rpcSignal);
+   },
   });
   return NextResponse.json(result.body,{status:result.status,headers});
  }catch{return deny(503,"Fan Group request could not be confirmed.");}
