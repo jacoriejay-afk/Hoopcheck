@@ -54,7 +54,14 @@ test("private camera binds its mounted instance to a capture epoch and invalidat
 
 test("highlight preview and explicit share use only the branded receipt and current session",()=>{
  const screen=read("../components/PrivateVideoCapture.tsx"),bridge=read("../src/native/highlightExport.ts");
- assert.match(screen,/purpose!=="highlight"\|\|!highlightRendererAvailable\(\)\|\|!consent/);
+ const action=screen.slice(screen.indexOf('async function highlightAction('),screen.indexOf('async function readCurrentOwnerToken('));
+ assert.match(action,/purpose!=="highlight"\|\|!highlightRendererAvailable\(\)\|\|!\(action==="render"\?approvedRender:consent\)\|\|!local\|\|lock.current\|\|!current\(epoch\)/);
+ assert.match(action,/consent:action==="render"\?approvedRender:consent,stillCurrent,signal:controller.signal/);
+ assert.match(action,/if\(!current\(epoch\)\|\|draft.current!==local\)return false/);
+ const confirm=screen.slice(screen.indexOf('const confirmRender='),screen.indexOf('const confirmDiscardRecording='));
+ assert.match(confirm,/Alert.alert\([\s\S]*ct\("exportAsk"\)/);
+ assert.match(confirm,/if\(draft.current!==original\|\|!current\(epoch\)\|\|lock.current\)return;\s*setConsent\(true\);setTool\(null\);void highlightAction\("render",true\)/);
+ assert.equal([...screen.matchAll(/highlightAction\("render"/g)].length,1);
  assert.match(screen,/receipt.sourceUri!==local/);
  assert.match(screen,/!brandToken\.current\|\|!sameAuthSessionToken\(brandToken\.current,token\)/);
  assert.match(screen,/await renderPrivateHighlight\(local,scope\)/);
