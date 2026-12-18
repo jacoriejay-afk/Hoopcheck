@@ -50,6 +50,7 @@ import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "../components/BrandHeading";
 import { CourtPress } from "../components/CourtPress";
 import { useHaptics } from "../src/native/haptics";
+import { AlertBell } from "../components/AlertBell";
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
@@ -960,7 +961,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           onPress={()=>{if(router.canGoBack())router.back();else router.replace("/");}}
           style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={23} color={theme.foreground}/></Pressable>:null}
         <View style={{flex:1,minWidth:0}}><BrandHeading accessibilityRole="header" size="navigation">HoopFeed</BrandHeading></View>
-        {timelineFullScreen?cameraAction:null}
+        {timelineFullScreen?<>{cameraAction}<AlertBell ink={theme.foreground} /></>:null}
         <Pressable accessibilityRole="button" accessibilityLabel={ft("Full screen")} onPress={()=>{haptic("tab");setImmersive(true);}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="expand-outline" color={theme.accentText} size={22}/></Pressable>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{flexGrow:1}}><View accessibilityRole="tablist" style={{flexGrow:1,flexDirection:"row",gap:3,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
