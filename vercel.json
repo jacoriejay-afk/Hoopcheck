@@ -5,6 +5,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "feature/moderated-comment-media": false,
       "fix/team-review-eligibility": false,
       "fix/build27-final-social-polish": false,
       "fix/player-market-website-release": false,

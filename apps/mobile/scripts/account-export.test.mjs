@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
-import {requestDurableExport,validateExportResponse} from "../src/native/accountExport.ts";
+import {ACCOUNT_EXPORT_SCOPE_HEADER,COMMENT_MEDIA_EXPORT_SCOPE,requestDurableExport,validateExportResponse} from "../src/native/accountExport.ts";
 const id="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222";
 const expiry=new Date(Date.now()+3600000).toISOString();
 const base={id,scope:"owned-records-v1",complete:false,row_count:2,expires_at:expiry};
@@ -37,4 +37,21 @@ test("native export is separately gated, account keyed, uses temporary private c
  assert.match(ui,/new File\(Paths.cache/);assert.match(ui,/Sharing\.shareAsync/);
  assert.match(ui,/if\(file.exists\)file.delete\(\)/);
  assert.doesNotMatch(ui,/AsyncStorage|SecureStore|setPayload|console\./);
+});
+
+test("v9 requires explicit decoder capability and exports only opaque attachment metadata",async()=>{
+ const fixed=Date.now();
+ const row={ordinal:1,section:"own_comment_attachments",data:{comment_id:id,post_id:other,attachment_id:id,media_type:"image/png"}};
+ const v9={...base,scope:COMMENT_MEDIA_EXPORT_SCOPE,row_count:1,rows:[row],next_after:null};
+ assert.throws(()=>validateExportResponse(v9,"download",id,0,fixed));
+ assert.throws(()=>validateExportResponse({...v9,scope:base.scope},"download",id,0,fixed,true));
+ assert.throws(()=>validateExportResponse({...v9,rows:[{...row,data:{...row.data,object_key:"private"}}]},"download",id,0,fixed,true));
+ assert.throws(()=>validateExportResponse({...v9,rows:[{...row,data:{...row.data,media_type:"text/html"}}]},"download",id,0,fixed,true));
+ assert.deepEqual(validateExportResponse(v9,"download",id,0,fixed,true).value.rows,[row]);
+ const result=await requestDurableExport("https://api.test","token","download",id,0,new AbortController().signal,async(_url,init)=>{
+  assert.equal(init.headers[ACCOUNT_EXPORT_SCOPE_HEADER],COMMENT_MEDIA_EXPORT_SCOPE);
+  assert.deepEqual(JSON.parse(init.body),{action:"download",job:id,after:0});
+  return Response.json(v9);
+ },true);
+ assert.equal(result.value.scope,COMMENT_MEDIA_EXPORT_SCOPE);
 });

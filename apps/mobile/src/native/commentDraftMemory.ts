@@ -2,6 +2,9 @@ export const COMMENT_DRAFT_TTL_MS=20*60*1000;
 const LIMIT=12;
 type Entry={text:string;expiresAt:number};
 export type CommentDrafts={owner:string;entries:ReadonlyMap<string,Entry>};
+export function isExpiredCommentDraft(entry: Entry, now = Date.now()): boolean {
+  return entry.expiresAt <= now;
+}
 export function emptyCommentDrafts(owner=""):CommentDrafts {
   return {owner,entries:new Map()};
 }

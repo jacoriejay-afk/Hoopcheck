@@ -1,4 +1,7 @@
 import "react-native-url-polyfill/auto";
+import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
+import { sessionIdOf } from "../../../../lib/auth/mfa-core";
+import { COMMENT_ATTACHMENT_RECEIPT_KEY, createCommentAttachmentReceiptStore } from "../../../../lib/social/comment-attachment-receipts";
 import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
@@ -58,3 +61,19 @@ if (!supabaseConfigurationError && Platform.OS !== "web") {
     else supabase.auth.stopAutoRefresh();
   });
 }
+
+const commentReceiptStorageKey=COMMENT_ATTACHMENT_RECEIPT_KEY;
+const commentReceiptWeb=Platform.OS==="web";
+const commentReceiptEnabled=process.env.EXPO_PUBLIC_HOOPFEED_COMMENT_ATTACHMENTS_ENABLED==="true";
+export const commentAttachmentReceipts=createCommentAttachmentReceiptStore({
+  read:()=>commentReceiptWeb?AsyncStorage.getItem(commentReceiptStorageKey):SecureStore.getItemAsync(commentReceiptStorageKey),
+  write:value=>commentReceiptWeb?AsyncStorage.setItem(commentReceiptStorageKey,value):SecureStore.setItemAsync(commentReceiptStorageKey,value),
+  remove:()=>commentReceiptWeb?AsyncStorage.removeItem(commentReceiptStorageKey):SecureStore.deleteItemAsync(commentReceiptStorageKey),
+  digest:value=>digestStringAsync(CryptoDigestAlgorithm.SHA256,value),
+});
+if(commentReceiptEnabled){
+  supabase.auth.onAuthStateChange((event:string,session:{access_token:string;user:{id:string}}|null)=>{
+    const id=session?.access_token?sessionIdOf(session.access_token):null;
+    commentAttachmentReceipts.observe(event!=="SIGNED_OUT"&&session&&id?{owner:session.user.id,session:id}:null);
+  });
+} else commentAttachmentReceipts.observe(null);

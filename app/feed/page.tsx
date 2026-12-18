@@ -1,4 +1,7 @@
 "use client";
+import { useCommentAttachments } from "../../lib/social/use-comment-attachments";
+import { COMMENT_ATTACHMENT_PATH } from "../../lib/social/comment-attachment";
+import { HoopFeedCommentAttachmentComposer } from "../../components/HoopFeedCommentAttachmentComposer";
 import { socialAuthorDestination } from "../../lib/social/social-profile-route";
 import {findReplyGif,ReplyGif} from "../../components/ReplyGif";
 import {orderCommentThreads} from "../../apps/mobile/src/native/commentThreads";
@@ -16,7 +19,7 @@ import BookmarkCollections from "../../components/BookmarkCollections";
 import HoopFeedDirectShare from "../../components/HoopFeedDirectShare";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {isOfficialHoopCheckAuthor,officialHoopCheckIdentity} from "../../lib/hoopfeed/official-identity";
 import { supabase } from "../../lib/supabase";
@@ -75,6 +78,13 @@ export default function Feed() {
   if(owner===undefined)return <PageShell><main className="page-shell hc-feed-page"><HoopLoading label="Loading HoopFeed..." /></main></PageShell>;
   return <AccountFeed key={owner??"guest"} expectedOwner={owner}/>;
 }
+
+function subscribeCommentMediaVisibility(refresh: () => void) {
+  document.addEventListener("visibilitychange",refresh);
+  return()=>document.removeEventListener("visibilitychange",refresh);
+}
+function commentMediaVisible(){return document.visibilityState==="visible";}
+function commentMediaNotVisible(){return false;}
 
 function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [posts,setPosts]=useState<Post[]>([]);
@@ -205,9 +215,27 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
     finally{attendanceImportPending.current=false;}
   }
 
+  const commentAttachmentsEnabled=process.env.NEXT_PUBLIC_HOOPFEED_COMMENT_ATTACHMENTS_ENABLED==="true";
   const commentActionsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_COMMENT_ACTIONS==="true";
   const [sharedComment,setSharedComment]=useState<string>();
   const [sharedCommentNotice,setSharedCommentNotice]=useState("");
+  const commentMediaForeground=useSyncExternalStore(subscribeCommentMediaVisibility,commentMediaVisible,commentMediaNotVisible);
+  const commentMedia=useCommentAttachments(expectedOwner&&openComments?expectedOwner+":"+openComments:"",
+    (openComments?comments[openComments]??[]:[]).map(row=>row.id),
+    commentAttachmentsEnabled&&Boolean(access)&&commentMediaForeground,async(mode,ids,signal)=>{
+      const session=await verified();
+      if(!session||session.owner!==expectedOwner||!openComments||signal.aborted)throw new Error();
+      const url=new URL(COMMENT_ATTACHMENT_PATH+"/"+mode,window.location.origin).toString();
+      const response=await fetch(url,{method:"POST",credentials:"omit",redirect:"error",cache:"no-store",signal,
+        headers:{Authorization:session.bearer,"Content-Type":"application/json"},
+        body:JSON.stringify(mode==="presence"?{postId:openComments,commentIds:ids}:{postId:openComments,commentId:ids[0]})});
+      await assertCurrentScope(session);
+      if(signal.aborted||document.visibilityState!=="visible")throw new Error();
+      return {response,url,stillCurrent:async()=>{
+        await assertCurrentScope(session);
+        return !signal.aborted&&document.visibilityState==="visible";
+      }};
+    });
   const commentChecks=useCommentChecks(supabase,"hoopfeed",expectedOwner??undefined,openComments??undefined,(openComments?comments[openComments]??[]:[]).map(row=>row.id),commentActionsEnabled&&Boolean(access));
   async function shareComment(post:string,id:string){
     const url=feedCommentUrl(post,id);
@@ -995,6 +1023,13 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
             {c.profiles?.avatar_url ? <img src={c.profiles.avatar_url} alt="" /> : <span className="player-avatar-fallback">HC</span>}
             <div><strong>{c.profiles?.display_name || "Member"}</strong> {now > 0 && Number.isFinite(Date.parse(c.created_at)) && <small className="muted"><time dateTime={c.created_at}>{hoopFeedAge(c.created_at,now,language)}</time></small>}
               {findReplyGif(c.body)?<ReplyGif body={c.body}/>:<p>{socialText(c.body)}</p>}
+              {commentMedia.visible.includes(c.id)&&<button type="button" onClick={()=>commentMedia.opened?.id===c.id?commentMedia.close():commentMedia.open(c.id)}>
+                {commentMedia.opened?.id===c.id?"Close attachment":"View attachment"}</button>}
+              {commentMedia.opened?.id===c.id&&(commentMedia.opened.uri?
+                // This is bounded, authenticated image data; do not request it through an image proxy.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={commentMedia.opened.uri} alt="Comment attachment" style={{width:"100%",maxWidth:320,height:"auto",objectFit:"contain"}}/>:
+                <small role="status">{commentMedia.opened.failed?"Attachment unavailable":"Opening attachment…"}</small>)}
               {commentActionsEnabled&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                 {commentChecks.rows[c.id]&&<button type="button" aria-label="Check comment" aria-pressed={commentChecks.rows[c.id].checked} disabled={commentChecks.pending[c.id]} onClick={()=>void commentChecks.toggle(c.id)}>✓ {commentChecks.rows[c.id].total||""}</button>}
                 <button type="button" aria-label="Share comment" onClick={()=>void shareComment(p.id,c.id)}>Share</button>
@@ -1014,12 +1049,22 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
             Replying to {replyTargets[p.id]?.name} ×</button>}
           {commentErrors[p.id] && <p role="alert">{commentErrors[p.id]} {!comments[p.id] &&
             <button type="button" onClick={() => { void loadComments(p.id); }}>Retry</button>}</p>}
+          <HoopFeedCommentAttachmentComposer key={user.id+":"+p.id} enabled={commentAttachmentsEnabled && p.post_kind==="discussion" && p.expires_at===null && expectedOwner===user.id && attendanceCanWrite}
+            owner={user.id} postId={p.id} parentId={replyTargets[p.id]?.id}
+            text={drafts[p.id]??""} disabled={!!sendingComments[p.id]}
+            onText={value=>setDrafts(current=>({...current,[p.id]:value}))} onRecovered={()=>void loadComments(p.id)}
+            onCommitted={(confirmed,parentId)=>{
+              setDrafts(current=>(current[p.id]??"").trim()===confirmed?{...current,[p.id]:""}:current);
+              setReplyTargets(current=>current[p.id]?.id===parentId?{...current,[p.id]:null}:current);
+              void loadComments(p.id);
+            }}>
           <div><input aria-label="Write a comment" value={drafts[p.id] || ""} maxLength={1000}
             onChange={event => setDrafts(current => ({ ...current, [p.id]: event.target.value }))}
             placeholder={replyTargets[p.id] ? "Write a reply…" : "Add a comment…"} />
             <button type="submit" disabled={!drafts[p.id]?.trim() || isLegacyGifOnlyReply(drafts[p.id] ?? "") || sendingComments[p.id]}>
               {sendingComments[p.id] ? "Sending…" : "Send"}
             </button></div>
+          </HoopFeedCommentAttachmentComposer>
         </form>
       </HoopFeedCommentsDialog>}
     </FeedPostCard>}) : feedLoadFailed ? null : segment === "Following" ? <FeedEmptyState>
