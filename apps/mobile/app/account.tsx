@@ -232,7 +232,7 @@ export default function AccountScreen() {
         <View style={{gap:theme.spacing.md,backgroundColor:theme.background}}>
           <View style={{gap:8}}>
             <View testID="account-member-card" style={{backgroundColor:theme.background,gap:8}}>
-              <View style={{height:ownAppearance?.layout==="compact"?82:ownAppearance?.layout==="showcase"?126:106,backgroundColor:theme.background,overflow:"hidden",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
+              <View style={{height:ownAppearance?.layout==="compact"?82:ownAppearance?.layout==="showcase"?126:106,backgroundColor:theme.background,overflow:"hidden",borderRadius:theme.radius.hero,borderCurve:"continuous",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
                 <LinearGradient pointerEvents="none" accessible={false} colors={["#201611",ownCover?.color||"#A54B24","#2B1B13"]} start={{x:0,y:.7}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
                 <PrivateCoverPhoto key={account.user.id} owner={account.user.id} />
                 <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-25,bottom:-40,width:160,height:160,borderWidth:1,borderColor:"#F4AC79",opacity:.4,borderRadius:80}}/>
@@ -241,7 +241,7 @@ export default function AccountScreen() {
                 </Pressable>
               </View>
               <View style={{marginTop:-34,paddingHorizontal:8,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",gap:8}}>
-                <View style={{padding:3,backgroundColor:theme.background,borderColor:theme.border,borderWidth:1,borderRadius:55}}>
+                <View style={{padding:3,backgroundColor:theme.background,borderColor:theme.accent,borderWidth:2,borderRadius:55}}>
                   <ProfileAvatar deferFallback size={ownAppearance?.layout==="compact"?58:ownAppearance?.layout==="showcase"?87:76} name={name} url={ownIdentity?.avatarUrl ?? null} identityPending={!ownIdentity}/>
                 </View>
               </View>
@@ -280,7 +280,7 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </CourtCardPress> : null}
             </View>
-            {stats?.owner===account.user.id?activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),fontSize:34,lineHeight:40,color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
+            {stats?.owner===account.user.id?activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>

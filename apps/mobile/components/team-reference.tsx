@@ -16,6 +16,7 @@ import { EntityArtwork } from "./EntityArtwork";
 import { NativeWatchButton } from "./NativeWatchButton";
 import { ShareSheet } from "./ShareSheet";
 import { correctionRecordFromPath } from "../src/native/dataCorrection";
+import { TipOffPanel } from "./TipOffPanel";
 import { BrandHeading } from "./BrandHeading";
 import { AppText as Text } from "./AppText";
 
@@ -35,8 +36,7 @@ export function TeamReferenceHero({ team, women = false }: {
   const compactIdentity=width<345||fontScale>1.4;
   const country=team.country ? directoryCountryLabel(language,team.country,countryFlag(team.country)) : null;
   const edge=theme.accentText;
-  return <View testID="team-program-hero" style={{direction,backgroundColor:theme.background,overflow:"hidden",justifyContent:"center",paddingHorizontal:16,paddingVertical:14,gap:9}}>
-    <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-17,top:0,width:106,height:7,backgroundColor:edge,transform:[{skewX:direction==="rtl"?"33deg":"-33deg"}]}}/>
+  return <TipOffPanel testID="team-program-hero" style={{direction,justifyContent:"center",paddingHorizontal:16,paddingVertical:14,gap:9}}>
     <Text style={{color:edge,fontWeight:"800",textTransform:"uppercase",letterSpacing:1,fontSize:11}}>{t(women ? "Women’s basketball" : "Men’s basketball")}</Text>
     <View style={{flexDirection:compactIdentity?"column":"row",alignItems:compactIdentity?"stretch":"center",gap:11}}>
       <EntityArtwork name={team.name} kind={women ? "women" : "teams"} size={69} logoUrl={team.logo_url} logoBg={team.logo_bg} />
@@ -49,7 +49,7 @@ export function TeamReferenceHero({ team, women = false }: {
       {team.league_name ? <Text style={{color:theme.muted,fontSize:12,flex:stackedActions?undefined:1,flexShrink:1,minWidth:0}}>{team.league_name}</Text>:null}
       <View style={{minWidth:0,maxWidth:"100%",flexShrink:1}}><NativeWatchButton targetType="team" targetId={team.id} prominent /></View>
     </View>
-  </View>;
+  </TipOffPanel>;
 }
 
 export function TeamReferenceActions({ id, name, women = false }: { id: string; name: string; women?: boolean }) {

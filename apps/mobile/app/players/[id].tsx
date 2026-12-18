@@ -7,6 +7,7 @@ import { SwipePanel } from "../../components/SwipePanel";
 import {feedInteractionText} from "../../../../lib/mobile-copy/feed-interaction-copy";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import { countryFlag } from "../../src/countryFlag";
+import { TipOffPanel } from "../../components/TipOffPanel";
 import { BrandHeading } from "../../components/BrandHeading";
 import { DetailFacts } from "../../components/DetailFacts";
 import { OwnAffiliations } from "../../components/OwnAffiliations";
@@ -190,9 +191,9 @@ function PlayerProfileDetails({ viewer, id, startPosts }: { viewer: PlayerViewer
           <>
             <View style={styles.hero}>
               <View style={{width:"100%",gap:theme.spacing.sm}}>
-                <View testID="player-registry-hero" style={{minHeight:108,borderTopWidth:2,borderTopColor:theme.accent,paddingVertical:12,gap:8}}>
+                <TipOffPanel testID="player-registry-hero" style={{minHeight:108,paddingVertical:14,gap:10}}>
                   <View style={{flexDirection:compactHero?"column":"row",alignItems:compactHero?"flex-start":"center",gap:11}}>
-                    <View style={{padding:2,borderRadius:60,borderWidth:1,borderColor:theme.accent}}><ProfileAvatar url={player.avatar_url} name={name} size={compactHero?56:72}/></View>
+                    <View style={{padding:2,borderRadius:60,borderWidth:2,borderColor:theme.accent,backgroundColor:theme.surface}}><ProfileAvatar url={player.avatar_url} name={name} size={compactHero?56:72}/></View>
                     <View style={{flex:compactHero?undefined:1,minWidth:0,alignSelf:compactHero?"stretch":"auto",gap:4}}>
                       <BrandHeading accessibilityRole="header" size="hero" accessibilityLabel={name}>{name}</BrandHeading>
                       <Text style={{...theme.type.metadata,color:theme.muted}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
@@ -202,7 +203,7 @@ function PlayerProfileDetails({ viewer, id, startPosts }: { viewer: PlayerViewer
                   {player.id===id&&viewerId?<PublicPremiumProfileBadge viewer={viewerId} profileId={player.id} active={activeScreen&&!offline}/>:null}
                   <FoundingMemberBadge key={viewerId+":"+player.id} userId={player.id} activeScreen={activeScreen&&!offline&&account?.user.id===viewerId} revision={refreshId+revision} publicProfile={player.id!==viewerId} />
                   {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color={theme.accentText}/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:theme.accentText,fontWeight:"800"}}>VERIFIED</Text></View> : null}
-                </View>
+                </TipOffPanel>
                 {player.bio?.trim()?<Text style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>:null}
               </View>
               {activeScreen&&!offline&&account?.user.id===viewerId&&player.id===id?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,followRevision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed} revealInitial={refreshId===0&&revision===0}/>:null}
@@ -218,7 +219,7 @@ function PlayerProfileDetails({ viewer, id, startPosts }: { viewer: PlayerViewer
               <NativeShareCard key={viewerId+":"+player.id} kind="player" id={player.id}/>
               {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/verification")}>Verification Center</Button> : null}
             </View>
-            <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:fontScale>1.15||width<370?"wrap":"nowrap",borderBottomWidth:1,borderColor:theme.border}}>{visibleProfileTabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:profileTab===item}} onPress={()=>{if(item!==profileTab){haptic("tab");setProfileTab(item);}}} style={{minHeight:48,flex:1,minWidth:fontScale>1.15||width<370?110:0,justifyContent:"center",alignItems:"center",borderBottomWidth:2,borderBottomColor:profileTab===item?theme.accent:"transparent"}}><Text style={{color:profileTab===item?theme.accentText:theme.muted,fontWeight:"700",textAlign:"center",fontSize:13}}>{item==="Posts"?feedInteractionText(language,"posts"):nativeFeatureText(language,item)}</Text></Pressable>)}</View>
+            <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:fontScale>1.15||width<370?"wrap":"nowrap",borderBottomWidth:1,borderColor:theme.border}}>{visibleProfileTabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:profileTab===item}} onPress={()=>{if(item!==profileTab){haptic("tab");setProfileTab(item);}}} style={{minHeight:48,flex:1,minWidth:fontScale>1.15||width<370?110:0,justifyContent:"center",alignItems:"center",paddingHorizontal:6,paddingVertical:6,borderRadius:10,backgroundColor:profileTab===item?theme.accentSurface:"transparent",borderBottomWidth:2,borderBottomColor:profileTab===item?theme.accent:"transparent"}}><Text style={{color:profileTab===item?theme.accentText:theme.muted,fontWeight:"700",textAlign:"center",fontSize:13}}>{item==="Posts"?feedInteractionText(language,"posts"):nativeFeatureText(language,item)}</Text></Pressable>)}</View>
             <SwipePanel tabs={visibleProfileTabs} value={profileTab} onChange={setProfileTab} style={{minHeight:180}}>
             {profileTab==="Posts"&&activeScreen&&!offline&&canReadPosts?<NativeProfilePosts key={JSON.stringify([viewerId,id,refreshId,revision])} viewerId={viewerId} profileId={id}/>:null}
             <View style={{display:profileTab==="Career Passport"?"flex":"none"}}><GlassCard style={styles.card}>

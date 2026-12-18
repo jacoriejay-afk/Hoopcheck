@@ -123,7 +123,9 @@ export const TabBar=memo(function TabBar(){
             android_ripple={android?{color:theme.glassBrandTint,borderless:false}:undefined}
             style={({pressed})=>({flex:1,minWidth:0,minHeight:54,paddingVertical:android?3:0,alignItems:"center",justifyContent:"center",borderRadius:24,overflow:android?"hidden":"visible",opacity:pressed&&!android ? .75 : 1})}>
             <View style={{width:item.id==="camera"?44:android?54:40,height:item.id==="camera"?44:android?30:38,borderRadius:item.id==="camera"&&android?14:22,
-              backgroundColor:item.id==="camera"&&!cameraUnavailable?cameraFill:current?theme.chrome.selected:"transparent",alignItems:"center",justifyContent:"center"}}>
+              backgroundColor:item.id==="camera"&&!cameraUnavailable?cameraFill:current?theme.chrome.selected:"transparent",
+              borderWidth:!android&&(current||item.id==="camera"&&!cameraUnavailable)?StyleSheet.hairlineWidth:0,
+              borderColor:item.id==="camera"&&!cameraUnavailable?"rgba(255,255,255,.42)":theme.glassBorder,alignItems:"center",justifyContent:"center"}}>
               <DockGlyph icon={item.icon} active={item.active} current={current} reduced={reduced}
                 ink={item.id==="camera"&&!cameraUnavailable?cameraInk:current&&!android?theme.accentText:theme.foreground}
                 quiet={item.id==="camera"&&!cameraUnavailable?cameraInk:android?theme.muted:theme.foreground}/>
@@ -145,7 +147,7 @@ export const TabBar=memo(function TabBar(){
       {split?<View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
         style={[StyleSheet.absoluteFillObject,{flexDirection:"row",direction:nativeDirection(language),gap:8}]}>
         <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4}}>{null}</GlassSurface>
-        <GlassSurface navigation fixedBackdrop clearChrome testID="tip-off-profile-glass" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1}}>{null}</GlassSurface>
+        <GlassSurface navigation branded fixedBackdrop clearChrome testID="tip-off-profile-glass" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1}}>{null}</GlassSurface>
       </View>:null}
       <View pointerEvents="box-none" style={{flex:split?4:1,flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:split?5:0}}>
         {tabs.filter(item=>!split||item.id!=="profile").map(renderTab)}

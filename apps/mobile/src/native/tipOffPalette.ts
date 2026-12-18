@@ -21,3 +21,18 @@ const materialDark = {
 export function tipOffPalette(isDark: boolean, platform: string) {
   return platform === "android" ? (isDark ? materialDark : materialLight) : isDark ? dark : light;
 }
+
+/** Opaque editorial finishes for reading surfaces; live glass stays in the chrome. */
+export function tipOffFinish(isDark: boolean, platform: string) {
+  const palette = tipOffPalette(isDark, platform);
+  return {
+    heroStart: isDark ? "#322723" : "#FFF1E6",
+    heroEnd: palette.surface,
+    outline: isDark ? "#61504A" : "#DCC3B4",
+    inset: isDark ? "#1C1F26" : "#F9F4EF",
+    skeleton: palette.elevatedSurface,
+    selection: palette.accentSurface,
+    rim: isDark ? "rgba(255,177,130,.56)" : "rgba(179,67,19,.42)",
+    highlight: isDark ? "rgba(255,255,255,.36)" : "rgba(255,255,255,.95)",
+  } as const;
+}
