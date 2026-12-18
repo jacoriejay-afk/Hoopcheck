@@ -1,5 +1,5 @@
 import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
-import {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock} from "../src/native/mainDock.ts";
+import {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap} from "../src/native/mainDock.ts";
 import {effectiveDockLayout} from "../src/native/main-dock-preference.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
 import {chromeReflectionColors,courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
@@ -21,15 +21,17 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url), 'utf8');
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
-async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro"}={}) {
+async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro",supportedGlass=false,reduceTransparency=true,finish="system",reduceMotion=true}={}) {
   const navigations = [];
   const alerts = [];
+  const feedback = [];
+  const animations = [];
   const exports = {};
   const stubs = {
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
     '../src/native/languageCopy': {nativeDirection},
-    '../src/native/mainDock': {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock},
+    '../src/native/mainDock': {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap},
     '../src/native/main-dock-preference': {effectiveDockLayout},
     '../src/native/use-main-dock-preference': {useMainDockPreference: owner=>({layout:owner?layout:'standard'})},
     '../src/native/cameraCapture': {nativeCameraEnabled:enabled},
@@ -40,8 +42,8 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/courtChrome': {chromeReflectionColors,courtChrome,courtChromeOpacity},
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
-    'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => false, isLiquidGlassAvailable: () => false },
-    'react-native': { Alert: { alert:(...args)=>alerts.push(args) }, Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => true : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
+    'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => supportedGlass, isLiquidGlassAvailable: () => supportedGlass },
+    'react-native': { Alert: { alert:(...args)=>alerts.push(args) }, Platform: { OS: platform }, StyleSheet: { absoluteFill: {}, hairlineWidth: 1, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style }, AccessibilityInfo: { isReduceTransparencyEnabled: platform === "ios" ? async () => reduceTransparency : undefined, addEventListener: () => ({ remove() {} }) }, Keyboard: { addListener: () => ({ remove() {} }) }, Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children), Text: 'Text', View: 'View' },
     'react-native-gesture-handler': {
       GestureDetector: 'GestureDetector',
       Gesture: { Pan: () => {
@@ -63,12 +65,12 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
       __esModule: true, default: { View: 'AnimatedView' },
       useAnimatedStyle: fn => fn(), useSharedValue: value => React.useRef({value,get(){return this.value;},set(next){this.value=next;}}).current,
       Easing: {out: fn=>fn,cubic: value=>value}, cubicBezier: (...args)=>args,
-      cancelAnimation: () => {}, withSpring: value => value, withTiming: value => value, withSequence: (...values) => values[values.length - 1],
+      cancelAnimation: () => {}, withSpring: value => { animations.push(["spring",value]);return value; }, withTiming: value => { animations.push(["timing",value]);return value; }, withSequence: (...values) => values[values.length - 1],
     },
-    '../src/motion/Provider': { useMotionSetting: () => true },
+    '../src/motion/Provider': { useMotionSetting: () => reduceMotion },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
-    '../src/native/haptics': { useHaptics: () => () => {} },
-    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:"system"}, navigationShadow: {shadowOpacity:.09}, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
+    '../src/native/haptics': { useHaptics: () => value => feedback.push(value) },
+    '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
     '../../../lib/mobile-copy/messaging-copy': { messagingCopy },
     '../src/native/network': { useNetwork: () => ({ offline }) },
@@ -80,7 +82,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
   load(source,exports);
   let tree;
   await act(async () => { tree = create(React.createElement(exports.TabBar)); });
-  return { tree, navigations, alerts };
+  return { tree, navigations, alerts, animations, feedback };
 }
 
 
@@ -121,10 +123,10 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
   const {tree}=await render("player","/dashboard","web");
   try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
 });
-test("iOS main routes float one dock with reserved scroll clearance; secondary routes remain in flow and immersive routes hide it",async()=>{
-  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/messages","/settings","/appearance","/account/attendance","/account/personal-attendance","/teams","/coaches","/leagues","/womens","/womens/leagues","/players","/connections","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
+test("only inset-safe scroll routes can float the dock; immersive chat, Reels and camera hide it",async()=>{
+  for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/search","/account","/messages","/feed","/settings","/appearance","/account/attendance","/account/personal-attendance","/teams","/leagues","/womens","/womens/leagues","/coaches","/players","/connections"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/feed","/search","/account"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
@@ -181,38 +183,78 @@ test("custom dock retains its center camera and chat, selects Feed and keeps den
 });
 
 
-test("floating iOS Home dock has a matching scroll reservation and transparent surround",async()=>{
-  const home=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
-  assert.match(home,/paddingBottom:insets.bottom\+100/);
-  const {tree}=await render("player","/dashboard");
-  try{const dock=tree.root.findByProps({testID:"native-tab-bar"});assert.equal(dock.props.style.backgroundColor,"transparent");assert.equal(dock.props.pointerEvents,"box-none");assert.equal(dock.props.style.bottom,0);}finally{await act(async()=>tree.unmount());}
+test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on the dock", async()=>{
+  for (const reduceTransparency of [false,true]){
+    const {tree}=await render("player","/dashboard","ios",0,false,{supportedGlass:true,reduceTransparency});
+    try {
+      const dock=tree.root.findByProps({testID:"native-tab-bar"});
+      const glass=dock.findAllByType("GlassView");
+      assert.equal(dock.props.pointerEvents,"box-none");
+      assert.equal(dock.props.style.backgroundColor,undefined);
+      assert.equal(dock.props.style.opacity,undefined);
+      assert.equal(glass.length,reduceTransparency?0:2);
+      if(!reduceTransparency){
+        assert.ok(glass.every(view=>view.props.glassEffectStyle==="clear"));
+        assert.equal(dock.findAllByType("LinearGradient").length,0);
+      }
+    } finally {await act(async()=>tree.unmount());}
+  }
 });
 
-
-test("every floating main route reserves bottom content clearance; full screen chat and reels keep their controls",()=>{
- const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
- assert.match(read("../app/account.tsx"),/paddingBottom:Platform.OS==="ios"\?100:theme.spacing.xl/);
- assert.match(read("../app/search.tsx"),/paddingBottom: 100/);
- assert.match(read("../app/messages.tsx"),/paddingBottom:embedded\?120:Platform.OS==="ios"\?100:35/);
- assert.match(read("../app/messages.tsx"),/useNativeChromeHidden\(!embedded&&opened\)/);
- assert.match(read("../app/feed.tsx"),/paddingBottom: focusedPost\|\|immersive\?24:Platform.OS==="ios"\?100:32/);
- assert.match(read("../app/feed.tsx"),/useNativeChromeHidden\(focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
+test("Android uses labeled tabs and ripple without loading either iOS glass panel", async()=>{
+  const {tree}=await render("player","/dashboard","android",0,false,{supportedGlass:true,reduceTransparency:false});
+  try {
+    assert.equal(tree.root.findAllByType("GlassView").length,0);
+    assert.equal(tree.root.findAllByProps({testID:"tip-off-profile-glass"}).length,0);
+    assert.deepEqual(tree.root.findAllByType("Text").map(text=>text.props.children),["Home","Explore","HoopCam","HoopChat","Profile"]);
+    assert.ok(tree.root.findAllByType("Pressable").every(tab=>tab.props.android_ripple&&tab.props.accessibilityRole==="tab"));
+  }finally{await act(async()=>tree.unmount());}
 });
 
-
-test("floating settings and attendance screens reserve bottom safe-area clearance",()=>{
- for(const path of ["../app/settings.tsx","../app/appearance.tsx","../app/account/attendance.tsx","../app/account/personal-attendance.tsx"]){
-  const source=readFileSync(new URL(path,import.meta.url),"utf8");
-  assert.match(source,/useSafeAreaInsets\(\)/);
-  assert.match(source,/paddingBottom:\s*Platform.OS==="ios"\?insets.bottom\+100/);
- }
+test("iOS can explicitly choose tinted or solid; older iOS still uses blur", async()=>{
+  const cases=[
+    {finish:"tinted",supportedGlass:true,native:2,blur:0,style:"regular"},
+    {finish:"solid",supportedGlass:true,native:0,blur:0},
+    {finish:"system",supportedGlass:false,native:0,blur:2},
+  ];
+  for(const entry of cases){
+    const {tree}=await render("player","/dashboard","ios",0,false,{...entry,reduceTransparency:false});
+    try {
+      const views=tree.root.findAllByType("GlassView");
+      assert.equal(views.length,entry.native,entry.finish);
+      assert.equal(tree.root.findAllByType("BlurView").length,entry.blur,entry.finish);
+      if(entry.style)assert.ok(views.every(view=>view.props.glassEffectStyle===entry.style));
+      if(entry.finish==="solid"){
+        const wrapper=tree.root.findAllByType("View").find(node=>node.props.testID==="court-bottom-chrome");
+        assert.notEqual(wrapper.props.style[0].backgroundColor,"transparent");
+      }
+    }finally{await act(async()=>tree.unmount());}
+  }
 });
 
+test("iOS press compresses and springs back without delaying navigation or altering glass", async()=>{
+  for(const [platform,reduceMotion] of [["ios",false],["ios",true],["android",false]]){
+    const {tree,navigations,animations,feedback}=await render("player","/dashboard",platform,0,false,{
+      supportedGlass:true,reduceTransparency:false,reduceMotion,
+    });
+    try {
+      const tab=tree.root.findAllByType("Pressable").find(node=>node.props.testID==="orange-dock-explore");
+      assert.ok(tab.props.style({pressed:false}).minHeight>=44);
+      await act(async()=>tab.props.onPressIn());
+      assert.deepEqual(navigations,[]);
+      await act(async()=>tab.props.onPressOut());
+      await act(async()=>tab.props.onPress());
+      assert.deepEqual(navigations,["/search"]);
+      assert.deepEqual(feedback,["tab"]);
+      assert.deepEqual(animations,platform==="ios"&&!reduceMotion?[["timing",.92],["spring",1]]:[]);
+      assert.equal(tree.root.findAllByType("GlassView").length,platform==="ios"?2:0);
+    }finally{await act(async()=>tree.unmount());}
+  }
+});
 
-test("directory and connections lists preserve iOS floating dock clearance",()=>{
- for(const path of ["../components/TeamDirectoryScreen.tsx","../components/LeagueDirectoryScreen.tsx","../app/coaches.tsx","../app/players.tsx"]){
-  const source=readFileSync(new URL(path,import.meta.url),"utf8");
-  assert.match(source,/contentContainerStyle=\{\[styles.list,Platform.OS==="ios"\?\{paddingBottom:100\}:null\]\}/);
- }
- assert.match(readFileSync(new URL("../app/connections.tsx",import.meta.url),"utf8"),/paddingBottom:Platform.OS==="ios"\?100:theme.spacing.lg/);
+// A reel opened within Feed must hide the native dock as well as the dedicated Reels route.
+test("embedded iOS reels preserve immersive controls and Feed uses dock-aware clearance",()=>{
+ const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ assert.match(feed,/useNativeChromeHidden\(focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
+ assert.match(feed,/paddingBottom: focusedPost\|\|immersive\?24:32\+\(usesFloatingMainDock\("\/feed",Platform.OS\)\?mainDockScrollClearance:0\)/);
 });

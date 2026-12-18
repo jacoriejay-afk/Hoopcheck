@@ -5,7 +5,7 @@ import {appTextFont} from "../src/native/appTextFont.ts";
 test("mobile screen copy uses the installed family and preserves hierarchy",()=>{
  assert.equal(appTextFont(true,"Find a team",{}),"HCBarlow");
  assert.equal(appTextFont(true,"Club name",{weight:"600"}),"HCBarlowSemi");
- assert.equal(appTextFont(true,"Recruiter HQ",{heading:true}),"HCBarlowCondensed");
+ assert.equal(appTextFont(true,"Recruiter HQ",{heading:true}),"HoopCheckDisplay");
  assert.equal(appTextFont(true,"Special title",{weight:"900"}),null);
 });
 test("brand overrides, inline style inheritance, and unavailable script glyphs stay native",()=>{
@@ -40,7 +40,7 @@ test("real text wrapper forwards accessibility and scaling props and leaves nest
    React.createElement(AppText,{testID:"rtl",style:{writingDirection:"rtl"}},"أهلا")
   )))});
  const node=id=>tree.root.findAllByType("Text").find(x=>x.props.testID===id);
- assert.equal(flatten(node("header").props.style).fontFamily,"HCBarlowCondensed");
+ assert.equal(flatten(node("header").props.style).fontFamily,"HoopCheckDisplay");
  assert.equal(node("header").props.allowFontScaling,true);
  assert.equal(flatten(node("header").props.style).fontSize,21);
  assert.equal(flatten(node("parent").props.style).fontFamily,"HoopCheckDisplay");

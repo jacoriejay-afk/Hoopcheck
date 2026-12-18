@@ -24,7 +24,7 @@ test("the dock animates its glyph, preserves immediate peer navigation, and resp
   const dock=read("../components/TabBar.tsx"),root=read("../app/_layout.tsx");
   assert.match(dock,/reduced\?\{\}:\{\s*transitionProperty:\["opacity","transform"\]/);
   assert.match(dock,/router\.navigate\(mainDockRoutes\[item.id\]\)/);
-  assert.match(root,/reduced \? "none" : peerRoutes\.has\(route\.name\) \? "fade"/);
+  assert.match(root,/reduced \|\| peerRoutes\.has\(route\.name\) \? "none"/);
   assert.match(root,/gestureEnabled: !peerRoutes\.has\(route\.name\) && !entryRoutes\.has\(route\.name\)/);
   assert.match(root,/contentStyle: \{ backgroundColor: theme\.background \}/);
 });

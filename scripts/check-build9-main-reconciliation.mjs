@@ -50,7 +50,7 @@ for(const required of [
   "blockAccount(","hideCreator(","hideReel(","blockedCreators.failed",
   "hoopcheck:reels:hidden:","hoopcheck:reels:muted-creators:"
 ]) assert.ok(feed.includes(required),"Arena HoopFeed lost UI/moderation feature: "+required);
-assert.match(read("apps/mobile/components/OrangeIdentityHeader.tsx"), /<GlassSurface navigation branded fixedBackdrop court/);
+assert.match(read("apps/mobile/components/OrangeIdentityHeader.tsx"), /<GlassSurface navigation branded fixedBackdrop clearChrome/);
 const feedCopy=read("lib/mobile-copy/feed-accessibility-copy.ts");
 assert.match(feedCopy,/en:\["Create HoopFeed post","Report this Reel","Block this HoopCheck account"/);
 assert.match(feed,/accessibilityLabel=\{feedLabel\("reportReel"\)\} onPress=\{\(\) => router.push\(\{pathname:"\/account\/support",params:\{reportReel:post.id\}\}\)\}/);

@@ -2,45 +2,43 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getThemePreference, getServerThemePreference, setThemePreference, subscribeThemePreference, themeIsDark } from '../src/native/themePreference.ts';
 import { restorePreferences, createPreferenceWriter, defaultPreferences } from '../src/native/preferenceStore.ts';
-test('explicit appearance overrides the device and system appearance follows it', () => {
-  for (const system of ['light','dark',null,undefined]) {
-    assert.equal(themeIsDark('light',system),false);
-    assert.equal(themeIsDark('dark',system),true);
-    assert.equal(themeIsDark('midnight',system),true);
-    assert.equal(themeIsDark('system',system),system!=='light');
+test('the two Tip-Off appearances choose status bar and keyboard ink', () => {
+  {
+    assert.equal(themeIsDark('light'),false);
+    assert.equal(themeIsDark('dark'),true);
   }
 });
 test('all theme subscribers update together and cleanup removes the listener', () => {
-  setThemePreference('system'); const seen=[];
+  setThemePreference('light'); const seen=[];
   const remove=subscribeThemePreference(()=>seen.push(getThemePreference()));
   setThemePreference('dark'); setThemePreference('dark'); setThemePreference('light');
-  remove(); setThemePreference('system');
+  remove(); setThemePreference('dark');
   assert.deepEqual(seen,['dark','light']);
-  assert.equal(getServerThemePreference(),'system');
+  assert.equal(getServerThemePreference(),'dark');
 });
-test('legacy and malformed saved appearance default to system', () => {
-  assert.equal(restorePreferences('{}').theme,'system');
+test('legacy and unsupported choices fall back to Tip-Off Dark', () => {
+  assert.equal(restorePreferences('{}').theme,'dark');
   assert.equal(restorePreferences('{"theme":"dark"}').theme,'dark');
   assert.equal(restorePreferences('{"theme":"light"}').theme,'light');
-  assert.equal(restorePreferences('{"theme":"midnight"}').theme,'midnight');
-  assert.equal(restorePreferences('{"theme":"unknown"}').theme,'system');
+  assert.equal(restorePreferences('{"theme":"midnight"}').theme,'dark');
+  assert.equal(restorePreferences('{"theme":"unknown"}').theme,'dark');
 });
 test('failed theme save cannot change a later unrelated persisted setting', async () => {
   let fail=true;
   const writer=createPreferenceWriter(defaultPreferences,async()=>{if(fail){fail=false;throw new Error('Storage unavailable');}});
-  await assert.rejects(writer.update({theme:'dark'}));
+  await assert.rejects(writer.update({theme:'light'}));
   const next=await writer.update({haptics:false});
-  assert.equal(next.theme,'system');
+  assert.equal(next.theme,'dark');
 });
 
-test('Midnight appearance persists without changing the app lock', async () => {
+test('Light appearance persists without changing the app lock', async () => {
   let stored;
   const writer = createPreferenceWriter({...defaultPreferences,appLock:true}, async next => { stored=JSON.stringify(next); });
-  await writer.update({theme:'midnight'});
+  await writer.update({theme:'light'});
   const restored=restorePreferences(stored);
-  assert.equal(restored.theme,'midnight');
+  assert.equal(restored.theme,'light');
   assert.equal(restored.appLock,true);
-  setThemePreference('midnight');
-  assert.equal(getThemePreference(),'midnight');
-  setThemePreference('system');
+  setThemePreference('light');
+  assert.equal(getThemePreference(),'light');
+  setThemePreference('dark');
 });
