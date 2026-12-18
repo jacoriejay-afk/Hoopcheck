@@ -5,6 +5,7 @@ const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@el
 const read=(p)=>readFileSync(new URL("../supabase/candidates/"+p+".sql",import.meta.url),"utf8");
 const baseline=read("hoopgroups_private_access_review_only");
 const candidate=read("hoopgroups_group_credits_review_only");
+const signedCandidate=read("hoopgroups_group_credit_signed_api_review_only");
 const helpers=["active","enabled","bilateral_block","contact"].map(name=>{
  const start=baseline.indexOf("CREATE FUNCTION hoopcheck_group_access."+name+"(");
  assert.ok(start>=0);
@@ -17,6 +18,7 @@ test("Group credits keep approval, invitation and signed public-channel membersh
  await db.exec(`
  CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;
  CREATE SCHEMA auth; CREATE SCHEMA hoopcheck_group_access; CREATE SCHEMA hoopcheck_security; CREATE SCHEMA hoopcheck_deletion_private;
+ CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql AS $jwt$SELECT jsonb_build_object('role','authenticated','sub',current_setting('fixture.actor',true))||coalesce(nullif(current_setting('fixture.jwt',true),'')::jsonb,'{}'::jsonb)$jwt$;
  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$SELECT nullif(current_setting('fixture.actor',true),'')::uuid$$;
  CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql AS $$SELECT current_setting('fixture.session',true)='active'$$;
  CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql AS $$SELECT current_setting('fixture.mfa',true)='true'$$;
@@ -39,7 +41,10 @@ test("Group credits keep approval, invitation and signed public-channel membersh
  INSERT INTO public.hoop_group_posts VALUES('${post}','${a}','${channel}','approved',null);
  INSERT INTO public.player_contact_requests VALUES('${a}','${b}','accepted');
  `+helpers);
- await db.exec(candidate);
+ await db.exec(candidate);await db.exec(signedCandidate);
+ // The candidate grants nothing. Exercise the authentic wrappers only by
+ // adding disposable grants to the fixture after checking blank privileges.
+ assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.invite_hoop_group_credit(uuid,uuid,uuid,uuid,text)','EXECUTE') AS ok")).rows[0].ok,false);
  const actor=async who=>db.query("SELECT set_config('fixture.actor',$1,false),set_config('fixture.session','active',false),set_config('fixture.mfa','true',false)",[who]);
  const value=(sql,args)=>db.query(sql,args).then(r=>r.rows[0].v);
  const apply=(intent,partner=b)=>value("SELECT hoopcheck_group_credits.apply($1,$2,$3,$4,$5) v",[space,channel,post,partner,intent]);
@@ -99,6 +104,29 @@ test("Group credits keep approval, invitation and signed public-channel membersh
  await actor(b);assert.equal(await apply("remove"),true);assert.deepEqual(await labels(),[]);
  await actor(a);assert.equal(await apply("invite"),false);
  await db.exec("SET ROLE authenticated");await assert.rejects(labels(),/permission denied/);await db.exec("RESET ROLE");
+ const wrapperPost=id(50);
+ await db.query("INSERT INTO public.hoop_group_posts VALUES($1,$2,$3,'approved',null)",[wrapperPost,a,channel]);
+ await db.exec("UPDATE hoopcheck_group_credits.credits SET created_at=now()-interval '2 hours',expires_at=now()-interval '1 second';"+
+  "GRANT EXECUTE ON FUNCTION public.invite_hoop_group_credit(uuid,uuid,uuid,uuid,text),public.decide_hoop_group_credit(uuid,uuid,uuid,text),public.pending_hoop_group_credits(uuid,uuid) TO authenticated;");
+ const signedInvite=()=>value("SELECT public.invite_hoop_group_credit($1,$2,$3,$4,'collaboration') v",[space,channel,wrapperPost,b]);
+ const signedPending=()=>value("SELECT public.pending_hoop_group_credits($1,$2) v",[space,channel]);
+ const signedDecision=(token,intent,group=space)=>value("SELECT public.decide_hoop_group_credit($1,$2,$3,$4) v",[group,channel,token,intent]);
+ await actor(a);await db.exec("SET ROLE authenticated");
+ await db.query("SELECT set_config('fixture.jwt',$1,false)",['{"client_id":"thirdparty"}']);assert.equal(await signedInvite(),null);
+ await db.query("SELECT set_config('fixture.jwt',$1,false)",['{}']);assert.deepEqual(await signedInvite(),{ok:true,state:"pending"});
+ assert.deepEqual(await signedPending(),[]);
+ await db.exec("RESET ROLE");await actor(b);await db.exec("SET ROLE authenticated");
+ const invite=(await signedPending()).find(x=>x.kind==="collaboration");
+ assert.ok(invite);assert.equal(invite.authorLabel,"Owner");
+ assert.deepEqual(Object.keys(invite).sort(),["authorLabel","expiresAt","inviteToken","kind"]);
+ assert.equal(await signedDecision(invite.inviteToken,"accept",id(99)),null);
+ await db.exec("RESET ROLE");await actor(c);await db.exec("SET ROLE authenticated");
+ assert.equal(await signedDecision(invite.inviteToken,"accept"),null);
+ await db.exec("RESET ROLE");await actor(b);await db.exec("SET ROLE authenticated");
+ assert.deepEqual(await signedDecision(invite.inviteToken,"accept"),{ok:true,state:"accepted"});
+ assert.equal(await signedDecision(invite.inviteToken,"decline"),null);
+ assert.ok(!(await signedPending()).some(x=>x.inviteToken===invite.inviteToken));
+ await db.exec("RESET ROLE");
  await db.query("DELETE FROM public.profiles WHERE id=$1",[b]);
  assert.equal(await value("SELECT count(*)::int v FROM hoopcheck_group_credits.credits"),0);
  }finally{await db.close();}

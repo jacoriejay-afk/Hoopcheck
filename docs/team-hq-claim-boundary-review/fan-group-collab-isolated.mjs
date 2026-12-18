@@ -60,7 +60,32 @@ try {
  await actor(X);await denied(()=>list());await denied(()=>consent('accept',null,invitation.inviteId));
  await actor(S);await denied(()=>consent('accept',null,invitation.inviteId));
  await actor(B);await denied(()=>consent('accept',null,I(99)));
- assert.deepEqual(await consent('accept',null,invitation.inviteId),{...invitation,status:'accepted'});
+ const rpc=(op,target=null,nonce=null)=>value('select public.fan_group_scoped_credit_mutate($1,$2,$3,$4,$5,$6,$7)','men',M,G,P,op,target,nonce);
+ const pending=()=>value('select public.fan_group_scoped_pending_credit($1,$2,$3,$4)','men',M,G,P);
+ await actor(A);assert.deepEqual(await pending(),{ok:true,invite:null});await denied(()=>rpc('decline',null,invitation.inviteId));
+ await actor(S);assert.deepEqual(await pending(),{ok:true,invite:null});
+ await actor(B);const exact=(await pending()).invite;
+ assert.deepEqual(Object.keys(exact).sort(),['authorLabel','expiresAt','inviteToken','kind']);
+ assert.equal(exact.inviteToken,invitation.inviteId);assert.equal(exact.kind,'collaboration');assert.equal(exact.authorLabel,'clubinsider');
+ await db.query("update private.fan_group_collab_invites set expires_at=clock_timestamp()-interval '1 second' where post_id=$1",[P]);
+ assert.deepEqual(await pending(),{ok:true,invite:null});await denied(()=>rpc('accept',null,invitation.inviteId));
+ await actor(A);await rpc('invite',B);const current=await consent('status');
+ await actor(B);await denied(()=>rpc('revoke',null,current.inviteId));
+ assert.deepEqual(await rpc('decline',null,current.inviteId),{ok:true,state:'declined'});
+ assert.deepEqual(await rpc('decline',null,current.inviteId),{ok:true,state:'declined'});
+ await denied(()=>rpc('accept',null,invitation.inviteId));
+ await actor(A);
+ assert.deepEqual(await rpc('invite',B),{ok:true,state:'pending'});
+ const replacement=await consent('status');assert.notEqual(replacement.inviteId,invitation.inviteId);
+ await actor(B);await denied(()=>rpc('accept',null,invitation.inviteId));
+ assert.deepEqual(await rpc('accept',null,replacement.inviteId),{ok:true,state:'accepted'});
+ await denied(()=>rpc('decline',null,replacement.inviteId));
+ assert.deepEqual(await rpc('revoke',null,replacement.inviteId),{ok:true,state:'revoked'});
+ assert.deepEqual(await rpc('revoke',null,replacement.inviteId),{ok:true,state:'revoked'});
+ assert.equal((await list()).collaborator,null);
+ await actor(A);await rpc('invite',B);
+ const last=await consent('status');await actor(B);
+ assert.deepEqual(await consent('accept',null,last.inviteId),{...last,status:'accepted'});
  await actor(S);assert.equal((await list()).collaborator,'prohooper');
  await db.query('insert into user_blocks values ($1,$2)',[B,S]);
  assert.deepEqual(await list(),{mentions:[],collaborator:null});
@@ -79,7 +104,7 @@ try {
  assert.equal(await value('select count(*)::int from private.fan_group_collab_invites'),0);
  assert.deepEqual(await list(),{mentions:[],collaborator:null});
  for(const role of ['anon','authenticated','service_role']){
-  await db.exec('set role '+role);await denied(()=>list());await denied(()=>db.query('select * from private.fan_group_collab_invites'));await db.exec('reset role');
+  await db.exec('set role '+role);await denied(()=>list());await denied(()=>rpc('accept',null,last.inviteId));await denied(()=>pending());await denied(()=>db.query('select * from private.fan_group_collab_invites'));await db.exec('reset role');
  }
  console.log('PASS scoped Fan Groups tagging, invite consent, membership/block/erasure, exact post and role boundaries');
 }finally{await db?.close();rmSync(root,{recursive:true,force:true})}

@@ -29,3 +29,11 @@ A tag and a co-author credit are different. A tag can identify someone after con
 ### Held read integration
 
 The HoopGroups draft contains an ungranted database projection and an unrouted, caller-bearer-only reader. Fan Groups has optional, scope-checked credit rendering in the existing signed history contract, hardcoded off. These adapters deliberately expose neither an invite authoring UI, inbox nor a production endpoint. Before enabling: install only approved schema after actual-schema review; integrate account export and erasure; complete server-owned member picking, invitation and revocation; and verify signed web and iPhone access/consent across the exact group or club. Synthetic tests are not production acceptance.
+
+
+### Signed invite and consent candidate
+
+- HoopGroups uses /api/hoopgroups/credits. A signed author can propose a tag or credit for an already-eligible member in the exact space, channel and post. GET returns the recipient’s eligible pending items only; accepting or declining uses the opaque invitation token. The transaction rechecks access; it cannot reinterpret a stale invitation as consent after membership, block or post changes.
+- Fan Groups uses /api/team-hq/fan-group-credits. The same invitation lifecycle is scoped to the exact directory, club, group and post. The recipient-only GET shows no raw account IDs. Only existing authorized parties can revoke the credit; this grants nobody club or moderation authority.
+- Both clients pin the signed-in account and exact active view, never replay ambiguous writes, and display a state change only for an exact server confirmation. They do not expose an unaccepted credit in public post content.
+- These are held source paths. The client acceptance switch remains false; there is no mounted action or expanded identity picker. SQL is review-only and does not grant browser roles access. Public rollout requires an approved scoped picker/inbox mount, applied and reviewed signed RPC grant boundaries, actual-schema account export/erasure, and two signed web and iPhone accounts to verify the full invite → accept → revoke flow.
