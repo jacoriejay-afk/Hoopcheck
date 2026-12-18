@@ -153,7 +153,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     url: siteUrl,
     description: defaultDescription,
     slogan: "Know who you're signing with.",
-    sameAs: ["https://www.instagram.com/hoopchexk/"],
+    sameAs: ["https://www.instagram.com/_hoopcheck/"],
     logo: new URL(socialImage, siteUrl).toString(),
     image: new URL(socialImage, siteUrl).toString(),
   };

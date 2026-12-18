@@ -50,7 +50,7 @@ test("bio exposes the official Organization social, and uses an app-style dock w
   const rootPath = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
   const page = rootPath("app/links/page.tsx"), layout = rootPath("app/layout.tsx"), controls = rootPath("app/links/BioLinkControls.tsx");
   const official = layout.match(/sameAs: \["(https:\/\/www\.instagram\.com\/[^"]+)"\]/)?.[1];
-  assert.equal(official, "https://www.instagram.com/hoopchexk/");
+  assert.equal(official, "https://www.instagram.com/_hoopcheck/");
   assert.deepEqual([...page.matchAll(/href="(https:[^"]+)"/g)].map(m=>m[1]), [official]);
   assert.match(page, /aria-label="Follow HoopCheck"/);
   assert.ok(page.indexOf("Follow HoopCheck") < page.indexOf("styles.hubGrid"));

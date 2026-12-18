@@ -58,7 +58,7 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
     </div>
     <section className={styles.socials} aria-label="Follow HoopCheck">
       <h2>Follow HoopCheck</h2>
-      <a className={styles.socialLink} href="https://www.instagram.com/hoopchexk/">
+      <a className={styles.socialLink} href="https://www.instagram.com/_hoopcheck/">
         <span className={styles.socialIcon} aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8">
             <rect x="3" y="3" width="18" height="18" rx="5" />
@@ -66,7 +66,7 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
             <circle cx="17.4" cy="6.8" r="1" fill="currentColor" stroke="none" />
           </svg>
         </span>
-        <span className={styles.linkCopy}><strong>Instagram</strong><small>@hoopchexk</small></span>
+        <span className={styles.linkCopy}><strong>Instagram</strong><small>@_hoopcheck</small></span>
         <HoopIcon name="arrow-up-right" size={18}/>
       </a>
     </section>
