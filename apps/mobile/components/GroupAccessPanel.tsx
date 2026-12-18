@@ -21,6 +21,7 @@ export function GroupAccessPanel({uid,space,onChanged,invitationHint=null,channe
  const dir=nativeDirection(language);
  const ft=(label:string)=>nativeFeatureText(language,label);
  const t=useEntryTheme(),{snapshot,busy,notice,run,rosterNext,rosterPage,pageRoster,alertPrefs,toggleAlert}=useGroupAccess(supabase,uid,space,onChanged,invitationHint,channel,alertsEnabled);
+ const [expanded,setExpanded]=useState(false);
  const [name,setName]=useState(""),[description,setDescription]=useState(""),[member,setMember]=useState("");
  useEffect(()=>{if(alertsEnabled&&invitationHint)void run();},[invitationHint,alertsEnabled]);
  const accessScope=JSON.stringify([uid,space,channel]);
@@ -43,7 +44,12 @@ export function GroupAccessPanel({uid,space,onChanged,invitationHint=null,channe
   try{await run(change.action);}finally{changeLock.current=false;setPendingChange(value=>value===change?null:value);}
  }
 
+ // Keep incoming invitations and group-detail management immediately accessible.
+ // The directory otherwise starts with discovery rather than a private-group form.
+ const directoryPanel=!space&&!invitationHint;
+ if(directoryPanel&&!expanded)return <Button secondary onPress={()=>setExpanded(true)}>{gt("Community access & invitations")}</Button>;
  return <View style={{direction:dir,gap:8,paddingVertical:10,borderTopWidth:1,borderColor:t.border}}>
+  {directoryPanel?<Button secondary onPress={()=>setExpanded(false)}>{ft("Close")}</Button>:null}
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>{gt("Community access & invitations")}</Text>
   <Text style={{color:t.muted}}>Private communities require an invitation. Private channels require individual access.</Text>
   <Button secondary disabled={busy} onPress={()=>void run()}>Refresh permissions and invitations</Button>
