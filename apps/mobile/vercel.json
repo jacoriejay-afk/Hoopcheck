@@ -201,6 +201,7 @@
       "fix/tipoff-link-page": false,
       "ops/reel-production-pilot-preflight": false,
       "ops/owner-reel-studio": false,
+      "fix/build28-device-feedback": false,
       "fix/member-web-header-row": false
     }
   }

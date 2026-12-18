@@ -41,7 +41,9 @@ test("verified credentials below required MFA cannot open the camera",async()=>{
  const a=token(1,sid,"aal1"),f=fixture([session(a),session(a)],{getUser:()=>({data:{user:{id:owner,factors:[{id:other,factor_type:"totp",status:"verified"}]}}})});
  await assert.rejects(verifyHoopCamEntry(f.client,owner,f.isCurrent),/Security verification/);
 });
-test("deadline and route interruption prevent late verification from progressing",async()=>{
+test("deadline and route interruption prevent late verification from progressing",async t=>{
+ const verifiedAt=Date.now();
+ t.mock.method(Date,"now",()=>verifiedAt);
  for(const interrupt of [false,true]){
   let release;const a=token(1);
   const f=fixture([session(a),session(a)],{getUser:()=>new Promise(resolve=>release=resolve)});

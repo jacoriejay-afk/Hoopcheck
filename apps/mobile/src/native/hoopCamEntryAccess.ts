@@ -6,10 +6,11 @@ const entryDeadlineMs=8000;
 
 /** Reuse the app's verified-session protocol, including ordinary token renewal. */
 export function verifyHoopCamEntry(client:SessionClient,owner:string,isCurrent:()=>boolean,deadlineMs=entryDeadlineMs):Promise<void> {
+  let settled = false;
   return readWithDeadline(async()=>{
     const expiresAt=Date.now()+deadlineMs;
     const ensureCurrent=()=>{
-      if(!isCurrent()||Date.now()>=expiresAt)throw Error("Camera entry was interrupted");
+      if(settled||!isCurrent()||Date.now()>=expiresAt)throw Error("Camera entry was interrupted");
     };
     const guarded=async<T>(read:()=>Promise<T>):Promise<T>=>{
       ensureCurrent();
@@ -24,5 +25,5 @@ export function verifyHoopCamEntry(client:SessionClient,owner:string,isCurrent:(
     }},owner);
     ensureCurrent();
     if(stable.assurance.owner!==owner||stable.assurance.required)throw Error("Security verification is required");
-  },deadlineMs);
+  },deadlineMs).finally(()=>{settled=true;});
 }

@@ -41,7 +41,7 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false, darkTheme = false } = {}) {
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false, darkTheme = false } = {}) {
   const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   let slot = 0;
@@ -298,11 +298,25 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     [["auth", "callback"], true, []], [["auth", "callback"], false, []],
     [["reset-password"], true, []], [["sign-in"], true, []],
     [["dashboard"], false, ["/sign-in"]],
+    [["account/verification"], true, []],
+    [["account/verification"], false, ["/sign-in"]],
+    [[], true, ["/dashboard"]],
+    [["index"], true, ["/dashboard"]],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: signedIn ? "user" : null, error: null }], segments });
     f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, expected);
   }
+});
+
+test("root guards follow the current pathname while router segments settle", () => {
+  const pending = { ready: true, userId: "pending", error: null, pendingSocialSignup: true };
+  const recovery = screen("app/_layout.tsx", { state: [pending], segments: ["dashboard"], pathname: "/reset-password" });
+  recovery.effects.at(-1)();
+  assert.deepEqual(recovery.calls.replace, []);
+  const protectedRoute = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments: ["auth", "callback"], pathname: "/dashboard" });
+  protectedRoute.effects.at(-1)();
+  assert.deepEqual(protectedRoute.calls.replace, ["/sign-in"]);
 });
 
 test("native Arena chrome keeps a legible status bar and respects real Back history", () => {

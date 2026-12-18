@@ -100,7 +100,7 @@ function RootLayout() {
 
   useEffect(() => {
     if (!sessionReady) return;
-    const currentRoute = segments[0] ?? "";
+    const currentRoute = pathname.split("/")[1] || segments[0]?.split("/")[0] || "";
     const inAppArea = ["dashboard", "team-hub", "fan-live", "notifications", "messages", "feed-welcome", "hoopgroups", "feed", "fan-feed", "reels", "account", "search", "teams", "womens", "leagues", "players", "player-market", "coaches", "choose-username", "settings", "membership", "pre-sign"].includes(currentRoute);
     // A restricted identity may be restored after the app is closed mid-signup.
     // Server-side role restrictions remain authoritative; this is navigation only.
@@ -113,11 +113,8 @@ function RootLayout() {
     // Static public policy documents are readable during signup; private account screens remain restricted.
     if (pathname === "/account/policies") return;
     if (["about", "appearance", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
-    const onPasswordRecovery = currentRoute === "reset-password";
-    // Let the OAuth callback exchange its PKCE code and choose the destination.
-    const onAuthCallback = currentRoute === "auth";
     const designProtected = currentRoute === "connections";
-    if (signedIn && !(inAppArea || designProtected) && !onPasswordRecovery && !onAuthCallback) {
+    if (signedIn && pathname === "/" && (!currentRoute || currentRoute === "index")) {
       const target = takeDestination();
       router.replace((target ?? "/dashboard") as "/dashboard");
     }
@@ -173,11 +170,9 @@ function RootLayout() {
           fullScreenGestureEnabled: false,
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
-            const fallback=secondaryBack(route.name,signedIn);
-            const onBack=back||fallback?()=>{
-              if(navigation.canGoBack())navigation.goBack();
-              else if(fallback)router.replace(fallback);
-            }:undefined;
+            const hasHistory = Boolean(back) || navigation.canGoBack();
+            const fallback = hasHistory ? null : secondaryBack(route.name, signedIn);
+            const onBack = hasHistory ? () => navigation.goBack() : fallback ? () => router.replace(fallback) : undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
               <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} onBack={onBack}/>;
           },

@@ -73,7 +73,7 @@ export default function ProfileEditorScreen() {
   useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(requestedSection==="cover"?"cover":null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid,requestedSection]);
   useEffect(() => {
     if (!uid || !active) return;
-    let alive = true; setLoading(true); setAppearanceLoading(true); setMessage("");
+    let alive = true; setAppearanceLoading(true);
     void readOwnProfile(supabase, uid).then(result => {
       if (!alive) return; setProfile(result);
     }).catch(() => { if (alive) {setProfile(null);setMessage("Your profile could not be loaded. Try again.");} }).finally(() => { if (alive) setLoading(false); });
