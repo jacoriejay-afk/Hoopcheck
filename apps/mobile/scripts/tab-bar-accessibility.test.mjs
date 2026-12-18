@@ -290,6 +290,6 @@ test("iOS press compresses and springs back without delaying navigation or alter
 // A reel opened within Feed must hide the native dock as well as the dedicated Reels route.
 test("embedded iOS reels preserve immersive controls and Feed uses dock-aware clearance",()=>{
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
- assert.match(feed,/useNativeChromeHidden\(focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
- assert.match(feed,/paddingBottom: focusedPost\|\|immersive\?24:32\+\(usesFloatingMainDock\("\/feed",Platform.OS\)\?mainDockScrollClearance:0\)/);
+ assert.match(feed,/useNativeChromeHidden\(timelineFullScreen \|\| focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
+ assert.match(feed,/paddingBottom: edgeToEdge\?24:32\+\(usesFloatingMainDock\("\/feed",Platform.OS\)\?mainDockScrollClearance:0\)/);
 });
