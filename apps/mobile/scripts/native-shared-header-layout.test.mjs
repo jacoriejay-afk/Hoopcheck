@@ -72,3 +72,22 @@ test("320 dp scaled RTL page title stays complete and can grow around its traili
   assert.equal(tree.root.findByType("GlassSurface").props.style.height, undefined);
   await act(async () => tree.unmount());
 });
+
+test("floating detail chrome leaves space behind the glass while keeping the status area legible", async () => {
+  const Header = component("NativePageHeader");
+  let tree;
+  await act(async () => { tree = create(React.createElement(Header, { title: "Team profile", overlay: true, onBack() {} })); });
+  const header = tree.root.findByProps({ testID: "native-page-header" });
+  assert.equal(header.props.style.backgroundColor, "transparent");
+  assert.equal(header.props.pointerEvents, "box-none");
+  const status = header.findAllByType("View").find(node => node.props.style?.position === "absolute");
+  assert.equal(status.props.style.height, 50);
+  assert.equal(status.props.style.backgroundColor, "#fff");
+  assert.equal(status.props.pointerEvents, "none");
+  assert.equal(header.findByType("GlassSurface").props.clearChrome, true);
+  await act(async () => {
+    tree.update(React.createElement(Header, { title: "Settings", onBack() {} }));
+  });
+  assert.equal(tree.root.findByProps({ testID: "native-page-header" }).props.style.backgroundColor, "#fff");
+  await act(async () => tree.unmount());
+});

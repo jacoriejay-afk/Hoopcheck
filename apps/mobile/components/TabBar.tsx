@@ -155,12 +155,12 @@ export const TabBar=memo(function TabBar(){
     paddingHorizontal:android?Math.max(insets.left,insets.right):Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+mainDockBottomGap,paddingTop:android?0:4,
     ...(android?{backgroundColor:theme.chrome.gradient[0],borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}:null),
   }}>
-    {floating?<View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFillObject,{backgroundColor:theme.background,opacity:.82}]}/>:null}
+    {floating&&Platform.OS==="web"?<View testID="web-dock-backdrop" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFillObject,{backgroundColor:theme.background,opacity:.82}]}/>:null}
     <View testID="native-tab-bar-content" pointerEvents="box-none" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),gap:split?8:0,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       {split?<View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
         style={[StyleSheet.absoluteFillObject,{flexDirection:"row",direction:nativeDirection(language),gap:8}]}>
         <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4}}>{null}</GlassSurface>
-        <GlassSurface navigation branded fixedBackdrop clearChrome testID="tip-off-profile-glass" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1}}>{null}</GlassSurface>
+        <GlassSurface navigation branded fixedBackdrop clearChrome testID="tip-off-profile-glass" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1}}>{null}</GlassSurface>
       </View>:null}
       <View pointerEvents="box-none" style={{flex:split?4:1,flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:split?5:0}}>
         {tabs.filter(item=>!split||item.id!=="profile").map(renderTab)}

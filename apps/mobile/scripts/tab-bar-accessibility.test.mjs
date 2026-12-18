@@ -225,6 +225,7 @@ test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on th
       assert.equal(dock.props.pointerEvents,"box-none");
       assert.equal(dock.props.style.backgroundColor,undefined);
       assert.equal(dock.props.style.opacity,undefined);
+      assert.equal(dock.findAllByProps({testID:"web-dock-backdrop"}).length,0);
       assert.equal(glass.length,reduceTransparency?0:2);
       if(!reduceTransparency){
         assert.ok(glass.every(view=>view.props.glassEffectStyle==="clear"));
