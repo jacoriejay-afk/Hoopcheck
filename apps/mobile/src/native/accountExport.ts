@@ -5,7 +5,8 @@ export const durableExportEnabled=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILL
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const states=["queued","ready","failed","cancelled","expired"] as const;
 type State=typeof states[number];
-const scopes=["owned-records-v1","owned-records-v2-attendance","owned-records-v3-group-chat","owned-records-v4-chat-attachments","owned-records-v5-comment-checks","owned-records-v6-premium-badges"] as const;
+const basicDmScope="owned-records-v7-basic-dm";
+const scopes=["owned-records-v1","owned-records-v2-attendance","owned-records-v3-group-chat","owned-records-v4-chat-attachments","owned-records-v5-comment-checks","owned-records-v6-premium-badges",basicDmScope] as const;
 export type ExportScope=typeof scopes[number];
 export type ExportAction="request"|"status"|"cancel"|"download";
 export type ExportJob={id:string;scope:ExportScope;complete:false;state:State;row_count:number;expires_at:string|null};
@@ -23,6 +24,16 @@ export function validateExportResponse(value:unknown,action:ExportAction,job:str
  if(typeof value.expires_at!=="string"||!Number.isFinite(Date.parse(value.expires_at))||Date.parse(value.expires_at)<=now||after>value.row_count||!Array.isArray(value.rows)||value.rows.length!==Math.min(50,value.row_count-after))throw Error("Export page unavailable.");
  const rows=value.rows.map((row,i)=>{
   if(!object(row)||row.ordinal!==after+i+1||typeof row.section!=="string"||!/^[a-z_]{1,64}$/.test(row.section)||!object(row.data))throw Error("Export page unavailable.");
+  if(common.scope===basicDmScope&&row.section.startsWith("basic_dm_")){
+   const data=row.data;
+   if(row.section!=="basic_dm_sent_messages"||Object.keys(data).length!==3
+    ||!Object.hasOwn(data,"id")||!Object.hasOwn(data,"body")||!Object.hasOwn(data,"created_at")
+    ||typeof data.id!=="string"||!uuid.test(data.id)
+    ||typeof data.body!=="string"||!data.body.trim()||data.body.length>4000||[...data.body].length>2000
+    ||typeof data.created_at!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(data.created_at)
+    ||!Number.isFinite(Date.parse(data.created_at)))throw Error("Export page unavailable.");
+   return {ordinal:after+i+1,section:row.section,data:{id:data.id,body:data.body,created_at:data.created_at}};
+  }
   return {ordinal:after+i+1,section:row.section,data:row.data};
  });
  const next=after+rows.length<value.row_count?after+rows.length:null;

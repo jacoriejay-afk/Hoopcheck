@@ -119,3 +119,20 @@ test("native manual intake clearly distinguishes a request from fulfillment in a
   if(locale!=="en")assert.notEqual(warning,privacySettingsText("en","exportReview"));
  }
 });
+test("v7 readers validate authored-only DM payloads across the shared web and native contract",async()=>{
+ const scope="owned-records-v7-basic-dm",section="basic_dm_sent_messages";
+ const data={id:other,body:"Own sent message 🏀",created_at:"2026-12-14T00:00:00.123456+00:00"};
+ const job={...base,scope,state:"ready"};
+ const snapshot={...base,scope,rows:[{ordinal:1,section,data}],next_after:null};
+ assert.deepEqual(validateExportResponse(job,"status",id,0,now),{kind:"job",value:job});
+ assert.deepEqual(validateExportResponse(snapshot,"download",id,0,now),{kind:"page",value:snapshot});
+ assert.deepEqual(await requestDurableExport("https://fixture.invalid","fixture","download",id,0,new AbortController().signal,async()=>Response.json(snapshot)),{kind:"page",value:snapshot});
+ for(const bad of [
+  {...data,conversation_id:id},{...data,recipient_id:id},{...data,read_at:expiry},
+  {...data,id:"none"},{...data,body:" "},{...data,body:"🏀".repeat(2001)},
+  {...data,created_at:"2026-12-14"},{...data,created_at:"BAD"}
+ ])assert.throws(()=>validateExportResponse({...snapshot,rows:[{ordinal:1,section,data:bad}]},"download",id,0,now));
+ assert.throws(()=>validateExportResponse({...snapshot,rows:[{ordinal:1,section:"basic_dm_received_messages",data}]},"download",id,0,now));
+ assert.throws(()=>validateExportResponse({...snapshot,complete:true},"download",id,0,now));
+ assert.ok(read("app/api/account/export-job/route.ts").includes("const parsed=validateExportResponse(result.data"));
+});
