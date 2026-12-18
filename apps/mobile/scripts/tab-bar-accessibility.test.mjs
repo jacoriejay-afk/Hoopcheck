@@ -28,6 +28,9 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
   const animations = [];
   const exports = {};
   const stubs = {
+    '../src/native/nativeReelCatalog': {nativeCuratedReelsEnabled:true},
+    '../../../lib/game-schedule/release': {gameSchedulePublished:false},
+    '../src/native/playerProfiles': {canBrowsePlayers: role => ["player","coach","agent","scout","manager","club_admin"].includes(role)},
     '../src/native/NativeLanguageProvider': {useNativeLanguage:()=>({language:'en'})},
     '../src/native/navigationCopy': {nativeNavigationText},
     '../src/native/languageCopy': {nativeDirection},

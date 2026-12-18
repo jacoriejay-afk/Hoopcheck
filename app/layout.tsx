@@ -81,6 +81,7 @@ import "./hoopcheck-parity-accessibility.css";
 import "./hoopcheck-entry-parity.css";
 import "./hoopcheck-build25-shell.css";
 import "./hoopcheck-layout-access.css";
+import "./hoopcheck-connected-social.css";
 import { SITE_URL } from "../lib/site-url";
 import { recoveryEntryBootstrap } from "../lib/auth/password-recovery";
 import { normalizeThemePreference, THEME_PREFERENCES, usesDarkPalette } from "../lib/theme-preference";

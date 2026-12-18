@@ -1,3 +1,4 @@
+import { NativeProfilePosts } from "../components/NativeProfilePosts";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { CourtCardPress } from "../components/CourtCardPress";
@@ -288,6 +289,7 @@ export default function AccountScreen() {
           <CourtCardPress accessibilityRole="link" accessibilityLabel="Followers and following" onPress={()=>router.push("/connections")} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="people-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12,textAlign:"center"}}>Connections</Text></CourtCardPress>
           {account.user.accountType==="player"?<CourtCardPress accessibilityRole="link" accessibilityLabel="HoopJourney · Career Passport" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></CourtCardPress>:null}
         </View>
+        {activeScreen&&!offline&&account.features.canReadHoopFeed?<NativeProfilePosts key={JSON.stringify([account.user.id,appearanceRevision])} viewerId={account.user.id} profileId={account.user.id}/>:null}
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           <AccountRow icon="videocam-outline" title="Creator Studio" onPress={()=>router.push("/account/creator-studio")}/>

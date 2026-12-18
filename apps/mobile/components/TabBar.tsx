@@ -1,3 +1,6 @@
+import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
+import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { chromeMaximumWidth } from "../src/native/secondaryChrome";
 import { memo, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
@@ -91,7 +94,14 @@ export const TabBar=memo(function TabBar(){
   const cameraInk=theme.onButton;
   const selected=mainDockSelection(path,dockLayout==="feed"||dockLayout==="chat-feed");
   const localized=(label:string)=>nativeNavigationText(language,label);
-  const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={home:[{label:"HoopFeed",href:"/feed"},{label:"Notifications",href:"/notifications"}],explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"}],camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"Notifications",href:"/notifications"}],messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"}],profile:[{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}]};
+  const socialShortcuts:{label:string;href:Href}[]=[{label:"HoopFeed",href:"/feed"},{label:"HoopGroups",href:"/hoopgroups"},...(nativeCuratedReelsEnabled&&account?.features.canReadHoopFeed?[{label:"Reels",href:"/reels" as const}]:[])];
+  const shortcuts:Record<keyof typeof mainDockRoutes,{label:string;href:Href}[]>={
+    home:[...socialShortcuts,...(gameSchedulePublished&&account?.features.canUseLiveGameHub?[{label:"Game Schedule",href:"/fan-live" as const}]:[]),{label:"Notifications",href:"/notifications"}],
+    explore:[{label:"Teams",href:"/teams"},{label:"Coaches",href:"/coaches"},{label:"Leagues",href:"/leagues"},...(canBrowsePlayers(account?.user.accountType)?[{label:"Players",href:"/players" as const}]:[]),...socialShortcuts],
+    camera:[],feed:[{label:"Search & Explore",href:"/search"},{label:"HoopGroups",href:"/hoopgroups"},...(nativeCuratedReelsEnabled&&account?.features.canReadHoopFeed?[{label:"Reels",href:"/reels" as const}]:[]),{label:"Notifications",href:"/notifications"}],
+    messages:[{label:"Notifications",href:"/notifications"},{label:"HoopChat",href:"/messages"},{label:"HoopGroups",href:"/hoopgroups"}],
+    profile:[{label:"Connections",href:"/connections"},{label:"Membership",href:"/membership"},{label:"Settings",href:"/settings"}],
+  };
   const tabs=visibleMainDock(dockLayout).filter(item=>item.id!=="camera"||Platform.OS!=="web");
   function renderTab(item: typeof tabs[number]) {
           const cameraUnavailable=item.id==="camera"&&!showCamera;

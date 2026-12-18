@@ -35,7 +35,7 @@ export default function ProfileLatestPost({ userId }: { userId: string }) {
         {post.body && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{post.body}</p>}
         {post.image_url ? <HoopFeedPrivateMedia postId={post.id} reference={post.image_url} kind="image" alt="Latest post photo" /> :
           post.video_url ? <HoopFeedPrivateMedia postId={post.id} reference={post.video_url} kind="video" ariaLabel="Latest post video" /> : null}
-        <p><Link href="/feed">Open HoopFeed</Link></p>
+        <p><Link href={"/feed#post-"+post.id}>Open post in HoopFeed</Link></p>
       </article>}
   </section>;
 }
