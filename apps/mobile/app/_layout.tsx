@@ -29,6 +29,7 @@ import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
 import {nativeStatusBarStyle,secondaryBack,secondaryTitle} from "../src/native/secondaryChrome";
 import { NativePageHeader } from "../components/NativePageHeader";
+import { feedDetailStackMotion } from "../src/native/feedDetailNavigation";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
@@ -198,7 +199,7 @@ function RootLayout() {
         <Stack.Screen name="feed-welcome" options={{ title: "HoopFeed Welcome" }} />
         <Stack.Screen name="hoopgroups" options={{ title: "HoopGroups Communities" }} />
         <Stack.Screen name="hoopgroups/[slug]" options={{ title: "HoopGroup" }} />
-        <Stack.Screen name="feed" options={{ headerShown: false }} />
+        <Stack.Screen name="feed" options={({route})=>({headerShown:false,...feedDetailStackMotion(route.params,Platform.OS,reduced)})} />
         <Stack.Screen name="fan-feed" options={{ headerShown: false }} />
         <Stack.Screen name="reels" options={{ headerShown: false }} />
         <Stack.Screen name="account" options={{ headerShown: false }} />
