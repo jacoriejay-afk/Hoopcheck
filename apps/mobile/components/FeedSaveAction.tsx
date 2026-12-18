@@ -19,7 +19,7 @@ export function FeedSaveAction({ disabled, onPress, children, ...props }: Omit<P
   return <Pressable {...props} disabled={disabled}
     onPressIn={() => { if (!disabled && !reduced) scale.set(withTiming(.94, { duration: motion.pressFeedback })); }}
     onPressOut={() => { if (!reduced) scale.set(withSpring(1, motion.spring)); else scale.set(1); }}
-    onPress={event => { if (!disabled && onPress) { haptic("tab"); onPress(event); } }}>
+    onPress={event => { if (!disabled && onPress) { haptic("save"); onPress(event); } }}>
     <Animated.View style={animated}>{children}</Animated.View>
   </Pressable>;
 }

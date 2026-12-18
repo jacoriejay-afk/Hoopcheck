@@ -30,13 +30,13 @@ test("compact V3 removes oversized editorial captions without dropping data feat
   assert.match(player, /readPlayerProfile/);
 });
 
-test("navigation switches tabs immediately and preserves accessible selection", () => {
+test("navigation switches tabs immediately and preserves accessible selection without waiting for its spring", () => {
   const tabs = read("../components/TabBar.tsx");
   const theme = read("../src/theme.ts");
   const motion = read("../src/motion/Provider.tsx");
   assert.match(tabs, /<DockGlyph icon=\{item.icon\} active=\{item.active\} current=\{current\} reduced=\{reduced\}/);
   assert.match(read("../components/ArenaIcon.tsx"), /strokeWidth: active \? 2\.2 : 1\.75/);
-  assert.doesNotMatch(tabs, /withSequence|withSpring|onPanResponderMove/);
+  assert.doesNotMatch(tabs, /withSequence|onPanResponderMove/);
   assert.doesNotMatch(read("../app/_layout.tsx"), /RouteFade/);
   assert.match(tabs, /accessibilityRole="tablist"/);
   assert.match(tabs, /accessibilityState=\{\{selected:current\}\}/);

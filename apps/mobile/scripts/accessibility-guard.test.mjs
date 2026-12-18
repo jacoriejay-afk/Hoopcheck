@@ -27,9 +27,11 @@ test("account and settings flows label their controls",()=>{
   assert.match(account,/accessibilityRole="button" accessibilityLabel=\{title\}/);
   assert.match(account,/accessibilityRole="header"/);
   const settings=read("../app/settings.tsx");
-  assert.match(settings,/accessibilityRole="radiogroup" accessibilityLabel=\{nativeText\(language,"appearance"\)\}/);
-  assert.match(settings,/accessibilityRole="radio"/);
-  assert.match(settings,/accessibilityState=\{\{\s*checked:/);
+  assert.match(settings,/<TipOffModePicker \/>/);
+  const picker=read("../components/TipOffModePicker.tsx");
+  assert.match(picker,/accessibilityRole="radiogroup" accessibilityLabel=\{heading\}/);
+  assert.match(picker,/accessibilityRole="radio"/);
+  assert.match(picker,/accessibilityState=\{\{\s*checked:/);
 });
 
 test("creator studio editor is operable by assistive technology",()=>{

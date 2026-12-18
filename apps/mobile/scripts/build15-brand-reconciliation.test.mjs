@@ -7,7 +7,7 @@ test("approved brand is used inside existing arena and community surfaces",()=>{
  assert.match(arena,/<BrandMark size=\{size\} ink=\{ink\}/);
  assert.match(arena,/markOnly/);
  assert.match(feed,/<OrangeIdentityHeader[\s>]/);
- assert.match(read("../components/OrangeIdentityHeader.tsx"),/<BrandLockup size=\{markSize\} ink="#FFFFFF" animated/);
+ assert.match(read("../components/OrangeIdentityHeader.tsx"),/<BrandLockup size=\{markSize\} ink=\{theme.chrome.ink\} animated/);
  assert.match(feed,/<BrandHeading accessibilityRole="header" size="hero">HoopFeed<\/BrandHeading>/);
  assert.match(feed,/<CommunityWordmark reels size=\{22\}/);
  assert.match(mark,/useMotionSetting/);assert.match(mark,/cancelAnimation/);

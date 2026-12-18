@@ -8,9 +8,9 @@ test("native glass navigation is clear without opaque overlays; content remains 
   const glass = read("../components/GlassSurface.tsx");
   assert.match(glass, /navigation = false/);
   assert.match(glass, /backgroundColor: opaque \? fill : "transparent"/);
-  assert.match(glass, /glassEffectStyle=\{material === "tinted"/);
+  assert.match(glass, /glassEffectStyle=\{nativeGlassStyle\}/);
   assert.match(glass, /const chromeLayers = branded && navigation && !solid && material !== "solid"\s*&& \(Platform\.OS !== "ios" \|\| !reduceTransparency\) && \(fixedBackdrop \|\| translucentContent\)/);
-  assert.match(glass, /chromeLayers \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
+  assert.match(glass, /chromeLayers && !clearChrome \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
   assert.match(glass, /const liveBackdrop = chromeCanSample && !opaque && Platform\.OS === "ios"/);
   assert.match(glass, /liveBackdrop && branded && motionKey !== undefined[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
@@ -23,11 +23,11 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   const tabs = read("../components/TabBar.tsx");
   const glass = read("../components/GlassSurface.tsx");
   assert.match(tabs, /<GlassSurface navigation branded/);
-  assert.match(glass, /glassEffectStyle=\{material === "tinted"/);
+  assert.match(glass, /glassEffectStyle=\{nativeGlassStyle\}/);
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);
-  assert.match(tabs, /!reduced\?\{transform/); assert.match(tabs,/const floatingHome=Platform\.OS==="ios"&&\["\/dashboard","\/search","\/account","\/messages","\/feed","\/settings","\/appearance","\/account\/attendance","\/account\/personal-attendance","\/teams","\/leagues","\/womens","\/womens\/leagues","\/coaches","\/players","\/connections"\]\.includes\(path\);/); assert.match(tabs,/floatingHome\?\{position:"absolute" as const/);
+  assert.match(tabs, /animate=\{Platform.OS==="ios"&&!reduced\}/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 
@@ -40,12 +40,12 @@ test("Home safe-area header preserves glass controls and reserves the measured f
   assert.doesNotMatch(read("../components/TabBar.tsx"), /const floating = \[[^\]]*"\/dashboard"/);
   assert.match(home, /pointerEvents="none" accessible=\{false\} style=\{\[styles\.statusInset,\{height:insets\.top,backgroundColor:theme\.background\}\]\}/);
   assert.doesNotMatch(home, /(?:pinnedHeader|scrollViewport)[^\n]*paddingTop:[^\n]*insets\.top/);
-  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:scrollTop\},Platform\.OS==="ios"\?\{paddingBottom:insets\.bottom\+100\}:null\]\}/);
+  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:scrollTop,paddingBottom:[^\n]+\}\]\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);
   assert.match(home, /<SafeAreaView pointerEvents="box-none" edges=\{\["top"\]\} style=\{styles\.pinnedHeader\}/);
-  assert.match(home, /<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/);
+  assert.match(home, /<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /label:"HoopChat",path:"\/messages"/);
   assert.match(home, /else router\.push\(item.path\)/);

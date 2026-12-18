@@ -9,7 +9,6 @@ import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
 import { glassFinishCopy } from "../src/native/glassFinishCopy";
-import { courtChrome } from "../src/native/courtChrome";
 import { glassAppearanceCopy } from "../src/native/glassAppearanceCopy";
 import { mainDockDestinations } from "../src/native/mainDock";
 import type { GlassPreference } from "../src/native/glassPreference";
@@ -52,12 +51,12 @@ export function GlassAppearancePicker() {
           const camera = item.id === "camera";
           return <View key={item.id} style={{ flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" }}>
             <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center",
-              backgroundColor: camera ? theme.button : home ? courtChrome.pressed : "transparent" }}>
+              backgroundColor: camera ? theme.button : home ? theme.chrome.selected : "transparent" }}>
               <Ionicons accessible={false} name={home ? item.active : item.icon}
-                color={camera ? theme.onButton : home ? courtChrome.ink : courtChrome.quiet} size={21} />
+                color={camera ? theme.onButton : home ? theme.chrome.ink : theme.chrome.quiet} size={21} />
             </View>
             {home ? <View style={{ position: "absolute", bottom: -4, width: 14, height: 2,
-              borderRadius: 2, backgroundColor: courtChrome.keyline }} /> : null}
+              borderRadius: 2, backgroundColor: theme.button }} /> : null}
           </View>;
         })}
       </GlassSurface>

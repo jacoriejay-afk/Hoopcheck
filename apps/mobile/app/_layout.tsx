@@ -55,6 +55,7 @@ const editorialFonts = {
   HCBarlow: require("../assets/type/Barlow-Regular.ttf"),
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   HCBarlowSemi: require("../assets/type/Barlow-SemiBold.ttf"),
+  // Retained for older, explicitly branded UI and the existing locale-safe renderer.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   HCBarlowCondensed: require("../assets/type/BarlowCondensed-Bold.ttf"),
 };
@@ -163,9 +164,12 @@ function RootLayout() {
       <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
       <Stack
         screenOptions={({ route }) => ({
-          animation: reduced ? "none" : peerRoutes.has(route.name) ? "fade" : entryRoutes.has(route.name) ? "slide_from_bottom" : "slide_from_right",
+          animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : Platform.OS === "ios" ? "default" : "slide_from_right",
           gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
-          animationDuration: peerRoutes.has(route.name) ? motion.tabSettle : entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
+          // Keep the UIKit edge pop; a full-screen gesture would compete with the
+          // horizontal gestures used by HoopFeed and the directory.
+          fullScreenGestureEnabled: false,
+          animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
             const fallback=back?null:secondaryBack(route.name,signedIn);
             const onBack=back?()=>navigation.goBack():fallback?()=>router.replace(fallback):undefined;
@@ -260,7 +264,7 @@ function RootLayout() {
 function AppRoot() {
   const [fontReady] = useFonts(launchFonts);
   const [editorialReady] = useFonts(editorialFonts);
-  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady}><MotionProvider><RootLayout /></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
+  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><RootLayout /></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
 }
 
 export default Sentry.wrap(AppRoot);

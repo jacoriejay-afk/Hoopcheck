@@ -27,6 +27,7 @@ config.watchFolders = [
   path.resolve(__dirname, "../../lib/achievements"),
   path.resolve(__dirname, "../../lib/directory"),
   path.resolve(__dirname, "../../lib/game-schedule"),
+  path.resolve(__dirname, "../../lib/share-card"),
 ];
 // The shared DM controller is outside the mobile package. Resolve its React
 // import (and every native React import) to this single installed runtime,

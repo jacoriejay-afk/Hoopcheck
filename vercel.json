@@ -224,11 +224,14 @@
       "fix/reel-wait-for-captions-before-scan": false,
       "fix/reel-worker-install-ffmpeg": false,
       "fix/build27-profile-community-polish": false,
+      "design/asphalt-home-native": false,
       "fix/build26-recording-polish-20261217": false,
-      "feature/dm-1-basic-hoopchat": false,
+      "polish/ios-tipoff-interaction": false,
       "fix/ios-feature-discovery-holds": false,
       "fix/temporarily-pause-game-schedule": false,
-      "fix/ios-apple-authenticator-handoff": false
+      "fix/ios-apple-authenticator-handoff": false,
+      "feature/share-1-branded-cards": false,
+      "feature/dm-1-basic-hoopchat": false
     }
   }
 }

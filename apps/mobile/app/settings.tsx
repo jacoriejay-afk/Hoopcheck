@@ -1,4 +1,4 @@
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { TipOffModePicker } from "../components/TipOffModePicker";
 import { BrandHeading } from "../components/BrandHeading";
 import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
 import { useEditorialType } from "../src/editorialType";
@@ -23,7 +23,7 @@ import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
 import { clearPublicCache } from "../src/native/cache";
 import { useRouter } from "expo-router";
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -33,7 +33,6 @@ import { useEntryTheme } from "../src/theme";
 
 export default function Settings() {
   const theme = useEntryTheme();
-  const insets=useSafeAreaInsets();
   const type=useEditorialType();
   const haptic=useHaptics();
   const {language}=useNativeLanguage();
@@ -41,7 +40,6 @@ export default function Settings() {
   const nav=(label:string)=>nativeNavigationText(language,label);
   const local=(key:Parameters<typeof settingsAlertText>[1])=>settingsAlertText(language,key);
   const direction=nativeDirection(language);
-  const {fontScale}=useWindowDimensions();
   const chevron=direction==="rtl"?"arrow-back":"arrow-forward";
   const router = useRouter();
   const { preferences, update } = useDevicePreferences();
@@ -63,7 +61,6 @@ export default function Settings() {
       resumePush?.();setError("signOutError");
     } finally{signOutLock.current=false;setSigningOut(false);}
   }
-  const [themeBusy, setThemeBusy] = useState(false);
   const [error, setError] = useState<DevicePrivacyKey | "">("");
   const [busy, setBusy] = useState(false);
   const clearingCache = useRef(false);
@@ -111,7 +108,7 @@ export default function Settings() {
       <View style={{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}}>{children}</View></View>;
   }
   const tier=account?.tier==="premium"?"Premium":account?.tier==="pro"?"Pro":"Free";
-  return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:Platform.OS==="ios"?insets.bottom+100:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
+  return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
@@ -122,23 +119,7 @@ export default function Settings() {
         <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchOpen(false)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
       </View>:null}
     </>)}
-    <View accessibilityRole="radiogroup" accessibilityLabel={nativeText(language,"appearance")} style={{gap:5}}>
-      <Text accessibilityRole="header" style={{color:theme.accentText,...type("action",nativeText(language,"appearance")),paddingHorizontal:8}}>{nativeText(language,"appearance")}</Text>
-      <View style={{flexDirection:"row",flexWrap:"wrap",gap:5}}>
-        {(["system","light","dark","midnight"] as const).map(value=>{
-          const selected=preferences.theme===value;
-          const label=value==="system"?local("systemTheme"):value==="midnight"?"Midnight Black":value==="light"?local("lightTheme"):local("darkTheme");
-          return <Pressable key={value} accessibilityRole="radio" accessibilityLabel={language==="en"&&value!=="system"?`${label} theme`:label} accessibilityState={{checked:selected,disabled:themeBusy}} aria-checked={selected} aria-disabled={themeBusy} disabled={themeBusy} onPress={()=>{
-            setThemeBusy(true);setError("");haptic("tab");
-            void update({theme:value}).catch(()=>setError("appearanceSaveError")).finally(()=>setThemeBusy(false));
-          }} style={{flexGrow:1,flexBasis:fontScale>=1.4?"100%":121,minWidth:0,minHeight:48,flexDirection:"row",alignItems:"center",gap:8,borderRadius:theme.radius.control,padding:8,backgroundColor:selected?theme.accentSurface:theme.surface,borderWidth:1,borderColor:selected?theme.accent:theme.border}}>
-            <View accessible={false} style={{width:24,height:20,flexShrink:0,borderRadius:5,borderWidth:1,borderColor:theme.border,backgroundColor:value==="light"?"#F4F4F1":value==="dark"?"#171717":value==="midnight"?"#000000":theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}>
-              {value==="system"?<Ionicons name="contrast-outline" size={14} color={theme.foreground}/>:<View style={{width:10,height:3,backgroundColor:theme.button,borderRadius:2}}/>}
-            </View><Text style={{...type("label",label),flex:1,minWidth:0,color:theme.foreground}}>{label}</Text>{selected?<Ionicons accessible={false} name="checkmark" size={14} color={theme.accentText}/>:null}
-          </Pressable>;
-        })}
-      </View>
-    </View>
+    <TipOffModePicker />
     <GlassAppearancePicker />
     <AlternateIcons />
     {!accountLoading && account ? <BottomBarSetting key={account.user.id} owner={account.user.id} canUseFeed={account.features.canReadHoopFeed===true} /> : null}

@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL(path, import.meta.url),"utf8");
 test("Approved Design 10 uses the authentic animated brand, orange masthead and legible controls",()=>{
   const home=read("../app/dashboard.tsx"), feed=read("../app/feed.tsx"), header=read("../components/OrangeIdentityHeader.tsx");
-  assert.match(home,/<HomeBrandLockup size=\{width<360\?29:width<400\?34:39\} \/>/);
+  assert.match(home,/<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
   assert.match(feed,/<OrangeIdentityHeader>/);
-  assert.match(header,/<BrandLockup size=\{markSize\} ink="#FFFFFF" animated \/>/);
+  assert.match(header,/<BrandLockup size=\{markSize\} ink=\{theme.chrome.ink\} animated \/>/);
   assert.match(header,/header: "#F54B0B"/);
   // The owner-approved social feed uses neutral theme surfaces, while the
   // shared orange masthead and its contrast contract remain unchanged.
@@ -22,7 +22,7 @@ test("Approved Design 10 uses the authentic animated brand, orange masthead and 
 });
 test("Alerts stay in the header, Messages in the dock, camera gated and all Feed tabs remain",()=>{
  const feed=read("../app/feed.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),tab=read("../components/TabBar.tsx");
- assert.match(header,/<AlertBell \/>/);
+ assert.match(header,/<AlertBell ink=\{theme.chrome.ink\} \/>/);
  assert.equal(mainDockDestinations.find(item => item.id === "messages")?.label,"HoopChat");
  assert.equal(mainDockRoutes.messages,"/messages");
  assert.ok(mainDockDestinations.every(item => !/alert|notification/i.test(item.label)));
@@ -34,15 +34,15 @@ test("Alerts stay in the header, Messages in the dock, camera gated and all Feed
 
 test("Shared Orange Glass chrome and owner-selected navigation use one material",()=>{
  const home=read("../app/dashboard.tsx"),header=read("../components/OrangeIdentityHeader.tsx"),dock=read("../components/TabBar.tsx"),glass=read("../components/GlassSurface.tsx");
- assert.match(home,/<GlassSurface navigation branded fixedBackdrop court=/);
- assert.match(header,/<GlassSurface navigation branded fixedBackdrop court/);
- assert.match(dock,/<GlassSurface navigation branded fixedBackdrop court motionKey=\{selected\?\?path\} testID="court-bottom-chrome"/);
+ assert.match(home,/<GlassSurface navigation branded fixedBackdrop clearChrome court=/);
+ assert.match(header,/<GlassSurface navigation branded fixedBackdrop clearChrome/);
+ assert.match(dock,/<GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome"/);
  assert.match(glass,/courtColors/);
  assert.match(home,/<HomeWelcomeBanner member=/);
  assert.match(read("../app/account.tsx"),/<OrangeIdentityHeader includeTopInset \/>/);
  assert.doesNotMatch(read("../app/account.tsx"),/<GlassSurface navigation branded court/);
  assert.match(read("../app/notifications.tsx"),/borderBottomColor:section===tab.id\?theme.accent:"transparent"/);
- assert.match(read("../app/index.tsx"),/<GlassSurface navigation branded fixedBackdrop court/);
+ assert.match(read("../app/index.tsx"),/<GlassSurface navigation branded fixedBackdrop clearChrome/);
 });
 
 test("Orange Glass foreground remains readable over the brightest underlying content",()=>{
