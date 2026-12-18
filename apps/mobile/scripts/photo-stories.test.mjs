@@ -160,8 +160,8 @@ test("web Stories are separately default off, scoped to the live account, and us
 test("social story rings only render authorized visible rows and preserve the guarded media viewer",()=>{
  const ui=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  assert.match(ui,/const visible=rows.filter\(row=>storyVisible\(row,now\)&&!blockedIds.includes\(row.author_id\)\)/);
- assert.match(ui,/groups\.map\(\(\[row,\.\.\.rest\],index\)=>\{const name=/);
- assert.match(ui,/<HoopStoryRing selected=\{false\} animate=\{index<8\}>/);
+ assert.match(ui,/data=\{groups\}[^\n]*renderItem=\{\(\{item:\[row,\.\.\.rest\]\}\)=>\{const name=/);
+ assert.match(ui,/<HoopStoryRing selected=\{false\} animate=\{ringViewport\.animate\(row\.id\)\} viewed=\{\[row,\.\.\.rest\]\.every\(story=>viewed\.has\(story\.id\)\)\}>/);
  assert.match(ui,/<ProfileAvatar name=\{name\} size=\{50\} url=\{row.profiles\?\.avatar_url\}/);
  assert.match(ui,/!storyVisible\(row,Date.now\(\)\)\|\|blockedIds\.includes\(row.author_id\)/);
  assert.match(ui,/haptic\("tab"\);setSelected\(row\.id\)/);

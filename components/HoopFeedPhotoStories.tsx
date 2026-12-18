@@ -37,6 +37,7 @@ function StoriesPanel({uid,close}:{uid:string;close:()=>void}){
   const [file,setFile]=useState<File|null>(null),[caption,setCaption]=useState(""),[audience,setAudience]=useState<StoryAudience>("followers");
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[now,setNow]=useState(Date.now);
   const [viewed,setViewed]=useState<ReadonlySet<string>>(()=>new Set());
+  const stripRef=useRef<HTMLDivElement>(null);
   const live=useRef(false),request=useRef<AbortController|null>(null);
   const active=useCallback((controller:AbortController)=>live.current&&request.current===controller&&!controller.signal.aborted,[]);
   const run=useCallback(async(task:(controller:AbortController)=>Promise<void>,timeout=12000)=>{
@@ -151,6 +152,19 @@ function StoriesPanel({uid,close}:{uid:string;close:()=>void}){
   }
   const visible=rows.filter(row=>storyVisible(row,now));
   const current=visible.find(row=>row.id===selected);
+  useEffect(()=>{
+    const strip=stripRef.current;
+    if(!strip||typeof IntersectionObserver==="undefined")return;
+    const sync=()=>{strip.dataset.storyMotion=document.visibilityState==="visible"?"on":"off";};
+    const observer=new IntersectionObserver(entries=>{
+      for(const entry of entries)entry.target.setAttribute("data-ring-visible",String(entry.isIntersecting));
+    });
+    for(const item of strip.querySelectorAll(".hc-social-story-button"))observer.observe(item);
+    sync();
+    document.addEventListener("visibilitychange",sync);
+    return ()=>{observer.disconnect();delete strip.dataset.storyMotion;document.removeEventListener("visibilitychange",sync);};
+  },[rows,current?.id]);
+
   function move(direction: -1 | 1, timestamp: number) {
     if(busy||!current)return false;
     const next=adjacentStoryId(visible,current.id,direction,timestamp);
@@ -173,7 +187,7 @@ function StoriesPanel({uid,close}:{uid:string;close:()=>void}){
       previous={adjacentStoryId(visible,current.id,-1,now)!==null} next={adjacentStoryId(visible,current.id,1,now)!==null}
       busy={busy} close={()=>setSelected(null)} move={move} onViewed={id=>setViewed(ids=>ids.has(id)?ids:new Set([...ids,id]))}>
       {current.author_id===uid?<button type="button" disabled={busy} onClick={()=>void remove(current)}>Remove Story</button>:<><HoopFeedReportAction uid={uid} postId={current.id} authorId={current.author_id}/><button type="button" disabled={busy} onClick={()=>void block(current)}>Block account</button></>}
-    </HoopFeedStoryViewer>:visible.length?<div className="hc-social-story-strip">{visible.map((row,index)=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const seen=viewed.has(row.id);return <button className="hc-social-story-button" key={row.id} type="button" aria-label={`View Story by ${name}${seen?", viewed":", unviewed"}`} onClick={()=>{if(storyVisible(row,Date.now()))setSelected(row.id);}}><span className={"hc-social-story-ring"+(!seen&&index<8?" is-spinning":"")} style={seen?{background:"#646464"}:undefined} aria-hidden="true"><span className="hc-social-story-center">{Array.from(name.trim())[0]?.toUpperCase()||"H"}</span></span><span className="hc-social-story-name">{name}</span></button>;})}</div>:<p role="status">{busy?"Checking Stories…":"No accessible Stories on this page."}</p>}
+    </HoopFeedStoryViewer>:visible.length?<div ref={stripRef} className="hc-social-story-strip">{visible.map(row=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const seen=viewed.has(row.id);return <button className="hc-social-story-button" key={row.id} type="button" aria-label={`View Story by ${name}${seen?", viewed":", unviewed"}`} onClick={()=>{if(storyVisible(row,Date.now()))setSelected(row.id);}}><span className="hc-social-story-ring" data-viewed={seen||undefined} aria-hidden="true"><span className="hc-social-story-center">{Array.from(name.trim())[0]?.toUpperCase()||"H"}</span></span><span className="hc-social-story-name">{name}</span></button>;})}</div>:<p role="status">{busy?"Checking Stories…":"No accessible Stories on this page."}</p>}
     {cursor&&<button type="button" disabled={busy} onClick={()=>void refresh(cursor)}>Load more Stories</button>}
   </div>;
 }
