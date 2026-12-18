@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=", "base64");
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWP4HyX/P0qeAUIBACyuBeFeYT62AAAAAElFTkSuQmCC", "base64");
 const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const commentAttachment = "/api/hoopfeed/comment-attachment";
 
@@ -84,7 +84,9 @@ export function createCommentMediaReplay({baseURL, ownerToken, postId, parentId,
     await page.getByRole("button",{name:"View attachment",exact:true}).click();
     const attachment=page.getByRole("img",{name:"Comment attachment",exact:true});
     await attachment.waitFor();
-    assert.match(await attachment.getAttribute("src")??"",/^blob:/,"Never expose a provider URL");
+    await attachment.evaluate(image=>image.decode());
+    assert.equal(await attachment.evaluate(image=>image.naturalWidth),2);
+    assert.equal(await attachment.getAttribute("src"),"data:image/png;base64,"+png.toString("base64"),"Display only the bounded authorized bytes, never a provider URL");
     assert.equal(calls.read,1,"Exactly one caller-scoped read");
     await page.getByRole("button",{name:"Close attachment",exact:true}).click();
     await attachment.waitFor({state:"hidden"});

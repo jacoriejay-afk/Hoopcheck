@@ -1049,7 +1049,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
             Replying to {replyTargets[p.id]?.name} ×</button>}
           {commentErrors[p.id] && <p role="alert">{commentErrors[p.id]} {!comments[p.id] &&
             <button type="button" onClick={() => { void loadComments(p.id); }}>Retry</button>}</p>}
-          <HoopFeedCommentAttachmentComposer key={user.id+":"+p.id} enabled={commentAttachmentsEnabled && expectedOwner===user.id && attendanceCanWrite}
+          <HoopFeedCommentAttachmentComposer key={user.id+":"+p.id} enabled={commentAttachmentsEnabled && p.post_kind==="discussion" && p.expires_at===null && expectedOwner===user.id && attendanceCanWrite}
             owner={user.id} postId={p.id} parentId={replyTargets[p.id]?.id}
             text={drafts[p.id]??""} disabled={!!sendingComments[p.id]}
             onText={value=>setDrafts(current=>({...current,[p.id]:value}))}

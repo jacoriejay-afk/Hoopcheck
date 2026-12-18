@@ -96,7 +96,7 @@ import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useNativeDraft } from "../src/native/drafts";
-import { changeCommentDraft, clearConfirmedCommentDraft, emptyCommentDrafts, pruneCommentDrafts } from "../src/native/commentDraftMemory";
+import { changeCommentDraft, clearConfirmedCommentDraft, emptyCommentDrafts, isExpiredCommentDraft, pruneCommentDrafts } from "../src/native/commentDraftMemory";
 import { useNetwork, requireOnline } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { awaitAbortable } from "../src/native/awaitAbortable";
@@ -832,6 +832,34 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if(!uid||!canWrite||!viewer.current.focused||!viewer.current.canRead||viewer.current.uid!==uid||viewer.current.scope!==scope)return;
     setDrafts(previous=>changeCommentDraft(previous,uid,postId,time,change));
   },[uid,canWrite,scope]);
+  function sendTextComment() {
+    if(!post||!uid||!canWrite||!draftEntry||isExpiredCommentDraft(draftEntry)||!commentDraft.trim()||isLegacyGifOnlyReply(commentDraft)||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||requests.current.has(`${uid}:comment:${post.id}`))return;
+    const id=Symbol(post.id);
+    // Sender-only preview: not a reply target, not part of verified
+    // pagination or counts, and never published before moderation.
+    setOutboundComments(previous=>({...previous,[post.id]:{id,scope,body:commentDraft.trim()}}));
+    void action(`comment:${post.id}`, async () => {
+      const epoch=commentEpoch.current;
+      try {
+        const published=await moderateFeedText(origin,await token(),"comment",commentDraft,post.id,firstPartyTextFormFetch,replyTarget?.id);
+        if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||!viewer.current.canRead)return;
+        if(!published||published.author_id!==uid)throw new Error("Comment couldn’t be confirmed. Reopen Comments before retrying.");
+        setDrafts(previous=>clearConfirmedCommentDraft(previous,uid,post.id,draftEntry));
+        commentRequests.current.delete(post.id);
+        setComments(previous=>{
+          const current=previous.owner===uid?previous.values[post.id]:undefined;
+          const rows=[...new Map([...(current?.rows??[]),{...published,profiles:{display_name:account?.user.displayName??""}}].map(row=>[row.id,row])).values()].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
+          return {owner:uid,values:{...(previous.owner===uid?previous.values:{}),[post.id]:{rows,more:current?.more??false,offset:current?.offset??0,loading:false,error:""}}};
+        });
+        setReply(current=>current&&current.owner===uid&&current.id===replyTarget?.id?null:current);
+      } finally {
+        if(commentEpoch.current===epoch)setOutboundComments(previous=>{
+          if(previous[post.id]?.id!==id)return previous;
+          const next={...previous};delete next[post.id];return next;
+        });
+      }
+    });
+  }
   // Keep the modal host mounted while its portal finishes dismissing. Only
   // the authorized content is conditional, like the other Feed sheets.
   const commentThread=<FeedCommentPanel open={Boolean(post)} title={feedCopy("comments")} closeLabel={ft("Close")} onClose={()=>{if(!post)return;if(Platform.OS!=="web")Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
@@ -855,7 +883,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             <View accessibilityLabel="Quick emoji replies" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
               {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(post.id,Date.now(),current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
             </View>
-            <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={commentAttachmentsEnabled && !!uid && canWrite}
+            <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && canWrite}
               origin={origin} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
               token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid}
               disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} foreground={theme.foreground} muted={theme.muted} accent={theme.accent}
@@ -867,34 +895,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               }}>
             <CommentTextInput editable={canWrite} accessibilityLabel={feedCopy("commentPrompt")} placeholder={feedCopy("commentPrompt")} placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value=>editDraft(post.id,Date.now(),()=>value)} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
             {outboundComments[post.id]?.scope===scope?<View accessibilityLiveRegion="polite" style={{gap:3}}><Text style={textStyle}>{socialText(outboundComments[post.id].body)}</Text><Text style={{color:theme.muted}}>{ft("Checking safety…")}</Text></View>:null}
-            <Button secondary disabled={!canWrite || !commentDraft.trim() || isLegacyGifOnlyReply(commentDraft) || Boolean(pending[`comment:${post.id}`])} onPress={() => {
-              if(!uid||!canWrite||!draftEntry||draftEntry.expiresAt<=Date.now()||!commentDraft.trim()||isLegacyGifOnlyReply(commentDraft)||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||requests.current.has(`${uid}:comment:${post.id}`))return;
-              const id=Symbol(post.id);
-              // Sender-only preview: not a reply target, not part of verified
-              // pagination or counts, and never published before moderation.
-              setOutboundComments(previous=>({...previous,[post.id]:{id,scope,body:commentDraft.trim()}}));
-              void action(`comment:${post.id}`, async () => {
-                const epoch=commentEpoch.current;
-                try {
-                  const published=await moderateFeedText(origin,await token(),"comment",commentDraft,post.id,firstPartyTextFormFetch,replyTarget?.id);
-                  if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||!viewer.current.canRead)return;
-                  if(!published||published.author_id!==uid)throw new Error("Comment couldn’t be confirmed. Reopen Comments before retrying.");
-                  setDrafts(previous=>clearConfirmedCommentDraft(previous,uid,post.id,draftEntry));
-                  commentRequests.current.delete(post.id);
-                  setComments(previous=>{
-                    const current=previous.owner===uid?previous.values[post.id]:undefined;
-                    const rows=[...new Map([...(current?.rows??[]),{...published,profiles:{display_name:account?.user.displayName??""}}].map(row=>[row.id,row])).values()].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
-                    return {owner:uid,values:{...(previous.owner===uid?previous.values:{}),[post.id]:{rows,more:current?.more??false,offset:current?.offset??0,loading:false,error:""}}};
-                  });
-                  setReply(current=>current&&current.owner===uid&&current.id===replyTarget?.id?null:current);
-                } finally {
-                  if(commentEpoch.current===epoch)setOutboundComments(previous=>{
-                    if(previous[post.id]?.id!==id)return previous;
-                    const next={...previous};delete next[post.id];return next;
-                  });
-                }
-              });
-            }}>{pending[`comment:${post.id}`] ? "Checking safety…" : "Comment"}</Button>
+            <Button secondary disabled={!canWrite || !commentDraft.trim() || isLegacyGifOnlyReply(commentDraft) || Boolean(pending[`comment:${post.id}`])} onPress={sendTextComment}>{pending[`comment:${post.id}`] ? "Checking safety…" : "Comment"}</Button>
             </FeedCommentAttachmentComposer>
 
         {message ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text> : null}

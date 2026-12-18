@@ -25,13 +25,13 @@ CREATE TABLE hoopcheck_comment_attachment_private.privacy_teardown (
 ALTER TABLE hoopcheck_comment_attachment_private.privacy_teardown ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON hoopcheck_comment_attachment_private.privacy_teardown FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION hoopcheck_comment_attachment_private.object_key(
+CREATE FUNCTION hoopcheck_comment_attachment_private.privacy_object_key(
  p_owner uuid,p_object uuid,p_type text
 ) RETURNS text LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $f$
  SELECT p_owner::text||'/comments/'||p_object::text||
   CASE p_type WHEN 'image/jpeg' THEN '.jpg' WHEN 'image/png' THEN '.png' WHEN 'image/gif' THEN '.gif' END
 $f$;
-REVOKE ALL ON FUNCTION hoopcheck_comment_attachment_private.object_key(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION hoopcheck_comment_attachment_private.privacy_object_key(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 
 -- Canonical metadata only. A future verified worker pins p_owner from its
 -- claimed job. Sealed without exact committed comment identity is not data
@@ -41,7 +41,7 @@ CREATE FUNCTION hoopcheck_comment_attachment_private.owned_binding(p_owner uuid)
 RETURNS TABLE(comment_id uuid, post_id uuid, attachment_id uuid, media_type text, object_key text, storage_version text, canonical_sha text)
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $f$
  SELECT c.id,j.post_id,j.object_id,j.media_type,
-        hoopcheck_comment_attachment_private.object_key(j.owner,j.object_id,j.media_type),j.storage_version,j.canonical_sha
+        hoopcheck_comment_attachment_private.privacy_object_key(j.owner,j.object_id,j.media_type),j.storage_version,j.canonical_sha
  FROM hoopcheck_comment_attachment_private.journal j
  JOIN public.feed_post_comments c ON c.id=CASE
    WHEN (to_jsonb(j)->>'comment_id') ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
@@ -88,7 +88,7 @@ BEGIN
  SELECT * INTO j FROM hoopcheck_comment_attachment_private.journal r WHERE r.owner=p_owner AND r.admission_id=p_admission FOR UPDATE;
  IF NOT FOUND OR j.object_id IS DISTINCT FROM p_object OR j.storage_version IS DISTINCT FROM p_version
  OR j.canonical_sha IS DISTINCT FROM p_sha OR j.review_proof IS NULL
- OR hoopcheck_comment_attachment_private.object_key(j.owner,j.object_id,j.media_type) IS NULL THEN RETURN NULL; END IF;
+ OR hoopcheck_comment_attachment_private.privacy_object_key(j.owner,j.object_id,j.media_type) IS NULL THEN RETURN NULL; END IF;
  SELECT * INTO work FROM hoopcheck_comment_attachment_private.privacy_teardown w WHERE w.admission_id=p_admission FOR UPDATE;
  IF FOUND THEN
   IF j.stage IN ('sealed','committed','removed') AND work.provider_fence=p_fence THEN RETURN work.lease; END IF;

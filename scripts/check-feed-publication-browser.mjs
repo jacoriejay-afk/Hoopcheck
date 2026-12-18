@@ -9,7 +9,7 @@ const author = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const postId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const commentId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const attachmentId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
-const fixturePost = { id: postId, author_id: author, body: "Fixture post to report", created_at: new Date().toISOString(), video_url: null, post_kind: "discussion" };
+const fixturePost = { id: postId, author_id: author, body: "Fixture post to report", expires_at: null, created_at: new Date().toISOString(), video_url: null, post_kind: "discussion" };
 const videoPath = uid + "/22222222-2222-4222-8222-222222222222.mp4";
 const user = { id: uid, aud: "authenticated", role: "authenticated", user_metadata: {}, app_metadata: {} };
 const part = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -129,17 +129,17 @@ try {
   await page.getByRole("button", { name: "Submit confidential report", exact: true }).click();
   await page.getByText("Confidential report submitted to HoopCheck staff.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "View comments", exact: true }).click();
-  if (commentMedia) {
-    await page.getByRole("button",{name:"Reply",exact:true}).first().click();
-    await commentMedia.checkReplay(page);
-    console.log("PASS web comment attachment preserves a pending draft and replays only its exact receipt");
-  }
   await report("comment");
   await page.getByRole("dialog").getByText("Confidential report submitted to HoopCheck staff.", { exact: true }).waitFor();
   assert.deepEqual(tickets.map(ticket => ticket.subject), ["Report a HoopFeed post", "Report a HoopFeed comment"]);
   assert.ok(tickets.every(ticket => ticket.requester_id === uid && ticket.category === "security"));
   assert.ok(tickets[1].description.includes("Comment ID: " + commentId));
   console.log("PASS web HoopFeed reports, caller scoping and removed-post denial");
+  if (commentMedia) {
+    await page.getByRole("button",{name:"Reply",exact:true}).first().click();
+    await commentMedia.checkReplay(page);
+    console.log("PASS web comment attachment preserves a pending draft and replays only its exact receipt");
+  }
   await page.addInitScript(() => {
     const getItem = Storage.prototype.getItem;
     Storage.prototype.getItem = function (key) {

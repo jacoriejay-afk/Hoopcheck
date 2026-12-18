@@ -62,7 +62,7 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
   return (
     <div className="hc-feed-comment-attachment">
       {!file ? <div>
-        <label>Comment attachment <select value={kind} disabled={disabled}
+        <label>Comment attachment <select aria-label="Comment attachment" value={kind} disabled={disabled}
           onChange={event => setKind(event.target.value as CommentAttachmentKind)}>
           <option value="photo">Photo</option><option value="gif">GIF</option><option value="sticker">Sticker</option>
         </select></label>
