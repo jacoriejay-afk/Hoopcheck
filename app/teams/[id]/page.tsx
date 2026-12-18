@@ -1,6 +1,6 @@
 "use client";
 
-import { readTeamReviewEligibility, teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../lib/team-review-eligibility";
+import { readTeamReviewEligibility, teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
 
 import ShareCardButton from "../../../components/ShareCardButton";
 import { getEffectiveMembership } from "../../../lib/billing/client-membership";

@@ -4,7 +4,7 @@ import { calculateReviewSummary } from "../../../lib/review-summary";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
 import { exactSeasonReviewsEnabled,listVerifiedReviewSeasons } from "../../../lib/career/verified-review-season";
 import { resolveTeamSeasonFromMemberships } from "../../../lib/season-derivation";
-import type { TeamReviewEligibility } from "../../../lib/team-review-eligibility";
+import type { TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
 import { assuranceForVerifiedUser } from "../../../lib/auth/mfa-core";
 
 export const dynamic = "force-dynamic";

@@ -1,5 +1,5 @@
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
-import { teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../../lib/team-review-eligibility";
+import { teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../../lib/career/team-review-eligibility";
 import { ClubBrandStudio } from "../../components/ClubBrandStudio";
 import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";

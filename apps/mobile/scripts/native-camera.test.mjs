@@ -72,3 +72,19 @@ test("preview timeout and stale native frames cannot reopen the shutter",()=>{
  assert.equal(gate.canCapture(second),false);
  assert.match(ui,/CAMERA_READY_DEADLINE_MS[\s\S]*cameraCycle\.current\.canCapture\(previewRevision\)/);
 });
+
+test("a ready iPhone switches photo/video on its existing view; unready and Android still restart",()=>{
+ const {api}=native();
+ const gate=api.createCameraPreviewGate();
+ assert.equal(api.keepCameraPreviewForMode("ios",gate.canCapture(0)),false);
+ assert.equal(gate.ready(0),true);
+ assert.equal(api.keepCameraPreviewForMode("ios",gate.canCapture(0)),true);
+ assert.equal(api.keepCameraPreviewForMode("android",gate.canCapture(0)),false);
+ assert.equal(gate.canCapture(0),true);
+ const retry=gate.reset();
+ assert.equal(gate.canCapture(0),false);
+ assert.equal(gate.ready(retry),true);
+ assert.match(ui,/<CameraView key=\{previewRevision\}/);
+ assert.match(ui,/if\(!keepCameraPreviewForMode\(Platform\.OS,cameraCycle\.current\.canCapture\(previewRevision\)\)\)resetPreview\(\)/);
+ assert.match(ui,/function flip\(\)\{[^\n]*resetPreview\(\)/);
+});

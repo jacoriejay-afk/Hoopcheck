@@ -67,7 +67,7 @@ test("Build 11 keeps nav tabs accessible and preserves iOS split glass and an in
   assert.match(nav,/tip-off-profile-glass/);
   assert.match(nav,/mainDockSelection\(path,dockLayout==="feed"\|\|dockLayout==="chat-feed"\)/);
   assert.match(nav,/accessibilityRole="tablist"/);
-  assert.match(nav,/accessibilityState=\{\{selected:current\}\}/);
+  assert.match(nav,/accessibilityState=\{\{selected:current(?:,busy:cameraBusy)?\}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);
 });
 

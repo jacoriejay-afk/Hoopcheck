@@ -69,7 +69,7 @@ test("highlight preview and explicit share use only the branded receipt and curr
 test("highlight recording does not mount when branded export renderer is missing",()=>{
  const screen=read("../components/PrivateVideoCapture.tsx");
  assert.match(screen,/const eligibleAccount=account&&privateCaptureAllowed\([^\n]+\)&&highlightRendererAvailable\(\)\?account:null/);
- assert.match(screen,/const grant=!loading&&!offline&&eligibleAccount\?eligibleAccount:null/);
+ assert.match(screen,/const grant=!checking&&!offline&&eligibleAccount\?eligibleAccount:null/);
  assert.match(screen,/accessVerified=\{grant!==null\}/);
  assert.match(screen,/if\(!accessVerified\)return accessPending/);
 });

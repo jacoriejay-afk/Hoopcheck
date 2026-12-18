@@ -11,7 +11,7 @@ const compile = (path, imports={}) => {
   new Function("require","exports",transpile(path))(key=>{ assert.ok(key in imports,key); return imports[key]; },out);
   return out;
 };
-const helper = compile("lib/team-review-eligibility.ts");
+const helper = compile("lib/career/team-review-eligibility.ts");
 const {getHoopCheckEntitlements}=compile("lib/membership-tier.ts");
 const owner = "11111111-1111-4111-8111-111111111111";
 const team = "22222222-2222-4222-8222-222222222222";

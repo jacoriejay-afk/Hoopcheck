@@ -1,4 +1,4 @@
-import { readTeamReviewEligibility, type TeamReviewEligibility } from "../../../../lib/team-review-eligibility.ts";
+import { readTeamReviewEligibility, type TeamReviewEligibility } from "../../../../lib/career/team-review-eligibility.ts";
 import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";

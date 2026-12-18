@@ -29,6 +29,8 @@ function useAccountRequest() {
     generation.current++;
     pending.current = null;
     lastCheck.current = null;
+    // Consumers must see a recheck, not a momentary absent membership.
+    setLoading(true);
     setAccount(null);
     setRefresh(value => value + 1);
   }, []);

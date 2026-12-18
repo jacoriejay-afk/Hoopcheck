@@ -1,5 +1,5 @@
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
-import { teamReviewEligibilityMessage, teamReviewEligibilityStep } from "../../../../lib/team-review-eligibility";
+import { teamReviewEligibilityMessage, teamReviewEligibilityStep } from "../../../../lib/career/team-review-eligibility";
 import { Button } from "../../src/primitives";
 import {useActiveScreen} from "../../src/native/useActiveScreen";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
