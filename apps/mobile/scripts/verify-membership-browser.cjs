@@ -81,7 +81,8 @@ async function verify(browser,theme,role){
   const studioRead=page.waitForResponse(response=>new URL(response.url()).origin==='https://api.test'&&new URL(response.url()).pathname==='/api/network/creator-studio'&&response.request().method()==='GET'&&response.ok());
   await page.goto(base+'/account');await page.getByRole('heading',{name:'Fixture member',exact:true}).waitFor();await studioRead;
   const creatorBadge=page.getByTestId('account-member-card').filter({visible:true}).getByTestId('account-creator-profile-tag');
-  if(role==='player')await creatorBadge.getByText('Creator',{exact:true}).waitFor();
+  // Expo's route handoff can briefly keep the previous responsive copy mounted.
+  if(role==='player')await creatorBadge.filter({hasText:/^Creator$/,visible:true}).first().waitFor();
   else assert.equal(await creatorBadge.count(),0,'unpublished or restricted showcases must not render a Creator tag');
   await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();await page.getByRole('button',{name:'Manage membership',exact:true}).click();
   await page.getByRole('heading',{name:'Your membership',exact:true}).waitFor(); await page.getByText('HOOPCHECK MEMBERSHIP',{exact:true}).waitFor();await page.getByText('Stripe · active',{exact:true}).waitFor();
