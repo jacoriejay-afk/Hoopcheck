@@ -60,7 +60,7 @@ export default function CreatorsPage(){
             : <span className="hc-network-avatar hc-network-fallback">{profileName(c.profiles).slice(0,2).toUpperCase()}</span>}
           <span className="hc-network-category">{categoryNames[c.category]||"Creator"}</span>
         </div>
-        <h2>{profileName(c.profiles)}</h2>
+        <h2>{profileName(c.profiles)}</h2><span className="hc-network-category">Creator</span>
         <p className="hc-network-handle">{c.profiles.username?"@"+c.profiles.username:c.profiles.country||"Basketball creator"}</p>
         <p className="hc-network-description">{c.headline||c.description||"Explore this creator's public showcase."}</p>
         <div className="hc-network-card-bottom"><span>{c.profiles.country||"Global"}</span><Link href={"/creators/"+encodeURIComponent(c.profile_id)}>View showcase</Link></div>

@@ -179,7 +179,8 @@
       "polish/ios-tipoff-interaction": false,
       "feature/share-1-branded-cards": false,
       "perf/native-directory-perf-3": false,
-      "feature/dm-1-basic-hoopchat": false
+      "feature/dm-1-basic-hoopchat": false,
+      "fix/creator-studio-creation-and-tag": false
     }
   }
 }
