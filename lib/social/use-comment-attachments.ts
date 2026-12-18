@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { approvedCommentAttachmentIds, privateCommentAttachmentImage } from "./comment-attachment";
 
 type AttachmentFetch = (path: "presence" | "read", commentIds: readonly string[], signal: AbortSignal) => Promise<{response: Response; url: string; stillCurrent: () => Promise<boolean>}>;
@@ -14,8 +14,9 @@ export function useCommentAttachments(scope: string, ids: readonly string[], act
     setKnown({key:"",ids:[]});
     setOpened(null);
   }
-  const transport = useRef(request); transport.current = request;
-  const current = useRef(key); current.current = key;
+  const transport = useRef(request);
+  const current = useRef(key);
+  useLayoutEffect(()=>{transport.current=request;current.current=key;},[request,key]);
   const selected = useRef<AbortController | null>(null);
   useEffect(() => {
     if (!key) return;

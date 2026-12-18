@@ -19,7 +19,7 @@ import BookmarkCollections from "../../components/BookmarkCollections";
 import HoopFeedDirectShare from "../../components/HoopFeedDirectShare";
 import { getEffectiveMembership } from "../../lib/billing/client-membership";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {isOfficialHoopCheckAuthor,officialHoopCheckIdentity} from "../../lib/hoopfeed/official-identity";
 import { supabase } from "../../lib/supabase";
@@ -78,6 +78,13 @@ export default function Feed() {
   if(owner===undefined)return <PageShell><main className="page-shell hc-feed-page"><HoopLoading label="Loading HoopFeed..." /></main></PageShell>;
   return <AccountFeed key={owner??"guest"} expectedOwner={owner}/>;
 }
+
+function subscribeCommentMediaVisibility(refresh: () => void) {
+  document.addEventListener("visibilitychange",refresh);
+  return()=>document.removeEventListener("visibilitychange",refresh);
+}
+function commentMediaVisible(){return document.visibilityState==="visible";}
+function commentMediaNotVisible(){return false;}
 
 function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const [posts,setPosts]=useState<Post[]>([]);
@@ -212,13 +219,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const commentActionsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_COMMENT_ACTIONS==="true";
   const [sharedComment,setSharedComment]=useState<string>();
   const [sharedCommentNotice,setSharedCommentNotice]=useState("");
-  const [commentMediaForeground,setCommentMediaForeground]=useState(false);
-  useEffect(()=>{
-    if(!commentAttachmentsEnabled)return;
-    const refresh=()=>setCommentMediaForeground(document.visibilityState==="visible");
-    refresh();document.addEventListener("visibilitychange",refresh);
-    return()=>document.removeEventListener("visibilitychange",refresh);
-  },[commentAttachmentsEnabled]);
+  const commentMediaForeground=useSyncExternalStore(subscribeCommentMediaVisibility,commentMediaVisible,commentMediaNotVisible);
   const commentMedia=useCommentAttachments(expectedOwner&&openComments?expectedOwner+":"+openComments:"",
     (openComments?comments[openComments]??[]:[]).map(row=>row.id),
     commentAttachmentsEnabled&&Boolean(access)&&commentMediaForeground,async(mode,ids,signal)=>{

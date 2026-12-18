@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { verified, assertCurrentScope } from "../lib/verified-scope";
 import { COMMENT_ATTACHMENT_ACCEPT, commentAttachmentAllowed, commentAttachmentMessage, commentAttachmentOutcome, type CommentAttachmentKind, type CommentAttachmentOutcome } from "../lib/social/comment-attachment";
 
@@ -17,7 +17,7 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
   const request = useRef<AbortController | null>(null);
   const pin = useRef<Awaited<ReturnType<typeof verified>>>(null);
   const parent = useRef(parentId);
-  parent.current = parentId;
+  useLayoutEffect(() => { parent.current = parentId; }, [parentId]);
   useEffect(() => {
     const interrupt = () => { if (document.visibilityState !== "visible") request.current?.abort(); };
     document.addEventListener("visibilitychange", interrupt);

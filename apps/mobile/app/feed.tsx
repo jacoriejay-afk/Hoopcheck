@@ -657,7 +657,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       const bearer=await token();
       if(signal.aborted)throw new Error();
       const url=commentAttachmentUrl(origin,mode);
-      const response=await attachmentFetch(url,{method:"POST",credentials:"omit",redirect:"error",cache:"no-store",signal,
+      const response=await attachmentFetch(url,{method:"POST",credentials:"omit",redirect:"error",signal,
         headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json","Cache-Control":"no-store"},
         body:JSON.stringify(mode==="presence"?{postId:checkPost,commentIds:ids}:{postId:checkPost,commentId:ids[0]})});
       if(signal.aborted||!sameAuthSessionToken(bearer,await token())||signal.aborted)throw new Error();
@@ -858,7 +858,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={commentAttachmentsEnabled && !!uid && canWrite}
               origin={origin} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
               token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid}
-              disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} foreground={theme.text} muted={theme.muted} accent={theme.accent}
+              disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} foreground={theme.foreground} muted={theme.muted} accent={theme.accent}
               onText={value=>editDraft(post.id,Date.now(),()=>value)} onCommitted={(_text,parentId)=>{
                 if(!uid||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||viewer.current.uid!==uid)return;
                 if(draftEntry)setDrafts(current=>clearConfirmedCommentDraft(current,uid,post.id,draftEntry));

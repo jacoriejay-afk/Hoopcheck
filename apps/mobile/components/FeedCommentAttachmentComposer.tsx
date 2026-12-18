@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform, Pressable, Text, TextInput, View, type TextStyle } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { randomUUID } from "expo-crypto";
@@ -22,7 +22,7 @@ function EnabledAttachmentComposer({ origin, postId, parentId, text, onText, onC
   const picking = useRef(false);
   const mounted = useRef(false);
   const parent = useRef(parentId);
-  parent.current = parentId;
+  useLayoutEffect(() => { parent.current = parentId; }, [parentId]);
   useEffect(() => {
     mounted.current = true;
     const sub = AppState.addEventListener("change", state => { if (state !== "active") request.current?.abort(); });
