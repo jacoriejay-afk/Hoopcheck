@@ -238,3 +238,13 @@ test("held HoopStories stays discoverable to authorized readers without a data r
  assert.match(held,/Not available in this version\./);
  assert.doesNotMatch(held,/Pressable|onPress|supabase|fetch\(|router/);
 });
+
+test("the native Story viewer uses the already-visible author's avatar with the shared safe fallback",()=>{
+ const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ const avatar=readFileSync(new URL("../components/ProfileAvatar.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/import \{ProfileAvatar\} from "\.\/ProfileAvatar"/);
+ assert.match(viewer,/accessibilityElementsHidden[^\n]+aria-hidden=\{true\}>\s*<ProfileAvatar name=\{current\.profiles\?\.display_name\|\|name\} size=\{32\} url=\{current\.profiles\?\.avatar_url\}/);
+ assert.doesNotMatch(viewer,/\.from\(|\.rpc\(|\bfetch\(/);
+ assert.match(avatar,/safeAvatar\(url\)/);
+ assert.match(avatar,/AvatarFallback name=\{name\}/);
+});
