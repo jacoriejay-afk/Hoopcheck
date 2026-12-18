@@ -1,3 +1,4 @@
+import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { CourtPress } from "../components/CourtPress";
@@ -178,6 +179,7 @@ export default function DashboardScreen() {
           </View>}/>
           <View style={{gap:8}}>
             <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:8}}><BrandHeading size="page" accessibilityRole="header">{ft("Quick access")}</BrandHeading><ExploreDirectoryLink /></View>
+            <PlayerMarketShortcut accountType={currentAccount?.user.accountType} surface="home" />
             <ReferenceCategories grid />
           </View>
           {currentAccount ? <>

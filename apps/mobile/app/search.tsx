@@ -1,3 +1,4 @@
+import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import {DIRECTORY_PUBLIC_MAX_AGE} from "../src/native/directoryPerfStore";
 import {DirectoryLastUpdated,DirectoryOfflineState} from "../components/DirectoryOfflineState";
 import {openDirectorySearchCache,prefetchTeamDetail} from "../src/native/directoryPerformance";
@@ -85,6 +86,7 @@ export default function SearchScreen() {
   const [failed,setFailed] = useState(false);
   const publicResults = useRef(new Map<string, { groups: SearchGroup[]; checkedAt: number }>());
   const query = cleanDirectorySearch(term);
+  const showMarketShortcut = !term.trim() || /^(?:(?:player|hoop)[ -]?)?market$/i.test(term.trim());
   const searchKey = JSON.stringify([scope,term,country,verifiedOnly,kind]);
   const offsets = pageState.key === searchKey ? pageState.offsets : EMPTY_OFFSETS;
   const resultKey = JSON.stringify([term, offsets, country, verifiedOnly,kind]);
@@ -243,7 +245,8 @@ export default function SearchScreen() {
       </View> : null}
       {!term.trim() ? <ReferenceCategories directory /> : null}
       {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED === "true" && !term.trim() ? <IntelligenceGuide /> : null}
-      <FeatureDiscovery query={term} />
+      {showMarketShortcut ? <PlayerMarketShortcut accountType={account?.user.accountType} surface="explore" /> : null}
+      <FeatureDiscovery query={term} hidePlayerMarket={showMarketShortcut} />
       {!term.trim() ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
       {!term.trim() ? <View style={{ gap: 7 }}><BrandHeading accessibilityRole="header">{state("explore")}</BrandHeading><ExploreLinks compact hideCoreDirectories /></View> : null}
       <DirectoryLastUpdated savedAt={currentResult?.savedAt??null}/>

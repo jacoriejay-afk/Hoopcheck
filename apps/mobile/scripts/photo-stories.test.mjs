@@ -157,9 +157,10 @@ test("web Stories are separately default off, scoped to the live account, and us
 test("social story rings only render authorized visible rows and preserve the guarded media viewer",()=>{
  const ui=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  assert.match(ui,/const visible=rows.filter\(row=>storyVisible\(row,now\)&&!blockedIds.includes\(row.author_id\)\)/);
- assert.match(ui,/visible\.map\(\(row,index\)=>\{const name=/);
- assert.match(ui,/<HoopStoryRing selected=\{active\} animate=\{index<8\}>/);
- assert.match(ui,/accessibilityState=\{\{selected:active\}\}/);
+ assert.match(ui,/groups\.map\(\(\[row,\.\.\.rest\],index\)=>\{const name=/);
+ assert.match(ui,/<HoopStoryRing selected=\{false\} animate=\{index<8\}>/);
+ assert.match(ui,/<ProfileAvatar name=\{name\} size=\{50\} url=\{row.profiles\?\.avatar_url\}/);
+ assert.match(ui,/!storyVisible\(row,Date.now\(\)\)\|\|blockedIds\.includes\(row.author_id\)/);
  assert.match(ui,/haptic\("tab"\);setSelected\(row\.id\)/);
  assert.match(ui,/const current=visible.find/);
  const view=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
@@ -210,4 +211,16 @@ test("only rendered authorized exact Story media can create a private viewed rec
  assert.match(proof,/displayReceipt.current="recorded"/);
  assert.doesNotMatch(media,/AsyncStorage|localStorage/);
  assert.match(viewer,/message\?<Text accessibilityLiveRegion="polite"/);
+});
+
+test("the authorized rail preserves one Your Story tile and exposes scoped retry and creation",()=>{
+ const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8");
+ assert.match(rail,/hasOwnStory=authors.some\(row=>row.author_id===uid\)/);
+ assert.match(rail,/!hasOwnStory\?<Pressable testID="hoopstories-your-story"/);
+ assert.match(rail,/canWrite&&hasOwnStory\?<Pressable testID="hoopstories-create-more"/);
+ assert.match(rail,/appActive&&failed\?<Pressable testID="hoopstories-rail-retry"/);
+ assert.match(rail,/readPhotoStories\(supabase,uid,abort.signal/);
+ assert.match(rail,/!storyVisible\(row,time\)\|\|blockedIds\.includes\(row.author_id\)/);
+ assert.match(rail,/onPress=\{\(\)=>openStory\(unseen\?\?row\)\}/);
+ assert.doesNotMatch(rail,/AsyncStorage|localStorage|createSignedUrl/);
 });
