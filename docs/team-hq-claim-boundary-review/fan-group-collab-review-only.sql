@@ -154,4 +154,28 @@ BEGIN
  RETURN jsonb_build_object('ok',true,'invite',pending);
 END $f$;
 REVOKE ALL ON FUNCTION public.fan_group_scoped_pending_credit(text,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+-- Held sender contract. It is not recipient discovery or a browser RPC.
+-- No recipient or invitation information is exposed until the caller is the
+-- existing approved post author and the exact current consent is revalidated.
+CREATE FUNCTION private.fan_group_collab_sender_status(p_directory text,p_club uuid,p_group uuid,p_post uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
+DECLARE p record; a uuid:=auth.uid(); current_invitation jsonb;
+BEGIN
+ SELECT * INTO STRICT p FROM private.fan_group_collab_post(p_directory,p_club,p_group,p_post);
+ IF a IS NULL OR a IS DISTINCT FROM p.author_id THEN
+  RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501';
+ END IF;
+ SELECT jsonb_build_object(
+  'state',CASE WHEN i.accepted_at IS NULL THEN 'pending' ELSE 'accepted' END,
+  'inviteToken',i.invite_id)
+ INTO current_invitation FROM private.fan_group_collab_invites i
+ WHERE i.group_id=p_group AND i.post_id=p_post AND i.author_id=a
+ AND i.published_at=p.published_at AND i.ended_state IS NULL
+ AND (i.accepted_at IS NOT NULL OR i.expires_at>clock_timestamp())
+ AND private.fan_group_collab_member_visible(p_group,a,i.invitee_id);
+ RETURN jsonb_build_object('ok',true,'invitation',current_invitation);
+END $f$;
+REVOKE ALL ON FUNCTION private.fan_group_collab_sender_status(text,uuid,uuid,uuid)
+ FROM PUBLIC,anon,authenticated,service_role;
+
 COMMIT;
