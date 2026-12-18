@@ -93,6 +93,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/primitives")) return { GlassCard: "GlassCard", Input: "Input", Button: "Button", SectionHeader: "SectionHeader" };
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
+    if (name.endsWith("/native/feedDetailNavigation")) return compile("src/native/feedDetailNavigation.ts",dependency=>{throw Error("Unexpected feed detail dependency "+dependency);});
     if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
     if (name.endsWith("/auth/password-recovery")) return recoveryModule();
     if (name.endsWith("/lib/auth/remembered-accounts")) return compile("../../lib/auth/remembered-accounts.ts", dependency=>{throw new Error("Unexpected account picker dependency "+dependency);});
