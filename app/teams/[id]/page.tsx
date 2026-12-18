@@ -1,11 +1,13 @@
 "use client";
 
+import { readTeamReviewEligibility, teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
+
 import ShareCardButton from "../../../components/ShareCardButton";
 import { getEffectiveMembership } from "../../../lib/billing/client-membership";
 
 
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "../../../components/LanguageProvider";
 
 type ReviewVerification = {
@@ -203,7 +205,15 @@ export default function TeamDetailPage() {
   const [teamFollowerCount, setTeamFollowerCount] = useState(0);
   const [reviewTier, setReviewTier] = useState<"free" | "pro" | "premium" | "member">("free");
   const [canReadFullReviews, setCanReadFullReviews] = useState(false);
-  const [canWriteReviews, setCanWriteReviews] = useState(false);
+  const [writeReceipt, setWriteReceipt] = useState<{teamId:string;allowed:boolean;reason:TeamReviewEligibility|null}|null>(null);
+  const reviewAuthGeneration=useRef(0);
+  const [reviewAuthRevision,setReviewAuthRevision] = useState(0);
+  const canWriteReviews = writeReceipt !== null && writeReceipt.teamId === id && writeReceipt.allowed;
+  const teamEligibility = writeReceipt !== null && writeReceipt.teamId === id ? writeReceipt.reason : null;
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange(()=>{reviewAuthGeneration.current++;setAccountType("");setWriteReceipt(null);setReviewAuthRevision(n=>n+1);});
+    return ()=>data.subscription.unsubscribe();
+  },[]);
 
   const [loading, setLoading] =
     useState(true);
@@ -246,6 +256,7 @@ export default function TeamDetailPage() {
 
   useEffect(() => {
     let active = true;
+    const reviewGeneration=reviewAuthGeneration.current;
     setLoading(true);
     setTeam(null);
     setCoaches([]);
@@ -376,7 +387,11 @@ export default function TeamDetailPage() {
       setReviewTier(tier);
       const fullRead = reviewPayload?.canReadFull === true;
       setCanReadFullReviews(fullRead);
-      setCanWriteReviews(reviewPayload?.canWrite === true);
+      const after = await supabase.auth.getSession();
+      if (!active || reviewGeneration !== reviewAuthGeneration.current || after.error || after.data.session?.user.id !== user.id || after.data.session.access_token !== session?.access_token) return;
+      if (reviewPayload?.accountType === "player" && typeof reviewPayload.canWrite === "boolean") {
+        setWriteReceipt({teamId:id,allowed:reviewPayload.canWrite,reason:readTeamReviewEligibility(reviewPayload.teamReviewEligibility)});
+      }
       setHasAccess(entitlements.hasPaidMembership);
       setReviewLoading(fullRead);
       const summary = reviewPayload?.summary;
@@ -409,7 +424,7 @@ export default function TeamDetailPage() {
 
     loadTeam();
     return () => { active = false; };
-  }, [id]);
+  }, [id,reviewAuthRevision]);
 
   useEffect(() => {
     if (!id) return;
@@ -825,7 +840,10 @@ export default function TeamDetailPage() {
 
       {team && <><TeamOfficialUpdates teamId={team.id} /><FanTeamPosts teamId={team.id} /></>}
 
-      {accountType === "player" ? <section className="hero hc-team-write-review"><div className="eyebrow">{t("shareYourExperience")}</div><h2>{t("writeAReviewTitle")}</h2><p className="muted">{t("helpNextPlayer")}</p><Link href={canWriteReviews ? `/teams/${team.id}/review` : "/membership"} className="btn">{canWriteReviews ? t("writeAReview") : t("unlockReviews")}</Link></section> : null}
+      {accountType === "player" ? <section className="hero hc-team-write-review"><div className="eyebrow">{t("shareYourExperience")}</div><h2>Review eligibility</h2>
+        <p className="muted">{teamReviewEligibilityMessage(canWriteReviews ? "eligible" : teamEligibility)}</p>
+        {canWriteReviews ? <Link href={`/teams/${team.id}/review`} className="btn">{t("writeAReview")}</Link> : teamReviewEligibilityStep(teamEligibility) ? <Link href={teamEligibility === "membership" ? "/membership" : "/verification"} className="btn">{teamEligibility === "membership" ? "View membership" : "Open Verification Center"}</Link> : null}
+      </section> : null}
 
       {reportReviewId && (
         <div

@@ -37,10 +37,11 @@ test("review access exposes only the caller's verified season labels",async()=>{
  assert.deepEqual(calls,[["table","player_team_season_claims"],["select","season_start_year,season_end_year"],["player_id","player"],["womens_team_id","club"],["verification_status","verified"],["limit",400]]);
  result={data:null,error:{}};await assert.rejects(()=>listVerifiedReviewSeasons(db,"player","club","teams",2026));
  const route=read("app/api/review-access/route.ts");
- assert.match(route,/user\?\.email_confirmed_at && writer\.canWriteReviews/);
+ assert.match(route,/!user\?\.email_confirmed_at/);
+ assert.match(route,/!writer\.canWriteReviews/);
  assert.match(route,/listVerifiedReviewSeasons\(scoped,user\.id,entityId/);
  assert.match(route,/exactSeasonRequired:true, verifiedSeasons/);
- assert.match(route,/canWrite=verifiedSeasons\.length>0/);
+ assert.match(route,/teamReviewEligibility = verifiedSeasons.length \? "eligible" : "verified-season"/);
 });
 
 test("published review attribution is server-only, scoped, and fail closed", async () => {
@@ -194,3 +195,6 @@ test("men's review text matches restored database constraints before consuming q
  }
  assert.match(read("apps/mobile/app/teams/[id]/review.tsx"),/Array\.from\(body\.trim\(\)\)\.length < 20/);
 });
+
+// Exercise the exact-team receipt in the same release check.
+await import("./test-team-review-eligibility.mjs");
