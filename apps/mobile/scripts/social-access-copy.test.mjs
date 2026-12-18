@@ -20,7 +20,7 @@ test("real Feed and Reel playback use localized presentation without rewriting p
  assert.match(feed,/social\("feedChecking"\)/);
  assert.match(feed,/formatNativeRelativeTime\(language,post\.created_at,now\)/);
  assert.match(feed,/direction:nativeDirection\(language\)/);
- assert.match(feed,/paddingStart: comment\.parent_id/);
+ assert.match(feed,/paddingStart: comment\.depth \? 8 : 0/);
  assert.match(feed,/socialText\(comment\.body\)/);
  assert.match(web,/socialAccessText\(language,"reelTagline"\)/);
  assert.match(web,/post\.caption\.slice\(0, 2000\)/);
