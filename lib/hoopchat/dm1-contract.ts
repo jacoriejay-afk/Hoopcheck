@@ -52,3 +52,14 @@ export function dmLinkParts(text:string){
   return {text:part,url:null};
  });
 }
+
+export type DirectArchiveThread={id:string;last_message_at:string;message_count:number};
+export function dmArchiveThread(row:unknown):DirectArchiveThread{
+ if(!record(row)||Object.keys(row).some(key=>!["conversation_id","last_message_at","message_count"].includes(key))||!dmId(row.conversation_id)||!date(row.last_message_at)||typeof row.message_count!=="number"||!Number.isSafeInteger(row.message_count)||row.message_count<1)throw Error("Message archive could not be verified.");
+ return {id:row.conversation_id,last_message_at:row.last_message_at,message_count:row.message_count};
+}
+export function dmArchiveMessage(row:unknown,owner:string,thread:string):DirectMessage{
+ const message=dmMessage(row);
+ if(!record(row)||Object.keys(row).some(key=>!["id","conversation_id","sender_id","body","created_at"].includes(key))||message.sender_id!==owner||message.conversation_id!==thread)throw Error("Message archive could not be verified.");
+ return message;
+}

@@ -1,6 +1,6 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {sameAuthSessionToken} from "../auth/mfa-core";
-import {dmEntry,dmId,dmMessage,dmMessageBody,dmPeer,dmRows,dmThread,type DirectCursor} from "./dm1-contract";
+import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmMessage,dmMessageBody,dmPeer,dmRows,dmThread,type DirectCursor} from "./dm1-contract";
 
 export function directMessagesClient(client:SupabaseClient,owner:string){
  async function rpc(name:string,args:Record<string,unknown>,outer?:AbortSignal):Promise<unknown>{
@@ -28,6 +28,12 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
  return {
   async inbox(signal?:AbortSignal,before?:{last_message_at:string|null;id:string}){
    return dmRows(await rpc("hoop_dm_inbox",{p_limit:30,...(before?.last_message_at?{p_before_at:before.last_message_at,p_before_id:needId(before.id)}:{})},signal),dmThread,30);
+  },
+  async archiveInbox(signal?:AbortSignal,before?:{last_message_at:string;id:string}){
+   return dmRows(await rpc("hoop_dm_archive_inbox",{p_before_at:before?.last_message_at??null,p_before_id:before?needId(before.id):null},signal),dmArchiveThread,30);
+  },
+  async archiveMessages(thread:string,before:DirectCursor|null=null,signal?:AbortSignal){
+   return dmRows(await rpc("hoop_dm_archive_history",{p_conversation_id:needId(thread),p_before_at:before?.created_at??null,p_before_id:before?needId(before.id):null},signal),row=>dmArchiveMessage(row,owner,thread),40);
   },
   async unread(signal?:AbortSignal){
    const value=await rpc("hoop_dm_unread",{},signal);

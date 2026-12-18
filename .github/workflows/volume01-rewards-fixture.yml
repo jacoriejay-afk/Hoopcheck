@@ -9,6 +9,8 @@ on:
       - 'supabase/candidates/reel_production_intake_fence_review_only.sql'
       - 'supabase/tests/reel_production_intake_fence_isolated.sql'
       - 'lib/rewards/**'
+      - 'lib/hoopchat/dm1-contract.ts'
+      - 'scripts/test-dm-archive-contract.mjs'
       - 'scripts/test-volume01-rewards.mjs'
       - '.github/workflows/volume01-rewards-fixture.yml'
 permissions:
@@ -37,7 +39,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --experimental-strip-types --test scripts/test-volume01-rewards.mjs
+      - run: node --experimental-strip-types --test scripts/test-volume01-rewards.mjs scripts/test-dm-archive-contract.mjs
       - name: Isolated fixture (no production credentials)
         env:
           PGPASSWORD: fixture

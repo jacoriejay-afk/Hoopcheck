@@ -4,6 +4,7 @@ import Link from "next/link";
 import {useRouter,useSearchParams} from "next/navigation";
 import {supabase} from "../lib/supabase";
 import {dmId,dmLinkParts} from "../lib/hoopchat/dm1-contract";
+import {useDmArchive} from "../lib/hoopchat/use-dm-archive";
 import {useDirectMessages} from "../lib/hoopchat/use-direct-messages";
 
 export const webBasicDmEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true";
@@ -68,6 +69,7 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
    </button>)}
    {dm.olderInbox?<button className="btn" type="button" disabled={dm.loading} onClick={dm.loadNewerInbox}>Newer conversations</button>:null}
    {dm.moreInbox?<button className="btn" type="button" disabled={dm.loading} onClick={()=>void dm.loadOlderInbox()}>Older conversations</button>:null}
+   <VisibleArchive owner={owner}/>
   </>:null}</>:<>
    {online&&dm.hasEarlier?<button className="btn" type="button" disabled={dm.older} onClick={()=>void dm.loadEarlier()}>Load earlier messages</button>:null}
    <ol aria-label="Direct messages" style={{display:"grid",gap:8,padding:0,listStyle:"none",margin:0}}>
@@ -88,6 +90,37 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
     {safety==="report"?<label style={{display:"grid",gap:4}}>Reason for report<textarea rows={3} maxLength={450} value={reason} onChange={e=>setReason(e.target.value)}/></label>:<p>Neither account can send into this conversation after the block.</p>}
     <div style={{display:"flex",gap:8}}><button className="btn" type="button" onClick={()=>setSafety(null)}>Cancel</button><button className="btn" type="button" disabled={dm.busy||(safety==="report"&&reason.trim().length<3)} onClick={()=>void confirmSafety()}>{safety==="report"?"Submit report":"Confirm block"}</button></div>
    </section>:null}
+  </>}
+ </section>;
+}
+
+function VisibleArchive({owner}:{owner:string}){
+ const [visible,setVisible]=useState(false);
+ useEffect(()=>{
+  const change=()=>setVisible(document.visibilityState==="visible");
+  change();document.addEventListener("visibilitychange",change);
+  return ()=>document.removeEventListener("visibilitychange",change);
+ },[]);
+ return visible?<WebSentArchive key={owner} owner={owner}/>:null;
+}
+function WebSentArchive({owner}:{owner:string}){
+ const a=useDmArchive(supabase,owner);
+ if(!a.opened)return <button type="button" className="btn" onClick={()=>void a.inbox()}>My sent-message archive</button>;
+ return <section aria-label="My sent-message archive" style={{display:"grid",gap:8,borderTop:"1px solid var(--border)",paddingTop:12}}>
+  <h3>My sent-message archive</h3>
+  <p>Read-only messages you sent in conversations with deleted accounts. Received messages and former account identities are removed.</p>
+  <button type="button" className="btn" onClick={a.reset}>Close archive</button>
+  {a.busy?<p role="status">Loading archive…</p>:null}
+  {a.error?<p role="alert">{a.error}</p>:null}
+  {a.selected?<><button type="button" className="btn" disabled={a.busy} onClick={()=>void a.inbox()}>Back to archive</button>
+   {a.messages.map(message=><article key={message.id} style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",padding:12,border:"1px solid var(--border)",borderRadius:16}}><small>{new Date(message.created_at).toLocaleString()}</small><div>{message.body}</div></article>)}
+   {a.messages.length===40?<button type="button" className="btn" disabled={a.busy} onClick={()=>{if(a.selected)void a.history(a.selected,true);}}>Earlier sent messages</button>:null}
+   {a.error?<button type="button" className="btn" disabled={a.busy} onClick={()=>{if(a.selected)void a.history(a.selected);}}>Retry</button>:null}
+  </>:<>
+   {!a.busy&&!a.error&&!a.threads.length?<p>No archived conversations.</p>:null}
+   {a.threads.map(thread=><button key={thread.id} type="button" className="btn" disabled={a.busy} onClick={()=>void a.history(thread)}>{new Date(thread.last_message_at).toLocaleDateString()} · {thread.message_count} sent</button>)}
+   {a.threads.length===30?<button type="button" className="btn" disabled={a.busy} onClick={()=>void a.inbox(true)}>Older archived conversations</button>:null}
+   <button type="button" className="btn" disabled={a.busy} onClick={()=>void a.inbox()}>Refresh archive</button>
   </>}
  </section>;
 }
