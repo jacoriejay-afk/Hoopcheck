@@ -1,5 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import ScopedFanGroupInvitation from "./ScopedFanGroupInvitation";
+import {groupCreditCommandsAccepted} from "../lib/hoopgroups/group-credit-command.mjs";
 import {scopedFanCommentArgs,scopedFanCommentTarget,scopedFanCommentUrl} from "../lib/social/scoped-fan-comment-link";
 import {readExactScopedFanComment,useCommentChecks} from "../apps/mobile/src/native/commentActions";
 import ScopedFanGroupVideoView from "./ScopedFanGroupVideoView";
@@ -64,6 +66,7 @@ function ScopedFanGroupHistoryContent({membership}:{membership:GroupMembership})
  {loaded&&<ScopedFanGroupComposer key={postId??"posts"} membership={membership} postId={postId}/>}
  {shareNote?<p role="status">{shareNote}</p>:null}
  {rows.map(row=><article key={row.id}><p>{row.authorId===userId?"You":"Member"} · <time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString()}</time></p><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{row.body}</p>{!postId&&<>
+  {groupCreditCommandsAccepted&&row.authorId!==userId&&<ScopedFanGroupInvitation owner={userId} view={{directory,clubId,groupId:membership.groupId,postId:row.id}}/>}
   {scopedFanCreditsAccepted&&row.credits&&<div aria-label="Fan Group credits">{row.credits.collaborator&&<p>With @{row.credits.collaborator}</p>}{row.credits.mentions.length>0&&<p>Tagged: {row.credits.mentions.map(handle=>"@"+handle).join(", ")}</p>}</div>}
   {row.mediaKind === "video" && <ScopedFanGroupVideoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}
   {(row.mediaKind === "photo" || row.mediaKind === undefined) && <ScopedFanGroupPhotoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}

@@ -17,6 +17,8 @@ try {
   for(const item of [
     {role:null,path:"/login",theme:"light",language:"en",size:[320,568],skip:"Skip to content"},
     {role:null,path:"/signup",theme:"dark",language:"ar",size:[390,450],skip:"انتقل إلى المحتوى"},
+    {role:"player",path:"/dashboard",theme:"light",language:"en",size:[320,568],skip:"Skip to content",home:"/dashboard"},
+    {role:"player",path:"/dashboard",theme:"dark",language:"ar",size:[390,844],skip:"انتقل إلى المحتوى",home:"/dashboard"},
     {role:"player",path:"/membership",theme:"dark",language:"es",size:[320,568],skip:"Saltar al contenido",home:"/dashboard"},
     {role:"coach",path:"/account",theme:"light",language:"he",size:[390,844],skip:"דילוג לתוכן",home:"/dashboard"},
     {role:"agent",path:"/search",theme:"light",language:"en",size:[320,568],skip:"Skip to content",home:"/agents-hq"},
@@ -71,6 +73,21 @@ try {
       assert.equal(await page.locator("html").getAttribute("dir"),["ar","he"].includes(item.language)?"rtl":"ltr");
       if(width<768){
         assert.equal(await menu.getAttribute("aria-controls"),"hoopcheck-primary-navigation");
+        if(item.role){
+          const header=page.locator("header.hc-build25-member-header");
+          const brand=await header.locator(":scope > .site-header-brand").boundingBox();
+          const bell=header.locator(":scope > .hc-connected-alerts");
+          const alert=await bell.boundingBox(),toggle=await menu.boundingBox(),bar=await header.boundingBox();
+          assert.ok(brand&&alert&&toggle&&bar,"brand, bell, and menu are visible");
+          assert.ok(Math.abs(alert.y+alert.height/2-toggle.y-toggle.height/2)<=1,"bell and menu are on one row");
+          assert.ok(alert.width>=44&&alert.height>=44&&toggle.width>=44&&toggle.height>=44,"44px tap targets");
+          assert.ok(bar.height<76,"closed header doesn't grow a second row");
+          assert.ok(Math.abs(alert.x-toggle.x)>=44,"bell and menu don't overlap");
+          const rtl=["ar","he"].includes(item.language);
+          assert.ok(rtl?brand.x>=alert.x+alert.width-.5:brand.x+brand.width<=alert.x+.5,"brand remains separate from actions");
+          assert.equal(await bell.evaluate(el=>getComputedStyle(el).borderTopWidth),"0px","bell has no legacy square border");
+          assert.equal(await bell.getAttribute("href"),"/notifications");
+        }
         await menu.focus();
         await page.keyboard.press("Space");
         await page.locator(".hc-mobile-menu-disclosure[open]").waitFor();
