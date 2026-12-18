@@ -32,14 +32,14 @@ function fixture(accepted,native){
    ?{ok:true,invite:{inviteToken:nonce,kind:"collaboration",authorLabel:"clubinsider",expiresAt:new Date(Date.now()+86400000).toISOString()}}
    :{ok:true,state:JSON.parse(init.body).action==="accept"?"accepted":"declined"}};
  };
- const module={...command,groupCreditCommandsAccepted:accepted,
+ const commandModule={...command,groupCreditCommandsAccepted:accepted,
   createGroupCreditInboxClient:opts=>command.createGroupCreditInboxClient({...opts,request}),
   createGroupCreditCommandClient:opts=>command.createGroupCreditCommandClient({...opts,request})};
- const hook=compile("../../../lib/team-hq/use-scoped-fan-invitation.ts",{"../hoopgroups/group-credit-command.mjs":module});
- const web={"../lib/supabase":{supabase:client},"../lib/hoopgroups/group-credit-command.mjs":module,"../lib/team-hq/use-scoped-fan-invitation":hook};
+ const hook=compile("../../../lib/team-hq/use-scoped-fan-invitation.ts",{"../hoopgroups/group-credit-command.mjs":commandModule});
+ const web={"../lib/supabase":{supabase:client},"../lib/hoopgroups/group-credit-command.mjs":commandModule,"../lib/team-hq/use-scoped-fan-invitation":hook};
  const mobile={"react-native":{View:"div"},"./AppText":{AppText:"span"},"../src/primitives":{Button:button},"../src/lib/supabase":{supabase:client},
   "../src/theme":{useEntryTheme:()=>({foreground:"#fff",muted:"#bbb"})},"../src/native/useActiveScreen":{useActiveScreen:()=>true},
-  "../src/native/firstPartyJsonFetch":{firstPartyJsonFetch:request},"../../../lib/hoopgroups/group-credit-command.mjs":module,
+  "../src/native/firstPartyJsonFetch":{firstPartyJsonFetch:request},"../../../lib/hoopgroups/group-credit-command.mjs":commandModule,
   "../../../lib/team-hq/use-scoped-fan-invitation":hook};
  return {calls,Component:compile(native?"../components/ScopedFanGroupInvitation.tsx":"../../../components/ScopedFanGroupInvitation.tsx",native?mobile:web).default,
   signOut:()=>{session=null;changed?.("SIGNED_OUT");}};
