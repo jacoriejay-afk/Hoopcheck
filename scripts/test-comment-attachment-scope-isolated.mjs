@@ -2,12 +2,24 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 
-const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@electric-sql/pglite");
+const nativeModule=process.env.HOOPCHECK_DISPOSABLE_PG_MODULE;
+const {PGlite}=nativeModule?{}:await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@electric-sql/pglite");
+const {Client}=nativeModule?((await import(nativeModule)).default??{}):{};
+async function fixtureDb(name="comment-attachment-controller"){
+ if(!nativeModule)return new PGlite();
+ // Dedicated job container only. Never take a URI, host, user or password
+ // from the environment; no production database can be targeted.
+ const client=new Client({host:"127.0.0.1",port:55437,user:"postgres",password:"fixture",database:"comment_journal_fixture",application_name:name});
+ await client.connect();
+ const check=await client.query("select current_database() as name");
+ if(check.rows[0]?.name!=="comment_journal_fixture"){await client.end();throw Error("Unexpected fixture database");}
+ return {query:(sql,values)=>client.query(sql,values),exec:sql=>client.query(sql),close:()=>client.end()};
+}
 const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
 const u=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 
 test("comment attachment exact access, durable journal, erasure fencing and rollback in disposable Postgres",async()=>{
- const db=new PGlite();
+ const db=await fixtureDb();
  try{
   // Synthetic auth helpers only. Install the exact existing Checks migration
   // and the candidate; never clone production data or connect to production.
@@ -16,7 +28,7 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
     CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid PRIMARY KEY);
     CREATE TABLE auth.users(id uuid PRIMARY KEY, role text, banned_until timestamptz);
     CREATE TABLE auth.sessions(id uuid PRIMARY KEY, user_id uuid, not_after timestamptz);
-    CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $SELECT jsonb_build_object('session_id',current_setting('fixture.session',true))$;
+    CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $jwt$SELECT jsonb_build_object('session_id',current_setting('fixture.session',true))$jwt$;
     GRANT USAGE ON SCHEMA auth,private,hoopcheck_security TO authenticated;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('fixture.actor',true),'')::uuid$$;
     CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT current_setting('fixture.active',true)='yes'$$;
@@ -98,9 +110,41 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
   await assert.rejects(claim(u(23)));
   await db.exec("RESET ROLE; UPDATE hoopcheck_comment_attachment_private.policy SET enabled=true; SET ROLE authenticated;");
   assert.equal((await admit(23,6)).outcome,"denied","cross-post parent cannot gain admission");
-  // Queue concurrent attempts at the singleton disposable backend. The same
-  // SQL takes the owner erasure lock before the database uniqueness fence.
-  const dupe=await Promise.all([admit(23),admit(23)]);
+  let dupe;
+  if(nativeModule){
+   const contenders=await Promise.all([fixtureDb("comment-attachment-race"),fixtureDb("comment-attachment-race")]);
+   let released=false,attempts=[];
+   try{
+    for(const x of contenders){
+     await x.exec("SET ROLE authenticated; SET fixture.viewer='yes'; SET fixture.active='yes'; SET fixture.mfa='yes';");
+     await x.query("select set_config('fixture.actor',$1,false),set_config('fixture.session',$2,false)",[u(1),u(21)]);
+    }
+    await db.exec("RESET ROLE; BEGIN;");
+    await exec("select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1,17001))",[u(1)]);
+    attempts=contenders.map(async c=>c.query("select * from public.hoopfeed_comment_attachment_admit($1,$2,$3,$4)",[u(23),u(5),u(10),h]));
+    // Prove two independent transactions are actually blocked on the shared
+    // lock before releasing it, not just queued to a single JS connection.
+    let blocked=0;
+    for(let i=0;i<80;i++){
+     await exec("select pg_stat_clear_snapshot()");
+     blocked=(await exec("select count(*)::int n from pg_stat_activity where application_name='comment-attachment-race' and wait_event='advisory'"))[0].n;
+     if(blocked===2)break;
+     await new Promise(resolve=>setTimeout(resolve,25));
+    }
+    assert.equal(blocked,2,"expected two real PostgreSQL lock waiters");
+    await db.exec("COMMIT;");
+    released=true;
+    dupe=(await Promise.all(attempts)).map(result=>result.rows[0]);
+   }finally{
+    if(!released)await db.exec("ROLLBACK;");
+    await Promise.allSettled(attempts);
+    await Promise.all(contenders.map(c=>c.close()));
+    await db.exec("SET ROLE authenticated;");
+   }
+  }else{
+   // The in-memory backend checks duplicate behavior but serializes client calls.
+   dupe=await Promise.all([admit(23),admit(23)]);
+  }
   assert.deepEqual(dupe.map(item=>item.outcome).sort(),["admitted","existing"]);
   const a=dupe[0].admission_id;
   assert.equal(dupe[1].admission_id,a);

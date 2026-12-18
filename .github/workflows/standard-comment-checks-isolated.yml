@@ -39,3 +39,32 @@ jobs:
           node --test scripts/test-account-export-v5-cutover-db.mjs
       - name: Verify exact first-party and native sign-in link ingress
         run: node --experimental-strip-types --test scripts/test-club-comment-share.mjs scripts/test-scoped-fan-comment-share.mjs apps/mobile/scripts/comment-share-links.test.mjs
+
+
+  comment-attachment-journal-race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: comment_journal_fixture
+        ports:
+          - 55437:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the journal and two independent PostgreSQL contenders
+        run: |
+          package_dir="$RUNNER_TEMP/comment-attachment-pg-race"
+          npm install --prefix "$package_dir" --ignore-scripts --no-audit --no-fund pg@8.16.3
+          export HOOPCHECK_DISPOSABLE_PG_MODULE="$package_dir/node_modules/pg/lib/index.js"
+          node --test scripts/test-comment-attachment-scope-isolated.mjs
