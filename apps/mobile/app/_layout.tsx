@@ -27,7 +27,7 @@ import { AppOpening } from "../components/AppOpening";
 import { AppLock } from "../components/AppLock";
 import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
-import {nativeStatusBarStyle,secondaryBack,secondaryTitle} from "../src/native/secondaryChrome";
+import {nativeStatusBarStyle,secondaryBack,secondaryTitle,usesFloatingDetailHeader} from "../src/native/secondaryChrome";
 import { NativePageHeader } from "../components/NativePageHeader";
 import { feedDetailStackMotion } from "../src/native/feedDetailNavigation";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
@@ -174,11 +174,11 @@ function RootLayout() {
             const fallback = hasHistory ? null : secondaryBack(route.name, signedIn);
             const onBack = hasHistory ? () => navigation.goBack() : fallback ? () => router.replace(fallback) : undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
-              <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} onBack={onBack}/>;
+              <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} overlay={usesFloatingDetailHeader(route.name,Platform.OS)} onBack={onBack}/>;
           },
           statusBarStyle: nativeStatusBarStyle(pathname,theme.dark),
-          headerTransparent: false,
-          headerStyle: { backgroundColor: theme.background },
+          headerTransparent: usesFloatingDetailHeader(route.name,Platform.OS),
+          headerStyle: { backgroundColor: usesFloatingDetailHeader(route.name,Platform.OS) ? "transparent" : theme.background },
           headerTintColor: theme.accentText,
           headerShadowVisible: false,
           headerTitleStyle: { fontFamily: theme.type.navigationTitle.fontFamily, fontSize: theme.type.navigationTitle.fontSize, color: theme.foreground },
