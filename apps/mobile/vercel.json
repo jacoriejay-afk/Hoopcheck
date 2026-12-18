@@ -181,7 +181,8 @@
       "fix/hoopfeed-comment-polish": false,
       "fix/hoopcam-preview-stability": false,
       "perf/native-directory-perf-3": false,
-      "feature/dm-1-basic-hoopchat": false
+      "feature/dm-1-basic-hoopchat": false,
+      "fix/arena-area-team-discovery": false
     }
   }
 }

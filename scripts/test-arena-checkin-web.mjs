@@ -58,7 +58,7 @@ test("web journey collects no location and never overrides the venue", () => {
   assert.equal(page.includes("latitude"), false);
   assert.equal(page.includes("longitude"), false);
   assert.equal(page.includes("watchPosition"), false);
-  assert.ok(page.includes("This page sends no location."));
+  assert.ok(page.includes("Check-in does not use your device location."));
 });
 
 test("server keeps venue verification, consent and the 503 gate", () => {
