@@ -241,7 +241,8 @@
       "perf/native-directory-perf-3": false,
       "feature/dm-1-basic-hoopchat": false,
       "fix/arena-area-team-discovery": false,
-      "fix/creator-studio-creation-and-tag": false
+      "fix/creator-studio-creation-and-tag": false,
+      "ops/owner-reel-studio": false
     }
   }
 }
