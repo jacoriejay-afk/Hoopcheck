@@ -32,6 +32,15 @@ export async function GET(request: Request) {
    const {data,error}=await (offset===0?query.limit(historicalClubResultLimit+1):query.range(offset,offset+historicalClubResultLimit));
    if (error) return response({error:"Historical directory is unavailable. Try again later."},503);
    const rows=data||[];
+   // Current directory names are suggestions only, never historical evidence.
+   if(offset===0&&!rows.length){
+     const source=input.basketballType==="mens"?"teams":"womens_teams";
+     let current=db.from(source).select("id,name,country,league_name").eq("active",true);
+     if(source==="teams")current=current.eq("basketball_type","mens");
+     const matches=await current.ilike("name","%"+input.name+"%").order("name").order("id").limit(8);
+     if(matches.error)return response({error:"Current team directory is unavailable. Try again later."},503);
+     return response({results:[],hasMore:false,directoryResults:(matches.data||[]).map(row=>({...row,source}))});
+   }
    return response({results:rows.slice(0,historicalClubResultLimit),hasMore:offset<3000&&rows.length>historicalClubResultLimit});
  } catch {
    return response({error:"Historical directory is unavailable. Try again later."},503);

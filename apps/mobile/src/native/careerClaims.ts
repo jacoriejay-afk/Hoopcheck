@@ -3,8 +3,9 @@ import {awaitAbortable} from "./awaitAbortable.ts";
 import {parseCareerSeason} from "../../../../lib/career/claim-input.ts";
 export const nativeCareerClaimsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true";
 export type Club={id:string;team_id:string|null;womens_team_id:string|null;historical_name:string;historical_league:string;historical_division:string|null;historical_country:string;club_state:string};
+export type DirectoryClub={id:string;name:string;country:string|null;league_name:string|null;source:"teams"|"womens_teams"};
 export type HistoricalClubLabel={name:string;league:string;division:string|null;country:string};
-export type Claim={id:string;start_date?:string|null;end_date?:string|null;season_start_year:number;season_end_year:number;verification_status:string;team_id:string|null;womens_team_id:string|null;historicalClub?:HistoricalClubLabel|null};
+export type Claim={id:string;start_date?:string|null;end_date?:string|null;season_start_year:number;season_end_year:number;verification_status:string;team_id:string|null;womens_team_id:string|null;historicalClub?:HistoricalClubLabel|null;currentDirectoryClub?:{name:string}};
 export type MissingClub={id:string;historical_name:string;season_start_year:number;season_end_year:number;status:string;country?:string;city?:string|null;league_name?:string;division?:string|null;basketball_type?:"mens"|"womens"};
 export type History={claims:Claim[];missingClubs:MissingClub[];hasMore:boolean};
 export function careerRequestUrl(origin:string,path:"claims"|"historical-clubs",query?:URLSearchParams){
@@ -31,10 +32,10 @@ export function validCareerReply(value:unknown,path:"claims"|"historical-clubs",
  if(typeof value.hasMore!=="boolean")return false;
  if(path==="historical-clubs")return Array.isArray(value.results)&&value.results.length<=30&&value.results.every(row=>
   record(row)&&identifier(row.id)&&clubId(row.team_id)&&clubId(row.womens_team_id)&&Boolean(row.team_id)!==Boolean(row.womens_team_id)&&
-  text(row.historical_name)&&optionalText(row.historical_league)&&optionalText(row.historical_division)&&optionalText(row.historical_country)&&text(row.club_state));
+  text(row.historical_name)&&optionalText(row.historical_league)&&optionalText(row.historical_division)&&optionalText(row.historical_country)&&text(row.club_state))&& (value.directoryResults===undefined||(value.results.length===0&&Array.isArray(value.directoryResults)&&value.directoryResults.length<=8&&value.directoryResults.every(row=>record(row)&&identifier(row.id)&&text(row.name)&&optionalText(row.country)&&optionalText(row.league_name)&&(row.source==="teams"||row.source==="womens_teams"))));
  return Array.isArray(value.claims)&&value.claims.length<=100&&Array.isArray(value.missingClubs)&&value.missingClubs.length<=100&&
   value.claims.every(row=>record(row)&&identifier(row.id)&&clubId(row.team_id)&&clubId(row.womens_team_id)&&seasons(row)&&text(row.verification_status)&&optionalText(row.start_date)&&optionalText(row.end_date)&&
-   (row.historicalClub==null||(record(row.historicalClub)&&optionalText(row.historicalClub.name)&&optionalText(row.historicalClub.league)&&optionalText(row.historicalClub.division)&&optionalText(row.historicalClub.country))))&&
+   (row.currentDirectoryClub===undefined||(row.verification_status==="pending"&&record(row.currentDirectoryClub)&&text(row.currentDirectoryClub.name)))&& (row.historicalClub==null||(record(row.historicalClub)&&optionalText(row.historicalClub.name)&&optionalText(row.historicalClub.league)&&optionalText(row.historicalClub.division)&&optionalText(row.historicalClub.country))))&&
   value.missingClubs.every(row=>record(row)&&identifier(row.id)&&text(row.historical_name)&&seasons(row)&&text(row.status));
 }
 export async function requestCareer<T>(origin:string,token:string,path:"claims"|"historical-clubs",options:{query?:URLSearchParams;body?:object;signal?:AbortSignal}={},request: NativeJsonFetch = fetch):Promise<T>{
@@ -57,7 +58,7 @@ export function careerTimeline(rows:readonly Claim[]){
   const clean=(value:unknown)=>typeof value==="string"?value.trim():"";
   const season=row.season_start_year===row.season_end_year?String(row.season_start_year):row.season_start_year+"–"+row.season_end_year;
   const status=({pending:"Pending verification",verified:"Verified",rejected:"Rejected",revoked:"Verification revoked"} as Record<string,string>)[row.verification_status];
-  return {id:row.id,name:clean(club?.name)||"Historical club name unavailable",detail:[season,row.womens_team_id?"Women’s":"Men’s",clean(club?.league),clean(club?.division),clean(club?.country)].filter(Boolean).join(" · "),status:typeof status==="string"?status:"Verification status unavailable"};
+  return {id:row.id,name:clean(club?.name)||(row.verification_status==="pending"&&clean(row.currentDirectoryClub?.name)?clean(row.currentDirectoryClub?.name)+" (current directory; season unverified)":"Historical club name unavailable"),detail:[season,row.womens_team_id?"Women’s":"Men’s",clean(club?.league),clean(club?.division),clean(club?.country)].filter(Boolean).join(" · "),status:typeof status==="string"?status:"Verification status unavailable"};
  });
 }
 
