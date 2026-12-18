@@ -171,8 +171,9 @@
       "fix/team-hq-game-submission-scope": false,
       "fix/build27-profile-community-polish": false,
       "design/asphalt-home-native": false,
-      "fix/ios-feature-discovery-holds": false,
       "fix/build26-recording-polish-20261217": false,
+      "polish/ios-tipoff-interaction": false,
+      "fix/ios-feature-discovery-holds": false,
       "fix/temporarily-pause-game-schedule": false,
       "fix/ios-apple-authenticator-handoff": false,
       "feature/share-1-branded-cards": false

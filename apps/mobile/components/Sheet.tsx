@@ -56,7 +56,7 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
     handleStyle={{ minHeight: 44, justifyContent: "center" }}
     handleIndicatorStyle={{ backgroundColor: canDrag ? theme.muted : "transparent" }}
     backdropComponent={backdrop}>
-    <BottomSheetScrollView keyboardShouldPersistTaps="handled">
+    <BottomSheetScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}>
       <View accessibilityViewIsModal onAccessibilityEscape={requestClose}
         style={{ paddingHorizontal: theme.spacing.xl, paddingTop: theme.spacing.sm, paddingBottom: Math.max(insets.bottom, theme.spacing.xxl) + theme.spacing.sm, gap: theme.spacing.lg }}>
         <Text accessibilityRole="header" style={{ ...theme.type.sheetTitle, color: theme.foreground, fontFamily:"HoopCheckDisplay", fontWeight:"400" }}>{title}</Text>
