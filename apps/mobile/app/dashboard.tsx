@@ -174,7 +174,7 @@ export default function DashboardScreen() {
           </View>
           <View style={styles.members}>
           <View style={{gap:8}}>
-            {currentAccount ? <HomeSocialShortcuts /> : null}
+            <HomeSocialShortcuts />
             {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
             {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
           </View>
