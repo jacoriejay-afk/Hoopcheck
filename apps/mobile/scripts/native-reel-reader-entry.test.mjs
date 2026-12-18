@@ -8,12 +8,11 @@ test("native Reel watch entry uses only the existing launch switch and confirmed
  for(const flag of [false,true])for(const reader of [true,false,undefined])assert.equal(canEnterNativeReels(reader,flag),flag&&reader===true);
  const home=read("components/HomeCourtside.tsx"),explore=read("components/ExploreLinks.tsx"),feed=read("app/feed.tsx");
  for(const surface of [home,explore]) {
-  assert.match(surface,/canEnterNativeReels\(account\?\.features\.canReadHoopFeed\)/);
-  assert.match(surface,/item.href!=="\/reels"\s*\|\|\s*watchReels/);
-  assert.doesNotMatch(surface,/nativeReelSubmissionsEnabled/);
+  assert.match(surface,/href:\s*"\/reels"/);
+  assert.doesNotMatch(surface,/nativeReelSubmissionsEnabled|watchReels/);
  }
- assert.match(explore,/!publicOnly&&canEnterNativeReels/);
- assert.match(feed,/\.filter\(value=>value!=="reels"\|\|nativeCuratedReelsEnabled\)/);
+ assert.match(explore,/\(!publicOnly \|\| index < 5\)/);
+ assert.match(feed,/\["all","following","explore","saved","reels"\] as const\)\.map/);
  assert.match(feed,/nativeCuratedReelsEnabled && uid && focused && blocksVerified/);
 });
 
@@ -27,4 +26,7 @@ test("player Reels tab uses caller-scoped published metadata and exact canonical
  assert.doesNotMatch(published,/hlsUrl|posterUrl|video_url/);
  assert.match(reels,/reelRouteSelection/);
  assert.match(reels,/initialReels requestedReel=\{requested\}/);
+ assert.match(reels,/: <ReelsUnavailable \/>/);
+ assert.match(reels,/testID="hoopreels-rollout-hold"/);
+ assert.doesNotMatch(reels.slice(reels.indexOf("function ReelsUnavailable")),/requested|CuratedReels|readNativeReelCatalog/);
 });
