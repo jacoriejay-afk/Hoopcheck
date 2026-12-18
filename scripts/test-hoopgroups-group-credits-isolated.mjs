@@ -68,6 +68,9 @@ test("Group credits keep approval, invitation and signed public-channel membersh
  await actor(b);assert.equal(await respond(pending[0].invite_token,"accept"),true);
  assert.deepEqual(await inbox(),[]);
  await actor(c);assert.deepEqual(await tags(),["Partner"]);assert.deepEqual(await labels(),["Partner"]);
+ const projection=()=>value("SELECT hoopcheck_group_credits.projection($1,$2,$3) v",[space,channel,post]);
+ assert.deepEqual(await projection(),[{kind:"collaboration",displayName:"Partner"},{kind:"tag",displayName:"Partner"}]);
+ await actor(d);assert.deepEqual(await projection(),[]);
  await actor(b);assert.equal(await applyTag("remove"),true);assert.deepEqual(await tags(),[]);assert.deepEqual(await labels(),["Partner"]);
  await actor(a);
  const later=id(8);

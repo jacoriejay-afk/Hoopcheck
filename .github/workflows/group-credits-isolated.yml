@@ -7,6 +7,11 @@ on:
       - 'docs/team-hq-claim-boundary-review/fan-group-collab-*'
       - 'apps/mobile/scripts/group-credit-display.test.mjs'
       - 'lib/hoopgroups/group-credit-display.ts'
+      - 'lib/hoopgroups/group-credit-reader.ts'
+      - 'scripts/test-hoopgroups-group-credit-reader.mjs'
+      - 'lib/team-hq/scoped-group-history.*'
+      - '**/ScopedFanGroupHistory.tsx'
+      - 'scripts/test-scoped-fan-group-credits.mjs'
       - '.github/workflows/group-credits-isolated.yml'
 permissions:
   contents: read
@@ -28,4 +33,4 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/group-credits" --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.3.15
           export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="file://$RUNNER_TEMP/group-credits/node_modules/@electric-sql/pglite/dist/index.js"
           export FAN_GROUP_COLLAB_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
-          node --experimental-strip-types --test scripts/test-hoopgroups-group-credits-isolated.mjs docs/team-hq-claim-boundary-review/fan-group-collab-isolated.mjs apps/mobile/scripts/group-credit-display.test.mjs apps/mobile/scripts/hoopfeed-coauthor-credits.test.mjs
+          node --experimental-strip-types --test scripts/test-hoopgroups-group-credits-isolated.mjs docs/team-hq-claim-boundary-review/fan-group-collab-isolated.mjs apps/mobile/scripts/group-credit-display.test.mjs apps/mobile/scripts/hoopfeed-coauthor-credits.test.mjs scripts/test-hoopgroups-group-credit-reader.mjs scripts/test-scoped-fan-group-credits.mjs

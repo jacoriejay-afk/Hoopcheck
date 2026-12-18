@@ -1,5 +1,13 @@
 -- REVIEW ONLY. No API grants, routing, notifications, or production rollout.
 BEGIN;
+DO $prerequisites$
+BEGIN
+ IF NOT EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_group_access.active()') AND p.prosecdef AND md5(p.prosrc)='5d3c35d56b5c6bcbb5daa19b37d58d66')
+ OR NOT EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_group_access.enabled()') AND p.prosecdef AND md5(p.prosrc)='182e6a3ce0fae6f4b2559656c79aef59')
+ OR NOT EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_group_access.contact(uuid)') AND p.prosecdef AND md5(p.prosrc)='7ecb8832354c3ed74f525e6995689548')
+ OR NOT EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_group_access.bilateral_block(uuid,uuid)') AND p.prosecdef AND md5(p.prosrc)='1b7117df69e6d95503e651b4081c39f4')
+ THEN RAISE EXCEPTION 'Unexpected Group Credits security baseline'; END IF;
+END $prerequisites$;
 CREATE SCHEMA hoopcheck_group_credits;
 REVOKE ALL ON SCHEMA hoopcheck_group_credits FROM PUBLIC,anon,authenticated,service_role;
 CREATE TABLE hoopcheck_group_credits.control(
@@ -126,5 +134,16 @@ BEGIN
  IF NOT FOUND THEN RETURN false; END IF;
  RETURN hoopcheck_group_credits.apply(p_space,p_channel,invitation.post_id,auth.uid(),p_intent,invitation.kind);
 END $f$;
+-- One caller-bound SQL snapshot for both display kinds. Keep private and
+-- ungranted until the reviewed publishable-key endpoint rollout.
+CREATE FUNCTION hoopcheck_group_credits.projection(p_space uuid,p_channel uuid,p_post uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT coalesce(jsonb_agg(jsonb_build_object('kind',r.kind,'displayName',r.label) ORDER BY r.kind,r.ordinal),'[]'::jsonb)
+ FROM (
+  SELECT 'collaboration'::text AS kind,label,ordinal FROM unnest(hoopcheck_group_credits.labels(p_space,p_channel,p_post,'credit')) WITH ORDINALITY as c(label,ordinal)
+  UNION ALL
+  SELECT 'tag'::text,label,ordinal FROM unnest(hoopcheck_group_credits.labels(p_space,p_channel,p_post,'tag')) WITH ORDINALITY as t(label,ordinal)
+ ) r
+$f$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA hoopcheck_group_credits FROM PUBLIC,anon,authenticated,service_role;
 COMMIT;

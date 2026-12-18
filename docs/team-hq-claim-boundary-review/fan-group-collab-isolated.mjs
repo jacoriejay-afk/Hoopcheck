@@ -33,11 +33,11 @@ try {
  returns uuid language plpgsql as $$begin
  if current_setting('test.allowed',true) is distinct from 'yes' or not exists (
  select from private.fan_group_scoped_identity i join private.fan_group_scoped_members m on m.group_id=i.id
- where i.active and i.directory=d and i.club=c and i.id=g and m.user_id=auth.uid())
+ where d in ('men','women') and i.active and i.directory=d and i.club=c and i.id=g and m.user_id=auth.uid())
  then raise exception 'Unavailable' using errcode='42501'; end if;return g;end$$;
  select set_config('test.allowed','yes',false);
  insert into profiles(id,username,profile_visibility) values ('${A}','clubinsider','public'),('${B}','prohooper','public'),('${X}','outsidefan','public'),('${Q}','privatefan','private'),('${S}','otherfan','public');
- insert into private.fan_group_scoped_identity values ('${G}','mens','${M}',true),('${H}','womens','${W}',true);
+ insert into private.fan_group_scoped_identity values ('${G}','men','${M}',true),('${H}','women','${W}',true);
  insert into private.fan_group_scoped_members values ('${G}','${A}'),('${G}','${B}'),('${G}','${Q}'),('${G}','${S}'),('${H}','${X}');
  insert into private.fan_group_scoped_publications values ('${P}'),('${C}');
  insert into private.fan_group_scoped_read_posts(group_id,id,author_id,body,parent_source) values
@@ -45,13 +45,13 @@ try {
  ('${G}','${L}','${A}','@prohooper','legacy'),('${H}','${C}','${X}','@ProHooper','scoped');
  `);
  await db.exec(await readFile(new URL('./fan-group-collab-review-only.sql',import.meta.url),'utf8'));
- const list=(d='mens',c=M,g=G,p=P)=>value('select private.fan_group_collab_annotations($1,$2,$3,$4)',d,c,g,p);
- const consent=(op,target=null,expected=null)=>value('select private.fan_group_collab_consent($1,$2,$3,$4,$5,$6,$7)','mens',M,G,P,op,target,expected);
+ const list=(d='men',c=M,g=G,p=P)=>value('select private.fan_group_collab_annotations($1,$2,$3,$4)',d,c,g,p);
+ const consent=(op,target=null,expected=null)=>value('select private.fan_group_collab_consent($1,$2,$3,$4,$5,$6,$7)','men',M,G,P,op,target,expected);
  await actor(A);
  assert.deepEqual(await list(),{mentions:['prohooper'],collaborator:null});
- await denied(()=>list('womens',W,G));
- await denied(()=>list('mens',M,G,L));
- await denied(()=>list('mens',M,G,C));
+ await denied(()=>list('women',W,G));
+ await denied(()=>list('men',M,G,L));
+ await denied(()=>list('men',M,G,C));
  await denied(()=>consent('invite',A));await denied(()=>consent('invite',X));await denied(()=>consent('invite',Q));
  const invitation=await consent('invite',B);
  assert.equal(invitation.status,'pending');assert.deepEqual(await consent('invite',B),invitation);

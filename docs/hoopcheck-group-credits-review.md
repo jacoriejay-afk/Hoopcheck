@@ -25,3 +25,7 @@ A tag and a co-author credit are different. A tag can identify someone after con
 - Membership/visibility loss before listing, accepting, and reading; account change mid-flight; post removal; muted/suspended member; both directions of block; duplicate invite and retry; acceptance by the wrong account; revocation.
 - Same identifiers in different team directories never cross-resolve. No draft content, tag list, post link, or invitation is newly readable outside the existing group; no access, publishing, financial, or moderation permissions change.
 - Web/native exact post and existing author presentation, labels legible at larger text sizes, no clickable placeholders for held flows, and no production writes solely to perform acceptance.
+
+### Held read integration
+
+The HoopGroups draft contains an ungranted database projection and an unrouted, caller-bearer-only reader. Fan Groups has optional, scope-checked credit rendering in the existing signed history contract, hardcoded off. These adapters deliberately expose neither an invite authoring UI, inbox nor a production endpoint. Before enabling: install only approved schema after actual-schema review; integrate account export and erasure; complete server-owned member picking, invitation and revocation; and verify signed web and iPhone access/consent across the exact group or club. Synthetic tests are not production acceptance.
