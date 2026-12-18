@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated browser fixtures only. */
+const {fulfillUnreadCount}=require("./notification-count-fixture.cjs");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -43,6 +44,7 @@ async function verify(browser,theme,role='fan',paid=true){
    if(url.pathname==='/rest/v1/rpc/get_public_follow_list' && homeEmpty){
     assert.equal(method,'POST');assert.equal(JSON.parse(body).p_user_id,uid);return json([]);
    }
+   if(url.pathname==="/rest/v1/notifications")return fulfillUnreadCount(route,{uid,token,count:0});
    const table=url.pathname.split('/').pop();
    if(table==='feed_posts' && homeEmpty){
     assert.equal(paid,true);assert.equal(method,'GET');assert.equal(request.headers().authorization,'Bearer '+token);return json([]);

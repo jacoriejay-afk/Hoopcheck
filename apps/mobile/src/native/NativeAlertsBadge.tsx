@@ -49,9 +49,11 @@ export function NativeAlertsBadgeProvider({owner,visible,children}:{owner:string
     const push=subscribeChatPushRefresh(id=>apply(id));
     listeners.add(apply);
     const onActive=AppState.addEventListener("change",state=>{if(state==="active")void refresh();});
-    const initial=setTimeout(()=>void refresh(),800);
-    const periodic=setInterval(()=>void refresh(),60_000);
-    return ()=>{active=false;clearTimeout(initial);clearInterval(periodic);onActive.remove();data.subscription.unsubscribe();push();listeners.delete(apply);};
+    // Fetch on return from Alerts, including when a read receipt outlives that screen.
+    // The bounded foreground poll also covers new alerts with device push turned off.
+    void refresh();
+    const periodic=visible?setInterval(()=>void refresh(),30_000):null;
+    return ()=>{active=false;if(periodic!==null)clearInterval(periodic);onActive.remove();data.subscription.unsubscribe();push();listeners.delete(apply);};
   },[owner,offline,visible]);
   return <Badge.Provider value={result?.owner===owner&&!offline?result.count:0}>{children}</Badge.Provider>;
 }
