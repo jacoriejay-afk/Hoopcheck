@@ -80,21 +80,22 @@ async function verify(browser,theme,role='player'){
     await page.getByRole('button',{name:'Basketball career',exact:true}).click();
     const freeAgent=page.getByRole('switch',{name:'Free agent',exact:true});
     await freeAgent.click();
+    assert.equal(await freeAgent.isChecked(),true);
     await page.getByRole('button',{name:'Choose from team directory',exact:true}).click();
     await page.getByRole('textbox',{name:'Search current team',exact:true}).fill('Tigers');
     await page.getByRole('button',{name:/Fixture Tigers Women/}).click();
     const team=page.getByRole('textbox',{name:'Current team',exact:true});
     assert.equal(await team.inputValue(),'Fixture Tigers Women');
-    assert.equal(await freeAgent.getAttribute('aria-checked'),'false');
+    assert.equal(await freeAgent.isChecked(),false);
     assert.equal(writes.length,0,'Selecting a directory label only changes the signed-owner draft');
     await team.fill('Fixture club not in directory');assert.equal(await team.inputValue(),'Fixture club not in directory');
     await page.getByRole('button',{name:'Position',exact:true}).click();
     await page.getByRole('radio',{name:'Shooting guard (SG)',exact:true}).click();
-    await freeAgent.click();assert.equal(await team.count(),0);
+    await freeAgent.click();assert.equal(await freeAgent.isChecked(),true);assert.equal(await team.count(),0);
     await page.getByRole('button',{name:'Choose from team directory',exact:true}).click();
     await page.getByRole('textbox',{name:'Search current team',exact:true}).fill('Tigers');
     await page.getByRole('button',{name:/Fixture Tigers Women/}).click();
-    assert.equal(await freeAgent.getAttribute('aria-checked'),'false');
+    assert.equal(await freeAgent.isChecked(),false);
   }
   if(role==='coach'){await page.getByRole('button',{name:'Coaching career',exact:true}).click();await page.getByRole('textbox',{name:'Coaching experience',exact:true}).fill('Fixture coach experience');assert.equal(await page.getByRole('button',{name:'Position',exact:true}).count(),0);}
   if(role==='fan'){await page.getByText('Your account uses a private profile.',{exact:true}).waitFor();assert.equal(await page.getByRole('radio',{name:'Public profile',exact:true}).count(),0);}
