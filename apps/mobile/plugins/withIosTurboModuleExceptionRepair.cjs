@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Expo config plugin. */
-const { withPodfileProperties, withDangerousMod } = require("@expo/config-plugins");
+const { withPodfile, withPodfileProperties, withDangerousMod } = require("@expo/config-plugins");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -32,7 +32,41 @@ function repairSource(source) {
   }
   return source.slice(0, first) + section.replace(oldCatch, replacement) + source.slice(last);
 }
+// fmt 11.0.2 (pinned by RN 0.81.5) fails its consteval checks with Apple
+// Clang 21+. The CocoaPods materialization is the common path for CI and EAS.
+const podfileAnchor = "post_install do |installer|";
+const fmtCompatibility = [
+  "    # HOOPCHECK_FMT_APPLE_CLANG_21",
+  "    fmt_base = installer.sandbox.pod_dir('fmt').join('include', 'fmt', 'base.h')",
+  "    fmt_original = '#elif defined(__apple_build_version__) && __apple_build_version__ < 14000029L'",
+  "    fmt_compatible = '#elif defined(__apple_build_version__) && (__apple_build_version__ < 14000029L || __clang_major__ >= 21)'",
+  "    fmt_source = File.binread(fmt_base)",
+  "    if fmt_source.scan(fmt_compatible).size != 1",
+  "      raise 'Unexpected fmt source; review the Apple Clang compatibility fix' unless fmt_source.scan(fmt_original).size == 1",
+  "      fmt_mode = File.stat(fmt_base).mode & 0o777",
+  "      begin",
+  "        File.chmod(fmt_mode | 0o200, fmt_base) unless File.writable?(fmt_base)",
+  "        File.binwrite(fmt_base, fmt_source.sub(fmt_original, fmt_compatible))",
+  "      ensure",
+  "        File.chmod(fmt_mode, fmt_base)",
+  "      end",
+  "    end",
+].join("\n");
+
+function repairPodfile(source) {
+  if (source.includes("HOOPCHECK_FMT_APPLE_CLANG_21")) {
+    if (!source.includes(fmtCompatibility)) throw Error("Unexpected existing HoopCheck fmt compatibility fix");
+    return source;
+  }
+  if (source.split(podfileAnchor).length !== 2) throw Error("Expected one iOS CocoaPods post_install hook");
+  return source.replace(podfileAnchor, podfileAnchor + "\n" + fmtCompatibility);
+}
+
 function withRepair(config) {
+  config = withPodfile(config, config => {
+    config.modResults.contents = repairPodfile(config.modResults.contents);
+    return config;
+  });
   config = withPodfileProperties(config, config => {
     // SDK 54 normally links a precompiled React.xcframework; that would bypass this repair.
     config.modResults["ios.buildReactNativeFromSource"] = "true";
@@ -56,3 +90,4 @@ function withRepair(config) {
 }
 module.exports = withRepair;
 module.exports.repairSource = repairSource;
+module.exports.repairPodfile = repairPodfile;
