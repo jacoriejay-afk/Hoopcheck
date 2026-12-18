@@ -393,6 +393,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   {id:"spotlight",label:hoopCamTitle("spotlight"),icon:"locate-outline",available:hoopCamSpotlightAvailable()},
   {id:"titles",label:ct("titles"),icon:"basketball-outline",available:true}
  ];
+ const confirmDiscardRecording=()=>{Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:()=>clear()}]);};
  const studioToolsEnabled=hoopCamEditorAvailable();
  const visibleTools=tools.filter(item=>item.available);
  const activeTool=visibleTools.find(item=>item.id===tool)?.id??(studioToolsEnabled?null:visibleTools[0]?.id??"titles");
@@ -421,7 +422,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
        <Pressable accessibilityRole="button" accessibilityLabel="Retry preview" disabled={busy} onPress={()=>{setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});setPreviewVersion(v=>v+1);}} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="refresh-outline" size={22} color="#fff"/></Pressable>
        <Text accessibilityRole="header" numberOfLines={1} style={{...t.type.navigationTitle,color:"#fff",flexShrink:1,textAlign:"center"}}>{branded?"Preview":"HoopCam Studio"}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel="Record replacement" disabled={busy||open!==null} onPress={()=>void start()} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={22} color="#fff"/></Pressable>
-       <Pressable accessibilityRole="button" accessibilityLabel={ft("Discard recording")} disabled={busy} onPress={()=>Alert.alert(ft("Discard recording"),"Discard the current recording and edits?",[{text:ct("closeCamera"),style:"cancel"},{text:ft("Discard recording"),style:"destructive",onPress:clear}])} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="trash-outline" size={22} color="#fff"/></Pressable>
+       <Pressable accessibilityRole="button" accessibilityLabel={ft("Discard recording")} disabled={busy} onPress={confirmDiscardRecording} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="trash-outline" size={22} color="#fff"/></Pressable>
       </View>
      </GlassSurface>
     </View>
