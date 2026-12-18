@@ -1,22 +1,35 @@
--- REVIEW ONLY. Detached cumulative owned-records v9 worker; no scope advances,
--- routes, scheduler, public grants or live changes. Existing work_one and
--- v1–v8 projections/receipts are not redefined. Deploy only after independent
--- exact cumulative and privacy acceptance. Does not deliver media bytes.
+-- REVIEW ONLY: append owner comment attachments to the exact active v5 coverage.
+-- Incompatible with the alternate v6/v7/v8-dependent v9 candidate. Never install both.
+-- Every admission, public grant, scheduler and production mutation stays out of this file.
+-- When held off, the legacy active v5 selector and jobs remain unchanged.
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='15s';
 DO $guard$
 BEGIN
- IF to_regprocedure('hoopcheck_export_private.work_one()') IS NULL
- OR to_regprocedure('hoopcheck_export_private.verified_owner()') IS NULL
- OR to_regprocedure('hoopcheck_export_private.premium_badges_owned(text,uuid)') IS NULL
- OR to_regprocedure('hoop_dm_private.export_owned(text,uuid)') IS NULL
- OR to_regprocedure('hoopcheck_export_private.v8_dm_and_story_sections(text,uuid)') IS NULL
+ IF NOT EXISTS (SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v5-comment-checks')
+ OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conrelid='hoopcheck_export_private.policy'::regclass AND conname='account_export_scope_comment_checks_check')
+ OR to_regprocedure('hoopcheck_export_private.work_one()') IS NULL
+ OR NOT EXISTS (SELECT FROM pg_catalog.pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_export_private.verified_owner()') AND md5(p.prosrc)='3eebcb373696fc7e202bad329c647d68')
+ OR NOT EXISTS (SELECT FROM pg_catalog.pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_export_private.owner_action(text,uuid,bigint)') AND md5(p.prosrc)='81485c8022914260ed76c429b8cd5af1')
  OR to_regprocedure('hoopcheck_export_private.resolve_inline_comment_export(uuid,uuid,uuid)') IS NULL
  OR to_regclass('hoopcheck_comment_attachment_private.inline_media') IS NULL
  OR to_regclass('hoopcheck_deletion_private.frozen_accounts') IS NULL
  THEN RAISE EXCEPTION 'Cumulative comment-media v9 baseline incomplete'; END IF;
 END $guard$;
+-- Keep old job handling intact except for the queue selector. Both workers may
+-- coexist; the installed V5 worker must never claim a queued V9 job.
+DO $exact$
+DECLARE src text; f text; old text:='WHERE state=''queued'' AND next_attempt<=clock_timestamp()';
+BEGIN
+ SELECT p.prosrc,pg_catalog.pg_get_functiondef(p.oid) INTO STRICT src,f FROM pg_catalog.pg_proc p
+ WHERE p.oid=to_regprocedure('hoopcheck_export_private.work_one()') AND p.prosecdef
+ AND p.proconfig=ARRAY['search_path=""'] AND pg_get_userbyid(p.proowner)='postgres';
+ IF md5(src)<>'c7c010e3e9d60b7d047be8c808906221'
+ OR (length(src)-length(replace(src,old,'')))<>length(old)
+ THEN RAISE EXCEPTION 'Active V5 worker mismatch; no install'; END IF;
+ EXECUTE replace(f,old,'WHERE scope_version IS DISTINCT FROM ''owned-records-v9-comment-media'' AND state=''queued'' AND next_attempt<=clock_timestamp()');
+END $exact$;
 CREATE TABLE hoopcheck_export_private.comment_v9_worker_policy(
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  enabled boolean NOT NULL DEFAULT false
@@ -42,13 +55,26 @@ RETURNS TABLE(section text,payload jsonb) LANGUAGE sql STABLE SECURITY INVOKER S
 $f$;
 REVOKE ALL ON FUNCTION hoopcheck_export_private.own_inline_comment_records_v9(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
+CREATE OR REPLACE FUNCTION hoopcheck_export_private.inline_comment_job(p_owner uuid,p_job uuid)
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $f$
+ SELECT p_owner IS NOT NULL AND p_job IS NOT NULL
+ AND EXISTS(SELECT FROM hoopcheck_export_private.jobs j
+  JOIN hoopcheck_export_private.policy p ON p.singleton AND p.enabled AND p.scope_version='owned-records-v5-comment-checks'
+  JOIN hoopcheck_export_private.comment_v9_worker_policy w ON w.singleton AND w.enabled
+  JOIN hoopcheck_export_private.inline_comment_policy q ON q.singleton AND q.enabled AND q.accepted_scope=j.scope_version
+  WHERE j.id=p_job AND j.owner_id=p_owner AND j.scope_version='owned-records-v9-comment-media' AND j.state='ready' AND j.expires_at>clock_timestamp())
+ AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=p_owner)
+$f$;
+REVOKE ALL ON FUNCTION hoopcheck_export_private.inline_comment_job(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION hoopcheck_export_private.work_one_comment_v9() RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
-DECLARE pol hoopcheck_export_private.policy%ROWTYPE; v9_on boolean; j hoopcheck_export_private.jobs%ROWTYPE; n bigint; attachment_receipt jsonb; expired_id uuid;
+DECLARE pol hoopcheck_export_private.policy%ROWTYPE; v9_on boolean; j hoopcheck_export_private.jobs%ROWTYPE; n bigint; attachment_receipt jsonb; expired_id uuid; comment_item record; cap integer;
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Worker required' USING ERRCODE='42501'; END IF;
  SELECT * INTO STRICT pol FROM hoopcheck_export_private.policy WHERE singleton FOR SHARE;
  SELECT enabled INTO v9_on FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton FOR SHARE;
- IF v9_on IS NOT TRUE OR NOT pol.enabled OR pol.scope_version IS DISTINCT FROM 'owned-records-v9-comment-media'
+ SELECT max_objects INTO cap FROM hoopcheck_export_private.inline_comment_policy WHERE singleton AND enabled AND accepted_scope='owned-records-v9-comment-media' FOR SHARE;
+ IF cap IS NULL OR v9_on IS NOT TRUE OR NOT pol.enabled OR pol.scope_version IS DISTINCT FROM 'owned-records-v5-comment-checks'
  THEN RETURN 'disabled'; END IF;
  -- Expiration remains available after disabling new fulfillment.
  FOR expired_id IN SELECT id FROM hoopcheck_export_private.jobs WHERE scope_version='owned-records-v9-comment-media' AND state='ready' AND expires_at<=clock_timestamp() ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED LOOP
@@ -61,7 +87,7 @@ BEGIN
  -- holds a job row, so try rather than wait and invert lock order.
  IF NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(j.owner_id::text,17001))
  THEN RETURN 'idle'; END IF;
- IF j.scope_version IS DISTINCT FROM pol.scope_version
+ IF j.scope_version IS DISTINCT FROM 'owned-records-v9-comment-media'
  OR EXISTS(SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=j.owner_id)
  OR NOT EXISTS(SELECT 1 FROM public.profiles p JOIN auth.users u ON u.id=p.id WHERE p.id=j.owner_id AND p.moderation_status IN ('normal','warned','flagged') AND u.email_confirmed_at IS NOT NULL)
  THEN
@@ -142,10 +168,6 @@ BEGIN
  UNION ALL
  SELECT x.section,x.payload FROM hoopcheck_export_private.achievement_claims_v5_owned('owned-records-v5-comment-checks',j.owner_id) x
  UNION ALL
- SELECT x.section,x.payload FROM hoopcheck_export_private.premium_badges_owned('owned-records-v6-premium-badges',j.owner_id) x
- UNION ALL
- SELECT x.section,x.payload FROM hoopcheck_export_private.v8_dm_and_story_sections('owned-records-v8-story-reactions',j.owner_id) x
- UNION ALL
  SELECT x.section,x.payload FROM hoopcheck_export_private.own_inline_comment_records_v9(j.owner_id) x
   ) q LIMIT pol.max_rows+1;
   GET DIAGNOSTICS n=ROW_COUNT;
@@ -161,6 +183,22 @@ BEGIN
    OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=j.owner_id)
   THEN RAISE EXCEPTION 'Export owner unavailable'; END IF;
   UPDATE hoopcheck_export_private.jobs SET state='ready',row_count=n,finished_at=clock_timestamp(),expires_at=clock_timestamp()+pol.download_ttl WHERE id=j.id;
+  -- Same transaction as snapshot; failed receipts roll back the job row, records,
+  -- and sidecar together. Never accept a locator or attachment from the client.
+  IF (SELECT count(*) FROM hoopcheck_export_private.records WHERE job_id=j.id AND section='own_comment_attachments')>cap
+  THEN RAISE EXCEPTION 'Comment export exceeds approved attachment limit'; END IF;
+  FOR comment_item IN SELECT payload FROM hoopcheck_export_private.records
+    WHERE job_id=j.id AND section='own_comment_attachments' ORDER BY ordinal LOOP
+   IF hoopcheck_export_private.record_inline_comment_approval(j.owner_id,j.id,(comment_item.payload->>'attachment_id')::uuid) IS NULL
+   THEN RAISE EXCEPTION 'Comment export source changed or was not approved'; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM hoopcheck_export_private.inline_comment_items WHERE job_id=j.id)
+    <>(SELECT count(*) FROM hoopcheck_export_private.records WHERE job_id=j.id AND section='own_comment_attachments')
+  OR EXISTS(SELECT 1 FROM hoopcheck_export_private.records r WHERE r.job_id=j.id AND r.section='own_comment_attachments'
+   AND NOT EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items i WHERE i.job_id=r.job_id
+    AND i.attachment_id=(r.payload->>'attachment_id')::uuid AND i.post_id=(r.payload->>'post_id')::uuid
+    AND i.comment_id=(r.payload->>'comment_id')::uuid AND i.media_type=r.payload->>'media_type'))
+  THEN RAISE EXCEPTION 'Comment export receipt mismatch'; END IF;
   INSERT INTO hoopcheck_export_private.events(job_id,event) VALUES(j.id,'ready');
   RETURN 'ready';
  EXCEPTION WHEN OTHERS THEN
@@ -173,4 +211,84 @@ BEGIN
 END $f$;
 
 REVOKE ALL ON FUNCTION hoopcheck_export_private.work_one_comment_v9() FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION hoopcheck_export_private.comment_v9_owner_action(p_action text,p_job uuid,p_after bigint DEFAULT 0) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE uid uuid:=hoopcheck_export_private.verified_owner(); pol hoopcheck_export_private.policy%ROWTYPE;
+ j hoopcheck_export_private.jobs%ROWTYPE; page jsonb; last_ordinal bigint;
+BEGIN
+ IF p_job IS NULL OR p_after IS NULL OR p_after<0 OR p_action IS NULL OR p_action NOT IN ('request','status','cancel','download') OR (p_action<>'download' AND p_after<>0)
+ THEN RAISE EXCEPTION 'Invalid export action'; END IF;
+ SELECT * INTO STRICT pol FROM hoopcheck_export_private.policy WHERE singleton FOR SHARE;
+ IF NOT pol.enabled OR pol.scope_version IS DISTINCT FROM 'owned-records-v5-comment-checks'
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton AND enabled FOR SHARE) THEN RAISE EXCEPTION 'Export disabled' USING ERRCODE='42501'; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(uid::text,771));
+ IF hoopcheck_export_private.verified_owner() IS DISTINCT FROM uid THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;
+ FOR j IN SELECT * FROM hoopcheck_export_private.jobs WHERE owner_id=uid AND scope_version='owned-records-v9-comment-media' AND state='ready' AND expires_at<=clock_timestamp() LOOP
+  PERFORM hoopcheck_export_private.expire_job(j.id);
+ END LOOP;
+ SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE id=p_job AND owner_id=uid AND scope_version='owned-records-v9-comment-media' FOR UPDATE;
+ IF NOT FOUND AND p_action='request' THEN
+  SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE owner_id=uid AND state IN ('queued','ready') FOR UPDATE;
+  IF FOUND AND j.scope_version IS DISTINCT FROM 'owned-records-v9-comment-media' THEN
+   RAISE EXCEPTION 'Finish the existing export first' USING ERRCODE='42501'; END IF;
+  IF NOT FOUND THEN
+   IF EXISTS(SELECT 1 FROM hoopcheck_export_private.jobs WHERE owner_id=uid AND created_at>clock_timestamp()-pol.request_interval)
+   THEN RAISE EXCEPTION 'Export request unavailable' USING ERRCODE='42501'; END IF;
+   INSERT INTO hoopcheck_export_private.jobs(id,owner_id,scope_version,state) VALUES(p_job,uid,'owned-records-v9-comment-media','queued') ON CONFLICT(id) DO NOTHING RETURNING * INTO j;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;
+   INSERT INTO hoopcheck_export_private.events(job_id,event) VALUES(j.id,'queued');
+  END IF;
+ ELSIF NOT FOUND THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501';
+ END IF;
+ IF p_action='cancel' AND j.state IN ('queued','ready') THEN
+  UPDATE hoopcheck_export_private.jobs SET state='cancelled',finished_at=clock_timestamp(),row_count=0 WHERE id=j.id RETURNING * INTO j;
+  DELETE FROM hoopcheck_export_private.records WHERE job_id=j.id;
+  INSERT INTO hoopcheck_export_private.events(job_id,event) VALUES(j.id,'cancelled');
+ END IF;
+ IF p_action='download' THEN
+  IF j.state<>'ready' OR j.scope_version IS DISTINCT FROM 'owned-records-v9-comment-media' OR j.expires_at<=clock_timestamp() OR p_after>j.row_count
+  THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('ordinal',r.ordinal,'section',r.section,'data',r.payload) ORDER BY r.ordinal),'[]'::jsonb),max(r.ordinal)
+  INTO page,last_ordinal FROM (SELECT ordinal,section,payload FROM hoopcheck_export_private.records WHERE job_id=j.id AND ordinal>p_after ORDER BY ordinal LIMIT 50) r;
+  IF jsonb_array_length(page)<>least(50,j.row_count-p_after) OR (last_ordinal IS NOT NULL AND last_ordinal<>p_after+jsonb_array_length(page))
+  THEN RAISE EXCEPTION 'Export integrity check failed'; END IF;
+  IF j.expires_at<=clock_timestamp() OR hoopcheck_export_private.verified_owner() IS DISTINCT FROM uid
+  THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.events WHERE job_id=j.id AND event='download') THEN
+   INSERT INTO hoopcheck_export_private.events(job_id,event) VALUES(j.id,'download');
+  END IF;
+  RETURN jsonb_build_object('id',j.id,'scope',j.scope_version,'complete',false,'rows',page,'next_after',CASE WHEN last_ordinal<j.row_count THEN last_ordinal ELSE NULL END,'row_count',j.row_count,'expires_at',j.expires_at);
+ END IF;
+ RETURN jsonb_build_object('id',j.id,'state',j.state,'scope',j.scope_version,'complete',false,'row_count',j.row_count,'expires_at',j.expires_at);
+END $f$;
+REVOKE ALL ON FUNCTION hoopcheck_export_private.comment_v9_owner_action(text,uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
+-- Public wrapper is defined without grants. Add an authenticated grant only
+-- in a separately-reviewed cutover; a request never falls back to V5 after error.
+CREATE FUNCTION public.account_export_job_v9(p_action text,p_job uuid,p_after bigint,p_supported_scope text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $rpc$
+DECLARE uid uuid; old_job uuid;
+BEGIN
+ IF p_supported_scope IS DISTINCT FROM 'owned-records-v9-comment-media'
+ THEN RAISE EXCEPTION 'Compatible export client required' USING ERRCODE='42501'; END IF;
+ uid:=hoopcheck_export_private.verified_owner();
+ -- Match the legacy lock order: shared policy, then per-owner request lock.
+ PERFORM FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v5-comment-checks' FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton AND enabled FOR SHARE)
+ THEN RAISE EXCEPTION 'Export disabled' USING ERRCODE='42501'; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(uid::text,771));
+ IF hoopcheck_export_private.verified_owner() IS DISTINCT FROM uid
+ THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;
+ IF p_job IS NULL OR p_after IS NULL OR p_after<0 OR p_action IS NULL OR p_action NOT IN ('request','status','cancel','download') OR (p_action<>'download' AND p_after<>0)
+ THEN RAISE EXCEPTION 'Invalid export action'; END IF;
+ SELECT j.id INTO old_job FROM hoopcheck_export_private.jobs j
+ WHERE j.owner_id=uid AND j.scope_version='owned-records-v5-comment-checks' AND
+  ((p_action='request' AND (j.state='queued' OR (j.state='ready' AND j.expires_at>clock_timestamp())))
+    OR (p_action<>'request' AND j.id=p_job))
+ LIMIT 1;
+ IF FOUND THEN
+  -- Return the actual existing job ID, never the unadmitted request UUID.
+  RETURN hoopcheck_export_private.owner_action(p_action,old_job,p_after);
+ END IF;
+ RETURN hoopcheck_export_private.comment_v9_owner_action(p_action,p_job,p_after);
+END $rpc$;
+REVOKE ALL ON FUNCTION public.account_export_job_v9(text,uuid,bigint,text) FROM PUBLIC,anon,authenticated,service_role;
 COMMIT;

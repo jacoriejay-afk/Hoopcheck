@@ -1,58 +1,45 @@
-# Held cumulative owned-records export v9
+# Held comment-media export lane
 
-This review candidate is separate from the #1537 inline media route and from
-the existing v1–v8 account export lifecycles. It creates one private additive
-worker, one default-off private policy and one owner metadata projection.
-Nothing calls it in the application or existing scheduler. No credentials,
-table grants, database policy changes, app switches or version conversion.
+The deployed account export remains on **owned-records-v5-comment-checks**.
+The optional v9 lane adds the owner's approved comment attachments to the
+same active v5 record projection. It does not set the singleton to v9,
+activate dormant badge, DM or Story exports, or relabel a saved artifact.
 
-## Payload proof
+## Candidate order and invariants
 
-`work_one_comment_v9()` uses the exact v6 owned-records projection and explicit
-v3/v4/v5/v6 labels when calling existing private appenders. It adds the exact
-future v8 cumulative DM/Story projection under its own label and only this
-owner's exact committed inline comment media metadata. No media bytes, object
-locations, signed URL, canonical digest, worker proofs or other actors in the
-new section. Raw files require the separate default-off exact live source/job
-receipt and digest-verified download bridge. Row count, chat attachment receipts,
-cumulative byte bound, owner freeze lock, verified-account recheck, job lease
-semantics, and rollback-on-failure are kept. The worker processes only v9
-scoped jobs, never older ones; it does not claim that an export is complete.
+1. Rehearse the exact comment authorization baseline, disabled journal,
+   the no-bucket inline baseline, and transactional inline media. The server
+   uses only inline media; do not install the old Storage publication candidate.
+2. Rehearse the inline original manifest and exact binary receipt, then the
+   V5 bridge. Its source fingerprint protects the deployed v5 worker: only
+   the v9 queue exclusion changes. Existing v5 jobs remain readable and
+   complete/cancel through their original lane, including when resumed
+   from the new client. No more than one active job per owner.
+3. Rehearse legacy media compatibility with the existing body fingerprints.
+   The exact v9 opt-in can use already-approved owned originals; media
+   discovery still cannot approve files or broaden bucket permissions.
+4. Rehearse the protected scheduler wrapper. With all v9 gates off, the
+   existing worker behavior is unchanged. Once accepted, the same worker
+   tick may dispatch at most one additional job, without rolling back a
+   successfully processed v5 job. No new cron is registered by these files.
+5. Validate signed owner request, status, cancellation, bounded manifest and
+   exact byte delivery for the supported clients before any release switches.
+   The candidates don't grant the authenticated v9 job wrapper. The approved
+   installation must bind that grant, the exact public media RPC wrappers,
+   the existing worker, and acceptance flags in the reviewed order. Missing
+   readiness fails closed for new v9 jobs and comment-media publication.
 
-The exact v6 fixture replay ran the existing v6 worker and captured all owned
-records. The new private worker fulfilled a disposable v9 request via the
-existing real job request and download functions. The legacy rows and JSON
-payloads matched, with only intended owner-only DM, Story and comment attachment
-records added. Foreign and missing-MFA download, direct service execution and
-a disabled worker were denied. Newly proposed sources had controlled fixture
-projections in this cumulative test. The actual BYTEA producer and separate
-sidecar manifest/read/cancel proof passed independently; dormant DM/Story
-packages were rehearsed independently. This is not a merged production schema,
-canonical hosted acceptance, or approval to set production v9.
+## Verification and limits
 
-Run `node --test scripts/test-account-export-comment-v9-worker-isolated.mjs`
-with the existing disposable PGlite 0.3.15 module installation.
+The held fixtures rehearse the real deployed V5 source through its existing
+lifecycles, scope-compatible V9, automatic exact-job media receipts,
+preservation of previously owned sections, retry with no partial records,
+signed upload and receipt lookup, legacy media isolation, and ordinary and
+account erasure. Synthetic fixture accounts and source rows are not proof
+of production activation or physical-device acceptance.
 
-## Required next review and release gates
-
-- Confirm the actual authorized production export baseline; don't assume the
-  v6 candidate is installed. Ensure the exact dormant v7 DM and v8 Story
-  projections, erasure integration and retention defaults are reviewed together
-  with this worker. Rehearse all exact combined sources on the same current
-  production-equivalent schema and curated actor dataset; fixture macros are
-  intentionally not rollout migrations.
-- Keep all earlier scope meanings and active request/download behavior. Current
-  global policy and client decoders don't admit v9. A reviewed cutover must
-  extend the exact active constraint without weakening it, route only the exact
-  v9 verified job/service worker, and reject cutover while older jobs are queued
-  or ready. This candidate deliberately does none of that. Coordinate any
-  existing feature gating that requires the active v5/v6/v7/v8 owner export
-  scope; do not replace checks with a broad version-prefix grant.
-- Bind current first-party request, cancel, status, download and erasure to
-  audited v9; reconcile exclusive worker lease, export scheduler/cancel job
-  sidecar, existing per-job caps and any actual older decoder still in use.
-  Add cumulative typed native/web validator and exact v9 media metadata page.
-  Enforce auth on the actual route and signed device, third-party approval
-  and cost/load limits before exposing BYTEA or the export version.
-- Never use the v9 test-only scope or grants in production. No rollout is
-  inferred from static CI, a modeled v9 request or a review-only function.
+Only approved owned metadata is included in the job snapshot. The separate
+new download route returns one digest-verified file under 2 MiB over the
+caller-authenticated connection. The regular generic media route remains
+separate. These exports intentionally remain partial. No store build,
+production policy, scheduler or hosted setting is changed by the draft.

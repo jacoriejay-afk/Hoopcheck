@@ -111,6 +111,20 @@ test("comment attachment exact access, durable journal, erasure fencing and roll
   const abandon=(a,obj,version="storage-v1",fence=91)=>exec("select public.hoopfeed_comment_attachment_abandon($1,$2,$3,$4,$5,$6) lease",[u(1),a,obj,media,version,u(fence)]).then(x=>x[0].lease);
   const settle=(a,lease,proof=92,version="storage-v1")=>exec("select public.hoopfeed_comment_attachment_settle_cleanup($1,$2,$3,$4,$5) ok",[u(1),a,lease,version,u(proof)]).then(x=>x[0].ok);
   await setting("fixture.session",u(21));
+  if(process.env.HOOPCHECK_COMMENT_INLINE_BASELINE_ONLY==="true"){
+   await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_inline_baseline_review_only.sql"));
+   assert.equal((await exec("select count(*)::int n from storage.buckets where id='hoopfeed-private-comment-media'"))[0].n,0);
+   await assert.rejects(db.exec("UPDATE hoopcheck_comment_attachment_private.policy SET lifecycle_accepted=true"));
+   await db.exec("UPDATE hoopcheck_comment_attachment_private.policy SET enabled=true;");
+   await exerciseInlineAttachment({db,exec,read,setting,admit,claim,u,h});
+   if(process.env.HOOPCHECK_DISPOSABLE_POSTGREST_BINARY){
+    assert.ok(nativeModule);
+    const {exerciseSignedInlineTransport}=await import("./comment-attachment-inline-postgrest-fixture.mjs");
+    await exerciseSignedInlineTransport({binary:process.env.HOOPCHECK_DISPOSABLE_POSTGREST_BINARY,db,exec,u});
+   }
+   assert.equal((await exec("select count(*)::int n from storage.buckets where id='hoopfeed-private-comment-media'"))[0].n,0);
+   return;
+  }
   await db.exec("SET ROLE authenticated;");
   assert.equal((await admit(23)).outcome,"denied","installed journal remains disabled");
   await assert.rejects(exec("select * from hoopcheck_comment_attachment_private.journal"));
