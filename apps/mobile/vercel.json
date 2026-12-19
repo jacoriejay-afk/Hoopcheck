@@ -17,7 +17,13 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
-      "draft/player-market-private-scout-board": false,
+      "fix/flat-and-scoped-hoopfeed-comment-replies": false,
+      "fix/native-reels-current-playback-grant": false,
+      "fix/review-aggregate-five-rating-floor": false,
+      "fix/player-market-trading-cards": false,
+      "fix/account-bootstrap-deadlines": false,
+      "fix/build30-creator-publication-recovery": false,
+      "fix/native-hoopstories-photo-experience": false,
       "fix/native-themed-startup-logo": false,
       "fix/private-message-requests-across-roles": false,
       "fix/feed-post-session-before-receipt": false,
@@ -227,7 +233,8 @@
       "perf/flagship-speed-foundation": false,
       "fix/hoopgroups-role-posting": false,
       "feature/hoopgroups-photo-evidence-review": false,
-      "fix/hoopreels-pilot-read-preflight": false
+      "fix/hoopreels-pilot-read-preflight": false,
+      "draft/player-market-private-scout-board": false
     }
   }
 }
