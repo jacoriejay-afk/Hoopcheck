@@ -2,7 +2,7 @@ import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { chromeMaximumWidth } from "../src/native/secondaryChrome";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -73,6 +73,7 @@ export const TabBar=memo(function TabBar(){
   const path=usePathname(),router=useRouter(),theme=useEntryTheme(),insets=useSafeAreaInsets();
   const {language}=useNativeLanguage(),{account,loading}=useNativeAccount(),{offline}=useNetwork();
   const security=useMfaSession();
+  const number=useMemo(()=>new Intl.NumberFormat(language),[language]);
   const [lastCameraReadyOwner,setLastCameraReadyOwner]=useState<string|null>(null);
   const hidden=useIsNativeChromeHidden(),reduced=useMotionSetting(),haptic=useHaptics();
   const unread=useHoopChatUnread(loading?null:account?.user.id??null,offline);
@@ -99,13 +100,13 @@ export const TabBar=memo(function TabBar(){
     if(!sheet||sheet!==activeQuick||pendingQuick.current)return;
     pendingQuick.current={sheet,href};
     if(!quickClose.current?.requestClose())pendingQuick.current=null;
+    else haptic("tab");
   }
   function finishQuickClose() {
     const pending=pendingQuick.current;
     pendingQuick.current=null;
     setQuick(null);
     if(!pending||pending.sheet!==quickContext.current||pending.sheet!==activeQuick||!shortcuts[pending.sheet.id].some(item=>item.href===pending.href))return;
-    haptic("tab");
     router.navigate(pending.href);
   }
   // Keep a verified owner's camera color through a transient recheck, not their permission.
@@ -140,12 +141,11 @@ export const TabBar=memo(function TabBar(){
           const cameraBusy=item.id==="camera"&&cameraStatus.busy;
           const current=selected===item.id;
           const label=localized(item.label);
-          const number=new Intl.NumberFormat(language);
           const badge=item.id==="messages"&&unread>0?(unread>99?number.format(99)+"+":number.format(unread)):null;
           return <TipOffTabPress animate={Platform.OS==="ios"&&!reduced} key={item.id} testID={`orange-dock-${item.id}`} accessibilityRole="tab" accessibilityLabel={badge?`${label}, ${number.format(unread)} ${messagingCopy(language).unread}`:label} accessibilityHint={cameraBusy?nativeFeatureText(language,"Checking account…"):item.id==="camera"&&cameraUpgrade?localized("Membership"):undefined} accessibilityState={{selected:current,busy:cameraBusy}} aria-selected={current}
             accessibilityActions={item.id!=="camera"&&account&&!offline&&!loading?[{name:"quickCourt",label:"Quick Court"}]:undefined}
             onAccessibilityAction={event=>{if(!pendingQuick.current&&event.nativeEvent.actionName==="quickCourt"&&account&&!offline&&!loading&&item.id!=="camera")setQuick({owner:account.user.id,path,id:item.id});}}
-            delayLongPress={420} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{if(pendingQuick.current)return;haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
+            delayLongPress={330} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{if(pendingQuick.current)return;haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
             onPress={()=>{
               if(item.id==="camera"&&cameraUpgrade){haptic("tab");router.push("/membership");return;}
               if(path===mainDockRoutes[item.id])return;
@@ -188,6 +188,6 @@ export const TabBar=memo(function TabBar(){
       </View>
       {split?<View pointerEvents="box-none" style={{flex:1,paddingVertical:4,paddingHorizontal:4}}>{tabs.filter(item=>item.id==="profile").map(renderTab)}</View>:null}
     </View>
-    {activeQuick?<Sheet open closeHandle={quickClose} onClose={finishQuickClose} title="Quick Court">{shortcuts[activeQuick.id].map(item=><Pressable key={item.label} accessibilityRole="link" onPress={()=>selectQuick(item.href)} style={{minHeight:48,justifyContent:"center",borderBottomWidth:1,borderColor:theme.border}}><Text style={{color:theme.foreground,fontSize:15,fontWeight:"700"}}>{localized(item.label)}</Text></Pressable>)}</Sheet>:null}
+    {activeQuick?<Sheet open closeHandle={quickClose} onClose={finishQuickClose} title="Quick Court">{shortcuts[activeQuick.id].map(item=><Pressable key={item.label} accessibilityRole="link" onPress={()=>selectQuick(item.href)} style={({pressed})=>({minHeight:48,justifyContent:"center",borderBottomWidth:1,borderColor:theme.border,opacity:pressed?.65:1})}><Text style={{color:theme.foreground,fontSize:15,fontWeight:"700"}}>{localized(item.label)}</Text></Pressable>)}</Sheet>:null}
   </View>;
 });
