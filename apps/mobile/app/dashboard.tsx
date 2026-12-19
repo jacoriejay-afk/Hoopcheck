@@ -179,7 +179,7 @@ export default function DashboardScreen() {
           {accountLoading&&!currentAccount ? <ContentLoadingPlaceholder variant="profile" label={ft("Loading…")}/> : <>
           <View style={{gap:8}}>
             <HomeSocialShortcuts />
-            {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onCreate={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1",story:"1"}})} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
+            {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} ownerName={currentAccount.user.displayName} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onCreate={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1",story:"1"}})} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
             {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
           </View>
           {currentAccount&&!searchOpen?<Volume01HomePreview/>:null}

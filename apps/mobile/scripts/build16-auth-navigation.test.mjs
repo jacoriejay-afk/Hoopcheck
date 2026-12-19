@@ -6,6 +6,7 @@ import { rememberDestination, takeDestination } from "../src/native/pendingDesti
 import { legalDocuments } from "../src/native/legalDocuments.ts";
 import { bindAuthIntents, createAuthIntents } from "../../../lib/auth/auth-intents.ts";
 import { nativeRecoveryRedirect, requestRecoveryEmail } from "../../../lib/auth/password-recovery.ts";
+import { rememberRecoveryEmail, takeRecoveryEmail, rememberSwitchEmail, takeSwitchEmail } from "../src/native/recoveryEmail.ts";
 
 test("implemented account and legal destinations never bounce to the website", () => {
   for (const path of ["/account/network", "/account/career-history", "/account/owner-hq", "/account/ambassador-hq", "/messages", "/about", "/forgot-password", "/sign-in", "/sign-up"]) {
@@ -89,3 +90,26 @@ test("recovery update is denied for a different user or session and signs out on
 });
 
 test("native community policy includes child safety and a fixed canonical reporting destination",()=>{const page=readFileSync(new URL("../../../app/community-guidelines/page.tsx",import.meta.url),"utf8");assert.ok(page.includes('<Link href="/child-safety">Child Safety Standards and reporting instructions</Link>'));assert.ok(legalDocuments["community-guidelines"].content.some(x=>x.text==="20. Child Safety"));const screen=readFileSync(new URL("../app/legal.tsx",import.meta.url),"utf8");assert.ok(screen.includes('Linking.openURL("https://hoopcheck.online/child-safety")'));});
+
+test("selected account email is one-use and independent of password recovery",()=>{
+  rememberRecoveryEmail("recover@example.com");
+  rememberSwitchEmail("  switch@example.com  ");
+  assert.equal(takeSwitchEmail(),"switch@example.com");
+  assert.equal(takeSwitchEmail(),"");
+  assert.equal(takeRecoveryEmail(),"recover@example.com");
+  assert.equal(takeRecoveryEmail(),"");
+  const signIn=readFileSync(new URL("../app/sign-in.tsx",import.meta.url),"utf8");
+  assert.match(signIn,/const selected=takeSwitchEmail\(\)/);
+  assert.match(signIn,/if\(selected\)\{setEmail\(selected\);setRemember\(true\);\}/);
+  const settings=readFileSync(new URL("../app/settings.tsx",import.meta.url),"utf8");
+  assert.match(settings,/onPress=\{\(\)=>void signOut\(email\)\}/);
+  assert.match(settings,/rememberSwitchEmail\(nextEmail\);\s*const result=await supabase.auth.signOut\(\{scope:"local"\}\)/);
+  assert.doesNotMatch(settings,/setSession\(|refresh_token/);
+});
+
+test("the native authenticator submits only one current challenge at a time",()=>{
+  const ui=readFileSync(new URL("../components/MfaChallenge.tsx",import.meta.url),"utf8");
+  assert.match(ui,/if \(action.current \|\| !factorId \|\|[^\n]*test\(code\)\) return;/);
+  assert.match(ui,/action.current = true;[\s\S]{0,180}await verifyTotp\(supabase, state.owner, factorId, input\)/);
+  assert.match(ui,/finally \{ action.current = false;/);
+});

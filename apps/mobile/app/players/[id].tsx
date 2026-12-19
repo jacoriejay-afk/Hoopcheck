@@ -215,7 +215,10 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
                   <FoundingMemberBadge key={viewerId+":"+player.id} userId={player.id} activeScreen={activeScreen&&!offline&&account?.user.id===viewerId} revision={refreshId+revision} publicProfile={player.id!==viewerId} />
                   {player.player_verified ? <View style={{flexDirection:"row",gap:5,alignItems:"center",maxWidth:"100%"}}><Ionicons accessible={false} name="checkmark-circle" size={16} color={theme.accentText}/><Text style={{...theme.type.caption,flexShrink:1,minWidth:0,color:theme.accentText,fontWeight:"800"}}>VERIFIED</Text></View> : null}
                 </TipOffPanel>
-                {player.bio?.trim()?<Text style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>:null}
+                {player.bio?.trim()?<View style={{gap:4,paddingTop:7}}>
+                  <Text style={{...theme.type.caption,color:theme.muted,fontWeight:"700"}}>{nativeFeatureText(language,"Bio")}</Text>
+                  <Text selectable style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>
+                </View>:null}
               </View>
               {activeScreen&&!offline&&account?.user.id===viewerId&&player.id===id?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,followRevision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed} revealInitial={refreshId===0&&revision===0}/>:null}
               <DetailFacts label="Player details" facts={[

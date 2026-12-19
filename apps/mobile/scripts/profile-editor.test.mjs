@@ -12,7 +12,7 @@ test('own profile reads exact ID and excludes membership, billing and permission
  await assert.rejects(readOwnProfile(db(async()=>Response.json({...row,account_type:'owner'})),uid));
 });
 test('player updates are bounded, own-scoped and cannot modify verified identity or membership',async()=>{
- let body;const client=db(async(input,options)=>{if(options.method==='PATCH'){assert.equal(new URL(String(input)).searchParams.get('id'),`eq.${uid}`);}else{assert.equal(new URL(String(input)).pathname,'/rest/v1/rpc/get_own_profile');}if(options.method==='PATCH'){body=JSON.parse(options.body);return Response.json({id:uid});}return Response.json(row);});
+ let body;const client=db(async(input,options)=>{if(options.method==='PATCH'){assert.equal(new URL(String(input)).searchParams.get('id'),`eq.${uid}`);}else{assert.equal(new URL(String(input)).pathname,'/rest/v1/rpc/get_own_profile');}if(options.method==='PATCH'){body=JSON.parse(options.body);return Response.json({id:uid});}return Response.json(body?{...row,...body}:row);});
  await saveOwnProfile(client,uid,{...row,first_name:'Forged',years_pro:99,player_verified:true,admin_role:'owner',account_type:'coach',display_name:' x '.repeat(100),bio:'b'.repeat(1000),free_agent:true,current_team:'Should clear',experience_summary:'Do not change'});
  assert.ok(body.display_name.length<=80);assert.equal(body.display_name,body.display_name.trim());assert.equal(body.bio.length,500);assert.equal(body.current_team,null);assert.equal(body.free_agent,true);assert.equal(body.position,'PG');
  for(const key of ['first_name','years_pro','player_verified','admin_role','account_type','experience_summary','id'])assert.equal(key in body,false);
@@ -23,6 +23,18 @@ test('current server role controls the field allowlist and private profile roles
   await saveOwnProfile(client,uid,{...row,profile_visibility:'public'});
   assert.equal('position' in body,false);assert.equal('free_agent' in body,false);
   assert.equal('profile_visibility' in body,role==='coach');assert.equal('experience_summary' in body,role==='coach');
+ }
+});
+test('a changed team is confirmed from the owner profile before the editor reports it saved',async()=>{
+ for(const persists of [true,false]){
+  let patch;
+  const client=db(async(_,options)=>{
+   if(options.method==='PATCH'){patch=JSON.parse(options.body);return Response.json({id:uid});}
+   return Response.json(persists&&patch?{...row,...patch}:row);
+  });
+  const request=saveOwnProfile(client,uid,{...row,current_team:'Directory Basketball'});
+  if(persists)assert.equal((await request).current_team,'Directory Basketball');
+  else await assert.rejects(request,/current team could not be confirmed/);
  }
 });
 test('read/write failures and missing mutation acknowledgment do not claim a saved profile',async()=>{

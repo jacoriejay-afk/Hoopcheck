@@ -269,7 +269,10 @@ export default function AccountScreen() {
                 <Volume01Shortcut owner={account.user.id} active={activeScreen&&!offline}/>
                 <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
-                {brief?.bio.trim()?<Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>:null}
+                {brief?.bio.trim()?<View style={{gap:4,marginTop:6,paddingTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}}>
+                  <Text style={{...theme.type.caption,color:theme.muted,fontWeight:"700"}}>{ft("Bio")}</Text>
+                  <Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>
+                </View>:null}
               </View>
             </View>
             {ownAppearance&&socialLinks.length ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,paddingHorizontal:theme.spacing.xs}}>{socialLinks.map(field=><Pressable key={field.key} accessibilityRole="link" accessibilityLabel={"Open "+field.label} onPress={()=>{void Linking.openURL(ownAppearance.links[field.key]).catch(()=>Alert.alert("Link unavailable","Could not open this link."));}} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{field.label} ↗</Text></Pressable>)}</View>:null}

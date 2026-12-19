@@ -157,7 +157,7 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
      <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
       <View style={{flex:1,backgroundColor:"rgba(20,20,20,.78)",borderRadius:14,paddingHorizontal:10,paddingVertical:5,flexDirection:"row",alignItems:"center",gap:8}}>
        <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden={true}>
-        <ProfileAvatar name={current.profiles?.display_name||name} size={32} url={current.profiles?.avatar_url}/>
+        <ProfileAvatar name={current.profiles?.display_name||"HoopCheck member"} size={32} url={current.profiles?.avatar_url}/>
        </View>
        <View style={{flex:1,minWidth:0}}>
         <Text numberOfLines={1} style={{color:"#fff",fontWeight:"800"}}>{name}</Text>

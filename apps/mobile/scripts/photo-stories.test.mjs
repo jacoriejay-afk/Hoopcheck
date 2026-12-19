@@ -179,7 +179,7 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.match(ui,/const visible=rows.filter\(row=>storyVisible\(row,now\)&&!blockedIds.includes\(row.author_id\)\)/);
  assert.match(ui,/data=\{groups\}[^\n]*renderItem=\{\(\{item:\[row,\.\.\.rest\]\}\)=>\{const name=/);
  assert.match(ui,/<HoopStoryRing selected=\{false\} animate=\{ringViewport\.animate\(row\.id\)\} viewed=\{\[row,\.\.\.rest\]\.every\(story=>viewed\.has\(story\.id\)\)\}>/);
- assert.match(ui,/<ProfileAvatar name=\{name\} size=\{50\} url=\{row.profiles\?\.avatar_url\}/);
+ assert.match(ui,/<ProfileAvatar name=\{row.profiles\?\.display_name\|\|"HoopCheck member"\} size=\{50\} url=\{row.profiles\?\.avatar_url\}/);
  assert.match(ui,/!storyVisible\(row,Date.now\(\)\)\|\|blockedIds\.includes\(row.author_id\)/);
  assert.match(ui,/haptic\("tab"\);setSelected\(row\.id\)/);
  assert.match(ui,/const current=visible.find/);
@@ -260,7 +260,11 @@ test("the native Story viewer uses the already-visible author's avatar with the 
  const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
  const avatar=readFileSync(new URL("../components/ProfileAvatar.tsx",import.meta.url),"utf8");
  assert.match(viewer,/import \{ProfileAvatar\} from "\.\/ProfileAvatar"/);
- assert.match(viewer,/accessibilityElementsHidden[^\n]+aria-hidden=\{true\}>\s*<ProfileAvatar name=\{current\.profiles\?\.display_name\|\|name\} size=\{32\} url=\{current\.profiles\?\.avatar_url\}/);
+ assert.match(viewer,/accessibilityElementsHidden[^\n]+aria-hidden=\{true\}>\s*<ProfileAvatar name=\{current\.profiles\?\.display_name\|\|"HoopCheck member"\} size=\{32\} url=\{current\.profiles\?\.avatar_url\}/);
+ for(const component of ["HoopStoriesRail","PhotoStories"]){
+  const rail=readFileSync(new URL("../components/"+component+".tsx",import.meta.url),"utf8");
+  assert.match(rail,/<ProfileAvatar name=\{row\.profiles\?\.display_name\|\|"HoopCheck member"\} size=\{50\} url=\{row\.profiles\?\.avatar_url\}/);
+ }
  assert.doesNotMatch(viewer,/\.from\(|\.rpc\(|\bfetch\(/);
  assert.match(avatar,/safeAvatar\(url\)/);
  assert.match(avatar,/AvatarFallback name=\{name\}/);

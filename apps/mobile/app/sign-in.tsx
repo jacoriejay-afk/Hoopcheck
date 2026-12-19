@@ -9,7 +9,7 @@ import { consumeSignupMembership, signupMembershipRoute } from "../src/native/si
 import { consumeCareerSignup } from "../src/native/careerSignup";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
-import { rememberRecoveryEmail } from "../src/native/recoveryEmail";
+import { rememberRecoveryEmail, takeSwitchEmail } from "../src/native/recoveryEmail";
 import { takeDestination } from "../src/native/pendingDestination";
 import { Input, Button } from "../src/primitives";
 import { BrandLockup } from "../components/BrandLockup";
@@ -39,6 +39,10 @@ export default function SignInScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [remember,setRemember]=useState(false),[accounts,setAccounts]=useState<string[]>([]);
   const [formError, setFormError] = useState("");
+  useEffect(()=>{
+    const selected=takeSwitchEmail();
+    if(selected){setEmail(selected);setRemember(true);}
+  },[]);
   useEffect(()=>{let active=true;void AsyncStorage.getItem(accountPickerKey).then(value=>{if(active)setAccounts(parseRememberedEmails(value));}).catch(()=>{});return()=>{active=false;};},[]);
 
   async function signIn() {
