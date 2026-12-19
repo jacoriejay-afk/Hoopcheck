@@ -29,9 +29,11 @@ test("New signature mastheads use one static opaque panel, with no additional li
 });
 test("More polished reading surfaces do not alter the membership, profile or media gates",()=>{
   const feed=read("../app/feed.tsx"),player=read("../app/players/[id].tsx"),profile=read("../app/account.tsx");
-  assert.match(feed,/enabled=\{inView\}/);
+  assert.match(feed,/const photoVisible=inView\|\|\(cell&&focused&&canRead&&blocksVerified&&focusedPost&&post\.id===linkedId\)/);
   assert.match(feed,/canReadHoopFeed/);
-  assert.match(player,/activeScreen&&!offline&&canReadPosts/);
-  assert.match(profile,/activeScreen&&!offline&&account.features.canReadHoopFeed/);
+  assert.match(player,/\(activeScreen\|\|viewerId===id\)&&!offline&&canReadPosts\?<NativeProfilePosts[^>]*active=\{activeScreen\}/);
+  assert.match(profile,/!offline&&account\.features\.canReadHoopFeed&&openPostsFor===account\.user\.id\?<View[^>]*><NativeProfilePosts[^>]*active=\{activeScreen\}/);
+  const profilePosts=read("../components/NativeProfilePosts.tsx");
+  assert.match(profilePosts,/<FeedMedia[^>]*enabled=\{active\}/);
   assert.match(profile,/<PrivateCoverPhoto key=\{account.user.id\} owner=\{account.user.id\}/);
 });

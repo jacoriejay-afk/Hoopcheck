@@ -51,6 +51,27 @@ test('synchronous initial auth notification is not overwritten by another bootst
   assert.equal(reads, 0); assert.deepEqual(states, [{ ready: true, userId: 'current', error: null }]); bootstrap.dispose();
 });
 
+test('auth echoes keep the startup view stable while signup and sign-out still publish', () => {
+  const states = [];
+  let receive;
+  const bootstrap = createSessionBootstrap(async () => ({ data: { session: null } }), next => {
+    receive = next;
+    receive(session('current'));
+    return () => {};
+  }, value => states.push(value));
+  receive(session('current'));
+  assert.equal(states.length, 1);
+  receive({ user: { id: 'current', role: 'hoopcheck_pending_signup' } });
+  receive(null);
+  receive(null);
+  assert.deepEqual(states, [
+    { ready: true, userId: 'current', error: null },
+    { ready: true, userId: 'current', error: null, pendingSocialSignup: true },
+    { ready: true, userId: null, error: null },
+  ]);
+  bootstrap.dispose();
+});
+
 test('disposing startup unsubscribes and ignores late native reads and auth callbacks', async () => {
   const pending = deferred(); const states = []; let receive, removed = 0;
   const bootstrap = createSessionBootstrap(() => pending.promise, next => { receive = next; return () => removed++; }, value => states.push(value));
@@ -80,4 +101,38 @@ test('failed and timed-out settings reads preserve stored security settings and 
   pending.resolve(JSON.stringify({ appLock: false })); await act(settle);
   assert.equal(state.preferences.appLock, true); assert.deepEqual(writes, []);
   await act(async () => tree.unmount());
+});
+
+test('a same-token foreground echo does not reload profile posts or clear their thumbnails', async () => {
+  const readRequests = [];
+  let authChange, profile;
+  const { useProfileFeed } = load('../../lib/social/use-profile-feed.ts', {
+    '../../apps/mobile/src/native/feedClient': { readProfileFeedPage: (...args) => {
+      const request = deferred();
+      readRequests.push({ request, signal: args.at(-1) });
+      return request.promise;
+    } },
+  });
+  const client = { auth: { onAuthStateChange(callback) {
+    authChange = callback;
+    return { data: { subscription: { unsubscribe() {} } } };
+  } } };
+  const identity = { user: { id: 'current' }, access_token: 'initial' };
+  function Observe() { profile = useProfileFeed(client, 'current', 'current'); return null; }
+  let tree;
+  await act(async () => { tree = create(React.createElement(Observe)); });
+  try {
+    await act(async () => {
+      authChange('INITIAL_SESSION', identity);
+      readRequests[0].request.resolve({ posts: [{ id: 'post' }], next: null });
+    });
+    await act(async () => authChange('SIGNED_IN', identity));
+    assert.equal(readRequests.length, 1);
+    assert.equal(readRequests[0].signal.aborted, false);
+    assert.equal(profile.posts[0].id, 'post');
+    await act(async () => authChange('SIGNED_IN', { ...identity, access_token: 'replacement' }));
+    assert.equal(readRequests.length, 2);
+    assert.equal(readRequests[0].signal.aborted, true);
+    assert.deepEqual(profile.posts, []);
+  } finally { await act(async () => tree.unmount()); }
 });

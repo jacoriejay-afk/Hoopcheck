@@ -26,6 +26,6 @@ function ReelsUnavailable(){
     contentContainerStyle={{flexGrow:1,justifyContent:"center",alignItems:"center",gap:16,padding:24,paddingBottom:112}}>
     <BrandHeading accessibilityRole="header">HoopReels</BrandHeading>
     <Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>HoopReels playback isn’t available in this build yet.</Text>
-    <Button secondary onPress={()=>router.replace("/feed")}>{reelViewerText(language,"openFeed")}</Button>
+    <Button secondary onPress={()=>{if(router.canGoBack())router.back();else router.replace("/feed");}}>{router.canGoBack()?"Back":reelViewerText(language,"openFeed")}</Button>
   </ScrollView>;
 }

@@ -13,12 +13,12 @@ import {ContentLoadingPlaceholder} from "./ContentLoadingPlaceholder";
 import {BrandHeading} from "./BrandHeading";
 import {Button} from "../src/primitives";
 
-export function NativeProfilePosts({viewerId,profileId}:{viewerId:string;profileId:string}) {
+export function NativeProfilePosts({viewerId,profileId,active=true}:{viewerId:string;profileId:string;active?:boolean}) {
   const theme=useEntryTheme(),router=useRouter(),haptic=useHaptics();
   const {width,fontScale}=useWindowDimensions(),{language}=useNativeLanguage();
   const ft=(value:string)=>nativeFeatureText(language,value);
   const grid=width/fontScale>=350;
-  const feed=useProfileFeed(supabase,viewerId,profileId);
+  const feed=useProfileFeed(supabase,viewerId,profileId,active);
   return <View style={{gap:10,paddingVertical:8}}>
     <View style={{flexDirection:grid?"row":"column",alignItems:grid?"center":"stretch",justifyContent:"space-between",gap:8}}>
       <BrandHeading accessibilityRole="header" size="section" style={{flexShrink:1,minWidth:0}}>{feedInteractionText(language,"posts")}</BrandHeading>
@@ -31,7 +31,7 @@ export function NativeProfilePosts({viewerId,profileId}:{viewerId:string;profile
         const photo=post.image_urls?.[0]||post.image_url;
         const caption=post.body?.trim()|| (photo?"Photo":post.video_url?"Video":"HoopFeed post");
         return <View key={post.id} style={{flexBasis:grid?"48%":"100%",flexGrow:1,maxWidth:grid?"50%":"100%",minWidth:0,borderRadius:theme.radius.card,borderCurve:"continuous",overflow:"hidden",backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
-          {photo?<FeedMedia userId={viewerId} postId={post.id} reference={photo} enabled/>:null}
+          {photo?<FeedMedia userId={viewerId} postId={post.id} reference={photo} enabled={active}/>:null}
           <Pressable accessibilityRole="link" accessibilityLabel={"Open post: "+caption} onPress={()=>{haptic("tab");router.push({pathname:"/feed",params:{post:post.id,focus:"1"}});}} style={({pressed})=>({opacity:pressed?.72:1,padding:12,minHeight:photo?52:112,gap:8,justifyContent:"space-between"})}>
             {!photo?<Ionicons name={post.video_url?"play-circle-outline":"chatbubble-outline"} size={24} color={theme.accentText}/>:null}
             <Text numberOfLines={3} style={{color:theme.foreground,fontWeight:"600"}}>{caption}</Text>

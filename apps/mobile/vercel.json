@@ -7,6 +7,7 @@
       "ops/production-push-preflight": false,
       "fix/hoopcam-simple-editor": false,
       "fix/build28-native-acceptance": false,
+      "fix/iphone-recording-followup": false,
       "review/dm1-account-privacy-v7": false,
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,

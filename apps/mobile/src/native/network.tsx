@@ -1,6 +1,6 @@
 import { traceFlow } from "./telemetry";
-import {AppState} from "react-native";
-import {directoryTeamPage,prefetchDirectory,resetDirectoryPerformance} from "./directoryPerformance";
+import { AppState, Platform } from "react-native";
+import { resetDirectoryPerformance } from "./directoryPerformance";
 import NetInfo from "@react-native-community/netinfo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
@@ -25,12 +25,19 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  useEffect(()=>{
-    const subscription=AppState.addEventListener("change",state=>{
-      if(state==="active"&&!network.offline)prefetchDirectory(directoryTeamPage(false,"",0),false);
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    let backgrounded = AppState.currentState === "background";
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "background") backgrounded = true;
+      if (state !== "active" || !backgrounded) return;
+      backgrounded = false;
+      // iOS can miss reachability changes while suspended. Refresh broadcasts
+      // the new state to the listener above, which wakes paused account reads.
+      void NetInfo.refresh().catch(() => {});
     });
-    return ()=>subscription.remove();
-  },[network.offline]);
+    return () => subscription.remove();
+  }, []);
   const context=useMemo(()=>({...network,directoryRevision}),[network,directoryRevision]);
   return <Context.Provider value={context}>{children}</Context.Provider>;
 }
