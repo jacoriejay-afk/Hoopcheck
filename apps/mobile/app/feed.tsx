@@ -543,9 +543,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     const text = draft;
     await action("post", async () => {
       if(!uid)throw Error("Sign in required.");
+      // Verify the current session before reserving a receipt. A failed local
+      // session check has not sent a post and must not create a pending one.
+      const authorization = await token();
+      if (viewer.current.uid !== uid || viewer.current.scope !== scope || !viewer.current.canRead || !viewer.current.focused) return;
       await sendWithPublicationReceipt(uid,async publicationId=>{
-        if (pollEnabled) await publishFeedPoll(origin, await token(), text, pollOptions, firstPartyTextFormFetch, location,publicationId);
-        else await moderateFeedText(origin, await token(), "post", text, undefined, firstPartyTextFormFetch, undefined, location,publicationId);
+        if (pollEnabled) await publishFeedPoll(origin, authorization, text, pollOptions, firstPartyTextFormFetch, location,publicationId);
+        else await moderateFeedText(origin, authorization, "post", text, undefined, firstPartyTextFormFetch, undefined, location,publicationId);
       });
       closePublishedComposer(text, location);
       setDraft(current => current === text ? "" : current);
