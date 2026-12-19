@@ -39,8 +39,9 @@ test("both screens use the existing owner-authorized data and expose withdrawal"
   assert.match(screen,/Withdraw Reel submission/);
   assert.doesNotMatch(screen,/useVideoPlayer|video_url|AsyncStorage|\.from\(/);
  }
- assert.match(native,/requestReelSubmissions\(supabase,owner,op,c.signal\)/);
- assert.match(native,/nativeReelSubmissionsEnabled&&active&&account&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)/);
+ assert.match(native,/requestReelSubmissions\(supabase,owner,op,c\.signal,nativeReelSubmissionsEnabled\|\|pilot,pilot\)/);
+ assert.match(native,/const pilot=Boolean\(!nativeReelSubmissionsEnabled&&active&&!offline&&account\?\.user\.accountType==="player"&&account\.user\.id===pilotOwner\)/);
+ assert.match(native,/account&&active&&!offline&&\(pilot\|\|\(nativeReelSubmissionsEnabled&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)\)\)/);
  assert.match(web,/VerifiedAccountBoundary/);
  assert.match(web,/assertCurrentScope\(scope!\)/);
 });
