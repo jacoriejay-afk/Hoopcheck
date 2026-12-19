@@ -74,3 +74,21 @@ export function loadedFeedTopics(posts: readonly Pick<FeedPost,"id"|"body">[], l
  }
  return [...counts.values()].filter(row=>row.count>1).sort((a,b)=>b.count-a.count||a.topic.localeCompare(b.topic)).slice(0,Math.max(0,Math.min(12,Math.floor(limit))));
 }
+
+
+// Discovery blends recent approved discussion, poll and media authors. It
+// only reorders the already-authorized page; no hidden/private rows are fetched,
+// no tracking is added, and pagination retains its original chronological cursor.
+export function mixExplorePage<T extends Pick<FeedPost,"author_id"|"post_kind"|"image_url"|"image_urls"|"video_url">>(rows:readonly T[]):T[]{
+ const pending=[...rows],result:T[]=[];
+ const kind=(row:T)=>row.video_url||row.image_url||row.image_urls?.length?"media":row.post_kind;
+ while(pending.length){
+  const previous=result.at(-1);
+  if(!previous){result.push(pending.shift()!);continue;}
+  const window=pending.slice(0,5);
+  const both=window.findIndex(row=>row.author_id!==previous.author_id&&kind(row)!==kind(previous));
+  const author=window.findIndex(row=>row.author_id!==previous.author_id);
+  result.push(pending.splice(both>=0?both:author>=0?author:0,1)[0]);
+ }
+ return result;
+}
