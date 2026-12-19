@@ -20,6 +20,8 @@
       "polish/connected-social-experience": false,
       "main": false,
       "fix/native-profile-picker-settings-organization": false,
+      "fix/polish-existing-readable-accent-tokens": false,
+      "fix/google-womens-league-discovery": false,
       "fix/native-30s-home-resume": false,
       "fix/player-career-spotlight-prompt": false,
       "fix/permanent-profile-pins": false,
