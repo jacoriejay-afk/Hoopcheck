@@ -81,7 +81,7 @@ function useAccountRequest() {
   useEffect(() => {
     let active = true;
     const current = generation.current;
-    const requestIdentity = !offline && security.phase === "ready" && security.owner ? { owner: security.owner, generation: current } : null;
+    const requestIdentity = offline || security.phase !== "ready" || !security.owner ? null : { owner: security.owner, generation: current };
     pending.current = requestIdentity;
     // MFA and reachability resolve before this request is eligible. Do not
     // publish an artificial failure, start a timeout, or clear the loading UI
