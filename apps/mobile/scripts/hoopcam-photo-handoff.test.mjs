@@ -82,3 +82,18 @@ test("local photo review keeps the same editor mounted and checks access before 
   assert.match(composer,/return <>\{nativeCameraEditor\}/);
   assert.match(composer,/if\(editorSource\)setPhotos\(\[editorSource\]\);setCameraPhotoReview\(false\)/);
 });
+
+test("a confirmed HoopCam Story renders an owner-scoped receipt after clearing the draft",()=>{
+  const composer=read("components/MediaPostComposer.tsx");
+  const upload=composer.slice(composer.indexOf("async function publishCameraStory"),composer.indexOf("async function publish()"));
+  assert.match(upload,/await publishPhotoStory\([\s\S]*?if\(sameOwner\(\)\)\{setPhotos\(\[\]\);setPreviousCameraPhoto\(null\);setStoryPublished\(\{owner:userId,audience\}\);\}/);
+  assert.match(upload,/working\.current\|\|unconfirmed\|\|storyUnconfirmed\|\|storyPublished/);
+  const receiptAt=composer.indexOf("if(cameraPhoto&&storyPublished?.owner===userId)");
+  const reviewAt=composer.indexOf("if(cameraPhoto&&photos[0])");
+  assert.ok(receiptAt>=0&&receiptAt<reviewAt,"confirmed receipt must render before any photo-dependent branch");
+  const receipt=composer.slice(receiptAt,composer.indexOf("const editPhoto",receiptAt));
+  assert.doesNotMatch(receipt,/photos\[|photo\.uri|publishCameraStory\(/);
+  assert.match(receipt,/cameraPhotoSuspended\|\|!enabled\?null/);
+  assert.match(receipt,/captureScope\.current\.enabled&&captureScope\.current\.userId===userId\)return onPublished\(\)/);
+  assert.match(receipt,/Continue to HoopFeed/);
+});
