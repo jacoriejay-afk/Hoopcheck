@@ -13,7 +13,7 @@ import { rememberDestination, takeDestination } from "../src/native/pendingDesti
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
-import { Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { AppState, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import Animated, { Easing, Keyframe } from "react-native-reanimated";
 import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
@@ -37,7 +37,8 @@ import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createForegroundHomeReset } from "../src/native/foregroundHomeReset";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -98,6 +99,28 @@ function RootLayout() {
     ? session.userId : null;
   const pathname = usePathname();
   const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; fanGroup?: string | string[]; fanPost?: string | string[]; fanComment?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
+
+  const resumeState = useRef({ owner: null as string | null, pathname, routeVersion: 0, paramsKey: "", router });
+  const resumeParamsKey = JSON.stringify(routeParams);
+  useLayoutEffect(() => {
+    const previous = resumeState.current;
+    resumeState.current = {
+      owner: sessionReady && !session.error && !session.pendingSocialSignup ? session.userId : null,
+      pathname,
+      routeVersion: previous.routeVersion + (previous.pathname !== pathname || previous.paramsKey !== resumeParamsKey ? 1 : 0),
+      paramsKey: resumeParamsKey,
+      router,
+    };
+  }, [pathname, resumeParamsKey, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const resetOnReturn = createForegroundHomeReset();
+    const subscription = AppState.addEventListener("change", state => {
+      const current = resumeState.current;
+      if (resetOnReturn(state, Date.now(), current)) current.router.dismissTo("/dashboard");
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(
