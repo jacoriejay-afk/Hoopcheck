@@ -1,7 +1,11 @@
 "use client";
+
+import { readTeamReviewEligibility, teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
+
+import ShareCardButton from "../../../components/ShareCardButton";
 import OfficialReviewResponse from "../../../components/OfficialReviewResponse";
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {useParams} from "next/navigation";
 import Link from "next/link";
 import { usePublicTeamIdentity } from "../../teams/[id]/PublicTeamContext";
@@ -9,6 +13,7 @@ import {supabase} from "../../../lib/supabase";
 import {useLanguage} from "../../../components/LanguageProvider";
 import Surface from "../../../components/Surface";
 import HoopLoading from "../../../components/HoopLoading";
+import ClubBrandStudio from "../../../components/ClubBrandStudio";
 import ClaimedTeamLogoEditor from "../../../components/ClaimedTeamLogoEditor";
 import ClaimProfileButton from "../../../components/ClaimProfileButton";
 import TeamProfileHero from "../../../components/TeamProfileHero";
@@ -38,8 +43,16 @@ export default function WomensTeam(){
  const [coaches,setCoaches]=useState<Array<{id:string;name:string;city:string|null;country:string|null}>>([]);
  const [coachesLoadError,setCoachesLoadError]=useState(false);
  const {id}=useParams<{id:string}>(); const [team,setTeam]=useState<any>(null); const [reviews,setReviews]=useState<any[]>([]); const [loading,setLoading]=useState(true); const [canViewReviews,setCanViewReviews]=useState(false); const [canSeeRatings,setCanSeeRatings]=useState(false); const [canReview,setCanReview]=useState(false); const [accountType,setAccountType]=useState(""); const [ratingAverage,setRatingAverage]=useState<number|null>(null); const [ratingCount,setRatingCount]=useState(0); const [reviewTier,setReviewTier]=useState<"free"|"pro"|"premium"|"player"|"member">("free"); const [teamFollowerCount,setTeamFollowerCount]=useState(0); const [trustScoreData,setTrustScoreData]=useState<any>(null);
+ const [reviewEligibility,setReviewEligibility]=useState<{teamId:string;value:TeamReviewEligibility}|null>(null);
+ const reviewAuthGeneration=useRef(0);
+  const [reviewAuthRevision,setReviewAuthRevision]=useState(0);
+ useEffect(()=>{
+   const {data}=supabase.auth.onAuthStateChange(()=>{reviewAuthGeneration.current++;setAccountType("");setCanReview(false);setReviewEligibility(null);setReviewAuthRevision(n=>n+1);});
+   return ()=>data.subscription.unsubscribe();
+ },[]);
  useEffect(() => {
    let active = true;
+    const reviewGeneration=reviewAuthGeneration.current;
    setLoading(true);
    setTeam(null);
    setCoaches([]);
@@ -82,7 +95,11 @@ export default function WomensTeam(){
        const fullRead = payload?.canReadFull === true;
        setCanSeeRatings(tier !== "free");
        setCanViewReviews(fullRead);
-       setCanReview(payload?.canWrite === true);
+       const reason = readTeamReviewEligibility(payload?.teamReviewEligibility);
+       const after = await supabase.auth.getSession();
+       if (!active || reviewGeneration !== reviewAuthGeneration.current || after.error || after.data.session?.user.id !== session.user.id || after.data.session.access_token !== session.access_token) return;
+       setReviewEligibility(reason && payload?.accountType === "player" ? {teamId:id,value:reason} : null);
+       setCanReview(payload?.accountType === "player" && payload.canWrite === true);
        if (fullRead) {
          const trustResponse = await fetch(`/api/trust-score?entityType=womens-team&entityId=${encodeURIComponent(id)}`, {
            headers: { Authorization: `Bearer ${session.access_token}` }, cache: "no-store",
@@ -105,7 +122,7 @@ export default function WomensTeam(){
      if (active) setLoading(false);
    })().catch(error => { console.error("Unable to load women’s team review access:", error); if (active) setLoading(false); });
    return () => { active = false; };
- }, [id]);
+ }, [id,reviewAuthRevision]);
  if(loading)return <main className="page-shell hc-womens-profile-page"><div className="page-container">{publicIdentity && <section className="hero-card"><h1>{publicIdentity.name}</h1>{publicIdentity.location && <p>{publicIdentity.location}</p>}{publicIdentity.leagueName && <p>League: {publicIdentity.leagueId ? <Link href={`/leagues/${encodeURIComponent(publicIdentity.leagueId)}`}>{publicIdentity.leagueName}</Link> : publicIdentity.leagueName}</p>}<p>Discover this women’s basketball club and available player feedback on HoopCheck. Membership rules apply to reviews.</p><Link href="/womens">Browse women’s basketball teams</Link></section>}<HoopLoading label={t("loadingWomensTeam")} /></div></main>;
  if(!team)return <main className="page-shell hc-womens-profile-page"><div className="page-container"><Surface as="section" className="hero-card"><h1>{t("womenTeamNotFound")}</h1><Link href="/womens" className="btn">{t("backToWomensBasketball")}</Link></Surface></div></main>;
  const average=ratingAverage;
@@ -127,6 +144,7 @@ export default function WomensTeam(){
    onFollowerCountChange={setTeamFollowerCount}
    onOpenFanGroup={()=>setActiveSection("fan-group")}
  />
+      <ShareCardButton key={team.id} kind="womens-team" id={team.id}/>
       <Link className="btn" href={"/pre-sign?directory=women&teamId="+encodeURIComponent(team.id)}>Pre-Sign Check for this club</Link>
       <HoopFeedFromEntity id={team.id} column="womens_club_id" />
  <nav className="hc-team-profile-nav" aria-label="Team profile sections" style={{position:"sticky",top:"var(--hc-header-height, 72px)",zIndex:20,maxWidth:"100%",overflowX:"auto",overscrollBehaviorX:"contain",WebkitOverflowScrolling:"touch",borderRadius:16,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",background:"var(--surface,rgba(24,27,36,.92))"}}>
@@ -144,9 +162,13 @@ export default function WomensTeam(){
    </div> : <p className="muted">No coaches are listed for this club yet.</p>}
  </section>
  <div id="womens-team-fan-group-panel" role="tabpanel" aria-labelledby="womens-team-fan-group-tab" hidden={activeSection!=="fan-group"} style={{display:activeSection==="fan-group"?undefined:"none"}}><div id="fan-hq"><TeamFanGroupEntry teamId={team.id} directory="women" /></div></div>
- {canReview && <div className="entity-actions"><Link href={"/womens/" + team.id + "/review"} className="btn">Write a Review</Link></div>}
+ {accountType === "player" && <div className="entity-actions">
+   <p>{teamReviewEligibilityMessage(canReview && team.id === id ? "eligible" : reviewEligibility?.teamId === id ? reviewEligibility.value : null)}</p>
+   {canReview && team.id === id ? <Link href={"/womens/" + team.id + "/review"} className="btn">Write a Review</Link> : reviewEligibility?.teamId === id && teamReviewEligibilityStep(reviewEligibility.value) ? <Link href={reviewEligibility.value === "membership" ? "/membership" : "/verification"} className="btn">{reviewEligibility.value === "membership" ? "View membership" : "Open Verification Center"}</Link> : null}
+ </div>}
  <ClaimProfileButton entityType="team" entityId={team.id} entityName={team.name} directory="women" />
- <ClaimedTeamLogoEditor teamId={team.id} teamName={team.name} teamTable="womens_teams" onSaved={(logoUrl, logoBg) => setTeam((current:any) => current ? { ...current, logo_url: logoUrl, logo_bg: logoBg } : current)} />
+ <ClubBrandStudio directory="women" clubId={team.id} edit />
+        <ClaimedTeamLogoEditor teamId={team.id} teamName={team.name} teamTable="womens_teams" onSaved={(logoUrl, logoBg) => setTeam((current:any) => current ? { ...current, logo_url: logoUrl, logo_bg: logoBg } : current)} />
  <div id="womens-team-overview-panel" role="tabpanel" aria-labelledby="womens-team-overview-tab" hidden={activeSection!=="overview"} style={{display:activeSection==="overview"?undefined:"none"}} className="hc-team-profile-overview-grid">
    <section className="hc-team-profile-about" aria-labelledby="hc-womens-team-about-title">
      <p className="hc-team-profile-kicker">CLUB OVERVIEW</p>

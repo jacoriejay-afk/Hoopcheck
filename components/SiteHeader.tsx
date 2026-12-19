@@ -1,4 +1,6 @@
 "use client";
+import { showPublicScheduleLink } from "../lib/game-schedule/release";
+
 
 import { navigationDrawerText } from "../lib/navigation-drawer-copy";
 import { nativeNavigationText } from "../apps/mobile/src/native/navigationCopy";
@@ -10,6 +12,7 @@ import { useAuthState } from "./AuthProvider";
 import { useLanguage } from "./LanguageProvider";
 import { supabase } from "../lib/supabase";
 import Logo from "./Logo";
+import {HeaderAlertsLink} from "./BottomNav";
 
 function SearchIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4" /><path d="m16 16 4.5 4.5" /></svg>; }
 function UserIcon() { return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3.5" /><path d="M4.5 21c.4-4.4 3-6.7 7.5-6.7s7.1 2.3 7.5 6.7Z" /></svg>; }
@@ -56,16 +59,16 @@ export default function SiteHeader() {
     const more=header.current?.querySelector<HTMLDetailsElement>(".hc-header-more[open]");
     if(more)more.open=false;
   };const active=(href:string)=>pathname===href||pathname.startsWith(href+"/");
-  const feedHome=pathname==="/fan-feed"||pathname.startsWith("/fan-feed/")?"/fan-feed":"/feed";
+  const feedHome="/feed";
   const roleHome=!signedIn?{href:"/",label:"Home"}:accountType==="fan"?{href:"/team-hub",label:"Fan HQ"}:accountType==="agent"||accountType==="scout"?{href:"/agents-hq",label:"Agents HQ"}:accountType==="manager"||accountType==="club_admin"?{href:"/team-dashboard",label:"Team HQ"}:{href:"/dashboard",label:"Home"};
-  const links=[roleHome,...(signedIn && roleHome.href !== "/dashboard" ? [{href:"/dashboard",label:"Dashboard"}] : []),{href:"/search",label:"Search"},{href:"/directory",label:"Explore"},{href:"/teams",label:"Men’s Teams"},{href:"/womens",label:"Women’s Teams"},{href:"/coaches",label:"Coaches"},{href:"/agents",label:"Agents & Scouts"},{href:"/creators",label:"Creators"},{href:"/leagues",label:"Leagues"},{href:"/players",label:"Players"},{href:"/reviews",label:"Reviews"},{href:"/about",label:"About"},{href:"/founder",label:"Founder"},{href:"/company",label:"Company"},{href:"/partners",label:"Partnerships"},{href:"/live-games",label:"Game Schedule"},{href:accountType==="fan"?"/fan-feed":"/feed",label:"HoopFeed"},...(signedIn?[{href:"/hoopgroups",label:"HoopGroups"},...(accountType==="fan"?[{href:"/fans",label:"Find Fan"},{href:"/team-hub/groups",label:"Team Fan Groups"}]:[]),...(accountType==="player"||accountType==="scout"||accountType==="agent"?[{href:"/connections",label:"Connections"}]:[]),...(accountType==="coach"?[{href:"/coach-placement",label:"Coach Placement"}]:[]),...(accountType==="coach"?[{href:"/team-dashboard",label:"Manage Team"}]:[]),{href:"/notifications",label:"Alerts"},{href:"/account",label:"Account"},...(isAdmin?[{href:"/admin/directory",label:"Admin"}]:[])]:[{href:"/notifications",label:"Alerts"}])];
-  const desktopPrimary = new Set([roleHome.href, "/search", "/directory", "/live-games", "/fan-live"]);
+  const links=[roleHome,...(signedIn && roleHome.href !== "/dashboard" ? [{href:"/dashboard",label:"Dashboard"}] : []),{href:"/search",label:"Search"},{href:"/directory",label:"Explore"},{href:"/teams",label:"Men’s Teams"},{href:"/womens",label:"Women’s Teams"},{href:"/coaches",label:"Coaches"},{href:"/agents",label:"Agents & Scouts"},{href:"/creators",label:"Creators"},{href:"/leagues",label:"Leagues"},{href:"/players",label:"Players"},{href:"/reviews",label:"Reviews"},{href:"/about",label:"About"},{href:"/founder",label:"Founder"},{href:"/company",label:"Company"},{href:"/partners",label:"Partnerships"},{href:"/live-games",label:"Game Schedule"},{href:"/feed",label:"HoopFeed"},...(signedIn?[{href:"/hoopgroups",label:"HoopGroups"},...(accountType==="fan"?[{href:"/fans",label:"Find Fan"},{href:"/team-hub/groups",label:"Team Fan Groups"}]:[]),...(accountType==="player"||accountType==="scout"||accountType==="agent"?[{href:"/connections",label:"Connections"}]:[]),...(accountType==="coach"?[{href:"/coach-placement",label:"Coach Placement"}]:[]),...(accountType==="coach"?[{href:"/team-dashboard",label:"Manage Team"}]:[]),{href:"/messages",label:"HoopChat"},{href:"/notifications",label:"Alerts"},{href:"/profile",label:"Profile"},{href:"/account",label:"Account"},...(isAdmin?[{href:"/admin/directory",label:"Admin"}]:[])]:[{href:"/notifications",label:"Alerts"}])];
+  const desktopPrimary = new Set([roleHome.href, "/search", "/directory", "/feed", "/messages", "/live-games", "/fan-live"]);
   const isLiveLink = (href: string) => href === "/live-games" || href === "/fan-live";
-  const visibleLinks = links.filter(item => item.href !== "/players" || !signedIn || (accountType !== "" && accountType !== "fan"));
+  const visibleLinks = links.filter(item => showPublicScheduleLink(item.href) && (item.href !== "/players" || !signedIn || (accountType !== "" && accountType !== "fan")));
   const directoryPaths = new Set(["/teams", "/womens", "/coaches", "/agents", "/creators", "/leagues", "/players", "/reviews"]);
   const companyPaths = new Set(["/founder", "/company", "/partners"]);
   const mobilePrimary = visibleLinks.filter(item => !directoryPaths.has(item.href) && !companyPaths.has(item.href));
-  const mobileTabPaths = new Set(["/dashboard", "/feed", "/fan-feed", "/search", "/notifications", "/account"]);
+  const mobileTabPaths = new Set(["/dashboard", "/feed", "/fan-feed", "/search", "/notifications", "/messages", "/account", "/profile"]);
   const mobileMenuLinks = signedIn ? mobilePrimary.filter(item => !mobileTabPaths.has(item.href)) : mobilePrimary;
   const drawerText=(key:Parameters<typeof navigationDrawerText>[1])=>navigationDrawerText(language,key);
   const directoryLabels:Record<string,string>={
@@ -97,6 +100,7 @@ export default function SiteHeader() {
     }
   }} className={`site-header-global hc-template-header hc-liquid-glass-header${signedIn ? " hc-build25-member-header" : ""}`}>
     <Link href={onHoopFeed ? feedHome : signedIn ? roleHome.href : "/"} className="site-header-brand" aria-label={onHoopFeed ? "HoopFeed™" : "HoopCheck™ home"}>{onHoopFeed ? <span className="hc-header-feed-lockup"><svg className="hc-header-feed-artwork" viewBox="0 0 560 128" width={560} height={128} aria-hidden="true" focusable="false"><use href="/hoopfeed-header-lettering.svg#hoopfeed-artwork" /></svg></span> : <Logo variant="full" size={42} title="HoopCheck™"/>}</Link>
+    {signedIn&&<HeaderAlertsLink/>}
     <details ref={mobileDisclosure} className="hc-mobile-menu-disclosure" suppressHydrationWarning>
       <summary ref={menuToggle} className="hc-mobile-menu-toggle" aria-controls="hoopcheck-primary-navigation" aria-label={drawerText("menu")}><span aria-hidden="true"/><span aria-hidden="true"/><span aria-hidden="true"/></summary>
     </details>
@@ -128,7 +132,7 @@ export default function SiteHeader() {
       <div className="hc-header-actions">
         <Link href="/search" className="hc-header-icon hc-header-mobile-action" aria-label={t("search")} onClick={closeMenu}><SearchIcon /></Link>
         {!signedIn && <Link href="/login" className="hc-signin-button" onClick={closeMenu}>{drawerText("signIn")} <span aria-hidden="true">↗</span></Link>}
-        <Link href={signedIn ? "/account" : "/login"} className={signedIn ? "hc-header-icon" : "hc-header-icon hc-header-mobile-action"} aria-label={signedIn ? nativeNavigationText(language,"Account") : drawerText("signIn")} onClick={closeMenu}><UserIcon /></Link>
+        <Link href={signedIn ? "/profile" : "/login"} className={signedIn ? "hc-header-icon" : "hc-header-icon hc-header-mobile-action"} aria-label={signedIn ? nativeNavigationText(language,"Profile") : drawerText("signIn")} onClick={closeMenu}><UserIcon /></Link>
       </div>
     </nav>
   </header>;

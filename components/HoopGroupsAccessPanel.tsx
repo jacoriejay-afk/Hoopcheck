@@ -1,4 +1,6 @@
 "use client";
+import {DestructiveActionDialog} from "./DestructiveActionDialog";
+import {communityDialogText} from "../lib/mobile-copy/community-dialog-copy";
 import {useLanguage} from "./LanguageProvider";
 import {groupAccessText,type GroupAccessLabel} from "../lib/mobile-copy/group-access-copy";
 import {useEffect,useRef,useState} from "react";
@@ -6,11 +8,14 @@ import {supabase} from "../lib/supabase";
 import {useGroupAccess} from "../apps/mobile/src/native/useGroupAccess";
 import type {GroupAccessAction} from "../apps/mobile/src/native/groupAccess";
 export default function HoopGroupsAccessPanel({uid,space,onChanged,invitationHint=null,channel=null,alertsEnabled=false}:{uid:string;space:string|null;onChanged:()=>void;invitationHint?:string|null;channel?:string|null;alertsEnabled?:boolean}){
- const {language,formatDate}=useLanguage();
+ const {language,formatDate,t}=useLanguage();
  const gt=(label:GroupAccessLabel)=>groupAccessText(language,label);
  const {snapshot,busy,notice,run,rosterNext,rosterPage,pageRoster,alertPrefs,toggleAlert}=useGroupAccess(supabase,uid,space,onChanged,invitationHint,channel,alertsEnabled);
  const [name,setName]=useState(""),[description,setDescription]=useState(""),[member,setMember]=useState("");
  useEffect(()=>{if(alertsEnabled&&invitationHint)void run();},[invitationHint,alertsEnabled]);
+ const accessScope=JSON.stringify([uid,space,channel]);
+ const [pendingChange,setPendingChange]=useState<{scope:string;target:string;operation:"remove_member"|"ban_member"}|null>(null);
+ const changeLock=useRef(false);
  const [rosterSearch,setRosterSearch]=useState("");
  const intent=useRef<{key:string;id:string}|null>(null);
  async function create(action:"create_private_group"|"create_private_channel"){
@@ -36,11 +41,22 @@ export default function HoopGroupsAccessPanel({uid,space,onChanged,invitationHin
    {snapshot.pending_invites.map(i=><div key={i.id}>Pending invitation · {formatDate(i.expires_at)} {button("Revoke invite",{action:"revoke_invite",target:i.id})}</div>)}
    <h4>{gt("Manage members")}</h4><label>Search all members<input maxLength={80} value={rosterSearch} onChange={e=>setRosterSearch(e.target.value)}/></label><button type="button" disabled={busy} onClick={()=>{setMember("");void pageRoster("search",rosterSearch);}}>{gt("Search roster")}</button><p>Roster page {rosterPage}</p><button type="button" disabled={busy||rosterPage<=1} onClick={()=>{setMember("");void pageRoster("previous");}}>{gt("Previous members")}</button><button type="button" disabled={busy||!rosterNext} onClick={()=>{setMember("");void pageRoster("next");}}>{gt("Next members")}</button><label>Choose member<select value={member} onChange={e=>setMember(e.target.value)}><option value="">Select a member</option>{snapshot.members.filter(m=>m.role!=="owner").map(m=><option value={m.user_id} key={m.user_id}>{m.name} · {m.role} · {m.user_id.slice(0,6)}</option>)}</select></label>
    {selected&&<div><p>{selected.name} · {selected.role}</p>{button(selected.role==="moderator"?"Remove moderator":"Make moderator",{action:selected.role==="moderator"?"remove_moderator":"promote_moderator",target:selected.user_id})}
-   <button type="button" disabled={busy} onClick={()=>{if(window.confirm("Remove this member from the community?"))void run({action:"remove_member",target:selected.user_id});}}>{gt("Remove member")}</button>
-   <button type="button" disabled={busy} onClick={()=>{if(window.confirm("Remove and prevent this member from rejoining?"))void run({action:"ban_member",target:selected.user_id});}}>{gt("Ban member")}</button>
+   <button type="button" disabled={busy} onClick={()=>setPendingChange({scope:accessScope,target:selected.user_id,operation:"remove_member"})}>{gt("Remove member")}</button>
+   <button type="button" disabled={busy} onClick={()=>setPendingChange({scope:accessScope,target:selected.user_id,operation:"ban_member"})}>{gt("Ban member")}</button>
    {snapshot.private_channels.map(c=><div key={c.id}>{c.name} {button(selected.channels.includes(c.id)?"Revoke access":"Grant access",{action:selected.channels.includes(c.id)?"revoke_channel":"grant_channel",target:selected.user_id,channel:c.id})}</div>)}</div>}
    {snapshot.banned.map(m=><div key={m.user_id}>{m.name} · banned {button("Lift ban",{action:"unban",target:m.user_id})}</div>)}</>}
    {snapshot.can_moderate&&<><h4>{gt("Pending moderation")}</h4>{snapshot.queue.length?snapshot.queue.map(p=><article key={p.id}><p>{p.body}</p>{button("Approve",{action:"moderate",target:p.id,status:"approved"})} {button("Reject",{action:"moderate",target:p.id,status:"rejected"})}</article>):<p>No pending messages in accessible channels.</p>}</>}
   </>}
+  {pendingChange?.scope===accessScope&&snapshot?.is_owner&&selected?.user_id===pendingChange.target&&<DestructiveActionDialog
+    title={communityDialogText(language,pendingChange.operation==="remove_member"?"removeQuestion":"banQuestion")}
+    body={communityDialogText(language,"confirmMembership")} cancelLabel={t("cancel")}
+    actionLabel={gt(pendingChange.operation==="remove_member"?"Remove member":"Ban member")}
+    busyLabel={communityDialogText(language,"checking")} busy={busy} onCancel={()=>setPendingChange(null)}
+    onConfirm={()=>{
+      if(busy||changeLock.current)return;
+      changeLock.current=true;
+      void run({action:pendingChange.operation,target:pendingChange.target})
+        .finally(()=>{changeLock.current=false;setPendingChange(value=>value===pendingChange?null:value);});
+    }}/>}
  </section>;
 }

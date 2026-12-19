@@ -1,3 +1,4 @@
+import { showPublicScheduleLink } from "../../../lib/game-schedule/release";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -19,7 +20,7 @@ const map: Record<string, { heading: string; links: Shortcut[] }> = {
     { label: "Research clubs", href: "/teams", icon: "search-outline" },
     { label: "HoopChat", href: "/messages", icon: "chatbubble-ellipses-outline" }] },
   fan: { heading: "FAN HQ", links: [
-    { label: "Live games", href: "/fan-live", icon: "flash-outline" },
+    { label: "Game Schedule", href: "/fan-live", icon: "flash-outline" },
     { label: "My club groups", href: "/team-hub/groups", icon: "people-outline" },
     { label: "Teams", href: "/teams", icon: "basketball-outline" }] },
   coach: { heading: "COACH HQ", links: [
@@ -52,7 +53,7 @@ export function RoleHub() {
   const links: Shortcut[] = [...workspace.links];
   if (process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED === "true" && ["coach","manager"].includes(account.user.accountType)) links.push({label:"Club staff",href:"/account/team-hq-staff",icon:"people-outline"});
   if (account.features.canReadHoopFeed && !links.some(link=>link.href==="/feed")) links.push({label:"HoopFeed",href:"/feed",icon:"chatbubble-ellipses-outline"});
-  if (account.features.canUseLiveGameHub && !links.some(link=>link.href==="/fan-live")) links.push({label:"Live games",href:"/fan-live",icon:"flash-outline"});
+  if (account.features.canUseLiveGameHub && !links.some(link=>link.href==="/fan-live")) links.push({label:"Game Schedule",href:"/fan-live",icon:"flash-outline"});
   if (["player","fan"].includes(account.user.accountType) && ((nativeArenaSelfEnabled && account.features.canUseLiveGameHub) || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED==="true" || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED==="true" || process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true" || (process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SUBMISSION_ENABLED==="true" && account.features.canUseLiveGameHub))) links.push({label:"Arena Check-in",href:"/account/attendance",icon:"basketball-outline"});
   if (process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED==="true") links.push({label:"Attendance privacy",href:"/account/attendance-privacy",icon:"shield-checkmark-outline"});
   if (nativeArenaClubEnabled && ["coach","manager","club_admin","admin"].includes(account.user.accountType)) links.push({label:"Arena club setup",href:"/account/arena-club-setup",icon:"basketball-outline"});
@@ -64,7 +65,7 @@ export function RoleHub() {
         ...theme.type.section}}>{workspace.heading}</Text>
     </View>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
-      {links.map(item=><Pressable key={item.href} accessibilityRole="link"
+      {links.filter(item=>showPublicScheduleLink(item.href)).map(item=><Pressable key={item.href} accessibilityRole="link"
         accessibilityLabel={item.label} onPress={()=>router.push(item.href)}
         style={({pressed})=>({minHeight:49,width:"48%",paddingHorizontal:10,paddingVertical:9,borderRadius:12,
           borderWidth:1,borderColor:theme.border,

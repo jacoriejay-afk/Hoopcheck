@@ -3,9 +3,10 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 const read=name=>readFileSync(new URL("../"+name,import.meta.url),"utf8");
 
-test("the dedicated camera and verification evidence keep different media contracts",()=>{
+test("HoopCam captures local photos without a verification evidence mode",()=>{
   const screen=read("components/PrivateVideoCapture.tsx");
-  assert.match(screen,/<HoopCheckCamera videoOnly=\{purpose==="verification"\}/);
+  assert.match(screen,/<HoopCheckCamera key=\{open\}/);
+  assert.doesNotMatch(screen,/verificationVideoSubmission|uploadToSignedUrl/);
   assert.match(screen,/capture.kind==="photo"[\s\S]{0,180}captureEpoch.current.matches\(epoch\)/);
   assert.match(screen,/if\(purpose!=="highlight"\|\|!isCameraCacheFile\(value.uri\)\|\|value.type!=="image\/jpeg"/);
   assert.match(screen,/canPublish=\{canWriteFeed&&publicationReceiptsEnabled\}/);
@@ -15,7 +16,7 @@ test("the dedicated camera and verification evidence keep different media contra
 test("HoopCam photos need explicit review and never use the raw-video export path",()=>{
   const studio=read("components/HoopCamPhotoStudio.tsx");
   const composer=read("components/MediaPostComposer.tsx");
-  assert.match(studio,/libraryOnly cameraPhoto=\{photo\} caption=\{caption\}/);
+  assert.match(studio,/libraryOnly cameraPhoto=\{photo\} cameraPhotoSuspended=\{suspended\} cameraPhotoPreferStory=\{preferStory\} caption=\{caption\}/);
   assert.match(studio,/await token\(\);[\s\S]*Sharing.shareAsync\(current.uri/);
   assert.match(studio,/cameraPhotoCanPublish=\{canPublish\} cameraPhotoShare=\{share\}/);
   assert.match(composer,/const activePhoto=photos\[0\]/);
@@ -45,9 +46,11 @@ test("Chat camera output stays as the active caller's JPEG draft pending an expl
 test("cancelling a photo retake keeps the existing reviewed photo, caption, and edits mounted",()=>{
   const screen=read("components/PrivateVideoCapture.tsx");
   const studio=read("components/HoopCamPhotoStudio.tsx");
-  assert.match(screen,/if\(photo&&purpose==="highlight"\)return <><HoopCamPhotoStudio key=\{photo.uri\}/);
-  assert.match(screen,/openingCamera=\{busy\|\|open!==null\} cameraError=\{message\}/);
-  assert.match(screen,/onExit=\{clear\}[\s\S]*?\/>\{cameraModal\}<\/>/);
+  assert.match(screen,/if\(photo&&purpose==="highlight"\)return <View style=\{\{flex:1,backgroundColor:t.background\}\}>\{!accessVerified\?accessPending:null\}<HoopCamPhotoStudio key=\{photo.uri\}/);
+  assert.match(screen,/openingCamera=\{busy\|\|open!==null\} preferStory=\{storyEntry\} cameraError=\{message\}/);
+  assert.match(screen,/onExit=\{clear\}[\s\S]*?\/>\{cameraModal\}<\/View>/);
+  assert.match(screen,/navigation.setOptions\(\{headerShown:!immersiveEditor\}\)/);
+  assert.match(screen,/purpose==="highlight"&&!invalid&&\(direct\|\|Boolean\(photo\|\|uri\)\)/);
   assert.doesNotMatch(screen,/if\(photo&&open===null/);
   assert.match(studio,/cameraError\?<Text accessibilityRole="alert"/);
   assert.match(studio,/disabled=\{busy\|\|openingCamera\} onPress=\{onRetake\}/);
@@ -67,4 +70,15 @@ test("HoopCam supports gallery replacement without discarding the prior media on
  assert.match(gallery,/if\(temporary&&!retained\)discardCameraFile\(temporary\.uri\)/);
  assert.doesNotMatch(gallery,/discardCameraFile\(selected\.uri\)|submit\(|\.upload\(/);
  assert.match(studio,/disabled=\{busy\|\|openingCamera\} onPress=\{onChoosePhoto\}/);
+});
+
+
+test("local photo review keeps the same editor mounted and checks access before saving or publishing",()=>{
+  const composer=read("components/MediaPostComposer.tsx");
+  assert.match(composer,/const showCameraEditor=!cameraPhotoReview&&!cameraPhotoSuspended/);
+  assert.match(composer,/<HoopCamPhotoCanvas key=\{editPhoto.uri\}/);
+  assert.match(composer,/if\(action==="draft"\)await token\(\)/);
+  assert.match(composer,/setEditorSource\(editPhoto\);\s*setPhotos\(\[edited\]\);\s*setCameraPhotoReview\(true\)/);
+  assert.match(composer,/return <>\{nativeCameraEditor\}/);
+  assert.match(composer,/if\(editorSource\)setPhotos\(\[editorSource\]\);setCameraPhotoReview\(false\)/);
 });

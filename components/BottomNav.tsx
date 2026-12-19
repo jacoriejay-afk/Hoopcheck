@@ -13,13 +13,13 @@ import { getWebTabOwner } from "../lib/web-tab-owner.mjs";
 
 const items = [
   ["/", "home", "Home"],
-  ["/feed", "hoopFeed", "HoopFeed"],
   ["/search", "search", "Search"],
-  ["/notifications", "alerts", "Alerts"],
+  ["/feed", "hoopFeed", "HoopFeed"],
+  ["/messages", "hoopChat", "HoopChat"],
   ["/profile", "account", "Account"],
 ] as const;
 
-type TabLabel = (typeof items)[number][2];
+type TabLabel = (typeof items)[number][2] | "Alerts";
 
 /* These icons are deliberately self-contained inline SVGs. They do not depend
    on icon fonts, external sprites, CSS masks, or runtime-fetched assets. */
@@ -53,6 +53,8 @@ function TabIcon({ label }: { label: TabLabel }) {
           <path d="M3 12h18M12 3v18M5.6 5.6c5 3.5 5 9.3 0 12.8M18.4 5.6c-5 3.5-5 9.3 0 12.8" />
         </svg>
       );
+    case "HoopChat":
+      return <svg {...svgProps}><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.2 0-2.4-.3-3.4-.7L4 21l1.2-4.7a8.5 8.5 0 1 1 15.3-4.8Z"/><path d="M8 11.5h.1m3.9 0h.1m3.9 0h.1"/></svg>;
     case "Search":
       return (
         <svg {...svgProps}>
@@ -78,24 +80,12 @@ function TabIcon({ label }: { label: TabLabel }) {
   }
 }
 
-export default function BottomNav() {
-  const pathname = usePathname();
-  const { signedIn, userId } = useAuthState();
-  const { t } = useLanguage();
-  const [identity,setIdentity]=useState<{owner:string;role:string|null}|null>(null);
+export function HeaderAlertsLink() {
+  const pathname=usePathname();
+  const {signedIn,userId}=useAuthState();
+  const {t}=useLanguage();
   const [badge,setBadge]=useState<{owner:string;count:number}|null>(null);
-  const accountType=signedIn&&identity?.owner===userId?identity.role:null;
-  const accountTypeLoading=Boolean(userId&&identity?.owner!==userId);
   const unread=signedIn&&badge?.owner===userId?badge.count:0;
-  useEffect(()=>{
-    let active=true;
-    setIdentity(null);
-    if(!userId||!signedIn)return;
-    void supabase.from("profiles").select("account_type").eq("id",userId).maybeSingle().then(({data,error})=>{
-      if(active)setIdentity({owner:userId,role:error?null:data?.account_type||null});
-    });
-    return ()=>{active=false;};
-  },[signedIn,userId]);
   useEffect(()=>{
     let active=true,revision=0;
     // Preserve the current owner's verified badge while refreshing on route changes.
@@ -127,30 +117,29 @@ export default function BottomNav() {
     };
   },[signedIn,userId,pathname]);
 
-  if (!signedIn || pathname.startsWith("/admin")) return null;
+  if(!signedIn)return null;
+  return <Link href="/notifications" aria-label={unread?String(unread)+" "+t("alerts"):t("alerts")} aria-current={pathname==="/notifications"?"page":undefined} className="hc-header-icon hc-connected-alerts">
+    <TabIcon label="Alerts"/>{unread>0?<span className="hc-connected-alert-count">{unread>99?"99+":unread}</span>:null}
+  </Link>;
+}
 
-  const activeTab = getWebTabOwner(pathname);
-  return (
-    <nav className="bottom-nav hc-bottom-tab-bar hc-mobile-tabbar-repair hc-lm2f-bottom-nav hc-liquid-glass-nav hc-unified-tabbar" aria-label="Mobile navigation">
-      {items.map(([href, translationKey, label]) => {
-        const destination = href === "/" ? "/dashboard" : href === "/feed" && accountType === "fan" ? "/fan-feed" : href;
-        const feedResolving = href === "/feed" && accountTypeLoading;
-        const active = activeTab === label;
-        return (
-          <Link
-            key={href}
-            href={destination}
-            className={active ? "hc-lm2f-tab hc-smooth-press active" : "hc-lm2f-tab hc-smooth-press"}
-            aria-current={active ? "page" : undefined}
-            aria-disabled={feedResolving ? true : undefined}
-            onClick={feedResolving ? (event) => event.preventDefault() : undefined}
-          >
-            <span className="hc-lm2f-tab-icon" style={{position:"relative"}}><TabIcon label={label} />{label==="Alerts"&&unread>0?<span aria-label={String(unread)+" "+t("alerts")} style={{position:"absolute",insetInlineEnd:-12,top:-6,minWidth:18,height:18,borderRadius:999,padding:"0 4px",background:"#ff5a1f",color:"#171717",fontSize:10,fontWeight:800,lineHeight:"18px",textAlign:"center"}}>{unread>99?"99+":unread}</span>:null}</span>
-            <span className="hc-lm2f-tab-label">{translationKey === "hoopFeed" ? (accountType === "fan" ? "FAN HQ" : "HoopFeed") : t(translationKey)}</span>
-            {active && <span className="hc-lm2f-active-indicator" aria-hidden="true" />}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+export default function BottomNav() {
+  const pathname=usePathname();
+  const {signedIn}=useAuthState();
+  const {t}=useLanguage();
+  if(!signedIn||pathname.startsWith("/admin"))return null;
+  const activeTab=getWebTabOwner(pathname);
+  return <nav className="bottom-nav hc-bottom-tab-bar hc-mobile-tabbar-repair hc-lm2f-bottom-nav hc-liquid-glass-nav hc-unified-tabbar" aria-label="Mobile navigation">
+    {items.map(([href,translationKey,label])=>{
+      const destination = href === "/" ? "/dashboard" : href;
+      const active=activeTab===label;
+      const name=label==="HoopFeed"||label==="HoopChat"?label:t(translationKey);
+      return <Link key={href} href={destination} className={"hc-lm2f-tab hc-smooth-press"+(active?" active":"")}
+        aria-label={name} aria-current={active?"page":undefined}>
+        <span className="hc-lm2f-tab-icon"><TabIcon label={label}/></span>
+        <span className="hc-lm2f-tab-label">{name}</span>
+        {active&&<span className="hc-lm2f-active-indicator" aria-hidden="true"/>}
+      </Link>;
+    })}
+  </nav>;
 }

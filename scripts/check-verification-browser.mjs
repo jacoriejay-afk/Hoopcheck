@@ -22,14 +22,21 @@ try {
     } catch (error) {
       if (!(error instanceof Error) || !error.message.includes("net::ERR_ABORTED")) throw error;
     }
-    // A locator retries through navigation; waitForURL may attach to the old
-    // document's aborted navigation even when the correct redirect succeeds.
-    await page.locator('input[type="email"]').first().waitFor({ state: "visible", timeout: 15000 });
+    await page.getByRole("heading", { name: "Return to HoopCheck" }).waitFor();
+    assert.match(await page.locator("main").innerText(), /Returning does not confirm verification/);
+    assert.equal(await page.getByRole("button", { name: "Request Verification" }).count(), 0);
+    const returned = new URL(page.url());
+    assert.equal(returned.origin, base.origin);
+    assert.equal(returned.pathname, "/verification");
+    await page.goto(new URL("/verification", base).href, { waitUntil: "commit" }).catch(error => {
+      if (!(error instanceof Error) || !error.message.includes("net::ERR_ABORTED")) throw error;
+    });
+    await page.locator('input[type="email"]').first().waitFor({ state: "visible" });
     const destination = new URL(page.url());
     assert.equal(destination.origin, base.origin);
     assert.equal(destination.pathname, "/login");
     assert.equal(destination.searchParams.get("returnTo"), "/verification");
-    console.log("PASS: signed-out verification returns to the original journey after login");
+    console.log("PASS: neutral app return and ordinary verification login are distinct");
   } finally {
     await guest.close();
   }

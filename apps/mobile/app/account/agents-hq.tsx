@@ -1,8 +1,10 @@
-import {ScrollView,Text,View} from "react-native";
+import { ScrollView, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {useRouter} from "expo-router";
 import {Button,GlassCard} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
+import {PremiumTalentWorkbench} from "../../components/PremiumTalentWorkbench";
 
 /**
  * BD-6 / BA-4 — native Agents HQ: the agent/scout workspace hub,
@@ -31,6 +33,7 @@ export default function AgentsHqScreen(){
         <Text accessibilityRole="header" style={{...t.type.ui,...t.type.title,color:t.foreground}}>Agents HQ</Text>
         <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Your {account.user.accountType} workspace: find players, research teams, manage connections and keep your professional showcase current.</Text>
       </View>
+      {process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_TALENT_WORKBENCH==="true"&&account.hasPaidMembership&&account.tier==="premium"&&(account.user.accountType==="agent"||account.user.accountType==="scout")?<PremiumTalentWorkbench key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType}/>:null}
       {cards.map(card=><GlassCard key={card.title} style={{gap:t.spacing.sm}}>
         <Text accessibilityRole="header" style={{...t.type.ui,...t.type.section,color:t.foreground}}>{card.title}</Text>
         <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>{card.body}</Text>

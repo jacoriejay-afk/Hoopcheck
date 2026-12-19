@@ -1,0 +1,135 @@
+name: Standard Comment Checks isolated
+on:
+  pull_request:
+    paths:
+      - .github/workflows/standard-comment-checks-isolated.yml
+      - supabase/migrations/20261217090030_standard_comment_checks_and_exact_links.sql
+      - supabase/candidates/standard_comment_checks_access_rollback_review_only.sql
+      - scripts/test-comment-checks-isolated.mjs
+      - scripts/test-comment-attachment-scope-isolated.mjs
+      - scripts/comment-attachment-inline-*.mjs
+      - scripts/test-comment-attachment-inline-export-actual-isolated.mjs
+      - scripts/test-comment-attachment-inline-route.mjs
+      - scripts/test-comment-attachment-inline-export-route.mjs
+      - scripts/test-account-export-comment-media-client.mjs
+      - apps/mobile/src/native/accountExportCommentMedia.ts
+      - scripts/test-comment-attachment-client.mjs
+      - scripts/test-comment-attachment-restart.mjs
+      - scripts/test-account-export-comment-v5-bridge-isolated.mjs
+      - scripts/test-account-export-v9-legacy-media-isolated.mjs
+      - scripts/check-feed-publication-browser.mjs
+      - lib/server/comment-media-*.ts
+      - scripts/test-comment-attachment-privacy-isolated.mjs
+      - apps/mobile/components/FeedCommentAttachmentComposer.tsx
+      - components/HoopFeedCommentAttachmentComposer.tsx
+      - app/api/hoopfeed/comment-attachment/**
+      - app/api/account/export-comment-media/route.ts
+      - app/api/account/export-job/route.ts
+      - scripts/comment-media-replay-browser-fixture.mjs
+      - supabase/candidates/hoopfeed_comment_attachment_*
+      - scripts/test-account-export-v5-cutover-db.mjs
+      - supabase/candidates/account_export_comment_checks_v5_*
+      - supabase/tests/account_export_comment_checks_v5_isolated.sql
+      - scripts/test-club-comment-share.mjs
+      - scripts/test-scoped-fan-comment-share.mjs
+      - apps/mobile/scripts/comment-share-links.test.mjs
+      - apps/mobile/src/native/deepLinks.ts
+      - lib/social/**
+
+permissions:
+  contents: read
+
+jobs:
+  exact-comment-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Exercise exact migration and nondestructive rollback in memory
+        run: |
+          package_dir="$RUNNER_TEMP/comment-checks-pglite"
+          npm install --prefix "$package_dir" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
+          export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="$package_dir/node_modules/@electric-sql/pglite/dist/index.js"
+          node scripts/test-comment-checks-isolated.mjs
+          node --test scripts/test-comment-attachment-privacy-isolated.mjs scripts/test-comment-attachment-inline-export-actual-isolated.mjs scripts/test-comment-attachment-client.mjs scripts/test-comment-attachment-restart.mjs scripts/test-account-export-comment-v5-bridge-isolated.mjs scripts/test-account-export-v9-legacy-media-isolated.mjs
+          node --test scripts/test-account-export-v5-cutover-db.mjs
+      - name: Verify exact first-party and native sign-in link ingress
+        run: node --experimental-strip-types --test scripts/test-club-comment-share.mjs scripts/test-scoped-fan-comment-share.mjs apps/mobile/scripts/comment-share-links.test.mjs
+
+
+  comment-attachment-journal-race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: comment_journal_fixture
+        ports:
+          - 55437:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the journal and two independent PostgreSQL contenders
+        run: |
+          package_dir="$RUNNER_TEMP/comment-attachment-pg-race"
+          npm install --prefix "$package_dir" --ignore-scripts --no-audit --no-fund pg@8.16.3
+          export HOOPCHECK_DISPOSABLE_PG_MODULE="$package_dir/node_modules/pg/lib/index.js"
+          postgrest_dir="$(mktemp -d "${RUNNER_TEMP}/comment-postgrest.XXXXXX")"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 40 \
+            https://github.com/PostgREST/postgrest/releases/download/v16.8/postgrest-v16.8-linux-static-x86-64.tar.xz \
+            --output "$postgrest_dir/postgrest.tar.xz"
+          (cd "$postgrest_dir" && printf '%s  %s\n' b71a3d14938c9539d04080d14ecfb21bf2ee010feb8f20261abd38eabcaf2fac postgrest.tar.xz | sha256sum --check \
+            && tar -xJf postgrest.tar.xz postgrest)
+          export HOOPCHECK_DISPOSABLE_POSTGREST_BINARY="$postgrest_dir/postgrest"
+          HOOPCHECK_COMMENT_INLINE_BASELINE_ONLY=true node --test scripts/test-comment-attachment-scope-isolated.mjs
+
+  moderated-comment-attachment-browser:
+    if: github.event.pull_request.head.ref == 'feature/moderated-comment-media' && github.event.pull_request.base.ref == 'main' && github.repository == 'jacoriejay-afk/Hoopcheck'
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://ci.invalid
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
+      NEXT_PUBLIC_HOOPFEED_COMMENT_ATTACHMENTS_ENABLED: "true"
+      HOOPFEED_COMMENT_ATTACHMENTS_SERVER_ENABLED: "false"
+      HOOPCHECK_COMMENT_MEDIA_BROWSER_FIXTURE: "true"
+      HOOPCHECK_THEME_TEST_MODE: "true"
+      HOOPCHECK_LOCAL_THEME_AUDIT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install exact app and browser dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          browser_tools="$(mktemp -d "${RUNNER_TEMP}/comment-media-browser.XXXXXX")"
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$browser_tools" --no-save --package-lock=false --ignore-scripts --omit=optional --no-audit --no-fund playwright@1.66.0
+          test ! -e node_modules/playwright && test ! -L node_modules/playwright
+          ln -s "$browser_tools/node_modules/playwright" node_modules/playwright
+          node -e 'if(require("playwright/package.json").version!=="1.66.0")process.exit(1);require("playwright")'
+      - name: Verify scoped comment retry and explicit media access on loopback
+        run: |
+          npm run dev -- --hostname 127.0.0.1 --port 3000 >/tmp/hoopcheck-comment-browser.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            curl --silent --fail --max-time 10 http://127.0.0.1:3000/ >/dev/null && break
+            sleep 2
+          done
+          curl --silent --fail --max-time 15 http://127.0.0.1:3000/ >/dev/null
+          node --test scripts/test-comment-attachment-inline-route.mjs scripts/test-comment-attachment-inline-export-route.mjs scripts/test-account-export-comment-media-client.mjs
+          node scripts/check-feed-publication-browser.mjs

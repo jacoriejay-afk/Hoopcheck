@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../lib/game-schedule/release";
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import { SITE_URL } from "../lib/site-url";
@@ -49,7 +50,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entry("/directory", 0.9), entry("/teams", 0.9), entry("/womens", 0.9),
     entry("/coaches", 0.9), entry("/agents", 0.8), entry("/creators", 0.8), entry("/leagues", 0.9), entry("/players", 0.9),
     entry("/reviews", 0.8), entry("/pre-sign", 0.8),
-    entry("/live-games", 0.8), entry("/membership", 0.6),
+    ...(gameSchedulePublished?[entry("/live-games", 0.8)]:[]), entry("/membership", 0.6),
     entry("/about", 0.7), entry("/founder", 0.5), entry("/company", 0.5), entry("/partners", 0.5),
     entry("/terms", 0.3), entry("/privacy", 0.3), entry("/community-guidelines", 0.3),
     entry("/delete-account", 0.3), entry("/child-safety", 0.3),

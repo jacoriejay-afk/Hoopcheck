@@ -9,11 +9,11 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
   assert.match(dashboard,/accessibilityState=\{\{expanded:menuOpen\}\}/);
   assert.match(dashboard,/setMenuOpen\(open=>!open\)/);
   assert.match(dashboard,/menuOpen && !searchOpen \? <Animated\.View entering=\{reduced \? undefined : menuEntering\}/);
-  assert.match(dashboard, /<BrandLockup size=\{30\} ink="#FFFFFF" monochrome \/>/, 'Header logo must remain legible in light and dark glass');
+  assert.match(dashboard, /<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/, 'Header logo must remain legible in light and dark glass');
   for (const route of ["/account","/messages","/hoopgroups","/settings","/about"]) {
     assert.ok(dashboard.includes(`path:"${route}"`), "Menu route "+route);
   }
-  assert.match(dashboard,/<SafeAreaView edges=\{\["top"\]\} style=\{\[styles\.pinnedHeader/);
+  assert.match(dashboard,/<View pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{paddingTop:insets\.top,backgroundColor:theme\.background\}\]\}/);
   assert.match(dashboard,/onScrollBeginDrag=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.doesNotMatch(dashboard,/pathname:"\/web"/);
 });
@@ -21,24 +21,26 @@ test("Build 11 Home hamburger opens a real owner menu in an isolated header isla
 test("Build 11 HoopFeed is compact, keeps Posts/Reels and owner-only confirmed deletion", () => {
   const feed=read("../app/feed.tsx");
   assert.doesNotMatch(feed,/CourtsideBanner/);
-  assert.match(feed,/accessibilityLabel=\{value==="all"\?"HoopFeed":value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
-  assert.match(feed,/\{value==="all"\?feedCopy\("posts"\):value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
+  assert.match(feed,/accessibilityLabel=\{value==="all"\?"HoopFeed":value==="following"\?followingLabel:value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
+  assert.match(feed,/\{value==="all"\?feedCopy\("posts"\):value==="following"\?followingLabel:value==="saved"\?feedCopy\("saved"\):value==="explore"\?ft\("Explore"\):"Reels"\}/);
   assert.match(feed,/accessibilityLabel=\{feedLabel\("deletePost"\)\}/);
   assert.match(feed,/if \(!uid \|\| post\.author_id !== uid\) return/);
-  assert.match(feed,/Alert\.alert\(feedback\("deleteTitle"\),\s*feedback\("deleteBody"\)/);
-  assert.match(feed,/await deleteOwnedFeedPost\(supabase, uid, post\.id\)/);
-  assert.match(feed,/previous\.posts\.filter\(item => item\.id !== post\.id\)/);
+  assert.match(feed,/<DestructiveActionSheet open=\{[^}]+deleteIntent\.scope===scope&&focused&&canRead\}/);
+  assert.match(feed,/onConfirm=\{\(\)=>void commitDeletion\(\)\}/);
+  assert.match(feed,/await deleteOwnedFeedPost\(supabase,uid,postId\)/);
+  assert.match(feed,/previous\.posts\.filter\(item=>item\.id!==postId\)/);
+  assert.match(feed,/if\(!current\(\)\)return;\s+if\(commentId\) await deleteOwnedFeedComment/);
   assert.match(feed,/features\.canWriteHoopFeed/);
   assert.match(feed,/features\.canReadHoopFeed/);
   assert.match(feed,/HoopCheckLoading/);
-  assert.match(feed,/<FeedMedia[^>]+video enabled=\{inView\} height=\{feedVideoHeight\} immersive/);
+  assert.match(feed,/<FeedMedia[^>]+video enabled=\{inView&&\(Platform\.OS==="web"\|\|activeFeedVideoId===post\.id\)\}[^>]+height=\{feedVideoHeight\} immersive/);
   const media=read("../components/FeedMedia.tsx");
   assert.match(media,/aspectRatio:4\/3,maxHeight:260,minHeight:120/);
 });
 
 test("Build 11 Account owns its header and keeps private membership and safety tools in Settings", () => {
   const account=read("../app/account.tsx"),layout=read("../app/_layout.tsx"),settings=read("../app/settings.tsx");
-  assert.match(account,/<BrandHeading accessibilityRole="header">\{name\}/);
+  assert.match(account,/<BrandHeading size="hero" accessibilityRole="header">\{name\}/);
   assert.match(account,/testID="account-member-card"/);
   assert.match(account,/ownIdentity\?\.username/);
   assert.match(account,/ProfileAvatar/);
@@ -53,18 +55,19 @@ test("Build 11 Account owns its header and keeps private membership and safety t
   assert.match(account,/<Skeleton profile compact/);
 });
 
-test("Build 11 keeps nav tabs accessible and preserves one floating island with the Courtside active tab treatment",()=>{
+test("Build 11 keeps nav tabs accessible and preserves iOS split glass and an in-flow Android dock",()=>{
   const nav=read("../components/TabBar.tsx");
   const glass=read("../components/GlassSurface.tsx");
   assert.match(nav,/<GlassSurface navigation branded/);
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/paddingHorizontal:Math\.max\(12,insets\.left,insets\.right\)/);
-  assert.match(nav,/<GlassSurface navigation branded fixedBackdrop court testID="court-bottom-chrome"/);
+  assert.match(nav,/paddingHorizontal:android\?Math\.max\(insets\.left,insets\.right\):Math\.max\(12,insets\.left,insets\.right\)/);
+  assert.match(nav,/<GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome"/);
   assert.match(nav,/pointerEvents="none"/);
-  assert.match(nav,/current\?<View pointerEvents="none"/);
-  assert.match(nav,/mainDockSelection\(path\)/);
+  assert.match(nav,/current\?theme.chrome.selected/);
+  assert.match(nav,/tip-off-profile-glass/);
+  assert.match(nav,/mainDockSelection\(path,dockLayout==="feed"\|\|dockLayout==="chat-feed"\)/);
   assert.match(nav,/accessibilityRole="tablist"/);
-  assert.match(nav,/accessibilityState=\{\{selected:current\}\}/);
+  assert.match(nav,/accessibilityState=\{\{selected:current(?:,busy:cameraBusy)?\}\}/);
   assert.doesNotMatch(nav,/backgroundColor: theme\.dark \? "rgba\(255,112,39,\.22\)"/);
 });
 

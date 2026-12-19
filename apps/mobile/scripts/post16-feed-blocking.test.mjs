@@ -9,10 +9,15 @@ test("blocking is available for other authors even in ordinary HoopFeed", () => 
 test("all feed modes require verified, account-scoped blocking and exclude blocked authors", () => {
   assert.match(source, /blocksVerified = focused && blockedCreators\.owner === uid && blockedCreators\.ready && !blockedCreators\.failed/);
   assert.match(source, /canRead && blocksVerified && rows\.scope === scope/);
+  assert.match(source, /visibleTimelineRows = preserveCoveredTimeline \? rows\.posts\.filter/);
+  assert.match(source, /data=\{visibleTimelineRows\}/);
+  assert.match(source, /preserveCoveredTimeline = canRead [^\n]+ !blocksVerified && blockedCreators\.owner===uid [^\n]+ !blockedCreators\.failed && rows\.scope===scope/);
+  assert.match(source, /opacity:preserveCoveredTimeline\?0:1[^>\n]+pointerEvents=\{preserveCoveredTimeline\?"none":"auto"\}[^>\n]+accessibilityElementsHidden=\{preserveCoveredTimeline\}/);
+  assert.match(source, /inView=cell&&focused&&blocksVerified/);
   assert.match(source, /!blockedCreators\.ids\.includes\(post\.author_id\)/);
   assert.match(source, /data\.length > 500/);
   assert.match(source, /session\.session\.user\.id !== uid/);
-  assert.match(source, /\[uid, canRead, focused, blocksVersion\]/);
+  assert.match(source, /\[uid, canRead, policyFocused, blocksVersion\]/);
 });
 test("blocking uses verified bearer and owner-scoped insert, then refreshes block list", () => {
   assert.match(source, /const accessToken = await token\(\)/);

@@ -1,8 +1,13 @@
+import {fanGroupStarters,fanGroupStarterDraft} from "../../../../../lib/social/fan-group-starters";
+import { clubCommentTarget } from "../../../../../lib/social/club-comment-link";
+import { ClubBrandStudio } from "../../../components/ClubBrandStudio";
+import { DestructiveActionSheet } from "../../../components/DestructiveActionSheet";
 import { firstPartyTextFormFetch } from "../../../src/native/firstPartyJsonFetch";
 import { GroupMasthead } from "../../../components/GroupCourtside";
 import { EntityArtwork } from "../../../components/EntityArtwork";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, TextInput, View, type ViewToken } from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, TextInput, View, type ViewToken } from "react-native";
+import { AppText as Text } from "../../../components/AppText";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useNativeDraft } from "../../../src/native/drafts";
 import { Button, GlassCard } from "../../../src/primitives";
@@ -15,12 +20,15 @@ import { useActiveScreen } from "../../../src/native/useActiveScreen";
 import { requireOnline, useNetwork } from "../../../src/native/network";
 import { clubGroupAction, readClubGroupAccess, readClubGroupPosts, type GroupAction, type GroupPost } from "../../../src/native/clubGroups";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
+const commentActionsEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS === "true";
 type Access = Awaited<ReturnType<typeof readClubGroupAccess>>;
 type Snapshot = { scope: string; access: Access; posts: GroupPost[]; page: number; more: boolean };
 export default function ClubGroup() {
   const theme = useEntryTheme();
+  const supporterDraftInput=useRef<TextInput>(null);
   const router = useRouter();
-  const { teamId: parameter } = useLocalSearchParams<{ teamId?: string }>();
+  const { teamId: parameter, post, comment } = useLocalSearchParams<{ teamId?: string; post?:string; comment?:string }>();
+  const target = useMemo(() => commentActionsEnabled ? clubCommentTarget(post,comment) : null,[post,comment]);
   const teamId = typeof parameter === "string" ? parameter : "";
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
   const { offline } = useNetwork();
@@ -29,7 +37,7 @@ export default function ClubGroup() {
   const uid = account?.user.id;
   const canBrowse = Boolean(uid && active && !offline);
   const canJoin = account?.features.canUseFanGroups === true;
-  const scope = `${uid ?? ""}:${teamId}`;
+  const scope = `${uid ?? ""}:${teamId}:${target?.post??""}:${target?.comment??""}`;
   const viewer = useRef({ scope, active: canBrowse });
   useLayoutEffect(() => { viewer.current = { scope, active: canBrowse }; }, [scope, canBrowse]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -55,12 +63,12 @@ export default function ClubGroup() {
     setLoading(true); setError("");
     try {
       const access = await readClubGroupAccess(supabase, teamId, uid);
-      const result = canReadPosts(access) ? await readClubGroupPosts(supabase, teamId, page) : { posts: [], more: false };
+      const result = canReadPosts(access) ? await readClubGroupPosts(supabase, teamId, page, target?.post) : { posts: [], more: false };
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.active) return;
       setSnapshot(previous => ({ scope, access, posts: page && previous?.scope === scope ? [...new Map([...previous.posts, ...result.posts].map(post => [post.id, post])).values()] : result.posts, page, more: result.more }));
     } catch { if (current === generation.current) { setSnapshot(null); setError("Group access or posts could not load. Refresh to try again."); } }
     finally { if (current === generation.current) setLoading(false); }
-  }, [uid, canBrowse, teamId, scope, canReadPosts]);
+  }, [uid, canBrowse, teamId, scope, canReadPosts,target]);
   useEffect(() => {
     setSnapshot(null); setOpenComments({}); setNotice(""); setError(""); setConfirmRemoval(null); setConfirmLeave(false);
     if (canBrowse) void load();
@@ -102,11 +110,11 @@ export default function ClubGroup() {
     <FlatList data={current?.posts ?? []} keyExtractor={post => post.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 14, alignSelf: "center", maxWidth: 700, width: "100%" }} viewabilityConfig={viewability} onViewableItemsChanged={onViewable} initialNumToRender={4} windowSize={5} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}
       ListHeaderComponent={<View style={{ gap: 14 }}>
         <Button secondary onPress={() => router.push("/team-hub/groups")}>All club groups</Button>
-        <GroupMasthead eyebrow="CLUB COMMUNITY" title={access?.name || "Team Fan Group"}
-          description={access ? `${access.teamName} supporters · ${access.memberCount === null ? "Member count unavailable" : `${access.memberCount} members`}` : undefined}
-          emblem={access ? <EntityArtwork name={access.name} kind="teams" size={48} /> : undefined} />
-        {access ? <><Button secondary onPress={() => router.push(access.teamPath as "/teams")}>Club profile</Button>
-          {!canJoin && !access.moderator ? <Text style={copy}>Club group conversations are available to fan accounts and appointed moderators.</Text> : null}
+        <GroupMasthead variant="fanCourt" eyebrow="CLUB COMMUNITY" title={access?.name || "Team Fan Group"}
+          description={access ? `${access.teamName} supporters · ${access.memberCount === null ? "Member count unavailable" : `${access.memberCount.toLocaleString()} members`}` : undefined}
+          emblem={access ? <EntityArtwork name={access.teamName} kind="teams" size={48} /> : undefined} />
+        {access ? <><Text style={{color:theme.muted}}>The home court for match-night talk, club updates and supporter traditions.</Text><ClubBrandStudio directory={access.teamPath.startsWith("/womens/")?"women":"men"} clubId={teamId} owner={uid}/><Button secondary onPress={() => router.push(access.teamPath as "/teams")}>Club profile</Button>
+          {!canJoin && !access.moderator ? <Text style={copy}>Your current account can browse club information. Joining and posting in Team Fan Groups require a fan account or appointed moderator access.</Text> : null}
           {canJoin ? <Button secondary={access.member} disabled={busy} onPress={() => { if (access.member && access.moderator) setConfirmLeave(true); else void act(access.member ? "leave" : "join"); }}>{access.member ? "Leave club group" : "Join club group"}</Button> : null}
           {confirmLeave && access.member && access.moderator ? <View style={{ gap: 8 }}><Text style={copy}>Leaving also removes your fan co-moderator appointment.</Text><Button secondary disabled={busy} onPress={() => void act("leave").then(ok => { if (ok) setConfirmLeave(false); })}>Confirm leave club group</Button><Button secondary onPress={() => setConfirmLeave(false)}>Stay in group</Button></View> : null}
           {!access.member && !access.moderator && canJoin ? <Text style={{ color: theme.muted }}>Join to see the conversation.</Text> : null}
@@ -114,20 +122,24 @@ export default function ClubGroup() {
         {offline || accountError || error ? <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: theme.muted }}>{offline ? "Reconnect to verify group access." : error || accountError}</Text><Button secondary disabled={offline} onPress={() => { retry(); void load(); }}>Verify group access again</Button></View> : null}
         {accountLoading || loading && !current ? <Text style={{ color: theme.muted }}>Verifying club group…</Text> : null}
         {notice ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted }}>{notice}</Text> : null}
-        {participates ? <View style={{ gap: 10, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: 14, backgroundColor: theme.surface }}><Text accessibilityRole="header" style={{ ...copy, fontWeight: "800", fontSize: 15 }}>Share with supporters</Text><TextInput accessibilityLabel="Club group post" multiline maxLength={2000} value={text} onChangeText={setDraft} placeholder="Share something with the club group" placeholderTextColor={theme.muted} style={{ ...copy, minHeight: 70, maxHeight: 160, padding: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.input, borderRadius: theme.radius.control }} /><Button disabled={busy || !text.trim()} onPress={() => void act("create_post", { text }).then(ok => { if (ok) setDraft(previous => previous === text ? "" : previous); })}>{busy ? "Checking safety…" : "Post to club group"}</Button></View> : null}
+        {participates ? <View style={{ gap: 10, padding: 12, borderBottomWidth: 1, borderColor: theme.border, borderRadius: 0, backgroundColor: "transparent" }}><Text accessibilityRole="header" style={{ ...copy, fontWeight: "800", fontSize: 15 }}>Share with supporters</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}} accessibilityLabel="Supporter discussion starters">{fanGroupStarters.map(starter=><Button key={starter.id} secondary disabled={busy} onPress={()=>{if(!viewer.current.active||viewer.current.scope!==scope)return;setDraft(previous=>fanGroupStarterDraft(previous,starter.id));supporterDraftInput.current?.focus();}}>{starter.label}</Button>)}</View><TextInput ref={supporterDraftInput} accessibilityLabel="Club group post" multiline maxLength={2000} value={text} onChangeText={setDraft} placeholder="Share something with the club group" placeholderTextColor={theme.muted} style={{ ...copy, minHeight: 70, maxHeight: 160, padding: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.input, borderRadius: theme.radius.control }} /><Button disabled={busy || !text.trim()} onPress={() => void act("create_post", { text }).then(ok => { if (ok) setDraft(previous => previous === text ? "" : previous); })}>{busy ? "Checking safety…" : "Post to club group"}</Button></View> : null}
       </View>}
       renderItem={({ item: post }) => <GlassCard style={{ padding: theme.spacing.lg, gap: theme.spacing.md, borderRadius: theme.courtside.card.radius }}>
         <Text style={{ ...copy, fontSize: 17, fontWeight: "800" }}>{post.profiles?.display_name || "HoopCheck member"}</Text><Text style={{ color: theme.muted }}>{post.is_pinned ? "Pinned · " : ""}{new Date(post.created_at).toLocaleString()}</Text><Text style={{ ...copy, lineHeight: 23 }}>{post.body}</Text>
         {post.image_url ? <GroupImage key={`${uid}:${post.id}`} userId={uid!} teamId={teamId} reference={post.image_url} enabled={active && visible.has(post.id)} /> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Pressable accessibilityRole="button" accessibilityState={{expanded: !!openComments[post.id]}} aria-expanded={!!openComments[post.id]} onPress={() => setOpenComments(previous => ({ ...previous, [post.id]: !previous[post.id] }))} style={touch}><Text style={{ color: theme.accent }}>{openComments[post.id] ? "Hide comments" : "Comments"}</Text></Pressable>
           {participates ? <Pressable accessibilityRole="button" onPress={() => setReport({ scope, postId: post.id, text: "" })} style={touch}><Text style={{ color: theme.accent }}>Report post</Text></Pressable> : null}
-          {access?.moderator ? <><Pressable accessibilityRole="button" disabled={busy || post.is_pinned} onPress={() => void act("pin_post", { postId: post.id })} style={touch}><Text style={{ color: theme.accent }}>{post.is_pinned ? "Pinned" : "Pin post"}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={() => setConfirmRemoval(post.id)} style={touch}><Text style={{ color: theme.accent }}>Remove post</Text></Pressable></> : null}
+          {access?.moderator ? <><Pressable accessibilityRole="button" disabled={busy || post.is_pinned} onPress={() => void act("pin_post", { postId: post.id })} style={touch}><Text style={{ color: theme.accent }}>{post.is_pinned ? "Pinned" : "Pin post"}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy || confirmRemoval!==null} onPress={() => setConfirmRemoval(post.id)} style={touch}><Text style={{ color: theme.accent }}>Remove post</Text></Pressable></> : null}
         </View>
         {report?.scope === scope && report.postId === post.id ? <View style={{ gap: 8 }}><TextInput accessibilityLabel="Group post report reason" value={report.text} maxLength={500} onChangeText={value => setReport({ scope, postId: post.id, text: value })} style={{ ...copy, minHeight: 48, padding: 12, backgroundColor: theme.input }} /><Button secondary disabled={busy || report.text.trim().length < 3} onPress={() => void act("report_post", { postId: post.id, text: report.text }).then(ok => { if (ok) setReport(null); })}>Send group report</Button><Button secondary onPress={() => setReport(null)}>Cancel group report</Button></View> : null}
-        {confirmRemoval === post.id && access?.moderator ? <View style={{ gap: 8 }}><Text style={copy}>Remove this post from the club group?</Text><Button secondary disabled={busy} onPress={() => void act("remove_post", { postId: post.id }).then(ok => { if (ok) setConfirmRemoval(null); })}>Confirm remove post</Button><Button secondary onPress={() => setConfirmRemoval(null)}>Keep post</Button></View> : null}
-        {openComments[post.id] ? <GroupComments key={`${uid}:${post.id}`} userId={uid!} teamId={teamId} postId={post.id} canWrite={participates} /> : null}
+
+        {openComments[post.id] || target?.post===post.id ? <GroupComments key={`${uid}:${post.id}:${target?.comment??""}`} userId={uid!} teamId={teamId} postId={post.id} canWrite={participates} focusComment={target?.post===post.id?target.comment:undefined} /> : null}
       </GlassCard>}
-      ListFooterComponent={current?.more ? <Button secondary disabled={loading || busy} onPress={() => void load(current.page + 1)}>More group posts</Button> : access && canReadPosts(access) && !current?.posts.length && !loading ? <Text style={{ color: theme.muted }}>No club group posts yet.</Text> : null}
+      ListFooterComponent={current?.more ? <Button secondary disabled={loading || busy} onPress={() => void load(current.page + 1)}>More group posts</Button> : access && canReadPosts(access) && !current?.posts.length && !loading ? <Text style={{ color: theme.muted }}>{target ? "This shared comment is unavailable." : "No club group posts yet."}</Text> : null}
     />
+    <DestructiveActionSheet open={Boolean(confirmRemoval&&access?.moderator&&canBrowse)}
+      title="Remove this post?" body="The post will no longer be visible in this club fan group."
+      actionLabel="Confirm remove post" cancelLabel="Keep post" busyLabel="Removing…" busy={busy}
+      onCancel={()=>setConfirmRemoval(null)} onConfirm={()=>{if(confirmRemoval&&access?.moderator&&current?.posts.some(post=>post.id===confirmRemoval))void act("remove_post",{postId:confirmRemoval}).then(ok=>{if(ok)setConfirmRemoval(value=>value===confirmRemoval?null:value);});}}/>
   </KeyboardAvoidingView>;
 }

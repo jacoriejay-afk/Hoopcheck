@@ -1,10 +1,10 @@
-import { orangeIdentity } from "../components/OrangeIdentityHeader";
-import { GlassSurface } from "../components/GlassSurface";
+import { BrandHeading } from "../components/BrandHeading";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
 import { LanguagePicker, type AppLanguage } from "../components/LanguagePicker";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
+import { rememberSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { rememberCareerSignup } from "../src/native/careerSignup";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
@@ -13,7 +13,8 @@ import { Input, Button } from "../src/primitives";
 import { BrandLockup } from "../components/BrandLockup";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useEffect, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { completePendingSignup, pendingSignup, type PendingSignup } from "../src/native/socialSignup";
 import { takeDestination } from "../src/native/pendingDestination";
@@ -193,7 +194,9 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
           refresh: async () => { const r = await supabase.auth.refreshSession(); if (r.error) throw r.error; return r.data.session; },
         });
         recordFreshSignIn(owner);
-        router.replace((takeDestination() ?? (nativeCareerClaimsEnabled && accountType === "player" ? "/account/career-history" : "/dashboard")) as "/dashboard");
+        const destination = takeDestination();
+        if (destination) router.replace(destination as "/dashboard");
+        else router.replace(signupMembershipRoute(nativeCareerClaimsEnabled && accountType === "player"));
         return;
       }
       const captchaToken = await captcha.requestToken();
@@ -208,11 +211,13 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
       }
       if (data.session) {
         recordFreshSignIn(data.session.user.id);
-        if (nativeCareerClaimsEnabled && accountType === "player") router.replace("/account/career-history");
-        else router.replace("/dashboard");
+        const destination = takeDestination();
+        if (destination) router.replace(destination as "/dashboard");
+        else router.replace(signupMembershipRoute(nativeCareerClaimsEnabled && accountType === "player"));
       } else {
-        if (nativeCareerClaimsEnabled && accountType === "player" && data.user?.id && data.user.identities?.length) {
-          await rememberCareerSignup(AsyncStorage, data.user.id);
+        if (data.user?.id && data.user.identities?.length) {
+          await rememberSignupMembership(AsyncStorage, data.user.id);
+          if (nativeCareerClaimsEnabled && accountType === "player") await rememberCareerSignup(AsyncStorage, data.user.id);
         }
         Alert.alert("Check your email", "If this address can receive a confirmation message, follow its instructions. If you already have an account, sign in or reset your password.", [
           { text: "Go to sign in", onPress: () => router.replace("/sign-in") },
@@ -232,8 +237,8 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={[styles.container,{direction:rtl?"rtl":"ltr"}]} keyboardShouldPersistTaps="handled">
-          <GlassSurface solid style={{alignItems:"center",paddingVertical:12,marginBottom:18,borderRadius:24,borderWidth:0,backgroundColor:orangeIdentity.header}}><BrandLockup size={48} ink="#FFFFFF" monochrome /></GlassSurface>
-          <Text accessibilityRole="header" style={[styles.title,{fontFamily:theme.type.ui.fontFamily,fontWeight:"700"}]}>{socialIdentity ? t("finishTitle") : t("createTitle")}</Text>
+          <View style={{alignItems:"flex-start",paddingVertical:18,marginBottom:18,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}><BrandLockup size={48} ink={theme.foreground} monochrome /></View>
+          <BrandHeading accessibilityRole="header" size="hero">{socialIdentity ? t("finishTitle") : t("createTitle")}</BrandHeading>
           <Text style={styles.subtitle}>{t("subtitle")}</Text>
 
           <LanguagePicker value={language} onChange={setLanguage} disabled={busy} />
@@ -306,16 +311,15 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safe: { flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground }, flex: { flex: 1 },
+  safe: { flex: 1, backgroundColor: theme.background }, flex: { flex: 1 },
   container: { padding: 20, paddingBottom: 36, width: "100%", maxWidth: 640, alignSelf: "center" },
-  title: { fontSize: 28, fontWeight: "800", color: theme.foreground },
   subtitle: { color: theme.muted, fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 18 },
   label: { color: theme.foreground, fontWeight: "700", marginTop: 15, marginBottom: 7 },
-  input: { minHeight: 48, borderColor: theme.border, borderWidth: 1, borderRadius: theme.radius.control, backgroundColor: theme.input, paddingHorizontal: 13, color: theme.foreground, fontSize: 16 },
+  input: { minHeight: 48, borderColor: theme.border, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: "transparent", paddingHorizontal: 13, color: theme.foreground, fontSize: 16 },
   machineInput: { writingDirection:"ltr",textAlign:"left" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   genderChoices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  choice: { minHeight:44,maxWidth:"100%",justifyContent:"center",borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.pill, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.surface },
+  choice: { minHeight:44,maxWidth:"100%",justifyContent:"center",borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.surface },
   choiceSelected: { borderColor: theme.button, backgroundColor: theme.accentSurface },
   choiceText: { color: theme.foreground, fontWeight: "600" }, choiceTextSelected: { color: theme.foreground },
   hint: { color: theme.muted, fontSize: 12, lineHeight: 17, marginTop: 5 },

@@ -18,7 +18,7 @@ test("the refresh mark reflects real refresh state without intercepting touches"
   assert.match(mark,/if \(!refreshing \|\| Platform\.OS === "web"\) return null/);
   assert.match(mark,/pointerEvents="none"/);
   assert.match(mark,/<BrandMark size=\{22\} animated/);
-  assert.match(read("../app/feed.tsx"),/onRefresh=\{refreshFeed\}/);
+  assert.match(read("../app/feed.tsx"),/onRefresh=\{\(\)=>void refreshFeed\(true\)\}/);
 });
 test("the dock animates its glyph, preserves immediate peer navigation, and respects reduced motion",()=>{
   const dock=read("../components/TabBar.tsx"),root=read("../app/_layout.tsx");
@@ -27,4 +27,12 @@ test("the dock animates its glyph, preserves immediate peer navigation, and resp
   assert.match(root,/reduced \|\| peerRoutes\.has\(route\.name\) \? "none"/);
   assert.match(root,/gestureEnabled: !peerRoutes\.has\(route\.name\) && !entryRoutes\.has\(route\.name\)/);
   assert.match(root,/contentStyle: \{ backgroundColor: theme\.background \}/);
+});
+
+test("shared Court buttons use immediate static feedback with Reduce Motion", () => {
+  const source = read("../components/CourtPress.tsx");
+  assert.match(source, /pressOpacity\.set\(reduced \? \.72 : withTiming\(/);
+  assert.match(source, /if\(!reduced && !disabled\)\{pressScale\.set\(withSpring/);
+  assert.match(source, /else\{pressScale\.set\(1\);pressOpacity\.set\(1\);\}/);
+  assert.match(source, /cancelAnimation\(pressOpacity\);\s*pressScale\.set\(1\);\s*pressOpacity\.set\(pressed\.current \? \.72 : 1\)/);
 });

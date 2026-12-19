@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {socialAccessCopy,socialAccessText} from "../../../lib/mobile-copy/social-access-copy.ts";
-import {formatNativeRelativeTime} from "../src/native/languageFormat.ts";
+import {followingTabLabel,formatNativeRelativeTime,formatNativeFeedPostAge} from "../src/native/languageFormat.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
@@ -18,9 +18,9 @@ test("all 19 locales supply their own social access, playback and camera strings
 test("real Feed and Reel playback use localized presentation without rewriting posts or captions",()=>{
  const feed=read("../app/feed.tsx"),web=read("../../../app/reels/ReelsViewer.tsx");
  assert.match(feed,/social\("feedChecking"\)/);
- assert.match(feed,/formatNativeRelativeTime\(language,post\.created_at,now\)/);
+ assert.match(feed,/formatNativeFeedPostAge\(language,post\.created_at,now\)/);
  assert.match(feed,/direction:nativeDirection\(language\)/);
- assert.match(feed,/paddingStart: comment\.parent_id/);
+ assert.match(feed,/paddingStart: comment\.depth \? 8 : 0/);
  assert.match(feed,/socialText\(comment\.body\)/);
  assert.match(web,/socialAccessText\(language,"reelTagline"\)/);
  assert.match(web,/post\.caption\.slice\(0, 2000\)/);
@@ -64,13 +64,16 @@ test("secondary social feedback is complete across the supported locales without
   assert.notEqual(socialFeedbackText(language,"uploadUnconfirmed"),socialFeedbackText(language,"uploadPrivate"));
  }
  const feed=read("../app/feed.tsx"),share=read("../components/FeedSharePanel.tsx"),camera=read("../components/PrivateVideoCapture.tsx");
- assert.match(feed,/Alert\.alert\(feedback\("deleteTitle"\), feedback\("deleteBody"\)/);
- assert.match(feed,/style: "destructive".*action\(`delete:\$\{post\.id\}`/);
+ assert.match(feed,/<DestructiveActionSheet open=\{[^}]*deleteIntent\.scope===scope&&focused&&canRead\}/);
+ assert.match(feed,/title=\{deleteIntent\?\.commentId\?[^}]*:feedback\("deleteTitle"\)\}/);
+ assert.match(feed,/body=\{deleteIntent\?\.commentId\?[^}]*:feedback\("deleteBody"\)\}/);
+ assert.match(feed,/onConfirm=\{\(\)=>void commitDeletion\(\)\}/);
+ assert.match(feed,/await deleteOwnedFeedPost\(supabase,uid,postId\)/);
  assert.doesNotMatch(share,/setError\([^;\n]*\.message/);
  assert.match(share,/preview\|\|"HoopFeed post"/);
  assert.match(share,/visibleConnections\(result\.data,role\)/);
- assert.match(camera,/attempted\.current\?feedback\("uploadUnconfirmed"\)/);
- assert.match(camera,/setSubmitted\(true\);setMessage\(feedback\("uploadPrivate"\)\)/);
+ assert.doesNotMatch(camera,/uploadToSignedUrl|verificationVideoSubmission/);
+ assert.match(camera,/socialFeedbackText\(language,"previewError"\)/);
 });
 
 import {feedAccessibilityCopy,feedAccessibilityText} from "../../../lib/mobile-copy/feed-accessibility-copy.ts";
@@ -89,4 +92,14 @@ test("screen reader and search labels cover all locales, preserve English names 
  }
  assert.match(feed,/value=\{explore.search\}/);
  assert.match(feed,/applied:cleanExploreSearch\(current.search\)/);
+});
+
+test("live post labels show full elapsed time and translate the Following navigation label",()=>{
+  const tick=Date.parse("2026-12-17T12:00:00Z");
+  assert.equal(formatNativeRelativeTime("en","2026-12-17T09:00:00Z",tick),"3 hours ago");
+  assert.equal(formatNativeRelativeTime("en","2026-12-17T09:00:00Z",tick+3600000),"4 hours ago");
+  assert.equal(formatNativeFeedPostAge("en","2026-12-01T12:00:00Z",tick),"2 weeks ago");
+  assert.equal(formatNativeFeedPostAge("en","2026-12-17T09:00:00Z",tick),"3 hours ago");
+  assert.equal(followingTabLabel("en"),"Following");
+  for(const language of ["es","ar","ja","az"]) assert.notEqual(followingTabLabel(language),"Following");
 });

@@ -67,7 +67,7 @@ test("anonymous identities never send a Reel mutation",async()=>{
  const f=fixture({anonymous:true});await assert.rejects(f.run(submit));assert.deepEqual(actions(f),[]);
 });
 test("web uses same uncertain-ack recovery, checks scope before readback, and never retries writes",()=>{
- const web=readFileSync(new URL("../../../app/reel-submissions/page.tsx",import.meta.url),"utf8");
+ const web=readFileSync(new URL("../../../app/reel-submissions/ReelWorkspace.tsx",import.meta.url),"utf8");
  assert.match(web,/const \{uncertain,ack\}=await reelMutationAcknowledgement\(\(\)=>call\(action,post\)\)/);
  assert.match(web,/if\(!post\|\|!uncertain&&!confirmReelSubmissionReceipt\(ack,post,/);
  assert.match(web,/catch\(error\)\{\s*await bounded\(\(\)=>assertCurrentScope\(scope!\)\);if\(c.signal.aborted\|\|pending.current!==c\)throw Error\(\)/);
@@ -81,4 +81,23 @@ test("targeted recovery reads exactly the selected video, never the general list
   const f=fixture();assert.deepEqual(await f.run({...operation,targeted:true}),[row(state)]);assert.deepEqual(actions(f),[operation.action,"get"]);assert.equal(f.calls[1].p_post,postId);
  }
  const bad=fixture({readback:[row("pending_review",other)]});await assert.rejects(bad.run({...submit,targeted:true}));assert.deepEqual(actions(bad),["submit","get"]);
+});
+
+test("legacy Reel links retain the exact post and route to Creator Studio without a second workspace",()=>{
+ const native=readFileSync(new URL("../app/account/reel-submissions.tsx",import.meta.url),"utf8");
+ const studio=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
+ const web=readFileSync(new URL("../../../app/reel-submissions/page.tsx",import.meta.url),"utf8");
+ assert.match(native,/reelSourceHint\(post\)/);
+ assert.match(native,/pathname:"\/account\/creator-studio",params:\{section:"reels",[\s\S]*?post:target/);
+ assert.match(studio,/useLocalSearchParams<\{section\?:string\}>\(\)/);
+ assert.match(studio,/params\.section==="reels"\?"reels":"studio"/);
+ assert.match(studio,/const canManageReels=nativeReelSubmissionsEnabled&&account\.user\.accountType==="player"/);
+ assert.match(studio,/lazy\(async \(\) => \(\{ default: \(await import\("\.\/reel-submissions"\)\)\.ReelSubmissions \}\)\)/);
+ assert.match(studio,/canManageReels&&section==="reels"\?<\>[\s\S]*?<Suspense [\s\S]*?<ReelSubmissions\/><\/Suspense>/);
+ assert.equal((studio.match(/<ReelSubmissions\/>/g)||[]).length,1);
+ assert.match(native,/target=reelSourceHint\(params\.post\)/);
+ assert.match(native,/nativeReelSubmissionsEnabled&&active&&account\?\.user\.accountType==="player"\?<Panel[\s\S]*?selected=\{target\}/);
+ assert.match(web,/redirect\("\/creator-studio\?section=reels"\+/);
+ assert.match(web,/reelSourceHint\(\(await searchParams\)\.post\)/);
+ assert.doesNotMatch(web,/<ReelWorkspace/);
 });

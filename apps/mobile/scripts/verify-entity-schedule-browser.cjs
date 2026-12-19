@@ -1,5 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated browser fixture only. */
+const {fulfillUnreadCount}=require("./notification-count-fixture.cjs");
 const { chromium } = require("playwright"), assert = require("node:assert/strict");
+const publishedMatch=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../../lib/game-schedule/release.ts'),'utf8').match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(publishedMatch,'Missing Game Schedule release switch');
+const gameSchedulePublished=publishedMatch[1]==='true';
 const base = process.env.NATIVE_TEST_URL || "http://127.0.0.1:8092";
 if (!["localhost","127.0.0.1"].includes(new URL(base).hostname)) throw Error("Local fixture only");
 const id = n => "11111111-1111-4111-8111-" + String(n).padStart(12,"0");
@@ -34,6 +38,7 @@ const matches=[
     if(url.hostname!=="fixture.supabase.co")return route.abort();
     if(url.pathname==="/auth/v1/user")return json(user);
     if(url.pathname==="/rest/v1/rpc/get_own_profile"){assert.equal(route.request().method(),"POST");assert.equal(route.request().headers().authorization,"Bearer "+token);assert.deepEqual(route.request().postDataJSON()||{},{});return json({id:uid,account_type:"fan",display_name:"Schedule Member",preferred_language:"en",preferred_basketball_side:"mens",avatar_url:null,avatar_moderation_status:"pending"});}
+    if(url.pathname==="/rest/v1/notifications")return fulfillUnreadCount(route,{uid,token,count:0});
     const table=url.pathname.split("/").pop();
     if(table==="fan_live_games"){assert.equal(method,"GET");return json(matches);}
     if(table==="profiles")return json({preferred_basketball_side:"mens",avatar_url:null,avatar_moderation_status:"pending"});
@@ -73,7 +78,14 @@ const matches=[
   for(const [path,name,other,side] of [["/teams/"+men[0].id,"Home Men","Away Men","mens"],["/leagues/"+ml,"Home Men","Away Men","mens"],["/womens/"+women[0].id,"Home Women","Away Women","womens"],["/womens/leagues/"+wl,"Home Women","Away Women","womens"]]){
     await page.goto(base+path);
     if (path.startsWith("/teams/") || /^\/womens\/[^/]+$/.test(path)) await page.getByRole("tab",{name:"Stats",exact:true}).click();
+    await page.getByTestId("native-page-header").waitFor();
     const schedule=page.getByTestId("entity-upcoming-games");
+    if(!gameSchedulePublished){
+      assert.equal(await schedule.count(),0);
+      assert.ok(!requests.some(r=>r.path.endsWith("/fan_live_games")));
+      console.log("PASS "+theme+" "+path+" profile without a schedule request");
+      continue;
+    }
     const row=schedule.getByRole("button",{name:name+" versus "+other+", open game",exact:true});
     await row.waitFor();assert.equal(await schedule.getByRole("button",{name:/versus.*open game/}).count(),1);
     assert.equal(await page.getByTestId("native-page-header").count(),1);

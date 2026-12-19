@@ -77,7 +77,7 @@ test("Account exposes existing basketball destinations without bypassing activat
   assert.match(account, /\(account\.user\.accountType === "player" \|\| account\.user\.accountType === "coach"\) \? <AccountRow[^\n]*title="Verification Center"[^\n]*router\.push\("\/account\/verification"\)/);
   assert.match(account, /title="HoopGroups"[^\n]*EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED[^\n]*router\.push\("\/hoopgroups"\)/);
   assert.match(account, /NATIVE2_ENABLED\.travelMode \? <AccountRow[^\n]*router\.push\("\/account\/travel-mode"\)/);
-  assert.match(account, /accountType === "player" && NATIVE2_ENABLED\.highlightCamera \? <AccountRow[^\n]*pathname:"\/account\/highlight-camera",params:\{capture:"1"\}/);
+  assert.match(account, /privateCaptureAllowed\("highlight",accountType,Platform\.OS,nativeCameraEnabled,undefined,account\?\.hasPaidMembership===true\) && highlightRendererAvailable\(\) \? <AccountRow[^\n]*pathname:"\/account\/highlight-camera",params:\{capture:"1"\}/);
   assert.match(account, /testID="account-open-settings"[^\n]*router\.push\("\/settings"\)/);
   assert.equal((account.match(/router\.push\("\/settings"\)/g) ?? []).length, 1);
 });
@@ -110,7 +110,9 @@ test("browser verification recovers from network errors and never displays a dif
 
 test("independent verification browser returns to verification after sign-in",()=>{
  const page=readFileSync(new URL("../../../app/verification/page.tsx",import.meta.url),"utf8");
- assert.match(page,/if\(!initialSession\)\{window\.location\.href="\/login\?returnTo=%2Fverification";return;\}/);
+ assert.match(page,/if\(!initialSession\)\{[\s\S]*?window\.location\.href="\/login\?returnTo=%2Fverification";return;/);
+ assert.match(page,/new URLSearchParams\(window.location.search\).get\("identity"\)==="complete"\)\{setReturnedWithoutSession\(true\);return;/);
+ assert.match(page,/Returning does not confirm verification/);
  assert.match(page,/supabase\.auth\.getUser\(initialSession\.access_token\)/);
  assert.match(page,/user\.id!==initialSession\.user\.id/);
  assert.match(page,/session\.access_token!==initialSession\.access_token/);
@@ -146,4 +148,63 @@ test("identity status settles if fetch or JSON ignores abort", {timeout: 2000}, 
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(parsed,stage==="fetch"?0:1);
  }
+});
+
+test("verification requests a same-origin app ticket and accepts only the exact Stripe hosted origin", async () => {
+ const { requestHostedIdentityTicket } = await import("../src/native/verificationEntry.ts");
+ const signal = new AbortController().signal;
+ const body = {status:"requires_input",url:"https://verify.stripe.com/v/opaque-fixture"};
+ const ticket = await requestHostedIdentityTicket("fixture",signal,async (url,options)=>{
+  assert.equal(url,verificationStatusEndpoint);
+  assert.equal(options.method,"POST");
+  assert.equal(options.headers["X-HoopCheck-Identity-Flow"],"app-hosted");
+  assert.equal(options.headers.Authorization,"Bearer fixture");
+  assert.equal(options.redirect,"error");
+  assert.equal(options.cache,"no-store");
+  assert.equal(options.body,undefined);
+  return {ok:true,redirected:false,url,json:async()=>body};
+ },"https://hoopcheck.online");
+ assert.deepEqual(ticket,body);
+ for(const reply of [
+  {...body,url:"https://verify.stripe.com.evil.invalid/v/fixture"},
+  {...body,url:"https://verify.stripe.com@evil.invalid/v/fixture"},
+  {...body,url:"https://verify.stripe.com:8443/v/fixture"},
+  {...body,url:"https://verify.stripe.com/"},
+  {...body,url:"http://verify.stripe.com/v/fixture"},
+  {...body,client_secret:"never accepted"},
+  {status:"processing",url:body.url},
+ ]) await assert.rejects(requestHostedIdentityTicket("fixture",signal,async()=>({ok:true,redirected:false,url:verificationStatusEndpoint,json:async()=>reply}),"https://hoopcheck.online"));
+ for(const response of [{redirected:true,url:verificationStatusEndpoint},{redirected:false,url:"https://wrong.invalid"}]){
+  await assert.rejects(requestHostedIdentityTicket("fixture",signal,async()=>({...response,ok:true,json:async()=>body}),"https://hoopcheck.online"));
+ }
+});
+
+test("app-hosted verification checks account continuity, reads status on return, and never approves from browser results", () => {
+ const screen=readFileSync(new URL("../app/account/verification.tsx",import.meta.url),"utf8");
+ const session=readFileSync(new URL("../src/native/verificationSession.ts",import.meta.url),"utf8").split("export async function prepareSessionBoundIdentity")[1];
+ assert.match(screen,/EXPO_PUBLIC_HOOPCHECK_HOSTED_IDENTITY_ENABLED === "true"/);
+ assert.match(screen,/prepareSessionBoundIdentity[\s\S]*?if \(!isCurrent\(\)\) return;[\s\S]*?openBrowserAsync\(ticket.url\)/);
+ assert.match(screen,/AppState.addEventListener\("change"/);
+ assert.match(screen,/pendingBrowser.current/);
+ assert.match(screen,/void refreshStatus\(\)/);
+ assert.match(session,/sameVerifiedSession\(before, after\)/);
+ assert.doesNotMatch(session,/for\s*\(/);
+ const launch=screen.slice(screen.indexOf("async function verifyInApp()"),screen.indexOf("useEffect(() => { if (active && !locked.current)"));
+ assert.doesNotMatch(launch,/setStatus|console\.|AsyncStorage|Authorization/);
+ const pkg=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+ assert.equal(pkg.dependencies["@stripe/stripe-identity-react-native"],undefined);
+ assert.ok(pkg.dependencies["expo-web-browser"]);
+});
+
+test("identity and professional verification show separate website fallbacks only when needed",()=>{
+ const screen=readFileSync(new URL("../app/account/verification.tsx",import.meta.url),"utf8");
+ assert.match(screen,/Platform\.OS !== "web" && process\.env\.EXPO_PUBLIC_HOOPCHECK_HOSTED_IDENTITY_ENABLED === "true"/);
+ assert.match(screen,/const professionalInApp = professionalVerificationEnabled && Platform\.OS !== "web"/);
+ assert.match(screen,/const identityNeedsAction = status !== "verified" && status !== "processing"/);
+ assert.match(screen,/const showIdentityWebsite = identityNeedsAction && \(!hostedIdentity \|\| identityStartFailed\)/);
+ assert.match(screen,/\{hostedIdentity && identityNeedsAction \?[\s\S]+?onPress=\{\(\) => void verifyInApp\(\)\}[\s\S]+?Verify identity with Stripe/);
+ assert.match(screen,/\{showIdentityWebsite \?[\s\S]+?Continue identity verification on website/);
+ assert.match(screen,/\{professionalInApp \?[\s\S]+?<NativeProfessionalVerification[\s\S]+?: <GlassCard>[\s\S]+?Continue professional verification on website/);
+ assert.match(screen,/setIdentityStartFailed\(true\);[\s\S]*?Could not start identity verification in the app/);
+ assert.doesNotMatch(screen,/Open secure verification website/);
 });

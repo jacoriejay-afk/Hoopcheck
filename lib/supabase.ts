@@ -1,3 +1,5 @@
+import { sessionIdOf } from "./auth/mfa-core";
+import { COMMENT_ATTACHMENT_RECEIPT_KEY, createCommentAttachmentReceiptStore } from "./social/comment-attachment-receipts";
 import { createAuthIntents, browserAuthIntentStore, browserAuthActionLock, guardAuthResponses, bindAuthIntents } from "./auth/auth-intents";
 import { createBrowserClient, stringFromBase64URL } from "@supabase/ssr";
 import { isRecoveryPage, recoveryLink, takeInitialRecoveryUrl, guardSharedRecoveryExchange } from "./auth/password-recovery";
@@ -87,4 +89,24 @@ export function getCachedSession() {
     });
   }
   return sessionPromise;
+}
+
+export const commentAttachmentReceipts=createCommentAttachmentReceiptStore({
+  read:async()=>window.localStorage.getItem(COMMENT_ATTACHMENT_RECEIPT_KEY),
+  write:async value=>window.localStorage.setItem(COMMENT_ATTACHMENT_RECEIPT_KEY,value),
+  remove:async()=>window.localStorage.removeItem(COMMENT_ATTACHMENT_RECEIPT_KEY),
+  digest:async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),byte=>byte.toString(16).padStart(2,"0")).join(""),
+  async exclusive<T>(work:()=>Promise<T>):Promise<T> {
+    if(!navigator.locks?.request)return work();
+    return await navigator.locks.request(COMMENT_ATTACHMENT_RECEIPT_KEY,{mode:"exclusive"},work);
+  },
+});
+if(typeof window!=="undefined"){
+  if(process.env.NEXT_PUBLIC_HOOPFEED_COMMENT_ATTACHMENTS_ENABLED==="true"){
+    supabase.auth.onAuthStateChange((event:string,session:{access_token:string;user:{id:string}}|null)=>{
+      const id=session?.access_token?sessionIdOf(session.access_token):null;
+      commentAttachmentReceipts.observe(event!=="SIGNED_OUT"&&session&&id?{owner:session.user.id,session:id}:null);
+    });
+    window.addEventListener("storage",event=>{if(event.key===COMMENT_ATTACHMENT_RECEIPT_KEY)void commentAttachmentReceipts.refresh();});
+  } else commentAttachmentReceipts.observe(null);
 }

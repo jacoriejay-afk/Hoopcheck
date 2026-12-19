@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import PrivateCoverPhoto from "../../components/PrivateCoverPhoto";
 import SocialProfileHeader, { profileCover } from "../../components/SocialProfileHeader";
+import { Volume01WebShortcut } from "../../components/Volume01Rewards";
+import ProfileCourtPosts from "../../components/ProfileCourtPosts";
 import OwnProfilePostsGrid from "../../components/OwnProfilePostsGrid";
 import ProfileLatestPost from "../../components/ProfileLatestPost";
 import { getCachedSession, supabase } from "../../lib/supabase";
@@ -173,7 +175,7 @@ export default function ProfilePage() {
   return (
     <main className="page-shell hc-member-profile-page" data-profile-layout={profileLayout}>
       <div className="page-container">
-        <SocialProfileHeader name={name} handle={p.username} avatarUrl={p.avatar_url} cover={cover} coverPhoto={<PrivateCoverPhoto key={p.id} owner={p.id} />}
+        <SocialProfileHeader rewardProfileId={p.id} name={name} handle={p.username} avatarUrl={p.avatar_url} cover={cover} coverPhoto={<PrivateCoverPhoto key={p.id} owner={p.id} />}
           badge={(p.player_verified || p.coach_verified) && <VerifiedBadge label={p.player_verified ? "Verified player" : "Verified coach"} />}
           actions={<><Link href="/account#profile-editor" className="btn">{t("editProfile")}</Link>{p.account_type === "player" && p.profile_visibility === "public" && <ProfileShareButton path={"/players/" + encodeURIComponent(p.id)} title={name + " on HoopCheck"} />}</>}>
           {p.avatar_url && p.avatar_moderation_status === "pending" && <p className="muted">{t("photoReview")}</p>}
@@ -183,9 +185,10 @@ export default function ProfilePage() {
           </nav>}
           {postingStreak > 0 && <p className="hc-social-streak"><span aria-hidden="true">🔥</span> {postingStreak}-day streak</p>}
         </SocialProfileHeader>
+        <Volume01WebShortcut owner={p.id}/>
         <SocialProfileStats userId={p.id} isOwn followTarget={p.account_type === "player" ? { type: "player", id: p.id } : null} />
         <nav className="hc-social-profile-nav" aria-label="Profile sections">
-          {p.account_type === "player" && <a href="#profile-posts" aria-current={section === "posts" ? "location" : undefined} onClick={() => openSection("posts")}>Posts</a>}
+          <a href="#profile-posts" aria-current={section === "posts" ? "location" : undefined} onClick={() => openSection("posts")}>Posts</a>
           <a href="#profile-about" aria-current={section === "about" ? "location" : undefined} onClick={() => openSection("about")}>About</a>
           <a href="#career-passport" aria-current={section === "career" ? "location" : undefined} onClick={() => openSection("career")}>Career</a>
           <details className="hc-profile-nav-more">
@@ -222,7 +225,7 @@ export default function ProfilePage() {
         {section === "posts" && <><details id="profile-latest-post" className="hc-profile-latest-disclosure">
           <summary>Latest post</summary><ProfileLatestPost userId={p.id} />
         </details>
-        {p.account_type === "player" && <div id="profile-posts"><OwnProfilePostsGrid userId={p.id} /></div>}</>}
+        <div id="profile-posts">{p.account_type === "player" ? <OwnProfilePostsGrid userId={p.id} /> : <ProfileCourtPosts key={p.id} profileId={p.id}/>}</div></>}
         </div>
         <div className="hc-profile-tab-content" hidden={section !== "career"}>
 
@@ -240,6 +243,7 @@ export default function ProfilePage() {
           <Link href="/membership" className="hc-profile-membership-link"><HoopIcon name="star" size={20} /><span>Membership &amp; Perks</span><HoopIcon name="chevron-right" size={18} /></Link>
           <div className="hc-profile-quick-grid">
             <Link href="/settings" className="hc-profile-quick-link"><HoopIcon name="settings" size={22} /><span>Settings</span></Link>
+            <Link href="/messages" className="hc-profile-quick-link"><HoopIcon name="message-square" size={22} /><span>HoopChat</span></Link>
             <Link href="/notifications" className="hc-profile-quick-link"><HoopIcon name="bell" size={22} /><span>Alerts</span></Link>
             <Link href="/search" className="hc-profile-quick-link"><HoopIcon name="search" size={22} /><span>Search</span></Link>
             <Link href="/creator-studio" className="hc-profile-quick-link"><HoopIcon name="users" size={22} /><span>Creator Studio</span></Link>

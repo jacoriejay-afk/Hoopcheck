@@ -1,3 +1,4 @@
+import { asphaltHomeSurface } from "../src/native/asphaltHome.ts";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -18,7 +19,7 @@ function fixture({language="en",dark=false,width=390,fontScale=1,role}={}){
  const stubs={
   "react-native":native,"react-native-svg":{default:"Svg",Path:"Path"},"./CourtCardPress":{CourtCardPress:"Card"},
   "./BrandHeading":{BrandHeading:"BrandHeading"},"@expo/vector-icons":{Ionicons:"Icon"},"expo-router":{useRouter:()=>({push:dest=>calls.push(dest)})},
-  "../src/theme":{useEntryTheme:()=>theme},"../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
+  "../src/native/asphaltHome":{asphaltHomeSurface}, "../src/theme":{useEntryTheme:()=>theme},"../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
   "../src/native/NativeLanguageProvider":{useNativeLanguage:()=>({language})},
   "../src/native/languageCopy":{nativeDirection:lang=>lang==="ar"||lang==="he"?"rtl":"ltr"},
   "../src/native/featureCopy":{nativeFeatureText:(_,value)=>value},
@@ -39,16 +40,16 @@ test("Home and Directory share a focusable branded input with stable touch targe
   const tree=await render(exports.ReferenceSearchField,props);
   const field=()=>tree.root.findByType("TextInput");
   const shell=()=>tree.root.findByProps({testID:"court-search-field"});
-  assert.equal(style(shell().props.style).backgroundColor,theme.input);
+  assert.equal(style(shell().props.style).backgroundColor,undefined);
   assert.equal(field().props.style.textAlign,language==="ar"?"right":"left");
   const action=tree.root.findByType("Pressable");
   assert.equal(action.props.style({pressed:false}).minHeight,44);
   assert.equal(action.findByType("Icon").props.name,language==="ar"?"arrow-back":"arrow-forward");
   await act(async()=>{field().props.onFocus();field().props.onChangeText("A");action.props.onPress();field().props.onSubmitEditing();});
-  assert.equal(style(shell().props.style).borderColor,theme.accentText);
+  assert.equal(style(shell().props.style).borderBottomColor,theme.accentText);
   assert.deepEqual(edits,["A"]);assert.equal(sent,2);
   await act(async()=>field().props.onBlur());
-  assert.equal(style(shell().props.style).borderColor,theme.border);
+  assert.equal(style(shell().props.style).borderBottomColor,theme.border);
   assert.equal(focus,1);assert.equal(blur,1);
   const directory={...props,clearLabel:"Clear search",onClear:()=>cleared++};
   await act(async()=>tree.update(React.createElement(exports.ReferenceSearchField,directory)));
@@ -68,7 +69,7 @@ test("Quick access uses compact columns or full-width rows without changing rout
   assert.deepEqual(cards.map(node=>node.props.accessibilityLabel),["Men’s teams","Coaches","Leagues","Women’s basketball"]);
   assert.ok(cards.every(node=>style(node.props.style({pressed:false})).width===expected));
   assert.equal(cards[0].props.accessibilityHint,"Find and review professional teams");
-  assert.equal(cards[0].findAllByType("Icon").at(-1).props.name,language==="en"?"chevron-forward":"chevron-back");
+  assert.equal(cards[0].findAllByType("Icon").at(-1).props.name,language==="en"?"arrow-forward":"arrow-back");
   await act(async()=>cards[0].props.onPress());assert.deepEqual(calls,["/teams"]);
   await act(async()=>tree.unmount());
  }

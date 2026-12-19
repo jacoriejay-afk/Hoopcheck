@@ -42,7 +42,6 @@ test('corrected transport must not make query mismatches or redirects acceptable
 test('remaining JSON POST callers explicitly select redirect-blocking native transport',()=>{
  const calls=[
   ['../components/AccountExportJobs.tsx','requestDurableExport'],
-  ['../components/PrivateVideoCapture.tsx','requestVerificationUpload'],
   ['../components/FeedMedia.tsx','authorizedFeedMediaGrant'],
   ['../components/FeedSharePanel.tsx','sendFeedShare']
  ];
@@ -52,8 +51,10 @@ test('remaining JSON POST callers explicitly select redirect-blocking native tra
   assert.match(s,new RegExp(name+'\\([^\\n]*firstPartyJsonFetch'));
  }
  const market=read('../src/native/playerMarketTransport.ts');
- assert.match(market,/platform:"native",fetcher:firstPartyJsonFetch/);
- assert.match(market,/MARKET_CLIENT_ACCEPTED:boolean=false/);
+ assert.match(market,/platform:"native",qa:nativeQaConfig\(\),fetcher:firstPartyJsonFetch/);
+ assert.match(market,/MARKET_CLIENT_ACCEPTED:boolean=process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_MARKET_ENABLED==="true"/);
+ assert.match(market,/qa\?Boolean\(playerMarketQaOrigin\(qa\)\):MARKET_CLIENT_ACCEPTED/);
+ assert.match(market,/enabled:nativeMarketAvailability\(\)==="ready"/);
 });
 test('export and feed JSON contracts reject reported redirects without accepting protected results',async()=>{
  const {requestDurableExport}=await import('../src/native/accountExport.ts');

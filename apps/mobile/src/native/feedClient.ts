@@ -64,7 +64,7 @@ export async function readReceivedFeedShares(client:SupabaseClient,userId:string
     return [...posts.values()];
   },cancel);
 }
-export async function readSharedFeedPost(client: SupabaseClient, userId: string, postId: string, now = new Date()): Promise<FeedPost | null> {
+export async function readSharedFeedPost(client: SupabaseClient, userId: string, postId: string, now = new Date(), cancel?: AbortSignal): Promise<FeedPost | null> {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid shared post");
   return withFeedReadSession(client,userId,async (header,signal) => {
   const result = await readablePosts(client, now).eq("id", postId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
@@ -75,7 +75,7 @@ export async function readSharedFeedPost(client: SupabaseClient, userId: string,
   const archive = await client.from("feed_post_archives").select("post_id").eq("user_id", userId).eq("post_id", postId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
   if (archive.error) throw new Error("Saved feed preferences unavailable");
   return archive.data ? null : { ...post, profiles: Array.isArray(post.profiles) ? post.profiles[0] ?? null : post.profiles };
-  });
+  },cancel);
 }
 export async function readFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, reels = false, now = new Date()) {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw new Error("Invalid feed request");
@@ -93,6 +93,91 @@ export async function readFeedPage(client: SupabaseClient, userId: string, curso
   const archived = new Set((archiveResult.data ?? []).map(row => row.post_id));
   const posts = page.filter(row => !archived.has(row.id) && (!row.expires_at || (Number.isFinite(Date.parse(row.expires_at)) && Date.parse(row.expires_at) > now.getTime()))).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles }));
   return { posts, next: rows.length > FEED_PAGE_SIZE ? { id: page[page.length - 1].id, created_at: page[page.length - 1].created_at } : null };
+  });
+}
+
+/** Permanent, approved posts for an already-visible profile. Never reuse feed
+ * cache, expose Stories, or bypass the viewer's RLS and archive preferences. */
+export async function readProfileFeedPage(client: SupabaseClient, viewerId: string, profileId: string, cursor?: FeedCursor, cancel?: AbortSignal) {
+  if (!uuid.test(viewerId) || !uuid.test(profileId) || (cursor && !validCursor(cursor))) throw Error("Invalid profile posts request");
+  const limit=6;
+  return withFeedReadSession(client,viewerId,async(header,signal)=>{
+    const verifyProfile=async()=>{
+      if(viewerId===profileId)return;
+      const [profile,block]=await Promise.all([
+        client.rpc("get_public_player_profile",{p_user_id:profileId}).setHeader("Authorization",header).abortSignal(signal),
+        client.from("user_blocks").select("blocked_id").eq("blocker_id",viewerId).eq("blocked_id",profileId).setHeader("Authorization",header).abortSignal(signal).maybeSingle(),
+      ]);
+      if(profile.error||!Array.isArray(profile.data)||!profile.data.some(row=>row.id===profileId)||block.error||block.data)throw Error("Profile unavailable");
+    };
+    await verifyProfile();
+    let query=readablePosts(client,new Date()).eq("author_id",profileId).neq("post_kind","story").is("expires_at",null)
+      .setHeader("Authorization",header).abortSignal(signal).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(limit+1);
+    if(cursor)query=query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
+    const result=await query;
+    const rows=result.data as unknown as FeedPost[]|null;
+    if(result.error||!Array.isArray(rows)||rows.length>limit+1||rows.some(row=>!row||!validCursor(row)||row.author_id!==profileId||row.post_kind==="story"||row.expires_at!==null)||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error("Profile posts unavailable");
+    const page=rows.slice(0,limit);
+    const archive=page.length?await client.from("feed_post_archives").select("post_id,user_id").eq("user_id",viewerId).in("post_id",page.map(row=>row.id)).setHeader("Authorization",header).abortSignal(signal):{data:[],error:null};
+    if(archive.error||!Array.isArray(archive.data)||archive.data.some(row=>row.user_id!==viewerId||!page.some(post=>post.id===row.post_id)))throw Error("Profile posts unavailable");
+    const hidden=new Set(archive.data.map(row=>row.post_id));
+    await verifyProfile();
+    return {posts:page.filter(row=>!hidden.has(row.id)),next:rows.length>limit?{id:page[page.length-1].id,created_at:page[page.length-1].created_at}:null};
+  },cancel);
+}
+
+const FOLLOWING_LIMIT = 500;
+const AUTHORS_PER_QUERY = 80;
+const followingTypes = ["player", "fan"] as const;
+
+// Postgres timestamps can have sub-millisecond precision. Preserve it when
+// merging bounded query batches so the next page uses the exact server cursor.
+function compareRecentFeedPosts(a: FeedPost, b: FeedPost) {
+  const submillis = (value: string) => Number((value.match(/\.(\d+)(?:Z|[+-])/i)?.[1] ?? "").padEnd(6, "0").slice(3, 6));
+  return Date.parse(b.created_at) - Date.parse(a.created_at)
+    || submillis(b.created_at) - submillis(a.created_at)
+    || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+}
+
+/** Read the owner's person follows and their already-readable posts. No generic-feed fallback. */
+export async function readFollowingFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date()) {
+  if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw Error("Invalid following request");
+  return withFeedReadSession(client, userId, async (header, signal) => {
+    const followResult = await client.from("follow_relationships").select("follower_id,target_type,target_id")
+      .eq("follower_id", userId).in("target_type", [...followingTypes]).limit(FOLLOWING_LIMIT + 1)
+      .setHeader("Authorization", header).abortSignal(signal);
+    if (followResult.error || !Array.isArray(followResult.data) || followResult.data.length > FOLLOWING_LIMIT
+      || followResult.data.some(row => !row || row.follower_id !== userId || !followingTypes.includes(row.target_type) || !uuid.test(row.target_id)))
+      throw Error("Following unavailable");
+    if (signal.aborted) throw Error("Following unavailable");
+    // Match the site's existing self-post behavior; team follows remain in My Teams.
+    const authors = [...new Set([userId, ...followResult.data.map(row => row.target_id as string)])];
+    const batches = Array.from({length: Math.ceil(authors.length / AUTHORS_PER_QUERY)}, (_, index) =>
+      authors.slice(index * AUTHORS_PER_QUERY, (index + 1) * AUTHORS_PER_QUERY));
+    const grouped = await Promise.all(batches.map(async batch => {
+      let query = readablePosts(client, now).in("author_id", batch).neq("post_kind", "story").order("created_at", {ascending:false})
+        .order("id", {ascending:false}).limit(FEED_PAGE_SIZE + 1).setHeader("Authorization", header).abortSignal(signal);
+      if (cursor) query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
+      const result = await query;
+      if (result.error || !Array.isArray(result.data)) throw Error("Following unavailable");
+      const rows = result.data as unknown as FeedPost[];
+      if (rows.length > FEED_PAGE_SIZE + 1 || rows.some(row =>
+        !row || !validCursor(row) || !batch.includes(row.author_id) || row.post_kind === "story")) throw Error("Following unavailable");
+      return rows;
+    }));
+    if (signal.aborted) throw Error("Following unavailable");
+    const ranked = grouped.flat().sort(compareRecentFeedPosts);
+    if (new Set(ranked.map(row => row.id)).size !== ranked.length) throw Error("Invalid following response");
+    const page = ranked.slice(0, FEED_PAGE_SIZE);
+    const archives = page.length ? await client.from("feed_post_archives").select("post_id").eq("user_id", userId)
+      .in("post_id", page.map(row => row.id)).setHeader("Authorization", header).abortSignal(signal) : {data:[],error:null};
+    if (archives.error || !Array.isArray(archives.data) || archives.data.some(row => !row || !uuid.test(row.post_id)))
+      throw Error("Saved feed preferences unavailable");
+    const archived = new Set(archives.data.map(row => row.post_id));
+    const posts = page.filter(row => !archived.has(row.id) && (!row.expires_at || Date.parse(row.expires_at) > now.getTime()))
+      .map(row => ({...row, profiles:Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles}));
+    const last = page[page.length - 1];
+    return {posts,next:ranked.length > FEED_PAGE_SIZE && last ? {id:last.id,created_at:last.created_at} : null};
   });
 }
 
@@ -219,7 +304,7 @@ export async function readFeedComments(client: SupabaseClient, postId: string, o
         const session = initial.data.session;
         if (controller.signal.aborted || initial.error || !session || session.user.id !== userId || !validFeedToken(session.access_token)) throw Error("Sign in again to read comments");
         const token = session.access_token;
-        const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at").order("id").range(offset, offset + 50).setHeader("Authorization", "Bearer " + token).abortSignal(controller.signal);
+        const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at", {ascending:false}).order("id", {ascending:false}).range(offset, offset + 50).setHeader("Authorization", "Bearer " + token).abortSignal(controller.signal);
         if (result.error || !Array.isArray(result.data)) throw Error("Comments unavailable");
         const rows = result.data as unknown as FeedComment[];
         if (rows.length > 51 || rows.some(row => !row || !validCursor(row) || !uuid.test(row.author_id) || (row.parent_id !== null && !uuid.test(row.parent_id)) || typeof row.body !== "string") || new Set(rows.map(row=>row.id)).size !== rows.length) throw Error("Invalid comments");
@@ -322,10 +407,10 @@ async function readAuthorizedFeedMedia(origin:string,projectOrigin:string,token:
   };
   return signal ? run(signal) : withFeedMutationDeadline(run);
 }
-export async function readFeedChecks(client: SupabaseClient, ids: string[], userId: string) {
+export async function readFeedChecks(client: SupabaseClient, ids: string[], userId: string, cancel?: AbortSignal) {
   if (!uuid.test(userId) || ids.length > FEED_PAGE_SIZE + 1 || ids.some(id => !uuid.test(id))) throw new Error("Invalid check request");
   if (!ids.length) return [];
-  return withFeedReadSession(client,userId,(header,signal)=>readPinnedFeedChecks(client,ids,header,signal));
+  return withFeedReadSession(client,userId,(header,signal)=>readPinnedFeedChecks(client,ids,header,signal),cancel);
 }
 async function readPinnedFeedChecks(client:SupabaseClient,ids:string[],header:string,signal:AbortSignal){
   const result = await client.rpc("get_hoopfeed_check_totals", { post_ids: ids }).setHeader("Authorization",header).abortSignal(signal);
@@ -345,14 +430,14 @@ async function readPinnedFeedChecks(client:SupabaseClient,ids:string[],header:st
   }
   return ids.map(post_id => totals.get(post_id) ?? { post_id, checks_count: 0, checked_by_me: false });
 }
-export async function toggleFeedCheck(client: SupabaseClient, userId: string, postId: string, currentlyChecked: boolean) {
+export async function toggleFeedCheck(client: SupabaseClient, userId: string, postId: string, currentlyChecked: boolean, cancel?: AbortSignal) {
   if (!uuid.test(userId) || !uuid.test(postId)) throw new Error("Invalid check request");
   return withFeedReadSession(client,userId,async (header,signal)=>{
     const query = currentlyChecked ? client.from("feed_post_checks").delete().eq("post_id", postId).eq("user_id", userId) : client.from("feed_post_checks").insert({ post_id: postId, user_id: userId });
     const result = await query.setHeader("Authorization",header).abortSignal(signal);
     if (result.error) throw new Error("Check could not be confirmed");
     return readPinnedFeedChecks(client,[postId],header,signal);
-  });
+  },cancel);
 }
 export async function repostFeedPost(origin: string, token: string, sourceId: string, quote: string, request: NativeTextFormFetch = fetch) {
   const text = quote.trim();
@@ -403,6 +488,17 @@ export async function deleteOwnedFeedPost(client: SupabaseClient, userId: string
       .eq("author_id", userId).select("id").setHeader("Authorization",header).abortSignal(signal);
     if (result.error || !Array.isArray(result.data) || result.data.length !== 1 || result.data[0]?.id !== postId)
       throw new Error("This post could not be deleted. Try refreshing the feed.");
+  });
+}
+
+/** Delete only the signed-in author's exact comment. Replies are detached, not deleted, by the existing foreign key. */
+export async function deleteOwnedFeedComment(client: SupabaseClient, userId: string, postId: string, commentId: string) {
+  if (![userId, postId, commentId].every(value => uuid.test(value))) throw new Error("Invalid comment deletion request");
+  return withFeedReadSession(client,userId,async(header,signal)=>{
+    const result = await client.from("feed_post_comments").delete().eq("id",commentId).eq("post_id",postId)
+      .eq("author_id",userId).select("id").setHeader("Authorization",header).abortSignal(signal);
+    if (result.error || !Array.isArray(result.data) || result.data.length!==1 || result.data[0]?.id!==commentId)
+      throw new Error("This comment could not be deleted. Refresh before trying again.");
   });
 }
 

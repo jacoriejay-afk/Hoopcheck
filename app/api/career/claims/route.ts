@@ -43,9 +43,18 @@ export async function GET(request:Request){
      return result.error?[]:result.data||[];
    }));
    const labels=snapshots.flat();
+   // Only pending claims receive a separately named current-directory label.
+   const currentLabels=await Promise.all(keys.map(async key=>{
+     const ids=[...new Set(visible.filter(row=>row.verification_status==="pending"&&!labels.some(s=>s.team_id===row.team_id&&s.womens_team_id===row.womens_team_id&&s.season_start_year===row.season_start_year&&s.season_end_year===row.season_end_year)).map(row=>row[key]).filter((id):id is string=>typeof id==="string"))];
+     if(!ids.length)return [];
+     const result=await auth.db.from(key==="team_id"?"teams":"womens_teams").select("id,name").in("id",ids).limit(100);
+     return result.error?[]:(result.data||[]).map(row=>({...row,source:key}));
+   }));
+   const directory=currentLabels.flat();
    return reply({claims:visible.map(row=>{
      const label=labels.find(s=>s.team_id===row.team_id&&s.womens_team_id===row.womens_team_id&&s.season_start_year===row.season_start_year&&s.season_end_year===row.season_end_year);
-     return {...row,historicalClub:label?{name:label.historical_name,league:label.historical_league,division:label.historical_division,country:label.historical_country}:null};
+     const current=row.verification_status==="pending"&&!label?directory.find(s=>s.id===row[s.source]):undefined;
+     return {...row,...(current?{currentDirectoryClub:{name:current.name}}:{}),historicalClub:label?{name:label.historical_name,league:label.historical_league,division:label.historical_division,country:label.historical_country}:null};
    }),missingClubs:missing.slice(0,100),hasMore:offset<10000&&(rows.length>100||missing.length>100)});
  }catch{return reply({error:"Career history could not load."},503);}
 }
@@ -66,6 +75,7 @@ export async function POST(request:Request){
    const result=await auth.db.from(table).insert({...input.row,player_id:auth.userId}).select("id").single();
    if(result.error?.code==="23505")return reply({error:"This career claim already exists."},409);
    if(result.error?.code==="23503")return reply({error:"Team is unavailable. Submit a missing club request instead."},422);
+   if(result.error?.code==="54000")return reply({error:"You have reached the historical club request limit. Check your pending requests before retrying."},429);
    if(result.error?.code==="42501")return reply({error:"Career claim is not permitted."},403);
    if(result.error||!result.data)return reply({error:"Career claim could not be saved."},503);
    return reply({id:result.data.id,kind:input.kind,status:"pending"},201);

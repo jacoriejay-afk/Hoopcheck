@@ -24,10 +24,11 @@ test("Explore is downstream of existing account, expiry, block and saved gates",
   assert.match(feed,/const posts = canRead && blocksVerified && rows\.scope === scope \? rows\.posts\.filter/);
   assert.match(feed,/!blockedCreators\.ids\.includes\(post\.author_id\)/);
   assert.match(feed,/const displayPosts = focusedPost \? posts\.filter\(post=>post\.id===linkedId\) : exploring \? posts\.filter/);
-  assert.match(feed,/data=\{displayPosts\}/);
+  assert.match(feed,/visibleTimelineRows = preserveCoveredTimeline \? .* : displayPosts/);
+  assert.match(feed,/data=\{visibleTimelineRows\}/);
   assert.match(feed,/const exploring = !reels && !savedOnly && explore\.owner === uid/);
-  assert.match(feed,/\["all","explore","saved","reels"\]/);
-  assert.match(feed,/ListHeaderComponent=\{!focusedPost && !reels && !savedOnly && !exploring/);
+  assert.match(feed,/\["all","following","explore","saved","reels"\]/);
+  assert.match(feed,/ListHeaderComponent=\{!immersive && !focusedPost && !reels && !savedOnly && !exploring/);
 });
 
 test("server Explore sanitizes terms and distinguishes public post text from creator names",()=>{
@@ -49,7 +50,7 @@ test("server Explore uses the existing RLS-visible projection and fixed session"
  assert.doesNotMatch(explore,/service_role|fetch\(/);
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
  assert.match(feed,/exploring \? readExploreFeedPage/);
- assert.match(feed,/JSON.stringify\(\[uid \?\? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget,focusedPost\?linkedId:null\]\)/);
+ assert.match(feed,/JSON.stringify\(\[uid \?\? "",reels,savedOnly,exploring,following,exploreSearch,exploreFilter,exploreTarget,focusedPost\?linkedId:null\]\)/);
 });
 
 import { createClient } from "@supabase/supabase-js";
@@ -129,7 +130,7 @@ test("mention navigation is role-gated and uses existing directory search, not a
  assert.match(handler,/!blocksVerified/);
  assert.match(handler,/router.push\(\{pathname:"\/search",params:\{q:mention\}\}\)/);
  assert.doesNotMatch(handler,/\.from\(|\.rpc\(|notification/);
- assert.match(feed,/socialText\(post.body\)/);
+ assert.match(feed,/staticBody\?post\.body:socialText\(post\.body,bodyParts\)/);
  assert.match(feed,/socialText\(comment.body\)/);
 });
 
@@ -148,7 +149,7 @@ test("own post Explore is scoped to the current viewer before paging and after r
  assert.equal(calls[0].url.searchParams.get("post_kind"),"neq.story");
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
  assert.match(feed,/exploreTarget !== "mine" \|\| post.author_id === uid/);
- assert.match(feed,/loadedFeedTopics\(posts\)/);
+ assert.match(feed,/focused && canRead && blocksVerified && !exploring && !savedOnly && !reels \? loadedFeedTopics\(displayPosts\)/);
  assert.match(feed,/Topics repeated in your loaded feed/);
  const profile=readFileSync(new URL("../components/NativePlayerSocialStats.tsx",import.meta.url),"utf8");
  assert.match(profile,/canOpenOwnPosts = own && canReadPosts && snapshot\?\.scope === scope/);

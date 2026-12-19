@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@electric-sql/pglite");
+const read=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+const u=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+test("exact private comment-media journal integrates held export and verified frozen teardown",async()=>{
+ const db=new PGlite();
+ try{
+  const query=async(sql,args=[])=>(await db.query(sql,args)).rows;
+  const scalar=async(sql,args=[])=>(await query(sql,args))[0]?.val;
+  const run=(sql,args=[])=>db.query(sql,args);
+  await db.exec(`
+   CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
+   CREATE SCHEMA auth; CREATE SCHEMA hoopcheck_deletion_private;
+   CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid PRIMARY KEY);
+   CREATE TABLE auth.users(id uuid PRIMARY KEY,role text,banned_until timestamptz);
+   CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid,not_after timestamptz);
+   CREATE TABLE public.profiles(id uuid PRIMARY KEY,is_adult boolean,moderation_status text);
+   CREATE TABLE public.feed_post_comments(id uuid PRIMARY KEY,author_id uuid,post_id uuid,parent_id uuid);
+   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT NULL::uuid$$;
+   CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$SELECT '{}'::jsonb$$;
+   CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT false$$;
+   CREATE FUNCTION public.hoopfeed_comment_attachment_target(uuid,uuid) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT false$$;
+  `);
+  await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_journal_review_only.sql"));
+  await db.exec(read("supabase/candidates/hoopfeed_comment_attachment_privacy_review_only.sql"));
+  assert.equal(await scalar("SELECT enabled AS val FROM hoopcheck_comment_attachment_private.policy"),false);
+  const s="hoopcheck_comment_attachment_private.";
+  const owns=n=>query("SELECT * FROM "+s+"owned_export_projection($1)",[u(n)]);
+  const locate=(actor,id)=>query("SELECT * FROM "+s+"owned_original_locator($1,$2)",[u(actor),u(id)]);
+  const plan=owner=>scalar("SELECT "+s+"frozen_erasure_preflight($1) AS val",[u(owner)]);
+  const purge=owner=>scalar("SELECT "+s+"purge_frozen_receipts($1)::int AS val",[u(owner)]);
+  const sha='a'.repeat(64),version=u(110)+":revision-1";
+  const claim=(owner,object,rev=version,digest=sha,fence=106)=>scalar("SELECT "+s+"claim_frozen_teardown($1,$2,$3,$4,$5,$6) AS val",[u(owner),u(102),u(object),rev,digest,u(fence)]);
+  const settle=(lease,proof=107,rev=version,digest=sha)=>scalar("SELECT "+s+"settle_frozen_teardown($1,$2,$3,$4,$5,$6,$7) AS val",[u(1),u(102),u(103),rev,digest,lease,u(proof)]);
+  for(const role of ['anon','authenticated','service_role']){
+   await db.exec("SET ROLE "+role);
+   await assert.rejects(owns(1));await assert.rejects(locate(1,103));await assert.rejects(plan(1));await assert.rejects(claim(1,103));
+   await assert.rejects(purge(1));await assert.rejects(settle(u(120)));
+   await db.exec("RESET ROLE");
+  }
+  await run("INSERT INTO "+s+"journal(owner,session_id,request_id,post_id,submitted_sha,admission_id,object_id,stage,canonical_sha,media_type,storage_version,review_proof) VALUES ($1,$2,$3,$4,$5,$6,$7,'sealed',$5,'image/png',$8,$9)",[u(1),u(21),u(101),u(51),sha,u(102),u(103),version,u(104)]);
+  assert.deepEqual(await owns(1),[],"Sealed but unbound journal never appears in export");
+  await assert.rejects(plan(1),/Frozen owner required/);assert.equal(await claim(1,103),null);
+  // Disposable publication fixture: represents the separate reviewed commit candidate, not a route.
+  await db.exec(`ALTER TABLE hoopcheck_comment_attachment_private.journal ADD COLUMN comment_id uuid;
+    ALTER TABLE hoopcheck_comment_attachment_private.journal DROP CONSTRAINT journal_stage_check;
+    ALTER TABLE hoopcheck_comment_attachment_private.journal ADD CHECK(stage IN ('admitted','claimed','stored','sealed','committed','abandoned','removed'));
+    INSERT INTO public.feed_post_comments(id,author_id,post_id,parent_id) VALUES ('${u(105)}','${u(1)}','${u(52)}',NULL);
+    UPDATE hoopcheck_comment_attachment_private.journal SET stage='committed',comment_id='${u(105)}' WHERE admission_id='${u(102)}';
+  `);
+  assert.deepEqual(await owns(1),[],"Wrong post doesn't export");
+  await run("UPDATE public.feed_post_comments SET post_id=$1,parent_id=$2",[u(51),u(199)]);
+  assert.deepEqual(await owns(1),[],"Wrong parent doesn't export");
+  await run("UPDATE public.feed_post_comments SET parent_id=NULL");
+  const manifest=await owns(1);
+  assert.deepEqual(manifest,[{section:'own_comment_attachments',payload:{comment_id:u(105),post_id:u(51),attachment_id:u(103),media_type:'image/png'}}]);
+  const key=u(1)+"/comments/"+u(103)+".png";
+  assert.deepEqual(await locate(1,103),[{bucket:'hoopfeed-private-comment-media',object_key:key,storage_version:version,canonical_sha:sha}]);
+  assert.deepEqual(await owns(2),[]);assert.deepEqual(await locate(2,103),[]);assert.deepEqual(await locate(1,113),[]);
+  await run("INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES ($1)",[u(1)]);
+  assert.deepEqual(await owns(1),[]);assert.deepEqual(await locate(1,103),[]);assert.deepEqual(await plan(1),{unresolved_objects:1,purgeable_receipts:0});
+  await assert.rejects(purge(1),/provider cleanup incomplete/);
+  assert.equal(await claim(2,103),null);assert.equal(await claim(1,120),null);
+  assert.equal(await claim(1,103,"wrong-version"),null);assert.equal(await claim(1,103,version,'f'.repeat(64)),null);
+  const lease=await claim(1,103);assert.match(lease,/^[0-9a-f-]{36}$/);assert.equal(await claim(1,103),lease);
+  assert.equal(await claim(1,103,version,sha,110),null);
+  assert.equal(await settle(u(111)),false);assert.equal(await settle(lease,107,'wrong-version'),false);
+  await assert.rejects(purge(1),/provider cleanup incomplete/,"Lease alone is not removal");
+  assert.equal(await settle(lease),true);assert.equal(await settle(lease),true);
+  assert.equal(await settle(lease,108),false);
+  await run("INSERT INTO "+s+"journal(owner,session_id,request_id,post_id,submitted_sha) VALUES ($1,$2,$3,$4,$5),($6,$2,$3,$4,$5)",[u(1),u(21),u(202),u(51),sha,u(2)]);
+  assert.deepEqual(await plan(1),{unresolved_objects:0,purgeable_receipts:2});
+  assert.equal(await purge(1),2);
+  assert.equal(await scalar("SELECT count(*)::int AS val FROM "+s+"privacy_teardown"),0);
+  assert.equal(await scalar("SELECT count(*)::int AS val FROM "+s+"journal WHERE owner=$1",[u(2)]),1);
+  assert.equal(await scalar("SELECT count(*)::int AS val FROM public.feed_post_comments"),1,"No unrelated comment delete");
+ }finally{await db.close();}
+});

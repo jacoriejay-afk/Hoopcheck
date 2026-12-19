@@ -87,7 +87,7 @@ async function verify(browser,theme,role='fan',moderator=false){
   await require('./compact-layout.cjs').capture(page,{path:`/tmp/hoopcheck-native-ui/groups-directory-${theme}.png`,fullPage:true});
   await page.getByRole('textbox',{name:'Search club groups',exact:true}).fill('Fixture');await page.getByText('Fixture Club Group',{exact:true}).click();
   await page.getByRole('heading',{name:'Fixture Club Group',exact:true}).waitFor();
-  if(role!=='fan'&&!moderator){await page.getByText('Club group conversations are available to fan accounts and appointed moderators.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/team_fan_group_posts')));assert.equal(await page.getByRole('button',{name:'Join club group',exact:true}).count(),0);console.log('PASS non-fan group permission gate');return;}
+  if(role!=='fan'&&!moderator){await page.getByText('Your current account can browse club information. Joining and posting in Team Fan Groups require a fan account or appointed moderator access.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/team_fan_group_posts')));assert.equal(await page.getByRole('button',{name:'Join club group',exact:true}).count(),0);console.log('PASS non-fan group permission gate');return;}
   if(!moderator){
    assert.equal(await page.getByText('Fixture private club conversation',{exact:true}).count(),0);assert.ok(!calls.some(c=>c.path.endsWith('/team_fan_group_posts')));
    await page.getByRole('button',{name:'Join club group',exact:true}).click();
@@ -97,12 +97,16 @@ async function verify(browser,theme,role='fan',moderator=false){
    assert.equal(await page.getByRole('textbox',{name:'Club group post',exact:true}).count(),0);
    await page.getByRole('button',{name:'Pin post',exact:true}).click();await page.getByText(/^Pinned · /).waitFor();assert.equal(pinned,true);
    await page.getByRole('button',{name:'Remove post',exact:true}).click();assert.equal(removed,false);await page.getByRole('button',{name:'Keep post',exact:true}).click();assert.equal(removed,false);
+   await page.getByRole('button',{name:'Confirm remove post',exact:true}).waitFor({state:'hidden'});
    await page.getByRole('button',{name:'Remove post',exact:true}).click();await page.getByRole('button',{name:'Confirm remove post',exact:true}).click();await page.getByText('No club group posts yet.',{exact:true}).waitFor();assert.equal(removed,true);
    console.log('PASS appointed moderator: read/pin/confirmed remove with no fan posting grant');return;
   }
   const composer=page.getByRole('textbox',{name:'Club group post',exact:true});await composer.fill('Fixture group draft stays');await page.getByRole('button',{name:'Post to club group',exact:true}).click();await page.getByText('Fixture group moderation declined.',{exact:true}).waitFor();assert.equal(await composer.inputValue(),'Fixture group draft stays');
   await page.getByRole('button',{name:'Post to club group',exact:true}).click();await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Club group post"]')?.value==='');await page.getByText('Fixture group draft stays',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Comments',exact:true}).first().click();await page.getByText('Fixture group comment',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Share comment',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:/^(Remove )?Check ·/}).count(),0);
+  assert.ok(!calls.some(({path})=>/\/rpc\/clubgroup_(comment_check_state|set_comment_check|exact_comment)$/.test(path)));
   const comment=page.getByRole('textbox',{name:'Club group comment',exact:true});await comment.fill('Fixture fan reply');await page.getByRole('button',{name:'Hide comments',exact:true,expanded:true}).first().click();await page.getByRole('button',{name:'Comments',exact:true}).first().click();await comment.waitFor();assert.equal(await comment.inputValue(),'Fixture fan reply');await page.getByRole('button',{name:'Send comment',exact:true}).click();await page.getByText('Fixture fan reply',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Report post',exact:true}).first().click();await page.getByRole('textbox',{name:'Group post report reason',exact:true}).fill('Fixture report context');await page.getByRole('button',{name:'Send group report',exact:true}).click();await page.getByText('Report sent to HoopCheck moderators.',{exact:true}).waitFor();
   await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/club-group-${theme}.png`,fullPage:true});

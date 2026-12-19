@@ -1,0 +1,48 @@
+name: Reviewed Reel production pilot preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-reel-production-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: hoopcheck-reels-production-pilot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Run read-only preflight regressions
+        run: node --test scripts/test-reviewed-reel-production-pilot.mjs
+      - name: Verify inspection dependencies
+        run: |
+          set -eu
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg >/dev/null
+          command -v ffprobe >/dev/null
+      - name: Verify production Mux identity and private catalog access (read only)
+        env:
+          HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED: ${{ vars.HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED }}
+          NEXT_PUBLIC_SUPABASE_URL: 'https://ucbdceaieyenljcwlhnj.supabase.co'
+          HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID: ${{ vars.HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID }}
+          HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME: ${{ vars.HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.REEL_PRODUCTION_SERVICE_ROLE_KEY }}
+          MUX_TOKEN_ID: ${{ secrets.REEL_PRODUCTION_MUX_TOKEN_ID }}
+          MUX_TOKEN_SECRET: ${{ secrets.REEL_PRODUCTION_MUX_TOKEN_SECRET }}
+        run: node scripts/check-reviewed-reel-production-pilot.mjs

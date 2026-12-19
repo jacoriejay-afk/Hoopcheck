@@ -1,9 +1,12 @@
-import { CourtCardPress } from "../components/CourtCardPress";
+import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
+import type {PlayerViewer} from "../src/native/playerProfiles";
+import { DirectoryContextLink } from "../components/DirectoryContextLink";
+import { useHaptics } from "../src/native/haptics";
+import { Sheet } from "../components/Sheet";
 import { DirectoryListSeparator } from "../components/DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
-import { orangeIdentity } from "../components/OrangeIdentityHeader";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
 import { nativeFeatureText } from "../src/native/featureCopy";
@@ -13,14 +16,15 @@ import { ProfileAvatar } from "../components/ProfileAvatar";
 import { readPlayerDirectory, type PlayerCard } from "../src/native/playerDirectory";
 import { PlayerAccess } from "../components/PlayerAccess";
 import { Input, Button } from "../src/primitives";
-import { useCachedRead, useNetwork } from "../src/native/network";
+import { useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { Platform, ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { supabase } from "../src/lib/supabase";
@@ -28,20 +32,21 @@ import { supabase } from "../src/lib/supabase";
 
 const PAGE_SIZE = 30;
 
-export default function PlayersScreen() { return <PlayerAccess>{() => <PlayerDirectory />}</PlayerAccess>; }
+export default function PlayersScreen() { return <PlayerAccess>{viewer => <PlayerDirectory viewer={viewer}/>}</PlayerAccess>; }
 
-function PlayerDirectory() {
+function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
   const styles = createStyles(theme);
   const router = useRouter();
-  const { read, savedAt } = useCachedRead();
-  const { revision } = useNetwork();
+  const { revision,offline } = useNetwork();
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const [matching,setMatching]=useState(false),[criteria,setCriteria]=useState(emptyOpportunityCriteria);
   const [items, setItems] = useState<PlayerCard[]>([]);
+  const [peekId,setPeekId]=useState<string|null>(null);
+  const haptic=useHaptics();
   const [term, setTerm] = useState("");
   const [appliedTerm, setAppliedTerm] = useState("");
   const [loading, setLoading] = useState(false);
@@ -65,7 +70,10 @@ function PlayerDirectory() {
       setRefreshing(false);
       return;
     }
-    const { data, error: queryError } = await Promise.resolve().then(() => read(`players:privacy-v3:${search.trim().toLowerCase()}:${start}`, () => readPlayerDirectory(supabase, search, start, PAGE_SIZE))).catch(() => ({ data: null, error: new Error("Player directory unavailable") }));
+    const { data, error: queryError } = await Promise.resolve().then(() => {
+      if(offline)throw Error("Player access requires a connection");
+      return readPlayerDirectory(supabase,search,start,PAGE_SIZE);
+    }).catch(() => ({ data: null, error: new Error("Player directory unavailable") }));
     if (currentRequest !== requestId.current) return;
     if (queryError) {
       setError("We couldn’t load player profiles. Check your connection and try again.");
@@ -78,7 +86,7 @@ function PlayerDirectory() {
     setItems(append ? current => [...new Map([...current, ...page].map(row => [row.id, row])).values()] : page);
     setOffset(start);
     setLoading(false); setRefreshing(false);
-  }, [read]);
+  }, [offline]);
 
   function updateTerm(value: string) {
     setTerm(value); setLoading(true);
@@ -114,6 +122,7 @@ function PlayerDirectory() {
 
   const matchingEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"&&matching;
   const visibleItems=matchingEnabled?opportunityMatches(items,criteria):items;
+  const peek=!loading&&!error?visibleItems.find(item=>item.id===peekId):undefined;
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
         <FlashList
@@ -121,7 +130,7 @@ function PlayerDirectory() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           ListHeaderComponent={<>
-<OfflineBanner savedAt={savedAt} />
+<OfflineBanner savedAt={null} />
       <View style={styles.header}>
         {PLAYER_MARKET_NAVIGATION_ACCEPTED&&nativeMarketAvailability()==="ready"&&<Button secondary onPress={()=>router.push("/player-market" as "/players")}>Player Market</Button>}
         <View style={styles.searchRow}>
@@ -135,11 +144,17 @@ function PlayerDirectory() {
           </>}
           data={visibleItems}
           keyExtractor={item => item.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list,Platform.OS==="ios"?{paddingBottom:100}:null]}
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
-            <CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel={item.display_name||item.username||ft("Profile")} onPress={() => router.push(`/players/${item.id}`)} style={styles.card}>
+            <DirectoryContextLink href={`/players/${item.id}`} feedbackRadius={12}
+              label={item.display_name||item.username||ft("Profile")} detailsLabel="Preview profile" openLabel={ft("Profile")}
+              canUseNativeMenu={target==="Cell"&&!offline&&!loading&&!error}
+              onAccessibleDetails={()=>{if(target==="Cell")setPeekId(item.id);}}
+              onLegacyLongPress={()=>{if(target==="Cell"){haptic("tab");setPeekId(item.id);}}}
+              onPressIn={()=>prefetchPlayerProfile(viewer,item.id,offline)}
+              onOpen={()=>router.push(`/players/${item.id}`)} style={styles.card}>
               <ProfileAvatar url={target==="Cell" ? item.avatar_url : null} name={item.display_name || item.username || "Player"} size={44} />
               <View style={styles.cardBody}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
@@ -152,7 +167,7 @@ function PlayerDirectory() {
                 {item.free_agent ? <Text style={styles.freeAgent}>Free agent · self-listed</Text> : null}
               </View>
               <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={17} color={theme.accentText}/>
-            </CourtCardPress>
+            </DirectoryContextLink>
           )}
           ListEmptyComponent={error?null:!appliedTerm ? (<View style={styles.empty}>
           <Ionicons accessible={false} name="search-outline" size={28} color={theme.accentText}/>
@@ -163,10 +178,11 @@ function PlayerDirectory() {
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}
         />
+        {peek?<Sheet open onClose={()=>setPeekId(null)} title={peek.display_name||peek.username||ft("Profile")}><View style={{gap:8}}><ProfileAvatar url={peek.avatar_url} name={peek.display_name||peek.username||"Player"} size={56}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{[peek.current_team,peek.current_country||peek.country].filter(Boolean).join(" · ")}</Text><Text style={{color:theme.muted}}>{peek.position}</Text><Button onPress={()=>{setPeekId(null);router.push(`/players/${peek.id}`);}}>{ft("Profile")}</Button></View></Sheet>:null}
     </SafeAreaView>
   );
 }
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safe: {flex:1,backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground},header: {paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8,backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground},back: {color: theme.accent,fontSize:15,fontWeight:"700",marginBottom:18},kicker: {color: theme.accent,fontSize:11,fontWeight:"900",letterSpacing:1.5},title: {color: theme.foreground,fontSize: 24, fontWeight: "400", fontFamily: "HoopCheckDisplay",marginTop:5},subtitle: {color: theme.muted,fontSize:14,lineHeight: 18, marginTop: 4},searchRow: {flexDirection:"row",gap: 8, marginTop: 8},input: {flex:1,minWidth:0,height:48,backgroundColor: theme.input,borderRadius: theme.radius.control,paddingHorizontal:12,color: theme.foreground,fontSize:14},searchButton: {backgroundColor: theme.surface,borderRadius:10,alignItems:"center",justifyContent:"center",paddingHorizontal:15},searchButtonText: {color: theme.foreground,fontWeight:"900"},count: {color: theme.muted,fontSize: 12, marginTop: 6},list: {padding:10,paddingBottom: 12},card: {flexDirection:"row",alignItems:"center",backgroundColor: theme.surface, borderRadius: 12, padding: 10, borderWidth: StyleSheet.hairlineWidth,borderColor: theme.border,gap:10},avatar: {width:44,height:44,borderRadius:22,backgroundColor: theme.chip,alignItems:"center",justifyContent:"center"},avatarText: {color: theme.onChip,fontSize:19,fontWeight:"900"},cardBody: { flex: 1, minWidth: 0 },playerName: {color: theme.foreground,fontSize:15,fontWeight:"800"},handle: {color: theme.muted,fontSize:12,marginTop:3},meta: {color: theme.muted,fontSize:12,marginTop:5},detail: {color: theme.muted,fontSize:12,marginTop:5},freeAgent: {color: theme.foreground,fontSize:12,fontWeight:"900",marginTop:6},openArrow: {fontSize:24,color: theme.accent,fontWeight:"800"},loader: {marginTop:45},errorBox: {margin:16,padding:14,backgroundColor: theme.errorSurface,borderRadius:10},error: {color: theme.error},retry: {color: theme.accent,fontWeight:"800",marginTop:8},empty: {padding:30,alignItems:"center"},emptyTitle: {color: theme.foreground,fontWeight:"900",fontSize:17},emptyText: {color: theme.muted,textAlign:"center",marginTop:7,lineHeight:20},more: {minHeight:46,alignItems:"center",justifyContent:"center",backgroundColor: theme.button,borderRadius: theme.radius.control,marginTop:4},moreText: {color: theme.onButton,fontWeight:"800"},footer: {color: theme.muted,fontSize:12,lineHeight:18,paddingHorizontal:8,paddingTop:14,textAlign:"center"}
+  safe: {flex:1,backgroundColor: theme.background},header: {paddingHorizontal: 4, paddingTop: 6, paddingBottom: 8,backgroundColor: theme.background},back: {color: theme.accent,fontSize:15,fontWeight:"700",marginBottom:18},kicker: {color: theme.accent,fontSize:11,fontWeight:"900",letterSpacing:1.5},title: {color: theme.foreground,fontSize: 24, fontWeight: "400", fontFamily: "HoopCheckDisplay",marginTop:5},subtitle: {color: theme.muted,fontSize:14,lineHeight: 18, marginTop: 4},searchRow: {flexDirection:"row",gap: 8, marginTop: 8},input: {flex:1,minWidth:0,height:48,borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border,paddingHorizontal:12,color: theme.foreground,fontSize:14},searchButton: {backgroundColor: theme.button,alignItems:"center",justifyContent:"center",paddingHorizontal:15},searchButtonText: {color: theme.onButton,fontWeight:"900"},count: {color: theme.muted,fontSize: 12, marginTop: 6},list: {padding:10,paddingBottom: 12},card: {flexDirection:"row",alignItems:"center",paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth,borderColor: theme.border,gap:10},avatar: {width:44,height:44,alignItems:"center",justifyContent:"center"},avatarText: {color: theme.accentText,fontSize: 31, fontFamily: "HCBarlowCondensed",fontWeight:"900"},cardBody: { flex: 1, minWidth: 0 },playerName: {color: theme.foreground,fontSize:19,fontWeight:"800"},handle: {color: theme.muted,fontSize:12,marginTop:3},meta: {color: theme.muted,fontSize:12,marginTop:5},detail: {color: theme.muted,fontSize:12,marginTop:5},freeAgent: {color: theme.foreground,fontSize:12,fontWeight:"900",marginTop:6},openArrow: {fontSize:24,color: theme.accent,fontWeight:"800"},loader: {marginTop:45},errorBox: {margin:16,padding:14,backgroundColor: theme.errorSurface,borderRadius:10},error: {color: theme.error},retry: {color: theme.accent,fontWeight:"800",marginTop:8},empty: {padding:30,alignItems:"center"},emptyTitle: {color: theme.foreground,fontWeight:"900",fontSize:17},emptyText: {color: theme.muted,textAlign:"center",marginTop:7,lineHeight:20},more: {minHeight:46,alignItems:"center",justifyContent:"center",backgroundColor: theme.button,borderRadius: theme.radius.control,marginTop:4},moreText: {color: theme.onButton,fontWeight:"800"},footer: {color: theme.muted,fontSize:12,lineHeight:18,paddingHorizontal:8,paddingTop:14,textAlign:"center"}
 });
 

@@ -1,3 +1,43 @@
 {
-  "entries": []
+  "entries": [
+    {
+      "table": "teams",
+      "teamId": "a33a49a5-0ac7-487f-9d9b-cb737468d50a",
+      "teamName": "Karşıyaka",
+      "country": "Türkiye",
+      "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/8/89/Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_%28logo%29.png",
+      "sourcePage": "https://commons.wikimedia.org/wiki/File:Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_(logo).png",
+      "rights": "public-domain",
+      "rightsEvidenceUrl": "https://commons.wikimedia.org/wiki/File:Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_(logo).png",
+      "reviewedBy": "HoopCheck source review",
+      "reviewedAt": "2026-12-17",
+      "approved": true
+    },
+    {
+      "table": "teams",
+      "teamId": "1a76a6b8-010f-4efc-af6d-ae21b9416a9a",
+      "teamName": "Karşıyaka",
+      "country": "Türkiye",
+      "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/8/89/Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_%28logo%29.png",
+      "sourcePage": "https://commons.wikimedia.org/wiki/File:Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_(logo).png",
+      "rights": "public-domain",
+      "rightsEvidenceUrl": "https://commons.wikimedia.org/wiki/File:Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_(logo).png",
+      "reviewedBy": "HoopCheck source review",
+      "reviewedAt": "2026-12-17",
+      "approved": true
+    },
+    {
+      "table": "leagues",
+      "teamId": "760c8720-284d-45be-8354-3455e4aa1c69",
+      "teamName": "Liga Betclic",
+      "country": "Portugal",
+      "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Liga_Portuguesa_de_Basquetebol_logo.png",
+      "sourcePage": "https://commons.wikimedia.org/wiki/File:Liga_Portuguesa_de_Basquetebol_logo.png",
+      "rights": "public-domain",
+      "rightsEvidenceUrl": "https://commons.wikimedia.org/wiki/File:Liga_Portuguesa_de_Basquetebol_logo.png",
+      "reviewedBy": "HoopCheck source review",
+      "reviewedAt": "2026-12-17",
+      "approved": true
+    }
+  ]
 }

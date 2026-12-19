@@ -13,6 +13,11 @@ async function verify(browser,theme){
   if(method==='OPTIONS')return json({});calls.push({host:url.hostname,path:url.pathname,method});
   if(url.hostname==='api.test'){
    assert.equal(request.headers().authorization,`Bearer ${token}`);
+   if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+    assert.equal(method,'GET');
+    assert.equal(url.search,'');
+    return json({profile:{id:uid,account_type:profile.account_type,moderation_status:'normal'},creator:null});
+   }
    if(url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture Player',accountType:'player'},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:true,canWriteHoopFeed:true,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:false}});
    if(url.pathname==='/api/hoopfeed/video-upload'){assert.deepEqual(request.postDataJSON(),{content_type:'video/webm',size:fs.statSync(path.join(__dirname,'fixtures/orange.webm')).size});return json({mode:'private',bucket:'hoopfeed-private-videos',path:`${uid}/${obj}.webm`,token:'fixture-only'});}
    if(url.pathname==='/api/hoopfeed/moderate'){

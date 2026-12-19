@@ -9,6 +9,7 @@ import { useMfaSession } from "./mfa";
 import { useNetwork } from "./network";
 import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
+import {prefetchPlayerProfile} from "./playerProfilePrefetch";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core";
 import { accountDiagnosticSummary, requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage, type ResponseOriginFailure } from "./accountClient";
 const focusFreshnessMs = 15_000;
@@ -21,6 +22,7 @@ function useAccountRequest() {
   const generation = useRef(0);
   const pending = useRef<{ owner: string; generation: number } | null>(null);
   const lastCheck = useRef<{ owner: string; finishedAt: number; verified: boolean } | null>(null);
+  const quietOwner = useRef<string | null>(null);
   const observedToken = useRef<string | null>(null);
   const { offline, revision } = useNetwork();
   const security = useMfaSession();
@@ -28,14 +30,25 @@ function useAccountRequest() {
     generation.current++;
     pending.current = null;
     lastCheck.current = null;
+    quietOwner.current = null;
+    // Consumers must see a recheck, not a momentary absent membership.
+    setLoading(true);
     setAccount(null);
     setRefresh(value => value + 1);
   }, []);
+  const refreshVerified = useCallback((owner: string) => {
+    quietOwner.current = owner;
+    setRefresh(value => value + 1);
+  }, []);
   const refreshOnFocus = useCallback(() => {
+    if (pending.current?.owner === security.owner && pending.current.generation === generation.current) return;
     const checked = lastCheck.current;
     if (!offline && security.phase === "ready" && checked && checked.owner === security.owner
-      && Date.now() - checked.finishedAt >= focusFreshnessMs) retry();
-  }, [offline, retry, security.owner, security.phase]);
+      && Date.now() - checked.finishedAt >= focusFreshnessMs) {
+      if (checked.verified) refreshVerified(checked.owner);
+      else retry();
+    }
+  }, [offline, refreshVerified, retry, security.owner, security.phase]);
   useEffect(() => {
     const refreshIfIdle = (checkFreshness: boolean) => {
       // A foreground notification during the same verified owner's startup
@@ -43,12 +56,15 @@ function useAccountRequest() {
       if (pending.current?.owner === security.owner && pending.current.generation === generation.current) return;
       const checked = lastCheck.current;
       if (checkFreshness && checked?.verified && checked.owner === security.owner && Date.now() - checked.finishedAt < focusFreshnessMs) return;
-      if (!offline && security.phase === "ready" && security.owner) retry();
+      if (!offline && security.phase === "ready" && security.owner) {
+        if (checked?.verified && checked.owner === security.owner) refreshVerified(checked.owner);
+        else retry();
+      }
     };
     const listener = AppState.addEventListener("change", state => { if (state === "active") refreshIfIdle(true); });
     const refreshTimer = setInterval(() => { if (AppState.currentState === "active") refreshIfIdle(false); }, 15 * 60 * 1000);
     return () => { listener.remove(); clearInterval(refreshTimer); };
-  }, [retry, offline, security.owner, security.phase]);
+  }, [refreshVerified, retry, offline, security.owner, security.phase]);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const nextId = session?.user.id ?? null;
@@ -67,6 +83,8 @@ function useAccountRequest() {
     const current = generation.current;
     const requestIdentity = !offline && security.phase === "ready" && security.owner ? { owner: security.owner, generation: current } : null;
     pending.current = requestIdentity;
+    const keepVerifiedAccount = requestIdentity !== null && quietOwner.current === requestIdentity.owner;
+    quietOwner.current = null;
     lastCheck.current = null;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 15000);
@@ -74,7 +92,11 @@ function useAccountRequest() {
     // secure-storage calls that cannot themselves be interrupted.
     const readAccount = <T>(read: () => PromiseLike<T>, milliseconds = 10000) =>
       awaitAbortable(() => readWithDeadline(read, milliseconds), controller.signal, "Account verification timed out");
-    setAccount(null); setError(""); setLoading(true);
+    if (!keepVerifiedAccount) {
+      setAccount(null);
+      setLoading(true);
+    }
+    setError("");
     let verified = false;
     let stage: BootstrapStage | "startup-security" = "startup-security";
     const serverReferences: string[] = [];
@@ -100,6 +122,7 @@ function useAccountRequest() {
         if (active && current === generation.current) setAccount(result);
       } catch (failure) {
         if (active && current === generation.current) {
+          setAccount(null);
           const reference = serverReferences.at(-1) ?? randomUUID();
           const diagnostic = {
             reference, serverReferences,
@@ -140,6 +163,15 @@ function useAccountRequest() {
 const AccountContext = createContext<ReturnType<typeof useAccountRequest>>({ account: null, loading: true, error: "", retry: () => {}, refreshOnFocus: () => {} });
 export function NativeAccountProvider({ children }: { children: ReactNode }) {
   const value = useAccountRequest();
+  const owner=value.account?.user.id,role=value.account?.user.accountType;
+  const {offline}=useNetwork();
+  useEffect(()=>{
+    if(!owner||role!=="player"||offline||AppState.currentState!=="active")return;
+    // Account bootstrap is authoritative, and remains on the critical path.
+    // The signed-in user's own profile can warm only after bootstrap succeeds.
+    const idle=setTimeout(()=>{if(AppState.currentState==="active")prefetchPlayerProfile({id:owner,accountType:role},owner,false);},320);
+    return ()=>clearTimeout(idle);
+  },[owner,role,offline]);
   return createElement(AccountContext.Provider, { value }, children);
 }
 export function useNativeAccount() { return useContext(AccountContext); }

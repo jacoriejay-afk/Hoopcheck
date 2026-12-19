@@ -24,7 +24,7 @@ test("Save feedback is immediate, preference-aware and does not duplicate the pa
     },
     "../src/motion/Provider": { useMotionSetting: () => reduced },
     "../src/motion/config": { motion: { pressFeedback: 90, spring: {} } },
-    "../src/native/haptics": { useHaptics: () => feedback => { assert.equal(feedback, "tab"); haptics++; } }
+    "../src/native/haptics": { useHaptics: () => feedback => { assert.equal(feedback, "save"); haptics++; } }
   };
   const source = readFileSync(new URL("../components/FeedSaveAction.tsx", import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: {module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX} }).outputText;

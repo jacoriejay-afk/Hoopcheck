@@ -7,17 +7,18 @@ test("native cold open decorates the existing startup gate without delaying read
   const opening = read("../components/AppOpening.native.tsx");
   const root = read("../app/_layout.tsx");
   const lock = read("../components/AppLock.tsx");
-  assert.match(opening, /hasPlayedColdOpen/);
-  assert.match(opening, /finished \|\| ready \|\| disabled \|\| reduced/);
-  assert.match(opening, /pointerEvents="none"/);
-  assert.match(opening, /accessibilityElementsHidden/);
-  assert.match(opening, /FadeOut/);
-  assert.match(opening, /clearTimeout\(deadline\)/);
-  assert.match(opening, /if \(next !== "active"\) setFinished\(true\)/);
-  assert.match(opening, /require\("\.\.\/assets\/launch-globe\.mp4"\)/);
-  assert.match(lock, /<AppOpening ready=\{!bootstrapping \|\| Boolean\(recoveryMessage\)\} disabled=\{!openingEligible\}/);
-  assert.match(root, /openingEligible=\{pathname === "\/" \|\| pathname === "\/dashboard"\}/);
-  assert.match(root, /onLayout=\{hideNativeSplash\}/);
+  assert.match(opening, /if \(ready\) return null/);
+  assert.match(opening, /fadeDuration=\{0\}/);
+  assert.doesNotMatch(opening, /setTimeout|useVideoPlayer|withRepeat/);
+  assert.match(opening, /useMotionSetting/);
+  assert.match(opening, /entering=\{reduced \|\| decorative \? undefined : logoReveal\}/);
+  assert.match(lock, /<AppOpening ready=\{false\} \/>/);
+  assert.match(root, /<StartupHomeSkeleton decorative \/>/);
+  assert.match(root, /exiting=\{reduced \? undefined : launchHandoff\}/);
+  assert.match(root, /pointerEvents="none" accessibilityElementsHidden/);
+  assert.doesNotMatch(root.slice(root.indexOf("const launchHandoff"), root.indexOf("function RootLayout")), /delay|setTimeout/);
+  assert.match(root, /hideNativeSplash\(\);/);
+  assert.match(root, /onLayout=\{onRootLayout\}/);
   assert.match(root, /startSplashHandoff\(Platform.OS !== "web"/);
   assert.match(root, /motion\.splashDeadline/);
   assert.match(root, /createSessionBootstrap/);
@@ -41,8 +42,8 @@ test("login animation preserves Google OAuth, reset, destination and account-sec
   assert.match(login, /accessibilityLabel=\{t\("password"\)\}/);
   assert.match(login, /accessibilityLabel=\{t\("continueGoogle"\)\}/);
   assert.match(login, /disabled=\{busy\}/);
-  const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: reduced \|\| peerRoutes\.has\(route\.name\) \? "none" : entryRoutes\.has\(route\.name\) \? "fade" : "slide_from_right"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
-  assert.match(login, /<BrandLockup[^>]*ink=\{orangeIdentity\.headerInk\} monochrome\s*\/>/);
+  const layout=read("../app/_layout.tsx"); assert.match(layout,/animation: reduced \|\| peerRoutes\.has\(route\.name\) \? "none" : entryRoutes\.has\(route\.name\) \? "slide_from_bottom" : Platform\.OS === "ios" \? "default" : "slide_from_right"/); assert.doesNotMatch(login,/useSharedValue|withTiming/);
+  assert.match(login, /<BrandLockup[^>]*ink=\{theme\.foreground\} monochrome\s*\/>/);
 });
 
 test("full sign-up and recovery contracts remain intact under new branding", () => {

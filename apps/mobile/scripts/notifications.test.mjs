@@ -192,11 +192,27 @@ test("group fan-out errors leave account-scoped stored alerts readable", async()
 test("native push refresh waits for active alert actions and is cleared on account transitions", () => {
  const screen=readFileSync(new URL("../app/notifications.tsx",import.meta.url),"utf8");
  assert.match(screen,/if\(!focused.current\|\|owner.current!==uid\)\{queuedPushRefresh.current=null;return;\}/);
- assert.match(screen,/if\(marking.current\|\|paging.current\|\|pushLock.current!==null\)return;\s*queuedPushRefresh.current=null;\s*void load\(\);/);
+ assert.match(screen,/if\(reading.current===generation.current\|\|marking.current\|\|paging.current\|\|pushLock.current!==null\)return;\s*queuedPushRefresh.current=null;\s*void load\(true\);/);
  assert.match(screen,/paging.current = false; setLoadingOlder\(false\); flushPushRefresh\(\);/);
  assert.match(screen,/marking.current = false; setBusy\(false\); flushPushRefresh\(\);/);
  assert.match(screen,/if\(!navigated\)flushPushRefresh\(\);/);
  assert.match(screen,/queuedPushRefresh\.current=null;owner\.current = null;/);
+ assert.match(screen,/verifiedAlertSession\(supabase,signal,previousOwner \?\? undefined\)/);
+ assert.match(screen,/AppState.addEventListener\("change"/);
+});
+
+
+test("the fullscreen HoopFeed header keeps the same accessible bell as Home", () => {
+  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+  const dashboard=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
+  const bell=readFileSync(new URL("../components/AlertBell.tsx",import.meta.url),"utf8");
+  const badge=readFileSync(new URL("../src/native/NativeAlertsBadge.tsx",import.meta.url),"utf8");
+  assert.match(feed,/timelineFullScreen\?<>{cameraAction}<AlertBell ink={theme.foreground}/);
+  assert.match(dashboard,/<AlertBell\b/);
+  assert.match(bell,/pathname:"\/notifications",params:{tab:"activity"}/);
+  assert.match(bell,/count>0\?<View testID="header-unread-alert-count"/);
+  assert.match(badge,/void refresh\(\);\s*const periodic=visible\?setInterval\(\(\)=>void refresh\(\),30_000\):null/);
+  assert.match(badge,/result\?\.owner===owner&&!offline\?result.count:0/);
 });
 
 

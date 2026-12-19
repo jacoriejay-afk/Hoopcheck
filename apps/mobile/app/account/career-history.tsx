@@ -1,31 +1,62 @@
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
-import {useEffect,useRef,useState} from "react";
-import {ScrollView,Text,TextInput,View} from "react-native";
-import {Stack,useRouter} from "expo-router";
+import {useCallback,useEffect,useRef,useState} from "react";
+import { ScrollView, TextInput, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
+import {Stack,useFocusEffect,useRouter} from "expo-router";
 import {SafeAreaView} from "react-native-safe-area-context";
-import {Button} from "../../src/primitives";
+import {Button,GlassCard} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
 import {supabase} from "../../src/lib/supabase";
 import {VerifiedClubChanges} from "../../components/VerifiedClubChanges";
 import {VerifiedClubRoster} from "../../components/VerifiedClubRoster";
 import {nativeVerifiedRosterEnabled} from "../../src/native/verifiedClubRoster";
-import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,careerHistoryPage,confirmCareerClaim,verifiedCareerPassport,verifiedClubReviewLinks,type Club,type History} from "../../src/native/careerClaims";
+import {nativeCareerClaimsEnabled,requestCareer,careerTimeline,careerHistoryPage,confirmCareerClaim,verifiedCareerPassport,verifiedClubReviewLinks,type Club,type History,type DirectoryClub} from "../../src/native/careerClaims";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
+import {readOwnProfile,type OwnProfile} from "../../src/native/profileEditor";
 import {countryFlag} from "../../src/countryFlag";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export default function CareerClaimsScreen(){
  const t=useEntryTheme(),{account,loading}=useNativeAccount();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
-  <Stack.Screen options={{title:"Career history"}}/>
-  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career history is available to signed-in players.</Text>:!nativeCareerClaimsEnabled?(nativeVerifiedRosterEnabled?<ScrollView contentContainerStyle={{padding:16,paddingBottom:100}}><VerifiedClubRoster/></ScrollView>:<Text style={{color:t.muted,padding:16}}>Career claims are not available yet.</Text>):<Intake key={account.user.id} userId={account.user.id}/>}
+  <Stack.Screen options={{title:"Career Passport"}}/>
+  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career Passport is available to signed-in players.</Text>:nativeCareerClaimsEnabled?<Intake key={account.user.id} userId={account.user.id}/>:<ScrollView contentContainerStyle={{padding:16,paddingBottom:100,gap:12}}><CurrentCareerPassport key={account.user.id} owner={account.user.id}/>{nativeVerifiedRosterEnabled?<VerifiedClubRoster/>:null}<Text style={{color:t.muted}}>Past-team claims are unavailable in this build.</Text></ScrollView>}
  </SafeAreaView>;
+}
+function CurrentCareerPassport({owner}:{owner:string}){
+ const t=useEntryTheme(),router=useRouter();
+ const [profile,setProfile]=useState<OwnProfile|null>(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
+ useFocusEffect(useCallback(()=>{
+  let current=true;
+  setFailed(false);
+  void readOwnProfile(supabase,owner).then(value=>{
+   if(!current)return;
+   if(value.id!==owner||value.account_type!=="player")throw Error("Player profile unavailable.");
+   setProfile(value);
+  }).catch(()=>{if(current){setProfile(null);setFailed(true);}});
+  return()=>{current=false;};
+ },[owner,attempt]));
+ const nationality=profile?.nationality;
+ return <GlassCard style={{gap:10}}>
+  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>My Career Passport</Text>
+  {profile ? <>
+   <Text style={{color:t.foreground,fontWeight:"700"}}>{[countryFlag(nationality),profile.display_name || profile.username].filter(Boolean).join(" ")}</Text>
+   <Text style={{color:t.foreground}}>{profile.free_agent?"Free agent":profile.current_team||"Current team not set"}</Text>
+   <Text style={{color:t.muted}}>Current team is self-reported.</Text>
+   {profile.position?<Text style={{color:t.muted}}>Position · {profile.position}</Text>:null}
+  </> : <Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{failed?"Your career details couldn’t load.":"Loading career details…"}</Text>}
+  {failed?<Button secondary onPress={()=>setAttempt(value=>value+1)}>Retry career details</Button>:null}
+  <Button onPress={()=>router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
+  <Button secondary onPress={()=>router.push({pathname:"/players/[id]",params:{id:owner,section:"passport"}})}>View my Passport</Button>
+  <Button secondary onPress={()=>router.push("/account/verification")}>Verification Center</Button>
+ </GlassCard>;
 }
 function Intake({userId}:{userId:string}){
  const t=useEntryTheme(),router=useRouter();
  const [name,setName]=useState(""),[season,setSeason]=useState(""),[category,setCategory]=useState<"mens"|"womens">("mens");
  const [country,setCountry]=useState(""),[city,setCity]=useState(""),[league,setLeague]=useState(""),[division,setDivision]=useState("");
  const [results,setResults]=useState<Club[]>([]),[searched,setSearched]=useState(false),[more,setMore]=useState(false),[missing,setMissing]=useState(false),[offset,setOffset]=useState(0);
+ const [directoryResults,setDirectoryResults]=useState<DirectoryClub[]>([]);
  const [history,setHistory]=useState<History|null>(null),[historyOffset,setHistoryOffset]=useState(0),[historyError,setHistoryError]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const active=useRef(false),lock=useRef(false),version=useRef(0);
  const requests=useRef(new Set<AbortController>());
@@ -51,7 +82,7 @@ function Intake({userId}:{userId:string}){
  useEffect(()=>{
   active.current=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==userId){active.current=false;version.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory("mens");setMessage("");setError("");setHistoryError("");setBusy(false);}
+   if(session?.user.id!==userId){active.current=false;version.current++;setSessionInvalidated(true);cancelRequests();setHistory(null);setResults([]);setDirectoryResults([]);setSearched(false);setMore(false);setOffset(0);setMissing(false);setName("");setSeason("");setCountry("");setCity("");setLeague("");setDivision("");setCategory("mens");setMessage("");setError("");setHistoryError("");setBusy(false);}
   });
   void refresh();return()=>{active.current=false;version.current++;cancelRequests();subscription.unsubscribe();};
  // The parent remounts this component on account changes.
@@ -61,8 +92,8 @@ function Intake({userId}:{userId:string}){
   if(lock.current)return;if(!active.current)return;lock.current=true;setBusy(true);setError("");setMessage("");
   try{await action();}catch(e){if(active.current)setError(e instanceof Error?e.message:"Unable to complete the request.");}finally{lock.current=false;if(active.current)setBusy(false);}
  }
- function reset(){setResults([]);setSearched(false);setMore(false);setOffset(0);setMessage("");setError("");}
- async function search(nextOffset=0){await perform(async()=>{setResults([]);setSearched(false);const data=await api<{results:Club[];hasMore:boolean}>("historical-clubs",{query:new URLSearchParams({q:name,season,basketballType:category,offset:String(nextOffset)})});setResults(data.results);setOffset(nextOffset);setMore(data.hasMore);setSearched(true);});}
+ function reset(){setResults([]);setDirectoryResults([]);setSearched(false);setMore(false);setOffset(0);setMessage("");setError("");}
+ async function search(nextOffset=0){await perform(async()=>{setResults([]);setDirectoryResults([]);setSearched(false);const data=await api<{results:Club[];hasMore:boolean;directoryResults?:DirectoryClub[]}>("historical-clubs",{query:new URLSearchParams({q:name,season,basketballType:category,offset:String(nextOffset)})});setResults(data.results);setDirectoryResults(data.directoryResults||[]);setOffset(nextOffset);setMore(data.hasMore);setSearched(true);});}
  async function save(body:object){await perform(async()=>{const ack=await api<{id:string;kind:string;status:string}>("claims",{body});const saved=await refresh();if(!confirmCareerClaim(body,ack,saved))throw Error("Claim could not be confirmed. Reload saved history before retrying.");setMessage("Saved privately. Verification is pending; reviews are not unlocked.");});}
  const label=(row:{season_start_year:number;season_end_year:number})=>row.season_start_year===row.season_end_year?String(row.season_start_year):row.season_start_year+"–"+row.season_end_year;
  const field=(title:string,value:string,change:(v:string)=>void,maxLength=100,placeholder="")=><View style={{gap:5}}><Text style={{color:t.foreground,fontWeight:"600"}}>{title}</Text><TextInput accessibilityLabel={title} value={value} onChangeText={change} editable={!busy} maxLength={maxLength} placeholder={placeholder} placeholderTextColor={t.muted} style={{...t.type.ui,...t.type.body,minHeight:t.touch.prominent,borderWidth:1,borderColor:t.border,borderRadius:t.courtside.hero.radius,padding:t.spacing.md,color:t.foreground,backgroundColor:t.input}}/></View>;
@@ -70,6 +101,7 @@ function Intake({userId}:{userId:string}){
  const passport=history?verifiedCareerPassport(history.claims,history.hasMore||historyOffset>0):null;
  const reviewClubs=history?verifiedClubReviewLinks(history.claims):[];
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:t.spacing.lg,paddingBottom:110,gap:t.spacing.lg,maxWidth:680,width:"100%",alignSelf:"center"}}>
+  <CurrentCareerPassport owner={userId}/>
   <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Your playing history</Text>
   <VerifiedClubRoster/>
   {reviewClubs.length ? <View style={{gap:8,padding:t.spacing.md,backgroundColor:t.accentSurface,borderRadius:t.radius.card}}>
@@ -82,7 +114,7 @@ function Intake({userId}:{userId:string}){
   {field("Team name at the time",name,v=>{setName(v);reset();},160)}
   {field("Season",season,v=>{setSeason(v);reset();},24,"2023-24")}
   <Button disabled={busy||name.trim().length<2||!season.trim()} onPress={()=>void search()}>Search historical teams</Button>
-  {searched?<View style={{gap:10}}>{results.length?results.map(row=><View key={row.id} style={{gap:5,paddingVertical:8,borderBottomWidth:1,borderColor:t.border}}><Text style={{color:t.foreground,fontWeight:"800"}}>{row.historical_name}</Text><Text style={{color:t.muted}}>{[row.historical_league,row.historical_division,row.historical_country,row.club_state==="archived"?"Archived":row.club_state==="renamed"?"Renamed":""].filter(Boolean).join(" · ")}</Text><Button secondary disabled={busy} onPress={()=>void save({kind:"claim",id:row.team_id||row.womens_team_id,source:row.team_id?"teams":"womens_teams",season})}>Add pending claim</Button></View>):<Text style={{color:t.muted}}>No historical match. Request your club below.</Text>}<Button secondary disabled={busy||offset===0} onPress={()=>void search(Math.max(0,offset-30))}>Previous results</Button><Button secondary disabled={busy||!more} onPress={()=>void search(offset+30)}>Next results</Button>{offset>=3000?<Text style={{color:t.muted}}>Search limit reached. Refine the name.</Text>:null}</View>:null}
+  {searched?<View style={{gap:10}}>{results.length?results.map(row=><View key={row.id} style={{gap:5,paddingVertical:8,borderBottomWidth:1,borderColor:t.border}}><Text style={{color:t.foreground,fontWeight:"800"}}>{row.historical_name}</Text><Text style={{color:t.muted}}>{[row.historical_league,row.historical_division,row.historical_country,row.club_state==="archived"?"Archived":row.club_state==="renamed"?"Renamed":""].filter(Boolean).join(" · ")}</Text><Button secondary disabled={busy} onPress={()=>void save({kind:"claim",id:row.team_id||row.womens_team_id,source:row.team_id?"teams":"womens_teams",season})}>Add pending claim</Button></View>):<Text style={{color:t.muted}}>No exact historical match.</Text>}{directoryResults.length>0?<View style={{gap:8}}><Text style={{color:t.muted}}>Current directory matches (not verified for this season)</Text>{directoryResults.map(row=><View key={row.source+":"+row.id} style={{gap:5}}><Text style={{color:t.foreground,fontWeight:"800"}}>{row.name}</Text><Text style={{color:t.muted}}>{[row.league_name,row.country].filter(Boolean).join(" · ")}</Text><Button secondary disabled={busy} onPress={()=>void save({kind:"claim",id:row.id,source:row.source,season})}>Add pending claim</Button></View>)}</View>:null}<Button secondary disabled={busy||offset===0} onPress={()=>void search(Math.max(0,offset-30))}>Previous results</Button><Button secondary disabled={busy||!more} onPress={()=>void search(offset+30)}>Next results</Button>{offset>=3000?<Text style={{color:t.muted}}>Search limit reached. Refine the name.</Text>:null}</View>:null}
   <Button secondary disabled={busy} onPress={()=>setMissing(v=>!v)}>{missing?"Hide club request":"Team not listed? Request a club"}</Button>
   {missing?<View style={{gap:10}}>{field("Country",country,setCountry)}{field("City (optional)",city,setCity)}{field("League at the time",league,setLeague,160)}{field("Division (optional)",division,setDivision)}<Button disabled={busy||!name.trim()||!country.trim()||!league.trim()||!season.trim()} onPress={()=>void save({kind:"missing_club",name,country,city,league,division,basketballType:category,season})}>Request historical club</Button></View>:null}
   {busy?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Working…</Text>:null}{error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{error}</Text>:null}{message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}

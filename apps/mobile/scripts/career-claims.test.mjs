@@ -27,7 +27,9 @@ test("native intake is gated and checks session ownership",()=>{
  assert.match(screen,/after\.data\.session\?\.user\.id!==userId/);
  assert.match(screen,/if\(lock\.current\)return/);
  assert.match(screen,/reviews are not unlocked/);
- assert.match(account,/nativeCareerClaimsEnabled \? <AccountRow/);
+ assert.match(account,/title="Manage Career Passport"[^\n]+router\.push\("\/account\/career-history"\)/);
+ assert.match(screen,/nativeCareerClaimsEnabled\?<Intake key=\{account\.user\.id\} userId=\{account\.user\.id\}\/>:<ScrollView[^\n]*<CurrentCareerPassport/);
+ assert.match(screen,/Past-team claims are unavailable in this build\./);
 });
 
 test("account identity changes permanently hide the private intake and reject further actions on that mount",()=>{
@@ -101,4 +103,16 @@ test("career screen bounds both auth checks and cancels on unmount or account ch
  const screen=readFileSync(new URL("../app/account/career-history.tsx",import.meta.url),"utf8");
  assert.equal((screen.match(/await awaitAbortable\(\(\)=>supabase\.auth\.getSession\(\)/g)||[]).length,2);
  assert.match(screen,/setSessionInvalidated\(true\);cancelRequests\(\)/);assert.match(screen,/cancelRequests\(\);subscription\.unsubscribe\(\)/);
+});
+
+import {validCareerReply,verifiedCareerPassport} from "../src/native/careerClaims.ts";
+test("current directory labels are pending-only and never verified passport evidence",()=>{
+ const club={id:"club",name:"Current Club",country:"Example",league_name:null,source:"teams"};
+ assert.equal(validCareerReply({results:[],hasMore:false,directoryResults:[club]},"historical-clubs"),true);
+ assert.equal(validCareerReply({results:[],hasMore:false,directoryResults:[{...club,source:"profiles"}]},"historical-clubs"),false);
+ const row={id:"claim",team_id:"club",womens_team_id:null,season_start_year:2023,season_end_year:2024,verification_status:"pending",historicalClub:null,currentDirectoryClub:{name:"Current Club"}};
+ assert.equal(validCareerReply({claims:[row],missingClubs:[],hasMore:false},"claims"),true);
+ assert.match(careerTimeline([row])[0].name,/season unverified/);
+ assert.equal(verifiedCareerPassport([row],false).clubs,0);
+ assert.equal(validCareerReply({claims:[{...row,verification_status:"verified"}],missingClubs:[],hasMore:false},"claims"),false);
 });

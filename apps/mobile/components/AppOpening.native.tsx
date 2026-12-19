@@ -1,125 +1,89 @@
-import { useCallback, useEffect, useState } from "react";
-import { AppState, Image, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useState } from "react";
+import { Image, StyleSheet, View, AppState, Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { VideoView, useVideoPlayer } from "expo-video";
-import Animated, { FadeInDown, FadeOut, ReduceMotion } from "react-native-reanimated";
+import { requireOptionalNativeModule } from "expo";
+import Animated, { Easing, Keyframe } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
-import { motion } from "../src/motion/config";
+import { isOpeningIcon, openingEffects, openingPalettes, type OpeningIcon } from "../src/native/openingPalette";
 
+// Reuse the original local artwork; no remote assets, playback or fixed wait.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const openingMark = require("../assets/hoopcheck-mark.png");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const openingWordmark = require("../assets/launch-wordmark.png");
+const icons = Platform.OS === "ios" ? requireOptionalNativeModule<{ current: () => Promise<string> }>("HoopcheckIcons") : null;
+let lastConfirmed: OpeningIcon = "Classic";
+let revision = 0;
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro supplies the bundled poster asset ID to Image.
-const poster = require("../assets/launch-globe.webp");
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro supplies the bundled clip asset ID to expo-video.
-const clip = require("../assets/launch-globe.mp4");
-// Raster export of public/hoopcheck-logo.svg with the original alpha and white ink.
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the bundled native image.
-const wordmark = require("../assets/launch-wordmark.png");
-const brandReveal = FadeInDown.duration(420).easing(motion.easeOut).reduceMotion(ReduceMotion.System);
-const color = "#000000";
-const openingExit = FadeOut.duration(motion.fade).easing(motion.easeOut).reduceMotion(ReduceMotion.System);
-let hasPlayedColdOpen = false;
+const logoReveal = new Keyframe({
+  0: { opacity: 1, transform: [{ scale: 1 }] },
+  45: { opacity: 1, transform: [{ scale: 1.045 }], easing: Easing.out(Easing.cubic) },
+  100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.out(Easing.cubic) },
+}).duration(360);
+const wordmarkReveal = new Keyframe({
+  0: { opacity: 0.35, transform: [{ translateY: 5 }] },
+  100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
+}).duration(260);
+const editionReveals = Object.fromEntries(Object.entries(openingEffects).map(([name, effect]) => [name, new Keyframe({
+  0: { opacity: 0, transform: [{ scale: effect.scale }, { rotate: `${effect.rotation}deg` }] },
+  45: { opacity: 0.28, transform: [{ scale: 1 }, { rotate: `${effect.rotation + 6}deg` }], easing: Easing.out(Easing.cubic) },
+  100: { opacity: 0.12, transform: [{ scale: 1.08 }, { rotate: `${effect.rotation + 6}deg` }], easing: Easing.out(Easing.cubic) },
+}).duration(420)]));
 
-function GlobeVideo({ onFailure }: { onFailure: () => void }) {
-  const player = useVideoPlayer(clip, video => {
-    video.muted = true;
-    video.audioMixingMode = "mixWithOthers";
-    video.play();
-  });
-  const [frame, setFrame] = useState(false);
-  useEffect(() => {
-    const status = player.addListener("statusChange", event => {
-      if (event.status === "error") onFailure();
-    });
-    if (player.status === "error") onFailure();
-    return () => status.remove();
-  }, [player, onFailure]);
-  return <VideoView
-    player={player}
-    nativeControls={false}
-    surfaceType="textureView"
-    contentFit="contain"
-    onFirstFrameRender={() => setFrame(true)}
-    style={[StyleSheet.absoluteFill, { opacity: frame ? 1 : 0 }]}
-  />;
-}
-
-export function AppOpening({ ready, disabled = false }: { ready: boolean; disabled?: boolean }) {
+export function AppOpening({ ready, label = "Preparing HoopCheck…", decorative = false }: { ready: boolean; label?: string; decorative?: boolean }) {
   const reduced = useMotionSetting();
-  const [finished, setFinished] = useState(() => hasPlayedColdOpen || ready);
-
+  const [selected, setSelected] = useState<OpeningIcon>(() => lastConfirmed);
   useEffect(() => {
-    hasPlayedColdOpen = true;
-    if (ready || disabled || reduced) setFinished(true);
-  }, [ready, disabled, reduced]);
-
-  useEffect(() => {
-    if (finished || ready || disabled || reduced) return;
-    if (AppState.currentState === "inactive" || AppState.currentState === "background") {
-      setFinished(true);
-      return;
-    }
-    const deadline = setTimeout(() => setFinished(true), 3000);
-    const state = AppState.addEventListener("change", next => {
-      if (next !== "active") setFinished(true);
-    });
-    return () => {
-      clearTimeout(deadline);
-      state.remove();
-    };
-  }, [disabled, finished, ready, reduced]);
-
-  if (finished || ready || disabled || reduced) return null;
-  return <OpeningArtwork />;
-}
-
-function OpeningArtwork() {
-  const { width, height } = useWindowDimensions();
-  const [posterSettled, setPosterSettled] = useState(false);
-  const [decode, setDecode] = useState(false);
-  const handleVideoFailure = useCallback(() => setDecode(false), []);
-
-  useEffect(() => {
-    if (!posterSettled || typeof requestIdleCallback !== "function" || typeof cancelIdleCallback !== "function") return;
-    // Decorative playback must not compete with the first navigation commit.
-    // A busy runtime or one without cancellable idle work keeps the static poster.
+    if (ready || decorative || !icons) return;
     let active = true;
-    const handle = requestIdleCallback(() => {
-      if (active && AppState.currentState === "active") setDecode(true);
-    });
-    return () => {
-      active = false;
-      cancelIdleCallback(handle);
+    let request = 0;
+    const sync = async () => {
+      const local = ++request;
+      const global = ++revision;
+      try {
+        const current = await icons.current();
+        if (!active || local !== request || !isOpeningIcon(current)) return;
+        if (global === revision) lastConfirmed = current;
+        setSelected(current);
+      } catch { /* Keep the last confirmed edition; launch never waits for the icon. */ }
     };
-  }, [posterSettled]);
+    setSelected(lastConfirmed);
+    void sync();
+    const listener = AppState.addEventListener("change", state => { if (state === "active") void sync(); });
+    return () => { active = false; listener.remove(); };
+  }, [ready, decorative]);
 
-  const size = Math.min(width, height * 0.68, 460);
-  return <Animated.View
-    testID="brand-cold-open"
-    pointerEvents="none"
-    accessible={false}
-    accessibilityElementsHidden
-    importantForAccessibility="no-hide-descendants"
-    exiting={openingExit}
-    style={styles.opening}
-  >
-    <StatusBar style="light" />
-    <View style={{ width: size, height: size, marginBottom: -size * 0.025 }}>
-      <Image alt="" source={poster} resizeMethod="resize" onLoadEnd={() => setPosterSettled(true)}
-        style={[StyleSheet.absoluteFill, { width: size, height: size }]} />
-      {decode ? <GlobeVideo onFailure={handleVideoFailure} /> : null}
-    </View>
-    <Animated.View entering={brandReveal}>
-      <Image alt="" source={wordmark} resizeMode="contain" style={{ width: Math.min(width * 0.63, 260), aspectRatio: 1510 / 410, height: undefined }} />
+  if (ready) return null;
+  // The OS launch screen is always Classic black. Keep that background and ink
+  // through authentication; alternate app icons influence only the decorative accent.
+  const palette = openingPalettes.Classic;
+  const effect = openingEffects[selected];
+  return <View testID="brand-app-opening" accessible={!decorative} accessibilityLabel={decorative ? undefined : label}
+    accessibilityElementsHidden={decorative} importantForAccessibility={decorative ? "no-hide-descendants" : "yes"} style={[styles.opening, { backgroundColor: palette.background }]}>
+    <StatusBar style={palette.light ? "dark" : "light"} />
+    {!reduced && !decorative ? <Animated.View key={selected} testID="brand-opening-effect" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+      entering={editionReveals[selected]} style={[styles.effect, { borderColor: effect.accent }, effect.shape === "ring" ? styles.ring : effect.shape === "court" ? styles.court : styles.slash]} /> : null}
+    <Animated.View entering={reduced || decorative ? undefined : logoReveal}>
+      <Image source={openingMark} resizeMode="contain" fadeDuration={0} accessible={false} style={[styles.mark, undefined]} />
     </Animated.View>
-  </Animated.View>;
+    <Animated.View entering={reduced || decorative ? undefined : wordmarkReveal} style={styles.wordmarkPosition}>
+      <Image testID="brand-opening-wordmark" source={openingWordmark} resizeMode="contain" fadeDuration={0} accessible={false} style={[styles.wordmark, { tintColor: palette.ink }]} />
+    </Animated.View>
+  </View>;
 }
 
 const styles = StyleSheet.create({
   opening: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 100,
-    backgroundColor: color,
     alignItems: "center",
     justifyContent: "center",
   },
+  mark: { width: 120, height: 120 },
+  effect: { position: "absolute", width: 180, height: 180, borderWidth: 1, opacity: 0.12 },
+  ring: { borderRadius: 90 },
+  court: { borderRadius: 4 },
+  slash: { width: 202, height: 66, borderLeftWidth: 0, borderRightWidth: 0, borderWidth: 2 },
+  wordmarkPosition: { position: "absolute", top: "50%", marginTop: 68 },
+  wordmark: { width: 180, height: 46 },
 });

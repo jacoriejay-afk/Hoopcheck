@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Logo from "../../../components/Logo";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
+import { DMRetentionReview } from "../../../components/DMRetentionReview";
 import { useLanguage } from "../../../components/LanguageProvider";
 
 type ReportRow = {
@@ -71,6 +72,7 @@ export default function Reports() {
                 <button className="btn dark" onClick={() => void resolve(row.id, "dismissed")}>{t("dismiss")}</button>
                 <Link className="btn dark" href={"/admin/users?q=" + row.profile_id}>{t("openUser")}</Link>
               </div>
+              {process.env.NEXT_PUBLIC_HOOPCHECK_DM_RETENTION_REVIEW_ENABLED === "true" ? <DMRetentionReview reportId={row.id} /> : null}
             </article>
           ))}
         </section>

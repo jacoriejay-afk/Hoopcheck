@@ -4,7 +4,8 @@ import { ModerationAppeal } from "../../components/ModerationAppeal";
 import { SupportTicketResponses } from "../../components/SupportTicketResponses";
 import { readWithDeadline } from "../../src/native/readDeadline";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEntryTheme } from "../../src/theme";
 import { Button, GlassCard, Input } from "../../src/primitives";
@@ -13,17 +14,19 @@ import { useNetwork } from "../../src/native/network";
 import { submitOwnedSupportTicket, correctionTicket, correctionKinds, correctionFields, correctionRecord, type CorrectionKind, type CorrectionField } from "../../src/native/dataCorrection";
 import { supportTopic, supportTopics, type SupportTopic } from "../../src/native/supportTopic";
 import { supabase } from "../../src/lib/supabase";
+import {arenaEnrollmentDraft} from "../../../../lib/team-hq/arena-enrollment-request";
 
 type Ticket={id:string;subject:string;category:string;status:string;created_at:string};
 export default function SupportPage(){
  const {account,loading,retry}=useNativeAccount(),t=useEntryTheme();
- const {topic,reportReel,correctionKind,correctionId}=useLocalSearchParams<{topic?:string;reportReel?:string;correctionKind?:string;correctionId?:string}>();
+ const {topic,reportReel,correctionKind,correctionId,arenaTeam,arenaGame,arenaSetup}=useLocalSearchParams<{topic?:string;reportReel?:string;correctionKind?:string;correctionId?:string;arenaTeam?:string;arenaGame?:string;arenaSetup?:string}>();
+ const arena=arenaEnrollmentDraft(arenaTeam,arenaGame,arenaSetup);
  const correction=process.env.EXPO_PUBLIC_HOOPCHECK_DATA_CORRECTION_ENABLED==="true"?correctionRecord(correctionKind,correctionId):null;
  const reel=typeof reportReel==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reportReel)?reportReel:null;
  if(loading||!account)return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{width:"100%",maxWidth:680,alignSelf:"center",padding:20,gap:12}}> <Text style={{color:t.foreground}}>{loading?"Verifying account…":"Verify your account to view private tickets."}</Text><Button secondary onPress={retry}>Verify access</Button></ScrollView>;
- return <SupportContent key={account.user.id+":"+String(topic)+":"+String(reel)+":"+JSON.stringify(correction)} uid={account.user.id} topic={supportTopic(topic)} reel={reel} correction={correction}/>;
+ return <SupportContent key={account.user.id+":"+String(topic)+":"+String(reel)+":"+JSON.stringify(correction)+":"+JSON.stringify(arena)} arena={arena} uid={account.user.id} topic={supportTopic(topic)} reel={reel} correction={correction}/>;
 }
-function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTopic|null;reel:string|null;correction:ReturnType<typeof correctionRecord>}){
+function SupportContent({uid,topic,reel,correction,arena}:{arena:ReturnType<typeof arenaEnrollmentDraft>;uid:string;topic:SupportTopic|null;reel:string|null;correction:ReturnType<typeof correctionRecord>}){
  const preset = topic ? supportTopics[topic] : null;
  const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
  const [openedTicket,setOpenedTicket]=useState<string|null>(null);
@@ -56,15 +59,16 @@ function SupportContent({uid,topic,reel,correction}:{uid:string;topic:SupportTop
   finally{submitLock.current=false;if(alive.current)setSubmitting(false);}
  }
  const categories=["account","billing","verification","review","privacy","security","technical","team_request","general"] as const;
- const [subject,setSubject]=useState(reel?"Report a HoopFeed Reel":preset?.subject ?? "");
- const [category,setCategory]=useState<(typeof categories)[number]>(reel ? "security" : preset?.category ?? "general");
- const [description,setDescription]=useState(reel?`Reel: https://hoopcheck.online/feed#post-${reel}\nReason: `:"");
+ const [subject,setSubject]=useState(reel?"Report a HoopFeed Reel":arena?.subject ?? preset?.subject ?? "");
+ const [category,setCategory]=useState<(typeof categories)[number]>(reel ? "security" : arena?.category ?? preset?.category ?? "general");
+ const [description,setDescription]=useState(reel?`Reel: https://hoopcheck.online/feed#post-${reel}\nReason: `:arena?.description??"");
  const [saving,setSaving]=useState(false),[feedback,setFeedback]=useState("");
  const inFlight=useRef(false);
  async function submit(){
   if(inFlight.current||submitLock.current||offline)return;
   const cleanSubject=subject.trim(),cleanDescription=description.trim();
   if(cleanSubject.length<3||cleanSubject.length>160||cleanDescription.length<10||cleanDescription.length>5000){setFeedback("Enter a subject of 3–160 characters and an issue description of 10–5,000 characters.");return;}
+  if(arena&&cleanDescription===arena.description.trim()){setFeedback("Add the venue name and a public official source before submitting.");return;}
   if(reel&&cleanDescription===`Reel: https://hoopcheck.online/feed#post-${reel}\nReason:`){setFeedback("Please enter the reason for reporting.");return;}
   inFlight.current=true;setSaving(true);setFeedback("");
   try{

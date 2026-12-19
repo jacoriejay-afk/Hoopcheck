@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated browser fixtures only. */
+const {fulfillUnreadCount}=require("./notification-count-fixture.cjs");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const publishedMatch=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../../lib/game-schedule/release.ts'),'utf8').match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(publishedMatch,'Missing Game Schedule release switch');
+const gameSchedulePublished=publishedMatch[1]==='true';
 const base=process.env.NATIVE_TEST_URL||'http://127.0.0.1:8093';
 if(!['localhost','127.0.0.1'].includes(new URL(base).hostname))throw new Error('Local fixture only');
 const id=n=>`11111111-1111-4111-8111-${String(n).padStart(12,'0')}`;
@@ -40,6 +44,7 @@ async function verify(browser,theme,role='fan',paid=true){
    if(url.pathname==='/rest/v1/rpc/get_public_follow_list' && homeEmpty){
     assert.equal(method,'POST');assert.equal(JSON.parse(body).p_user_id,uid);return json([]);
    }
+   if(url.pathname==="/rest/v1/notifications")return fulfillUnreadCount(route,{uid,token,count:0});
    const table=url.pathname.split('/').pop();
    if(table==='feed_posts' && homeEmpty){
     assert.equal(paid,true);assert.equal(method,'GET');assert.equal(request.headers().authorization,'Bearer '+token);return json([]);
@@ -119,6 +124,18 @@ async function verify(browser,theme,role='fan',paid=true){
  },{token,user,expires});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  try{
+  if(!gameSchedulePublished){
+   homeEmpty=true;
+   await page.goto(`${base}/fan-live?gameId=${id(1)}`);
+   await page.waitForURL(url=>url.pathname==='/dashboard');
+   await page.getByTestId('dashboard-scroll').waitFor();
+   assert.equal(await page.getByRole('heading',{name:'Game center',exact:true}).count(),0);
+   assert.equal(await page.getByTestId('scheduled-game-card').count(),0);
+   assert.ok(!calls.some(c=>/fan_live_games|fan_live_chat|game-predictions/.test(c.path)));
+   assert.deepEqual(errors,[]);
+   console.log(`PASS ${role} ${paid?'paid':'free'}: schedule hold redirects without a fixture request`);
+   return;
+  }
   if(paid&&role==='fan'){
    fixtureUnavailable=true;
    await page.goto(`${base}/fan-live`);
@@ -139,13 +156,16 @@ async function verify(browser,theme,role='fan',paid=true){
    const browse=page.getByRole('link',{name:'Browse schedule',exact:true});
    await browse.waitFor();
    await page.getByText('No upcoming games right now.',{exact:true}).waitFor();
-   const search = page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true});
-   await search.waitFor();
-   assert.equal(await search.count(),1);
+   const header=page.getByTestId('tip-off-clear-header');
+   await header.getByRole('button',{name:'Search',exact:true}).click();
+   await header.getByRole('textbox',{name:'Search basketball directory'}).waitFor();
+   await header.getByRole('button',{name:'Cancel search',exact:true}).click();
    assert.equal(await page.getByTestId('directory-men’s basketball').count(),0);
    const nav=await page.getByTestId('native-tab-bar').boundingBox();
    const scroll=await page.getByTestId('dashboard-scroll').boundingBox();
-   assert.ok(nav&&scroll&&scroll.y+scroll.height<=nav.y+1,'Home scroll content must not be covered by the tab bar');
+   assert.ok(nav&&scroll&&scroll.y+scroll.height>nav.y,'Home viewport must extend beneath the floating dock');
+   const clearance=await page.getByTestId('dashboard-scroll').evaluate(e=>parseFloat(getComputedStyle(e.firstElementChild).paddingBottom));
+   assert.ok(clearance>=73,'Last items must scroll clear of the floating dock');
    await browse.click();
    await page.waitForURL(url=>url.pathname==='/fan-live');
    await page.getByTestId("native-page-header").getByRole("heading",{name:"Game Schedule"}).waitFor();

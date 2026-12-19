@@ -11,8 +11,10 @@ test("only canonical public directory links are shared",()=>{
  assert.equal(publicDirectoryShare("teams",id,"Club\nName").title,"Club Name");
 });
 test("team and league actions retain tap navigation and accessible equivalents",()=>{
- for(const path of ["../components/TeamDirectoryScreen.tsx","../components/LeagueDirectoryScreen.tsx"]){
-  const src=readFileSync(new URL(path,import.meta.url),"utf8");
-  for(const marker of ["onLongPress","onAccessibilityAction","accessibilityActions","publicDirectoryShare","Share.share(payload)","router.push"])assert.ok(src.includes(marker),path+" "+marker);
- }
+ const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+ const team=read("../components/TeamDirectoryScreen.tsx"), wrapper=read("../components/DirectoryContextLink.tsx");
+ for(const marker of ["DirectoryContextLink","onAccessibleDetails","publicDirectoryShare","Share.share(payload)","router.push"])assert.ok(team.includes(marker),marker);
+ for(const marker of ["onLongPress","onAccessibilityAction","accessibilityActions","Link.Trigger"])assert.ok(wrapper.includes(marker),marker);
+ const league=read("../components/LeagueDirectoryScreen.tsx");
+ for(const marker of ["onLongPress","onAccessibilityAction","accessibilityActions","publicDirectoryShare","Share.share(payload)","router.push"])assert.ok(league.includes(marker),marker);
 });

@@ -21,3 +21,29 @@ export function formatNativeRelativeTime(language:NativeLanguage,value:string|nu
  if(typeof Intl.RelativeTimeFormat!=="function")return formatNativeDate(language,date);
  return new Intl.RelativeTimeFormat(nativeLocales[language]??"en-US",{numeric:"auto"}).format(count===0?0:count,unit);
 }
+
+// Feed timestamps stay relative even for older posts; other screens keep
+// their existing absolute-date fallback through formatNativeRelativeTime.
+export function formatNativeFeedPostAge(language:NativeLanguage,value:string,now:number):string{
+ const created=Date.parse(value);
+ if(!Number.isFinite(created)||!Number.isFinite(now))return "";
+ const seconds=Math.max(0,Math.floor((now-created)/1000));
+ if(seconds<60){
+  if(typeof Intl.RelativeTimeFormat==="function")return new Intl.RelativeTimeFormat(nativeLocales[language]??"en-US",{numeric:"auto"}).format(0,"second");
+  return "now";
+ }
+ const [unit,span,short]:[Intl.RelativeTimeFormatUnit,number,string]=seconds>=31_536_000?["year",31_536_000,"y"]:
+  seconds>=2_592_000?["month",2_592_000,"mo"]:seconds>=604_800?["week",604_800,"w"]:
+  seconds>=86_400?["day",86_400,"d"]:seconds>=3_600?["hour",3_600,"h"]:["minute",60,"m"];
+ const amount=Math.floor(seconds/span);
+ if(typeof Intl.RelativeTimeFormat==="function")return new Intl.RelativeTimeFormat(nativeLocales[language]??"en-US",{numeric:"always"}).format(-amount,unit);
+ return formatNativeNumber(language,amount)+short+" ago";
+}
+
+const followingLabels:Record<NativeLanguage,string>={
+ en:"Following",es:"Siguiendo",fr:"Abonnements",de:"Gefolgt",tr:"Takip edilenler",
+ pt:"A seguir",it:"Seguiti",el:"Ακολουθείτε",ar:"أتابعهم",ru:"Подписки",
+ az:"İzlədiklərim",pl:"Obserwowani",zh:"关注",ja:"フォロー中",sr:"Пратите",
+ fi:"Seuratut",he:"במעקב",lt:"Sekami",uk:"Підписки",
+};
+export const followingTabLabel = (language:NativeLanguage) => followingLabels[language] ?? followingLabels.en;

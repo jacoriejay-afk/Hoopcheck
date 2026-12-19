@@ -19,9 +19,9 @@ jobs:
       - name: Run disposable synthetic prerequisite and rollback fixture
         run: |
           set -euo pipefail
-          docker pull postgres:17.12
-          docker image inspect --format '{{json .RepoDigests}}' postgres:17.12
-          container=$(docker run -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$GITHUB_WORKSPACE:/work:ro" postgres:17.12)
+          docker pull public.ecr.aws/docker/library/postgres:17.12
+          docker image inspect --format '{{json .RepoDigests}}' public.ecr.aws/docker/library/postgres:17.12
+          container=$(docker run -d --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$GITHUB_WORKSPACE:/work:ro" public.ecr.aws/docker/library/postgres:17.12)
           trap 'docker rm -f "$container" >/dev/null' EXIT
           for i in $(seq 1 60); do
             if docker exec "$container" pg_isready -U postgres >/dev/null 2>&1; then break; fi

@@ -1,0 +1,93 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import React from "react";
+import { act, create } from "react-test-renderer";
+import ts from "typescript";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+function component(name, { width = 320, fontScale = 1.7, language = "ar" } = {}) {
+  const source = readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8");
+  const js = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS } }).outputText;
+  const exports = {};
+  const mock = {
+    "react": React,
+    "react-native": { Platform: { OS:"ios" }, View: "View", Pressable: "Pressable", useWindowDimensions: () => ({ width, fontScale }) },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ left: 15, right: 11, top: 50 }) },
+    "@expo/vector-icons": { Ionicons: "Ionicons" },
+    "expo-router": { useRouter: () => ({ navigate() {} }), usePathname: () => "/dashboard" },
+    "../src/native/useActiveScreen": { useActiveScreen: () => true },
+    "../src/native/secondaryChrome": { chromeMaximumWidth: 638 },
+    "../src/native/courtChrome": { courtChrome: { ink: "#fff" } },
+    "../src/theme": { useEntryTheme: () => ({ dark: false, chrome: {ink: "#171410"}, background: "#fff", spacing: { xs: 4, sm: 8 }, touch: { prominent: 50 }, courtside: { navigation: { touchTarget: 44, iconSize: 23 } } }) },
+    "../src/native/NativeLanguageProvider": { useNativeLanguage: () => ({ language }) },
+    "../src/native/navigationCopy": { nativeNavigationText: (_, key) => key },
+    "../src/native/featureCopy": { nativeFeatureText: (_, key) => key },
+    "../src/native/languageCopy": { nativeDirection: code => code === "ar" ? "rtl" : "ltr", nativeText: (_, key) => key },
+    "../../../lib/mobile-copy/settings-alert-copy": { settingsAlertText: (_, key) => key },
+    "./GlassSurface": { GlassSurface: "GlassSurface" },
+    "./CourtPress": { CourtPress: "CourtPress" },
+    "./AlertBell": { AlertBell: "AlertBell" },
+    "./BrandLockup": { BrandLockup: "BrandLockup", BrandMark: "BrandMark" },
+    "./BrandHeading": { BrandHeading: "BrandHeading" },
+    "./BrandLogo": { BrandLogo: "BrandLogo" },
+  };
+  new Function("exports", "require", "React", js)(exports, module => { assert.ok(module in mock, module); return mock[module]; }, React);
+  return exports[name];
+}
+
+test("320 dp RTL header fits the original mark independently of the action and safe-area widths", async () => {
+  const Header = component("OrangeIdentityHeader");
+  let tree;
+  await act(async () => { tree = create(React.createElement(Header, { includeTopInset: true, onBack() {} }, React.createElement("CameraAction"))); });
+  const layout = () => tree.root.findAllByType("View").find(node => node.props.onLayout);
+  assert.equal(tree.root.findByType("GlassSurface").props.style.direction, "rtl");
+  assert.equal(tree.root.findByType("GlassSurface").props.edgeTracer, "header");
+  assert.equal(tree.root.findByProps({ testID: "orange-identity-header" }).props.style.paddingLeft, 15);
+  assert.equal(tree.root.findByProps({ testID: "orange-identity-header" }).props.style.paddingTop, 50);
+  assert.ok(tree.root.findByType("BrandMark"));
+  const measure = width => act(async () => layout().props.onLayout({ nativeEvent: { layout: { width } } }));
+  await measure(107);
+  assert.equal(tree.root.findAllByType("BrandLockup").length, 0);
+  await measure(108);
+  assert.ok(tree.root.findByType("BrandLockup"));
+  assert.ok(tree.root.findByType("CameraAction"));
+  assert.equal(tree.root.findByType("AlertBell").props.ink, "#171410");
+  await act(async () => tree.unmount());
+});
+
+test("320 dp scaled RTL page title stays complete and can grow around its trailing action", async () => {
+  const Header = component("NativePageHeader");
+  const title = "إعدادات الملفّ الشخصي وإدارة البيانات";
+  let tree;
+  await act(async () => { tree = create(React.createElement(Header, { title, onBack() {}, trailing: React.createElement("SaveAction") })); });
+  const heading = tree.root.findByType("BrandHeading");
+  assert.equal(heading.props.children, title);
+  assert.equal(heading.props.accessibilityLabel, title);
+  assert.equal(heading.props.style.writingDirection, "rtl");
+  assert.equal(heading.props.numberOfLines, undefined);
+  assert.notEqual(heading.props.allowFontScaling, false);
+  assert.equal(tree.root.findByType("Ionicons").props.name, "chevron-forward");
+  assert.equal(tree.root.findByType("SaveAction").parent.props.style.maxWidth, "40%");
+  assert.equal(tree.root.findByType("GlassSurface").props.style.height, undefined);
+  await act(async () => tree.unmount());
+});
+
+test("floating detail chrome leaves space behind the glass while keeping the status area legible", async () => {
+  const Header = component("NativePageHeader");
+  let tree;
+  await act(async () => { tree = create(React.createElement(Header, { title: "Team profile", overlay: true, onBack() {} })); });
+  const header = tree.root.findByProps({ testID: "native-page-header" });
+  assert.equal(header.props.style.backgroundColor, "transparent");
+  assert.equal(header.props.pointerEvents, "box-none");
+  const status = header.findAllByType("View").find(node => node.props.style?.position === "absolute");
+  assert.equal(status.props.style.height, 50);
+  assert.equal(status.props.style.backgroundColor, "#fff");
+  assert.equal(status.props.pointerEvents, "none");
+  assert.equal(header.findByType("GlassSurface").props.clearChrome, true);
+  await act(async () => {
+    tree.update(React.createElement(Header, { title: "Settings", onBack() {} }));
+  });
+  assert.equal(tree.root.findByProps({ testID: "native-page-header" }).props.style.backgroundColor, "#fff");
+  await act(async () => tree.unmount());
+});

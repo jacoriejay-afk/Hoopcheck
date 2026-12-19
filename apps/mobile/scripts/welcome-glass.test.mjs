@@ -30,12 +30,28 @@ test("eyebrow is available in all 19 languages and large type owns the full colu
   assert.equal(welcomeEditorialLayout(600,1.7).showCourt,false);
   assert.equal(welcomeEditorialLayout(600,1).roomy,true);
 });
-test("guest heading uses approved type, no raster artwork or member route/action",()=>{
+test("guest heading uses approved type, original artwork and no member route/action",()=>{
   const source=readFileSync(new URL("../components/HomeWelcomeBanner.tsx",import.meta.url),"utf8");
-  const guest=source.slice(source.indexOf("if (!member)"),source.indexOf('backgroundColor:"#12100F"'));
+  const guest=source.slice(source.indexOf("if (!member && !pending)"),source.indexOf('\n  const profileLabel ='));
+  assert.ok(guest.length>0);
   assert.match(guest,/<BrandHeading size="hero"/);
   assert.match(guest,/editorial\("label",label\)/);
-  assert.match(guest,/<BrandMark/);
+  assert.match(guest,/<Image accessible=\{false\} source=\{mark\}/);
   assert.match(guest,/accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/);
-  assert.doesNotMatch(guest,/<Image|router\.push|member\.tier/);
+  assert.doesNotMatch(guest,/router\.push|member\.tier/);
+});
+
+test("member Home keeps original artwork and surfaces the same signed-in shortcuts before stories",()=>{
+  const banner=readFileSync(new URL("../components/HomeWelcomeBanner.tsx",import.meta.url),"utf8");
+  const dashboard=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
+  const court=readFileSync(new URL("../components/HomeCourtside.tsx",import.meta.url),"utf8");
+  assert.match(banner,/require\("\.\.\/assets\/appearance\/hoopcheck-wordmark\.png"\)/);
+  assert.match(banner,/require\("\.\.\/assets\/hoopcheck-mark\.png"\)/);
+  assert.match(dashboard,/<HomeSocialShortcuts \/>/);
+  assert.doesNotMatch(dashboard,/currentAccount \? <HomeSocialShortcuts/);
+  assert.ok(dashboard.indexOf("<HomeSocialShortcuts") < dashboard.indexOf("<HomeCourtside refreshVersion"));
+  assert.ok(dashboard.indexOf("<HomeSocialShortcuts") < dashboard.indexOf("<HoopStoriesRail"));
+  assert.match(court,/label: "HoopFeed"[^}]+href: "\/feed"/);
+  assert.match(court,/label: "HoopReels"[^}]+href: "\/reels"/);
+  assert.match(court,/width < 345 \|\| fontScale > 1.25/);
 });

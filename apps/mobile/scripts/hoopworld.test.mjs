@@ -60,3 +60,29 @@ test("HoopWorld binds valid country selections to the exact Search country facet
  assert.match(search,/setTerm\(q\); setCountry\(routeCountry\)/);
  assert.match(search,/searchDirectory\(supabase, term, includePlayers, offsets, controller.signal, \{ country, verifiedOnly \}/);
 });
+
+test("HoopWorld may prefill a known travel country but only the Travel Mode save writes it",async()=>{
+  const {worldTravelCountry,worldRegions}=await import("../src/native/hoopWorld.ts");
+  assert.equal(worldTravelCountry("Azerbaijan"),"AZ");
+  assert.equal(worldTravelCountry("Türkiye"),"TR");
+  assert.equal(worldTravelCountry(["Portugal"]),null);
+  assert.equal(worldTravelCountry("https://example.test"),null);
+  for(const region of worldRegions)for(const country of region.countries)assert.match(worldTravelCountry(country),/^[A-Z]{2}$/);
+  const map=readFileSync(new URL("../components/HoopWorld.tsx",import.meta.url),"utf8");
+  const travel=readFileSync(new URL("../app/account/travel-mode.tsx",import.meta.url),"utf8");
+  assert.match(map,/params:\{worldCountry:highlight.country\}/);
+  assert.doesNotMatch(map,/saveManualTravel|\.upsert\(|\.rpc\(/);
+  assert.match(travel,/pendingHint\.current=null/);
+  assert.match(travel,/onPress=\{\(\)=>void save\(\)\}/);
+});
+
+test("HoopWorld renders the globe by default for both account and Explore entry",()=>{
+ const map=readFileSync(new URL("../components/HoopWorld.tsx",import.meta.url),"utf8");
+ const account=readFileSync(new URL("../app/account/hoopworld.tsx",import.meta.url),"utf8");
+ assert.match(account,/<HoopWorld defaultOpen\/>/);
+ assert.match(map,/defaultOpen=true/);
+ assert.match(map,/useState\(defaultOpen\)/);
+ assert.ok(map.indexOf("expanded:mapOpen")<map.indexOf('testID="hoopworld-globe"'));
+ assert.match(map,/width:"100%",maxWidth:320,aspectRatio:1/);
+ assert.match(map,/<Svg width="100%" height="100%" viewBox="0 0 240 240">/);
+});

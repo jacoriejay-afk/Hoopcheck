@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import ReelWorkspace from "../reel-submissions/ReelWorkspace";
+import { reelSourceHint } from "../../apps/mobile/src/native/reelSubmissionReceipts";
 import { supabase } from "../../lib/supabase";
 import { withHoopChatDeadline } from "../../apps/mobile/src/native/hoopChatLoad";
 import { creatorStudioOwner, createStudioEpoch } from "../../lib/creator-studio-scope";
@@ -12,7 +14,10 @@ const categoryOptions:[Category,string][]=[["media","Media / journalist"],["podc
 const validHttps=(raw:string)=>{try{const u=new URL(raw);return u.protocol==="https:"&&!u.username&&!u.password&&u.hostname.includes(".")&&raw.length<=250;}catch{return false;}};
 
 export default function CreatorStudioPage(){
+  const [section,setSection]=useState<"showcase"|"reels">("showcase");
+  useEffect(()=>{if(new URLSearchParams(window.location.search).get("section")==="reels")setSection("reels");},[]);
   const [userId,setUserId]=useState("");
+  const [canManageReels,setCanManageReels]=useState(false);
   const [accountNormal,setAccountNormal]=useState(true);
   const [publicName,setPublicName]=useState("");
   const [country,setCountry]=useState("");
@@ -36,7 +41,7 @@ export default function CreatorStudioPage(){
     const clear=()=>{
       scope.current.invalidate();
       loadRequest.current?.abort();saveRequest.current?.abort();saveLock.current=null;
-      setUserId("");setProfileReady(false);setAccountNormal(false);setLoading(true);setSaving(false);
+      setUserId("");setCanManageReels(false);setProfileReady(false);setAccountNormal(false);setLoading(true);setSaving(false);
       setPublicName("");setCountry("");setCategory("media");setHeadline("");setDescription("");setWebsite("");setPublished(false);setPubliclyVisible(false);setError("");setNotice("");
     };
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
@@ -54,7 +59,15 @@ export default function CreatorStudioPage(){
       const {data:{session},error:sessionError}=await supabase.auth.getSession();
       if(!current()||signal.aborted)return;
       if(sessionError)throw Error("Unable to verify your session.");
-      if(!session?.user){window.location.replace("/login?returnTo=/creator-studio");return;}
+      if(!session?.user){
+        const params=new URLSearchParams(window.location.search);
+        const reel=params.get("section")==="reels";
+        const posts=params.getAll("post");
+        const post=reelSourceHint(posts.length===1?posts[0]:null);
+        const destination="/creator-studio"+(reel?"?section=reels"+(post?"&post="+encodeURIComponent(post):""):"");
+        window.location.replace("/login?"+new URLSearchParams({returnTo:destination}));
+        return;
+      }
       const verified=await supabase.auth.getUser(session.access_token);
       if(verified.error||!creatorStudioOwner(session.user.id,verified.data.user?.id)||!current()||signal.aborted)throw Error("Verify your account.");
       const uid=session.user.id;
@@ -62,11 +75,20 @@ export default function CreatorStudioPage(){
       const response=await fetch("/api/network/creator-studio",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store",signal});
       const payload=await response.json();
       if(!current()||signal.aborted)return;
+      let pilot=false;
+      if(payload?.profile?.account_type==="player" && process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED!=="true"){
+        try{
+          const result=await supabase.rpc("my_reel_pilot_enabled").setHeader("Authorization","Bearer "+session.access_token).abortSignal(signal);
+          pilot=!result.error && result.data===true;
+        }catch{pilot=false;}
+      }
       const latest=await supabase.auth.getSession();
       if(!current()||signal.aborted)return;
       if(latest.error||!creatorStudioOwner(uid,latest.data.session?.user.id))throw Error("Account changed.");
       if(!response.ok||!creatorStudioOwner(uid,payload.profile?.id)){setError("Creator Studio is unavailable.");setLoading(false);return;}
-      setUserId(uid);setAccountNormal(payload.profile.moderation_status==="normal");setProfileReady(true);
+      setUserId(uid);
+      setCanManageReels((pilot||process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true")&&payload.profile.account_type==="player");
+      setAccountNormal(payload.profile.moderation_status==="normal");setProfileReady(true);
       setPubliclyVisible(payload.creator?.is_published===true&&payload.profile.moderation_status==="normal");
       if(payload.creator){
         const value=payload.creator.category;
@@ -122,7 +144,8 @@ export default function CreatorStudioPage(){
       <p>Launch a basketball creator showcase without changing your account type or subscription. Everything starts as a private draft until you publish.</p>
       <div className="hc-network-hero-actions"><Link className="hc-network-ghost" href="/account#visibility">Main profile privacy</Link>{userId&&publiclyVisible&&<Link className="hc-network-ghost" href={"/creators/"+encodeURIComponent(userId)}>View public showcase</Link>}</div>
     </div><div className="hc-network-score" aria-hidden="true"><span>CREATE</span><strong>HC</strong><small>YOUR STUDIO</small></div></header>
-    {loading?<p className="hc-network-state" role="status">Loading studio…</p>
+    {canManageReels&&<nav aria-label="Creator Studio sections" className="hc-network-hero-actions"><button type="button" className="hc-network-ghost" aria-pressed={section==="showcase"} onClick={()=>setSection("showcase")}>Showcase</button><button type="button" className="hc-network-ghost" aria-pressed={section==="reels"} onClick={()=>setSection("reels")}>Reels</button></nav>}
+    {canManageReels&&section==="reels"?<ReelWorkspace pilot={canManageReels}/>:loading?<p className="hc-network-state" role="status">Loading studio…</p>
       :error&&!profileReady?<section className="hc-network-state" role="alert">{error}</section>
       :<form onSubmit={e=>void save(e)} className="hc-creator-editor">
         <section className="hc-network-panel">

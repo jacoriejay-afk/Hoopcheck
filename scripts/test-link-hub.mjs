@@ -24,7 +24,7 @@ test("bio destinations exist and use native logo/fonts and guest-only nav", () =
 
 import { getWebTabOwner } from "../lib/web-tab-owner.mjs";
 test("web tab ownership follows the app on nested destinations", () => {
-  const cases = {Home:["/","/dashboard","/team-hub","/live-games","/fan-live"],HoopFeed:["/feed","/fan-feed","/reels","/hoopgroups","/team-hub/groups/123"],Search:["/search","/directory","/teams/123","/womens/leagues/123","/players/123","/coaches/123"],Alerts:["/notifications","/messages/123"],Account:["/account/security","/profile","/membership","/settings"]};
+  const cases = {Home:["/","/dashboard","/team-hub","/live-games","/fan-live"],HoopFeed:["/feed","/fan-feed","/reels","/hoopgroups","/team-hub/groups/123"],Search:["/search","/directory","/teams/123","/womens/leagues/123","/players/123","/coaches/123"],Alerts:["/notifications"],HoopChat:["/messages","/messages/123"],Account:["/account/security","/profile","/membership","/settings"]};
   for (const [tab, routes] of Object.entries(cases)) for (const route of routes) assert.equal(getWebTabOwner(route), tab, route);
   for (const route of ["/login","/admin","/team-hub-other","/feedback"]) assert.equal(getWebTabOwner(route), null, route);
 });
@@ -43,4 +43,19 @@ test("courtside remodel retains the public brand, guest nav and tracked signup",
  assert.match(page, /styles\.hubGrid/);
  assert.match(page, /linkIcons\[item\.href\]/);
  assert.match(page, /signupLink\(params\.utm_source\)/);
+});
+
+
+test("bio exposes the confirmed Instagram and Facebook links, and uses an app-style dock with working web destinations", () => {
+  const rootPath = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  const page = rootPath("app/links/page.tsx"), layout = rootPath("app/layout.tsx"), controls = rootPath("app/links/BioLinkControls.tsx");
+  const official = layout.match(/sameAs: \["(https:\/\/www\.instagram\.com\/[^"]+)"\]/)?.[1];
+  assert.equal(official, "https://www.instagram.com/_hoopcheck/");
+  assert.deepEqual([...page.matchAll(/href="(https:[^"]+)"/g)].map(m=>m[1]), [official, "https://www.facebook.com/share/1E2g32zj8o/?mibextid=wwXIfr"]);
+  assert.match(page, /aria-label="Follow HoopCheck"/);
+  assert.ok(page.indexOf("Follow HoopCheck") < page.indexOf("styles.hubGrid"));
+  assert.deepEqual([...controls.matchAll(/label: "([^"]+)", href: "([^"]+)"/g)].map(m=>m.slice(1)),
+    [["Home","/"],["Search","/search"],["HoopFeed","/feed"],["HoopChat","/messages"],["Account","/login"]]);
+  assert.match(controls, /label: "HoopFeed", href: "\/feed", primary: true/);
+  assert.doesNotMatch(page, /App Store|Google Play/);
 });

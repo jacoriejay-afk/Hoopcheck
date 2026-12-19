@@ -11,7 +11,8 @@ import { RecentSearches, useRecentSearches } from "../components/RecentSearches"
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { Platform, ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { supabase } from "../src/lib/supabase";
@@ -108,7 +109,7 @@ export default function CoachesScreen() {
           </>}
           data={items}
           keyExtractor={item => item.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list,Platform.OS==="ios"?{paddingBottom:100}:null]}
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item }) => (
@@ -138,19 +139,19 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   title: { color: theme.foreground, fontSize: 24, fontWeight: "400", fontFamily: "HoopCheckDisplay", marginTop: 5 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },
   searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
-  input: { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.input, borderRadius: theme.radius.control, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
-  searchButton: { backgroundColor: theme.surface, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
-  searchButtonText: { color: theme.foreground, fontWeight: "900" },
+  input: { flex: 1, minWidth: 0, height: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
+  searchButton: { backgroundColor: theme.button, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
+  searchButtonText: { color: theme.onButton, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
   list: { padding: 10, paddingBottom: 12 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: theme.radius.card, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
-  avatar: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.chip, alignItems: "center", justifyContent: "center" },
-  avatarText: { color: theme.onChip, fontSize: 19, fontWeight: "900" },
+  card: { flexDirection: "row", alignItems: "center", paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
+  avatar: { width: 44, height: 44,  alignItems: "center", justifyContent: "center" },
+  avatarText: { color: theme.accentText, fontSize: 31, fontFamily: "HCBarlowCondensed", fontWeight: "900" },
   cardBody: { flex: 1, minWidth: 0 },
   coachName: { color: theme.foreground, fontSize: 16, fontWeight: "900" },
   meta: { color: theme.muted, fontSize: 13, marginTop: 4 },
   website: { color: theme.accent, fontSize: 12, marginTop: 5 },
-  empty: { alignItems: "center", padding: 26, backgroundColor: theme.surface, borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.border },
+  empty: { alignItems: "center", padding: 26, backgroundColor: "transparent", borderRadius: 0, borderBottomWidth: 1, borderColor: theme.border },
   emptyTitle: { color: theme.foreground, fontSize: 17, fontWeight: "900", textAlign: "center" },
   emptyText: { color: theme.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 8 },
   loader: { marginTop: 36 },

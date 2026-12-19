@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readProfileFeedPage, readFollowingFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, deleteOwnedFeedComment, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -344,6 +344,7 @@ test("Checks, bookmarks, polls and deletion pin the initiating caller and reject
    db=>readPollTotals(db,id(1),uid),
    db=>toggleFeedCheck(db,uid,id(1),true),
    db=>deleteOwnedFeedPost(db,uid,id(1)),
+   db=>deleteOwnedFeedComment(db,uid,id(2),id(1)),
  ];
  for(const operation of operations){
    let calls=0,token="fixture-viewer";
@@ -351,7 +352,7 @@ test("Checks, bookmarks, polls and deletion pin the initiating caller and reject
      calls++; assert.equal(new Headers(options.headers).get("Authorization"),"Bearer fixture-viewer");
      token="replacement-viewer";
      const path=new URL(String(input)).pathname;
-     if(path.endsWith("/feed_posts"))return Response.json([{id:id(1)}]);
+     if(path.endsWith("/feed_posts")||path.endsWith("/feed_post_comments"))return Response.json([{id:id(1)}]);
      if(options.method==="DELETE")return new Response(null,{status:204});
      return Response.json([]);
    });
@@ -474,4 +475,124 @@ test('received feed shares are recipient-only reference rows and reject mismatch
   const changed=signedClient(async()=>Response.json([valid]));let reads=0;
   changed.auth.getSession=async()=>({data:{session:{user:{id:reads++===0?uid:id(9)},access_token:'fixture-viewer'}},error:null});
   await assert.rejects(readReceivedFeedShares(changed,uid));
+});
+
+test("owner comment deletion pins comment, post, owner and session and demands an exact receipt", async()=>{
+ const comment=id(5), post=id(6);
+ for(const response of [[{id:comment}],[],[{id:id(9)}],[{id:comment},{id:comment}]]){
+  let calls=0;
+  const db=signedClient(async(input,options)=>{
+   calls++;
+   const url=new URL(String(input));
+   assert.ok(url.pathname.endsWith("/feed_post_comments"));
+   assert.equal(options.method,"DELETE");
+   assert.equal(url.searchParams.get("id"),"eq."+comment);
+   assert.equal(url.searchParams.get("post_id"),"eq."+post);
+   assert.equal(url.searchParams.get("author_id"),"eq."+uid);
+   assert.equal(new Headers(options.headers).get("Authorization"),"Bearer fixture-viewer");
+   return Response.json(response);
+  });
+  if(response.length===1&&response[0].id===comment)await deleteOwnedFeedComment(db,uid,post,comment);
+  else await assert.rejects(deleteOwnedFeedComment(db,uid,post,comment),/could not be deleted/);
+  assert.equal(calls,1);
+  await assert.rejects(deleteOwnedFeedComment(db,uid,post,"invalid"),/Invalid/);
+  assert.equal(calls,1);
+ }
+});
+
+test('following uses the signed viewer graph, approved person posts and owner archives', async () => {
+  const followed=id(98);
+  const calls=[];
+  const db=signedClient(async (input, options)=>{
+    const u=new URL(String(input));calls.push(u);
+    assert.equal(new Headers(options.headers).get('Authorization'),'Bearer fixture-viewer');
+    if (u.pathname.endsWith('/follow_relationships')) {
+      assert.equal(u.searchParams.get('follower_id'),`eq.${uid}`);
+      assert.equal(u.searchParams.get('target_type'),'in.(player,fan)');
+      return Response.json([{follower_id:uid,target_id:followed,target_type:'fan'}]);
+    }
+    if (u.pathname.endsWith('/feed_posts')) {
+      assert.equal(u.searchParams.get('status'),'eq.approved');
+      assert.equal(u.searchParams.get('post_kind'),'neq.story');
+      assert.equal(u.searchParams.get('author_id'),`in.(${uid},${followed})`);
+      return Response.json([{...post(0),author_id:followed},{...post(1)}]);
+    }
+    assert.equal(u.searchParams.get('user_id'),`eq.${uid}`);
+    return Response.json([{post_id:id(1)}]);
+  });
+  const {posts,next}=await readFollowingFeedPage(db,uid,undefined,now);
+  assert.deepEqual(posts.map(row=>row.author_id),[followed]);
+  assert.equal(next,null);
+  assert.equal(calls.length,3);
+});
+test('following lookup errors never fall back to unrelated posts', async () => {
+  for (const body of [
+    [{follower_id:id(99),target_id:id(98),target_type:'fan'}],
+    [{follower_id:uid,target_id:id(98),target_type:'team'}],
+    null,
+  ]) {
+    const paths=[];
+    const db=signedClient(async input=>{paths.push(new URL(String(input)).pathname);return Response.json(body);});
+    await assert.rejects(readFollowingFeedPage(db,uid,undefined,now),/Following unavailable/);
+    assert.deepEqual(paths,['/rest/v1/follow_relationships']);
+  }
+  const db=signedClient(async input=>new URL(String(input)).pathname.endsWith('/follow_relationships')
+    ? Response.json([]):Response.json([{...post(0),author_id:id(98)}]));
+  await assert.rejects(readFollowingFeedPage(db,uid,undefined,now),/Following unavailable/);
+});
+test('following batches preserve the server microsecond timestamp before applying the next cursor', async () => {
+  const graph=Array.from({length:82},(_,i)=>({follower_id:uid,target_id:id(i+200),target_type:'player'}));
+  const base=Array.from({length:21},(_,i)=>({...post(i),created_at:`2026-11-18T11:59:59.${String(900+i).padStart(6,'0')}Z`}));
+  const second={...post(100),author_id:graph.at(-1).target_id,created_at:'2026-11-18T11:59:59.000950Z'};
+  const postsCalls=[];
+  const db=signedClient(async input=>{
+    const u=new URL(String(input));
+    if(u.pathname.endsWith('/follow_relationships'))return Response.json(graph);
+    if(u.pathname.endsWith('/feed_post_archives'))return Response.json([]);
+    postsCalls.push(u);
+    return Response.json(u.searchParams.get('author_id').includes(uid)?base:[second]);
+  });
+  const page=await readFollowingFeedPage(db,uid,undefined,now);
+  assert.equal(postsCalls.length,2);
+  assert.equal(page.posts[0].id,second.id);
+  assert.equal(page.posts.length,20);
+  assert.deepEqual(page.next,{id:base[2].id,created_at:base[2].created_at});
+});
+
+test("profile posts are approved, permanent, exact-author and viewer-archive scoped",async()=>{
+ const calls=[],profile=id(30),rows=Array.from({length:7},(_,i)=>({...post(i),author_id:profile,post_kind:"post"}));
+ const db=signedClient(async input=>{
+   const u=new URL(String(input));calls.push(u);
+   if(u.pathname.endsWith("/rpc/get_public_player_profile"))return Response.json([{id:profile}]);
+   if(u.pathname.endsWith("/user_blocks"))return Response.json([]);
+   if(u.pathname.endsWith("/feed_posts"))return Response.json(rows);
+   if(u.pathname.endsWith("/feed_post_archives"))return Response.json([{post_id:rows[0].id,user_id:uid}]);
+   throw Error("unexpected query");
+ });
+ const page=await readProfileFeedPage(db,uid,profile);
+ assert.deepEqual(page.posts.map(p=>p.id),rows.slice(1,6).map(p=>p.id));
+ assert.deepEqual(page.next,{id:rows[5].id,created_at:rows[5].created_at});
+ const query=calls.find(u=>u.pathname.endsWith("/feed_posts")).searchParams;
+ assert.equal(query.get("author_id"),"eq."+profile);
+ assert.equal(query.get("status"),"eq.approved");
+ assert.equal(query.get("expires_at"),"is.null");
+ assert.equal(query.get("post_kind"),"neq.story");
+ assert.equal(query.get("limit"),"7");
+ assert.equal(calls.filter(u=>u.pathname.endsWith("/rpc/get_public_player_profile")).length,2);
+ assert.equal(calls.find(u=>u.pathname.endsWith("/feed_post_archives")).searchParams.get("user_id"),"eq."+uid);
+ await readProfileFeedPage(db,uid,profile,page.next);
+ assert.match(calls.filter(u=>u.pathname.endsWith("/feed_posts"))[1].searchParams.getAll("or")[1],/id.lt/);
+});
+test("profile posts fail closed for hidden profile, block, wrong author, story or foreign archive",async()=>{
+ const profile=id(30);
+ for(const bad of ["hidden","block","author","story","expiry","archive"]) {
+  const db=signedClient(async input=>{
+   const u=new URL(String(input));
+   if(u.pathname.endsWith("/rpc/get_public_player_profile"))return Response.json(bad==="hidden"?[]:[{id:profile}]);
+   if(u.pathname.endsWith("/user_blocks"))return Response.json(bad==="block"?[{blocked_id:profile}]:[]);
+   if(u.pathname.endsWith("/feed_posts"))return Response.json([{...post(1),author_id:bad==="author"?uid:profile,post_kind:bad==="story"?"story":"post",expires_at:bad==="expiry"?now.toISOString():null}]);
+   return Response.json(bad==="archive"?[{user_id:profile,post_id:id(1)}]:[]);
+  });
+  await assert.rejects(readProfileFeedPage(db,uid,profile),/Profile/);
+ }
 });

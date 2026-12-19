@@ -2,29 +2,31 @@ import { BrandHeading } from "./BrandHeading";
 import { useEditorialType } from "../src/editorialType";
 import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useEntryTheme } from "../src/theme";
 
-export function GroupMasthead({ eyebrow, title, description, emblem }: {
-  eyebrow: string; title: string; description?: string; emblem?: ReactNode;
+export function GroupMasthead({ eyebrow, title, description, emblem, variant }: {
+  eyebrow: string; title: string; description?: string; emblem?: ReactNode; variant?: "fanCourt";
 }) {
   const type=useEditorialType();
-  return <View style={{ borderRadius: 18, borderCurve: "continuous", overflow: "hidden", borderWidth: 1, borderColor: "#603828", backgroundColor: "#161316" }}>
-    <LinearGradient colors={["#141317", "#301A13", "#211716"]} start={{ x: 0, y: .65 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-    <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", end: -40, top: -54, width: 172, height: 172, borderRadius: 86, borderWidth: 1, borderColor: "#78412A", alignItems: "center", justifyContent: "center" }}>
-      <View style={{ height: 106, width: 106, borderRadius: 53, borderWidth: 1, borderColor: "#78412A" }} />
+  const fanCourt = variant === "fanCourt";
+  const theme = useEntryTheme();
+  return <View style={{ overflow:"hidden", borderBottomWidth:StyleSheet.hairlineWidth, borderBottomColor:theme.border }}>
+    <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", end: -40, top: -54, width: 172, height: 172, borderRadius: 86, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ height: 106, width: 106, borderRadius: 53, borderWidth: 1, borderColor: theme.border }} />
     </View>
-    <View style={{ paddingHorizontal: 16, paddingVertical: 16, flexDirection: "row", alignItems: "center", gap: 12 }}>
+    {fanCourt ? <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", end: -25, top: 18, width: 106, height: 132, borderRadius: 14, borderWidth: 1, borderColor: theme.border, transform: [{ rotate: "-10deg" }] }} /> : null}
+    <View style={{ paddingHorizontal: fanCourt ? 20 : 16, paddingVertical: fanCourt ? 26 : 16, flexDirection: "row", alignItems: "center", gap: 12 }}>
       <View style={{ minWidth: 0, flex: 1, gap: 6 }}>
-        <Text style={{...type("label",eyebrow),letterSpacing:1.05,color:"#FFAC78"}}>{eyebrow}</Text>
-        <BrandHeading accessibilityRole="header" accessibilityLabel={title} size="page" tone="#FFFAF7">{title}</BrandHeading>
-        {description ? <Text style={{ color:"#E1D3CE",...type("body",description) }}>{description}</Text> : null}
+        <Text style={{...type("label",eyebrow),letterSpacing:1.05,color:theme.accentText}}>{eyebrow}</Text>
+        <BrandHeading accessibilityRole="header" accessibilityLabel={title} size="hero" tone={theme.foreground}>{title}</BrandHeading>
+        {description ? <Text style={{ ...type("body",description),color:theme.muted }}>{description}</Text> : null}
       </View>
-      <View style={{ minHeight: 48, minWidth: 48, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#312019", borderWidth: 1, borderColor: "#78412A" }}>
-        {emblem ?? <Ionicons accessible={false} name="basketball-outline" size={25} color="#FFAC78" />}
+      <View style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" }}>
+        {emblem ?? <Ionicons accessible={false} name="basketball-outline" size={25} color={theme.accentText} />}
       </View>
     </View>
+    {fanCourt ? <View accessible={false} style={{ height: 3, backgroundColor: "#FF5A1F" }} /> : null}
   </View>;
 }
 

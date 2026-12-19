@@ -66,6 +66,7 @@ class HoopcheckHighlightRendererModule : Module() {
     Name("HoopcheckHighlightRenderer")
     Function("supportsUnicodeOverlay") { true }
     Function("supportsRotatedOverlay") { true }
+    Function("supportsAdvancedOverlay") { true }
     AsyncFunction("muteReelSource") { input: String, output: String, promise: Promise ->
       handler.post { reelRenderer.begin(appContext.reactContext?.applicationContext, listOf(input), output, promise, true) }
     }
@@ -165,14 +166,24 @@ class HoopcheckHighlightRendererModule : Module() {
   }
 
   private val tints = mapOf("original" to Color.TRANSPARENT, "golden" to Color.argb(36,255,175,80), "arena" to Color.argb(30,80,139,255), "court" to Color.argb(26,255,87,51), "night" to Color.argb(48,36,44,80))
-  private val stickerLabels = mapOf("" to "", "bucket" to "BUCKET", "andone" to "AND ONE", "clutch" to "CLUTCH", "defense" to "LOCKDOWN", "three" to "3 POINTS", "work" to "WORK MODE")
+  private val stickerLabels = mapOf("" to "", "bucket" to "BUCKET", "andone" to "AND ONE", "clutch" to "CLUTCH", "defense" to "LOCKDOWN", "three" to "3 POINTS", "work" to "WORK MODE", "emoji_ball" to "🏀", "emoji_fire" to "🔥", "emoji_trophy" to "🏆", "emoji_star" to "⭐")
   private val stickerY = mapOf("upper" to 260f, "middle" to 598f, "lower" to 936f)
+  private fun stickerOrigin(position: String): Pair<Float, Float>? {
+    stickerY[position]?.let { return 192f to it }
+    if (!position.startsWith("xy:")) return null
+    val fields=position.removePrefix("xy:").split(',')
+    if(fields.size!=2)return null
+    val x=fields[0].toIntOrNull()?:return null
+    val y=fields[1].toIntOrNull()?:return null
+    if(x !in 234..766 || y !in 33..967 || position!="xy:$x,$y")return null
+    return (x*720f/1000-168f) to (y*1280f/1000-42f)
+  }
   private val titles = mapOf("none" to "", "gameday" to "GAME DAY", "training" to "TRAINING", "highlight" to "HIGHLIGHT", "spotlight" to "PLAYER SPOTLIGHT", "scoreboard" to "SCOREBOARD", "stats" to "PLAYER STATS")
   private fun begin(input: String, output: String, promise: Promise, preset: String = "none", caption: String = "", filter: String = "original", startMs: Int = 0, endMs: Int = -1, speed: Int = 100, stickerId: String = "", stickerPosition: String = "middle", drawing: List<String> = emptyList(), floatingText: List<String> = emptyList(), spotlight: List<String> = emptyList()) {
     try { parseSpotlight(spotlight); require(spotlight.isEmpty() || (startMs == 0 && endMs == -1 && speed == 100)) } catch (_: Exception) { reject(promise); return }
     try { validateFloatingText(floatingText) } catch (_: Exception) { reject(promise); return }
     try { parseDrawing(drawing) } catch (_: Exception) { reject(promise); return }
-    if (stickerId !in stickerLabels || stickerPosition !in stickerY) { reject(promise); return }
+    if (stickerId !in stickerLabels || stickerOrigin(stickerPosition)==null) { reject(promise); return }
     if (speed !in setOf(50,100,150,200)) { reject(promise); return }
     if (startMs < 0 || !(endMs == -1 && startMs == 0 || endMs in 500..60000 && startMs <= endMs - 500)) { reject(promise); return }
     if (filter !in tints || preset !in titles || !validOverlayText(caption, 40)) { reject(promise); return }
@@ -241,20 +252,21 @@ class HoopcheckHighlightRendererModule : Module() {
       if (job.floatingText.isNotEmpty()) {
         val f=job.floatingText; val canvas=Canvas(logo); val x=f[1].toInt()*720f/1000; val y=f[2].toInt()*1280f/1000
         val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(209,0,0,0) }
-        canvas.save(); canvas.rotate(if (f.size == 6) f[5].toFloat() else 0f, x, y)
+        canvas.save(); canvas.rotate(if (f.size >= 6) f[5].toFloat() else 0f, x, y)
         canvas.drawRoundRect(x-180,y-40,x+180,y+40,12f,12f,paint)
-        paint.color=textColors.getValue(f[3]); paint.textSize=minOf(f[4].toFloat(),332f/f[0].length.coerceAtLeast(1)); paint.textAlign=Paint.Align.CENTER
-        if (f[0].all { it.code in 32..126 }) canvas.drawText(f[0],x,y-(paint.ascent()+paint.descent())/2,paint)
-        else drawShapedOverlay(canvas,f[0],x-168f,y-40f,336,80f,f[4].toFloat(),textColors.getValue(f[3]),true)
+        paint.color=textColors.getValue(f[3]); paint.textSize=minOf(f[4].toFloat(),332f/f[0].length.coerceAtLeast(1)); val alignment=f.getOrNull(6)?:"center"; paint.textAlign=when(alignment){"left"->Paint.Align.LEFT;"right"->Paint.Align.RIGHT;else->Paint.Align.CENTER}
+        val textX=when(alignment){"left"->x-168f;"right"->x+168f;else->x}
+        if (f[0].all { it.code in 32..126 }) canvas.drawText(f[0],textX,y-(paint.ascent()+paint.descent())/2,paint)
+        else drawShapedOverlay(canvas,f[0],x-168f,y-40f,336,80f,f[4].toFloat(),textColors.getValue(f[3]),true,alignment)
         canvas.restore()
       }
       if (job.stickerId.isNotEmpty()) {
-        val canvas = Canvas(logo); val y = stickerY.getValue(job.stickerPosition)
+        val canvas = Canvas(logo); val (x,y) = requireNotNull(stickerOrigin(job.stickerPosition))
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        canvas.drawRoundRect(192f,y,528f,y+84f,20f,20f,paint)
-        paint.color = Color.rgb(200,75,18); canvas.drawRoundRect(195f,y+3f,525f,y+81f,17f,17f,paint)
+        canvas.drawRoundRect(x,y,x+336f,y+84f,20f,20f,paint)
+        paint.color = Color.rgb(200,75,18); canvas.drawRoundRect(x+3f,y+3f,x+333f,y+81f,17f,17f,paint)
         paint.color = Color.WHITE; paint.textSize = 38f; paint.typeface = Typeface.DEFAULT_BOLD; paint.textAlign = Paint.Align.CENTER
-        canvas.drawText(stickerLabels.getValue(job.stickerId),360f,y+42f-(paint.ascent()+paint.descent())/2,paint)
+        if(job.stickerId.startsWith("emoji_"))drawShapedOverlay(canvas,stickerLabels.getValue(job.stickerId),x+8f,y,320,84f,50f,Color.WHITE,true) else canvas.drawText(stickerLabels.getValue(job.stickerId),x+168f,y+42f-(paint.ascent()+paint.descent())/2,paint)
       }
       val title = titles.getValue(job.preset)
       if (title.isNotEmpty() || job.caption.isNotEmpty()) {
@@ -345,10 +357,14 @@ class HoopcheckHighlightRendererModule : Module() {
   }
 
   // StaticLayout shapes complex scripts and uses platform bidi and emoji/font fallback.
-  private fun drawShapedOverlay(canvas: Canvas, value: String, left: Float, top: Float, width: Int, height: Float, size: Float, color: Int, centered: Boolean) {
+  private fun drawShapedOverlay(canvas: Canvas, value: String, left: Float, top: Float, width: Int, height: Float, size: Float, color: Int, centered: Boolean, alignment: String? = null) {
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color=color; textSize=size; typeface=Typeface.DEFAULT }
     fun layout(): StaticLayout = StaticLayout.Builder.obtain(value,0,value.length,paint,width)
-      .setAlignment(if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
+      .setAlignment(when(alignment) {
+        "left" -> if(TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(value,0,value.length)) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
+        "right" -> if(TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(value,0,value.length)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
+        else -> if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
+      })
       .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR).setIncludePad(true).build()
     var shaped=layout()
     while ((shaped.lineCount > 1 || shaped.height > height) && paint.textSize > 6f) { paint.textSize -= 1f; shaped=layout() }
@@ -358,8 +374,9 @@ class HoopcheckHighlightRendererModule : Module() {
 
   private fun validateFloatingText(f: List<String>) {
     if (f.isEmpty()) return
-    require(f.size in 5..6 && f[0].isNotBlank() && validOverlayText(f[0], 24))
-    if (f.size == 6) require(requireNotNull(f[5].toIntOrNull()).let { it in -180..180 || it in setOf(225,270,315) })
+    require(f.size in 5..7 && f[0].isNotBlank() && validOverlayText(f[0], 24))
+    if (f.size >= 6) require(requireNotNull(f[5].toIntOrNull()).let { it in -180..180 || it in setOf(225,270,315) })
+    if(f.size==7)require(f[6] in setOf("left","center","right"))
     require(requireNotNull(f[1].toIntOrNull()) in 250..750 && requireNotNull(f[2].toIntOrNull()) in 200..800 && f[3] in textColors && f[4].toIntOrNull() in setOf(24,32,40))
   }
 

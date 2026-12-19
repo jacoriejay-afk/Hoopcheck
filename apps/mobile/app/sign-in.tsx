@@ -1,14 +1,15 @@
-import { orangeIdentity } from "../components/OrangeIdentityHeader";
-import { GlassSurface } from "../components/GlassSurface";
+import { BrandHeading } from "../components/BrandHeading";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { nativeText,nativeDirection,type NativeLanguageKey } from "../src/native/languageCopy";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import AppleSignIn from "../components/AppleSignIn";
 import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
+import { consumeSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { consumeCareerSignup } from "../src/native/careerSignup";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
+import { rememberRecoveryEmail } from "../src/native/recoveryEmail";
 import { takeDestination } from "../src/native/pendingDestination";
 import { Input, Button } from "../src/primitives";
 import { BrandLockup } from "../components/BrandLockup";
@@ -16,7 +17,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import {accountPickerKey,parseRememberedEmails,rememberEmail} from "../../../lib/auth/remembered-accounts";
 import { useEffect, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { Link, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -36,24 +38,36 @@ export default function SignInScreen() {
   function updateBusy(value: boolean) { inFlight.current = value; setBusy(value); }
   const [showPassword, setShowPassword] = useState(false);
   const [remember,setRemember]=useState(false),[accounts,setAccounts]=useState<string[]>([]);
+  const [formError, setFormError] = useState("");
   useEffect(()=>{let active=true;void AsyncStorage.getItem(accountPickerKey).then(value=>{if(active)setAccounts(parseRememberedEmails(value));}).catch(()=>{});return()=>{active=false;};},[]);
 
   async function signIn() {
     if (inFlight.current) return;
     if (supabaseConfigurationError) { Alert.alert("Setup required", supabaseConfigurationError); return; }
-    if (!email.trim() || !password) { Alert.alert(t("signIn"), t("missingCredentials")); return; }
+    if (!email.trim() || !password) { setFormError(t("missingCredentials")); return; }
+    const signInEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signInEmail)) { setFormError("Enter the email address you use for HoopCheck."); return; }
+    setFormError("");
     updateBusy(true);
     let stage: "authentication" | "profile" = "authentication";
     try {
       const captchaToken = await captcha.requestToken();
-      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password, ...(captchaToken ? { options: { captchaToken } } : {}) });
+      const { data, error } = await supabase.auth.signInWithPassword({ email: signInEmail, password, ...(captchaToken ? { options: { captchaToken } } : {}) });
       if (error) throw error;
       if (!data.user) throw new Error("Sign-in did not return an account. Please try again.");
       if(remember){try{await AsyncStorage.setItem(accountPickerKey,JSON.stringify(rememberEmail(parseRememberedEmails(await AsyncStorage.getItem(accountPickerKey)),email)));}catch{}}
       stage = "profile";
       const profile = data.user ? await supabase.from("profiles").select("username,account_type").eq("id", data.user.id).maybeSingle() : null;
       recordFreshSignIn(data.user.id);
-      if (nativeCareerClaimsEnabled && profile?.data?.account_type === "player" && profile.data.username?.trim() && await consumeCareerSignup(AsyncStorage, data.user.id)) {
+      if (!profile?.error && profile?.data?.username?.trim() && await consumeSignupMembership(AsyncStorage, data.user.id)) {
+        const careerNext=nativeCareerClaimsEnabled&&profile.data.account_type==="player";
+        if(careerNext)await consumeCareerSignup(AsyncStorage,data.user.id);
+        const {data:{session}}=await supabase.auth.getSession();
+        if(session?.user.id!==data.user.id)return;
+        const destination=takeDestination();
+        if(destination)router.replace(destination as "/dashboard");
+        else router.replace(signupMembershipRoute(careerNext));
+      } else if (nativeCareerClaimsEnabled && profile?.data?.account_type === "player" && profile.data.username?.trim() && await consumeCareerSignup(AsyncStorage, data.user.id)) {
         const {data:{session}} = await supabase.auth.getSession();
         if (session?.user.id !== data.user.id) return;
         router.replace((takeDestination() ?? "/account/career-history") as "/account/career-history");
@@ -61,8 +75,13 @@ export default function SignInScreen() {
         router.replace((profile?.data && !profile.data.username?.trim() ? "/choose-username" : takeDestination() ?? "/dashboard") as "/dashboard");
       }
     } catch (error) {
-      const detail = error instanceof Error ? error.message : "Please try again.";
-      Alert.alert(stage === "authentication" ? "Authentication failed" : "Profile loading failed", detail);
+      const code = error && typeof error === "object" && "code" in error ? error.code : null;
+      setFormError(stage === "profile" ? "Your profile could not load. Try again."
+        : code === "invalid_credentials" ? "Check your email and password. If you signed up with Google or Apple, use that button below."
+        : code === "email_not_confirmed" ? "Open your HoopCheck confirmation email, then sign in again."
+        : code === "captcha_failed" ? "The security check didn’t finish. Tap Sign in to try again."
+        : code === "over_request_rate_limit" ? "Too many attempts. Wait a few minutes before trying again."
+        : "Couldn’t sign in. Check your connection and try again.");
     } finally { updateBusy(false); }
   }
 
@@ -89,31 +108,31 @@ export default function SignInScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scroll,{direction:nativeDirection(language)}]}>
-          <GlassSurface solid style={[styles.brand,{backgroundColor:orangeIdentity.header,borderWidth:0}]}>
-            <BrandLockup size={48} ink={orangeIdentity.headerInk} monochrome />
-          </GlassSurface>
+          <View style={[styles.brand,{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}]}>
+            <BrandLockup size={48} ink={theme.foreground} monochrome />
+          </View>
           <View style={styles.container}>
-            <Text accessibilityRole="header" style={styles.title}>{t("welcomeBack")}</Text>
+            <BrandHeading accessibilityRole="header" size="hero">{t("welcomeBack")}</BrandHeading>
             <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
             <LanguagePicker value={language} onChange={setGuestLanguage} disabled={busy}/>
             {accounts.length>0?<View style={{gap:8}}><Text style={styles.label}>{t("chooseAccount")}</Text>{accounts.map(account=><Button secondary key={account} disabled={busy} onPress={()=>{setEmail(account);setPassword("");}}>{account}</Button>)}<Button secondary disabled={busy} onPress={()=>{setEmail("");setPassword("");setRemember(false);}}>{t("anotherAccount")}</Button><Button secondary disabled={busy} onPress={()=>{void AsyncStorage.removeItem(accountPickerKey).then(()=>{setAccounts([]);setRemember(false);}).catch(()=>Alert.alert(t("forgetError")));}}>{t("forgetAccounts")}</Button></View>:null}
             <Text style={styles.label}>{t("email")}</Text>
             <View style={styles.field}>
               <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>
-              <Input autoCapitalize="none" autoComplete="email" keyboardType="email-address"
-                value={email} onChangeText={setEmail} placeholder="you@example.com"
+              <Input autoCapitalize="none" autoCorrect={false} {...(Platform.OS==="ios"?{textContentType:"username" as const}:{autoComplete:"username" as const})} keyboardType="email-address"
+                value={email} editable={!busy} onChangeText={value=>{setEmail(value);setFormError("");}} placeholder="you@example.com"
                 placeholderTextColor={theme.muted} style={[styles.input,{writingDirection:"ltr",textAlign:"left"}]} accessibilityLabel={t("email")}/>
             </View>
             <Pressable accessibilityRole="checkbox" accessibilityState={{checked:remember,disabled:busy}} disabled={busy} onPress={()=>setRemember(v=>!v)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.foreground}}>{remember?"✓ ":""}{t("rememberEmail")}</Text></Pressable>
             <View style={styles.passwordHeader}>
               <Text style={styles.label}>{t("password")}</Text>
-              <Link href="/forgot-password" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.link}>{t("forgotPassword")}</Text></Pressable></Link>
+              <Pressable accessibilityRole="link" disabled={busy} onPress={()=>{rememberRecoveryEmail(email);router.push("/forgot-password");}} style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.link}>{t("forgotPassword")}</Text></Pressable>
             </View>
             <View style={styles.field}>
               <Ionicons name="lock-closed-outline" size={20} color={theme.accentSoft}/>
-              <Input value={password} onChangeText={setPassword}
+              <Input value={password} editable={!busy} autoCapitalize="none" autoCorrect={false} onChangeText={value=>{setPassword(value);setFormError("");}}
                 placeholder={t("password")} placeholderTextColor={theme.muted}
-                secureTextEntry={!showPassword} autoComplete="password"
+                secureTextEntry={!showPassword} {...(Platform.OS==="ios"?{textContentType:"password" as const}:{autoComplete:"current-password" as const})} returnKeyType="go" onSubmitEditing={()=>void signIn()}
                 style={[styles.input,{textAlign:nativeDirection(language)==="rtl"?"right":"left"}]} accessibilityLabel={t("password")}/>
               <Pressable accessibilityRole="button"
                 accessibilityLabel={showPassword ? t("hidePassword") : t("showPassword")}
@@ -123,6 +142,7 @@ export default function SignInScreen() {
                   size={21} color={theme.foreground}/>
               </Pressable>
             </View>
+            {formError?<Text accessibilityRole="alert" style={{color:theme.accentText,marginTop:12}}>{formError}</Text>:null}
             <Button onPress={signIn} disabled={busy} style={({pressed}) => [
               styles.button, (pressed || busy) && styles.buttonDim,
             ]}>
@@ -149,15 +169,14 @@ export default function SignInScreen() {
 }
 
 const createStyles = (theme: EntryTheme) => StyleSheet.create({
-  safeArea: { flex:1, backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground }, flex:{flex:1},
+  safeArea: { flex:1, backgroundColor:theme.background }, flex:{flex:1},
   scroll: { flexGrow:1, justifyContent:"flex-start", paddingHorizontal:24, paddingTop:24, paddingBottom:26, width:"100%", maxWidth:480, alignSelf:"center" },
-  brand: { alignItems:"center", marginTop:4, marginBottom:18, paddingVertical:12,gap:10,borderRadius:24 },
+  brand: { alignItems:"flex-start", marginTop:4, marginBottom:18, paddingVertical:18,gap:10 },
   container: { paddingVertical:12 },
-  title: { color:theme.foreground, fontSize:28, lineHeight:34, fontWeight:"700", fontFamily:theme.type.ui.fontFamily },
   subtitle: { color:theme.muted, fontSize:13, lineHeight:19, marginTop:3, marginBottom:10 },
   label: { color:theme.foreground, fontSize:13, fontWeight:"600", marginBottom:7, marginTop:13 },
-  field: { minHeight:50, borderWidth:1, borderColor:theme.border,
-    borderRadius:theme.radius.control, backgroundColor:theme.input, paddingStart:13, paddingEnd:4,
+  field: { minHeight:50, borderBottomWidth:StyleSheet.hairlineWidth, borderColor:theme.border,
+    backgroundColor:"transparent", paddingStart:4, paddingEnd:4,
     flexDirection:"row", alignItems:"center", gap:8 },
   input: { flex:1, minWidth:0, borderWidth:0, minHeight:48, paddingHorizontal:0,
     backgroundColor:"transparent", color:theme.foreground, fontSize:15 },

@@ -7,10 +7,14 @@ import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {composerText,type FeedComposerKey} from "../../../lib/mobile-copy/feed-composer-copy";
 import { firstPartyJsonFetch, firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import { useEffect, useRef, useState } from "react";
+import Animated,{FadeInDown} from "react-native-reanimated";
+import {useMotionSetting} from "../src/motion/Provider";
+import {useHaptics} from "../src/native/haptics";
 import { Pressable, Share, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {useEditorialType} from "../src/editorialType";
 import { useEntryTheme } from "../src/theme";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { supabase } from "../src/lib/supabase";
 import { visibleConnections, type PublicConnection } from "../src/native/connectionPresentation";
 import { repostFeedPost, sendFeedShare } from "../src/native/feedClient";
@@ -19,6 +23,7 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
   const {language}=useNativeLanguage();const ct=(key:FeedComposerKey)=>composerText(language,key);
   const feedback=(key:SocialFeedbackKey)=>socialFeedbackText(language,key);
   const theme=useEntryTheme(),type=useEditorialType();
+  const reduced=useMotionSetting(),haptic=useHaptics();
   const [people,setPeople]=useState<PublicConnection[]>([]);
   const [loading,setLoading]=useState(true);
   const [quote, setQuote] = useState("");
@@ -62,7 +67,7 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
       if(!live.current||!active())return;
       await sendFeedShare(origin,bearer,postId,recipient,controller.signal,firstPartyJsonFetch);
       await token();
-      if(!controller.signal.aborted&&live.current&&active())setSent(old=>[...old,recipient]);
+      if(!controller.signal.aborted&&live.current&&active()){setSent(old=>[...old,recipient]);haptic("check");}
     }catch{if(live.current&&active())setError("shareUnconfirmed");}
     finally{clearTimeout(timer);delivery.current=null;sending.current=false;if(live.current&&active())setBusy(false);}
   }
@@ -89,7 +94,8 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
     catch{if(live.current&&active())setError("link");}
   }
   const matches=people.filter(row=>(row.display_name||"").toLowerCase().includes(query.trim().toLowerCase())).slice(0,30);
-  return <View style={{direction:nativeDirection(language),gap:8,padding:10,borderRadius:14,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
+  return <View style={{direction:nativeDirection(language),gap:12,padding:8,backgroundColor:theme.surface}}>
+    <View accessible={false} style={{alignSelf:"center",width:36,height:4,borderRadius:2,backgroundColor:theme.border}}/>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text accessibilityRole="header" style={{color:theme.foreground,...type("name",ct("sharePost")),flex:1,minWidth:0}}>{ct("sharePost")}</Text><Pressable accessibilityRole="button" accessibilityLabel={ct("closeShare")} onPress={onClose} style={{minWidth:44,minHeight:44,flexShrink:0,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={22} color={theme.muted}/></Pressable></View>
     <View style={{padding:9,borderRadius:10,backgroundColor:theme.background,gap:3}}><Text style={{color:theme.foreground,fontWeight:"800"}} numberOfLines={1}>{author}</Text><Text style={{color:theme.muted,fontSize:12}} numberOfLines={2}>{preview||"HoopFeed post"}</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={ct("shareLink")} onPress={()=>void shareLink()} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><Ionicons name="share-outline" size={20} color={theme.accent}/><Text style={{color:theme.accent,fontWeight:"700"}}>{ct("shareLink")}</Text></Pressable>
@@ -103,8 +109,8 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
     </View>}
     <Text style={{color:theme.foreground,fontWeight:"700"}}>{ct("send")}</Text>
     <Text style={{color:theme.muted,fontSize:12}}>{feedback("shareEligible")}</Text>
-    <TextInput accessibilityLabel={ct("searchConnections")} placeholder={ct("searchConnections")} placeholderTextColor={theme.muted} value={query} maxLength={100} onChangeText={setQuery} style={{minHeight:44,color:theme.foreground,paddingHorizontal:10,borderWidth:1,borderColor:theme.border,borderRadius:10}}/>
-    {loading?<Text style={{color:theme.muted}}>{feedback("connectionsLoading")}</Text>:!matches.length?<Text style={{color:theme.muted}}>{feedback("connectionsEmpty")}</Text>:matches.map(row=><Pressable key={row.target_id} accessibilityRole="button" accessibilityLabel={(row.display_name||"HoopCheck")+" · "+ct(sent.includes(row.target_id)?"sent":"send")} accessibilityState={{disabled:busy||sent.includes(row.target_id)}} disabled={busy||sent.includes(row.target_id)} onPress={()=>void send(row.target_id)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,flex:1,minWidth:0}} numberOfLines={2}>{row.display_name||"HoopCheck member"}</Text><Text style={{color:theme.accent,fontWeight:"700",flexShrink:1,maxWidth:"42%",textAlign:"center"}}>{ct(sent.includes(row.target_id)?"sent":"send")}</Text></Pressable>)}
+    <View style={{flexDirection:"row",alignItems:"center",gap:8,backgroundColor:theme.input,borderRadius:14,paddingHorizontal:12}}><Ionicons name="search-outline" size={20} color={theme.muted}/><TextInput accessibilityLabel={ct("searchConnections")} placeholder={ct("searchConnections")} placeholderTextColor={theme.muted} value={query} maxLength={100} onChangeText={setQuery} style={{flex:1,minHeight:48,color:theme.foreground,fontSize:16}}/></View>
+    {loading?<Text style={{color:theme.muted}}>{feedback("connectionsLoading")}</Text>:!matches.length?<Text style={{color:theme.muted}}>{feedback("connectionsEmpty")}</Text>:matches.map(row=><Pressable key={row.target_id} accessibilityRole="button" accessibilityLabel={(row.display_name||"HoopCheck")+" · "+ct(sent.includes(row.target_id)?"sent":"send")} accessibilityState={{disabled:busy||sent.includes(row.target_id)}} disabled={busy||sent.includes(row.target_id)} onPress={()=>void send(row.target_id)} style={{minHeight:60,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,borderBottomWidth:1,borderBottomColor:theme.border,paddingVertical:6}}><ProfileAvatar name={row.display_name||"HoopCheck member"} size={42}/><Text style={{color:theme.foreground,flex:1,minWidth:0,fontSize:16,fontWeight:"600"}} numberOfLines={2}>{row.display_name||"HoopCheck member"}</Text><View style={{width:44,height:44,borderRadius:14,backgroundColor:theme.chip,alignItems:"center",justifyContent:"center"}}><Animated.View key={sent.includes(row.target_id)?"sent":"ready"} entering={sent.includes(row.target_id)&&!reduced?FadeInDown.duration(160):undefined}><Ionicons name={sent.includes(row.target_id)?"checkmark":"paper-plane-outline"} size={22} color={theme.accentText}/></Animated.View></View></Pressable>)}
     {error?<><Text accessibilityRole="alert" style={{color:theme.foreground}}>{error==="link"?reelEditorText(language,"shareUnavailable"):error==="repost"?cameraEditorText(language,"publishFailed"):feedback(error)}</Text>{!people.length?<Pressable accessibilityRole="button" onPress={()=>setRevision(v=>v+1)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent}}>{nativeFeatureText(language,"Try again")}</Text></Pressable>:null}</>:null}
   </View>;
 }

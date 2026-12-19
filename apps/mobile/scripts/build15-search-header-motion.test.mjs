@@ -10,7 +10,7 @@ test("Home search morphs inside the existing pinned glass island without replaci
   assert.equal((home.match(/accessibilityLabel="Search basketball directory"/g) || []).length, 1);
   assert.match(home, /entering=\{reduced \? undefined : FadeIn.duration\(150\)\}/);
   assert.match(home, /setMenuOpen\(false\); if\(item.label==="Search"\) \{ setSearchOpen\(true\); \}/);
-  assert.match(home, /<ReferenceSearchField value=\{search\} onChange=\{setSearch\} onSubmit=\{submitSearch\}/);
+  assert.match(home, /accessibilityLabel=\{ft\("Search"\)\} onPress=\{\(\)=>\{setMenuOpen\(false\);setSearchOpen\(true\);\}\}/);
   assert.match(home, /scrollEnabled=\{!searchOpen\}/);
   assert.match(home, /accessibilityLabel="Cancel search" onPress=\{closeSearch\}/);
   assert.match(home, /params: \{ q: search \}/);

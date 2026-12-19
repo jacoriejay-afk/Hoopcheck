@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigation, useRouter } from "expo-router";
+import { useNetwork } from "../../src/native/network";
+import { ProfileOptionPicker } from "../../components/ProfileOptionPicker";
+import { countryChoices } from "../../src/countryFlag";
+import { CurrentTeamPicker } from "../../components/CurrentTeamPicker";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { usePreventRemove } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,7 +14,8 @@ import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { NativePageHeader } from "../../components/NativePageHeader";
 import { HoopCheckLoading } from "../../components/HoopCheckLoading";
 import { saveProfileEditParts, type EditPart } from "../../src/native/profileEditSave";
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PrivateCoverPhoto } from "../../components/PrivateCoverPhoto";
 import { ProfilePhotoEditor } from "../../components/ProfilePhotoEditor";
@@ -24,9 +29,18 @@ import { heightPreview } from "../../src/native/heightPreview";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { parseProfileDraft, privateProfileRole, profileCovers, profileLayouts, profileSocialFields, readOwnAppearance, readOwnProfile, saveOwnAppearance, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileAppearance } from "../../src/native/profileEditor";
 
+const countryOptions = countryChoices.map(country => ({ value: country.name, label: country.name }));
+const positionOptions = [
+  { value: "PG", label: "Point guard (PG)" }, { value: "SG", label: "Shooting guard (SG)" },
+  { value: "SF", label: "Small forward (SF)" }, { value: "PF", label: "Power forward (PF)" },
+  { value: "C", label: "Center (C)" },
+];
+
 export default function ProfileEditorScreen() {
+  const {section:requestedSection}=useLocalSearchParams<{section?:string}>();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
+  const {offline}=useNetwork();
   const theme = useEntryTheme(); const type=useEditorialType(); const router = useRouter(); const navigation = useNavigation();
   const { account, loading: accountLoading, error: accountError, retry: retryAccount } = useNativeAccount(); const active = useActiveScreen();
   const { preferences, ready: preferencesReady, update: updatePreferences } = useDevicePreferences();
@@ -56,10 +70,10 @@ export default function ProfileEditorScreen() {
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
   const saving = useRef(false);
   const actionScope = useRef(0);
-  useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid]);
+  useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(requestedSection==="cover"?"cover":null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid,requestedSection]);
   useEffect(() => {
     if (!uid || !active) return;
-    let alive = true; setLoading(true); setAppearanceLoading(true); setMessage("");
+    let alive = true; setAppearanceLoading(true);
     void readOwnProfile(supabase, uid).then(result => {
       if (!alive) return; setProfile(result);
     }).catch(() => { if (alive) {setProfile(null);setMessage("Your profile could not be loaded. Try again.");} }).finally(() => { if (alive) setLoading(false); });
@@ -83,9 +97,9 @@ export default function ProfileEditorScreen() {
     })();
     return () => { alive = false; clearTimeout(avatarTimeout); avatarRead.abort(); };
   }, [uid, active, revision]);
-  function change<K extends keyof EditableProfile>(key: K, value: EditableProfile[K]) {
+  const change = useCallback(<K extends keyof EditableProfile,>(key: K, value: EditableProfile[K]) => {
     if (values && !saving.current) { setDraft(JSON.stringify({ ...values, [key]: value })); setMessage(""); }
-  }
+  }, [values]);
   const savedAppearance = appearance?.owner === uid ? appearance?.value : null;
   const ownAppearance = useMemo(() => {
     if (!savedAppearance || !appearanceDraft) return savedAppearance;
@@ -141,8 +155,26 @@ export default function ProfileEditorScreen() {
   const fold = (title:string, children:ReactNode, detail?:string) => <EditSection title={title} detail={detail}>{children}</EditSection>;
   const field = (key: keyof typeof fieldNames, max: number, multiline = false) => <View key={key} style={{ gap: theme.spacing.sm }}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:theme.spacing.sm}}><Text style={{ ...theme.type.metadata,color: theme.foreground,fontWeight:"700",flexShrink:1 }}>{fieldNames[key]}</Text>{multiline?<Text style={{...theme.type.caption,color:theme.muted}}>{(values?.[key] || "").length}/{max}</Text>:null}</View><TextInput accessibilityLabel={fieldNames[key]} value={values?.[key] || ""} onChangeText={text => change(key, text)} maxLength={max} multiline={multiline} editable={!pending} style={{ ...theme.type.ui,...theme.type.body,minHeight: multiline ? 112 : theme.touch.prominent, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, color: theme.foreground, backgroundColor: theme.input, textAlign:direction==="rtl"?"right":"left",textAlignVertical: multiline ? "top" : "center" }} /></View>;
   const toggle = (key: "free_agent" | "current_country_public", label: string) => <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}><Text style={{ color: theme.foreground, flex: 1 }}>{label}</Text><Switch accessibilityLabel={label} value={values?.[key] === true} disabled={pending} onValueChange={value => change(key, value)} trackColor={{ true: theme.accent }} /></View>;
-  const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading && !loading);
-  const isLoading = accountLoading || Boolean(uid && loading);
+  const careerEntry=requestedSection==="career"&&profile?.account_type==="player";
+  function chooseCurrentTeam(name: string) {
+    if (!values || saving.current) return;
+    setDraft(JSON.stringify({ ...values, current_team: name, free_agent: false }));
+    setMessage("");
+  }
+  const currentTeamControls=<>
+    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}>
+      <Text style={{color:theme.foreground,flex:1}}>Free agent</Text>
+      <Switch accessibilityLabel="Free agent" value={values?.free_agent===true} disabled={pending} onValueChange={value=>change("free_agent",value)} trackColor={{true:theme.accent}}/>
+    </View>
+    {!values?.free_agent?<View style={{gap:theme.spacing.sm}}>
+      <Text style={{...theme.type.metadata,color:theme.foreground,fontWeight:"700"}}>{fieldNames.current_team}</Text>
+      <TextInput accessibilityLabel={fieldNames.current_team} value={values?.current_team||""} onChangeText={value=>change("current_team",value)} maxLength={160} editable={!pending} style={{...theme.type.ui,...theme.type.body,minHeight:theme.touch.prominent,padding:theme.spacing.md,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,color:theme.foreground,backgroundColor:theme.input,textAlign:direction==="rtl"?"right":"left"}}/>
+    </View>:null}
+    <CurrentTeamPicker key={uid} disabled={pending} offline={offline} onSelect={chooseCurrentTeam}/>
+    <Text style={{color:theme.muted}}>Current team is self-reported. Save your profile to show it on your Passport. It does not verify a club or unlock reviews.</Text>
+  </>;
+  const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading);
+  const isLoading = !canShow && (accountLoading || Boolean(uid && loading));
   const cover = profileCovers.find(item=>item.id===ownAppearance?.cover)?.color || theme.entityHero.background;
   const coverHeight = ownAppearance?.layout === "compact" ? 68 : ownAppearance?.layout === "showcase" ? 112 : 88;
   const avatarUri = approvedPhoto?.owner === uid ? approvedPhoto?.uri : null;
@@ -151,7 +183,7 @@ export default function ProfileEditorScreen() {
       <Pressable accessibilityRole="button" accessibilityLabel="Save changes" accessibilityState={{disabled:!canShow||pending||mediaBusy||(!detailsDirty&&!appearanceDirty),busy:pending}}
         disabled={!canShow||pending||mediaBusy||(!detailsDirty&&!appearanceDirty)} onPress={()=>void save()}
         style={{minHeight:44,minWidth:58,justifyContent:"center",alignItems:"center"}}>
-        <Text style={{color: canShow&&(detailsDirty||appearanceDirty)&&!pending&&!mediaBusy?theme.accentText:theme.muted,fontWeight:"800"}}>{pending?"Saving…":"Save"}</Text>
+        <Text style={{color: canShow&&(detailsDirty||appearanceDirty)&&!pending&&!mediaBusy?theme.chrome.ink:theme.chrome.quiet,fontWeight:"800"}}>{pending?"Saving…":"Save"}</Text>
       </Pressable>}/>
     <KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1}}>
       <SafeAreaView edges={["left","right","bottom"]} style={{flex:1}}>
@@ -163,6 +195,7 @@ export default function ProfileEditorScreen() {
         </View> : null}
         {message && canShow ? <View style={{paddingHorizontal:theme.spacing.lg,paddingVertical:theme.spacing.sm}}><Text accessibilityRole={failed.length?"alert":undefined} accessibilityLiveRegion="polite" style={{color:theme.foreground}}>{message}</Text></View> : null}
         <ScrollView accessibilityElementsHidden={Boolean(leaving)} importantForAccessibility={leaving?"no-hide-descendants":"auto"} scrollEnabled={!leaving} pointerEvents={leaving?"none":"auto"} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.md,maxWidth:640,width:"100%",alignSelf:"center"}}>
+          {canShow&&careerEntry?<View style={{gap:10}}><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Current team</Text>{currentTeamControls}</View>:null}
         {isLoading ? <HoopCheckLoading compact label="Loading your profile…" /> : !canShow || !uid || !profile || !values ? <>
           <Text accessibilityRole="alert" style={{color:theme.muted}}>{message || accountError || "Your profile could not be loaded."}</Text>
           <Button secondary onPress={()=>{if(!uid)retryAccount();else setLoading(true);setRevision(value=>value+1);}}>Retry profile</Button>
@@ -202,8 +235,8 @@ export default function ProfileEditorScreen() {
               </Pressable>)}
             </View>
           </>,"Manage who can see your profile")}
-          {fold("Background",<>{field("hometown",120)}{field("nationality",80)}</>)}
-          {profile.account_type==="player"?fold("Basketball career",<>{field("position", 30)}{field("height", 24)}<View style={{gap:8}}><Text style={{color:theme.muted}}>Height display units (this device)</Text><View accessibilityRole="radiogroup" style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{(["metric","imperial"] as const).map(unit=><Pressable key={unit} accessibilityRole="radio" accessibilityState={{checked:measurementSystem===unit,disabled:!preferencesReady||unitsBusy}} disabled={!preferencesReady||unitsBusy} onPress={()=>{setUnitsBusy(true);setUnitsError("");void updatePreferences({measurementSystem:unit}).catch(()=>setUnitsError("Couldn’t save measurement units. Try again.")).finally(()=>setUnitsBusy(false));}} style={{minHeight:48,padding:12,borderRadius:12,borderWidth:1,borderColor:measurementSystem===unit?theme.accent:theme.border}}><Text style={{color:theme.foreground}}>{unit==="metric"?"Metric (cm)":"Imperial (ft/in)"}</Text></Pressable>)}</View><Text style={{color:theme.muted}}>{heightPreview(values.height,measurementSystem) ? `Approximate height: ${heightPreview(values.height,measurementSystem)}` : "Enter an explicit unit (for example 193 cm or 6 ft 4 in) to preview a conversion."} Saved height is not changed by this preference.</Text>{unitsError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{unitsError}</Text>:null}</View><Text style={{ color: theme.muted }}>Professional years: {profile.years_pro || "Not set"}. Changes require verification.</Text>{field("current_country", 120)}{toggle("current_country_public", "Show current country publicly")}{toggle("free_agent", "Free agent")}{!values.free_agent ? field("current_team", 160) : null}<Text style={{ color: theme.muted }}>Current team is self-reported. Verified affiliations and review eligibility are handled separately.</Text></>,"Position, height, and current team"):null}
+          {fold("Background",<>{field("hometown",120)}<ProfileOptionPicker label="Nationality" value={values.nationality} disabled={pending} options={countryOptions} onSelect={value=>change("nationality",value)}/></>)}
+          {profile.account_type==="player"?fold("Basketball career",<><ProfileOptionPicker label="Position" value={values.position} disabled={pending} options={positionOptions} onSelect={value=>change("position",value)}/>{field("height", 24)}<View style={{gap:8}}><Text style={{color:theme.muted}}>Height display units (this device)</Text><View accessibilityRole="radiogroup" style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{(["metric","imperial"] as const).map(unit=><Pressable key={unit} accessibilityRole="radio" accessibilityState={{checked:measurementSystem===unit,disabled:!preferencesReady||unitsBusy}} disabled={!preferencesReady||unitsBusy} onPress={()=>{setUnitsBusy(true);setUnitsError("");void updatePreferences({measurementSystem:unit}).catch(()=>setUnitsError("Couldn’t save measurement units. Try again.")).finally(()=>setUnitsBusy(false));}} style={{minHeight:48,padding:12,borderRadius:12,borderWidth:1,borderColor:measurementSystem===unit?theme.accent:theme.border}}><Text style={{color:theme.foreground}}>{unit==="metric"?"Metric (cm)":"Imperial (ft/in)"}</Text></Pressable>)}</View><Text style={{color:theme.muted}}>{heightPreview(values.height,measurementSystem) ? `Approximate height: ${heightPreview(values.height,measurementSystem)}` : "Enter an explicit unit (for example 193 cm or 6 ft 4 in) to preview a conversion."} Saved height is not changed by this preference.</Text>{unitsError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{unitsError}</Text>:null}</View><Text style={{ color: theme.muted }}>Professional years: {profile.years_pro || "Not set"}. Changes require verification.</Text><ProfileOptionPicker label="Current country" value={values.current_country} disabled={pending} options={countryOptions} onSelect={value=>change("current_country",value)}/>{toggle("current_country_public", "Show current country publicly")}{careerEntry?null:currentTeamControls}</>,"Position, height, and current team"):null}
           {profile.account_type==="coach"?fold("Coaching career",field("experience_summary",1000,true)):null}
           {fold("Basketball interests",<>{field("favorite_teams",500)}{field("favorite_leagues",500)}{field("interests",500,true)}</>)}
           {(profile.account_type==="player"||profile.account_type==="coach")?<Pressable accessibilityRole="link" onPress={()=>router.push("/account/verification")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Verified identity · Verification Center →</Text></Pressable>:null}

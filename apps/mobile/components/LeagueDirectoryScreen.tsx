@@ -1,4 +1,5 @@
 import { CourtCardPress } from "./CourtCardPress";
+import { AppText as Text } from "./AppText";
 import { DirectoryListSeparator } from "./DirectoryListSeparator";
 import { FlashList } from "@shopify/flash-list";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -15,7 +16,7 @@ import { RecentSearches, useRecentSearches } from "./RecentSearches";
 import { motion } from "../src/motion/config";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, Share, StyleSheet, Text, View } from "react-native";
+import { Platform, ActivityIndicator, Alert, Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { supabase } from "../src/lib/supabase";
@@ -118,7 +119,7 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
           </>}
           data={items}
           keyExtractor={item => item.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list,Platform.OS==="ios"?{paddingBottom:100}:null]}
           ItemSeparatorComponent={DirectoryListSeparator}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} colors={[theme.accent]} progressBackgroundColor={theme.surface} />}
           renderItem={({ item, target }) => (
@@ -177,12 +178,12 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 18, marginTop: 4 },
   womensLink: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44 },
   searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
-  input: { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.input, borderRadius: theme.radius.control, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
-  searchButton: { backgroundColor: theme.button, borderRadius: 13, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
+  input: { flex: 1, minWidth: 0, height: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border, paddingHorizontal: 12, color: theme.foreground, fontSize: 14 },
+  searchButton: { backgroundColor: theme.button, alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
   searchButtonText: { color: theme.onButton, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
   list: { padding: 12, paddingBottom: 12 },
-  card: { flexDirection: "row", alignItems: "center", backgroundColor: theme.surface, borderRadius: theme.radius.card, paddingVertical: 10, paddingHorizontal: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 12 },
+  card: { flexDirection: "row", alignItems: "center", paddingVertical: 16, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 12 },
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },
   cardBody: { flex: 1, minWidth: 0 },

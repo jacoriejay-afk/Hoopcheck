@@ -11,17 +11,20 @@ const fixture = (id, status, scheduled_at) => ({ id, status, scheduled_at, score
 
 test("Home header stays pinned below iPhone's top safe area", () => {
   assert.match(dash, /<SafeAreaView edges=\{\["left", "right"\]\}/);
-  const pinned = dash.indexOf('<SafeAreaView edges={["top"]} style={[styles.pinnedHeader,');
+  const pinned = dash.indexOf('<View pointerEvents="box-none" style={[styles.pinnedHeader,{paddingTop:insets.top,backgroundColor:theme.background}]}');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
-  const brand = dash.indexOf('<BrandLockup size={30} ink="#FFFFFF" monochrome />', pinned);
+  const brand = dash.indexOf('<HomeBrandLockup size={width<360?28:width<400?34:37} />', pinned);
   const menu = dash.indexOf('accessibilityLabel="Open account menu"', pinned);
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");
-  assert.ok(scroll > pinned && dash.includes("pinnedHeader:"), "The pinned header requires layout styles");
+  assert.match(dash,/pinnedHeader: \{ zIndex:2,alignItems:"stretch"/);
+  assert.match(dash,/contentContainerStyle=\{\[styles\.scroll,\{paddingTop:8,paddingBottom:[^\n]+\}\]\}/);
+  assert.match(dash,/accountMenu: \{position:"absolute",zIndex:5/);
+  assert.match(dash,/styles\.pinnedHeader,\{paddingTop:insets\.top,backgroundColor:theme\.background\}/);
 });
 
 test("Home shows followed teams once, labels loading, and does not lose account scope checks", () => {
-  assert.equal((home.match(/title="My Teams"/g) || []).length, 1);
+  assert.equal((home.match(/title=\{copy\("My Teams"\)\}/g) || []).length, 1);
   assert.doesNotMatch(home, /title="TEAMS YOU FOLLOW"/);
   assert.doesNotMatch(home, /accessibilityLabel="Find more teams"/);
   assert.match(home, /Skeleton compact rows=\{1\} label="Loading your teams/);
@@ -94,10 +97,22 @@ test("Home expires live provider receipts even without a new request, using the 
 
 test("Home reserves verified court space and keeps the scroll viewport above tabs",()=>{
   assert.match(home,/if\(loading&&!account\)return <View testID="home-court-placeholder"/);
-  assert.match(home,/<Skeleton compact rows=\{3\} label=\{copy\("Loading your court…"/);
+  assert.match(home,/<Skeleton compact rows=\{1\} label=\{copy\("Loading your court…"/);
   assert.doesNotMatch(home,/accessibilityLabel="Search basketball directory"/);
   const tabs=readFileSync(new URL("../components/TabBar.tsx",import.meta.url),"utf8");
-  assert.match(tabs,/paddingBottom: insets.bottom/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
+  assert.match(tabs,/paddingBottom: insets.bottom/); assert.match(tabs,/const floating=usesFloatingMainDock\(path,Platform.OS\)/); assert.match(tabs,/floating\?\{position:"absolute",bottom:0/);
   const categories=readFileSync(new URL("../components/ReferenceCourt.tsx",import.meta.url),"utf8");
   assert.match(categories,/grid && \(item.title === "Alerts" \|\| item.title === "Reviews" \|\| item.title === "Men’s basketball"\)/);
+});
+
+test("signed-in Home has one animated brand lockup and reserves a compact accessible greeting", () => {
+  const banner = readFileSync(new URL("../components/HomeWelcomeBanner.tsx", import.meta.url), "utf8");
+  const member = banner.slice(banner.indexOf("const profileLabel ="));
+  assert.equal((dash.match(/<HomeBrandLockup /g) || []).length, 1);
+  assert.match(banner,/entering=\{reduced \? undefined : homeBrandEnter\}/);
+  assert.doesNotMatch(member, /hoopcheck-mark|HomeBrandLockup|minHeight:124/);
+  assert.match(member, /fontScale>1\.3\?"column":"row"/);
+  assert.match(member, /minHeight:44/);
+  for(const href of ["/membership","/account"]) assert.ok(member.includes(href));
+  assert.match(member, /pending\?<View accessible=\{false\}/);
 });

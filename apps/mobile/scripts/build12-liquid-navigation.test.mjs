@@ -8,11 +8,11 @@ test("native glass navigation is clear without opaque overlays; content remains 
   const glass = read("../components/GlassSurface.tsx");
   assert.match(glass, /navigation = false/);
   assert.match(glass, /backgroundColor: opaque \? fill : "transparent"/);
-  assert.match(glass, /glassEffectStyle=\{material === "tinted"/);
+  assert.match(glass, /glassEffectStyle=\{nativeGlassStyle\}/);
   assert.match(glass, /const chromeLayers = branded && navigation && !solid && material !== "solid"\s*&& \(Platform\.OS !== "ios" \|\| !reduceTransparency\) && \(fixedBackdrop \|\| translucentContent\)/);
-  assert.match(glass, /chromeLayers \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
+  assert.match(glass, /chromeLayers && !clearChrome \? <View pointerEvents="none" accessible=\{false\} importantForAccessibility="no-hide-descendants"/);
   assert.match(glass, /const liveBackdrop = chromeCanSample && !opaque && Platform\.OS === "ios"/);
-  assert.match(glass, /liveBackdrop && branded && material === "system"[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
+  assert.match(glass, /liveBackdrop && branded && edgeTracer === undefined && motionKey !== undefined[\s\S]*return reduced \? null : <ChromeReflectionMotion/);
   assert.match(glass, /borderRadius: navigation \? theme\.glass\.navigationRadius : theme\.radius\.card/);
   assert.match(glass, /glassMaterial\(material, Platform\.OS !== "ios" \|\| reduceTransparency, chromeCanSample\)/);
   assert.match(glass, /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
@@ -23,29 +23,29 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
   const tabs = read("../components/TabBar.tsx");
   const glass = read("../components/GlassSurface.tsx");
   assert.match(tabs, /<GlassSurface navigation branded/);
-  assert.match(glass, /glassEffectStyle=\{material === "tinted"/);
+  assert.match(glass, /glassEffectStyle=\{nativeGlassStyle\}/);
   assert.doesNotMatch(tabs, /colorScheme=/);
   assert.match(glass, /AccessibilityInfo\.isReduceTransparencyEnabled\(\)/);
   assert.match(glass, /Platform\.OS !== "ios" \|\| reduceTransparency/);
-  assert.match(tabs, /!reduced\?\{transform/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
+  assert.match(tabs, /animate=\{Platform.OS==="ios"&&!reduced\}/); assert.doesNotMatch(tabs,/position:"absolute" as const/);
   assert.match(tabs, /paddingBottom: insets\.bottom/);
 });
 
-test("Home safe-area header preserves glass controls without overlapping scrolling content", () => {
+test("Home safe-area header preserves glass controls and reserves the measured first-content inset", () => {
   const home = read("../app/dashboard.tsx");
   assert.match(home, /<GlassSurface navigation branded/);
-  assert.match(home, /pinnedHeader: \{ flexShrink: 0/);
+  assert.match(home, /pinnedHeader: \{ zIndex:2,alignItems:"stretch"/);
   assert.match(home, /scrollViewport: \{ flex: 1 \}/);
   assert.match(home, /scroll: \{ flexGrow: 1, paddingBottom: 24/);
   assert.doesNotMatch(read("../components/TabBar.tsx"), /const floating = \[[^\]]*"\/dashboard"/);
-  assert.doesNotMatch(home, /pinnedHeader: \{[^\n]*position: "absolute"/);
-  assert.doesNotMatch(home, /(?:pinnedHeader|scrollViewport)[^\n]*paddingTop:[^\n]*insets\.top/);
-  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{styles\.scroll\}/);
+  assert.match(home, /onLayout=\{\(\{nativeEvent:\{layout\}\}\)=>setHeaderHeight/);
+  assert.match(home, /<SafeAreaView edges=\{\["left", "right"\]\}/);
+  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:8,paddingBottom:[^\n]+\}\]\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);
-  assert.match(home, /<SafeAreaView edges=\{\["top"\]\} style=\{\[styles\.pinnedHeader/);
-  assert.match(home, /<BrandLockup size=\{30\} ink="#FFFFFF" monochrome \/>/);
+  assert.match(home, /<View pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{paddingTop:insets\.top,backgroundColor:theme\.background\}\]\}/);
+  assert.match(home, /<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /label:"HoopChat",path:"\/messages"/);
   assert.match(home, /else router\.push\(item.path\)/);
@@ -55,7 +55,7 @@ test("Home safe-area header preserves glass controls without overlapping scrolli
 
 test("HoopCheck navigation uses recognizable Home and Search glyphs with consistent authored icon sizing", () => {
   const tabs = read("../components/TabBar.tsx");
-  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/); assert.match(tabs,/mainDockDestinations\.filter/);
+  assert.match(tabs, /import \{ Ionicons \} from "@expo\/vector-icons"/); assert.match(tabs,/visibleMainDock\(dockLayout\)\.filter/);
   assert.match(tabs, /<GlassSurface navigation branded/);
   assert.match(read("../components/GlassSurface.tsx"), /isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
   assert.match(read("../components/GlassSurface.tsx"), /observeReducedTransparency\(/);
@@ -74,7 +74,7 @@ test("Appearance shows the current five-item dock without interactive preview co
   assert.match(sample,/direction: nativeDirection\(language\)/);
   assert.doesNotMatch(sample, /onPress|Pressable|notifications-outline/);
   const dock = read("../components/TabBar.tsx");
-  assert.match(dock, /mainDockDestinations\.filter\(item=>item\.id!=="camera"\|\|Platform\.OS!=="web"\)/);
+  assert.match(dock, /visibleMainDock\(dockLayout\)\.filter\(item=>item\.id!=="camera"\|\|Platform\.OS!=="web"\)/);
 });
 
 test("appearance strings cover all supported languages and distinguish Clear from the clear action", async () => {

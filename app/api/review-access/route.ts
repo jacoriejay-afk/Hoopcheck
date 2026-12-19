@@ -4,6 +4,7 @@ import { calculateReviewSummary } from "../../../lib/review-summary";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
 import { exactSeasonReviewsEnabled,listVerifiedReviewSeasons } from "../../../lib/career/verified-review-season";
 import { resolveTeamSeasonFromMemberships } from "../../../lib/season-derivation";
+import type { TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
 import { assuranceForVerifiedUser } from "../../../lib/auth/mfa-core";
 
 export const dynamic = "force-dynamic";
@@ -75,29 +76,43 @@ export async function GET(request: Request) {
     const targetColumn = entityType === "team" ? "team_id" : entityType === "coach" ? "coach_id" : entityType === "league" ? "league_id" : "womens_team_id";
     const table = entityType === "womens-team" ? "womens_team_reviews" : "reviews";
 
-    const exactSeasonRequired = exactSeasonReviewsEnabled() && (entityType === "team" || entityType === "womens-team");
+    const teamTarget = entityType === "team" || entityType === "womens-team";
+    const exactSeasonRequired = exactSeasonReviewsEnabled() && teamTarget;
     let verifiedSeasons: string[] = [];
-    if (exactSeasonRequired) {
-      // The submission routes do not grant a membership bypass to administrators.
-      const writer = getHoopCheckEntitlements({accountType,subscription,playerVerified:profile?.player_verified===true});
-      canWrite = Boolean(user?.email_confirmed_at && writer.canWriteReviews && (entityType !== "womens-team" || profile?.basketball_type === "womens"));
-      if (canWrite && user && scoped) {
-        verifiedSeasons = await listVerifiedReviewSeasons(scoped,user.id,entityId,entityType==="team"?"teams":"womens_teams",new Date().getUTCFullYear());
-        canWrite=verifiedSeasons.length>0;
+    let teamReviewEligibility: TeamReviewEligibility | null = null;
+    if (teamTarget) {
+      canWrite = false;
+      // Use submission entitlements without the staff read-access override.
+      if (accountType === "player" && user && scoped) {
+        const writer = getHoopCheckEntitlements({accountType, subscription, playerVerified: profile?.player_verified === true});
+        if (entityType === "womens-team" && profile?.basketball_type !== "womens") {
+          teamReviewEligibility = "womens-player-required";
+        } else if (profile?.player_verified !== true) {
+          teamReviewEligibility = "player-verification";
+        } else if (!writer.canWriteReviews) {
+          teamReviewEligibility = "membership";
+        } else if (exactSeasonRequired) {
+          verifiedSeasons = await listVerifiedReviewSeasons(scoped,user.id,entityId,entityType==="team"?"teams":"womens_teams",new Date().getUTCFullYear());
+          teamReviewEligibility = verifiedSeasons.length ? "eligible" : "verified-season";
+        } else if (entityType === "team") {
+          const { data: eligible, error: eligibilityError } = await scoped.rpc("can_user_review_team", {
+            p_user_id: user.id,
+            p_team_id: entityId,
+          });
+          if (eligibilityError || typeof eligible !== "boolean") throw eligibilityError ?? new Error("Invalid team eligibility");
+          teamReviewEligibility = eligible ? "eligible" : "team-affiliation";
+        } else {
+          teamReviewEligibility = profile?.selected_womens_team_id === entityId ? "eligible" : "team-affiliation";
+        }
+        canWrite = teamReviewEligibility === "eligible";
       }
-    } else if (canWrite && entityType === "team" && user && scoped) {
-      const { data: eligible, error: eligibilityError } = await scoped.rpc("can_user_review_team", {
-        p_user_id: user.id,
-        p_team_id: entityId,
-      });
-      if (eligibilityError) throw eligibilityError;
-      canWrite = eligible === true;
     }
 
     const response: Record<string, unknown> = {
       accountType,
       tier,
       canWrite,
+      ...(teamReviewEligibility ? { teamReviewEligibility } : {}),
       canReadFull: fullRead,
       ...(exactSeasonRequired ? { exactSeasonRequired:true, verifiedSeasons } : {}),
       categories: ["Communication", "Professionalism", "Development", "Payment", "Pay on time", "Housing", "Medical support", "Coaching quality", "Facilities", "Playing time honesty"],

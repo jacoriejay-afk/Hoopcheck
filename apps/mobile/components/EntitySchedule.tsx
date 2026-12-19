@@ -1,3 +1,4 @@
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as Sharing from "expo-sharing";
@@ -22,9 +23,11 @@ function temporaryCalendarUri(cache: string) {
 }
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type Result = Awaited<ReturnType<typeof readLiveGames>>;
-export function EntitySchedule({ scope, side, refresh = 0 }: {
-  scope: ScheduleScope; side: "mens" | "womens"; refresh?: number;
-}) {
+type ScheduleProps={scope:ScheduleScope;side:"mens"|"womens";refresh?:number};
+export function EntitySchedule(props:ScheduleProps){
+  return gameSchedulePublished ? <PublishedEntitySchedule {...props}/> : null;
+}
+function PublishedEntitySchedule({scope,side,refresh=0}:ScheduleProps){
   const theme = useEntryTheme(), router = useRouter(), { account, loading } = useNativeAccount();
   const {width,fontScale}=useWindowDimensions();
   const stacked=width<370||fontScale>=1.4;

@@ -1,3 +1,5 @@
+import {prefetchTeamDetail} from "../src/native/directoryPerformance";
+import {useNetwork} from "../src/native/network";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { supabase } from "../src/lib/supabase";
@@ -11,6 +13,7 @@ import { Skeleton } from "./Motion";
 export function OwnAffiliations({ profileId }: { profileId: string }) {
   const t = useEntryTheme(); const active = useActiveScreen(); const { account } = useNativeAccount();
   const owner = account?.user.accountType === "player" && account.user.id === profileId ? account.user.id : null;
+  const {offline}=useNetwork();
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{ owner: string; data: Awaited<ReturnType<typeof readOwnAffiliations>> | null; error: boolean } | null>(null);
   useEffect(() => {
@@ -28,8 +31,14 @@ export function OwnAffiliations({ profileId }: { profileId: string }) {
     }
     void load(); return () => { live = false; controller.abort(); };
   }, [owner, profileId, active, revision]);
-  if (!owner || !active) return null;
   const current = state?.owner === owner ? state : null;
+  useEffect(()=>{
+    const clubs=current?.data?.rows.filter(row=>row.relationship==="current"&&row.teamName!=="Team name unavailable")??[];
+    if(!active||offline||clubs.length!==1)return;
+    const idle=setTimeout(()=>prefetchTeamDetail(false,clubs[0].teamId,false),320);
+    return ()=>clearTimeout(idle);
+  },[active,offline,current]);
+  if (!owner || !active) return null;
   return <View style={{ gap: t.spacing.md, marginBottom: t.spacing.xl }}><SectionHeader>Your verified team links</SectionHeader><Text style={{ color: t.muted, ...t.type.caption }}>Only visible to you here. These are recorded current and former affiliations, not verification of any particular review season, public roster, game statistics or awards. Evidence documents are not displayed or included in your Passport.</Text>
     {!current ? <Skeleton review /> : current.error ? <><Text accessibilityRole="alert" style={{ color: t.muted }}>Your verified team links could not load.</Text><Button secondary onPress={() => setRevision(value => value + 1)}>Retry team links</Button></> : !current.data?.rows.length ? <Text style={{ color: t.muted }}>No verified current or former team links recorded.</Text> : current.data.rows.map(row => <GlassCard key={row.id} style={{ gap: t.spacing.sm }}><Text style={{ color: t.foreground, ...t.type.section }}>{row.teamName}</Text><Text style={{ color: t.success }}>{row.relationship === "former" ? "Verified former link" : "Verified current link"}</Text><Text style={{ color: t.muted }}>{row.start || "Start date not recorded"} · {row.end || "No end date recorded"}</Text></GlassCard>)}
     {current?.data?.limited ? <Text style={{ color: t.muted, ...t.type.caption }}>Showing up to 20 verified team links.</Text> : null}

@@ -13,13 +13,21 @@ test("compact/large-text viewports wrap tabs and stack labels; attachment tools 
  assert.equal(socialSurfaceLayout(430,200,1.75).toolsMaxHeight,96);
  assert.ok(Number.isFinite(socialSurfaceLayout(NaN,NaN,NaN).toolsMaxHeight));
 });
-test("Feed and Groups tabs wrap on compact budgets and both overlays/forms keep keyboard-safe scroll behavior",()=>{
+test("Feed tabs scroll in one row, Groups tabs wrap, and overlays/forms keep keyboard-safe scroll behavior",()=>{
  const feed=read("../app/feed.tsx"),groups=read("../components/HoopGroupsChannels.tsx"),share=read("../components/FeedSharePanel.tsx");
- assert.match(feed,/flexBasis:socialLayout.wrapTabs\?"46%":0/);
+ assert.match(feed,/<ScrollView horizontal showsHorizontalScrollIndicator=\{false\} keyboardShouldPersistTaps="handled" style=\{\{flexGrow:0\}\} contentContainerStyle=\{\{flexGrow:1\}\}><View accessibilityRole="tablist"/);
+ // All five tabs stay reachable even on narrow screens and while the Reel player is disabled.
+ assert.match(feed,/\["all","following","explore","saved","reels"\] as const\)\.map/);
+ assert.match(feed,/flexGrow:1,flexShrink:0,minWidth:58,minHeight:44/);
  assert.match(feed,/maxHeight:"80%",flexShrink:1/);
  assert.match(feed,/keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(share,/type\("name",ct\("sharePost"\)\),flex:1,minWidth:0/);
- assert.match(share,/maxWidth:"42%"/);
+ // Icon-only send actions retain accessible names and fixed touch targets;
+ // long translated names wrap independently of the send control.
+ assert.match(share,/accessibilityLabel=\{\(row\.display_name\|\|"HoopCheck"\)\+" · "\+ct\(sent\.includes\(row\.target_id\)\?"sent":"send"\)\}/);
+ assert.match(share,/flex:1,minWidth:0,fontSize:16,fontWeight:"600"\}\} numberOfLines=\{2\}/);
+ assert.match(share,/width:44,height:44,borderRadius:14/);
+ assert.match(share,/sent\.includes\(row\.target_id\)\?"checkmark":"paper-plane-outline"/);
  assert.match(groups,/hoopgroups-keyboard-frame/);
  assert.match(groups,/flexBasis:wrapTabs\?"46%":0/);
  assert.match(groups,/selected&&member&&channel&&\(!offline/);
@@ -28,7 +36,7 @@ test("HoopCam and HoopReels keep large text readable without changing media auth
  const camera=read("../components/PrivateVideoCapture.tsx"),reels=read("../components/CuratedReels.tsx");
  assert.match(camera,/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"/);
  assert.match(camera,/flexDirection:stackActions\?"column":"row"/);
- assert.match(camera,/privateCaptureAllowed\(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled\)/);
+ assert.match(camera,/privateCaptureAllowed\(purpose,account\.user\.accountType,Platform\.OS,nativeCameraEnabled,undefined,account\.hasPaidMembership===true\)/);
  assert.match(reels,/direction:nativeDirection\(language\)/);
  assert.equal((reels.match(/flexDirection:stackActions\?"column":"row"/g)||[]).length,2);
  assert.match(reels,/useCaching: false/);
@@ -50,7 +58,7 @@ test("short HoopCam capture uses a horizontal rail without changing the permissi
  assert.match(camera,/shutterSize=shortViewport\?68:84/);
  assert.match(camera,/flexDirection:shortViewport\?"row":"column"/);
  assert.match(camera,/!permission\?\.granted \? <SafeAreaView style=\{\{flex:1\}\}><ScrollView/);
- assert.match(camera,/if\(mode==="picture"\)photo\(\);else if\(running.current\)stop\(\);/);
+ assert.match(camera,/if\(mode==="picture"\)photo\(\);else if\(recordingLease.current\)stop\(\);else if\(!held.current\)void startVideo\(\);/);
 });
 
 test("Reel player budgets against actual viewport and Android uses a composited texture",()=>{
@@ -65,7 +73,7 @@ test("Reel player budgets against actual viewport and Android uses a composited 
 });
 test("scrollable Feed access and Reel fallback retain their recovery controls in short viewports",()=>{
  const source=read("../app/feed.tsx");
- assert.match(source,/<ScrollView contentContainerStyle=\{\{paddingBottom:100\}\}><View testID="feed-access-court"/);
+ assert.match(source,/<ScrollView contentContainerStyle=\{\{paddingBottom:Platform.OS==="ios"\?140:100\}\}><View testID="feed-access-court"/);
  assert.match(source,/<ScrollView testID="hoopreels-provider-hold"/);
  assert.match(source,/flexDirection:socialLayout.stackActions\?"column":"row"/);
 });

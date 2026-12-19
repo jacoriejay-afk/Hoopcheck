@@ -29,3 +29,9 @@ export function visibleFollowers(input: unknown, viewerId: string, viewerType: s
   }
   return result;
 }
+
+/** Match the Connections screen and separate people from teams consistently. */
+export function connectionCounts(input: unknown, accountType: string): {people:number;teams:number} {
+  const rows=visibleConnections(input,accountType);
+  return {people:new Set(rows.filter(row=>row.target_type!=="team").map(row=>row.target_id)).size,teams:new Set(rows.filter(row=>row.target_type==="team").map(row=>row.target_id)).size};
+}

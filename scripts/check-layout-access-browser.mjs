@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
+const releaseGate=(await readFile(new URL("../lib/game-schedule/release.ts",import.meta.url),"utf8")).match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(releaseGate,"Missing Game Schedule release switch");
+const gameSchedulePublished=releaseGate[1]==="true";
 const base=new URL(process.env.THEME_TEST_BASE_URL||"http://127.0.0.1:3000");
 assert.ok(["localhost","127.0.0.1"].includes(base.hostname),"local fixture only");
 const owner="11111111-1111-4111-8111-111111111111";
@@ -13,6 +17,8 @@ try {
   for(const item of [
     {role:null,path:"/login",theme:"light",language:"en",size:[320,568],skip:"Skip to content"},
     {role:null,path:"/signup",theme:"dark",language:"ar",size:[390,450],skip:"انتقل إلى المحتوى"},
+    {role:"player",path:"/dashboard",theme:"light",language:"en",size:[320,568],skip:"Skip to content",home:"/dashboard"},
+    {role:"player",path:"/dashboard",theme:"dark",language:"ar",size:[390,844],skip:"انتقل إلى المحتوى",home:"/dashboard"},
     {role:"player",path:"/membership",theme:"dark",language:"es",size:[320,568],skip:"Saltar al contenido",home:"/dashboard"},
     {role:"coach",path:"/account",theme:"light",language:"he",size:[390,844],skip:"דילוג לתוכן",home:"/dashboard"},
     {role:"agent",path:"/search",theme:"light",language:"en",size:[320,568],skip:"Skip to content",home:"/agents-hq"},
@@ -46,6 +52,8 @@ try {
       });
       const page=await context.newPage();
       await page.goto(base.origin+item.path);
+      const expectedPath=item.path==="/live-games"&&!gameSchedulePublished?"/directory":item.path;
+      await page.waitForURL(url=>url.pathname===expectedPath);
       await page.waitForLoadState("networkidle");
       const localFont=await page.evaluate(async()=>{
         const faces=await document.fonts.load('700 14px "Inter Variable"',"HoopCheck");
@@ -61,10 +69,25 @@ try {
       assert.equal(await skip.evaluate(el=>el===document.activeElement),true,"skip content is first keyboard destination");
       await page.keyboard.press("Enter");
       assert.equal(await page.evaluate(()=>document.activeElement?.id),"hoopcheck-main-content");
-      assert.equal(new URL(page.url()).pathname,item.path,"skip stays on the current route");
+      assert.equal(new URL(page.url()).pathname,expectedPath,"skip stays on the current route");
       assert.equal(await page.locator("html").getAttribute("dir"),["ar","he"].includes(item.language)?"rtl":"ltr");
       if(width<768){
         assert.equal(await menu.getAttribute("aria-controls"),"hoopcheck-primary-navigation");
+        if(item.role){
+          const header=page.locator("header.hc-build25-member-header");
+          const brand=await header.locator(":scope > .site-header-brand").boundingBox();
+          const bell=header.locator(":scope > .hc-connected-alerts");
+          const alert=await bell.boundingBox(),toggle=await menu.boundingBox(),bar=await header.boundingBox();
+          assert.ok(brand&&alert&&toggle&&bar,"brand, bell, and menu are visible");
+          assert.ok(Math.abs(alert.y+alert.height/2-toggle.y-toggle.height/2)<=1,"bell and menu are on one row");
+          assert.ok(alert.width>=44&&alert.height>=44&&toggle.width>=44&&toggle.height>=44,"44px tap targets");
+          assert.ok(bar.height<76,"closed header doesn't grow a second row");
+          assert.ok(Math.abs(alert.x-toggle.x)>=44,"bell and menu don't overlap");
+          const rtl=["ar","he"].includes(item.language);
+          assert.ok(rtl?brand.x>=alert.x+alert.width-.5:brand.x+brand.width<=alert.x+.5,"brand remains separate from actions");
+          assert.equal(await bell.evaluate(el=>getComputedStyle(el).borderTopWidth),"0px","bell has no legacy square border");
+          assert.equal(await bell.getAttribute("href"),"/notifications");
+        }
         await menu.focus();
         await page.keyboard.press("Space");
         await page.locator(".hc-mobile-menu-disclosure[open]").waitFor();

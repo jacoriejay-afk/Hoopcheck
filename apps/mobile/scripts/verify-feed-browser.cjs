@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated browser fixture; no real account or backend. */
+const {fulfillUnreadCount}=require("./notification-count-fixture.cjs");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -16,7 +17,7 @@ async function fixture(browser,theme,allowed=true,state='normal'){
   let releaseComment,releaseCheck;
   const heldComment=new Promise(resolve=>{releaseComment=resolve;});
   const heldCheck=new Promise(resolve=>{releaseCheck=resolve;});
-  const calls=[],errors=[];let mediaFailed=false;let denied=false,checked=false,saved=false,vote=null,read=false;const blocked=new Set();
+  const calls=[],errors=[];let mediaFailed=false,followingFailed=false;let denied=false,checked=false,saved=false,vote=null,read=false;const blocked=new Set();
   const posts=[
     {id:id(1),body:'Fixture community discussion #Courtside',image_url:'protected/photo.png',post_kind:'discussion'},
     {id:id(2),body:'Fixture poll',post_kind:'poll',poll_options:['Home team','Away team']},
@@ -28,9 +29,15 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     if(url.origin===new URL(base).origin)return route.continue();
     const method=request.method();
     const body=request.postData()||'';
-    calls.push({path:url.pathname,method,body,query:url.search});
+    calls.push({host:url.hostname,path:url.pathname,method,body,query:url.search});
     const json=(data,status=200)=>route.fulfill({status,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},contentType:'application/json',body:JSON.stringify(data)});
     if(method==='OPTIONS')return json({});
+    if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+     assert.equal(request.method(),'GET');
+     assert.equal(url.search,'');
+     assert.equal(request.headers().authorization,'Bearer '+token);
+     return json({profile:{id:uid,account_type:'player',moderation_status:'normal'},creator:null});
+    }
     if(url.hostname==='api.test'){
       assert.ok(request.headers().authorization?.startsWith('Bearer '),'API must receive bearer');
       if(url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Fixture Member',accountType:'player'},entitlements:{tier:allowed?'pro':'free',hasPaidMembership:allowed,canReadHoopFeed:allowed,canWriteHoopFeed:allowed,canUseLiveGameHub:allowed,canUseLiveGameChat:allowed,canSwitchBasketballSide:allowed,canUseFanGroups:allowed}});
@@ -73,9 +80,23 @@ async function fixture(browser,theme,allowed=true,state='normal'){
         if(table==='feed_posts')assert.equal(url.searchParams.get('status'),'eq.approved');
         return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'content-range','content-range':'*/0'}});
       }
+      if(table==='follow_relationships'){
+        assert.ok(allowed,'Denied viewers cannot read the follow graph');
+        assert.equal(url.searchParams.get('follower_id'),`eq.${uid}`);
+        assert.equal(url.searchParams.get('target_type'),'in.(player,fan)');
+        assert.equal(request.headers().authorization,`Bearer ${token}`);
+        if(!followingFailed){followingFailed=true;return json({message:'Following failed in fixture'},400);}
+        return json([{follower_id:uid,target_type:'player',target_id:id(5)}]);
+      }
       if(table==='feed_posts'){
         assert.ok(allowed,'Denied viewer must never query protected posts');
         if(state==='error'){state='empty';return json({message:'Feed provider unavailable in test'},400);}
+        const authors=url.searchParams.get('author_id');
+        if(authors?.startsWith('in.')){
+          assert.equal(authors,`in.(${uid},${id(5)})`);
+          assert.equal(url.searchParams.get('post_kind'),'neq.story');
+          return json(posts.filter(post=>post.author_id===uid||post.author_id===id(5)));
+        }
         const postId=url.searchParams.get('id');
         if(postId?.startsWith('eq.')) return json(state==='empty'?[]:posts.filter(p=>p.id===postId.slice(3)));
         return json(state==='empty'?[]:url.searchParams.has('video_url')?posts.filter(p=>p.video_url):posts);
@@ -112,6 +133,8 @@ async function fixture(browser,theme,allowed=true,state='normal'){
       if(table==='get_hoopfeed_poll_totals')return json([0,1].map(option_index=>({option_index,votes_count:vote===option_index?1:0,voted_by_me:vote===option_index})));
       if(table==='feed_post_comments')return json(comments);
       if(table==='notifications'){
+        if(method==="HEAD")return fulfillUnreadCount(route,{uid,token,count:read?0:1});
+        assert.equal(request.headers().authorization,"Bearer "+token);
         assert.equal(url.searchParams.get('user_id'),`eq.${uid}`);
         if(method==='PATCH'){assert.equal(url.searchParams.get('read_at'),'is.null');read=true;return json([{id:id(7)}]);}
         return json([{id:id(7),target_type:'team',target_id:id(6),notification_type:'review',title:'Fixture team review',body:'A team you follow has a new review.',read_at:read?'2026-11-18T12:00:00Z':null,created_at:'2026-11-18T11:00:00Z'}]);
@@ -126,6 +149,17 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:true}));
   },{token,user});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  async function verifyReelsHold(testId,since){
+    const hold=page.getByTestId(testId);
+    await hold.getByText("HoopReels playback isn’t available in this build yet.",{exact:true}).waitFor();
+    assert.equal(await page.getByTestId("hoopreels-curated-viewer").count(),0,"Direct Reel route must fail closed");
+    assert.ok(!calls.slice(since).some(c=>c.path.endsWith('/hoopreels/catalog')||
+      c.path.endsWith('/api/hoopfeed/media')||c.path.startsWith('/storage/v1/object/sign/')||
+      /^(?:stream|image)\.mux\.com$/.test(c.host)||
+      c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),
+      "A visible Reel hold must not fetch the catalog or signed media");
+    return hold;
+  }
   try{
     await page.goto(`${base}/feed`);
     if(!allowed){await page.getByText('An active HoopCheck membership is required to use HoopFeed.',{exact:true}).waitFor();assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')||c.path.endsWith('/user_blocks')));return;}
@@ -136,13 +170,15 @@ async function fixture(browser,theme,allowed=true,state='normal'){
       await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-empty-${theme}.png`});
       await page.getByRole('button',{name:'Explore posts',exact:true}).click();
       await page.getByTestId('hoopfeed-explore').waitFor();
+      await page.getByTestId("feed-tab-reels").waitFor();
+      const beforeTab=calls.length;
+      await page.getByTestId("feed-tab-reels").click();
+      await verifyReelsHold("hoopreels-provider-hold",beforeTab);
+      const beforeDirect=calls.length;
       await page.goto(`${base}/reels`);
-      await page.waitForURL(url=>url.pathname==="/feed");
-      await page.getByTestId('feed-tab-all').waitFor();
-      assert.equal(await page.getByTestId("feed-tab-reels").count(),0,"No disabled Reels tab");
-      assert.equal(await page.getByTestId("hoopreels-curated-viewer").count(),0,"No disabled Reels player");
-      assert.ok(!calls.some(c=>c.path.endsWith('/hoopreels/catalog')||c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),"No disabled Reel catalog or legacy fallback request");
-      console.log(`PASS ${theme}: empty/error recovery, authorized Explore, no disabled Reels entry or requests`);return;
+      await verifyReelsHold("hoopreels-rollout-hold",beforeDirect);
+      assert.equal(new URL(page.url()).pathname,"/reels");
+      console.log(`PASS ${theme}: empty/error recovery, authorized Explore and visible, network-quiet Reel hold`);return;
     }
     await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
     const mediaFallback=page.getByRole('button',{name:'Media unavailable. Tap to retry.',exact:true});
@@ -165,10 +201,16 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     assert.equal(await masthead.getByTestId("orange-header-alerts").count(),1);
     assert.equal(await page.getByTestId("orange-dock-messages").count(),1);
     assert.equal(await page.getByTestId("orange-dock-reels").count(),0);
-    for(const id of ["all","explore","saved"])assert.equal(await page.getByTestId("feed-tab-"+id).count(),1);
-    assert.equal(await page.getByTestId("feed-tab-reels").count(),0,"Disabled Reels must not have a visible tab");
+    for(const id of ["all","following","explore","saved","reels"])assert.equal(await page.getByTestId("feed-tab-"+id).count(),1);
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/orange-glass-feed-${theme}.png`,animations:"disabled"});
     await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-posts-${theme}.png`,fullPage:true});
+    await page.getByTestId('feed-tab-following').click();
+    const followingError=page.getByTestId('feed-state-error');
+    await followingError.waitFor();
+    assert.equal(await page.getByTestId(`feed-post-${id(1)}`).count(),0,'Failed Following never displays All posts');
+    await followingError.getByRole('button',{name:'Try again',exact:true}).click();
+    await page.getByTestId(`feed-post-${id(3)}`).waitFor();
+    await page.getByTestId('feed-tab-all').click();
     await page.getByRole('link',{name:'Explore #Courtside',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Search authorized HoopFeed posts or creators'}).inputValue(),'#Courtside');
@@ -186,6 +228,12 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     releaseComment();
     await page.getByRole('button',{name:'Comment',exact:true}).waitFor();
     assert.equal(comments.length,2,'Moderation confirmation replaces the pending preview');
+    const commentThread=page.getByTestId('feed-comment-thread');
+    await commentThread.getByText('Checking safety…',{exact:true}).waitFor({state:'hidden'});
+    await page.getByRole('heading',{name:'Comments',exact:true}).locator('..').getByRole('button',{name:'Close',exact:true}).click();
+    await commentThread.waitFor({state:'hidden'});
+    assert.deepEqual(errors,[],'Closing the comments sheet must not crash the timeline');
+    await page.getByTestId('feed-tab-all').waitFor({state:'visible'});
     await page.getByRole('button',{name:'Check post, 0 Checks',exact:true}).first().click();const optimisticCheck=page.getByRole('button',{name:'Remove Check, 1 Checks',exact:true}).first();await optimisticCheck.waitFor();assert.equal(checked,false,'Check must render before the server response');assert.ok(await optimisticCheck.isDisabled());releaseCheck();await page.waitForFunction(()=>document.querySelector('[aria-label="Remove Check, 1 Checks"]')?.getAttribute('aria-disabled')!=='true');
     await page.getByRole('button',{name:'Save post',exact:true}).first().click();await page.getByRole('button',{name:'Remove saved post',exact:true}).first().waitFor();if(!saved)throw Error('Bookmark write was not confirmed by fixture');
     await page.getByRole('button',{name:'Share',exact:true}).first().click();
@@ -207,18 +255,32 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await poll.getByRole('button',{name:'Home team · 1 ✓',exact:true}).waitFor();
     assert.equal(await page.getByTestId(`feed-post-${id(1)}`).count(),0,'Focused post shows only the requested poll');
     assert.ok(calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).get('id')===`eq.${id(2)}`),'Focused post uses an exact protected read');
-    await page.goto(`${base}/reels`);
+    const beforeDirect=calls.length;
+    await page.goto(`${base}/reels?post=${id(2)}`);
+    const directHold=await verifyReelsHold("hoopreels-rollout-hold",beforeDirect);
+    assert.equal(new URL(page.url()).pathname,"/reels","Disabled watch entry keeps the requested destination visible");
+    await directHold.getByRole('button',{name:'Open HoopFeed',exact:true}).click();
     await page.waitForURL(url=>url.pathname==="/feed");
-    await page.getByTestId('feed-tab-all').waitFor();
-    assert.equal(await page.getByTestId("hoopreels-curated-viewer").count(),0,"Direct Reel route must fail closed");
+    await page.getByTestId('feed-tab-reels').waitFor();
+    // Let normal Feed fixture media settle before checking only the hold lane.
+    await page.getByText('Fixture community discussion',{exact:false}).first().waitFor();
+    const beforeTab=calls.length;
+    await page.getByTestId('feed-tab-reels').click();
+    const tabHold=await verifyReelsHold("hoopreels-provider-hold",beforeTab);
+    await tabHold.getByRole('button',{name:'Open HoopFeed',exact:true}).click();
     assert.ok(!calls.some(c=>c.path.endsWith('/feed_posts')&&new URLSearchParams(c.query).has('video_url')),'No legacy Reel catalog requests');
-    await page.getByTestId('orange-header-alerts').click();await page.getByText('Fixture team review',{exact:true}).waitFor();
+    const bell=page.getByTestId('orange-header-alerts').filter({visible:true});
+    await bell.getByTestId('header-unread-alert-count').getByText('1',{exact:true}).waitFor();
+    await bell.click();await page.getByText('Fixture team review',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Mark all as read',exact:true}).click();await page.getByRole('button',{name:'Unread',exact:true}).click();await page.getByText('No alerts in this category',{exact:true}).waitFor();
     await page.getByTestId('orange-dock-profile').click();await page.getByTestId('account-open-settings').click();await page.getByRole('button',{name:'Manage membership',exact:true}).waitFor();
     await page.getByTestId('orange-dock-explore').click();await page.getByRole('heading',{name:'Browse categories',exact:true}).waitFor();
     await page.getByRole('button',{name:'Home',exact:true}).and(page.getByTestId('orange-header-home')).click();await page.getByRole('heading',{name:'Quick access',exact:true}).waitFor();
+    const homeBell=page.getByTestId('tip-off-clear-header').getByTestId('orange-header-alerts');
+    await homeBell.waitFor();
+    await homeBell.getByTestId('header-unread-alert-count').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);await page.screenshot({path:`/tmp/hoopcheck-native-ui/feed-${theme}.png`,fullPage:true});
     console.log(`PASS ${theme}: native feed moderation/draft/reply/check/save/poll/Reels provider hold/alerts/account/search/home`);
-  }catch(error){console.log('Fixture failure URL:',page.url());console.log(await page.locator('body').innerText());throw error;}finally{releaseComment();releaseCheck();await context.close();}
+  }catch(error){console.log('Fixture failure URL:',page.url());console.log('Browser runtime errors:',errors);console.log(await page.locator('body').innerText());throw error;}finally{releaseComment();releaseCheck();await context.close();}
 }
 (async()=>{png=await require('sharp')({create:{width:640,height:360,channels:3,background:'#FF5A1F'}}).png().toBuffer();fs.mkdirSync('/tmp/hoopcheck-native-ui',{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{for(const theme of ['light','dark'])await fixture(browser,theme,true,process.env.FEED_EMPTY_ONLY==='1'?'error':'normal');await fixture(browser,'light',false);console.log('PASS denied membership: protected feed queries never started');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

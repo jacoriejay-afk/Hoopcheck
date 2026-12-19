@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+
+test("Native Home places the editorial preview inside signed-in scroll content and retains both gated rewards shortcuts",()=>{
+ const dashboard=read("../app/dashboard.tsx");
+ assert.match(dashboard,/currentAccount&&!searchOpen\?<Volume01HomePreview\/>:null/);
+ assert.ok(dashboard.indexOf("<DashboardScroll")<dashboard.indexOf("<Volume01HomePreview/>"));
+ assert.match(dashboard,/currentAccount&&width>=400&&<Volume01Shortcut/);
+ assert.match(dashboard,/currentAccount&&width<400&&<Volume01Shortcut/);
+});
+
+test("Native Tip-Off preview does not claim gated tools are available or load any rewards data",()=>{
+ const preview=read("../components/Volume01HomePreview.tsx");
+ assert.match(preview,/WHAT’S NEW/);
+ assert.match(preview,/accessibilityRole="header">Volume 01 · Tip-Off/);
+ assert.match(preview,/Planned rollout: HoopPass rewards, HoopReels and more fan tools/);
+ assert.doesNotMatch(preview,/fetch\(|supabase|process\.env|useVolume01|useRouter/);
+ assert.doesNotMatch(preview,/app store|google play|download now|available now|earn .*HP|live now/i);
+});

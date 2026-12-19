@@ -1,29 +1,44 @@
 import { firstPartyExportMediaFetch, firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {AppState,Platform,Text,View} from "react-native";
-import {File,Paths} from "expo-file-system";
+import {Directory,File,Paths} from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import * as Crypto from "expo-crypto";
 import {Button,GlassCard} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
-import {requestDurableExport,type ExportAction,type ExportJob} from "../src/native/accountExport";
+import {commentOriginalFilename,downloadCommentOriginal,loadCommentOriginals,type CommentOriginal,type CommentOriginals} from "../src/native/accountExportCommentMedia";
+import {COMMENT_MEDIA_EXPORT_SCOPE,requestDurableExport,type ExportAction,type ExportJob} from "../src/native/accountExport";
 
 import {loadExportMedia,downloadExportMediaToSink,type ExportMediaManifest,type ExportMediaItem} from "../src/native/accountExportMedia";
+const commentMediaV9=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true";
 const mediaEnabled=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_MEDIA_ENABLED==="true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
+const openCommentExports=new Set<string>();
+function commentExportRoot(){return new Directory(Paths.cache,"hoopcheck-comment-original-exports");}
+function clearInterruptedCommentExports(){
+ if(Platform.OS==="web")return;
+ try{
+  const root=commentExportRoot();
+  if(root.exists)for(const child of root.list()){
+   if(child instanceof Directory&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(child.name)&&!openCommentExports.has(child.uri))child.delete();
+  }
+ }catch{/* The explicit save path still checks storage and cleanup. */}
+}
 export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}){
  const t=useEntryTheme();
  const [job,setJob]=useState<ExportJob|null>(null),[after,setAfter]=useState<number|null>(0),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const [media,setMedia]=useState<ExportMediaManifest|null>(null),[transfer,setTransfer]=useState<number|null>(null);
+ const [commentOriginals,setCommentOriginals]=useState<{value:CommentOriginals;page:number}|null>(null);
  const current=useRef<AbortController|null>(null),generation=useRef(0),alive=useRef(false),requestId=useRef<string|null>(null),sharing=useRef(false);
  useEffect(()=>{
   alive.current=true;
+  clearInterruptedCommentExports();
   const auth=supabase.auth.onAuthStateChange((event,session)=>{
    if(event==="SIGNED_OUT"||session?.user.id!==owner){
     generation.current++;alive.current=false;current.current?.abort();requestId.current=null;
-    setJob(null);setMedia(null);setTransfer(null);setAfter(0);setMessage("");setBusy(false);
+    setJob(null);setMedia(null);setCommentOriginals(null);setTransfer(null);setAfter(0);setMessage("");setBusy(false);
    }
   });
   const app=AppState.addEventListener("change",state=>{if(state!=="active"&&!sharing.current)current.current?.abort();});
@@ -49,7 +64,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     if(identity.error||identity.data.user?.id!==owner||latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token||!active())throw Error("Account changed.");
    };
    await verify();
-   const result=await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch);
+   const result=await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch,commentMediaV9);
    await verify();
    if(result.kind==="page"){
     if(Platform.OS==="web"||!await Sharing.isAvailableAsync())throw Error("Private sharing unavailable.");
@@ -70,7 +85,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     }
    }else{
     setJob(result.value);requestId.current=result.value.id;
-    if(result.value.state!=="ready")setMedia(null);
+    if(result.value.state!=="ready"){setMedia(null);setCommentOriginals(null);}
     if(kind==="cancel")setAfter(0);
     setMessage(kind==="request"?"Export job located. Refresh its status.":"Export status updated.");
    }
@@ -111,6 +126,54 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
   }catch{if(active()){setMedia(null);setMessage("Media could not be verified. Refresh to retry.");}}
   finally{sharing.current=false;clearTimeout(timer);if(file){try{if(file.exists)file.delete();}catch{if(active())setMessage("Temporary export cleanup could not be confirmed.");}}if(current.current===c){current.current=null;if(alive.current&&generation.current===rev){setBusy(false);setTransfer(null);}}}
  }
+ async function commentOriginalAction(item?:CommentOriginal,next=false){
+  if(!commentMediaV9||!alive.current||current.current||offline||Platform.OS==="web"||
+    job?.scope!==COMMENT_MEDIA_EXPORT_SCOPE||job.state!=="ready"||!job.expires_at||Date.parse(job.expires_at)<=Date.now())return;
+  const page=next?(commentOriginals?.page??0)+1:1, after=next?commentOriginals?.value.next_after??null:null;
+  if((next&&(!after||page>4))||(item&&!commentOriginals?.value.items.includes(item)))return;
+  const id=job.id,expiry=job.expires_at,rev=generation.current,c=new AbortController();current.current=c;setBusy(true);setMessage("");
+  const timeout=setTimeout(()=>c.abort(),30000);
+  const active=()=>alive.current&&generation.current===rev&&current.current===c&&!c.signal.aborted;
+  let folder:Directory|null=null;
+  try {
+   const session=await readWithDeadline(()=>supabase.auth.getSession());
+   if(session.error||session.data.session?.user.id!==owner||!active())throw Error("Account changed.");
+   const token=session.data.session.access_token;
+   const verify=async()=>{
+    const identity=await readWithDeadline(()=>supabase.auth.getUser(token)),latest=await readWithDeadline(()=>supabase.auth.getSession());
+    if(identity.error||identity.data.user?.id!==owner||latest.error||latest.data.session?.user.id!==owner||
+       latest.data.session.access_token!==token||!active()||Date.parse(expiry)<=Date.now())throw Error("Account changed.");
+   };
+   await verify();
+   if(item){
+    if(!await Sharing.isAvailableAsync())throw Error("Private sharing unavailable.");
+    const bytes=await downloadCommentOriginal(origin,token,id,item,c.signal,firstPartyExportMediaFetch);
+    await verify();
+    const root=commentExportRoot();
+    root.create({idempotent:true});
+    const temporary=new Directory(root,Crypto.randomUUID());
+    temporary.create({overwrite:false});
+    folder=temporary;openCommentExports.add(folder.uri);
+    const file=new File(folder,commentOriginalFilename(item));
+    file.create({overwrite:false});file.write(bytes);
+    if(file.size!==item.bytes)throw Error("File size mismatch.");
+    await verify();
+    sharing.current=true;clearTimeout(timeout);
+    await Sharing.shareAsync(file.uri,{mimeType:item.media_type,dialogTitle:"Save approved comment original"});
+    if(active())setMessage("Approved comment original opened for saving. Check where you chose to save it.");
+   }else{
+    const value=await loadCommentOriginals(origin,token,id,after,c.signal,firstPartyExportMediaFetch);
+    await verify();
+    if(page===4&&value.next_after!==null)throw Error("Comment originals unavailable.");
+    setCommentOriginals({value,page});
+   }
+  }catch{if(active()){setCommentOriginals(null);setMessage("Comment originals could not be verified. Refresh to retry.");}}
+  finally{
+   sharing.current=false;clearTimeout(timeout);
+   if(folder){try{if(folder.exists)folder.delete();}catch{if(active())setMessage("Temporary comment export cleanup could not be confirmed.");}finally{openCommentExports.delete(folder.uri);}}
+   if(current.current===c){current.current=null;if(alive.current&&generation.current===rev)setBusy(false);}
+  }
+ }
  return <GlassCard style={{gap:10}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:18}}>Personal data export</Text>
   <Text style={{color:t.muted}}>Request or resume a copy of selected personal records. This pilot is not complete privacy fulfillment. Saved or shared files may remain outside HoopCheck.</Text>
@@ -131,7 +194,15 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     {media.items.map(item=><Button key={item.id} disabled={offline||busy||Platform.OS==="web"} onPress={()=>void mediaAction(item)}>Save original {item.id.slice(0,8)} ({Math.ceil(item.bytes/1024)} KB)</Button>)}
     {media.next_after?<Button secondary disabled={offline||busy} onPress={()=>void mediaAction(undefined,true)}>Next media page</Button>:null}</>:null}
    </View>:null}
-   {["queued","ready"].includes(job.state)?<Button secondary disabled={offline||busy} onPress={()=>void action("cancel")}>Cancel export</Button>:<Button secondary disabled={busy} onPress={()=>{setJob(null);setMedia(null);setAfter(0);requestId.current=null;}}>New export</Button>}
+   {commentMediaV9&&job.scope===COMMENT_MEDIA_EXPORT_SCOPE&&job.state==="ready"?<View style={{gap:8}}>
+    <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>Approved comment originals</Text>
+    <Text style={{color:t.muted}}>Pictures and GIFs from your own approved HoopFeed comments. This is not a complete export.</Text>
+    <Button secondary disabled={offline||busy||Platform.OS==="web"} onPress={()=>void commentOriginalAction()}>Find my comment originals</Button>
+    {commentOriginals&&commentOriginals.value.items.length===0?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>No approved comment originals in this export.</Text>:null}
+    {commentOriginals?.value.items.map(item=><Button key={item.id} disabled={offline||busy||Platform.OS==="web"} onPress={()=>void commentOriginalAction(item)}>Save comment original {item.id.slice(0,8)} ({Math.ceil(item.bytes/1024)} KB)</Button>)}
+    {commentOriginals?.value.next_after?<Button secondary disabled={offline||busy||Platform.OS==="web"} onPress={()=>void commentOriginalAction(undefined,true)}>Next comment originals page</Button>:null}
+   </View>:null}
+   {["queued","ready"].includes(job.state)?<Button secondary disabled={offline||busy} onPress={()=>void action("cancel")}>Cancel export</Button>:<Button secondary disabled={busy} onPress={()=>{setJob(null);setMedia(null);setCommentOriginals(null);setAfter(0);requestId.current=null;}}>New export</Button>}
   </View>}
   {busy?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Working…</Text>:null}
   {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}

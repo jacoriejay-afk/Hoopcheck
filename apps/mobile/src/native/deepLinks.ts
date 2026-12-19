@@ -19,6 +19,17 @@ export function findInvitedGroup<T extends {slug:string}>(visibleGroups:readonly
 const host = "hoopcheck.online";
 export const canonicalWebOrigin = `https://${host}`;
 const safeId = /^[A-Za-z0-9_-]{1,100}$/;
+const commentLinksEnabled=()=>process.env.EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS==="true";
+function oneLinkId(params:URLSearchParams,key:string){
+  const values=params.getAll(key);
+  return values.length===1?conversationLinkId(values[0]):null;
+}
+
+function nativeScopedFanCommentSuffix(params:URLSearchParams,club:string){
+  if(process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED!=="true"||!conversationLinkId(club))return "";
+  const group=oneLinkId(params,"fanGroup"),post=oneLinkId(params,"fanPost"),comment=oneLinkId(params,"fanComment");
+  return group&&post&&comment?`?fanGroup=${group}&fanPost=${post}&fanComment=${comment}`:"";
+}
 
 export function nativeDestination(path: string): string {
   try {
@@ -65,7 +76,11 @@ export function nativeDestination(path: string): string {
     }
     if (parts[0] === "team-hub" && parts[1] === "groups") {
       if (parts.length === 2) return "/team-hub/groups";
-      if (parts.length === 3 && safeId.test(parts[2])) return `/team-hub/groups/${parts[2]}`;
+      if (parts.length === 3 && safeId.test(parts[2])) {
+        const post=oneLinkId(url.searchParams,"post"),comment=oneLinkId(url.searchParams,"comment");
+        const exact=commentLinksEnabled()&&conversationLinkId(parts[2])&&post&&comment;
+        return `/team-hub/groups/${parts[2]}`+(exact?`?post=${post}&comment=${comment}`:"");
+      }
     }
     if (url.pathname === "/") return "/";
     if (url.pathname === "/pre-sign") { const team=preSignTeamFromQuery(url.searchParams);return team?preSignTeamHref(team):"/pre-sign"; }
@@ -79,9 +94,9 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/login" && !url.search && !url.hash) return "/sign-in";
     if (url.pathname === "/signup" && !url.search && !url.hash) return "/sign-up";
     if (url.pathname === "/feed/welcome") return "/feed-welcome";
-    if (parts.length === 3 && parts[0] === "womens" && parts[1] === "teams" && safeId.test(parts[2])) return `/womens/${parts[2]}`;
+    if (parts.length === 3 && parts[0] === "womens" && parts[1] === "teams" && safeId.test(parts[2])) return `/womens/${parts[2]}`+nativeScopedFanCommentSuffix(url.searchParams,parts[2]);
     if (parts.length === 3 && parts[0] === "womens" && parts[1] === "leagues" && safeId.test(parts[2])) return `/womens/leagues/${parts[2]}`;
-    if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`;
+    if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`+(["teams","womens"].includes(parts[0])?nativeScopedFanCommentSuffix(url.searchParams,parts[1]):"");
     if (url.pathname === "/messages") {
       const legacy=url.searchParams.getAll("thread"),canonical=url.searchParams.getAll("conversation");
       const notices=url.searchParams.getAll("groupNotice");
@@ -95,6 +110,14 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/feed" || url.pathname === "/fan-feed") {
       const posts=url.searchParams.getAll("post");
       const fragment=/^#post-(.+)$/i.exec(url.hash)?.[1];
+      const comment=oneLinkId(url.searchParams,"comment"),exactPost=oneLinkId(url.searchParams,"post");
+      const exactComments=url.searchParams.getAll("comments");
+      // The web URL carries an equivalent hash for its existing scroll anchor.
+      // Conflicting hints cannot substitute another post after sign-in.
+      if(commentLinksEnabled()&&url.pathname==="/feed"&&comment&&exactPost&&
+        exactComments.length===1&&exactComments[0]==="1"&&(!url.hash||conversationLinkId(fragment)===exactPost)){
+        return `/feed?post=${exactPost}&comments=1&focus=1&comment=${comment}`;
+      }
       const hints=[...posts,...(fragment?[fragment]:[])];
       const post=hints.length===1?conversationLinkId(hints[0]):null;
       const comments=url.searchParams.getAll("comments");
@@ -137,6 +160,12 @@ export function nativeDestination(path: string): string {
     if (url.pathname === "/hoopgroups") {
       const invitations=url.searchParams.getAll("invitation"),channels=url.searchParams.getAll("channel"),groups=url.searchParams.getAll("group");
       const hints=[...invitations,...channels];
+      if(commentLinksEnabled()&&["parent","comment"].some(key=>url.searchParams.has(key))){
+        const channel=oneLinkId(url.searchParams,"channel"),parent=oneLinkId(url.searchParams,"parent"),comment=oneLinkId(url.searchParams,"comment");
+        return channel&&parent&&comment&&!groups.length&&!invitations.length
+          ? `/hoopgroups?channel=${channel}&parent=${parent}&comment=${comment}`
+          : "/hoopgroups";
+      }
       if(hints.length){const id=hints.length===1&&groups.length===0?conversationLinkId(hints[0]):null;return id?"/hoopgroups?"+(invitations.length?"invitation":"channel")+"="+id:"/hoopgroups";}
       const slug = groups.length===1?parseGroupInvite(groups[0]):null;
       return "/hoopgroups" + (slug ? `?group=${encodeURIComponent(slug)}` : "");

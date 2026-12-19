@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Synthetic localhost authorization fixtures. */
+const {fulfillUnreadCount}=require("./notification-count-fixture.cjs");
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.NATIVE_TEST_URL||'http://127.0.0.1:8098';
 if(!['127.0.0.1','localhost'].includes(new URL(base).hostname))throw Error('Local fixtures only');
@@ -13,6 +14,12 @@ async function verify(browser,theme,role){
   const req=route.request(),url=new URL(req.url());if(url.origin===new URL(base).origin)return route.continue();
   const json=data=>route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
   if(req.method()==='OPTIONS')return json({});calls.push(url.pathname);
+  if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+   assert.equal(req.method(),'GET');
+   assert.equal(url.search,'');
+   assert.equal(req.headers().authorization,'Bearer '+token);
+   return json({profile:{id:uid,account_type:role,moderation_status:'normal'},creator:null});
+  }
   if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){
    assert.equal(req.headers().authorization,'Bearer '+token);
    const row={id:watchId,targetType:'team',targetId:team,targetName:'Research Club',targetSide:'mens',notify:false,follow:followed,createdAt:'2026-12-06',alerts:Object.fromEntries(['alert_reviews','alert_ratings','alert_updates','alert_trust_score','alert_roster_spots','alert_pay_warning'].map(k=>[k,false]))};
@@ -28,9 +35,20 @@ async function verify(browser,theme,role){
   if(url.hostname==='api.test'&&url.pathname==='/api/game-predictions'){assert.equal(role,'player');assert.equal(url.searchParams.get('mode'),'games');return json({games:[]});}
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Research member',accountType:role},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:role==='fan'}});
   if(url.hostname==='fixture.supabase.co'){
+   if(url.pathname==="/rest/v1/notifications")return fulfillUnreadCount(route,{uid,token,count:0});
    const table=url.pathname.split('/').pop();
    if(url.pathname==='/auth/v1/user')return json(user);
    if(url.pathname==='/rest/v1/rpc/get_own_profile'){assert.equal(req.method(),'POST');assert.equal(req.headers().authorization,'Bearer '+token);assert.deepEqual(req.postDataJSON()||{},{});return json({id:uid,account_type:role,username:'research_member',display_name:'Research member',preferred_language:'en',avatar_url:null,avatar_moderation_status:'approved'});}
+   if(table==='follow_relationships'){
+    assert.equal(role,'player');
+    assert.equal(req.method(),'GET');
+    assert.equal(req.headers().authorization,'Bearer '+token);
+    assert.equal(url.searchParams.get('follower_id'),'eq.'+uid);
+    assert.equal(url.searchParams.get('target_type'),'eq.player');
+    assert.equal(url.searchParams.get('target_id'),'eq.'+player);
+    assert.equal(url.searchParams.get('select'),'id');
+    return json([]);
+   }
    if(table==='user_blocks'){assert.equal(role,'player');assert.equal(req.method(),'GET');assert.equal(req.headers().authorization,'Bearer '+token);assert.equal(url.searchParams.get('blocker_id'),'eq.'+uid);assert.equal(url.searchParams.get('blocked_id'),'eq.'+player);assert.equal(url.searchParams.get('select'),'blocked_id');return json([]);}
    if(table==='profiles'){
     assert.equal(url.searchParams.get('id'),'eq.'+uid,'Account avatar query must stay scoped to the signed-in owner');
@@ -63,8 +81,8 @@ async function verify(browser,theme,role){
   if(role==='player'){
    assert.equal(await page.getByRole('tab',{name:'Roster',exact:true}).count(),0);
    assert.equal(calls.filter(path=>/player_career_stops|team_roster_spots/.test(path)).length,0);
-   await page.goto(base+'/players/'+player);await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
-   await page.getByText('Professional player verified',{exact:true}).scrollIntoViewIfNeeded();await require('./compact-layout.cjs').capture(page,{path:`${output}/verification-${theme}.png`,fullPage:true});
+   await page.goto(base+'/players/'+player);await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
+   await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Professional player verified',{exact:true}).scrollIntoViewIfNeeded();await require('./compact-layout.cjs').capture(page,{path:`${output}/verification-${theme}.png`,fullPage:true});
   }
   const ownerIdentity=page.waitForResponse(response=>new URL(response.url()).pathname==='/rest/v1/profiles'&&response.request().method()==='GET'&&response.ok());
   await page.goto(base+'/account');await ownerIdentity;

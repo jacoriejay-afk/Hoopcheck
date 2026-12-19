@@ -2,6 +2,9 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const gate=fs.readFileSync(require('node:path').join(__dirname,'../../../lib/game-schedule/release.ts'),'utf8').match(/export const gameSchedulePublished: boolean = (true|false);/);
+assert.ok(gate,'Missing Game Schedule release switch');
+const gameSchedulePublished=gate[1]==='true';
 const base = process.env.NATIVE_TEST_URL || 'http://127.0.0.1:8092';
 if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw new Error('Local fixture only');
 const output=process.env.DESIGN_SCREENSHOTS || '/tmp/hoopcheck-native-ui';
@@ -14,9 +17,17 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
  try {for(const theme of ['light','dark']) {
   const context=await browser.newContext({viewport: require("./compact-layout.cjs").viewport,colorScheme:theme});const errors=[];let fail=true;let rpcCalls=0;let useLargeInbox=false;let alertsOlder=0;
   const user={id:uid,aud:'authenticated',role:'authenticated',email:'fixture@example.test',user_metadata:{account_type:'fan'}};
+  const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'})).toString('base64url')+'.fixture';
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin===new URL(base).origin)return route.continue();
    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+   if(url.origin==='https://api.test'&&url.pathname==='/api/network/creator-studio'){
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization','access-control-allow-methods':'GET'}});
+    assert.equal(route.request().method(),'GET');
+    assert.equal(url.search,'');
+    assert.equal(route.request().headers().authorization,'Bearer '+token);
+    return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({profile:{id:uid,account_type:'fan',moderation_status:'normal'},creator:null})});
+   }
    if(url.hostname==='api.test' && url.pathname==='/api/mobile/bootstrap')return json({user:{id:uid,displayName:'Design Member',accountType:'fan'},entitlements:{tier:'free',hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:true}});
    if(url.hostname==='api.test'&&url.pathname==='/api/watchlist'){assert.equal(route.request().method(),'GET');assert.match(route.request().headers().authorization||'',/^Bearer /);assert.equal(url.searchParams.get('targetType'),'team');assert.equal(url.searchParams.get('targetId'),team);return json({entries:[]});}
    if(url.hostname==='fixture.supabase.co') {
@@ -49,8 +60,8 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
    if(url.hostname==='media.test' && url.pathname==='/logo.png')return route.fulfill({contentType:'image/png',body:png});
    return route.abort();
   });
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>{const key='hoopcheck:device-preferences:v1';if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({haptics:false,appLock:false,onboardingDone:false}));});
+  const page=await context.newPage();page.on('pageerror',e=>errors.push({url:page.url(),error:e.stack||e.message}));
+  await page.addInitScript(theme=>{const key='hoopcheck:device-preferences:v1';if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({haptics:false,appLock:false,onboardingDone:false,theme}));},theme);
   // Fresh launch: the sole startup presentation must dismiss and release input.
   await page.goto(base);await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.getByRole('button',{name:'Create an account',exact:true}).waitFor();
@@ -58,7 +69,10 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   const guestBanner=page.getByTestId('home-welcome-banner');
   await guestBanner.getByRole('heading',{name:/welcome to hoopcheck/i}).waitFor();
   const guestPane=guestBanner.getByTestId('guest-welcome-glass');
-  assert.equal(await guestBanner.locator('img').count(),0,'The guest Welcome banner no longer uses background artwork');
+  const guestImages=await guestBanner.locator('img').evaluateAll(images=>images.map(image=>image.getAttribute('src')));
+  assert.equal(guestImages.length,1,'Guest Home uses one bundled mark, not background artwork');
+  assert.match(guestImages[0] || '',/hoopcheck-mark(?:-light)?[.]/,'The guest mark is the original bundled artwork');
+  assert.equal(await guestBanner.getByRole('img').count(),0,'Decorative artwork stays out of the accessibility tree');
   await page.waitForFunction(() => {
     const pane=document.querySelector('[data-testid="guest-welcome-glass"]');
     return pane && getComputedStyle(pane).backgroundColor==='rgba(0, 0, 0, 0)';
@@ -80,20 +94,34 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   // Capture only after the Reanimated entrance settles.
   await page.waitForTimeout(850);
   await require("./compact-layout.cjs").capture(page, {path:`${output}/sign-in-arena-${theme}.png`,fullPage:true});
-  const token=Buffer.from('{"alg":"HS256"}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'})).toString('base64url')+'.fixture';
   await page.addInitScript(({token,user})=>localStorage.setItem('sb-fixture-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user})),{token,user});
   // Restored auth with unfinished onboarding reproduces the reported startup
   // conditions in RN Web. This cannot establish UIKit touch delivery on iPhone.
-  await page.evaluate(()=>localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:false})));
+  await page.evaluate(theme=>localStorage.setItem('hoopcheck:device-preferences:v1',JSON.stringify({haptics:false,appLock:false,onboardingDone:false,theme})),theme);
   await page.goto(base+'/dashboard');await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.getByRole('link',{name:'Explore directory',exact:true}).filter({visible:true}).waitFor();
   const memberBanner=page.getByTestId('home-welcome-banner').filter({visible:true});
-  await memberBanner.getByRole('heading',{name:/design member/i}).waitFor();
+  await memberBanner.getByRole('heading',{name:/welcome back/i}).waitFor();
+  await memberBanner.getByText('Design Member',{exact:true}).first().waitFor();
   await memberBanner.getByText(/welcome back/i).waitFor();
   await memberBanner.getByRole('link',{name:'Account & membership',exact:true}).waitFor();
   assert.equal(await memberBanner.count(),1,'Home renders a single member greeting');
+  const shortcuts=page.getByTestId('home-social-shortcuts');
+  await shortcuts.getByRole('link',{name:'HoopFeed',exact:true}).waitFor();
+  await shortcuts.getByRole('link',{name:'HoopReels',exact:true}).waitFor();
+  assert.ok((await shortcuts.boundingBox()).y>(await memberBanner.boundingBox()).y,'Shortcuts follow the member greeting');
   assert.equal(await page.getByText(/know who you.re signing with/i).count(),0,'Member Home omits the old promo');
-  assert.ok((await memberBanner.boundingBox()).y < (await page.getByRole('textbox',{name:'Search players, coaches, teams, or leagues',exact:true}).filter({visible:true}).boundingBox()).y,'Welcome back sits above search');
+  const chrome=page.getByTestId('tip-off-clear-header');
+  await chrome.getByRole('button',{name:'Search',exact:true}).click();
+  await chrome.getByRole('textbox',{name:'Search basketball directory'}).waitFor();
+  await chrome.getByRole('button',{name:'Cancel search',exact:true}).click();
+  const scroll=page.getByTestId('dashboard-scroll');
+  const dock=page.getByTestId('native-tab-bar');
+  assert.ok((await scroll.boundingBox()).y + (await scroll.boundingBox()).height > (await dock.boundingBox()).y,'Home content extends underneath the dock');
+  await chrome.getByTestId('web-clear-chrome-backdrop').waitFor();
+  assert.equal(await dock.getByTestId('web-clear-chrome-backdrop').count(),2);
+  const shader=await chrome.getByTestId('web-clear-chrome-backdrop').evaluate(e=>getComputedStyle(e).backdropFilter);
+  assert.ok(shader.includes('blur(8px)'),shader);
 
   await page.getByRole('button',{name:'Account tools & support',exact:true}).click();
   await page.getByText('Sign out',{exact:true}).scrollIntoViewIfNeeded();
@@ -182,7 +210,9 @@ const uid='11111111-1111-4111-8111-111111111111', team='22222222-2222-4222-8222-
   await court.getByRole('heading',{name:'MY COURT',exact:true}).filter({visible:true}).waitFor();
   assert.equal(await page.getByRole('img',{name:'HoopCheck™',exact:true}).count(),1,'Dashboard renders one official brand header');
   await court.getByRole('link',{name:'Check teams',exact:true}).waitFor();
-  await court.getByRole('link',{name:'Live games',exact:true}).waitFor();
+  const scheduleShortcut=court.getByRole('link',{name:'Game Schedule',exact:true});
+  if(gameSchedulePublished) await scheduleShortcut.waitFor();
+  else assert.equal(await scheduleShortcut.count(),0,'My Court must not expose the held Game Schedule shortcut');
   await court.getByRole('link',{name:'Fan groups',exact:true}).waitFor();
   await court.getByRole('button',{name:'Customize My Court',exact:true}).click();
   await court.getByRole('checkbox',{name:'Leagues',exact:true}).waitFor();

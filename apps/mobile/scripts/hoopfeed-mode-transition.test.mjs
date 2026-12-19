@@ -8,8 +8,9 @@ const account = readFileSync(new URL("../src/native/accountClient.ts", import.me
 
 test("Feed list measure and authorization are reconciled across account and mode changes", () => {
   assert.match(feed, /<FlashList<FeedPost> ref=\{feedList\} key=\{scope\}/);
-  assert.match(feed, /const scope = JSON\.stringify\(\[uid \?\? "",reels,savedOnly,exploring,exploreSearch,exploreFilter,exploreTarget,focusedPost\?linkedId:null\]\)/);
+  assert.match(feed, /const scope = JSON\.stringify\(\[uid \?\? "",reels,savedOnly,exploring,following,exploreSearch,exploreFilter,exploreTarget,focusedPost\?linkedId:null\]\)/);
   assert.match(feed, /visible\.scope===scope&&visible\.ids\.has\(post\.id\)/);
+  assert.match(feed, /following \? readFollowingFeedPage\(supabase, uid, cursor\)/);
   assert.match(feed, /enabled=\{inView\}/);
   assert.match(feed, /\{reels \? \(nativeCuratedReelsEnabled/);
 });
@@ -46,9 +47,9 @@ test("Legacy Reels cannot read or mount raw storage video while the provider is 
   assert.match(route, /if\(selection\.kind==="invalid"\) return <Redirect href="\/feed" \/>;/,
     "Invalid explicit links must exit before the catalog branch");
   assert.match(route, /const requested=selection\.kind==="post"\?selection\.id:null;/);
-  assert.match(route, /nativeCuratedReelsEnabled\s*\? <FeedScreen key=\{requested\?\?"catalog"\} initialReels requestedReel=\{requested\} \/>\s*:\s*<Redirect href=\{requested\?\{pathname:"\/feed",params:\{post:requested\}\}:"\/feed"\} \/>/,
-    "Disabled rollout never mounts the Reel viewer; the exact hint may only reach the ordinary Feed route");
+  assert.match(route, /nativeCuratedReelsEnabled\s*\? <FeedScreen key=\{requested\?\?"catalog"\} initialReels requestedReel=\{requested\} \/>\s*:\s*<ReelsUnavailable \/>/,
+    "Disabled rollout stays at an honest status-only destination without a media request");
   assert.match(viewer, /linkedReelOrder\(eligibleCuratedReels\(state\.posts, hiddenIds, excludedAuthors, now\), requestedReel\)/,
     "The requested Reel cannot bypass the already verified and owner-filtered catalog");
-  assert.match(feed,/filter\(value=>value!=="reels"\|\|nativeCuratedReelsEnabled\)/);
+  assert.match(feed,/\["all","following","explore","saved","reels"\] as const\)\.map/);
 });

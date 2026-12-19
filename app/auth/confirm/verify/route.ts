@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { eligibleSignupReceipt, signupMembershipCookie, signupMembershipCookiePath, signupMembershipLifetimeSeconds } from "../../../../lib/billing/signup-membership-offer";
 import { createAuthClient } from "../../../../lib/server/supabase-auth";
 
 export async function POST(request: NextRequest) {
@@ -22,5 +23,14 @@ export async function POST(request: NextRequest) {
     login.searchParams.set("auth_error", "expired_or_invalid");
     return NextResponse.redirect(login, 303);
   }
-  return NextResponse.redirect(new URL("/signup/complete?verified=1", request.url), 303);
+  const response = NextResponse.redirect(new URL("/signup/complete?verified=1", request.url), 303);
+  const owner = data.session.user;
+  if (eligibleSignupReceipt(owner.id, owner.created_at)) {
+    // Only the existing verified OTP flow can issue this optional UI hint.
+    response.cookies.set(signupMembershipCookie, owner.id, {
+      path: signupMembershipCookiePath, httpOnly: true, sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:", maxAge: signupMembershipLifetimeSeconds,
+    });
+  }
+  return response;
 }

@@ -2,9 +2,8 @@ import { BrandMoment } from "../components/BrandMoment";
 import {privateGroupNoticeCopy} from "../../../lib/mobile-copy/private-group-notification-copy";
 import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
 import { publishAlertsBadge } from "../src/native/NativeAlertsBadge";
-import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
-import { courtChrome } from "../src/native/courtChrome";
 import {localizedAlerts,alertCategory,alertDirection,loadedAlertLabel} from "../../../lib/alerts/localized-copy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
@@ -13,14 +12,16 @@ import {formatNativeDate,formatNativeNumber} from "../src/native/languageFormat"
 import { refreshNativeChatPush, subscribeChatPushRefresh } from "../src/native/nativeChatPush";
 import {readChatPushPreference} from "../src/native/chatPush";
 import { useHaptics } from "../src/native/haptics";
-import { GlassSurface } from "../components/GlassSurface";
-import { HoopCheckLoading } from "../components/HoopCheckLoading";
+import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
+import { InstantPressable } from "../components/InstantPressable";
 import MessagesScreen from "./messages";
 import { hoopChatAuthAction } from "../src/native/hoopChatLoad";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlashList } from "@shopify/flash-list";
 import type { NativeLanguage } from "../src/native/languageCopy";
-import { Pressable, RefreshControl, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, Platform, Pressable, RefreshControl, TextInput, View, useWindowDimensions } from "react-native";
+import { AppText as Text } from "../components/AppText";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -48,12 +49,15 @@ const NoticeRow = memo(function NoticeRow({ item, language, busy, loadingOlder, 
   const ft=(label:string)=>nativeFeatureText(language,label);
       const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
       const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
-      return <View style={{paddingHorizontal:6,borderStartWidth:item.read_at?1:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><Pressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void onOpen(item)} style={({ pressed }) => ({ minHeight: 61, gap: 4, paddingHorizontal: 8, paddingVertical: 10, opacity: pressed ? .7 : 1 })}>
+      const direction=alertDirection(language);
+      const haptic=useHaptics();
+      const swipe=useMemo(()=>Gesture.Pan().enabled(Platform.OS!=="web"&&!item.read_at&&!busy&&!loadingOlder&&!offline).activeOffsetX([-15,15]).failOffsetY([-10,10]).runOnJS(true).onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>60){haptic("tab");onOpen(item,false);}}),[item,busy,loadingOlder,offline,direction,onOpen,haptic]);
+      return <GestureDetector gesture={swipe} touchAction="pan-y"><View style={{paddingHorizontal:6,borderStartWidth:item.read_at?0:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><InstantPressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void onOpen(item)} scale={1} pressedOpacity={.7} wrapperStyle={{ gap: 4 }} style={{ minHeight: 61, paddingHorizontal: 8, paddingVertical: 10 }}>
         <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={item.read_at?"notifications-outline":"notifications"} size={16} color={theme.accent}/><Text style={{ color: theme.accent, fontWeight: "700",fontSize:11 }}>{item.read_at ? "" : "● "}{alertCategory(language,item.notification_type,item.target_type)}</Text></View>
         <Text style={{ color: theme.foreground, writingDirection:"auto", fontSize: 16, fontWeight: item.read_at ? "600" : "800" }}>{noticeWords?.title??item.title}</Text>
         <Text style={{ color: theme.foreground,writingDirection:"auto" }}>{noticeWords?.body??item.body}</Text>
         <Text style={{ color: theme.muted }}>{formatNativeDate(language,item.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
-      </Pressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`${ft("Mark as read")}: ${item.title}`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void onOpen(item, false)} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>{ft("Mark as read")}</Text></Pressable> : null}</View>;
+      </InstantPressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`${ft("Mark as read")}: ${item.title}`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void onOpen(item, false)} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>{ft("Mark as read")}</Text></Pressable> : null}</View></GestureDetector>;
 });
 export default function Notifications() {
   const {language}=useNativeLanguage();
@@ -72,6 +76,7 @@ export default function Notifications() {
   const focused = useRef(false);
   const owner = useRef<string | null>(null);
   const marking = useRef(false);
+  const reading = useRef<number | null>(null);
   const paging = useRef(false);
   const queuedPushRefresh = useRef<string|null>(null);
   const autoPage = useRef<string | null>(null);
@@ -85,10 +90,12 @@ export default function Notifications() {
   const pushLock=useRef<number|null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<AlertFilter>("all");
+  const [pushSettingsOpen,setPushSettingsOpen]=useState(false);
   const [query, setQuery] = useState("");
   const [section, setSection] = useState<"activity" | "chat" | "requests">(
     tab === "chat" ? "chat" : tab === "requests" ? "requests" : "activity",
@@ -103,16 +110,24 @@ export default function Notifications() {
     ).catch(()=>null);
     if(rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current){setTotalUnread(count);if(count!==null)publishAlertsBadge(uid,count);}
   },[]);
-  const load = useCallback(async () => {
+  const load = useCallback(async (keepVisible = false) => {
+    if (reading.current === generation.current || marking.current || paging.current || pushLock.current !== null) return;
+    const previousOwner = keepVisible ? owner.current : null;
     const current = ++generation.current;
-    queuedPushRefresh.current=null;
-    setTotalUnread(null);
-    owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); paging.current = false; marking.current=false;setBusy(false);setLoadingOlder(false); setHasMore(false); setRows([]); setLoading(true); setError(""); setFailed(false);
+    reading.current = current;
+    queuedPushRefresh.current = null;
+    if (previousOwner) {
+      setRefreshing(true);
+    } else {
+      owner.current = null;
+      setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");
+      setHasMore(false); setRows([]); setLoading(true); setRefreshing(false);
+    }
+    setError(""); setFailed(false);
     try {
       if (offline) throw new Error("Reconnect to view alerts.");
-      await requireOnline();
       const {uid,items,groupsRefreshed}=await withAlertDeadline(async signal=>{
-        const scope=await verifiedAlertSession(supabase,signal);
+        const scope=await verifiedAlertSession(supabase,signal,previousOwner ?? undefined);
         if(current!==generation.current||!focused.current)throw Error("Account session changed.");
         const groupsRefreshed=process.env.EXPO_PUBLIC_HOOPGROUPS_ALERTS_ENABLED!=="true"||await refreshGroupAlertsForInbox(supabase,scope);
         if(current!==generation.current||!focused.current)throw Error("Account session changed.");
@@ -133,8 +148,15 @@ export default function Notifications() {
         });
       }
     } catch (failure) {
-      if (current === generation.current) { setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again."); }
-    } finally { if (current === generation.current) setLoading(false); }
+      if (current === generation.current) {
+        owner.current = null;
+        setRows([]); setHasMore(false); setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");
+        setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again.");
+      }
+    } finally {
+      if (reading.current === current) reading.current = null;
+      if (current === generation.current) { setLoading(false); setRefreshing(false); }
+    }
   }, [offline,refreshUnread]);
   const flushPushRefresh=useCallback(()=>{
     const uid=queuedPushRefresh.current;
@@ -142,9 +164,9 @@ export default function Notifications() {
     if(!focused.current||owner.current!==uid){queuedPushRefresh.current=null;return;}
     // A background push must not invalidate an in-flight read receipt,
     // older-page fetch, or notification preference change.
-    if(marking.current||paging.current||pushLock.current!==null)return;
+    if(reading.current===generation.current||marking.current||paging.current||pushLock.current!==null)return;
     queuedPushRefresh.current=null;
-    void load();
+    void load(true);
   },[load]);
   useEffect(() => subscribeChatPushRefresh(uid => {
     if(focused.current&&owner.current===uid){
@@ -152,10 +174,16 @@ export default function Notifications() {
       flushPushRefresh();
     }
   }), [flushPushRefresh]);
+  useEffect(() => { if (!loading && !refreshing) flushPushRefresh(); }, [loading, refreshing, flushPushRefresh]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
-    return () => { focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
-  }, [load, setQuery, setFilter]));
+    const foreground = AppState.addEventListener("change", state => {
+      if (state !== "active" || !owner.current) return;
+      queuedPushRefresh.current = owner.current;
+      flushPushRefresh();
+    });
+    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
+  }, [flushPushRefresh, load, setFilter, setQuery]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -165,7 +193,7 @@ export default function Notifications() {
       generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
       clearTimeout(timer);
       if (action === "clear") {
-        setLoading(false); setFailed(true); setError("Sign in to view your alerts.");
+        setLoading(false); setRefreshing(false); setFailed(true); setError("Sign in to view your alerts.");
         return;
       }
       // Leave the auth callback before querying Supabase again (its session lock is held).
@@ -176,7 +204,7 @@ export default function Notifications() {
   async function loadOlder() {
     const cursor = rows[rows.length - 1];
     const userId = owner.current;
-    if (!cursor || !userId || !hasMore || loading || paging.current || marking.current || failed || offline) return;
+    if (!cursor || !userId || !hasMore || loading || reading.current === generation.current || paging.current || marking.current || failed || offline) return;
     const current = generation.current;
     paging.current = true; setLoadingOlder(true); setError("");
     try {
@@ -197,7 +225,7 @@ export default function Notifications() {
     }
   }
   async function markAll() {
-    if (marking.current || paging.current || failed || offline || !owner.current) return;
+    if (reading.current === generation.current || marking.current || paging.current || failed || offline || !owner.current) return;
     marking.current = true; setBusy(true); setError("");
     const current = generation.current;
     const userId = owner.current;
@@ -219,7 +247,7 @@ export default function Notifications() {
   }
   async function openNotice(item: Notice, navigate = true) {
     const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
-    if ((navigate && !path) || (!navigate && item.read_at) || marking.current || paging.current || !owner.current || offline) return;
+    if ((navigate && !path) || (!navigate && item.read_at) || reading.current === generation.current || marking.current || paging.current || !owner.current || offline) return;
     const current = generation.current; const userId = owner.current;
     marking.current = true; setBusy(true); setError("");
     let navigated=false;
@@ -244,7 +272,7 @@ export default function Notifications() {
   }
   async function updatePush(enabled:boolean|null){
     const uid=owner.current,rev=generation.current;
-    if(!pushEnabled||offline||!uid||pushLock.current===rev)return;
+    if(!pushEnabled||offline||!uid||reading.current===rev||pushLock.current===rev)return;
     pushLock.current=rev;setPushBusy(true);setPushMessage("");
     try{
       const value=await withAlertDeadline(signal=>readChatPushPreference(supabase,uid,enabled,signal));
@@ -263,8 +291,8 @@ export default function Notifications() {
   const handleNotice=useRef(openNotice);
   useLayoutEffect(()=>{handleNotice.current=openNotice;},[openNotice]);
   const dispatchNotice=useCallback((item:Notice,navigate?:boolean)=>void handleNotice.current(item,navigate),[]);
-  const renderNotice=useCallback(({item}:{item:Notice})=><NoticeRow item={item} language={language} busy={busy} loadingOlder={loadingOlder} offline={offline} onOpen={dispatchNotice}/>,
-    [language,busy,loadingOlder,offline,dispatchNotice]);
+  const renderNotice=useCallback(({item}:{item:Notice})=><NoticeRow item={item} language={language} busy={busy || refreshing} loadingOlder={loadingOlder} offline={offline} onOpen={dispatchNotice}/>,
+    [language,busy,refreshing,loadingOlder,offline,dispatchNotice]);
   function prefetchOlder() {
     const cursor=rows.at(-1);
     const uid=owner.current;
@@ -275,11 +303,11 @@ export default function Notifications() {
     autoPage.current=key;
     void loadOlder();
   }
-  const canMarkAll = !loading && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
-  return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.dark?theme.background:orangeIdentity.lightBackground, direction }}>
-    <OrangeIdentityHeader includeTopInset />
-    <GlassSurface navigation branded court style={{marginHorizontal:10,marginTop:4,marginBottom:5,paddingHorizontal:12,paddingTop:10,paddingBottom:6,gap:8}}>
-      <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:courtChrome.keyline}}/><View style={{flex:1}}><BrandHeading accessibilityRole="header" size="page" tone={courtChrome.ink}>{ft("Alerts")}</BrandHeading><Text style={{color:courtChrome.quiet,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
+  const canMarkAll = !loading && !refreshing && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
+  return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
+    <OrangeIdentityHeader includeTopInset onBack={router.canGoBack() ? () => router.back() : undefined} />
+    <View style={{marginTop:4,paddingHorizontal:16,paddingTop:14,gap:8}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:theme.accent}}/><View style={{flex:1}}><BrandHeading accessibilityRole="header" size="hero">{ft("Alerts")}</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap:"wrap", gap: 7 }}>
         {([
           { id: "activity", label: "Activity" },
@@ -291,37 +319,35 @@ export default function Notifications() {
           onPress={() => { haptic("tab"); setSection(tab.id); router.setParams({ tab: tab.id }); }}
           style={({pressed}) => ({
             minHeight: 44, flexGrow:1, flexBasis:75, minWidth:0, paddingHorizontal:6, paddingVertical:4, alignItems: "center", justifyContent: "center",
-            borderRadius: 12, borderWidth: section === tab.id ? 1 : 0,
-            borderColor: courtChrome.keyline,
-            backgroundColor: section === tab.id ? courtChrome.pressed : "transparent",
+            borderBottomWidth:2, borderBottomColor:section===tab.id?theme.accent:"transparent",
             opacity: pressed ? .8 : 1,
           })}>
-          <Text style={{ color: courtChrome.ink,
+          <Text style={{ color: section===tab.id?theme.foreground:theme.muted,
             fontSize: 13, fontWeight: "800",textAlign:"center",flexShrink:1 }}>{tabText(tab.id)}</Text>
         </Pressable>)}
       </View>
-    </GlassSurface>
+    </View>
     {section !== "activity"
       ? <MessagesScreen embedded mode={section === "chat" ? "conversations" : "requests"} />
       : <FlashList style={{flex:1}} ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>
       <View testID="alerts-activity-board" style={{flexDirection:"row",alignItems:"center",gap:stackActivityAction?7:10,flexWrap:stackActivityAction?"wrap":"nowrap",borderBottomWidth:1,borderBottomColor:theme.border,paddingVertical:7}}>
-        <View accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:49,minHeight:48,paddingHorizontal:5,justifyContent:"center",alignItems:"center",backgroundColor:theme.accentSurface,borderStartWidth:3,borderStartColor:theme.accent}}>
+        <View accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:49,minHeight:48,paddingHorizontal:5,justifyContent:"center",alignItems:"center",borderBottomWidth:2,borderBottomColor:theme.accent}}>
           <Ionicons accessible={false} name="notifications-outline" size={22} color={theme.accentText}/>
         </View>
-        <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:stackActivityAction?undefined:1,flexGrow:1,flexBasis:stackActivityAction?"70%":undefined,minWidth:0,fontWeight:"700"}}>{loading ? copy.checking : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
+        <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:stackActivityAction?undefined:1,flexGrow:1,flexBasis:stackActivityAction?"70%":undefined,minWidth:0,fontWeight:"700"}}>{loading ? "" : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
         <Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,minWidth:44,maxWidth:stackActivityAction?"100%":"35%",flexBasis:stackActivityAction?"100%":undefined,justifyContent:"center",paddingHorizontal:6}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700",textAlign:"center"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable>
       </View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
-      {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Private HoopChat push preference</Text><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</View>:null}
+      {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Pressable accessibilityRole="button" accessibilityState={{expanded:pushSettingsOpen}} onPress={()=>setPushSettingsOpen(v=>!v)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,fontWeight:"700",flex:1}}>Private HoopChat push preference</Text><Ionicons name={pushSettingsOpen?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{pushSettingsOpen?<><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</>:null}</View>:null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12 }}>{copy[value]}</Text></Pressable>)}</View>
-      <View style={{flexDirection:"row",alignItems:"center",gap:8,borderWidth:1,borderColor:theme.glassBorder,borderRadius:12,paddingHorizontal:10}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:8,borderBottomWidth:1,borderBottomColor:theme.border,paddingHorizontal:10}}>
         <Ionicons name="search-outline" size={18} color={theme.muted}/>
         <TextInput accessibilityLabel={ft("Search loaded alerts")} placeholder={ft("Search loaded alerts")} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minWidth:0,minHeight:44,color:theme.foreground,fontSize:14,textAlign:direction==="rtl"?"right":"left"}}/>
         {query.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={ft("Clear")} onPress={()=>setQuery("")} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close-circle-outline" size={19} color={theme.muted}/></Pressable> : null}
       </View>
       {query.trim() ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{loadedAlertLabel(language)}: {count(visibleItems.length)}{hasMore ? ` · ${copy.searchOlder}` : ""}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{error}</Text> : null}
-    </View>} data={visibleItems} keyboardShouldPersistTaps="handled" keyExtractor={noticeKey} ItemSeparatorComponent={NoticeSeparator} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 5, paddingBottom: 20 }} ListFooterComponent={hasMore && !offline && !failed ? <View style={{ paddingVertical: 12, gap: 6 }}><Button secondary disabled={loadingOlder || loading || busy} onPress={() => void loadOlder()}>{loadingOlder ? copy.loadingOlder : copy.loadOlder}</Button>{error ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{error}</Text> : null}</View> : null} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />} renderItem={renderNotice} onEndReached={prefetchOlder} onEndReachedThreshold={0.6} ListEmptyComponent={loading ? <HoopCheckLoading compact label={copy.checking} /> : <View style={{ gap: 12, padding:20,alignItems:"flex-start",borderBottomWidth:1,borderBottomColor:theme.border }}>{!offline && !failed && !hasFilters && !hasMore ? <BrandMoment kind="empty" /> : <Ionicons name="notifications-outline" size={30} color={theme.accentText}/>}<Text style={{ color: theme.foreground,...theme.type.section }}>{offline ? settingsAlertText(language,"alertsOffline") : failed ? settingsAlertText(language,"alertsUnavailable") : hasFilters ? (hasMore ? `${copy.noMatches}. ${copy.searchOlder}` : query.trim() ? copy.noMatches : copy.noCategory) : copy.noAlerts}</Text>{!offline && (failed ? <Button secondary onPress={() => void load()}>{copy.retry}</Button> :
+    </View>} data={visibleItems} keyboardShouldPersistTaps="handled" keyExtractor={noticeKey} ItemSeparatorComponent={NoticeSeparator} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 5, paddingBottom: 20 }} ListFooterComponent={hasMore && !offline && !failed ? <View style={{ paddingVertical: 12, gap: 6 }}><Button secondary disabled={loadingOlder || loading || refreshing || busy} onPress={() => void loadOlder()}>{loadingOlder ? copy.loadingOlder : copy.loadOlder}</Button>{error ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{error}</Text> : null}</View> : null} refreshControl={<RefreshControl refreshing={loading || refreshing} onRefresh={() => void load(true)} />} renderItem={renderNotice} onEndReached={prefetchOlder} onEndReachedThreshold={0.6} ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="inbox" label={copy.checking} /> : <View style={{ gap: 12, padding:20,alignItems:"flex-start",borderBottomWidth:1,borderBottomColor:theme.border }}>{!offline && !failed && !hasFilters && !hasMore ? <BrandMoment kind="empty" /> : <Ionicons name="notifications-outline" size={30} color={theme.accentText}/>}<Text style={{ color: theme.foreground,...theme.type.section }}>{offline ? settingsAlertText(language,"alertsOffline") : failed ? settingsAlertText(language,"alertsUnavailable") : hasFilters ? (hasMore ? `${copy.noMatches}. ${copy.searchOlder}` : query.trim() ? copy.noMatches : copy.noCategory) : copy.noAlerts}</Text>{!offline && (failed ? <Button secondary onPress={() => void load()}>{copy.retry}</Button> :
       hasFilters ? <Button secondary onPress={() => { setQuery(""); setFilter("all"); }}>{ft("Clear filters")}</Button> :
       rows.length === 0 && <Button secondary onPress={() => router.push("/teams")}>{language==="en"?"Find teams":ft("Teams")}</Button>)}</View>} />}
   </SafeAreaView>;

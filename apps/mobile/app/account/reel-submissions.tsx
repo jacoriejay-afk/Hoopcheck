@@ -1,10 +1,10 @@
-import { orangeIdentity } from "../../components/OrangeIdentityHeader";
 import {reelEditorText} from "../../../../lib/mobile-copy/reel-editor-copy";
 import { formatNativeDate } from "../../src/native/languageFormat";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../../src/native/featureCopy";
 import {useEffect,useRef,useState} from "react";
-import {Alert,Platform,ScrollView,Text,TextInput,View} from "react-native";
+import { Alert, Platform, ScrollView, TextInput, View } from "react-native";
+import { AppText as Text } from "../../components/AppText";
 import {MediaPostComposer} from "../../components/MediaPostComposer";
 import {ReelCaptionTools,ReelTagReview} from "../../components/ReelCaptionTools";
 import type {ReelPlayerTag} from "../../src/native/reelDraftPolicy";
@@ -13,7 +13,7 @@ import {takeReelTags,clearReelTags} from "../../src/native/reelTagHandoff";
 import {identityTagsEnabled} from "../../src/native/identityTags";
 import {publicationReceiptsEnabled} from "../../src/native/publicationReceipt";
 import {useNetwork,requireOnline} from "../../src/native/network";
-import {Stack,useLocalSearchParams,useRouter} from "expo-router";
+import {Redirect,useLocalSearchParams} from "expo-router";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {Button} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
@@ -24,19 +24,22 @@ import {takeReelCover,clearReelCover} from "../../src/native/reelCoverHandoff";
 import {nativeReelCoversEnabled,nativeReelSubmissionsEnabled,requestReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "../../src/native/reelSubmissions";
 import {savePrivateReelDraft,updatePrivateReelDraft,loadPrivateReelDraft,deletePrivateReelDraft,type PrivateReelDraft} from "../../src/native/privateReelDraft";
 import {reelProgressLabel,reelSourceHint,approvedHighlightCollection} from "../../src/native/reelSubmissionReceipts";
-export default function ReelSubmissions(){
+export default function LegacyReelSubmissions(){
+ const {post}=useLocalSearchParams<{post?:string|string[]}>(),target=reelSourceHint(post);
+ return <Redirect href={{pathname:"/account/creator-studio",params:{section:"reels",...(target?{post:target}:{})}}}/>;
+}
+export function ReelSubmissions(){
  const t=useEntryTheme(),{account}=useNativeAccount(),active=useActiveScreen();
  const params=useLocalSearchParams<{post?:string|string[]}>(),target=reelSourceHint(params.post);
  const {offline}=useNetwork();
- return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.dark?t.background:orangeIdentity.lightBackground}}>
- <Stack.Screen options={{title:"My Reel submissions"}}/>
+ return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
  {nativeReelSubmissionsEnabled&&active&&account?.user.accountType==="player"?<Panel key={account.user.id+":"+(target??"all")} owner={account.user.id} selected={target} canCreate={Boolean(account.features.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled)}/>:<Text style={{padding:16,color:t.muted}}>Reel submissions are unavailable.</Text>}
  </SafeAreaView>;
 }
 function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;canCreate:boolean}){
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
- const router=useRouter();const [target,setTarget]=useState(selected);
+ const [target,setTarget]=useState(selected);
  const [creating,setCreating]=useState(false),[caption,setCaption]=useState("");
  const [playerTags,setPlayerTags]=useState<ReelPlayerTag[]>([]),[directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
  const [coverPreference,setCoverPreference]=useState<{postId:string;ms:number}|null>(null);
@@ -79,12 +82,12 @@ function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;can
   finally{clearTimeout(timer);if(pending.current===c){pending.current=null;if(alive.current)setBusy(false);}}
  }
  return <ScrollView contentContainerStyle={{padding:t.spacing.lg,paddingBottom:100,gap:t.spacing.md}}>
- <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Submit to HoopReels</Text>
+ <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>HoopReels workspace</Text>
  <Text style={{color:t.muted}}>Choose one of your approved permanent HoopFeed videos. This requests review, not publication. Only submit media and audio you have permission to share. You can withdraw even after approval; approval does not guarantee playback.</Text>
  <Button secondary disabled={busy} onPress={()=>setConsent(v=>!v)}>{consent?"Consent confirmed · tap to undo":"Confirm media rights and processing consent"}</Button>
  <Text style={{color:t.muted}}>I confirm I have the necessary rights and consent to video processing and moderation by HoopCheck and its approved video provider.</Text>
  {canCreate&&Platform.OS!=="web"&&!creating?<View style={{gap:8,padding:12,borderWidth:1,borderColor:t.border,borderRadius:12}}><Text style={{color:t.foreground,fontWeight:"700"}}>{reelEditorText(language,"draftTitle")}</Text><Text style={{color:t.muted}}>One saved draft per account on this device. Cache can be cleared by the operating system. Nothing is uploaded until you explicitly post the source.</Text><Button secondary disabled={busy||draftBusy} onPress={()=>void draftAction("load")}>{reelEditorText(language,"draftResume")}</Button><Button secondary disabled={busy||draftBusy} onPress={()=>Alert.alert("Delete saved draft?","This removes the local video and caption only.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>void draftAction("delete")}])}>{reelEditorText(language,"draftDelete")}</Button></View>:null}
- {canCreate?<Button secondary disabled={busy||creating||draftBusy} onPress={()=>{setDraft(null);setPlayerTags([]);setDirectoryTag(undefined);setCreating(true);setRows(null);setConsent(false);setMessage("");}}>Record or choose a Reel source video</Button>:<Button secondary disabled={busy} onPress={()=>router.push("/feed")}>Create a video in HoopFeed</Button>}
+ {canCreate?<Button secondary disabled={busy||creating||draftBusy} onPress={()=>{setDraft(null);setPlayerTags([]);setDirectoryTag(undefined);setCreating(true);setRows(null);setConsent(false);setMessage("");}}>Record or choose a Reel source video</Button>:<Text style={{color:t.muted}}>New Reel sources require online access and verified HoopFeed posting permission. You can still check existing submissions.</Text>}
  {creating&&canCreate?<View style={{gap:t.spacing.sm,borderWidth:1,borderColor:t.border,padding:t.spacing.md,borderRadius:t.courtside.card.radius}}>
  <Text style={{color:t.foreground}}>Step 1 · Create your HoopFeed video. This is a community post visible under normal HoopFeed permissions, not a private Reel draft.</Text>
  <TextInput accessibilityLabel="Video caption" placeholder="Describe your video" placeholderTextColor={t.muted} value={caption} onChangeText={setCaption} editable={!composerBusy} multiline maxLength={2000} style={{minHeight:64,color:t.foreground,borderWidth:1,borderColor:t.border,padding:10,borderRadius:10}}/>

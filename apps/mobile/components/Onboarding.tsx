@@ -4,9 +4,8 @@ import { useState } from "react";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDevicePreferences, type Role } from "../src/native/preferences";
-import { themeIsDark, type ThemePreference } from "../src/native/themePreference";
-import { useEntryTheme, getEntryTheme } from "../src/theme";
-import { useColorScheme } from "react-native";
+import { appearanceChoices, themeChoiceLabel, type ThemePreference } from "../src/native/themePreference";
+import { useEntryTheme, getPreferredEntryTheme } from "../src/theme";
 import { Reveal } from "./Motion";
 
 const roles: { role: Role; label: string; detail: string }[] = [
@@ -21,7 +20,6 @@ const roles: { role: Role; label: string; detail: string }[] = [
 export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
   const { ready, preferences, update } = useDevicePreferences();
   const theme = useEntryTheme();
-  const system = useColorScheme();
   const [step, setStep] = useState(0);
   // Registration preference only: never infer a signed-in user's role from the device.
   const [role, setRole] = useState<Role | undefined>(signedIn ? undefined : preferences.role);
@@ -33,7 +31,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
   const isRole = !signedIn && step === 1;
   const isAppearance = step === total - 1;
   const selected = roles.find(item => item.role === role);
-  const preview = getEntryTheme(themeIsDark(appearance, system), appearance === "midnight");
+  const preview = getPreferredEntryTheme(appearance);
   async function finish(skip = false) {
     if (busy) return;
     setBusy(true); setError("");
@@ -47,9 +45,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
   }
   // AppLock owns the sole native modal. Existing completed installs are unchanged.
   if (!ready || preferences.onboardingDone) return null;
-  const choices: { value: ThemePreference; label: string }[] = [
-    { value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "midnight", label: "Midnight Black" },
-  ];
+  const choices = appearanceChoices.map(value=>({value,label:themeChoiceLabel(value,"Light","Dark")}));
   const heading = isRole ? "How do you join the game?" : isAppearance ? "Make it your court." : "Welcome to your court.";
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 20, gap: 16, width:"100%", maxWidth:640, alignSelf:"center" }} keyboardShouldPersistTaps="handled">

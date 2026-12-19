@@ -1,0 +1,61 @@
+name: Reviewed Reel production pilot scan
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Use check for read-only diagnostics; no upload or processing
+        type: choice
+        options: [check, upload, moderation]
+        default: check
+        required: true
+      post_id:
+        description: Approved pilot post UUID (omit for check)
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-reel-production-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: hoopcheck-reels-production-pilot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Verify inspection dependencies
+        run: |
+          set -eu
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg >/dev/null
+          command -v ffprobe >/dev/null
+      - name: Run protected pilot check or explicitly selected operation
+        env:
+          HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED: ${{ vars.HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED }}
+          NEXT_PUBLIC_SUPABASE_URL: 'https://ucbdceaieyenljcwlhnj.supabase.co'
+          HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID: ${{ vars.HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID }}
+          HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME: ${{ vars.HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.REEL_PRODUCTION_SERVICE_ROLE_KEY }}
+          MUX_TOKEN_ID: ${{ secrets.REEL_PRODUCTION_MUX_TOKEN_ID }}
+          MUX_TOKEN_SECRET: ${{ secrets.REEL_PRODUCTION_MUX_TOKEN_SECRET }}
+          MODE: ${{ inputs.mode }}
+          POST_ID: ${{ inputs.post_id }}
+          HOOPREELS_PILOT_PROCESSING_APPROVED: ${{ vars.HOOPREELS_PILOT_PROCESSING_APPROVED }}
+          HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS: ${{ vars.HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS }}
+        run: node scripts/scan-production-reel-pilot.mjs

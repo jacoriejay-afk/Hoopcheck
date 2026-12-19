@@ -36,10 +36,10 @@ test("dedicated preview is opt-in, explicit capture and separate moderated compo
  assert.match(composer,/cameraOpen && enabled && nativeCameraEnabled && Platform.OS !== "web"/);
  assert.match(ui,/<CameraView/);assert.match(ui,/onCameraReady/);
  assert.match(ui,/onPressOut=\{\(\)=>\{if\(held.current\)stop\(\);\}\}/);
- assert.match(ui,/videoQuality="1080p"/);assert.match(ui,/codec:"avc1"/);
+ assert.doesNotMatch(ui,/videoQuality=|codec\s*:/);
  assert.match(ui,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
  assert.match(ui,/base64:false,skipProcessing:false/);
- assert.match(ui,/state==="background"/);assert.match(ui,/useFocusEffect/);
+ assert.match(ui,/state==="background"&&verification/);assert.match(ui,/interrupted.current=true;videoOperation.current\?\.interrupt\(\);stop\(true\)/);assert.match(ui,/useFocusEffect/);
  assert.doesNotMatch(ui,/publishMediaPost|supabase|fetch\(/);
  assert.match(composer,/Review your capture and add a caption before posting/);
 });
@@ -71,4 +71,34 @@ test("preview timeout and stale native frames cannot reopen the shutter",()=>{
  assert.equal(gate.fail(second),true);
  assert.equal(gate.canCapture(second),false);
  assert.match(ui,/CAMERA_READY_DEADLINE_MS[\s\S]*cameraCycle\.current\.canCapture\(previewRevision\)/);
+});
+
+test("a ready iPhone switches photo/video on its existing view; unready and Android still restart",()=>{
+ const {api}=native();
+ const gate=api.createCameraPreviewGate();
+ assert.equal(api.keepCameraPreviewForMode("ios",gate.canCapture(0)),false);
+ assert.equal(gate.ready(0),true);
+ assert.equal(api.keepCameraPreviewForMode("ios",gate.canCapture(0)),true);
+ assert.equal(api.keepCameraPreviewForMode("android",gate.canCapture(0)),false);
+ assert.equal(gate.canCapture(0),true);
+ const retry=gate.reset();
+ assert.equal(gate.canCapture(0),false);
+ assert.equal(gate.ready(retry),true);
+ assert.match(ui,/<CameraView key=\{previewRevision\}/);
+ assert.match(ui,/if\(!keepCameraPreviewForMode\(Platform\.OS,cameraCycle\.current\.canCapture\(previewRevision\)\)\)resetPreview\(\)/);
+ assert.match(ui,/function flip\(\)\{[^\n]*resetPreview\(\)/);
+});
+
+test("capture reservations outlive a React teardown, and stale photos never hand off",()=>{
+ const watchdog=ui.slice(ui.indexOf("const lease=createCameraRecordingLease"),ui.indexOf("recordingLease.current=lease"));
+ assert.match(watchdog,/recordingStalled.current=true;operation.interrupt\(\)/);
+ assert.doesNotMatch(watchdog,/lease.finish\(|recordingLease.current=null|resetPreview\(/);
+ const capture=ui.slice(ui.indexOf("async function take()"),ui.indexOf("function photo()"));
+ assert.match(capture,/operation.canAdopt\(\).*AppState.currentState==="active".*camera.current===view/);
+ assert.match(capture,/await preparePhoto\(picture\)[\s\S]*if\(stillCurrent\(\)\)accepted=captureRef.current/);
+ assert.match(capture,/finally\s*\{[\s\S]*operation.finish\(\)/);
+ const cleanup=ui.slice(ui.indexOf("alive.current=false;subscription.remove()"),ui.indexOf("},[cancel,getPermission,resumePreview,stop,verification])"));
+ assert.match(cleanup,/photoOperation.current\?\.interrupt\(\)/);
+ assert.match(cleanup,/videoOperation.current\?\.interrupt\(\)/);
+ assert.doesNotMatch(cleanup,/Operation.current\?\.finish\(\)/);
 });

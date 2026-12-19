@@ -1,37 +1,51 @@
+import { Volume01Shortcut,useNativeVolume01Display } from "../components/Volume01Rewards";
+import { displayLabel,styleColor } from "../../../lib/rewards/volume01";
+import { NativeProfilePosts } from "../components/NativeProfilePosts";
+import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
+import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { CourtCardPress } from "../components/CourtCardPress";
 import { useEditorialType } from "../src/editorialType";
-import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { BrandHeading } from "../components/BrandHeading";
 import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import {clubOverviewText} from "../../../lib/team-hq/premium-club-overview";
 import { LinearGradient } from "expo-linear-gradient";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { PremiumBadgeCase } from "../components/PremiumProfileBadges";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
+import { CreatorProfileTag } from "../components/CreatorProfileTag";
 import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { verifiedSocialCount } from "../src/native/socialProfileStats";
 import { Skeleton } from "../components/Motion";
+import { countryFlag } from "../src/countryFlag";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
-import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { nativeVerifiedRosterEnabled } from "../src/native/verifiedClubRoster";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { nativeArenaSelfEnabled } from "../src/native/arenaSelfCheckIn";
+import {nativeTeamFixtureIntakeEnabled,teamFixtureIntakeRole} from "../src/native/teamFixtureIntake";
 import { nativeArenaClubEnabled } from "../src/native/arenaClubSetup";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/player-market/player-market-release";
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
+import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
+import { nativeCameraEnabled } from "../src/native/cameraCapture";
+import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { supabase } from "../src/lib/supabase";
+import { useNetwork } from "../src/native/network";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { readWithDeadline } from "../src/native/readDeadline";
-import { visibleConnections } from "../src/native/connectionPresentation";
+import { connectionCounts } from "../src/native/connectionPresentation";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { profileCovers, profileSocialFields, readOwnAppearance, validProfileSocialUrl, readOwnProfile, type OwnProfile, type ProfileAppearance } from "../src/native/profileEditor";
 
@@ -52,7 +66,7 @@ function AccountRow({ icon, title, detail, onPress, last = false }: {
       <Text style={{color:t.foreground,fontSize:14,fontWeight:"700"}}>{title}</Text>
       {detail?<Text style={{color:t.muted,fontSize:12,lineHeight:16,flexShrink:1}}>{detail}</Text>:null}
     </View>
-    <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-back":"chevron-forward"} size={17} color={t.muted} />
+    <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-back":"arrow-forward"} size={17} color={t.muted} />
   </CourtCardPress>;
 }
 function AccountGroup({ children }: { children: ReactNode }) {
@@ -95,8 +109,9 @@ export default function AccountScreen() {
     },
   };
   const accountType = account?.user.accountType;
-  const canWatchReels = Boolean(account?.features.canReadHoopFeed && nativeCuratedReelsEnabled);
-  const canUseMarket = Boolean(PLAYER_MARKET_NAVIGATION_ACCEPTED && marketRole(accountType) && nativeMarketAvailability() === "ready");
+  const canWatchReels = Boolean(account?.features.canReadHoopFeed);
+  const canUseMarket = Boolean(PLAYER_MARKET_NAVIGATION_ACCEPTED && marketRole(accountType));
+  const canSeeClubOverview = process.env.EXPO_PUBLIC_HOOPCHECK_PREMIUM_CLUB_OVERVIEW === "true" && accountType === "club_admin" && account?.hasPaidMembership && account.tier === "premium";
   const canManageClub = (accountType === "coach" || accountType === "manager") && process.env.EXPO_PUBLIC_TEAM_HQ_STAFF_ACCEPTED === "true";
   const canSetUpArena = nativeArenaClubEnabled && (accountType === "coach" || accountType === "manager" || accountType === "club_admin" || accountType === "admin");
   const agentWorkspace = accountType === "agent" || accountType === "scout";
@@ -106,8 +121,12 @@ export default function AccountScreen() {
     process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED === "true" ||
     process.env.EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED === "true"
   );
+  const {offline}=useNetwork();
   const activeScreen=useActiveScreen();
+  const seasonalDisplay=useNativeVolume01Display(owner??null,owner??"",activeScreen&&!offline);
+  const seasonalColor=styleColor(seasonalDisplay),seasonalLabel=displayLabel(seasonalDisplay);
   const [appearanceRevision,setAppearanceRevision]=useState(0);
+  const [openPostsFor,setOpenPostsFor]=useState<string|null>(null);
   const [appearance,setAppearance]=useState<{owner:string;value:ProfileAppearance}|null>(null);
   const [stats,setStats]=useState<{owner:string;role:string;canRead:boolean;people:number|null;teams:number|null;posts:number|null;reviews:number|null;followers:number|null}|null>(null);
   const [identity, setIdentity] = useState<{ owner: string; avatarUrl: string | null; username: string | null; verified: boolean; available: boolean } | null>(null);
@@ -117,6 +136,8 @@ export default function AccountScreen() {
     if (!uid) { setIdentity(null); setAppearance(null); setPrivateBrief(null); return; }
     if (!activeScreen) return;
     let active = true;
+    // A newly focused profile must not present an old verification badge as current.
+    setIdentity(null);
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 12000);
     async function loadIdentity() {
@@ -142,17 +163,19 @@ export default function AccountScreen() {
       }
     }
     void loadIdentity();
-    void readOwnProfile(supabase,uid).then(value=>{if(active)setPrivateBrief(value);}).catch(()=>{if(active)setPrivateBrief(null);});
+    void readOwnProfile(supabase,uid).then(value=>{if(active)setPrivateBrief(value);}).catch(()=>{if(active)setPrivateBrief(previous=>previous?.id===uid?previous:null);});
     void readOwnAppearance(supabase, uid)
       .then(value => { if (active) setAppearance({ owner: uid, value }); })
-      .catch(() => { if (active) setAppearance(null); });
+      .catch(() => { if (active) setAppearance(previous=>previous?.owner===uid?previous:null); });
     return () => { active = false; clearTimeout(deadline); controller.abort(); };
   }, [account?.user.id, activeScreen, appearanceRevision]);
   useEffect(()=>{
     const uid=account?.user.id,role=account?.user.accountType,canRead=account?.features.canReadHoopFeed;
     if(!uid||!role){setStats(null);return;}
     if(!activeScreen)return;
-    setStats(previous=>previous?.owner===uid&&previous.role===role&&previous.canRead===Boolean(canRead)?previous:null);
+    // Reconcile counts from their authoritative sources on each focus; a failed
+    // request leaves counts unknown instead of displaying old values as current.
+    setStats(null);
     let live=true;
     const controller = new AbortController();
     let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -170,7 +193,7 @@ export default function AccountScreen() {
         const after=await readWithDeadline(()=>supabase.auth.getSession());
         if(!live||controller.signal.aborted||after.error||!after.data.session||after.data.session.user.id!==uid||after.data.session.access_token!==session.data.session.access_token)return;
         let people:number|null=null,teams:number|null=null;
-        if(connections.status==="fulfilled"&&!connections.value.error){try{const rows=visibleConnections(connections.value.data,role!);people=new Set(rows.filter(row=>row.target_type!=="team").map(row=>row.target_id)).size;teams=new Set(rows.filter(row=>row.target_type==="team").map(row=>row.target_id)).size;}catch{/* Unavailable is not zero. */}}
+        if(connections.status==="fulfilled"&&!connections.value.error){try{({people,teams}=connectionCounts(connections.value.data,role!));}catch{/* Unavailable is not zero. */}}
         const count=(result:typeof posts)=>result.status==="fulfilled"&&result.value&&!result.value.error&&typeof result.value.count==="number"&&Number.isSafeInteger(result.value.count)&&result.value.count>=0?result.value.count:null;
         const reviewData=reviews.status==="fulfilled"&&!reviews.value?.error?reviews.value?.data:null;
         const reviewCount=reviewData&&reviewData.owner_id===uid&&typeof reviewData.count==="number"&&Number.isSafeInteger(reviewData.count)&&reviewData.count>=0?reviewData.count:null;
@@ -196,9 +219,9 @@ export default function AccountScreen() {
   const brief=account && privateBrief?.id===account.user.id && privateBrief.account_type===account.user.accountType?privateBrief:null;
   const name=account?.user.displayName?.trim()||"HoopCheck member";
   const socialLinks=ownAppearance?profileSocialFields.filter(field=>Boolean(ownAppearance.links[field.key])&&validProfileSocialUrl(ownAppearance.links[field.key],field.key)):[];
-  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl,gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl+(usesFloatingMainDock("/account",Platform.OS)?mainDockScrollClearance:0),gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44,gap:8}}>
         <Text style={{...type("action",ft("Profile")),color:theme.muted,flex:1,minWidth:0}}>{ft("Profile")}</Text>
         <View style={{flexDirection:"row",alignItems:"center",gap:5,flexShrink:0}}>
@@ -211,34 +234,41 @@ export default function AccountScreen() {
         </View>
       </View>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
-        <View style={{gap:theme.spacing.md,backgroundColor:theme.dark?theme.background:orangeIdentity.lightBackground}}>
+        <View style={{gap:theme.spacing.md,backgroundColor:theme.background}}>
           <View style={{gap:8}}>
             <View testID="account-member-card" style={{backgroundColor:theme.background,gap:8}}>
-              <View style={{height:ownAppearance?.layout==="compact"?82:ownAppearance?.layout==="showcase"?126:106,backgroundColor:"#201611",overflow:"hidden",borderRadius:theme.radius.card}}>
+              <View style={{height:ownAppearance?.layout==="compact"?82:ownAppearance?.layout==="showcase"?126:106,backgroundColor:theme.background,overflow:"hidden",borderRadius:theme.radius.hero,borderCurve:"continuous",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
                 <LinearGradient pointerEvents="none" accessible={false} colors={["#201611",ownCover?.color||"#A54B24","#2B1B13"]} start={{x:0,y:.7}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
                 <PrivateCoverPhoto key={account.user.id} owner={account.user.id} />
                 <View pointerEvents="none" accessible={false} style={{position:"absolute",end:-25,bottom:-40,width:160,height:160,borderWidth:1,borderColor:"#F4AC79",opacity:.4,borderRadius:80}}/>
-                {ownCover?<Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ownCover.label} profile appearance`} onPress={()=>router.push("/account/edit")} style={({pressed})=>({alignSelf:"flex-end",margin:7,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:22,backgroundColor:"#191310",opacity:pressed?.7:1})}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Edit cover photo and appearance" onPress={()=>router.push({pathname:"/account/edit",params:{section:"cover"}})} style={({pressed})=>({alignSelf:"flex-end",margin:7,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:22,backgroundColor:"#191310",opacity:pressed?.7:1})}>
                   <Ionicons name="image-outline" size={18} color="#FFFFFF"/>
-                </Pressable>:null}
+                </Pressable>
               </View>
               <View style={{marginTop:-34,paddingHorizontal:8,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",gap:8}}>
-                <View style={{padding:3,backgroundColor:theme.background,borderColor:theme.border,borderWidth:1,borderRadius:55}}>
+                <View style={{padding:3,backgroundColor:theme.background,borderColor:seasonalColor||theme.accent,borderWidth:seasonalColor?3:2,borderRadius:55}}>
                   <ProfileAvatar deferFallback size={ownAppearance?.layout==="compact"?58:ownAppearance?.layout==="showcase"?87:76} name={name} url={ownIdentity?.avatarUrl ?? null} identityPending={!ownIdentity}/>
                 </View>
               </View>
               <View style={{paddingHorizontal:8,gap:3}}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-                  <BrandHeading accessibilityRole="header">{name}</BrandHeading>
+                  <BrandHeading size="hero" accessibilityRole="header">{name}</BrandHeading>
+                  {brief?.nationality.trim()&&countryFlag(brief.nationality)?<Text accessibilityLabel={brief.nationality} style={{fontSize:19}}>{countryFlag(brief.nationality)}</Text>:null}
                   {ownIdentity?.verified && account.user.accountType==="player"?<Ionicons accessibilityLabel={ft("Verified player")} name="checkmark-circle" color={theme.accentText} size={18}/>:null}
                 </View>
                 {ownIdentity?.username ? <Text style={{...type("label",ownIdentity.username),color:theme.muted}}>@{ownIdentity.username}</Text> : null}
                 <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:7}}>
                   <Text style={{...type("label",role),color:theme.muted,textTransform:"capitalize"}}>{role}</Text>
+                  {brief?.nationality.trim()?<Text style={{...type("label",brief.nationality),color:theme.foreground}}>{brief.nationality}</Text>:null}
                   {brief?.account_type==="player"&&brief.position.trim()?<Text style={{...type("label",brief.position),color:theme.muted}}>· {brief.position}</Text>:null}
                   {brief?.account_type==="player"&&!brief.free_agent&&brief.current_team.trim()?<Text style={{...type("label",brief.current_team),color:theme.muted}}>· {brief.current_team}</Text>:null}
+                  {activeScreen&&!offline?<CreatorProfileTag key={account.user.id} owner={account.user.id} label={ft("Creator")}/>:null}
                   <FoundingMemberBadge key={account.user.id} userId={account.user.id} activeScreen={activeScreen} revision={appearanceRevision}/>
                 </View>
+                {seasonalLabel&&<Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>VOL. 01 · {seasonalLabel}</Text>}
+                <Volume01Shortcut owner={account.user.id} active={activeScreen&&!offline}/>
+                <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
+                {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>:null}
               </View>
             </View>
@@ -258,30 +288,34 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </CourtCardPress> : null}
             </View>
-            {stats?.owner===account.user.id?activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderTopWidth:StyleSheet.hairlineWidth,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:null:null}
+            {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:<View accessibilityLabel="Account activity unavailable" style={{minHeight:76,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Text style={{color:theme.muted,...theme.type.metadata}}>—</Text></View>}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>
         <View style={{flexDirection:"row",flexWrap:"wrap",borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
-          {account.features.canReadHoopFeed?<CourtCardPress accessibilityRole="link" testID="profile-posts-link" accessibilityLabel="My posts" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="grid-outline" size={21} color={theme.accentText}/><Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>Posts</Text></CourtCardPress>:null}
+          {account.features.canReadHoopFeed?<CourtCardPress accessibilityRole="button" testID="profile-posts-link" accessibilityLabel={ft("My posts")} accessibilityState={{expanded:openPostsFor===account.user.id}} onPress={()=>setOpenPostsFor(current=>current===account.user.id?null:account.user.id)} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="grid-outline" size={21} color={theme.accentText}/><Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>Posts</Text></CourtCardPress>:null}
           <CourtCardPress accessibilityRole="link" accessibilityLabel="Followers and following" onPress={()=>router.push("/connections")} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="people-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12,textAlign:"center"}}>Connections</Text></CourtCardPress>
-          {account.user.accountType==="player"?<CourtCardPress accessibilityRole="link" accessibilityLabel="HoopJourney · Career Passport" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id}})} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></CourtCardPress>:null}
+          {account.user.accountType==="player"?<CourtCardPress accessibilityRole="link" accessibilityLabel="HoopJourney · Career Passport" onPress={()=>router.push("/account/career-history")} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></CourtCardPress>:null}
         </View>
+        {activeScreen&&!offline&&account.features.canReadHoopFeed&&openPostsFor===account.user.id?<View style={{gap:6}}><NativeProfilePosts key={JSON.stringify([account.user.id,appearanceRevision])} viewerId={account.user.id} profileId={account.user.id}/><AccountRow icon="basketball-outline" title="View my posts in HoopFeed" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})}/></View>:null}
         <AccountSection title="Create">
+          <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           <AccountRow icon="videocam-outline" title="Creator Studio" onPress={()=>router.push("/account/creator-studio")}/>
-          {accountType === "player" && NATIVE2_ENABLED.highlightCamera ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
-          {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="My Reel submissions" onPress={()=>router.push("/account/reel-submissions")}/> : null}
+          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
+          {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="Creator Studio · Reels" onPress={()=>router.push({pathname:"/account/creator-studio",params:{section:"reels"}})}/> : null}
         </AccountSection>
-        {account.features.canUseLiveGameHub || canUseAttendance || canUseMarket || NATIVE2_ENABLED.travelMode ? <AccountSection title="Basketball tools">
-          {account.features.canUseLiveGameHub ? <AccountRow icon="calendar-outline" title="Game Schedule" onPress={()=>router.push("/fan-live")}/> : null}
+        {<AccountSection title="Basketball tools">
+          <AccountRow icon="globe-outline" title="HoopWorld" onPress={()=>router.push("/account/hoopworld")}/>
+          {process.env.EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED==="true" ? <AccountRow icon="bulb-outline" title="HoopCheck Intelligence" onPress={()=>router.push("/account/intelligence")}/> : null}
+          {gameSchedulePublished && account.features.canUseLiveGameHub ? <AccountRow icon="calendar-outline" title="Game Schedule" onPress={()=>router.push("/fan-live")}/> : null}
           {canUseAttendance ? <AccountRow icon="location-outline" title="Arena Check-in" onPress={()=>router.push("/account/attendance")}/> : null}
-          {canUseMarket ? <AccountRow icon="briefcase-outline" title="Player Market" onPress={()=>router.push("/player-market")}/> : null}
+          {canUseMarket ? <AccountRow icon="briefcase-outline" title="Player Market" detail={nativeMarketAvailability()==="ready"?"Premium":"Not available in this build"} onPress={()=>router.push("/player-market")}/> : null}
           {NATIVE2_ENABLED.travelMode ? <AccountRow icon="globe-outline" title="Travel Mode" onPress={()=>router.push("/account/travel-mode")}/> : null}
-        </AccountSection> : null}
+        </AccountSection>}
         {account.user.accountType === "player" || account.user.accountType === "coach" ? <AccountSection title="Career">
           {account.user.accountType === "coach" ? <AccountRow icon="briefcase-outline" title="Coach Placement" onPress={()=>router.push("/account/coach-placement")}/> : null}
           {(account.user.accountType === "player" || account.user.accountType === "coach") ? <AccountRow icon="id-card-outline" title="Verification Center" detail="Passport, ID and professional verification" onPress={()=>router.push("/account/verification")}/> : null}
-          {account.user.accountType === "player" ? <>{nativeCareerClaimsEnabled ? <AccountRow icon="document-text-outline" title="Private career history" detail="Verified affiliations and career records" onPress={()=>router.push("/account/career-history")}/> : nativeVerifiedRosterEnabled ? <AccountRow icon="document-text-outline" title="My verified affiliations" detail="Roster sharing and private disputes" onPress={()=>router.push("/account/career-history")}/> : null}</> : null}
+          {account.user.accountType === "player" ? <><AccountRow icon="document-text-outline" title="Manage Career Passport" detail="Current team and career history" onPress={()=>router.push("/account/career-history")} /></> : null}
           {account.user.accountType === "player" ? <><AccountRow icon="shield-checkmark-outline" title="Pre-Sign Check" detail="Research clubs before signing" onPress={()=>router.push("/pre-sign")}/></> : null}
           {account.user.accountType === "player" ? <><AccountRow icon="star-outline" title="Find a team to review" onPress={()=>router.push("/teams")} last/></> : null}
         </AccountSection> : null}
@@ -289,7 +323,8 @@ export default function AccountScreen() {
           <AccountRow icon="people-circle-outline" title="HoopGroups" detail={process.env.EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED === "true" ? "Independent basketball communities" : "Community availability and status"} onPress={()=>router.push("/hoopgroups")}/>
           <AccountRow icon="chatbubble-ellipses-outline" title="HoopChat" detail="Messages and requests" onPress={()=>router.push("/messages")}/>
           {account.features.canReadHoopFeed ? <AccountRow icon="grid-outline" title="HoopFeed" onPress={()=>router.push("/feed")}/> : null}
-          {canWatchReels ? <AccountRow icon="film-outline" title="HoopReels" onPress={()=>router.push("/reels")}/> : null}
+          {canWatchReels ? <AccountRow icon="film-outline" title="HoopReels" detail={nativeCuratedReelsEnabled?undefined:"Not available in this build"} onPress={()=>router.push("/reels")}/> : null}
+          {canWatchReels && nativeCuratedReelsEnabled && accountType==="player"? <AccountRow icon="play-circle-outline" title="My published Reels" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id,section:"reels"}})}/> : null}
         </AccountSection>
         <AccountSection title="Saved & following">
           <AccountRow icon="bookmark-outline" title="Watchlist" detail="Saved teams, coaches and leagues with alert settings" onPress={()=>router.push("/account/watchlist")}/>
@@ -298,11 +333,13 @@ export default function AccountScreen() {
           {canBrowsePlayers(account.user.accountType) ? <AccountRow icon="person-outline" title="Followed players" detail="Visible player profiles you follow" onPress={()=>router.push({pathname:"/connections",params:{collection:"players"}})}/> : null}
           {account.features.canReadHoopFeed ? <AccountRow icon="bookmark-outline" title="Saved posts" detail="Your accessible HoopFeed bookmarks" onPress={()=>router.push({pathname:"/feed",params:{collection:"saved"}})} last/> : null}
         </AccountSection>
-      {account.workspaces?.owner || account.workspaces?.ambassador || agentWorkspace || canManageClub || canSetUpArena ? <>
+      {account.workspaces?.owner || account.workspaces?.ambassador || agentWorkspace || canManageClub || canSetUpArena || canSeeClubOverview ? <>
         <AccountSection title="Workspaces">
           {agentWorkspace ? <><AccountRow icon="briefcase-outline" title="Agents HQ" onPress={()=>router.push("/account/agents-hq")}/>
             <AccountRow icon="person-outline" title="Agent Studio" onPress={()=>router.push("/account/agent-studio")}/></> : null}
+          {canSeeClubOverview ? <AccountRow icon="briefcase-outline" title={clubOverviewText(language,"title")} onPress={()=>router.push("/account/club-admin-overview")}/> : null}
           {canManageClub ? <AccountRow icon="shield-checkmark-outline" title="Club staff" onPress={()=>router.push("/account/team-hq-staff")}/> : null}
+          {nativeTeamFixtureIntakeEnabled && teamFixtureIntakeRole(accountType) ? <AccountRow icon="calendar-outline" title="Team fixture proposals" onPress={()=>router.push("/account/team-fixtures")}/> : null}
           {canSetUpArena ? <AccountRow icon="location-outline" title="Arena club setup" onPress={()=>router.push("/account/arena-club-setup")}/> : null}
           {account.workspaces?.owner ? <AccountRow icon="briefcase-outline" title="Owner HQ" onPress={()=>router.push("/account/owner-hq")} last={!account.workspaces?.ambassador}/> : null}
           {account.workspaces?.ambassador ? <AccountRow icon="megaphone-outline" title="Ambassador HQ" onPress={()=>router.push("/account/ambassador-hq")} last/> : null}

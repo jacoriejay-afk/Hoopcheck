@@ -1,0 +1,10 @@
+# Player Market Premium access
+
+Player Market is for active Premium members in eligible roles. Players can browse and apply to verified jobs and open the existing opt-in Agents & Scouts directory from the Market. Club posting uses existing account-to-club authorization; verification and moderation still govern publication. The marketplace can open with zero listings.
+
+- The reviewed SQL candidate adds one private Boolean entitlement check to the pre-existing scoped public RPC. It uses the canonical membership view (Stripe, Apple, Google Play or authorized manual grants), not profile labels, claimed tier, checkout state or a broad billing grant. The restricted executor and its existing MFA, session, role and club checks stay in place.
+- Web and native account screens check the same verified entitlement and current account before loading market data. The HTTP endpoint checks again before dispatch; the database prevents bypassing it via the existing RPC.
+- Keep current deployment and public app switches off until the SQL is rehearsed against the isolated Auth/PostgREST project, the exact approved production change is verified, and the signed-in web and supported mobile paths are accepted. The old installed client cannot gain a hard-disabled transport from a server switch.
+- Use synthetic isolated Premium and Pro identities; check anonymous, Free, Pro, expired Premium, signed-in Premium with allowed role, and an authorized recruiter. Check the empty job board; no invented production listing needed. Disable client activation and block the affected gateway if verification fails. Do not restore unrestricted access as an operational fallback.
+
+Website rollout: the browser gate requires `NEXT_PUBLIC_HOOPCHECK_PLAYER_MARKET_WEB_ENABLED=true` in the canonical production project and the actual `https://hoopcheck.online` origin. The server's `PLAYER_MARKET_ENABLED` remains independent and can still stop all Market requests. Keep both private Preview and native release controls separate; neither is changed by the website switch.

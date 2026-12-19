@@ -1,8 +1,10 @@
-import Animated, { FadeIn } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
+import { useHaptics } from "../src/native/haptics";
+import { HoopStoryRing } from "./HoopStoryRing";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
-import { useCallback,useEffect,useRef,useState } from "react";
-import { Alert,AppState,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
+import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from "react";
+import { Alert,AppState,FlatList,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -13,18 +15,23 @@ import { PublicationUnconfirmed } from "../src/native/mediaClient";
 import { readPhotoStories,publishPhotoStory,storyVisible,adjacentStoryId,communityPhotoStoriesEnabled,type StoryAudience,type Story,type StoryCursor } from "../src/native/photoStories";
 import { randomUUID } from "expo-crypto";
 import {publishReviewedVideoStory,readVideoStoryStatus,readMyVideoStoryJobs,videoStoryPhaseLabel,type VideoStoryJob,type VideoStoryPhase} from "../src/native/storyVideoReview";
-import { uploadStoryDraft } from "../src/native/storyVideoStaging";
+import { stageVideoStoryDraft as uploadStoryDraft } from "../src/native/storyVideoStaging";
 import { FeedVideo } from "./FeedVideo";
-import { FeedMedia } from "./FeedMedia";
+import { HoopStoryViewer } from "./HoopStoryViewer";
+import { storyPlaybackOrder } from "../src/native/storyPlayback";
+import { useStoryRingViewport } from "../src/native/useStoryRingViewport";
+import { getStoryRailViews, subscribeStoryRailViews } from "../src/native/storyRailViews";
 import { FeedReport } from "./FeedReport";
 const reviewStatusEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_REVIEW_LIFECYCLE_ENABLED==="true";
 const reviewedPublicationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED==="true";
 const stagingEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_STAGING_ENABLED==="true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
-type Props={uid:string;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
-export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
+type Props={uid:string;initialStoryId?:string;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
+export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onBlock}:Props){
  const t=useEntryTheme();
+ const initialEntry=useRef(initialStoryId);
  const reduced = useMotionSetting();
+ const haptic=useHaptics();
  const [rows,setRows]=useState<Story[]>([]),[next,setNext]=useState<StoryCursor|null>(null),[selected,setSelected]=useState<string|null>(null);
  const [photo,setPhoto]=useState<Photo|null>(null),[caption,setCaption]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[now,setNow]=useState(()=>Date.now());
  const [audience,setAudience]=useState<StoryAudience>("followers");
@@ -42,7 +49,7 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),12000);
   try{
    const page=await readPhotoStories(supabase,uid,abort.signal,cursor,new Date(),communityPhotoStoriesEnabled,reviewedPublicationEnabled);
-   if(alive.current&&!abort.signal.aborted){setRows(previous=>cursor?[...new Map([...previous,...page.stories].map(row=>[row.id,row])).values()]:page.stories);setNext(page.next);setNow(Date.now());}
+   if(alive.current&&!abort.signal.aborted){setRows(previous=>cursor?[...new Map([...previous,...page.stories].map(row=>[row.id,row])).values()]:page.stories);setNext(page.next);setNow(Date.now());if(!cursor&&initialEntry.current){const id=initialEntry.current;initialEntry.current=undefined;if(page.stories.some(row=>row.id===id&&storyVisible(row)))setSelected(id);}}
   }catch(error){if(alive.current){setRows([]);setSelected(null);setNext(null);setMessage(error instanceof Error?error.message:"Stories unavailable.");}}
   finally{clearTimeout(deadline);locked.current=false;if(alive.current)setBusy(false);}
  },[uid]);
@@ -78,10 +85,11 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
    if(error||data.session?.user.id!==uid||abort.signal.aborted||!alive.current)throw Error("Verify your account.");
    const token=data.session.access_token,verified=await supabase.auth.getUser(token);
    if(verified.error||verified.data.user?.id!==uid||abort.signal.aborted||!alive.current)throw Error("Verify your account.");
-   await uploadStoryDraft(origin,process.env.EXPO_PUBLIC_SUPABASE_URL||"",uid,token,{id:videoId,content_type:videoDraft.type,size:videoDraft.size,duration_ms:videoDraft.durationMs},abort.signal,(url,headers,signal)=>uploadVideoFile(url,headers,videoDraft,signal,fraction=>{if(!signal.aborted&&alive.current)setTransfer(fraction);}));
+   const receipt=await uploadStoryDraft(origin,process.env.EXPO_PUBLIC_SUPABASE_URL||"",uid,token,{id:videoId,content_type:videoDraft.type,size:videoDraft.size,duration_ms:videoDraft.durationMs},abort.signal,(url,headers,signal)=>uploadVideoFile(url,headers,videoDraft,signal,fraction=>{if(!signal.aborted&&alive.current)setTransfer(fraction);}),reviewStatusEnabled,firstPartyMediaFetch);
    const current=await supabase.auth.getSession();
    if(current.error||current.data.session?.user.id!==uid||current.data.session.access_token!==token||abort.signal.aborted||!alive.current)throw Error("Session changed.");
-   setStaged(true);setMessage("Private video staged. Awaiting visual and audio moderation. Not published.");
+   setStaged(true);setVideoPhase(receipt.phase);
+   setMessage(receipt.phase?videoStoryPhaseLabel[receipt.phase]:"Private video staged. Awaiting visual and audio moderation. Not published.");
   }catch{if(alive.current)setMessage("Private staging was not confirmed. Retry this same draft; it has not been published.");}
   finally{clearTimeout(deadline);locked.current=false;if(alive.current){setBusy(false);setTransfer(null);}}
  }
@@ -93,7 +101,7 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
    const session=await supabase.auth.getSession();
    if(session.error||session.data.session?.user.id!==uid||abort.signal.aborted)throw Error("Verify account.");
    const token=session.data.session.access_token;
-   const phase=await readVideoStoryStatus(origin,token,videoId,abort.signal);
+   const phase=await readVideoStoryStatus(origin,token,videoId,abort.signal,firstPartyMediaFetch);
    const latest=await supabase.auth.getSession();
    if(latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==token||!alive.current||abort.signal.aborted)throw Error("Account changed.");
    setVideoPhase(phase);setMessage(videoStoryPhaseLabel[phase]);
@@ -107,7 +115,7 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
   try{
    const session=await supabase.auth.getSession(),token=session.data.session?.access_token;
    if(session.error||!token||session.data.session?.user.id!==uid||!alive.current||abort.signal.aborted)throw Error("Verify account.");
-   const result=await readMyVideoStoryJobs(origin,token,abort.signal);
+   const result=await readMyVideoStoryJobs(origin,token,abort.signal,firstPartyMediaFetch);
    const after=await supabase.auth.getSession();
    if(!alive.current||abort.signal.aborted||after.error||after.data.session?.user.id!==uid||after.data.session.access_token!==token)throw Error("Account changed.");
    setVideoJobs(result);
@@ -148,23 +156,36 @@ export function PhotoStories({uid,canWrite,blockedIds,onClose,onBlock}:Props){
   finally{locked.current=false;if(alive.current)setBusy(false);}
  }
  const visible=rows.filter(row=>storyVisible(row,now)&&!blockedIds.includes(row.author_id));
+ const groups=storyPlaybackOrder(visible);
+ const ordered=groups.flat();
  const current=visible.find(row=>row.id===selected);
- const storyIndex=current?visible.findIndex(row=>row.id===current.id):-1;
- return <Modal visible animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
+ const currentId=current?.id;
+ const authorIndex=groups.findIndex(group=>group[0]?.author_id===current?.author_id);
+ const previousId=currentId?adjacentStoryId(ordered,currentId,-1,now):null;
+ const nextId=currentId?adjacentStoryId(ordered,currentId,1,now):null;
+ const previousAuthorId=groups[authorIndex-1]?.[0]?.id??null;
+ const nextAuthorId=groups[authorIndex+1]?.[0]?.id??null;
+ const returnToRail=useCallback(()=>setSelected(null),[]);
+ const move=(direction:-1|1)=>{haptic("tab");setSelected(direction===1?nextId:previousId);};
+ const moveAccount=(direction:-1|1)=>{
+  const target=direction===1?nextAuthorId:previousAuthorId;
+  if(!target)return false;
+  haptic("tab");setSelected(target);
+  return true;
+ };
+ useEffect(()=>{if(selected&&!currentId)setSelected(null);},[selected,currentId]);
+ const ringViewport=useStoryRingViewport(!current&&groups.length>0);
+ const readViews=useCallback(()=>getStoryRailViews(uid),[uid]);
+ const viewed=useSyncExternalStore(subscribeStoryRailViews,readViews,readViews);
+ if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={returnToRail}><HoopStoryViewer key={current.id} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail}>
+   {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
+ </HoopStoryViewer></Modal>;
+ return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
   <View style={{padding:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text><Button secondary onPress={close}>Close</Button></View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:12}}>
    <Text style={{color:t.muted}}>Photos are visible to the selected eligible audience for 24 hours. Expiration is not a promise that downloaded copies are erased.</Text>
-   {visible.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}}>{visible.map(row=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";const active=current?.id===row.id;return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityState={{selected:active}} onPress={()=>setSelected(row.id)} style={{width:80,alignItems:"center",gap:5,minHeight:90}}><View style={{width:62,height:62,borderRadius:31,borderWidth:active?3:2,borderColor:active?t.foreground:t.accent,padding:4,alignItems:"center",justifyContent:"center"}}><View style={{flex:1,width:"100%",borderRadius:26,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Text accessible={false} style={{color:t.foreground,fontWeight:"800",fontSize:18}}>{Array.from(name.trim())[0]?.toUpperCase()||"H"}</Text></View></View><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;})}</ScrollView></View>:null}
-   {current?<View style={{gap:8}}><View accessibilityLabel={`Story ${storyIndex+1} of ${visible.length}`} style={{flexDirection:"row",gap:3}}>{visible.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:index<storyIndex?t.accent:t.border}}>{index===storyIndex?<Animated.View entering={reduced?undefined:FadeIn.duration(140)} style={{height:3,borderRadius:2,backgroundColor:t.accent}}/>:null}</View>)}</View><Text style={{color:t.foreground,fontWeight:"700"}}>{current.profiles?.display_name||"HoopCheck member"}</Text><Text style={{color:t.muted}}>{current.audience==="community"?"Community":"Followers"} · Expires {new Date(current.expires_at).toLocaleString()}</Text>
-    <FeedMedia key={current.id} userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={!!current.video_url} enabled={true}/>
-    {current.body?<Text style={{color:t.foreground}}>{current.body}</Text>:null}
-    {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-     <Button secondary disabled={busy||!adjacentStoryId(visible,current.id,-1,now)} onPress={()=>setSelected(adjacentStoryId(visible,current.id,-1))}>Previous Story</Button>
-     <Button secondary disabled={busy||!adjacentStoryId(visible,current.id,1,now)} onPress={()=>setSelected(adjacentStoryId(visible,current.id,1))}>Next Story</Button>
-    </View>
-    <Button secondary onPress={()=>setSelected(null)}>Back to Stories</Button>
-   </View>:!visible.length?<Text style={{color:t.muted}}>No accessible Stories on this page.</Text>:null}
+   {groups.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><FlatList horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}} data={groups} keyExtractor={([row])=>row.id} onViewableItemsChanged={ringViewport.onViewableItemsChanged} renderItem={({item:[row,...rest]})=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityHint={rest.length?`${rest.length+1} Stories loaded`:undefined} onPress={()=>{if(!storyVisible(row,Date.now())||blockedIds.includes(row.author_id)){setNow(Date.now());return;}haptic("tab");setSelected(row.id);}} style={({pressed})=>({width:80,alignItems:"center",gap:5,minHeight:90,opacity:pressed?.72:1})}><HoopStoryRing selected={false} animate={ringViewport.animate(row.id)} viewed={[row,...rest].every(story=>viewed.has(story.id))}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={name} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;}} /></View>:null}
+   {!visible.length?<Text style={{color:t.muted}}>No accessible Stories on this page.</Text>:null}
    {canWrite?<View style={{gap:8,borderTopWidth:1,borderColor:t.border,paddingTop:12}}>
     <Text style={{color:t.foreground,fontWeight:"700"}}>Create a Story</Text>
     {photo?<Image accessibilityLabel="Selected Story photo" source={{uri:photo.uri}} resizeMode="contain" style={{height:220,width:"100%"}}/>:null}

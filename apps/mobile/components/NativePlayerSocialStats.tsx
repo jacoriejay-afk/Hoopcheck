@@ -1,3 +1,4 @@
+import { connectionCounts } from "../src/native/connectionPresentation";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -51,7 +52,7 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts, rev
         const [posts, followers, following, pinned] = await read(() => Promise.allSettled([
           canReadPosts ? supabase.from("feed_posts").select("id",{count:"exact",head:true}).eq("author_id",profileId).eq("status","approved").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
           supabase.rpc("get_follow_count",{p_target_type:"player",p_target_id:profileId}).setHeader("Authorization",header).abortSignal(controller.signal),
-          own ? supabase.from("follow_relationships").select("id",{count:"exact",head:true}).eq("follower_id",viewerId).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
+          own ? supabase.rpc("get_public_follow_list",{p_mode:"following",p_target_type:null,p_target_id:null,p_user_id:viewerId}).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
           courtsideFeatures.playerHighlightCollection && canReadPosts ? supabase.from("feed_posts").select("id,body,author_id,status,is_pinned,expires_at").eq("author_id",profileId).eq("status","approved").eq("is_pinned",true).is("expires_at",null).order("pinned_at",{ascending:false}).order("id").limit(6).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve(null),
         ]));
         const pins = pinned.status === "fulfilled" && pinned.value && !pinned.value.error && Array.isArray(pinned.value.data)
@@ -64,10 +65,12 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts, rev
         if (!await accessStillVisible()) return;
         const after = await read(() => supabase.auth.getSession());
         if (!active || controller.signal.aborted || after.error || after.data.session?.user.id !== viewerId || after.data.session.access_token !== token) return;
+        let people:number|null=null;
+        if(own&&following.status==="fulfilled"&&following.value&&!following.value.error){try{people=connectionCounts(following.value.data,"player").people;}catch{/* Unknown is not zero. */}}
         setSnapshot({scope,highlights,counts:{
           posts:posts.status==="fulfilled"&&posts.value&&!posts.value.error?verifiedSocialCount(posts.value.count):null,
           followers:followers.status==="fulfilled"&&followers.value&&!followers.value.error?verifiedSocialCount(followers.value.data):null,
-          following:own&&following.status==="fulfilled"&&following.value&&!following.value.error?verifiedSocialCount(following.value.count):null,
+          following:people,
         }});
       } catch { /* Missing or unverified counts stay hidden. */ }
       finally {clearTimeout(timer);}
@@ -79,9 +82,9 @@ export function NativePlayerSocialStats({ viewerId, profileId, canReadPosts, rev
   const canOpenOwnPosts = own && canReadPosts && snapshot?.scope === scope;
   const highlights = snapshot?.scope === scope ? snapshot.highlights : [];
   if (!rows.length && !canOpenOwnPosts && !highlights.length) return null;
-  return <View style={{width:"100%",gap:8}}><Animated.View entering={revealInitial&&!reduced?statEntry:undefined} accessibilityLabel="Profile statistics" style={{width:"100%",flexDirection:"row",flexWrap:"wrap",paddingVertical:12,borderTopWidth:1,borderBottomWidth:1,borderColor:theme.border,gap:8}}>
-    {rows.map(row=><View key={row.label} accessible accessibilityLabel={row.value+" "+row.label} style={{flex:1,minWidth:76,alignItems:"center",gap:3}}><Text style={{color:theme.foreground,fontSize:23,fontWeight:"800"}}>{row.value.toLocaleString("en-US")}</Text><Text style={{color:theme.muted,fontSize:12}}>{row.label}</Text></View>)}
-  </Animated.View>{canOpenOwnPosts?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([{label:"My posts",icon:"grid-outline",collection:"mine"},{label:"Saved posts",icon:"bookmark-outline",collection:"saved"}] as const).map(item=><Pressable key={item.collection} accessibilityRole="button" accessibilityLabel={item.label} onPress={()=>router.push({pathname:"/feed",params:{collection:item.collection}})} style={{flex:1,minHeight:44,minWidth:110,borderRadius:14,backgroundColor:theme.elevatedSurface,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,paddingHorizontal:8}}><Ionicons name={item.icon} size={18} color={theme.accent}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{item.label}</Text></Pressable>)}</View>:null}    {highlights.length > 0 && <View style={{width:"100%",gap:6}}>
+  return <View style={{width:"100%",gap:8}}><Animated.View entering={revealInitial&&!reduced?statEntry:undefined} accessibilityLabel="Profile statistics" style={{width:"100%",flexDirection:"row",flexWrap:"wrap",paddingVertical:12,borderWidth:1,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderColor:theme.border,gap:8}}>
+    {rows.map(row=><View key={row.label} accessible accessibilityLabel={row.value+" "+row.label} style={{flex:1,minWidth:76,alignItems:"center",gap:3}}><Text style={{color:theme.foreground,fontSize:25,fontWeight:"800",fontVariant:["tabular-nums"]}}>{row.value.toLocaleString("en-US")}</Text><Text style={{color:theme.muted,fontSize:12}}>{row.label}</Text></View>)}
+  </Animated.View>{canOpenOwnPosts?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([{label:"My posts",icon:"grid-outline",collection:"mine"},{label:"Saved posts",icon:"bookmark-outline",collection:"saved"}] as const).map(item=><Pressable key={item.collection} accessibilityRole="button" accessibilityLabel={item.label} onPress={()=>router.push({pathname:"/feed",params:{collection:item.collection}})} style={{flex:1,minHeight:44,minWidth:110,borderRadius: theme.radius.control,backgroundColor: theme.elevatedSurface,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,paddingHorizontal:8}}><Ionicons name={item.icon} size={18} color={theme.accent}/><Text style={{color:theme.foreground,fontWeight:"700"}}>{item.label}</Text></Pressable>)}</View>:null}    {highlights.length > 0 && <View style={{width:"100%",gap:6}}>
       <Text accessibilityRole="header" style={{color:theme.foreground,...theme.type.section}}>Profile highlights</Text>
       {highlights.map(post => <Pressable key={post.id} accessibilityRole="link" style={{minHeight:44,justifyContent:"center"}}
         onPress={() => router.push({pathname:"/feed",params:{post:post.id}})}>

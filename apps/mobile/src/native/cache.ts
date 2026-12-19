@@ -27,3 +27,10 @@ export async function clearPublicCache() {
   const keys = (await AsyncStorage.getAllKeys()).filter(key => key.startsWith(prefix));
   if (keys.length) await AsyncStorage.multiRemove(keys);
 }
+
+// Earlier player directory reads used the legacy public cache even though
+// their rows depend on live role, blocking and profile visibility.
+export async function clearLegacyPlayerDirectoryCache(){
+  const keys=(await AsyncStorage.getAllKeys()).filter(key=>key.startsWith(prefix)&&key.includes(":players:privacy-v3:"));
+  if(keys.length)await AsyncStorage.multiRemove(keys);
+}

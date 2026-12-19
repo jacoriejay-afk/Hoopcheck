@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           # PostgreSQL roles are cluster-wide, not database-local. Do not mutate
           # the shared service cluster used by the subsequent HoopChat fixtures.
-          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_owner_review_fixture postgres:16)"
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_owner_review_fixture public.ecr.aws/docker/library/postgres:16)"
           trap 'docker rm -f "$fixture" >/dev/null' EXIT
           for attempt in {1..60}; do
             if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_owner_review_fixture >/dev/null 2>&1; then break; fi
@@ -356,7 +356,7 @@ jobs:
       - name: Rehearse directory-scoped staff dispatcher in disposable PostgreSQL
         run: |
           set -euo pipefail
-          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:16)"
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture public.ecr.aws/docker/library/postgres:16)"
           trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
             if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
@@ -374,7 +374,7 @@ jobs:
       - name: Rehearse directory-scoped Fan Group identity and membership in disposable PostgreSQL
         run: |
           set -euo pipefail
-          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture postgres:16)"
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture public.ecr.aws/docker/library/postgres:16)"
           trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
             if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
@@ -554,6 +554,8 @@ jobs:
           google-chrome --version
 
       - name: Start production server
+        env:
+          HOOPCHECK_LOCAL_THEME_AUDIT: "1"
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/hoopcheck-next.log 2>&1 &
           echo $! > /tmp/hoopcheck-next.pid
@@ -579,6 +581,9 @@ jobs:
       - name: Verify profile editing and team review checklist
         run: node scripts/check-profile-editor-browser.mjs
 
+      - name: Verify private identity-status access and session ownership
+        run: node --test scripts/test-identity-status-session.mjs
+
       - name: Verify Verification Center recovery, submission and readback
         run: node scripts/check-verification-browser.mjs
 
@@ -601,7 +606,7 @@ jobs:
         shell: bash
         run: |
           OLD_HOST="$(printf 'hoopcheck.%s' 'com')"
-          if grep -RIn --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=coverage "$OLD_HOST" .; then
+          if grep -FRIn --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=coverage "$OLD_HOST" .; then
             echo "DOMAIN_REFERENCE_SEARCH=FAIL"
             exit 1
           else
@@ -632,7 +637,7 @@ jobs:
     timeout-minutes: 5
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

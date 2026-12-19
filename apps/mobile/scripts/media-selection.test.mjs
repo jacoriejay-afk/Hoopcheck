@@ -163,3 +163,18 @@ test('library video rejects known invalid or over-limit duration before upload',
  for(const value of [180001,0,-1,NaN]){duration=value;await assert.rejects(f.api.chooseVideo(),/3 minutes/);}
  duration=180000;assert.equal((await f.api.chooseVideo()).type,'video/quicktime');
 });
+
+test('iOS picks the full photo and preview-derived cover anchors reach the JPEG crop',async()=>{
+ const f=native();
+ const source=await f.api.chooseCoverPhotoSource();
+ assert.equal(f.calls.find(c=>c[0]==='picker')[1].allowsEditing,false);
+ assert.equal(source.uri,f.image.uri);
+ assert.equal(f.calls.some(c=>c[0]==='crop'),false);
+ const anchor={x:-1,y:2};
+ const crop=f.api.centerCrop(source.width,source.height,'cover',anchor);
+ assert.deepEqual(crop,{originX:0,originY:1667,width:3999,height:1333});
+ await f.api.preparePhoto(source,false,false,'cover',anchor);
+ assert.deepEqual(f.calls.find(c=>c[0]==='crop')[1],crop);
+ assert.equal(crop.width/crop.height,3);
+ assert.equal(f.api.centerCrop(900,900,'cover',{x:NaN,y:NaN}).originY,300);
+});

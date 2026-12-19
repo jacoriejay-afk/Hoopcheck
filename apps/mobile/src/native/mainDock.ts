@@ -1,5 +1,5 @@
 export const mainDockRoutes={
- home:"/dashboard",explore:"/search",camera:"/account/highlight-camera",messages:"/messages",profile:"/account",
+ home:"/dashboard",explore:"/search",feed:"/feed",camera:"/account/highlight-camera",messages:"/messages",profile:"/account",
 } as const;
 export type MainDockTab=keyof typeof mainDockRoutes;
 
@@ -11,9 +11,23 @@ export const mainDockDestinations=[
   {id:"profile",label:"Profile",icon:"person-outline",active:"person"},
 ] as const satisfies ReadonlyArray<{id:MainDockTab;label:string;icon:string;active:string}>;
 
-export function mainDockSelection(path:string):MainDockTab|null{
+const feedDestination={id:"feed",label:"HoopFeed",icon:"basketball-outline",active:"basketball"} as const;
+
+export function visibleMainDock(layout: "standard" | "chat-first" | "feed" | "chat-feed") {
+  if (layout==="standard") return mainDockDestinations;
+  const [home, explore, camera, messages, profile]=mainDockDestinations;
+  const discovery=layout==="feed"||layout==="chat-feed"?feedDestination:explore;
+  return layout==="chat-first"||layout==="chat-feed"
+    ? [home,messages,camera,discovery,profile] as const
+    : [home,discovery,camera,messages,profile] as const;
+}
+
+export function mainDockSelection(path:string, hasFeedTab=false):MainDockTab|null{
+  if(hasFeedTab&&/^\/(feed|fan-feed|feed-welcome|hoopgroups)(\/|$)/.test(path))return "feed";
+  if(hasFeedTab&&/^\/team-hub\/groups(\/|$)/.test(path))return "feed";
+  if(hasFeedTab&&/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return "home";
   if(path===mainDockRoutes.camera)return "camera";
-  if(/^(\/messages)(\/|$)/.test(path))return "messages";
+  if(/^\/(messages|notifications)(\/|$)/.test(path))return "messages";
   if(/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return "explore";
   if(/^\/(account|settings|appearance|connections|membership)(\/|$)/.test(path))return "profile";
   if(/^\/(dashboard|feed|fan-feed|feed-welcome|hoopgroups|team-hub|fan-live|player-market)(\/|$)/.test(path))return "home";
@@ -21,4 +35,16 @@ export function mainDockSelection(path:string):MainDockTab|null{
 }
 export function hideMainDock(path:string){
   return /^(\/account\/(highlight-camera|verification-video|edit)|\/reels|\/fan-live\/room|\/sign-in|\/sign-up|\/forgot-password|\/reset-password|\/auth|\/choose-username|\/legal|\/link-unavailable|\/pre-sign)(\/|$)/.test(path)||path==="/";
+}
+
+// Only scrollable routes with explicit bottom clearance draw behind the dock.
+export const mainDockShellHeight = 62;
+export const mainDockBottomGap = 7;
+export const mainDockScrollClearance = mainDockShellHeight + mainDockBottomGap + 4;
+export function usesFloatingMainDock(path: string, platform: string) {
+  if ((platform === "ios" || platform === "web")
+      && (path === "/dashboard" || path === "/search" || path === "/feed" || path === "/account")) return true;
+  return platform === "ios" && /^\/(?:teams|players|coaches|leagues|womens(?:\/leagues)?)\/[^/]+\/?$/.test(path)
+    && !/^\/womens\/leagues\/?$/.test(path);
+
 }

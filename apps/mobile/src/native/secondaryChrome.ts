@@ -10,6 +10,7 @@ const secondaryTitles: Record<string, string> = {
   "account/creator-studio": "Creator Studio",
   "account/network": "Connections",
   "account/personal-attendance": "My attendance",
+  "account/rewards": "Volume 01 · Tip-Off",
   "account/policies": "HoopCheck Legal",
   "coaches/[id]/review": "Write a review",
   "player-market": "Player Market",
@@ -36,9 +37,13 @@ export function secondaryBack(routeName:string,signedIn:boolean):
   if(routeName.startsWith("account/")||["settings","membership","appearance","connections"].includes(routeName))return "/account";
   return "/dashboard";
 }
-/** The Arena masthead is black in either appearance, including for members. */
-export function nativeStatusBarStyle(pathname:string,darkTheme:boolean):"light"|"dark" {
-  const arenaTeamProfile=/^\/(teams|womens)\/(?!leagues\/?$)[^/]+\/?$/.test(pathname);
-  return darkTheme||arenaTeamProfile?"light":"dark";
+/** The shared header now follows the active appearance on every route. */
+export function nativeStatusBarStyle(_pathname:string,darkTheme:boolean):"light"|"dark" {
+  return darkTheme?"light":"dark";
 }
 export const chromeMaximumWidth=638;
+
+/** Only routes that reserve the measured header height in their scroll content. */
+export function usesFloatingDetailHeader(route: string, platform: string) {
+  return platform === "ios" && /^(teams|players|coaches|leagues|womens(?:\/leagues)?)\/\[id\]$/.test(route);
+}

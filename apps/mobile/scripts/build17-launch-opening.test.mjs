@@ -1,133 +1,79 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { test } from "node:test";
 import React from "react";
 import { act, create } from "react-test-renderer";
 import ts from "typescript";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const require = createRequire(import.meta.url);
-const code = ts.transpileModule(readFileSync(new URL("../components/AppOpening.native.tsx", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+const compile = path => ts.transpileModule(read(path), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
 }).outputText;
+const palettes = {};
+new Function("exports", compile("../src/native/openingPalette.ts"))(palettes);
+const exports = {};
+let icon = "Classic", rejectRead = false, reduced = false;
+class Keyframe { constructor(frames) { this.frames = frames; } duration(ms) { this.ms = ms; return this; } }
+const listeners = new Set();
+const stubs = {
+  "react": React,
+  "react-native": { Image: "Image", View: "View", StyleSheet: { create: value => value, absoluteFillObject: {} }, Platform: { OS: "ios" },
+    AppState: { addEventListener: (_, fn) => { listeners.add(fn); return { remove: () => listeners.delete(fn) }; } } },
+  "expo": { requireOptionalNativeModule: () => ({ current: async () => { if (rejectRead) throw Error("unavailable"); return icon; } }) },
+  "expo-status-bar": { StatusBar: "StatusBar" },
+  "react-native-reanimated": { default: { View: "AnimatedView" }, Keyframe, Easing: { out: fn => fn, cubic: x => x } },
+  "../src/motion/Provider": { useMotionSetting: () => reduced },
+  "../src/native/openingPalette": palettes,
+  "../assets/hoopcheck-mark.png": "bundled-mark",
+  "../assets/launch-wordmark.png": "bundled-wordmark",
+};
+new Function("exports", "require", "React", compile("../components/AppOpening.native.tsx"))(exports, name => {
+  assert.ok(name in stubs, "Unexpected opening dependency: " + name);
+  return stubs[name];
+}, React);
+const Opening = exports.AppOpening;
 
-function load(reduced = false, supportsIdle = true) {
-  const exports = {};
-  const state = { playback: 0, idle: null, frame: null, deadline: null, listener: null, status: null };
-  const fade = { duration: () => fade, easing: () => fade, reduceMotion: () => fade };
-  const stubs = {
-    "react-native": {
-      AppState: { currentState: "active", addEventListener: (_, callback) => {
-        state.listener = callback;
-        return { remove: () => { state.listener = null; } };
-      } },
-      Image: "Image", View: "View",
-      StyleSheet: { create: value => value, absoluteFill: {}, absoluteFillObject: {} },
-      useWindowDimensions: () => ({ width: 390, height: 844 }),
-    },
-    "expo-status-bar": { StatusBar: "StatusBar" },
-    "expo-video": { VideoView: "VideoView", useVideoPlayer: (_, configure) => {
-      const player = {
-        play: () => { state.playback++; },
-        addListener: (event, callback) => {
-          assert.equal(event, "statusChange");
-          state.status = callback;
-          return { remove: () => { state.status = null; } };
-        },
-      };
-      configure(player);
-      assert.equal(player.muted, true);
-      return player;
-    } },
-    "react-native-reanimated": { default: { View: "AnimatedView" }, FadeInDown: fade, FadeOut: fade, ReduceMotion: { System: "system" } },
-    "../src/motion/Provider": { useMotionSetting: () => reduced },
-    "../src/motion/config": { motion: { fade: 160, easeOut: () => {} } },
-    "../assets/launch-wordmark.png": 3, "../assets/launch-globe.webp": 1, "../assets/launch-globe.mp4": 2,
-    "./BrandLockup": { BrandLockup: "BrandLockup" },
-  };
-  new Function("require", "exports", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout", "requestIdleCallback", "cancelIdleCallback", code)(
-    id => stubs[id] ?? require(id), exports,
-    callback => { state.frame = callback; }, () => { state.frame = null; },
-    callback => { state.deadline = callback; }, () => { state.deadline = null; },
-    supportsIdle ? callback => { state.idle = callback; } : undefined, () => { state.idle = null; },
-  );
-  return { state, Opening: exports.AppOpening };
-}
-
-test("readiness removes the visual immediately even before a video frame", async () => {
-  const { state, Opening } = load();
+test("native opening retains the system splash background, respects icon accents and clears immediately when ready", async () => {
+  const splash = JSON.parse(read("../app.json")).expo.plugins.find(x => Array.isArray(x) && x[0] === "expo-splash-screen")[1];
+  const pickerNames = [...read("../components/AlternateIcons.tsx").matchAll(/name: "([A-Za-z]+)", label:/g)].map(m => m[1]);
+  assert.deepEqual(Object.keys(palettes.openingPalettes), pickerNames);
+  assert.equal(palettes.openingPalettes.Classic.background, splash.backgroundColor);
   let tree;
   await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
-  try {
-    const overlay = tree.root.findByProps({ testID: "brand-cold-open" });
-    assert.equal(tree.root.findByProps({ source: 3 }).props.resizeMode, "contain");
-    assert.equal(overlay.props.pointerEvents, "none");
-    assert.equal(overlay.props.accessibilityElementsHidden, true);
-    assert.equal(tree.root.findByProps({ source: 1 }).props.source, 1);
-    assert.equal(state.idle, null);
-    assert.equal(state.playback, 0);
-    await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
-    const scheduled = state.idle;
-    assert.equal(typeof scheduled, "function");
-    await act(async () => { tree.update(React.createElement(Opening, { ready: true })); });
-    assert.equal(tree.toJSON(), null);
-    assert.equal(state.playback, 0);
-    await act(async () => scheduled());
-    assert.equal(state.playback, 0);
-    assert.equal(state.idle, null);
-    assert.equal(state.frame, null);
-    assert.equal(state.deadline, null);
-  } finally { await act(async () => tree.unmount()); }
-});
-
-test("background cancels a playing intro and motion reduction skips it", async () => {
-  for (const reduced of [false, true]) {
-    const { state, Opening } = load(reduced);
-    let tree;
-    await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
-    try {
-      if (!reduced) {
-        await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
-        await act(async () => state.idle());
-        assert.equal(state.playback, 1);
-        assert.equal(tree.root.findByType("VideoView").props.nativeControls, false);
-        await act(async () => state.listener("background"));
-      }
-      assert.equal(tree.toJSON(), null);
-      assert.equal(state.listener, null);
-      assert.equal(state.status, null);
-      assert.equal(state.deadline, null);
-      assert.equal(state.playback, reduced ? 0 : 1);
-    } finally { await act(async () => tree.unmount()); }
+  for (const name of pickerNames) {
+    icon = name;
+    await act(async () => { for (const fn of listeners) fn("active"); });
+    const palette = palettes.openingPalettes.Classic;
+    const screen = tree.root.findByProps({ testID: "brand-app-opening" });
+    const [mark, wordmark] = tree.root.findAllByType("Image");
+    assert.equal(screen.props.style[1].backgroundColor, palette.background);
+    const effect = tree.root.findByProps({ testID: "brand-opening-effect" });
+    assert.equal(effect.props.style[1].borderColor, palettes.openingEffects[name].accent);
+    assert.equal(effect.props.entering.ms, 420);
+    assert.equal(effect.props.pointerEvents, "none");
+    assert.equal(mark.props.source, "bundled-mark");
+    assert.equal(mark.props.style[0].width, splash.imageWidth);
+    assert.equal(mark.props.resizeMode, splash.resizeMode);
+    assert.equal(mark.props.fadeDuration, 0);
+    assert.equal(wordmark.props.source, "bundled-wordmark");
+    assert.equal(wordmark.props.style[1].tintColor, palette.ink);
+    assert.equal(tree.root.findByType("StatusBar").props.style, palette.light ? "dark" : "light");
   }
-});
-
-test("a failed idle video releases the player and keeps the existing poster", async () => {
-  const { state, Opening } = load();
-  let tree;
-  await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
-  try {
-    assert.equal(state.frame, null);
-    await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
-    await act(async () => state.idle());
-    assert.equal(state.playback, 1);
-    await act(async () => state.status({ status: "error" }));
-    assert.equal(state.status, null);
-    assert.equal(tree.root.findAllByType("VideoView").length, 0);
-    assert.equal(tree.root.findByProps({ source: 1 }).props.source, 1);
-  } finally { await act(async () => tree.unmount()); }
-});
-
-test("runtime without cancellable idle callbacks keeps a static poster", async () => {
-  const { state, Opening } = load(false, false);
-  let tree;
-  await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
-  try {
-    await act(async () => tree.root.findByProps({ source: 1 }).props.onLoadEnd());
-    assert.equal(state.frame, null);
-    assert.equal(state.idle, null);
-    assert.equal(state.playback, 0);
-    assert.equal(tree.root.findByProps({ source: 3 }).props.source, 3);
-  } finally { await act(async () => tree.unmount()); }
+  for (const invalid of ["unknown", "__proto__"]) {
+    icon = invalid;
+    await act(async () => { for (const fn of listeners) fn("active"); });
+    assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Classic.background);
+  }
+  rejectRead = true;
+  await act(async () => { for (const fn of listeners) fn("active"); });
+  assert.equal(tree.root.findByProps({ testID: "brand-app-opening" }).props.style[1].backgroundColor, palettes.openingPalettes.Classic.background);
+  reduced = true;
+  await act(async () => tree.update(React.createElement(Opening, { ready: false })));
+  assert.equal(tree.root.findAllByProps({ testID: "brand-opening-effect" }).length, 0);
+  assert.ok(tree.root.findAllByType("AnimatedView").every(node => node.props.entering === undefined));
+  await act(async () => tree.update(React.createElement(Opening, { ready: true })));
+  assert.equal(tree.toJSON(), null);
+  assert.equal(listeners.size, 0);
+  await act(async () => tree.unmount());
 });

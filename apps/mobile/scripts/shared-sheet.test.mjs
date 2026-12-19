@@ -60,7 +60,7 @@ function renderSheet({ reduced = false, os = "android" } = {}) {
       state[i] = { deps, cleanup: fn() };
     }
     const body = tree.props.children.props.children;
-    return { modal: tree.props, body: body.props, close: body.props.children.at(-1).props, backdrop: tree.props.backdropComponent({}).props.children[1].props };
+    return { modal: tree.props, body: body.props, close: body.props.children.at(-1).props, backdrop: tree.props.backdropComponent({}).props.children.props };
   } };
   return scope;
 }

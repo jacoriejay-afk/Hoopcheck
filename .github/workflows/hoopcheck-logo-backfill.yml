@@ -1,6 +1,9 @@
 name: HoopCheck Logo Backfill
 
 on:
+  push:
+    branches: [main, 'release/approved-feature-consolidation-20261217']
+    paths: ['scripts/reviewed-team-logo-manifest.json', 'scripts/check-reviewed-logo-assets.mjs', '.github/workflows/hoopcheck-logo-backfill.yml']
   workflow_dispatch:
     inputs:
       apply:
@@ -8,6 +11,10 @@ on:
         required: true
         type: boolean
         default: false
+      reviewed_only:
+        description: 'Dry-run exact reviewed manifest entries rather than discovery'
+        type: boolean
+        default: true
       offset:
         description: "Start offset within each table"
         required: true
@@ -22,7 +29,7 @@ on:
         description: "Directory to scan"
         required: true
         type: choice
-        options: [all, teams, womens_teams, leagues]
+        options: [all, teams, womens_teams, leagues, womens_leagues]
         default: all
       country:
         description: "Optional exact country filter, e.g. Argentina"
@@ -38,7 +45,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  asset-preflight:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/test-team-logo-review-policy.mjs
+      - run: node scripts/check-reviewed-logo-assets.mjs
   backfill:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -73,6 +92,7 @@ jobs:
           LOGO_TABLE: ${{ inputs.table }}
           LOGO_COUNTRY: ${{ inputs.country }}
           LOGO_APPLY: ${{ inputs.apply }}
+          LOGO_REVIEWED_ONLY: ${{ inputs.reviewed_only }}
         run: |
           set -euo pipefail
           ARGS=(--limit=${{ inputs.limit }} --offset=${{ inputs.offset }} "--table=$LOGO_TABLE")
@@ -81,6 +101,8 @@ jobs:
           fi
           if [ "$LOGO_APPLY" = "true" ]; then
             ARGS+=(--apply --approved-sample --manifest=scripts/reviewed-team-logo-manifest.json)
+          elif [ "$LOGO_REVIEWED_ONLY" = "true" ]; then
+            ARGS+=(--reviewed-only --manifest=scripts/reviewed-team-logo-manifest.json)
           fi
           node scripts/backfill-team-logos.mjs "${ARGS[@]}" | tee logo-backfill-report.json
       - name: Upload batch report
@@ -88,6 +110,45 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: hoopcheck-logo-backfill-report-${{ github.run_id }}
+          path: logo-backfill-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  publish-verified-20261217:
+    # One explicitly approved publication, not automatic publication of future manifests.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/approved-feature-consolidation-20261217' && github.event.head_commit.message == 'Publish verified December 17 logo batch (three exact records)'
+    needs: asset-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Verify exact authorized batch
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const entries=JSON.parse(fs.readFileSync('scripts/reviewed-team-logo-manifest.json','utf8')).entries;
+          assert.deepEqual(entries.map(e=>[e.table,e.teamId,e.imageUrl]).sort(),[["leagues","760c8720-284d-45be-8354-3455e4aa1c69","https://upload.wikimedia.org/wikipedia/commons/f/f2/Liga_Portuguesa_de_Basquetebol_logo.png"],["teams","1a76a6b8-010f-4efc-af6d-ae21b9416a9a","https://upload.wikimedia.org/wikipedia/commons/8/89/Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_%28logo%29.png"],["teams","a33a49a5-0ac7-487f-9d9b-cb737468d50a","https://upload.wikimedia.org/wikipedia/commons/8/89/Kar%C5%9F%C4%B1yaka_Spor_Kul%C3%BCb%C3%BC_%28logo%29.png"]]);
+          NODE
+      - run: npm ci
+      - name: Publish three verified records, preserving existing logos
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ucbdceaieyenljcwlhnj.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          HOOPCHECK_LOGO_BACKFILL_APPROVED: 'YES'
+          HOOPCHECK_TEAM_LOGO_BUCKET: team-logos
+        run: |
+          set -euo pipefail
+          node scripts/backfill-team-logos.mjs --apply --approved-sample --manifest=scripts/reviewed-team-logo-manifest.json --table=all --limit=3 | tee logo-backfill-report.json
+          node -e 'const r=require("./logo-backfill-report.json"); if(r.report.some(x=>x.status!=="SUCCESS")) process.exit(1); if(r.report.length!==3) process.exit(1)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verified-logo-publication-20261217
           path: logo-backfill-report.json
           if-no-files-found: warn
           retention-days: 14

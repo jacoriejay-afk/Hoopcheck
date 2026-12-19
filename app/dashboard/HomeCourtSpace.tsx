@@ -1,4 +1,6 @@
 "use client";
+import { gameSchedulePublished } from "../../lib/game-schedule/release";
+
 
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -11,7 +13,7 @@ type CourtPrefs = { name:string; accent:Accent; featured:ActionId; actions:Actio
 type Action = { id:ActionId; label:string; detail:string; href:string; icon:HoopIconName };
 const ACTIONS:Action[] = [
   {id:"hoopgroups",label:"HoopGroups",detail:"Basketball communities and conversations",href:"/hoopgroups",icon:"users"},
-  {id:"live",label:"Live Games",detail:"Watch and discuss basketball",href:"/live-games",icon:"basketball"},
+  {id:"live",label:"Game Schedule",detail:"Upcoming fixtures and game chat",href:"/live-games",icon:"basketball"},
   {id:"hoopfeed",label:"HoopFeed",detail:"Explore the basketball community",href:"/feed",icon:"message-square"},
   {id:"teams",label:"Check a Team",detail:"Research clubs and reviews",href:"/teams",icon:"shield-check"},
   {id:"players",label:"Find Players",detail:"Discover player profiles",href:"/players",icon:"user"},
@@ -52,7 +54,7 @@ function actionAllowedForRole(role:string,id:ActionId):boolean {
 }
 function defaults(role:string):CourtPrefs {
   const preset=presets[role]||presets.member;
-  return {name:"My Court",accent:preset.accent,featured:preset.featured,actions:[...preset.actions]};
+  return {name:"My Court",accent:preset.accent,featured:!gameSchedulePublished&&preset.featured==="live"?"hoopgroups":preset.featured,actions:preset.actions.filter(id=>actionAllowedForRole(role,id))};
 }
 function restore(raw:string|null,fallback:CourtPrefs):CourtPrefs {
   if(!raw) return fallback;
@@ -141,9 +143,9 @@ export default function HomeCourtSpace({profileId,role,hasFeedAccess,language}:{
       return {...current,featured:id,actions};
     });
   }
-  const roleActions=ACTIONS.filter(action=>actionAllowedForRole(activeRole,action.id));
-  const selected=prefs.actions.filter(id=>actionAllowedForRole(activeRole,id)).map(id=>ACTION_MAP.get(id)).filter((a):a is Action=>!!a);
-  const featured=ACTION_MAP.get(prefs.featured)||ACTIONS[0];
+  const roleActions=ACTIONS.filter(action=>(gameSchedulePublished||action.id!=="live")&&actionAllowedForRole(activeRole,action.id));
+  const featured=roleActions.find(action=>action.id===prefs.featured)||roleActions[0];
+  const selected=prefs.actions.flatMap(id=>roleActions.filter(action=>action.id===id&&action.id!==featured.id));
   if(!profileId||loadedIdentity!==identity)return null;
   const shortcutLabel = (action: Action) => action.id==="hoopfeed"&&!hasFeedAccess
     ? (spanish ? "Desbloquear HoopFeed" : "Unlock HoopFeed")
@@ -158,7 +160,7 @@ export default function HomeCourtSpace({profileId,role,hasFeedAccess,language}:{
     {editing&&<div id="hc-court-editor" className="hc-court-editor" aria-label="Customize My Court">
       <label>Rename your court<input type="text" autoComplete="off" maxLength={36} value={prefs.name} onChange={e=>setPrefs(current=>({...current,name:e.target.value}))} placeholder="My Court"/></label>
       <fieldset><legend>Accent color</legend><div className="hc-court-color-choices">{accents.map(accent=><label key={accent}><input type="radio" name={"court-accent-"+identity} value={accent} checked={prefs.accent===accent} onChange={()=>setPrefs(current=>({...current,accent}))}/><span className={"hc-court-swatch hc-court-swatch--"+accent}/>{accent}</label>)}</div></fieldset>
-      <fieldset><legend>Featured shortcut</legend><p className="hc-court-help">Choose what opens from the main court card.</p><select aria-label="Featured shortcut" className="hc-court-feature-select" value={prefs.featured} onChange={event=>feature(event.target.value as ActionId)}>{roleActions.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select></fieldset>
+      <fieldset><legend>Featured shortcut</legend><p className="hc-court-help">Choose what opens from the main court card.</p><select aria-label="Featured shortcut" className="hc-court-feature-select" value={featured.id} onChange={event=>feature(event.target.value as ActionId)}>{roleActions.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select></fieldset>
       <fieldset><legend>Quick actions (choose 1–6, change order)</legend><div className="hc-court-options">{roleActions.filter(a=>a.id!==prefs.featured).map(action=>{
         const index=prefs.actions.indexOf(action.id),active=index>=0;
         return <div className="hc-court-option" key={action.id}>

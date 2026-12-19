@@ -1,3 +1,4 @@
+import {countryIsoCode} from "../countryFlag.ts";
 // Curated entry points to the existing basketball directory; not a live team
 // count, GPS feature, location recommendation, or claim of exhaustive coverage.
 export const worldRegions = [
@@ -17,6 +18,13 @@ export function worldRouteCountry(query: unknown, country: unknown): string {
   return typeof country === "string" && query === country && worldRegions.some(region =>
     (region.countries as readonly string[]).includes(country)
   ) ? country : "";
+}
+
+// Only curated HoopWorld locations can prefill Travel Mode. This never writes
+// a preference; the signed-in account still has to press Save.
+export function worldTravelCountry(value:unknown): string|null {
+  if(typeof value!=="string" || !worldRouteCountry(value,value))return null;
+  return countryIsoCode(value);
 }
 
 // Approximate representative country centers for a schematic globe. These

@@ -1,3 +1,5 @@
+import {NativeDirectMessages,nativeBasicDmEnabled} from "../components/NativeDirectMessages";
+import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {ConversationList,type ConversationListHandle} from "../components/chat/ConversationList";
 import {privateGroupNoticeEvent} from "../../../lib/hoopgroups/private-group-notice-route";
@@ -13,6 +15,8 @@ import { useNativeChromeHidden } from "../src/native/nativeChromeVisibility";
 import { useChatAppearance } from "../src/native/useChatAppearance";
 import { chatAppearanceColors, chatPalettes } from "../src/native/chatAppearance";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { replySwipeDisplacement, REPLY_SWIPE_THRESHOLD } from "../src/native/hoopChatReplySwipe";
 import { HoopChatShareCard } from "../components/chat/HoopChatShareCard";
 import { parseHoopChatShare } from "../src/native/hoopChatShare";
 import { HoopChatGroupConversations } from "../components/chat/HoopChatGroupConversations";
@@ -26,15 +30,17 @@ import { messagingCopy } from "../../../lib/mobile-copy/messaging-copy";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { BrandHeading } from "../components/BrandHeading";
 import { nativeDirection } from "../src/native/languageCopy";
-import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {formatNativeNumber} from "../src/native/languageFormat";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import {chatControls} from "../../../lib/mobile-copy/chat-controls-copy";
 import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
 import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { AppState, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { AppText as Text } from "../components/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -86,11 +92,16 @@ function ChatDraftLabel({owner,thread,label}:{owner:string;thread:string;label:s
   const type=useEditorialType();
   return draft.trim()?<Text style={{color:theme.accentText,...type("label",label)}}>{label}</Text>:null;
 }
-function ReplySwipe({enabled,direction,onReply,children}:{enabled:boolean;direction:"ltr"|"rtl";onReply:()=>void;children:ReactElement}){
+function ReplySwipe({enabled,direction,reduced,onReply,children}:{enabled:boolean;direction:"ltr"|"rtl";reduced:boolean;onReply:()=>void;children:ReactElement}){
+  const displacement=useSharedValue(0);
   const gesture=useMemo(()=>Gesture.Pan().enabled(enabled)
-    .activeOffsetX(direction==="rtl"?[-12,1000]:[-1000,12]).failOffsetY([-10,10]).runOnJS(true)
-    .onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>48)onReply();}),[direction,enabled,onReply]);
-  return <GestureDetector gesture={gesture} touchAction="pan-y">{children}</GestureDetector>;
+    .activeOffsetX(direction==="rtl"?-12:12).failOffsetX(direction==="rtl"?12:-12)
+    .failOffsetY([-10,10]).maxPointers(1)
+    .onUpdate(({translationX})=>{if(!reduced)displacement.set(replySwipeDisplacement(translationX,direction));})
+    .onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>REPLY_SWIPE_THRESHOLD)runOnJS(onReply)();})
+    .onFinalize(()=>{displacement.set(reduced?0:withTiming(0,{duration:100}));}),[direction,displacement,enabled,onReply,reduced]);
+  const style=useAnimatedStyle(()=>({transform:[{translateX:enabled&&!reduced?displacement.get():0}]}),[enabled,reduced]);
+  return <GestureDetector gesture={gesture} touchAction="pan-y"><Animated.View style={style}>{children}</Animated.View></GestureDetector>;
 }
 async function verifiedChatBearer(uid:string){
   const session=await readWithDeadline(()=>supabase.auth.getSession());
@@ -105,7 +116,12 @@ async function verifyChatPeer(uid:string,peer:string,signal:AbortSignal){
   return header;
 }
 
-export default function MessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
+export default function MessagesScreen(props:{embedded?: boolean; mode?: "all"|"conversations"|"requests"}={}){
+ const params=useLocalSearchParams<{dm?:string|string[];peer?:string|string[]}>();
+ if(!props.embedded&&nativeBasicDmEnabled&&params.dm==="1")return <NativeDirectMessages peer={typeof params.peer==="string"?params.peer:undefined}/>;
+ return <LegacyMessagesScreen {...props}/>;
+}
+function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: boolean; mode?: "all" | "conversations" | "requests" } = {}) {
   const {language}=useNativeLanguage(),copy=chatControls(language),words=messagingCopy(language);
   const direction=nativeDirection(language),reduced=useMotionSetting();
   const type=useEditorialType();
@@ -676,7 +692,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
             const unread=syncedCounts?.get(row.id) ?? 0;
             return <Pressable key={row.id} testID="hoopchat-conversation-row" accessibilityRole="button" accessibilityState={{selected:row.id===selectedId}}
               accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{haptic("tab");setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
-              style={({pressed})=>({paddingVertical:10,paddingHorizontal:3,minHeight:70,flexDirection:"row",alignItems:"center",borderBottomColor:theme.border,borderBottomWidth:StyleSheet.hairlineWidth,gap:9,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:sending?.6:1})}>
+              style={({pressed})=>({paddingVertical:10,paddingHorizontal:10,minHeight:70,flexDirection:"row",alignItems:"center",borderColor:unread>0?theme.accent:theme.border,borderWidth:StyleSheet.hairlineWidth,borderRadius:18,gap:10,backgroundColor:pressed||unread>0?theme.accentSurface:theme.surface,opacity:sending?.6:1})}>
               <ProfileAvatar name={name(row)} url={publicAvatar(row)} size={47}/>
               <View style={{flex:1,minWidth:0,gap:3}}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
@@ -689,7 +705,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
                 {row.status==="accepted"?<ChatDraftLabel owner={userId} thread={row.id} label={words.draft}/>:null}
                 <Text numberOfLines={1} style={{color:unread>0?theme.foreground:theme.muted,...type("label",latest?.body||row.message||"No messages yet")}}>{latest?.body||row.message||"No messages yet"}</Text>
               </View>
-              {unread>0?<View style={{minWidth:23,minHeight:23,borderRadius:12,paddingHorizontal:5,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"800",fontSize:11}}>{unread>99?"99+":unread}</Text></View>:null}
+              {unread>0?<View style={{minWidth:23,minHeight:23,borderRadius:12,paddingHorizontal:5,alignItems:"center",justifyContent:"center",backgroundColor:theme.button}}><Text style={{color:theme.onButton,fontWeight:"800",fontSize:11}}>{unread>99?"99+":unread}</Text></View>:null}
             </Pressable>;
  }
   function transcriptRow({item,dayLabel,unreadStart,groupStart,groupEnd}:typeof transcript[number],measuring:boolean){
@@ -697,10 +713,10 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
           const directoryCard=!item.attachment_kind&&Boolean(parseHoopChatShare(item.body));
           const expanded=messageActions?.scope===threadScope&&messageActions?.id===item.id;
           return <View key={item.id} style={{gap:5}}>
-          {dayLabel?<Text style={{alignSelf:"center",color:theme.muted,...type("label",dayLabel)}}>{dayLabel}</Text>:null}
+          {dayLabel?<Text style={{alignSelf:"center",color:theme.muted,...type("label",dayLabel),paddingHorizontal:10,paddingVertical:3,borderRadius:12,backgroundColor:theme.surface}}>{dayLabel}</Text>:null}
           {unreadStart?<Text accessibilityRole="header" style={{alignSelf:"center",color:theme.accentText,...type("action",words.unread)}}>{words.unread}</Text>:null}
-          <ChatMessageEnter fresh={!measuring&&freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{paddingHorizontal:12,paddingVertical:threadLook.appearance.compact?6:9,borderRadius:19,...(item.sender_id===userId?{borderEndEndRadius:groupEnd?7:19}:{borderEndStartRadius:groupEnd?7:19}),backgroundColor:item.sender_id===userId?(palette?.out??theme.button):theme.elevatedSurface,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"88%",minWidth:0,gap:3}}>
-            <ReplySwipe enabled={Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline} direction={direction} onReply={()=>replyTo(item)}><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
+          <ChatMessageEnter fresh={!measuring&&freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{paddingHorizontal:12,paddingVertical:threadLook.appearance.compact?6:9,borderRadius:19,...(item.sender_id===userId?{borderEndEndRadius:groupEnd?7:19}:{borderEndStartRadius:groupEnd?7:19}),backgroundColor:item.sender_id===userId?(palette?.out??theme.button):theme.elevatedSurface,borderWidth:StyleSheet.hairlineWidth,borderColor:item.sender_id===userId?"rgba(255,255,255,.22)":theme.border,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"88%",minWidth:0,gap:3}}>
+            <ReplySwipe enabled={Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline} direction={direction} reduced={reduced} onReply={()=>replyTo(item)}><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
               onPress={()=>{setMessageActions(expanded?null:{scope:threadScope,id:item.id});haptic("tab");}}
               onLongPress={()=>{setMessageActions({scope:threadScope,id:item.id});haptic("tab");}} style={{gap:3,minWidth:34}}>
             {groupStart&&item.sender_id!==userId?<Text style={{color:theme.foreground,...type("label",name(selected))}}>{name(selected)}</Text>:null}
@@ -713,11 +729,11 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
             {!measuring&&hoopChatVoiceEnabled&&item.attachment_kind==="voice"&&item.attachment_path&&item.moderation_status==="approved"?<VoicePlaybackButton path={item.attachment_path} label="Play voice message"/>:null}
             {groupEnd?<Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.muted,fontSize:11}}>{new Date(item.created_at).toLocaleTimeString(language,{hour:"numeric",minute:"2-digit"})}</Text>:null}
             {expanded?<View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:10}}>
-              {item.body.trim()?<Pressable accessibilityRole="button" accessibilityLabel={ft("Reply")} disabled={sending||offline} onPress={()=>replyTo(item)} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>{ft("Reply")}</Text></Pressable>:null}
-              {item.sender_id===userId&&!item.reply_to_id&&item.body.trim()&&!item.body.trimStart().startsWith(">")?<Pressable accessibilityRole="button" accessibilityLabel="Forward my text" disabled={sending||offline} onPress={()=>{if(currentPage&&selected.status==="accepted"&&currentPage.rows.some(row=>row.id===item.id))setForwardSelection({scope:threadScope,sourceId:selected.id,messageId:item.id});}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>Forward</Text></Pressable>:null}
+              {item.body.trim()?<Pressable accessibilityRole="button" accessibilityLabel={ft("Reply")} disabled={sending||offline} onPress={()=>replyTo(item)} hitSlop={{top:6,bottom:6,left:8,right:8}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>{ft("Reply")}</Text></Pressable>:null}
+              {item.sender_id===userId&&!item.reply_to_id&&item.body.trim()&&!item.body.trimStart().startsWith(">")?<Pressable accessibilityRole="button" accessibilityLabel="Forward my text" disabled={sending||offline} onPress={()=>{if(currentPage&&selected.status==="accepted"&&currentPage.rows.some(row=>row.id===item.id))setForwardSelection({scope:threadScope,sourceId:selected.id,messageId:item.id});}} hitSlop={{top:6,bottom:6,left:8,right:8}} style={({pressed})=>({minHeight:44,justifyContent:"center",opacity:pressed?.65:1})}><Text style={{color:item.sender_id===userId?(palette?.outMeta??theme.onButton):theme.accentText,fontSize:12,fontWeight:"700"}}>Forward</Text></Pressable>:null}
             </View>:null}
           </View></ChatMessageEnter></View>; }
-  return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.dark||embedded?theme.background:orangeIdentity.lightBackground}}>
+  return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:Platform.OS==="ios"?["left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     {!embedded&&!opened?<OrangeIdentityHeader includeTopInset/>:null}
     <KeyboardAvoidingView style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>
       {opened&&selected?<GlassSurface navigation branded style={{borderRadius:25,marginHorizontal:9,marginTop:6,marginBottom:5}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
@@ -791,11 +807,11 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       <PrivateGroupChat key={privateNotice??"group-inbox"} owner={userId} contacts={privateContacts} noticeEvent={privateNotice}
         onClose={()=>{if(params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(false);}}/>
     :<ConversationList key={`inbox:${userId}:${mode}`} rows={matchingThreads} rowKey={row=>row.id} renderRow={inboxRow}
-      refreshControl={refreshControl} style={{flex:1}} contentStyle={{direction,padding:embedded?12:16,paddingBottom:embedded?120:35}}
+      refreshControl={refreshControl} style={{flex:1}} contentStyle={{direction,padding:embedded?12:16,paddingBottom:embedded?120:Platform.OS==="ios"?100:35}}
       header={<View style={{gap:embedded?8:12}}>      {!opened ? <View testID="hoopchat-inbox-heading" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
         <View style={{flex:1,minWidth:0,gap:4}}>
           <Text style={{...type("label",words.privateChat),color:theme.accentText}}>{words.privateChat}</Text>
-          <BrandHeading accessibilityRole="header" size="page">{embedded?ft(mode==="requests"?"Contact requests":"Conversations"):"HoopChat"}</BrandHeading>
+          <BrandHeading accessibilityRole="header" size={embedded?"page":"hero"}>{embedded?ft(mode==="requests"?"Contact requests":"Conversations"):"HoopChat"}</BrandHeading>
         </View>
         {!embedded?<Pressable accessibilityRole="button" accessibilityLabel={words.find} onPress={()=>{haptic("tab");router.push("/players");}}
           style={({pressed})=>({width:46,height:46,borderRadius:23,backgroundColor:theme.button,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1})}><Ionicons accessible={false} name="create-outline" size={23} color={theme.onButton}/></Pressable>:null}
@@ -807,12 +823,13 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId?<Button secondary onPress={()=>{if(privateGroupsOpen&&params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(value=>!value);}}>{privateGroupsOpen?"Back to HoopChat":"Open private group chats"}</Button>:null}
       {!opened&&mode==="all"&&userId?<View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
         {(["all",...(hasUnread?["unread" as const]:[]),"requests",...(mailbox.mailbox.archived.length||effectiveFilter==="archived"?["archived" as const]:[]),...(hoopChatGroupLinksEnabled?["groups" as const]:[])] as const).map(key=><Pressable key={key} accessibilityRole="tab" accessibilityLabel={key==="all"?ft("All"):words[key]} accessibilityState={{selected:effectiveFilter===key}}
-          onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:pressed||effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:1,borderColor:effectiveFilter===key?theme.accentText:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("All"):words[key])}}>{key==="all"?ft("All"):words[key]}</Text></Pressable>)}
+          onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1,borderRadius:22,backgroundColor:effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:effectiveFilter===key?theme.accent:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("All"):words[key])}}>{key==="all"?ft("All"):words[key]}</Text></Pressable>)}
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>:null}
-      {loading&&!visibleThreads.length?<HoopCheckLoading compact label="Loading conversations…" />:null}
+      {loading&&!visibleThreads.length?<ContentLoadingPlaceholder variant="inbox" label="Loading conversations…" />:null}
+      {!opened&&!embedded&&nativeBasicDmEnabled?<Button secondary onPress={()=>router.push({pathname:"/messages",params:{dm:"1"}})}>Direct Messages</Button>:null}
       {offline?<Text style={{color:theme.muted}}>Reconnect to view or send messages.</Text>:null}
-      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:7,paddingVertical:12,alignItems:"center",paddingHorizontal:16}}>
+      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:10,paddingVertical:28,alignItems:"center",paddingHorizontal:16}}>
         <Ionicons name="chatbubbles-outline" size={32} color={theme.muted}/>
         <Text style={{color:theme.foreground,fontWeight:"800"}}>
           {effectiveFilter==="unread"?words.noUnread:effectiveFilter==="archived"?words.noArchived:mode==="requests"||effectiveFilter==="requests"?words.noRequests:words.noChats}
@@ -821,7 +838,7 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
         {effectiveFilter==="all"?<Button secondary onPress={()=>router.push("/players")}>{ft("Find players")}</Button>:null}
       </View>:null}
       {!opened&&(visibleThreads.length>0||serverInboxEnabled||effectiveFilter==="groups")?<View style={{gap:4}}>
-        <View style={{borderWidth:1,borderColor:theme.border,backgroundColor:theme.input,borderRadius:22,flexDirection:"row",alignItems:"center",paddingHorizontal:11}}>
+        <View style={{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,flexDirection:"row",alignItems:"center",paddingHorizontal:11}}>
           <Ionicons accessible={false} name="search-outline" size={19} color={theme.accentText}/>
           <TextInput accessibilityLabel="Search conversations by name or username" value={search} onChangeText={setSearch} maxLength={80} returnKeyType="search" onSubmitEditing={serverInboxEnabled?()=>navigateInbox("search"):undefined} placeholder={words.search} placeholderTextColor={theme.muted} style={{flex:1,minWidth:0,minHeight:46,paddingHorizontal:8,backgroundColor:"transparent",color:theme.foreground,...type("body",search||words.search)}} />
         </View>
@@ -831,16 +848,16 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
       footer={<View style={{gap:8}}>
 
       {!opened&&userId&&mode!=="requests"&&(effectiveFilter==="all"||effectiveFilter==="groups")?<HoopChatGroupConversations ownerId={userId} query={search}/>:null}
-      {!opened&&effectiveFilter!=="groups"&&serverInboxEnabled&&(requests.length>0||serverPage>1||Boolean(nextCursor)||Boolean(appliedServerQuery))?<><Text style={{color:theme.muted}}>Page {serverPage} · {requests.length} conversations · {allUnread===null?"Account unread unavailable":`${allUnread} unread across account`}{appliedServerQuery?` · Search: ${appliedServerQuery}`:""}</Text><Button secondary disabled={loading||offline||sending||serverPage<=1} onPress={()=>navigateInbox("previous")}>Previous page</Button><Button secondary disabled={loading||offline||sending||!nextCursor} onPress={()=>navigateInbox("next")}>Next page</Button></>:null}
-      {!opened&&effectiveFilter!=="groups"&&!serverInboxEnabled&&(requests.length>0||inboxMore)?<><Text style={{color:theme.muted}}>{requests.length} conversations loaded{inboxLimit?" · loading limit reached":inboxMore?" · older conversations available":""}. Search covers loaded conversations.</Text>{inboxMore&&!inboxLimit?<Button secondary disabled={loading||offline||sending} onPress={()=>{if(mutationLocked.current||inboxPages.current>=CHAT_INBOX_MAX_PAGES)return;inboxPages.current++;void load();}}>Load older conversations</Button>:null}{syncReadMarkers&&!syncedCounts?<Text style={{color:theme.muted}}>Synced unread counts unavailable.</Text>:null}</>:null}
+      {!opened&&effectiveFilter!=="groups"&&serverInboxEnabled&&(requests.length>0||serverPage>1||Boolean(nextCursor)||Boolean(appliedServerQuery))?<><Text style={{color:theme.muted}}>Page {serverPage} · {formatNativeNumber(language,requests.length)} {requests.length===1?"conversation":"conversations"} · {allUnread===null?"Account unread unavailable":`${allUnread} unread across account`}{appliedServerQuery?` · Search: ${appliedServerQuery}`:""}</Text><Button secondary disabled={loading||offline||sending||serverPage<=1} onPress={()=>navigateInbox("previous")}>Previous page</Button><Button secondary disabled={loading||offline||sending||!nextCursor} onPress={()=>navigateInbox("next")}>Next page</Button></>:null}
+      {!opened&&effectiveFilter!=="groups"&&!serverInboxEnabled&&(requests.length>0||inboxMore)?<><Text style={{color:theme.muted}}>{formatNativeNumber(language,requests.length)} {requests.length===1?"conversation":"conversations"} loaded{inboxLimit?" · loading limit reached":inboxMore?" · older conversations available":""}. Search covers loaded conversations.</Text>{inboxMore&&!inboxLimit?<Button secondary disabled={loading||offline||sending} onPress={()=>{if(mutationLocked.current||inboxPages.current>=CHAT_INBOX_MAX_PAGES)return;inboxPages.current++;void load();}}>Load older conversations</Button>:null}{syncReadMarkers&&!syncedCounts?<Text style={{color:theme.muted}}>Synced unread counts unavailable.</Text>:null}</>:null}
 </View>}/>}
 
     {opened&&jumpVisible?<Pressable accessibilityRole="button" accessibilityLabel={words.latest} onPress={()=>scrollToLatest(true)} style={{alignSelf:"center",minHeight:44,paddingHorizontal:13,marginBottom:5,borderRadius:22,backgroundColor:theme.accentSurface,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons accessible={false} name="arrow-down" size={16} color={theme.accentText}/><Text style={{color:theme.accentText,...type("action",words.latest)}}>{words.latest}</Text></Pressable>:null}
     {opened&&selected?.status==="accepted"?<View testID="hoopchat-pinned-composer" style={{gap:5,paddingHorizontal:12,paddingTop:5,paddingBottom:embedded?14:8,backgroundColor:theme.background,borderTopWidth:1,borderTopColor:theme.border}}>
           {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>{copy.removeReply}</Button></View>:null}
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
-          {typingEnabled&&peerTyping?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{name(selected)} is typing…</Text>:null}
-          {toolsOpen?<GlassSurface navigation branded style={{borderRadius:18}} testID="hoopchat-attachment-menu"><ScrollView style={{maxHeight:toolsMaxHeight,flexGrow:0}} contentContainerStyle={{padding:8,gap:6,direction}} keyboardShouldPersistTaps="handled">
+          <ChatTypingBasketball active={typingEnabled&&peerTyping&&motionActive&&!offline} remote label={`${name(selected)} is typing…`} />
+          {toolsOpen?<View style={{borderTopWidth:StyleSheet.hairlineWidth,borderColor:theme.border}} testID="hoopchat-attachment-menu"><ScrollView style={{maxHeight:toolsMaxHeight,flexGrow:0}} contentContainerStyle={{padding:8,gap:6,direction}} keyboardShouldPersistTaps="handled">
             {canRetryMedia?<View style={{gap:5}}>
               {retryMedia?.preview?<Image alt={words.photos} accessibilityLabel={words.photos} source={{uri:retryMedia.preview}} resizeMode="contain" style={{width:"100%",height:110,borderRadius:10,backgroundColor:theme.surface}}/>:null}
               <Button disabled={sending||offline} onPress={()=>void retryAttachment()}>{retryMedia?.attempted?ft("Try again"):composerText(language,"send")}</Button>
@@ -850,11 +867,11 @@ export default function MessagesScreen({ embedded = false, mode = "all" }: { emb
             {hoopChatAttachmentsEnabled&&!retryMedia?<Button secondary disabled={sending||offline} onPress={()=>void attachFile()}>{words.photos}</Button>:null}
             {hoopChatAttachmentsEnabled&&hoopChatVoiceEnabled&&Platform.OS!=="web"&&!retryMedia?<VoiceMessageControls disabled={sending||offline} onSend={(descriptor,uri)=>void sendVoice(descriptor,uri)} onError={message=>setError(message)}/>:null}
             {durableDelivery?<Button secondary disabled={sending||offline} onPress={()=>void checkDelivery()}>{copy.delivery}</Button>:null}
-          </ScrollView></GlassSurface>:null}
+          </ScrollView></View>:null}
           <View testID="hoopchat-social-composer" style={{flexDirection:"row",direction,alignItems:"flex-end",gap:7,paddingTop:3}}>
             {threadScope&&(hoopChatAttachmentsEnabled||durableDelivery)?<Pressable accessibilityRole="button" accessibilityLabel={words.tools} accessibilityState={{expanded:toolsOpen}} aria-expanded={toolsOpen} onPress={()=>{if(!toolsOpen)Keyboard.dismiss();setToolsScope(toolsOpen?"":threadScope);haptic("tab");}} style={({pressed})=>({width:46,height:46,borderRadius:23,alignItems:"center",justifyContent:"center",backgroundColor:toolsOpen||pressed?theme.accentSurface:theme.surface})}><Ionicons accessible={false} name={toolsOpen?"close":"add"} size={24} color={theme.accentText}/></Pressable>:null}
             <TextInput ref={composerRef} keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={ft("Write a message…")} editable={!sending} multiline maxLength={2000} value={draft} onChangeText={noteDraftChange} placeholder={ft("Write a message…")} placeholderTextColor={theme.muted}
-              style={{flex:1,minWidth:0,minHeight:48,maxHeight:120,textAlignVertical:"top",paddingHorizontal:14,paddingVertical:11,backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,borderRadius:23,...type("body",draft||ft("Write a message…"))}} />
+              style={{flex:1,minWidth:0,minHeight:48,maxHeight:120,textAlignVertical:"top",paddingHorizontal:14,paddingVertical:11,backgroundColor:theme.surface,color:theme.foreground,borderRadius:23,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,...type("body",draft||ft("Write a message…"))}} />
             <Pressable accessibilityRole="button" accessibilityLabel={sending?copy.sending:composerText(language,"send")} accessibilityState={{disabled:sending||offline||!draft.trim(),busy:sending}} disabled={sending||offline||!draft.trim()} onPress={()=>void send()}
               style={({pressed})=>({width:48,height:48,borderRadius:24,alignItems:"center",justifyContent:"center",backgroundColor:theme.button,opacity:(sending||offline||!draft.trim()) ? .45 : pressed ? .7 : 1})}>
               <Ionicons accessible={false} name="send" size={20} color={theme.onButton}/>

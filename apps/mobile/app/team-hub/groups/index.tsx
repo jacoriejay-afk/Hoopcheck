@@ -2,7 +2,8 @@ import { GroupMasthead, GroupSwitchLink } from "../../../components/GroupCourtsi
 import { Skeleton } from "../../../components/Motion";
 import { EntityArtwork } from "../../../components/EntityArtwork";
 import { useEffect, useState } from "react";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, TextInput, View } from "react-native";
+import { AppText as Text } from "../../../components/AppText";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button, PressableCard } from "../../../src/primitives";
 import { useEntryTheme } from "../../../src/theme";
@@ -28,7 +29,7 @@ export default function ClubGroups() {
   useEffect(() => {
     if (!uid || offline) { setResult(null); return; }
     let valid = true;
-    setResult(null); setError("");
+    setResult(previous=>previous?.scope===scope?previous:null); setError("");
     const timer = setTimeout(() => { void (mode === "joined" ? readJoinedClubGroups(supabase, uid, query, page) : readClubGroups(supabase, query, page)).then(data => { if (valid) setResult({ scope, data }); }).catch(() => { if (valid) setError("Club groups could not load. Try again."); }); }, query ? 250 : 0);
     return () => { valid = false; clearTimeout(timer); };
   }, [uid, query, page, mode, scope, offline, revision]);

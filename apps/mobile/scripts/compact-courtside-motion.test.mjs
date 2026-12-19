@@ -14,7 +14,7 @@ test("compact V3 removes oversized editorial captions without dropping data feat
   assert.doesNotMatch(home, /LIVE & NEXT|YOUR PEOPLE|WATCH & SHARE/);
   assert.doesNotMatch(player, /A basketball story worth following/);
   assert.match(home, /ArenaHeading/);
-  assert.match(read("../app/dashboard.tsx"), /tier:currentAccount\.tier/);
+  assert.match(read("../app/dashboard.tsx"), /tier:currentAccount\.hasPaidMembership\?currentAccount\.tier:"free"/);
   assert.match(read("../components/HomeWelcomeBanner.tsx"), /member\.tier/);
   assert.match(home, /get_public_follow_list/);
   assert.match(groups, /<GroupMasthead/);
@@ -22,23 +22,24 @@ test("compact V3 removes oversized editorial captions without dropping data feat
   assert.match(read("../app/_layout.tsx"), /name="fan-live" options=\{\{ title: "Game Schedule"/);
   assert.match(live, /<GameFixtureCard game=\{item\}/);
   assert.doesNotMatch(feed, /CourtsideBanner/, "Build 11 removes redundant HoopFeed hero");
-  assert.match(feed, /GlassSurface/, "Compact feed still uses the shared glass navigation");
+  assert.match(feed, /<OrangeIdentityHeader/, "Feed keeps the real shared header");
+  assert.match(feed, /borderBottomColor:selected\?theme.accent:"transparent"/);
   assert.match(feed, /canReadHoopFeed/);
   assert.match(live, /canUseLiveGameChat/);
   assert.match(groups, /readClubGroups/);
-  assert.match(player, /readPlayerProfile/);
+  assert.match(player, /readAuthorizedPlayer/);
 });
 
-test("navigation switches tabs immediately and preserves accessible selection", () => {
+test("navigation switches tabs immediately and preserves accessible selection without waiting for its spring", () => {
   const tabs = read("../components/TabBar.tsx");
   const theme = read("../src/theme.ts");
   const motion = read("../src/motion/Provider.tsx");
   assert.match(tabs, /<DockGlyph icon=\{item.icon\} active=\{item.active\} current=\{current\} reduced=\{reduced\}/);
   assert.match(read("../components/ArenaIcon.tsx"), /strokeWidth: active \? 2\.2 : 1\.75/);
-  assert.doesNotMatch(tabs, /withSequence|withSpring|onPanResponderMove/);
+  assert.doesNotMatch(tabs, /withSequence|onPanResponderMove/);
   assert.doesNotMatch(read("../app/_layout.tsx"), /RouteFade/);
   assert.match(tabs, /accessibilityRole="tablist"/);
-  assert.match(tabs, /accessibilityState=\{\{selected:current\}\}/);
+  assert.match(tabs, /accessibilityState=\{\{selected:current(?:,busy:cameraBusy)?\}\}/);
   assert.match(motion, /ReducedMotionConfig/);
   assert.match(theme, /ios: "System", android: "sans-serif", default: "system-ui"/);
   assert.match(theme, /featuredPadding: 16/);

@@ -35,6 +35,7 @@ export default function VerificationPage() {
 
   const [loadError,setLoadError]=useState("");
   const [loadedOwner,setLoadedOwner]=useState<string|null>(null);
+  const [returnedWithoutSession,setReturnedWithoutSession]=useState(false);
 
   useEffect(()=>{
     let active=true;
@@ -44,7 +45,12 @@ export default function VerificationPage() {
         const {data:{session:initialSession},error:initialError}=await supabase.auth.getSession();
         if(!active)return;
         if(initialError)throw Error("Unable to confirm your session.");
-        if(!initialSession){window.location.href="/login?returnTo=%2Fverification";return;}
+        if(!initialSession){
+          // This unauthenticated return hint is navigation only. Only the
+          // first-party provider-status endpoint can confirm a result.
+          if(new URLSearchParams(window.location.search).get("identity")==="complete"){setReturnedWithoutSession(true);return;}
+          window.location.href="/login?returnTo=%2Fverification";return;
+        }
         const {data:{user},error:userError}=await supabase.auth.getUser(initialSession.access_token);
         if(!active)return;
         if(userError||!user||user.id!==initialSession.user.id)throw Error("Unable to confirm your account.");
@@ -180,6 +186,10 @@ export default function VerificationPage() {
     finally{submitLock.current=false;setSubmitting(false);}
   }
 
+  if(returnedWithoutSession)return <main className="page-shell"><div className="page-container"><section className="dashboard-card">
+    <h1>Return to HoopCheck</h1><p>Close this window and check your identity status in the app. Returning does not confirm verification.</p>
+    <Link className="btn" href="/login?returnTo=%2Fverification">Check on the website</Link>
+  </section></div></main>;
   if(loading)return <main className="page-shell"><div className="page-container"><HoopLoading label="Loading verification center..." /></div></main>;
   if(loadError)return <main className="page-shell"><div className="page-container"><section className="dashboard-card"><p role="alert">{loadError}</p><button type="button" className="btn" onClick={()=>window.location.reload()}>Retry verification</button> <Link href="/account">Back to Account</Link></section></div></main>;
   return <main className="page-shell"><div className="page-container">

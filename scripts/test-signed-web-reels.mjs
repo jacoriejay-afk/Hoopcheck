@@ -20,7 +20,9 @@ test("website viewer uses matched signed catalog only, with one foreground playe
  assert.match(source,/await verifiedBearer\(id\)!==bearer/);
  assert.match(source,/!hidden && active===post.id\?<SignedPlayback/);
  assert.match(source,/document\.addEventListener\("visibilitychange"/);
- assert.match(source,/destroy\?\.\(\);media\.pause\(\)/);
+ assert.match(source,/return startSignedWebPlayback\(media,source,document,/);
+ const playback=readFileSync(new URL("../lib/hoopreels/web-signed-playback.ts",import.meta.url),"utf8");
+ assert.match(playback,/engine\?\.destroy\(\)[\s\S]+node\.pause\(\)[\s\S]+node\.removeAttribute\("src"\)/);
  assert.doesNotMatch(source,/HoopFeedPrivateMedia|video_url|from\("feed_posts"\)/);
  const page=readFileSync(new URL("../app/reels/page.tsx",import.meta.url),"utf8");
  assert.match(page,/NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED !== "true"/);

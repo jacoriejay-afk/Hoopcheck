@@ -55,11 +55,22 @@ test("web bell uses the current owner's exact unread receipt and refreshes on pr
  }finally{if(tree)await act(()=>tree.unmount());}
 });
 
-test("web dock badge uses verified account count and clears on account switch",()=>{
+test("web header badge uses verified account count and clears on account switch",()=>{
  const nav=readFileSync(new URL("../../../components/BottomNav.tsx",import.meta.url),"utf8");
  const alerts=readFileSync(new URL("../../../app/notifications/page.tsx",import.meta.url),"utf8");
  assert.match(nav,/badge\?\.owner===userId\?badge\.count:0/);
- assert.match(nav,/identity\?\.owner===userId\?identity\.role:null/);
+ // Alerts moved from the player-only dock to the persistent signed-in header.
+ const header=readFileSync(new URL("../../../components/SiteHeader.tsx",import.meta.url),"utf8");
+ assert.match(header,/\{signedIn&&<HeaderAlertsLink\/>\}/);
+ assert.match(nav,/if\(!signedIn\)return null;\s*return <Link href="\/notifications"/);
+ assert.match(nav,/unread=signedIn&&badge\?\.owner===userId\?badge\.count:0/);
+ assert.match(nav,/if\(!signedIn\|\|!userId\)\{setBadge\(null\);return;\}/);
+ assert.doesNotMatch(nav,/accountTypeLoading|feedResolving|\/fan-feed|setIdentity|feedItems/);
+ assert.match(nav,/\{items\.map/);
+ assert.match(nav,/\["\/feed", "hoopFeed", "HoopFeed"\]/);
+ assert.match(nav,/const destination = href === "\/" \? "\/dashboard" : href;/);
+ assert.match(nav,/setBadge\(null\)/);
+ assert.match(nav,/\[signedIn,userId,pathname\]/);
  assert.match(nav,/verifiedAlertSession\(supabase,signal,uid\)/);
  assert.match(nav,/readUnreadNotificationCount\(supabase,scope\)/);
  assert.match(nav,/active&&current===revision/);

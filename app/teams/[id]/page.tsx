@@ -1,9 +1,13 @@
 "use client";
+
+import { readTeamReviewEligibility, teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
+
+import ShareCardButton from "../../../components/ShareCardButton";
 import { getEffectiveMembership } from "../../../lib/billing/client-membership";
 
 
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "../../../components/LanguageProvider";
 
 type ReviewVerification = {
@@ -30,6 +34,7 @@ import OfficialReviewResponse from "../../../components/OfficialReviewResponse";
 import TeamPayTimeline from "../../../components/TeamPayTimeline";
 import TeamProfileHero from "../../../components/TeamProfileHero";
 import ReviewMembershipGate from "../../../components/ReviewMembershipGate";
+import ClubBrandStudio from "../../../components/ClubBrandStudio";
 import ClaimedTeamLogoEditor from "../../../components/ClaimedTeamLogoEditor";
 import ClaimProfileButton from "../../../components/ClaimProfileButton";
 import TeamOfficialUpdates from "../../../components/TeamOfficialUpdates";
@@ -200,7 +205,15 @@ export default function TeamDetailPage() {
   const [teamFollowerCount, setTeamFollowerCount] = useState(0);
   const [reviewTier, setReviewTier] = useState<"free" | "pro" | "premium" | "member">("free");
   const [canReadFullReviews, setCanReadFullReviews] = useState(false);
-  const [canWriteReviews, setCanWriteReviews] = useState(false);
+  const [writeReceipt, setWriteReceipt] = useState<{teamId:string;allowed:boolean;reason:TeamReviewEligibility|null}|null>(null);
+  const reviewAuthGeneration=useRef(0);
+  const [reviewAuthRevision,setReviewAuthRevision] = useState(0);
+  const canWriteReviews = writeReceipt !== null && writeReceipt.teamId === id && writeReceipt.allowed;
+  const teamEligibility = writeReceipt !== null && writeReceipt.teamId === id ? writeReceipt.reason : null;
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange(()=>{reviewAuthGeneration.current++;setAccountType("");setWriteReceipt(null);setReviewAuthRevision(n=>n+1);});
+    return ()=>data.subscription.unsubscribe();
+  },[]);
 
   const [loading, setLoading] =
     useState(true);
@@ -243,6 +256,7 @@ export default function TeamDetailPage() {
 
   useEffect(() => {
     let active = true;
+    const reviewGeneration=reviewAuthGeneration.current;
     setLoading(true);
     setTeam(null);
     setCoaches([]);
@@ -373,7 +387,11 @@ export default function TeamDetailPage() {
       setReviewTier(tier);
       const fullRead = reviewPayload?.canReadFull === true;
       setCanReadFullReviews(fullRead);
-      setCanWriteReviews(reviewPayload?.canWrite === true);
+      const after = await supabase.auth.getSession();
+      if (!active || reviewGeneration !== reviewAuthGeneration.current || after.error || after.data.session?.user.id !== user.id || after.data.session.access_token !== session?.access_token) return;
+      if (reviewPayload?.accountType === "player" && typeof reviewPayload.canWrite === "boolean") {
+        setWriteReceipt({teamId:id,allowed:reviewPayload.canWrite,reason:readTeamReviewEligibility(reviewPayload.teamReviewEligibility)});
+      }
       setHasAccess(entitlements.hasPaidMembership);
       setReviewLoading(fullRead);
       const summary = reviewPayload?.summary;
@@ -406,7 +424,7 @@ export default function TeamDetailPage() {
 
     loadTeam();
     return () => { active = false; };
-  }, [id]);
+  }, [id,reviewAuthRevision]);
 
   useEffect(() => {
     if (!id) return;
@@ -616,6 +634,7 @@ export default function TeamDetailPage() {
         onFollowerCountChange={setTeamFollowerCount}
         onOpenFanGroup={() => setActiveProfileTab("fan-group")}
       />
+      <ShareCardButton key={team.id} kind="team" id={team.id}/>
       <Link className="btn" href={"/pre-sign?directory=men&teamId="+encodeURIComponent(team.id)}>Pre-Sign Check for this club</Link>
       <HoopFeedFromEntity id={team.id} column="club_id" />
       <nav className="hc-team-profile-nav" aria-label="Team profile sections" style={{position:"sticky",top:"var(--hc-header-height, 72px)",zIndex:20,maxWidth:"100%",overflowX:"auto",overscrollBehaviorX:"contain",WebkitOverflowScrolling:"touch",borderRadius:16,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",background:"var(--surface, rgba(24,27,36,.92))"}}>
@@ -663,6 +682,7 @@ export default function TeamDetailPage() {
           <ClaimProfileButton entityType="team" entityId={team.id} entityName={team.name} />
           {["coach", "manager", "club_admin", "admin"].includes(accountType) ? <Link href="/team-dashboard" className="btn dark">Team Portal</Link> : null}
         </div>
+        <ClubBrandStudio directory="men" clubId={team.id} edit />
         <ClaimedTeamLogoEditor teamId={team.id} teamName={team.name} onSaved={(logoUrl, logoBg) => setTeam(current => current ? { ...current, logo_url: logoUrl, logo_bg: logoBg } : current)} />
         {canReadFullReviews && reviews[0] && <article className="card hc-team-overview-latest"><p className="eyebrow">LATEST PLAYER REVIEW</p><div className="hc-team-overview-latest__top"><h2>{reviews[0].title || t("playerExperience")}</h2><strong>{Number(reviews[0].overall_rating).toFixed(1)}/5</strong></div><p>{reviews[0].body}</p><p className="muted">{reviews[0].player_season || t("seasonNotRecorded")} · {formatDate(reviews[0].created_at)}</p></article>}
       </div>
@@ -820,7 +840,10 @@ export default function TeamDetailPage() {
 
       {team && <><TeamOfficialUpdates teamId={team.id} /><FanTeamPosts teamId={team.id} /></>}
 
-      {accountType === "player" ? <section className="hero hc-team-write-review"><div className="eyebrow">{t("shareYourExperience")}</div><h2>{t("writeAReviewTitle")}</h2><p className="muted">{t("helpNextPlayer")}</p><Link href={canWriteReviews ? `/teams/${team.id}/review` : "/membership"} className="btn">{canWriteReviews ? t("writeAReview") : t("unlockReviews")}</Link></section> : null}
+      {accountType === "player" ? <section className="hero hc-team-write-review"><div className="eyebrow">{t("shareYourExperience")}</div><h2>Review eligibility</h2>
+        <p className="muted">{teamReviewEligibilityMessage(canWriteReviews ? "eligible" : teamEligibility)}</p>
+        {canWriteReviews ? <Link href={`/teams/${team.id}/review`} className="btn">{t("writeAReview")}</Link> : teamReviewEligibilityStep(teamEligibility) ? <Link href={teamEligibility === "membership" ? "/membership" : "/verification"} className="btn">{teamEligibility === "membership" ? "View membership" : "Open Verification Center"}</Link> : null}
+      </section> : null}
 
       {reportReviewId && (
         <div

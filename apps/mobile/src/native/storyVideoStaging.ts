@@ -1,3 +1,6 @@
+import type {NativeJsonFetch} from "./firstPartyJsonTypes.ts";
+import {readVideoStoryStatus,type VideoStoryPhase} from "./storyVideoReview.ts";
+
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const extensions={"video/mp4":"mp4","video/webm":"webm","video/quicktime":"mov"} as const;
 export type StoryVideoInput={id:string;content_type:keyof typeof extensions;size:number;duration_ms:number};
@@ -20,7 +23,7 @@ export function storyVideoMetadataMatches(metadata:unknown,input:StoryVideoInput
 
 /** Stage a private draft only. Retrying the same input ID first reconciles
  * an existing complete object. No publication, signed playback or approval. */
-export async function uploadStoryDraft(api:string,project:string,owner:string,token:string,input:StoryVideoInput,signal:AbortSignal,upload:(url:string,headers:Record<string,string>,signal:AbortSignal)=>Promise<{status:number}>,request:typeof fetch=fetch){
+export async function uploadStoryDraft(api:string,project:string,owner:string,token:string,input:StoryVideoInput,signal:AbortSignal,upload:(url:string,headers:Record<string,string>,signal:AbortSignal)=>Promise<{status:number}>,request:NativeJsonFetch=fetch){
  const metadata=validateStoryVideoInput(input),path=storyVideoPath(owner,metadata);
  function origin(value:string){const url=new URL(value);if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash)throw Error("Invalid media service.");return url;}
  const endpoint=origin(api);endpoint.pathname="/api/hoopfeed/story-video-upload";
@@ -28,7 +31,7 @@ export async function uploadStoryDraft(api:string,project:string,owner:string,to
  if(!token||/\s/.test(token)||signal.aborted)throw Error("Verify your account.");
  async function reserve(){
   if(signal.aborted)throw Error("Upload cancelled.");
-  const r=await request(endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(metadata),cache:"no-store",redirect:"error",signal});
+  const r=await request(endpoint.toString(),{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(metadata),cache:"no-store",redirect:"error",signal});
   const result=await r.json().catch(()=>null);
   if(signal.aborted||!r.ok||result?.id!==metadata.id)throw Error("Private staging could not be confirmed. Retry the same draft.");
   return result;
@@ -47,4 +50,29 @@ export async function uploadStoryDraft(api:string,project:string,owner:string,to
  const done = await reserve();
  if (done.state !== "awaiting_moderation") throw Error("Upload confirmation unavailable. Retry the same draft.");
  return "awaiting_moderation" as const;
+}
+
+type ReconciledPhase=Extract<VideoStoryPhase,"inspecting"|"transcoding"|"awaiting_review"|"review_approved">;
+function confirmsStaged(phase:VideoStoryPhase):phase is ReconciledPhase{
+ return phase==="inspecting"||phase==="transcoding"||phase==="awaiting_review"||phase==="review_approved";
+}
+/** A lost upload response can race the worker claiming the job. An exact, owner-scoped
+ * processing status proves that private bytes arrived without another storage write.
+ * It never grants publication and the caller must still reverify its session. */
+export async function stageVideoStoryDraft(api:string,project:string,owner:string,token:string,input:StoryVideoInput,signal:AbortSignal,upload:Parameters<typeof uploadStoryDraft>[6],reviewStatusEnabled:boolean,request:NativeJsonFetch=fetch):Promise<{phase:ReconciledPhase|null}>{
+ // Validate before any recovery so an invalid draft never causes a status request.
+ const metadata=validateStoryVideoInput(input);
+ storyVideoPath(owner,metadata);
+ let attempted=false;
+ const requestStaging:NativeJsonFetch=(url,options)=>{attempted=true;return request(url,options);};
+ try {
+  await uploadStoryDraft(api,project,owner,token,metadata,signal,upload,requestStaging);
+  return {phase:null};
+ } catch (error) {
+  if(!attempted||!reviewStatusEnabled||signal.aborted)throw error;
+  let phase:VideoStoryPhase|null=null;
+  try{phase=await readVideoStoryStatus(api,token,metadata.id,signal,request);}catch{/* Do not infer a receipt. */}
+  if(signal.aborted||!phase||!confirmsStaged(phase))throw error;
+  return {phase};
+ }
 }

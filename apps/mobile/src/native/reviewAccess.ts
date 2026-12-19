@@ -1,12 +1,13 @@
+import { readTeamReviewEligibility, type TeamReviewEligibility } from "../../../../lib/career/team-review-eligibility.ts";
 import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 export type Review = { id: string; title: string | null; body: string | null; overall_rating: number | null; created_at: string };
-export type ReviewAccess = { canReadFull: boolean; canWrite: boolean; reviews: Review[] };
-export async function readReviewAccess(origin: string, token: string, id: string, signal?: AbortSignal, request: NativeJsonFetch = fetch, entityType: "womens-team" | "coach" | "team" = "womens-team"): Promise<ReviewAccess> {
+export type ReviewAccess = { canReadFull: boolean; canWrite: boolean; teamReviewEligibility?: TeamReviewEligibility; reviews: Review[] };
+export async function readReviewAccess(origin: string, token: string, id: string, signal?: AbortSignal, request: NativeJsonFetch = fetch, entityType: "womens-team" | "coach" | "team" | "league" = "womens-team"): Promise<ReviewAccess> {
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || (url.pathname !== "/" && url.pathname !== "")) throw new Error("Invalid API origin");
-  if (!["womens-team", "coach", "team"].includes(entityType) || !token || token.length > 8192 || /\s/.test(token) || signal?.aborted || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid review request");
+  if (!["womens-team", "coach", "team", "league"].includes(entityType) || !token || token.length > 8192 || /\s/.test(token) || signal?.aborted || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid review request");
   url.pathname = "/api/review-access";
   url.searchParams.set("entityType", entityType); url.searchParams.set("entityId", id);
   const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", redirect: "error", signal });
@@ -20,7 +21,8 @@ export async function readReviewAccess(origin: string, token: string, id: string
     const row = r as Review;
     return typeof row.id === "string" && typeof row.created_at === "string" && (row.body === null || typeof row.body === "string") && (row.title === null || typeof row.title === "string") && (row.overall_rating === null || (typeof row.overall_rating === "number" && Number.isFinite(row.overall_rating) && row.overall_rating >= 0 && row.overall_rating <= 5));
   }).map((row: Review) => ({ id: row.id, title: row.title, body: row.body, overall_rating: row.overall_rating, created_at: row.created_at })) : [];
-  return { canReadFull: data.canReadFull, canWrite: data.canWrite, reviews };
+  const reason = readTeamReviewEligibility(data.teamReviewEligibility);
+  return { canReadFull: data.canReadFull, canWrite: data.canWrite, ...(reason && (reason === "eligible") === data.canWrite ? { teamReviewEligibility: reason } : {}), reviews };
 }
 
 /** A completed member-only read belongs to one auth session, not just a user ID.

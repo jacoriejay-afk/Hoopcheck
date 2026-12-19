@@ -7,7 +7,7 @@ test("HoopCam Reel preflight counts the final branded video duration",()=>{
 test("Reel handoff keeps community consent separate from submission consent",()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  const studio=read("../components/PrivateVideoCapture.tsx"),publisher=read("../components/HoopCamFeedPublisher.tsx"),panel=read("../app/account/reel-submissions.tsx");
- assert.match(studio,/pathname:"\/account\/reel-submissions"/);
+ assert.match(studio,/pathname:"\/account\/creator-studio"/);
  assert.match(publisher,/reel&&!sourceConsent/);
  assert.match(publisher,/sendWithPublicationReceipt/);
  assert.doesNotMatch(publisher,/requestReelSubmissions\(/);
@@ -20,8 +20,8 @@ test("HoopCam recovery revalidates the current account without requiring the ren
  const recover=publisher.slice(publisher.indexOf(" async function recover("),publisher.indexOf(" return <ScrollView"));
  assert.match(studio,/authorize=\{\(\)=>authorizeFeed\(branded\)\} authorizeRecovery=\{readCurrentOwnerToken\}/);
  const current=studio.slice(studio.indexOf("async function readCurrentOwnerToken"),studio.indexOf(" function retainPhoto"));
- assert.match(current,/supabase.auth.getUser\(token\)/);
- assert.match(current,/after.data.session\?\.access_token!==token\|\|!current\(epoch\)/);
+ assert.match(current,/readStableMfaSession\(supabase,owner\)/);
+ assert.match(current,/proof.assurance.required\|\|!current\(epoch\)/);
  assert.match(recover,/awaitAbortable\(authorizeRecovery,abort.signal/);
  assert.doesNotMatch(recover,/awaitAbortable\(authorize,|\.video|receipt\.uri/);
  assert.match(recover,/\(cancelMissing&&!expected\)/);
@@ -29,15 +29,33 @@ test("HoopCam recovery revalidates the current account without requiring the ren
  assert.match(publisher,/pendingId\?<Button secondary disabled=\{busy\} onPress=\{\(\)=>void recover\(true\)\}/);
 });
 
-test("HoopCam video and photo caption scroll views keep controls reachable with the keyboard open",()=>{
+test("HoopCam video and photo caption controls stay reachable with the keyboard open",()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
- for(const path of ["../components/HoopCamFeedPublisher.tsx","../components/HoopCamPhotoStudio.tsx"])
-  assert.match(read(path),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
+ assert.match(read("../components/HoopCamFeedPublisher.tsx"),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
+ assert.match(read("../components/HoopCamPhotoStudio.tsx"),/<KeyboardAvoidingView/);
+ assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-review[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{publishFeedback\}\s*\{cameraPhotoPreferStory\?null:primaryAction\}/);
 });
 
 test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{
  const studio=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
  assert.match(studio,/id=reelSourceHint\(postId\)/);
- assert.match(studio,/if\(id\)router.push\(\{pathname:"\/feed",params:tagAfter\?\{post:id,tagPost:"1"\}:\{post:id\}\}\)/);
- assert.doesNotMatch(studio,/if\(id&&tagAfter\)router/);
+ assert.match(studio,/if\(id&&tagAfter\)router.navigate\(\{pathname:"\/feed",params:\{post:id,tagPost:"1"\}\}\)/);
+ assert.match(studio,/else if\(fromFeed&&router.canGoBack\(\)\)router.back\(\);/);
+});
+
+
+test("media composer reconciles only the exact reserved draft and cannot replay a completed receipt",()=>{
+ const composer=readFileSync(new URL("../components/MediaPostComposer.tsx",import.meta.url),"utf8");
+ assert.match(composer,/pendingMedia.current=\{owner:userId,id,coverMs,backedUp\}/);
+ assert.match(composer,/recoverNativePublicationDetails\([^\n]*reserved\?\.id\)/);
+ assert.match(composer,/if\(reserved&&\(state==="published"\|\|state==="removed"\)\)\{[\s\S]*?setPhotos\(\[\]\);setVideo\(null\)/);
+});
+
+test("HoopCam only offers Reel publication for a player who can access the destination",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ const studio=read("../components/PrivateVideoCapture.tsx"),panel=read("../app/account/reel-submissions.tsx");
+ assert.match(studio,/canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled/);
+ assert.match(studio,/canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible\(branded\)/);
+ assert.match(studio,/\{canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
+ assert.match(panel,/account\?\.user\.accountType==="player"/);
 });

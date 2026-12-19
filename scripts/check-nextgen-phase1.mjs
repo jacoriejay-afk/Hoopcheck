@@ -47,7 +47,7 @@ for(const table of ["creator_profiles","agent_showcases"]){
   assert.match(ddl,new RegExp('grant select, insert, update, delete on public\\.'+table+' to service_role'));
 }
 assert.doesNotMatch(ddl,/alter table public\.profiles|grant select on public\.profiles|security definer/i);
-for(const path of ["app/directory/page.tsx","components/SiteHeader.tsx"]){
+for(const path of ["lib/directory/web-feature-catalog.ts","components/SiteHeader.tsx"]){
   assert.match(read(path),/\/agents/);
   assert.match(read(path),/\/creators/);
 }

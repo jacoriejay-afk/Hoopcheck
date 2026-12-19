@@ -1,4 +1,9 @@
 "use client";
+import {HoopChatMessageLink} from "../../../components/HoopChatDirectMessages";
+
+import ShareCardButton from "../../../components/ShareCardButton";
+
+import { PublicPremiumBadge } from "../../../components/PremiumBadgeCase";
 
 import { readOwnProfile } from "../../../lib/read-own-profile";
 import { getEffectiveMembership } from "../../../lib/billing/client-membership";
@@ -11,10 +16,14 @@ import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import FollowButton from "../../../components/FollowButton";
 import PlayerContactButton from "../../../components/PlayerContactButton";
+import FoundingMemberBadge from "../../../components/FoundingMemberBadge";
 import Surface from "../../../components/Surface";
 import SocialProfileHeader from "../../../components/SocialProfileHeader";
+import ProfileCourtPosts from "../../../components/ProfileCourtPosts";
 import SocialProfileStats from "../../../components/SocialProfileStats";
 import { VerifiedBadge } from "../../../components/HoopCheckUI";
+import PlayerAchievements from "../../../components/PlayerAchievements";
+import PlayerPublishedHighlights from "../../../components/PlayerPublishedHighlights";
 import PlayerJourney from "../../../components/PlayerJourney";
 import PlayerProfileCompletionCard from "../../../components/PlayerProfileCompletionCard";
 import { getHoopCheckEntitlements } from "../../../lib/membership-tier";
@@ -46,6 +55,12 @@ export default function PlayerProfilePage() {
   const [canManageJourney, setCanManageJourney] = useState(false);
   const [viewerType, setViewerType] = useState("");
   const [connectionAccepted, setConnectionAccepted] = useState(false);
+  const [showPosts,setShowPosts]=useState(false);
+  useEffect(()=>{
+    const sync=()=>setShowPosts(window.location.hash==="#profile-posts");
+    sync();window.addEventListener("hashchange",sync);
+    return ()=>window.removeEventListener("hashchange",sync);
+  },[params.id]);
 
   useEffect(() => {
     async function load() {
@@ -152,14 +167,22 @@ export default function PlayerProfilePage() {
   return (
     <main className="page-shell player-profile-page">
       <div className="page-container">
-        <SocialProfileHeader name={player.display_name || "HoopCheck Player"} avatarUrl={player.avatar_url}
+        <SocialProfileHeader rewardProfileId={player.id} name={player.display_name || "HoopCheck Player"} avatarUrl={player.avatar_url}
           badge={player.player_verified && <VerifiedBadge label="Verified professional player" celebrate />}
           actions={isOwnProfile ? <Link href="/account#profile-editor" className="btn">Edit profile</Link>
             : <><FollowButton targetType="player" targetId={player.id} showCount={false} showNotifications={false} />
-              <PlayerContactButton playerId={player.id} /></>}>
+              <PlayerContactButton playerId={player.id} /><HoopChatMessageLink peer={player.id}/></>}>
           <p className="hc-social-handle">{[player.player_position, player.current_team, (isOwnProfile || countryPublic) && player.current_country].filter(Boolean).join(" · ")}</p>
+          {player.id===params.id&&<ShareCardButton key={player.id} kind="player" id={player.id}/>}
+          <FoundingMemberBadge userId={player.id} publicProfile={!isOwnProfile} />
           <SocialProfileStats userId={player.id} isOwn={isOwnProfile} followTarget={{ type: "player", id: player.id }} linkFollowers />
+          {player.id===params.id&&<PublicPremiumBadge profileId={player.id} />}
         </SocialProfileHeader>
+        <nav className="hc-social-profile-nav" aria-label="Profile sections">
+          <a href="#profile-posts" aria-current={showPosts?"location":undefined} onClick={()=>setShowPosts(true)}>Posts</a>
+          <a href="#career-passport" aria-current={!showPosts?"location":undefined} onClick={()=>setShowPosts(false)}>Career Passport</a>
+        </nav>
+        {showPosts?<div id="profile-posts"><ProfileCourtPosts key={player.id} profileId={player.id}/></div>:<div id="career-passport">
         {isOwnProfile && ownCompletionProfile && <PlayerProfileCompletionCard profile={ownCompletionProfile} />}
 
         {viewerType === "player" && !isOwnProfile && !connectionAccepted ? (
@@ -177,9 +200,12 @@ export default function PlayerProfilePage() {
               </dl>}
               {player.bio && <p>{player.bio}</p>}
             </Surface>}
+            {process.env.NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED==="true" && player.id===params.id && <PlayerPublishedHighlights playerId={player.id} />}
+            {process.env.NEXT_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENTS_ENABLED==="true" && player.id===params.id && <PlayerAchievements player={player.id} ownerView={isOwnProfile}/>}
             <PlayerJourney playerId={player.id} playerName={player.display_name || "HoopCheck Player"} verifiedPlayer={player.player_verified === true} isOwnProfile={isOwnProfile} canManage={isOwnProfile && canManageJourney} />
           </>
         )}
+        </div>}
         {!isOwnProfile && <footer className="hc-player-profile-footer">
           <Link href="/players">Browse players</Link>
           <button type="button" onClick={reportProfile}>Report profile</button>

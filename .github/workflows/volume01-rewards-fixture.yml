@@ -1,0 +1,60 @@
+name: Volume 01 rewards isolated fixture
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/volume01_rewards_review_only.sql'
+      - 'supabase/candidates/dm1*_review_only.sql'
+      - 'supabase/tests/dm1_report_retention_isolated.sql'
+      - 'supabase/tests/volume01_rewards_isolated.sql'
+      - 'supabase/candidates/reel_production_intake_fence_review_only.sql'
+      - 'supabase/tests/reel_production_intake_fence_isolated.sql'
+      - 'lib/rewards/**'
+      - 'lib/hoopchat/dm1-contract.ts'
+      - 'scripts/test-dm-archive-contract.mjs'
+      - 'scripts/test-volume01-rewards.mjs'
+      - '.github/workflows/volume01-rewards-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --experimental-strip-types --test scripts/test-volume01-rewards.mjs scripts/test-dm-archive-contract.mjs
+      - name: Isolated fixture (no production credentials)
+        env:
+          PGPASSWORD: fixture
+        run: psql -X -h 127.0.0.1 -U postgres -d fixture -v ON_ERROR_STOP=1 -f supabase/tests/volume01_rewards_isolated.sql
+
+      - name: Bounded Reel intake fixture (no production credentials)
+        env:
+          PGPASSWORD: fixture
+        run: |
+          createdb -h 127.0.0.1 -U postgres reel_fixture
+          psql -X -h 127.0.0.1 -U postgres -d reel_fixture -v ON_ERROR_STOP=1 -f supabase/tests/reel_production_intake_fence_isolated.sql
+
+      - name: DM report retention and survivor fixture (no production credentials)
+        env:
+          PGPASSWORD: fixture
+        run: |
+          createdb -h 127.0.0.1 -U postgres dm_fixture
+          psql -X -h 127.0.0.1 -U postgres -d dm_fixture -v ON_ERROR_STOP=1 -f supabase/tests/dm1_report_retention_isolated.sql
