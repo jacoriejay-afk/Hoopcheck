@@ -37,8 +37,18 @@ test("Feed and dock both enter direct capture and interrupted launch remains pen
  const read=rel=>readFileSync(new URL(rel,import.meta.url),"utf8");
  const feed=read("../app/feed.tsx"),route=read("../app/account/highlight-camera.tsx"),screen=read("../components/PrivateVideoCapture.tsx");
  assert.match(feed,/testID="feed-hoopcam"[^\n]+params:\{capture:"1",fromFeed:"1"\}/);
- assert.match(route,/direct=\{capture==="1"\}/);
+ assert.match(route,/<PrivateVideoCapture purpose="highlight" direct fromFeed=/);
  assert.match(screen,/if\(!direct\|\|directReady\|\|!accessVerified\|\|!routeFocused\|\|!foreground/);
  assert.match(screen,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\)\);\s*if\(!current\(epoch\)\)return "interrupted"/);
  assert.match(screen,/outcome!=="interrupted"\)setDirectReady\(true\)/);
+});
+
+test("direct HoopCam never renders the standalone options screen",()=>{
+ const screen=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
+ const direct=screen.slice(screen.indexOf("if(direct)return <View"),screen.indexOf("return <ScrollView automaticallyAdjustKeyboardInsets",screen.indexOf("if(direct)return <View")));
+ assert.match(direct,/\{cameraModal\}/);
+ assert.match(direct,/message\?<View/);
+ assert.doesNotMatch(direct,/draftAction|photoDraftAction|fromGallery|videoFromGallery/);
+ assert.match(screen,/onOpenDrafts=\{direct\?openDrafts:undefined\}/);
+ assert.match(screen,/if\(direct&&!privatePhoto.current&&!draft.current\)leaveCapture\(\)/);
 });
