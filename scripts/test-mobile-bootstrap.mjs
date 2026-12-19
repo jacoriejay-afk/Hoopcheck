@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
-function compile(path, imports) {
+function compile(path, imports, schedule = setTimeout) {
   const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const compiled = { exports: {} };
-  new Function('require', 'module', 'exports', source)(imports, compiled, compiled.exports);
+  new Function('require', 'module', 'exports', 'setTimeout', source)(imports, compiled, compiled.exports, schedule);
   return compiled.exports;
 }
 const membership = compile('../lib/membership-tier.ts', () => { throw new Error('Unexpected import'); });
@@ -14,7 +14,7 @@ function fixture(options = {}) {
   const calls = [];
   const user = { id, email: 'private@example.test', user_metadata: { account_type: 'admin', isAdmin: true } };
   const db = {
-    auth: { getUser: async token => { calls.push(['getUser', token]); return { data: { user }, error: options.authError ?? (options.invalid ? new Error('Rejected token') : null) }; } },
+    auth: { getUser: async token => { calls.push(['getUser', token]); if (options.authGate) await options.authGate(); return { data: { user }, error: options.authError ?? (options.invalid ? new Error('Rejected token') : null) }; } },
     from(table) { const chain = { select(columns) { calls.push(['select',table,columns]); return chain; }, eq(key,value) { calls.push(['eq',table,key,value]); return chain; }, async maybeSingle() {
       if (table === "profiles" && options.profileGate) await options.profileGate();
       return { data: table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.postgrestError ?? (options.queryError ? new Error('private database error') : null) };
@@ -25,14 +25,14 @@ function fixture(options = {}) {
     if (name === 'next/server') return { NextResponse: { json: (body, init) => Response.json(body, init) } };
     if (name === '@supabase/supabase-js') return { createClient: (...args) => { calls.push(['client',...args]); return db; } };
     if (name === '../../../../lib/membership-tier') return membership;
-    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async (_scoped, _bearer, _owner, profileRead) => {
+    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async (_scoped, _bearer, _owner, profileRead, signal) => {
       calls.push(["workspace"]);
       if (options.verifySharedProfile) options.verifySharedProfile(await profileRead);
-      if (options.workspaceGate) await options.workspaceGate();
+      if (options.workspaceGate) await options.workspaceGate(signal);
       return options.workspaces || { owner: false, ambassador: false };
     } };
     throw new Error(`Unexpected import ${name}`);
-  });
+  }, options.schedule);
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fixture.supabase.co';
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'fixture-publishable';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'never-use-this-secret';
@@ -195,4 +195,35 @@ test('bootstrap shares exactly one fresh identity-bound profile read without exp
  assert.ok(reads[0][2].split(',').includes('moderation_status'));
  assert.ok(f.calls.some(call=>call[0]==='eq'&&call[1]==='profiles'&&call[2]==='id'&&call[3]===id));
  assert.doesNotMatch(await response.text(),/moderation_status/);
+});
+
+test("hanging upstream auth or entitlement reads return a private 503 and never grant access", async () => {
+  for (const stage of ["authGate", "profileGate"]) {
+    const stalled = () => new Promise(() => {});
+    const f = fixture({ [stage]: stalled, schedule: (cb) => setTimeout(cb, 10) });
+    const r = await f.get("Bearer fixture-token");
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get("cache-control"), "private, no-store");
+    const body = await r.json();
+    assert.equal(body.code, "ACCOUNT_SERVICE_UNAVAILABLE");
+    assert.match(body.reference, /^[0-9a-f-]{36}$/i);
+    assert.equal(body.user, undefined);
+    assert.equal(body.entitlements, undefined);
+    if (stage === "authGate") assert.equal(f.calls.some(([name]) => name === "select"), false);
+  }
+});
+
+test("a hanging optional workspace cannot block verified membership or grant workspace access", async () => {
+  let signal;
+  const f = fixture({
+    subscription: { plan: "pro", status: "active", current_period_end: "2099-01-01T00:00:00Z" },
+    workspaceGate: observed => { signal = observed; return new Promise(() => {}); },
+    schedule: (cb, ms) => setTimeout(cb, ms === 1000 ? 10 : ms),
+  });
+  const r = await f.get("Bearer fixture-token");
+  const body = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(body.entitlements.tier, "pro");
+  assert.deepEqual(body.workspaces, { owner: false, ambassador: false });
+  assert.equal(signal.aborted, true);
 });
