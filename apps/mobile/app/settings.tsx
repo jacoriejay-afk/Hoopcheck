@@ -146,7 +146,7 @@ export default function Settings() {
       {row("document-text-outline",nativeText(language,"privacy"),()=>router.push({pathname:"/account/policies",params:{kind:"privacy"}}))}
       {row("document-text-outline",nativeText(language,"terms"),()=>router.push({pathname:"/account/policies",params:{kind:"terms"}}))}
     </>)}
-    {!account && !accountLoading && accountError ? <View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{accountError}</Text><Pressable accessibilityRole="button" onPress={retryAccount} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accent,fontWeight:"700"}}>{devicePrivacyText(language, "retryAccount")}</Text></Pressable></View> : null}
+    {!account && !accountLoading && accountError ? <View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{accountError}</Text><Pressable accessibilityRole="button" onPress={retryAccount} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{devicePrivacyText(language, "retryAccount")}</Text></Pressable></View> : null}
     {group(nativeText(language,"device"),<>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingHorizontal:12, minHeight:52 }}><Text style={{ flex:1,minWidth:0,color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "haptics")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "haptics")} value={preferences.haptics} onValueChange={value => void update({ haptics: value }).catch(() => setError("hapticsSaveError"))} /></View>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingHorizontal:12, minHeight:52 }}><Text style={{ flex:1,minWidth:0,color: theme.foreground, fontSize: 17 }}>{devicePrivacyText(language, "appLock")}</Text><Switch accessibilityLabel={devicePrivacyText(language, "appLock")} disabled={busy} value={preferences.appLock} onValueChange={value => void setLock(value)} /></View>
@@ -165,6 +165,6 @@ export default function Settings() {
       style={{minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}>
       <Text style={{...type("action",local("signOutDevice")),color:theme.accentText}}>{signingOut?ft("Loading…"):local("signOutDevice")}</Text>
     </Pressable>
-    {error ? <Text accessibilityRole="alert" style={{ color: theme.accent }}>{devicePrivacyText(language, error)}</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={{ color: theme.accentText }}>{devicePrivacyText(language, error)}</Text> : null}
   </ScrollView>;
 }
