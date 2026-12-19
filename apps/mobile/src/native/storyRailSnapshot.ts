@@ -22,6 +22,16 @@ export function storyRailSnapshot<T extends RailStory>(rows:readonly T[],now:num
  return {authors,nextExpiry,storyCounts,firstUnseen};
 }
 
+/** Keep the owner first and preserve the server order within both network groups. */
+export function orderStoryRail<T extends RailStory>(authors:readonly T[],owner:string,firstUnseen:ReadonlyMap<string,T>){
+ const own=authors.find(row=>row.author_id===owner);
+ const unseen:T[]=[],viewed:T[]=[];
+ for(const row of authors){
+  if(row.author_id!==owner)(firstUnseen.has(row.author_id)?unseen:viewed).push(row);
+ }
+ return {own,network:[...unseen,...viewed]};
+}
+
 /** Match the existing moderated public avatar policy, and require the Story author to own the object. */
 export function storyRailAvatarUrl(owner:string,profile:{avatar_url?:unknown;avatar_moderation_status?:unknown},project:string|undefined):string|null{
  const url=profile.avatar_url;

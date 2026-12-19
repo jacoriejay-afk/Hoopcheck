@@ -1,6 +1,7 @@
 import type {ReactNode} from "react";
 import type {MarketPlayer} from "../lib/player-market-client";
 import type {MarketIdentity} from "../lib/player-market/use-market-player-identity";
+import {marketInitials} from "../lib/player-market/market-presentation";
 import {countryFlag} from "../lib/countryFlag";
 import ProfileAvatar from "./ProfileAvatar";
 import styles from "./MarketPlayerTradingCard.module.css";
@@ -12,7 +13,7 @@ export default function MarketPlayerTradingCard({player,identity,children}:{play
  return <article className={styles.card}>
   <header className={styles.hero}>
    <span className={styles.status}>Open to offers</span>
-   <ProfileAvatar name={name} src={identity?.avatar??null} size={144} className={styles.portrait}/>
+   {identity?.avatar?<ProfileAvatar name={name} src={identity.avatar} size={144} className={styles.portrait}/>:<span className={styles.monogram} aria-hidden="true">{marketInitials(name,"PL")}</span>}
    <h2>{name}</h2>
    {identity?.country?<p>{[countryFlag(identity.country),identity.country].filter(Boolean).join(" ")}</p>:null}
   </header>

@@ -27,7 +27,18 @@
 }
 .hero h2 { font: 400 clamp(1.3rem, 3vw, 2rem)/1.1 var(--font-display), Impact, sans-serif; margin: 0; overflow-wrap: anywhere; }
 .hero :is(span,p) { margin: 0; }
-.portrait { justify-self: center; }
+.portrait, .monogram { justify-self: center; }
+.monogram {
+  display: grid;
+  inline-size: min(144px, 100%);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid #575757;
+  border-radius: 50%;
+  background: #252525;
+  color: #fff;
+  font: 400 2.5rem/1 var(--font-display), Impact, sans-serif;
+}
 .status { color: #ff8b5e; font-size: .74rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 .facts { display: grid; align-content: start; flex: 1; gap: 10px; padding: 16px; }
 .facts :is(dl,dd,p) { margin: 0; }

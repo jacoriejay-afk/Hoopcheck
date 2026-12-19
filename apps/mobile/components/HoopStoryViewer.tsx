@@ -42,9 +42,11 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
  const paddingBottom = Math.max(insets.bottom, screenInsets.bottom) + 8;
  const busy = operationBusy || Boolean(removal);
  const [ready,setReady]=useState(false),[paused,setPaused]=useState(false),[held,setHeld]=useState(false),[dragging,setDragging]=useState(false),[tools,setTools]=useState(false),[muted,setMuted]=useState(true);
+ const [replay,setReplay]=useState(0);
  const [foreground,setForeground]=useState(()=>AppState.currentState==="active"||Platform.OS==="web"&&AppState.currentState==null);
  const [expired,setExpired]=useState(()=>storyExpiryRemaining(current.expires_at,Date.now())===0);
  const elapsed=useRef(0),navigated=useRef(false),holdRef=useRef(false),dragRef=useRef(false);
+ const replayGeneration=useRef(0);
  const progress=useSharedValue(0),travelX=useSharedValue(0),travelY=useSharedValue(0),reveal=useSharedValue(1);
  const progressStyle=useAnimatedStyle(()=>({width:`${progress.get()*100}%` as const}));
  const mediaStyle=useAnimatedStyle(()=>({opacity:reveal.get(),transform:[{translateX:travelX.get()},{translateY:travelY.get()}]}));
@@ -78,17 +80,23 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
  const mayNavigate=useCallback(()=>
   !navigated.current&&!navigation.current.busy&&storyExpiryRemaining(current.expires_at,Date.now())>0,
  [current.expires_at]);
+ const video=Boolean(current.video_url);
+ const replayPhoto=useCallback(()=>{
+  if(video||!ready||!mayNavigate())return;
+  replayGeneration.current+=1;
+  elapsed.current=0;cancelAnimation(progress);progress.set(0);setReplay(replayGeneration.current);
+ },[mayNavigate,progress,ready,video]);
  const advance=useCallback((direction:-1|1)=>{
   const {canGoBack,move}=navigation.current;
-  if(!mayNavigate()||(direction===-1&&!canGoBack))return;
+  if(!mayNavigate())return;
+  if(direction===-1&&!canGoBack){replayPhoto();return;}
   navigated.current=true;
   move(direction);
- },[mayNavigate]);
+ },[mayNavigate,replayPhoto]);
  const finish=useCallback(()=>{
   if(!holdRef.current&&!dragRef.current&&!navigation.current.paused&&!navigation.current.tools&&
     (AppState.currentState==="active"||Platform.OS==="web"&&AppState.currentState==null))advance(1);
  },[advance]);
- const video=Boolean(current.video_url);
  const onVideoProgress=useCallback((fraction:number)=>{progress.set(fraction);},[progress]);
  useEffect(()=>{
   if(video||!playing)return;
@@ -97,13 +105,14 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
   const remaining=Math.max(40,STORY_PHOTO_DURATION_MS-initial);
   progress.set(storyFraction(initial,STORY_PHOTO_DURATION_MS));
   progress.set(withTiming(1,{duration:remaining,easing:Easing.linear}));
-  const clock=setTimeout(finish,remaining);
+  const clock=setTimeout(()=>{if(replay===replayGeneration.current)finish();},remaining);
   return ()=>{
    clearTimeout(clock);cancelAnimation(progress);
+   if(replay!==replayGeneration.current)return;
    elapsed.current=Math.min(STORY_PHOTO_DURATION_MS,initial+performance.now()-started);
    progress.set(storyFraction(elapsed.current,STORY_PHOTO_DURATION_MS));
   };
- },[finish,playing,progress,video]);
+ },[finish,playing,progress,replay,video]);
  useEffect(()=>{
   cancelAnimation(reveal);
   if(!reduced&&ready){reveal.set(.72);reveal.set(withTiming(1,{duration:160}));}
@@ -117,26 +126,28 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
   travelY.set(reduced?0:withTiming(0,{duration:140}));
   dragRef.current=false;setDragging(false);hold(false);
  },[hold,reduced,travelX,travelY]);
+ const lockedAxis=useRef<ReturnType<typeof storyDragAxis>>(null);
  const [swipeHandlers,setSwipeHandlers]=useState<PanResponderInstance["panHandlers"]>();
  useEffect(()=>{
  const responder=PanResponder.create({
   onMoveShouldSetPanResponderCapture:(_,g)=>mayNavigate()&&!navigation.current.tools&&storyDragAxis(g.dx,g.dy)!==null,
-  onPanResponderGrant:()=>{dragRef.current=true;setDragging(true);},
+  onPanResponderGrant:(_,g)=>{lockedAxis.current=storyDragAxis(g.dx,g.dy);dragRef.current=true;setDragging(true);},
   onPanResponderMove:(_,g)=>{
    if(reduced)return;
-   const axis=storyDragAxis(g.dx,g.dy);
+   const axis=lockedAxis.current??(lockedAxis.current=storyDragAxis(g.dx,g.dy));
    travelX.set(axis==="horizontal"?Math.max(-54,Math.min(54,g.dx*.36)):0);
-   travelY.set(axis==="vertical"?Math.min(64,g.dy*.42):0);
+   travelY.set(axis==="vertical"?Math.max(0,Math.min(64,g.dy*.42)):0);
   },
   onPanResponderRelease:(_,g)=>{
    if(mayNavigate()){
     const intent=classifyStorySwipe(g.dx,g.dy,rtl);
-    if(intent==="close"){navigated.current=true;navigation.current.onClose();}
-    else if(intent&&navigation.current.moveAccount(intent==="next"?1:-1))navigated.current=true;
+    const axis=lockedAxis.current??storyDragAxis(g.dx,g.dy);
+    if(axis==="vertical"&&intent==="close"){navigated.current=true;navigation.current.onClose();}
+    else if(axis==="horizontal"&&(intent==="next"||intent==="previous")&&navigation.current.moveAccount(intent==="next"?1:-1))navigated.current=true;
    }
-   resetDrag();
+   lockedAxis.current=null;resetDrag();
   },
-  onPanResponderTerminate:resetDrag,
+  onPanResponderTerminate:()=>{lockedAxis.current=null;resetDrag();},
  });
  // Register after mount; creating PanResponder during render captures mutable gesture state.
  const registration=requestAnimationFrame(()=>setSwipeHandlers(responder.panHandlers));
@@ -164,13 +175,13 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
      importantForAccessibility={removal?"no-hide-descendants":"auto"}
      style={[StyleSheet.absoluteFill,{justifyContent:"space-between",paddingTop,paddingBottom,paddingLeft:Math.max(insets.left,screenInsets.left)+12,paddingRight:Math.max(insets.right,screenInsets.right)+12}]}>
     <View pointerEvents="box-none" style={{gap:6}}>
-     <View accessible accessibilityLabel={`Story ${activeIndex+1} of ${segments.length}`} style={{direction:rtl?"rtl":"ltr",flexDirection:"row",gap:3,paddingTop:5}}>
+     <View pointerEvents="none" accessible accessibilityLabel={`Story ${activeIndex+1} of ${segments.length}`} style={{direction:rtl?"rtl":"ltr",flexDirection:"row",gap:3,paddingTop:5}}>
       {segments.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:"rgba(255,255,255,.42)",overflow:"hidden"}}>
        {index===activeIndex?<Animated.View style={[{height:3,backgroundColor:theme.accent},progressStyle]}/>:index<activeIndex?<View style={{width:"100%",height:3,backgroundColor:theme.accent}}/>:null}
       </View>)}
      </View>
-     <View style={{flexDirection:"row",alignItems:"center",gap:7}}>
-      <View style={{flex:1,backgroundColor:"rgba(20,20,20,.78)",borderRadius:14,paddingHorizontal:10,paddingVertical:5,flexDirection:"row",alignItems:"center",gap:8}}>
+     <View pointerEvents="box-none" style={{flexDirection:"row",alignItems:"center",gap:7}}>
+      <View pointerEvents="none" style={{flex:1,backgroundColor:"rgba(20,20,20,.78)",borderRadius:14,paddingHorizontal:10,paddingVertical:5,flexDirection:"row",alignItems:"center",gap:8}}>
        <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden={true}>
         <ProfileAvatar name={current.profiles?.display_name||"HoopCheck member"} size={32} url={current.profiles?.avatar_url}/>
        </View>
@@ -190,7 +201,7 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
      {renderPrivateReply?.(tools&&safeToMount&&!busy)}
      {tools?<ScrollView style={{maxHeight:height*.40,backgroundColor:theme.background,borderRadius:16}} contentContainerStyle={{padding:10,gap:8}}>{children}</ScrollView>:null}
      <View pointerEvents="box-none" style={{flexDirection:"row",justifyContent:"space-between",gap:8}}>
-      <StoryIcon name="chevron-back" label="Previous Story" action={()=>advance(-1)} disabled={!canGoBack||busy}/>
+      <StoryIcon name="chevron-back" label={canGoBack?"Previous Story":"Replay Story"} action={()=>advance(-1)} disabled={busy||!canGoBack&&(video||!ready)}/>
       <StoryIcon name={tools?"close":"ellipsis-horizontal"} label={tools?"Close Story actions":"Story actions"} action={()=>setTools(value=>!value)}/>
       <StoryIcon name="chevron-forward" label="Next Story" action={()=>advance(1)} disabled={busy}/>
      </View>

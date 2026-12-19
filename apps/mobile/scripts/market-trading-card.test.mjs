@@ -20,7 +20,8 @@ test("web board stays inside signed results and does not claim contract or verif
  assert.match(panel,/<div className=\{playerCardStyles.board\} aria-label="Player cards">\{players.map/);
  assert.match(panel,/useMarketPlayerIdentity\(supabase,ownerId,players,process.env.NEXT_PUBLIC_HOOPCHECK_MARKET_PLAYER_IDENTITY_ACCEPTED==="true"/);
  assert.match(panel,/canRecruit&&<button[^\n]*action:"save_player"/);
- assert.match(card,/identity\?\.avatar\?\?null/);
+ assert.match(card,/identity\?\.avatar\?<ProfileAvatar name=\{name\} src=\{identity.avatar\}/);
+ assert.match(card,/marketInitials\(name,"PL"\)/);
  assert.match(card,/Self-reported availability/);
  assert.doesNotMatch(card,/available now|free agent|verified|watch the film|passport|\.height/i);
  assert.match(css,/repeat\(auto-fit, minmax\(min\(100%, 247px\), 1fr\)\)/);
