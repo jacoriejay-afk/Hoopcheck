@@ -14,7 +14,7 @@ test("native cold open uses one stationary handoff without delaying readiness", 
   assert.match(opening, /entering=\{reduced \|\| decorative \? undefined : logoReveal\}/);
   assert.match(lock, /<StartupHomeSkeleton \/>/);
   assert.doesNotMatch(lock, /<AppOpening/);
-  assert.match(root, /<StartupHomeSkeleton decorative \/>/);
+  assert.match(root, /<StartupHomeSkeleton decorative branded=\{!framePassed\} \/>/);
   assert.doesNotMatch(root, /exiting=|launchHandoff/);
   assert.match(root, /pointerEvents="none" accessibilityElementsHidden/);
   assert.match(root, /StartupWelcomeContext.Provider value=\{sessionReady && !signedIn && !session.error\}/);
