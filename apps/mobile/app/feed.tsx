@@ -56,6 +56,7 @@ import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { recoverNativePublication,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
+import {createPublicationRecoveryGate} from "../src/native/publicationReceiptCore";
 import {feedRecoveryStatus,feedRecoveryText} from "../../../lib/mobile-copy/feed-recovery-copy";
 import { CommunityWordmark } from "../components/BrandLockup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -218,6 +219,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const policyFocused=useFeedPolicyFocus(invalidateBlockProof);
   const journalState=useNativePublicationJournal(uid,canWrite&&focused&&!mediaMode);
   const publicationBlocked=journalState!=="ready";
+  const [claimAutomaticRecovery]=useState(createPublicationRecoveryGate);
   const reduced=useMotionSetting();
   const [entryBudget]=useState(createFeedEntryBudget);
   const [initialEntry,setInitialEntry]=useState<{scope:string;ids:readonly string[]}|null>(null);
@@ -285,6 +287,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setSavedMode({owner:uid,enabled:false});
     setExplore(current=>({...current,owner:uid,active:false}));
     setMediaMode(false);
+    // Creator Studio opens a normal text post; keep saved text/options but do
+    // not retain a previous incomplete poll as an invisible Publish blocker.
+    setPoll(current=>({owner:uid,enabled:false,options:current.owner===uid?current.options:["",""]}));
     setComposerExpanded(true);
   }, [params.compose, focused, accountLoading, uid, canRead, canWrite, router]);
   const [outboundComments,setOutboundComments]=useState<Record<string,{id:symbol;scope:string;body:string}>>({});
@@ -568,6 +573,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       if(state==="published")void load();
     });
   }
+  // Reconcile a known pending receipt once when opening a text composer.
+  // Never cancel it automatically and never bypass the journal on failure.
+  useEffect(()=>{
+    if(claimAutomaticRecovery(uid,focused&&canWrite&&composerExpanded&&!mediaMode,journalState,Boolean(pending.post||pending["publication-recovery"])))void recoverPublication(false);
+  },[claimAutomaticRecovery,uid,focused,canWrite,composerExpanded,mediaMode,journalState,pending.post,pending["publication-recovery"]]);
   const commentAttachmentsEnabled=process.env.EXPO_PUBLIC_HOOPFEED_COMMENT_ATTACHMENTS_ENABLED==="true";
   const commentActionsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS==="true";
   const sharedComment=commentActionsEnabled&&typeof params.comment==="string"&&isFeedId(params.comment)?params.comment.toLowerCase():undefined;
@@ -1042,7 +1052,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           {mentionLookupEnabled && uid && canWrite && focused && blocksVerified && !pending.post && !pollEnabled ? <MentionSuggestions key={scope} owner={uid} origin={origin} draft={draft} blockedIds={blockedCreators.ids} onSelect={(prefix,username)=>{if(viewer.current.uid===uid&&viewer.current.scope===scope&&viewer.current.canRead)setDraft(current=>current===draft?insertMention(current,prefix,username):current);}}/> : null}
           {locationDraft.owner===uid&&locationDraft.open?<View style={{gap:4}}><TextInput accessibilityLabel={feedCopy("location")} placeholder={feedCopy("locationExample")} placeholderTextColor={theme.muted} value={location} editable={!pending.post} maxLength={100} onChangeText={text=>setLocationDraft({owner:uid!,text,open:true})} style={{...textStyle,minHeight:44,borderWidth:1,borderColor:theme.border,borderRadius:10,paddingHorizontal:10}}/><Text style={{color:theme.muted,fontSize:11}}>{feedCopy("locationHint")}</Text></View>:null}
           {pollEnabled && !mediaMode ? <View style={{ gap: 8 }}><Text style={{ color: theme.muted }}>{feedCopy("pollRules")}</Text>{pollOptions.map((option, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><TextInput accessibilityLabel={pollOrdinal("answer",index)} value={option} maxLength={60} editable={!pending.post} onChangeText={value => setPoll(current => current.owner === uid ? { ...current, options: current.options.map((item, i) => i === index ? value : item) } : current)} style={{ ...textStyle, flex: 1, minHeight: 48, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />{pollOptions.length > 2 ? <Pressable accessibilityRole="button" accessibilityLabel={pollOrdinal("removeAnswer",index)} disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: current.options.filter((_, i) => i !== index) } : current)} style={touch}><Ionicons accessible={false} name="close-outline" size={22} color={theme.accent}/></Pressable> : null}</View>)}{pollOptions.length < 4 ? <Button secondary disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: [...current.options, ""] } : current)}>{feedCopy("addAnswer")}</Button> : null}</View> : null}
-          {!mediaMode&&(journalState==="pending"||journalState==="unknown")?<View style={{gap:4,padding:8,borderRadius:12,backgroundColor:theme.surface}}><Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{journalState==="pending"?"Publication pending":"Checking publication"}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:14}}><Pressable accessibilityRole="button" disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication()} style={touch}><Text style={linkStyle}>{feedRecoveryText(language,"verify")}</Text></Pressable>{journalState==="pending"?<Pressable accessibilityRole="button" disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication(true)} style={touch}><Text style={{color:theme.error,fontSize:13}}>{feedRecoveryText(language,"cancel")}</Text></Pressable>:null}</View></View>:null}
+          {!mediaMode&&publicationBlocked?<View style={{gap:4,padding:8,borderRadius:12,backgroundColor:theme.surface}}><Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{journalState==="pending"?"Publication pending":"Checking publication"}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:14}}><Pressable accessibilityRole="button" disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication()} style={touch}><Text style={linkStyle}>{feedRecoveryText(language,"verify")}</Text></Pressable>{journalState==="pending"?<Pressable accessibilityRole="button" disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication(true)} style={touch}><Text style={{color:theme.error,fontSize:13}}>{feedRecoveryText(language,"cancel")}</Text></Pressable>:null}</View></View>:null}
           {mediaMode && uid ? <MediaPostComposer key={uid} libraryOnly userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async postId => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { if (viewer.current.focused) haptic("publication"); setMessage(reelEditorText(language,"publishedSafety")); void load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || publicationBlocked || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{feedCopy(pending.post?"checking":"publish")}</Button>}
         </View>}
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}

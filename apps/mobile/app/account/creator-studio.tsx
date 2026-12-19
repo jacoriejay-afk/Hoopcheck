@@ -6,6 +6,7 @@ import {privateCaptureAllowed} from "../../src/native/privateVideoCapture";
 import {nativeCameraEnabled} from "../../src/native/cameraCapture";
 import {highlightRendererAvailable} from "../../src/native/highlightExport";
 import {nativeReelSubmissionsEnabled} from "../../src/native/reelSubmissions";
+import {photoStoriesEnabled} from "../../src/native/photoStories";
 import { Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import {Button,GlassCard,Input} from "../../src/primitives";
@@ -41,40 +42,48 @@ export default function CreatorStudioScreen(){
   useEffect(()=>{if(params.section==="reels")setSection("reels");},[params.section]);
   const owner=account?.user.id, player=account?.user.accountType==="player";
   const [creatorReelOwner,setCreatorReelOwner]=useState<string|null>(null);
+  const [pilotReelOwner,setPilotReelOwner]=useState<string|null>(null);
   const [accessRevision,setAccessRevision]=useState(0);
   const onShowcaseSaved=useCallback(()=>setAccessRevision(n=>n+1),[]);
   useEffect(()=>{
-    setCreatorReelOwner(null);
-    if(!nativeReelSubmissionsEnabled||!owner||player||offline||!active)return;
+    setCreatorReelOwner(null);setPilotReelOwner(null);
+    // Match the existing website: a signed owner-only pilot can be available
+    // while the general Reel client rollout remains off.
+    if(!owner||offline||!active||(player?nativeReelSubmissionsEnabled:!nativeReelSubmissionsEnabled))return;
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),8000);
     const sub=supabase.auth.onAuthStateChange((event,session)=>{
       if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="TOKEN_REFRESHED"||
         (event==="SIGNED_IN"&&session?.user.id!==owner)){
-        controller.abort();setCreatorReelOwner(null);setAccessRevision(n=>n+1);
+        controller.abort();setCreatorReelOwner(null);setPilotReelOwner(null);setAccessRevision(n=>n+1);
       }
     }).data.subscription;
     void (async()=>{
       try {
         const before=await readWithDeadline(()=>supabase.auth.getSession()), session=before.data.session;
         if(before.error||session?.user.id!==owner||!session.access_token||controller.signal.aborted)return;
-        const result=await supabase.rpc("my_creator_reel_workspace_enabled").setHeader("Authorization","Bearer "+session.access_token).abortSignal(controller.signal);
+        const result=player
+          ?await supabase.rpc("my_reel_pilot_enabled").setHeader("Authorization","Bearer "+session.access_token).abortSignal(controller.signal)
+          :await supabase.rpc("my_creator_reel_workspace_enabled").setHeader("Authorization","Bearer "+session.access_token).abortSignal(controller.signal);
         const latest=await readWithDeadline(()=>supabase.auth.getSession());
         if(!result.error&&result.data===true&&!latest.error&&latest.data.session?.user.id===owner&&
-          latest.data.session.access_token===session.access_token&&!controller.signal.aborted)setCreatorReelOwner(owner);
+          latest.data.session.access_token===session.access_token&&!controller.signal.aborted){
+          if(player)setPilotReelOwner(owner);else setCreatorReelOwner(owner);
+        }
       }catch{
-        if(!controller.signal.aborted)setCreatorReelOwner(null);
+        if(!controller.signal.aborted){setCreatorReelOwner(null);setPilotReelOwner(null);}
       }finally{clearTimeout(timer);}
     })();
     return()=>{controller.abort();clearTimeout(timer);sub.unsubscribe();};
   },[owner,player,offline,active,accessRevision]);
   if(!account)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
-  const canManageReels=nativeReelSubmissionsEnabled&&(player||(active&&!offline&&creatorReelOwner===account.user.id));
+  const canManageReels=(nativeReelSubmissionsEnabled&&(player||(active&&!offline&&creatorReelOwner===account.user.id)))||
+    (active&&!offline&&player&&pilotReelOwner===account.user.id);
   const canPost=Boolean(account.features.canReadHoopFeed&&account.features.canWriteHoopFeed);
   const canUseCamera=privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable();
   return <StudioRenderBoundary key={account.user.id+":"+renderAttempt} fallback={<View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>Creator Studio could not load. Try reopening it.</Text><Button secondary onPress={()=>{setSection("studio");setRenderAttempt(value=>value+1);}}>Reopen Studio</Button></View>}>
     <View style={{flex:1,backgroundColor:t.background}}>
-      {canManageReels&&section==="reels"?<><View style={{paddingHorizontal:t.spacing.lg,paddingVertical:t.spacing.sm}}><Button secondary onPress={()=>setSection("studio")}>Back to Studio</Button></View><Suspense fallback={<HoopCheckLoading compact label="Loading Reel workspace…"/>}><ReelSubmissions creatorOwner={creatorReelOwner}/></Suspense></>:<CreatorStudioContent owner={account.user.id} canPost={canPost} canUseCamera={canUseCamera} offline={offline} openReels={canManageReels?()=>setSection("reels"):undefined} reelUnavailable={!canManageReels&&section==="reels"} onShowcaseSaved={onShowcaseSaved}/>}
+      {canManageReels&&section==="reels"?<><View style={{paddingHorizontal:t.spacing.lg,paddingVertical:t.spacing.sm}}><Button secondary onPress={()=>setSection("studio")}>Back to Studio</Button></View><Suspense fallback={<HoopCheckLoading compact label="Loading Reel workspace…"/>}><ReelSubmissions creatorOwner={creatorReelOwner} pilotOwner={pilotReelOwner}/></Suspense></>:<CreatorStudioContent owner={account.user.id} canPost={canPost} canUseCamera={canUseCamera} offline={offline} openReels={canManageReels?()=>setSection("reels"):undefined} reelUnavailable={!canManageReels&&section==="reels"} onShowcaseSaved={onShowcaseSaved}/>}
     </View>
   </StudioRenderBoundary>;
 }
@@ -182,6 +191,7 @@ function CreatorStudioContent({owner,canPost,canUseCamera,offline,openReels,reel
   const studioTools=[
     ...(canPost?[{id:"post",label:"Create a post",description:"Write, add media, or start a poll in HoopFeed",icon:"create-outline" as const,disabled:offline,launch:()=>router.push({pathname:"/feed",params:{compose:"1"}})}]:[]),
     ...(canUseCamera?[{id:"camera",label:"Open HoopCam",description:"Capture or edit a basketball photo or clip",icon:"camera-outline" as const,disabled:false,launch:()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}]:[]),
+    ...(canPost&&canUseCamera&&photoStoriesEnabled?[{id:"story",label:"Create a photo Story",description:"Capture a photo for HoopStories",icon:"add-circle-outline" as const,disabled:offline,launch:()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1",story:"1"}})}]:[]),
     ...(openReels?[{id:"reels",label:"Reels workspace",description:"Create a video, resume a draft, or manage Reel submissions",icon:"film-outline" as const,disabled:false,launch:openReels}]:[]),
   ];
   return <ScrollView style={{flex:1,backgroundColor:t.background}} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:t.spacing.lg,paddingBottom:112,gap:t.spacing.lg}}>

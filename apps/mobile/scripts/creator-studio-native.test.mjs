@@ -100,7 +100,10 @@ test("studio starts with entitled content tools and lazy loads only enabled Reel
   assert.match(source,/nativeReelSubmissionsEnabled&&\(player\|\|\(active&&!offline&&creatorReelOwner===account\.user\.id\)\)/);
   assert.match(source,/lazy\(async.*import\("\.\/reel-submissions"\)/);
   assert.match(source,/rpc\("my_creator_reel_workspace_enabled"\).*setHeader\("Authorization","Bearer "\+session\.access_token\)/);
-  assert.match(source,/result\.data===true[^;]*latest\.data\.session\.access_token===session\.access_token[^;]*setCreatorReelOwner\(owner\)/);
+  assert.match(source,/result\.data===true[^;]*latest\.data\.session\.access_token===session\.access_token[^;]*setPilotReelOwner\(owner\);else setCreatorReelOwner\(owner\)/);
+  assert.match(source,/rpc\("my_reel_pilot_enabled"\).*setHeader\("Authorization","Bearer "\+session\.access_token\)/);
+  assert.match(source,/active&&!offline&&player&&pilotReelOwner===account\.user\.id/);
+  assert.match(source,/canPost&&canUseCamera&&photoStoriesEnabled[\s\S]*?params:\{capture:"1",story:"1"\}/);
   const web=readFileSync(new URL("../../../app/creator-studio/page.tsx",import.meta.url),"utf8");
   assert.match(web,/if\(!legacyPlayer&&reelFlag\)[\s\S]*?rpc\("my_creator_reel_workspace_enabled"\)/);
   assert.match(web,/latest\.data\.session\?\.access_token!==session\.access_token/);
