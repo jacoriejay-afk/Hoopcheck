@@ -4,6 +4,7 @@
     "deploymentEnabled": {
       "fix/privacy-worker-safe-preflight": false,
       "ops/reel-preflight-sanitized-diagnostics": false,
+      "ops/production-push-preflight": false,
       "fix/hoopcam-simple-editor": false,
       "fix/build28-native-acceptance": false,
       "review/dm1-account-privacy-v7": false,
