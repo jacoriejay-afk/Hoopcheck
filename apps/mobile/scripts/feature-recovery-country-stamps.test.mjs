@@ -15,9 +15,12 @@ test("career stamp display remains inside existing career gate and PDF stays sep
   assert.equal((h.match(/href: "\/account\/verification"/g)||[]).length,2);
 });
 
-test("production exposes read-only country stamps in the passport tab independently of private claims", () => {
+test("profile Career shows read-only stamps and owner Passport without enabling private claims", () => {
   const page=readFileSync(new URL("../app/players/[id].tsx",import.meta.url),"utf8");
-  assert.match(page,/profileTab==="Career Passport" && activeScreen && !offline \? <PlayerCareer[^\n]+passportOnly/);
+  assert.match(page,/profileTab==="Career" && activeScreen && !offline \? <PlayerCareer[^\n]+:career[^\n]+viewer=\{viewer\}/);
+  assert.match(page,/profileTab==="Career" && player.id===viewerId && accountType==="player" && account\?\.user.id===viewerId && account.user.accountType==="player"\?<GlassCard[\s\S]*?<PlayerPassport player=\{player\}/);
+  assert.equal((page.match(/<PlayerCareer[^>]+passportOnly/g)||[]).length,1);
+  assert.match(page,/passportPreview=\{section==="passport"&&id===viewer.id\}/);
   const config=JSON.parse(readFileSync(new URL("../eas.json",import.meta.url),"utf8")).build.production.env;
   assert.equal(config.EXPO_PUBLIC_HOOPCHECK_CAREER_PASSPORT_ENABLED,"true");
   assert.equal(config.EXPO_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED,"false");

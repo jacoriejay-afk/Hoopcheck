@@ -55,11 +55,15 @@ test("media composer reconciles only the exact reserved draft and cannot replay 
  assert.match(composer,/if\(reserved&&\(state==="published"\|\|state==="removed"\)\)\{[\s\S]*?setPhotos\(\[\]\);setVideo\(null\)/);
 });
 
-test("HoopCam only offers Reel publication for a player who can access the destination",()=>{
+test("HoopCam highlight publication stays player-only; Studio also accepts the verified eligible creator",()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  const studio=read("../components/PrivateVideoCapture.tsx"),panel=read("../app/account/reel-submissions.tsx");
  assert.match(studio,/canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled/);
  assert.match(studio,/canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible\(branded\)/);
  assert.match(studio,/\{canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
- assert.match(panel,/account\?\.user\.accountType==="player"/);
+ assert.match(panel,/nativeReelSubmissionsEnabled&&active&&account&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)/);
+ assert.match(panel,/canCreate=\{Boolean\(account\.features\.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled\)\}/);
+ const creator=read("../app/account/creator-studio.tsx");
+ assert.match(creator,/rpc\("my_creator_reel_workspace_enabled"\).*setHeader\("Authorization","Bearer "\+session\.access_token\)/);
+ assert.match(creator,/result\.data===true[^;]*latest\.data\.session\.access_token===session\.access_token[^;]*setCreatorReelOwner\(owner\)/);
 });

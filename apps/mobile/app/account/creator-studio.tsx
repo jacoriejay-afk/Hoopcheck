@@ -1,4 +1,4 @@
-import {Component,lazy,Suspense,useEffect,useRef,useState,type ReactNode} from "react";
+import {Component,lazy,Suspense,useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import {useLocalSearchParams,useRouter} from "expo-router";
 import {Ionicons} from "@expo/vector-icons";
 import {useNetwork} from "../../src/native/network";
@@ -33,24 +33,53 @@ class StudioRenderBoundary extends Component<{children:ReactNode; fallback:React
 }
 
 export default function CreatorStudioScreen(){
-  const t=useEntryTheme(),{account,loading,retry}=useNativeAccount();
+  const t=useEntryTheme(),{account,loading,retry}=useNativeAccount(),active=useActiveScreen();
   const {offline}=useNetwork();
   const params=useLocalSearchParams<{section?:string}>();
   const [section,setSection]=useState<"studio"|"reels">(params.section==="reels"?"reels":"studio");
   const [renderAttempt,setRenderAttempt]=useState(0);
   useEffect(()=>{if(params.section==="reels")setSection("reels");},[params.section]);
+  const owner=account?.user.id, player=account?.user.accountType==="player";
+  const [creatorReelOwner,setCreatorReelOwner]=useState<string|null>(null);
+  const [accessRevision,setAccessRevision]=useState(0);
+  const onShowcaseSaved=useCallback(()=>setAccessRevision(n=>n+1),[]);
+  useEffect(()=>{
+    setCreatorReelOwner(null);
+    if(!nativeReelSubmissionsEnabled||!owner||player||offline||!active)return;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),8000);
+    const sub=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="TOKEN_REFRESHED"||
+        (event==="SIGNED_IN"&&session?.user.id!==owner)){
+        controller.abort();setCreatorReelOwner(null);setAccessRevision(n=>n+1);
+      }
+    }).data.subscription;
+    void (async()=>{
+      try {
+        const before=await readWithDeadline(()=>supabase.auth.getSession()), session=before.data.session;
+        if(before.error||session?.user.id!==owner||!session.access_token||controller.signal.aborted)return;
+        const result=await supabase.rpc("my_creator_reel_workspace_enabled").setHeader("Authorization","Bearer "+session.access_token).abortSignal(controller.signal);
+        const latest=await readWithDeadline(()=>supabase.auth.getSession());
+        if(!result.error&&result.data===true&&!latest.error&&latest.data.session?.user.id===owner&&
+          latest.data.session.access_token===session.access_token&&!controller.signal.aborted)setCreatorReelOwner(owner);
+      }catch{
+        if(!controller.signal.aborted)setCreatorReelOwner(null);
+      }finally{clearTimeout(timer);}
+    })();
+    return()=>{controller.abort();clearTimeout(timer);sub.unsubscribe();};
+  },[owner,player,offline,active,accessRevision]);
   if(!account)return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{loading?"Checking your account…":"Verify access first."}</Text><Button secondary onPress={retry}>Retry account access</Button></View>;
-  const canManageReels=nativeReelSubmissionsEnabled&&account.user.accountType==="player";
+  const canManageReels=nativeReelSubmissionsEnabled&&(player||(active&&!offline&&creatorReelOwner===account.user.id));
   const canPost=Boolean(account.features.canReadHoopFeed&&account.features.canWriteHoopFeed);
   const canUseCamera=privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable();
   return <StudioRenderBoundary key={account.user.id+":"+renderAttempt} fallback={<View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>Creator Studio could not load. Try reopening it.</Text><Button secondary onPress={()=>{setSection("studio");setRenderAttempt(value=>value+1);}}>Reopen Studio</Button></View>}>
     <View style={{flex:1,backgroundColor:t.background}}>
-      {canManageReels&&section==="reels"?<><View style={{paddingHorizontal:t.spacing.lg,paddingVertical:t.spacing.sm}}><Button secondary onPress={()=>setSection("studio")}>Back to Studio</Button></View><Suspense fallback={<HoopCheckLoading compact label="Loading Reel workspace…"/>}><ReelSubmissions/></Suspense></>:<CreatorStudioContent owner={account.user.id} canPost={canPost} canUseCamera={canUseCamera} offline={offline} openReels={canManageReels?()=>setSection("reels"):undefined} reelUnavailable={!canManageReels&&section==="reels"}/>}
+      {canManageReels&&section==="reels"?<><View style={{paddingHorizontal:t.spacing.lg,paddingVertical:t.spacing.sm}}><Button secondary onPress={()=>setSection("studio")}>Back to Studio</Button></View><Suspense fallback={<HoopCheckLoading compact label="Loading Reel workspace…"/>}><ReelSubmissions creatorOwner={creatorReelOwner}/></Suspense></>:<CreatorStudioContent owner={account.user.id} canPost={canPost} canUseCamera={canUseCamera} offline={offline} openReels={canManageReels?()=>setSection("reels"):undefined} reelUnavailable={!canManageReels&&section==="reels"} onShowcaseSaved={onShowcaseSaved}/>}
     </View>
   </StudioRenderBoundary>;
 }
 
-function CreatorStudioContent({owner,canPost,canUseCamera,offline,openReels,reelUnavailable}:{owner:string;canPost:boolean;canUseCamera:boolean;offline:boolean;openReels?:()=>void;reelUnavailable:boolean}){
+function CreatorStudioContent({owner,canPost,canUseCamera,offline,openReels,reelUnavailable,onShowcaseSaved}:{owner:string;canPost:boolean;canUseCamera:boolean;offline:boolean;openReels?:()=>void;reelUnavailable:boolean;onShowcaseSaved:()=>void}){
   const t=useEntryTheme(),active=useActiveScreen(),router=useRouter();
   const [showcaseOpen,setShowcaseOpen]=useState(false),[publiclyVisible,setPubliclyVisible]=useState(false);
   const [ready,setReady]=useState(false),[accountNormal,setAccountNormal]=useState(true);
@@ -139,7 +168,7 @@ function CreatorStudioContent({owner,canPost,canUseCamera,offline,openReels,reel
       const result=await saveCreatorStudio(origin,token,owner,draft,controller.signal,firstPartyJsonFetch);
       await confirmToken(controller.signal,token);
       if(!current())return;
-      setPubliclyVisible(published&&result.publiclyVisible===true);
+      setPubliclyVisible(published&&result.publiclyVisible===true);onShowcaseSaved();
       setNotice(published?(result.publiclyVisible?"Creator showcase published.":"Your showcase was saved, but a moderation hold prevents public discovery."):"Creator draft saved privately.");
     }catch{
       if(current())setError("Could not confirm your creator profile save. Reload before retrying.");
