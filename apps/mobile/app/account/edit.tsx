@@ -1,6 +1,6 @@
 import { useNetwork } from "../../src/native/network";
 import { ProfileOptionPicker } from "../../components/ProfileOptionPicker";
-import { countryChoices } from "../../src/countryFlag";
+import { countryChoices, countryFlag } from "../../src/countryFlag";
 import { CurrentTeamPicker } from "../../components/CurrentTeamPicker";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
@@ -76,11 +76,11 @@ export default function ProfileEditorScreen() {
     let alive = true; setAppearanceLoading(true);
     void readOwnProfile(supabase, uid).then(result => {
       if (!alive) return; setProfile(result);
-    }).catch(() => { if (alive) {setProfile(null);setMessage("Your profile could not be loaded. Try again.");} }).finally(() => { if (alive) setLoading(false); });
+    }).catch(() => { if (alive) {setProfile(previous=>previous?.id===uid?previous:null);setMessage("Profile refresh failed. Your draft is retained.");} }).finally(() => { if (alive) setLoading(false); });
     void readOwnAppearance(supabase,uid).then(value => {
       if (alive) { setAppearance({ owner: uid, value }); setCoverError(""); }
     }).catch(() => {
-      if (alive) { setAppearance(null); setCoverError("Profile style could not be loaded."); }
+      if (alive) { setAppearance(previous=>previous?.owner===uid?previous:null); setCoverError("Profile style could not be refreshed."); }
     }).finally(() => { if (alive) setAppearanceLoading(false); });
     const avatarRead = new AbortController();
     const avatarTimeout = setTimeout(() => avatarRead.abort(), 8000);
@@ -176,7 +176,7 @@ export default function ProfileEditorScreen() {
   const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading);
   const isLoading = !canShow && (accountLoading || Boolean(uid && loading));
   const cover = profileCovers.find(item=>item.id===ownAppearance?.cover)?.color || theme.entityHero.background;
-  const coverHeight = ownAppearance?.layout === "compact" ? 68 : ownAppearance?.layout === "showcase" ? 112 : 88;
+  const coverHeight = ownAppearance?.layout === "compact" ? 96 : ownAppearance?.layout === "showcase" ? 148 : 120;
   const avatarUri = approvedPhoto?.owner === uid ? approvedPhoto?.uri : null;
   return <View style={{flex:1,backgroundColor:theme.background}}>
     <NativePageHeader title="Edit profile" onBack={goBack} trailing={
@@ -211,12 +211,12 @@ export default function ProfileEditorScreen() {
                 <ProfileAvatar name={values.display_name.trim()||"HoopCheck member"} size={58} url={avatarUri} identityPending={approvedPhoto?.owner!==uid} deferFallback/>
                 <View pointerEvents="none" style={{position:"absolute",right:-4,bottom:-2,padding:4,borderRadius:12,backgroundColor:theme.surface}}><Ionicons name="camera-outline" size={15} color={theme.accentText}/></View>
               </Pressable>
-              <View style={{flex:1,minWidth:0}}><Text testID="profile-draft-name-preview" style={{...theme.type.section,color:theme.foreground}}>{values.display_name.trim()||"Your display name"}</Text>{profile.username?<Text style={{color:theme.muted}}>@{profile.username}</Text>:null}</View>
+              <View style={{flex:1,minWidth:0}}><Text testID="profile-draft-name-preview" style={{...theme.type.section,color:theme.foreground}}>{values.display_name.trim()||"Your display name"}{values.nationality&&countryFlag(values.nationality)?` ${countryFlag(values.nationality)}`:""}</Text>{profile.username?<Text style={{color:theme.muted}}>@{profile.username}</Text>:null}</View>
             </View>
           </View>
           <View style={{display:section==="photo"?"flex":"none"}}><ProfilePhotoEditor key={uid+":"+revision} userId={uid} enabled={!pending&&!coverBusy} onDraft={setPhotoDraft} onBusy={setAvatarBusy} onApproved={(uri)=>setApprovedPhoto({owner:uid,uri})} /></View>
           <View style={{display:section==="cover"?"flex":"none",gap:theme.spacing.md}}>
-            <Text style={{color:theme.muted}}>Member appearance only. This doesn’t change your public player profile or who can see it.</Text>
+            <Text style={{color:theme.muted}}>Member appearance only. This doesn’t change your public player profile.</Text>
             <PrivateCoverPhoto key={"cover:"+uid+":"+revision} owner={uid} edit disabled={pending||avatarBusy} onDraft={setCoverDraft} onBusy={setCoverBusy} onSaved={()=>setCoverRevision(v=>v+1)} />
             {appearanceLoading?<HoopCheckLoading compact label="Loading member appearance…" />:ownAppearance?<>
               <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Cover color</Text>

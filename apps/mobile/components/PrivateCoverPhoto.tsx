@@ -15,10 +15,17 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
   const [saved,setSaved]=useState<{owner:string;uri:string|null}|null>(null),[draft,setDraft]=useState<CoverPhotoSource|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
   const [anchor,setAnchor]=useState<CropAnchor>({x:.5,y:.5}),[previewWidth,setPreviewWidth]=useState(0);
   const generation=useRef(0),working=useRef(false);
+  const cropDrag=useRef<{x:number;y:number;anchor:CropAnchor}|null>(null);
   const change=(operation:"read"|"save"|"remove",blob?:Blob)=>ownCoverPhoto(supabase,owner,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"",operation,blob,(url,init)=>expoFetch(url,{...init,credentials:"omit"}));
-  useEffect(()=>{const gen=++generation.current;setSaved(previous=>previous?.owner===owner?previous:null);setDraft(null);setBusy(false);setMessage("");working.current=false;
-    if(enabled&&owner&&active)void change("read").then(uri=>{if(gen===generation.current)setSaved({owner,uri});}).catch(()=>{if(gen===generation.current){setSaved(null);if(edit)setMessage("Cover photo unavailable. Colors remain available.");}});
+  useEffect(()=>{generation.current++;setSaved(previous=>previous?.owner===owner?previous:null);setDraft(null);setBusy(false);setMessage("");working.current=false;
     return()=>{generation.current++;};
+  },[owner,edit]);
+  // A system photo picker briefly makes the app inactive. Never reset a draft
+  // or invalidate the selection just because that native modal is visible.
+  useEffect(()=>{if(!enabled||!owner||!active||working.current)return;
+    const gen=generation.current;let live=true;
+    void change("read").then(uri=>{if(live&&gen===generation.current&&!working.current)setSaved({owner,uri});}).catch(()=>{if(live&&gen===generation.current&&!working.current&&edit)setMessage("Cover photo unavailable. Colors remain available.");});
+    return()=>{live=false;};
   },[owner,active,edit]);
   useEffect(()=>{const {data}=supabase.auth.onAuthStateChange((event,session)=>{if(event==="SIGNED_OUT"||session?.user.id!==owner){generation.current++;working.current=false;setSaved(null);setDraft(null);setBusy(false);}});return()=>data.subscription.unsubscribe();},[owner]);
   useEffect(()=>{onDraft?.(Boolean(draft));},[draft,onDraft]);
@@ -26,7 +33,7 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
   async function run(kind:"choose"|"save"|"remove"){
     if(working.current||!active||!owner||disabled)return;working.current=true;setBusy(true);setMessage("");const gen=generation.current;
     let temporary:string|undefined;
-    try{if(kind==="choose"){const photo=await chooseCoverPhotoSource();if(gen===generation.current&&photo){setAnchor({x:.5,y:.5});setDraft(photo);}}
+    try{if(kind==="choose"){const photo=await chooseCoverPhotoSource();const session=await supabase.auth.getSession();if(!session.error&&session.data.session?.user.id===owner&&gen===generation.current&&photo){setAnchor({x:.5,y:.5});setDraft(photo);}}
       else{
         if(kind==="save"&&!draft)return;
         const cropped=kind==="save"&&draft?await preparePhoto(draft,false,false,"cover",anchor):undefined;
@@ -44,9 +51,13 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
   const scale=crop?previewWidth/crop.width:0;
   const reposition=(axis:"x"|"y",delta:number)=>setAnchor(previous=>({...previous,[axis]:Math.max(0,Math.min(1,previous[axis]+delta))}));
   return <View style={{gap:8}}>
-    <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Cover photo (optional)</Text>
-    <Text style={{color:t.muted}}>Private to your member account. Remove it to return to your cover color.</Text>
-    {draft&&crop?<View onLayout={event=>setPreviewWidth(event.nativeEvent.layout.width)}
+    <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Cover photo</Text>
+    <Text style={{color:t.muted}}>Private cover · drag to position your photo.</Text>
+    {draft&&crop?<View accessibilityLabel="Drag to position cover photo" onLayout={event=>setPreviewWidth(event.nativeEvent.layout.width)}
+      onStartShouldSetResponder={()=>!busy&&!disabled&&scale>0}
+      onResponderGrant={event=>{cropDrag.current={x:event.nativeEvent.pageX,y:event.nativeEvent.pageY,anchor};}}
+      onResponderMove={event=>{const start=cropDrag.current;if(!start||!crop||!draft||scale<=0)return;const clamp=(v:number)=>Math.max(0,Math.min(1,v));setAnchor({x:draft.width>crop.width?clamp(start.anchor.x-(event.nativeEvent.pageX-start.x)/(scale*(draft.width-crop.width))):start.anchor.x,y:draft.height>crop.height?clamp(start.anchor.y-(event.nativeEvent.pageY-start.y)/(scale*(draft.height-crop.height))):start.anchor.y});}}
+      onResponderRelease={()=>{cropDrag.current=null;}} onResponderTerminate={()=>{cropDrag.current=null;}}
       style={{width:"100%",aspectRatio:3,borderRadius:t.radius.card,overflow:"hidden",direction:"ltr",backgroundColor:t.surface}}>
       {scale>0?<Image accessibilityLabel="Cover photo preview" source={{uri:draft.uri}} resizeMode="contain"
         style={{position:"absolute",left:-crop.originX*scale,top:-crop.originY*scale,width:draft.width*scale,height:draft.height*scale}}/>:null}
@@ -55,8 +66,8 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
       {draft.width>crop.width?<><Button secondary disabled={busy||disabled||anchor.x<=0} onPress={()=>reposition("x",-.25)}>Crop left</Button><Button secondary disabled={busy||disabled||anchor.x>=1} onPress={()=>reposition("x",.25)}>Crop right</Button></>:null}
       {draft.height>crop.height?<><Button secondary disabled={busy||disabled||anchor.y<=0} onPress={()=>reposition("y",-.25)}>Crop higher</Button><Button secondary disabled={busy||disabled||anchor.y>=1} onPress={()=>reposition("y",.25)}>Crop lower</Button></>:null}
     </View>:null}
-    <Button secondary disabled={busy||disabled} onPress={()=>void run("choose")}>Choose cover photo</Button>
-    {draft?<><Button disabled={busy||disabled} onPress={()=>void run("save")}>Apply cover photo</Button><Button secondary disabled={busy||disabled} onPress={()=>setDraft(null)}>Discard selected photo</Button></>:null}
+    <Button secondary disabled={busy||disabled} onPress={()=>void run("choose")}>{uri?"Change photo":"Choose photo"}</Button>
+    {draft?<><Button disabled={busy||disabled} onPress={()=>void run("save")}>Apply photo</Button><Button secondary disabled={busy||disabled} onPress={()=>setDraft(null)}>Cancel selection</Button></>:null}
     {uri?<Button secondary disabled={busy||disabled} onPress={()=>void run("remove")}>Remove cover photo</Button>:null}
     {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
   </View>;

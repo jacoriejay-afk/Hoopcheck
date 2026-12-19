@@ -77,10 +77,17 @@ export function NativeShareCard({kind,id}:ShareCardSubject){
    if(opened)track({kind,id},session.access_token,"sharecard_opened");
    const url=endpoint({kind,id},next);
    const response=await expoFetch(url,{headers:{Authorization:"Bearer "+session.access_token},credentials:"omit",redirect:"error",signal:c.signal});
-   const length=Number(response.headers.get("content-length")||"0");
-   if(!response.ok||response.url!==url||response.headers.get("content-type")!=="image/png"||!Number.isSafeInteger(length)||length<8||length>2*1024*1024)throw Error();
-   const bytes=new Uint8Array(await response.arrayBuffer());
-   if(bytes.length!==length||bytes[0]!==0x89||bytes[1]!==0x50||bytes[2]!==0x4e||bytes[3]!==0x47)throw Error();
+   const rawLength=response.headers.get("content-length"),length=rawLength===null?null:Number(rawLength);
+   if(!response.ok||response.url!==url||response.headers.get("content-type")?.split(";")[0]!=="image/png"||(length!==null&&(!Number.isSafeInteger(length)||length<8||length>2*1024*1024)))throw Error();
+   // CDN responses may be chunked. Enforce the same hard ceiling before
+   // writing the private preview, and verify the actual PNG signature.
+   let bytes:Uint8Array;
+   if(typeof response.body?.getReader==="function"){
+    const reader=response.body.getReader(),buffer=new Uint8Array(2*1024*1024);let size=0,done=false;
+    try{while(valid()){const part=await reader.read();if(part.done){done=true;break;}if(part.value.length>buffer.length-size)throw Error();buffer.set(part.value,size);size+=part.value.length;}if(!done||!valid())throw Error();bytes=buffer.slice(0,size);}
+    finally{if(!done)void reader.cancel().catch(()=>{});reader.releaseLock();}
+   }else{if(length===null)throw Error();bytes=new Uint8Array(await response.arrayBuffer());}
+   if(bytes.length<8||bytes.length>2*1024*1024||(length!==null&&bytes.length!==length)||bytes[0]!==0x89||bytes[1]!==0x50||bytes[2]!==0x4e||bytes[3]!==0x47)throw Error();
    const current=await signedOwner(owner);if(!current||!sameAuthSessionToken(session.access_token,current.access_token)||!valid())throw Error();
    staging=new File(Paths.cache,"hoopcheck-share-"+randomUUID()+".png");
    staging.create();staging.write(bytes);

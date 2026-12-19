@@ -11,10 +11,20 @@ const Context = createContext({ offline: false, revision: 0, directoryRevision:0
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const [network, setNetwork] = useState({ offline: false, revision: 0 });
   const [directoryRevision,setDirectoryRevision]=useState(0);
-  useEffect(() => NetInfo.addEventListener(state => {
-    const offline = state.isConnected === false || state.isInternetReachable === false;
-    setNetwork(previous => previous.offline === offline ? previous : { offline, revision: previous.offline && !offline ? previous.revision + 1 : previous.revision });
-  }), []);
+  useEffect(() => {
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const apply = (offline: boolean) => setNetwork(previous => previous.offline === offline ? previous : { offline, revision: previous.offline && !offline ? previous.revision + 1 : previous.revision });
+    // iOS may report a transient failed internet probe during resume. A
+    // definite disconnected link is immediate; a failed probe on an
+    // attached link is confirmed briefly before replacing the current UI.
+    const unsubscribe = NetInfo.addEventListener(state => {
+      clearTimeout(pending);
+      if (state.isConnected === false) { apply(true); return; }
+      if (state.isInternetReachable !== false) { apply(false); return; }
+      pending = setTimeout(() => apply(true), 650);
+    });
+    return () => { clearTimeout(pending); unsubscribe(); };
+  }, []);
   useEffect(() => {
     void clearLegacyPlayerDirectoryCache().catch(()=>{});
     let owner:string|null|undefined;
