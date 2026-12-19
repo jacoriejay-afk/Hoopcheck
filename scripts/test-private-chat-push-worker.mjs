@@ -126,20 +126,22 @@ test("hosted worker diagnostics distinguish database initialization, sender gate
  await assert.rejects(runPrivateChatPushBatch({env:{...env,HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS:"21"},mode:"send",fetcher}),e=>pushDiagnosticCode(e)==="batch_limit");
 });
 
-test("isolated-config preflight is local even with delivery held and no registered devices", async () => {
- const ref="vcprqpjkyubzzcjatdpx";
- const key=claims=>"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".fixture";
- const env={HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:"https://"+ref+".supabase.co",
-  SUPABASE_SERVICE_ROLE_KEY:key({role:"service_role",ref}),HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:"fixture-access"};
- let calls=0;
- const forbidden=()=>{calls++;throw Error("preflight crossed transport boundary");};
- assert.equal(await runPrivateChatPush({env,mode:"preflight",createClient:forbidden,fetcher:forbidden}),"configuration_validated_only");
- for(const [override,code] of [
-  [{NEXT_PUBLIC_SUPABASE_URL:"https://wrong.example"},"project_url"],
-  [{SUPABASE_SERVICE_ROLE_KEY:key({role:"anon",ref})},"service_key_role"],
-  [{SUPABASE_SERVICE_ROLE_KEY:key({role:"service_role",ref:"ucbdceaieyenljcwlhnj"})},"service_key_project"],
-  [{HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:undefined},"expo_token_format"],
- ])await assert.rejects(runPrivateChatPush({env:{...env,...override},mode:"preflight",createClient:forbidden,fetcher:forbidden}),error=>pushDiagnosticCode(error)===code);
- await assert.rejects(runPrivateChatPush({env,mode:"send",createClient:forbidden,fetcher:forbidden}),error=>pushDiagnosticCode(error)==="worker_held");
- assert.equal(calls,0);
+test("each project preflight is local even with delivery held and no registered devices", async () => {
+ const isolatedRef="vcprqpjkyubzzcjatdpx", productionRef="ucbdceaieyenljcwlhnj";
+ for (const [ref, otherRef] of [[isolatedRef, productionRef], [productionRef, isolatedRef]]) {
+  const key=claims=>"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".fixture";
+  const env={HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:"https://"+ref+".supabase.co",
+   SUPABASE_SERVICE_ROLE_KEY:key({role:"service_role",ref}),HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:"fixture-access"};
+  let calls=0;
+  const forbidden=()=>{calls++;throw Error("preflight crossed transport boundary");};
+  assert.equal(await runPrivateChatPush({env,mode:"preflight",createClient:forbidden,fetcher:forbidden}),"configuration_validated_only");
+  for(const [override,code] of [
+   [{NEXT_PUBLIC_SUPABASE_URL:"https://wrong.example"},"project_url"],
+   [{SUPABASE_SERVICE_ROLE_KEY:key({role:"anon",ref})},"service_key_role"],
+   [{SUPABASE_SERVICE_ROLE_KEY:key({role:"service_role",ref:otherRef})},"service_key_project"],
+   [{HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:undefined},"expo_token_format"],
+  ])await assert.rejects(runPrivateChatPush({env:{...env,...override},mode:"preflight",createClient:forbidden,fetcher:forbidden}),error=>pushDiagnosticCode(error)===code);
+  await assert.rejects(runPrivateChatPush({env,mode:"send",createClient:forbidden,fetcher:forbidden}),error=>pushDiagnosticCode(error)==="worker_held");
+  assert.equal(calls,0);
+ }
 });

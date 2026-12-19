@@ -4,6 +4,7 @@
     "deploymentEnabled": {
       "fix/privacy-worker-safe-preflight": false,
       "ops/reel-preflight-sanitized-diagnostics": false,
+      "ops/production-push-preflight": false,
       "fix/hoopcam-simple-editor": false,
       "fix/build28-native-acceptance": false,
       "review/dm1-account-privacy-v7": false,
@@ -210,9 +211,11 @@
       "fix/ios-glass-underlays": false,
       "fix/hoopcheck-motion-edges": false,
       "fix/hoopstory-viewer-avatar": false,
+      "feature/hoopstories-private-interaction-review": false,
       "perf/flagship-speed-foundation": false,
       "fix/hoopgroups-role-posting": false,
-      "feature/hoopgroups-photo-evidence-review": false
+      "feature/hoopgroups-photo-evidence-review": false,
+      "fix/hoopreels-pilot-read-preflight": false
     }
   }
 }
