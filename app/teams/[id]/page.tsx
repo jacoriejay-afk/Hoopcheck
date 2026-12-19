@@ -1,5 +1,6 @@
 "use client";
 
+import { directoryClubFacts, directoryLeagueHref, directoryWebsite } from "../../../lib/directory/profile-facts";
 import { readTeamReviewEligibility, teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
 
 import ShareCardButton from "../../../components/ShareCardButton";
@@ -51,6 +52,7 @@ type Team = {
   city: string | null;
   logo_url?: string | null;
   logo_bg?: "transparent" | "light" | "dark" | null;
+  website?: string | null;
 };
 
 type Coach = {
@@ -70,6 +72,7 @@ type League = {
 
 type Review = {
   id: string;
+  team_id: string | null;
   overall_rating: number;
   communication_rating: number | null;
   professionalism_rating: number | null;
@@ -273,7 +276,7 @@ export default function TeamDetailPage() {
       } = await supabase
         .from("teams")
         .select(
-          "id, name, country, league_name, league_id, city, logo_url, logo_bg"
+          "id, name, country, league_name, league_id, city, logo_url, logo_bg, website"
         )
         .eq("id", id)
         .maybeSingle();
@@ -550,69 +553,18 @@ export default function TeamDetailPage() {
         ) / reviews.length
       : 0;
 
-  const communication =
-    reviews.length > 0
-      ? reviews.reduce(
-          (
-            total,
-            review
-          ) =>
-            total +
-            Number(
-              review.communication_rating ||
-                0
-            ),
-          0
-        ) / reviews.length
-      : 0;
-
-  const professionalism =
-    reviews.length > 0
-      ? reviews.reduce(
-          (
-            total,
-            review
-          ) =>
-            total +
-            Number(
-              review.professionalism_rating ||
-                0
-            ),
-          0
-        ) / reviews.length
-      : 0;
-
-  const development =
-    reviews.length > 0
-      ? reviews.reduce(
-          (
-            total,
-            review
-          ) =>
-            total +
-            Number(
-              review.development_rating ||
-                0
-            ),
-          0
-        ) / reviews.length
-      : 0;
-
-  const payment =
-    reviews.length > 0
-      ? reviews.reduce(
-          (
-            total,
-            review
-          ) =>
-            total +
-            Number(
-              review.payment_rating ||
-                0
-            ),
-          0
-        ) / reviews.length
-      : 0;
+  // Compute the category display from this entitled review set, not from
+  // summary values that an older API might return without PAYIDX-1.
+  const teamRatingRows = canReadFullReviews ? reviews.filter(review => review.team_id === id) : [];
+  const reviewCategoryRatings = ([
+    {label:"Communication",key:"communication_rating"},
+    {label:"Professionalism",key:"professionalism_rating"},
+    {label:"Development",key:"development_rating"},
+    {label:"Payment",key:"payment_rating"},
+  ] as const).flatMap(({label,key}) => {
+    const {average} = summarizeRatedCategory(teamRatingRows, review => review[key]);
+    return average === null ? [] : [{label, value: average}];
+  });
 
   return (
     <main className="hc-entity-profile-page hc-team-entity-profile">
@@ -646,8 +598,7 @@ export default function TeamDetailPage() {
           <h2 id="hc-team-about-title">About {team.name}</h2>
           <p>{team.name} is a basketball club{team.city ? ` based in ${team.city}` : team.country ? ` based in ${team.country}` : ""}{league?.name || team.league_name ? `, competing in ${league?.name || team.league_name}` : ""}.</p>
           <dl className="hc-team-profile-facts">
-            <div><dt>League</dt><dd>{league?.name || team.league_name || "Not listed"}</dd></div>
-            <div><dt>Location</dt><dd>{[team.city,team.country].filter(Boolean).join(", ") || "Not listed"}</dd></div>
+            {directoryClubFacts({...team,league_name:league?.name||team.league_name}).map(fact=>{const leagueHref=fact.label==="League"?directoryLeagueHref("men",team.league_id):null;const website=fact.label==="Website"?directoryWebsite(team.website):null;return <div key={fact.label}><dt>{fact.label}</dt><dd>{leagueHref?<Link href={leagueHref}>{fact.value||"Open league profile"}</Link>:website?<a href={website} target="_blank" rel="noopener noreferrer">{fact.value}</a>:fact.value||"Not listed"}</dd></div>;})}
           </dl>
         </section>
         
@@ -666,7 +617,7 @@ export default function TeamDetailPage() {
               ["Communication", "communication_rating"],
               ["Playing time honesty", "playing_time_honesty_rating"],
             ] as const).map(([label, key]) => {
-              const summary = summarizeRatedCategory(reviews, review => review[key]);
+              const summary = summarizeRatedCategory(teamRatingRows, review => review[key]);
               return <div key={key} style={{display:"flex",justifyContent:"space-between",gap:12,padding:"8px 0",borderBottom:"1px solid var(--border, rgba(128,128,128,.2))"}}>
                 <span>{label}</span><strong>{summary.percentage === null ? "Not enough reviews yet" : `${summary.percentage}%`}</strong>
               </div>;
@@ -698,7 +649,7 @@ export default function TeamDetailPage() {
       <div id="team-fan-group-panel" role="tabpanel" aria-labelledby="team-fan-group-tab" hidden={activeProfileTab !== "fan-group"}><div id="fan-hq" className="hc-team-profile-community"><TeamFanGroupEntry teamId={team.id} /></div></div>
       <section className="hero" id="team-reviews-panel" role="tabpanel" aria-labelledby="team-reviews-tab" hidden={activeProfileTab !== "reviews"}>
             {canReadFullReviews ? (
-              <Surface as="div" className="hc-entity-trust-score hc-team-reviews-trust-strip"><TrustScoreDial score={trustScoreData?.score ?? null} explanation={trustScoreData?.explanation || (publicSummary.review_count > 0 ? t("trustScoreUnavailable") : t("noApprovedPlayerReviewsYet"))} reviewCount={trustScoreData?.reviewCount ?? publicSummary.review_count} verifiedReviewCount={trustScoreData?.verifiedReviewCount ?? 0} /><div className="hc-team-score-categories" aria-label="Category ratings">{([{label:"Communication",value:publicSummary.communication_rating},{label:"Professionalism",value:publicSummary.professionalism_rating},{label:"Development",value:publicSummary.development_rating},{label:"Payment",value:publicSummary.payment_rating}] as const).filter(item => item.value !== null).map(item => <span key={item.label}><small>{item.label}</small><strong>{Number(item.value).toFixed(1)}</strong></span>)}</div></Surface>
+              <Surface as="div" className="hc-entity-trust-score hc-team-reviews-trust-strip"><TrustScoreDial score={trustScoreData?.score ?? null} explanation={trustScoreData?.explanation || (publicSummary.review_count > 0 ? t("trustScoreUnavailable") : t("noApprovedPlayerReviewsYet"))} reviewCount={trustScoreData?.reviewCount ?? publicSummary.review_count} verifiedReviewCount={trustScoreData?.verifiedReviewCount ?? 0} /><div className="hc-team-score-categories" aria-label="Category ratings">{reviewCategoryRatings.map(item => <span key={item.label}><small>{item.label}</small><strong>{item.value.toFixed(1)}/5</strong></span>)}</div></Surface>
             ) : null}
             <div className="eyebrow">
               {accountType === "fan" ? "TEAM REVIEWS" : t("approvedReviewsHeading")}

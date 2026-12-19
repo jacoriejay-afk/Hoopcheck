@@ -14,9 +14,10 @@ test("account has an accessible Settings entry before the account-loading branch
 });
 
 test("settings prioritizes account navigation; Profile workspaces require verified HQ grants", () => {
-  const membership=settings.indexOf('nativeText(language,"membership")');
-  const device=settings.indexOf('nativeText(language,"device")');
-  assert.ok(membership>=0 && device>membership);
+  const accountSection=settings.indexOf('group(settingsSectionTitle(language,"account")');
+  const membership=settings.indexOf('ft("Manage membership")');
+  const device=settings.indexOf('devicePrivacyText(language, "haptics")',membership);
+  assert.ok(accountSection>=0 && membership>accountSection && device>membership);
   assert.match(settings, /useNativeAccount\(\)/);
   const account=readFileSync(new URL("../app/account.tsx",import.meta.url),"utf8");
   assert.match(account, /account\.workspaces\?\.owner \? <AccountRow[^\n]*"Owner HQ"[^\n]*"\/account\/owner-hq"/);

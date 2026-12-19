@@ -18,9 +18,9 @@ export default function ConnectionsScreen() {
   const theme = useEntryTheme(); const router = useRouter();
   const { account, loading: accountLoading, error: accountError, retry } = useNativeAccount();
   const uid = account?.user.id; const role = account?.user.accountType;
-  const { collection } = useLocalSearchParams<{ collection?: string }>();
+  const { collection, view } = useLocalSearchParams<{ collection?: string; view?: string }>();
   const kind = collectionKind(collection);
-  const [selectedMode, setMode] = useState<"following" | "followers">("following");
+  const [selectedMode, setMode] = useState<"following" | "followers">(view === "followers" ? "followers" : "following");
   const mode = kind ? "following" : selectedMode;
   const collectionDenied = kind === "players" && !canBrowsePlayers(role);
   const [revision, setRevision] = useState(0);
