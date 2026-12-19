@@ -20,6 +20,7 @@
       "fix/apple-id-token-intent-exchange": false,
       "fix/market-premium-hosted-owner": false,
       "fix/hoopstories-mobile-completion": false,
+      "fix/hoopstories-photo-actions": false,
       "fix/player-market-premium-gateway": false,
       "fix/mobile-experience-dec16": false,
       "fix/final-mobile-feature-visibility": false,

@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { readPhotoStories,publishPhotoStory,storyVisible,appendStoryPhoto,adjacentStoryId } from "../src/native/photoStories.ts";
+import { ownStoryPhoto, createStoryPhotoHandoff } from "../src/native/storyPhotoHandoff.ts";
+import { readFeedPhotoInMemory } from "../src/native/feedPhotoMemory.ts";
 import { resolveStoryPhoto } from "../src/native/storyPhotoReference.ts";
 const uid="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222";
 const now=new Date("2026-11-27T12:00:00Z"),id=n=>"33333333-3333-4333-8333-"+String(n).padStart(12,"0");
@@ -268,4 +270,56 @@ test("the native Story viewer uses the already-visible author's avatar with the 
  assert.doesNotMatch(viewer,/\.from\(|\.rpc\(|\bfetch\(/);
  assert.match(avatar,/safeAvatar\(url\)/);
  assert.match(avatar,/AvatarFallback name=\{name\}/);
+});
+
+
+test("Story photo actions require a live owner photo and a matching account-scoped handoff", () => {
+ const start = Date.parse("2026-11-27T13:00:00Z");
+ const row = { author_id: uid, id: id(3), image_url: photoRef, expires_at: new Date(start+600000).toISOString() };
+ const photo = ownStoryPhoto(uid,row,start);
+ assert.ok(photo);
+ assert.equal(ownStoryPhoto(other,row,start),null);
+ assert.equal(ownStoryPhoto(uid,{...row,video_url:"video"},start),null);
+ assert.equal(ownStoryPhoto(uid,{...row,image_url:"https://elsewhere.test/photo.jpg"},start),null);
+ const handoff = createStoryPhotoHandoff();
+ handoff.stage("opaque",photo,start);
+ assert.equal(handoff.read("opaque",other,start),null);
+ assert.equal(handoff.read("other",uid,start),null);
+ assert.deepEqual(handoff.read("opaque",uid,start),photo);
+ handoff.clear("opaque",other);
+ assert.deepEqual(handoff.read("opaque",uid,start+299999),photo);
+ assert.equal(handoff.read("opaque",uid,start+300000),null);
+ handoff.stage("opaque",photo,start);
+ handoff.clear("opaque",uid);
+ assert.equal(handoff.read("opaque",uid,start),null);
+});
+
+test("Story photo copy creation obeys the lower byte limit even without a content length", async () => {
+ const valid = new Uint8Array([0xff,0xd8,0xff,0x00]);
+ const response = bytes => async (uri,options) => {
+  assert.equal(options.redirect,"error");
+  assert.equal(options.credentials,"omit");
+  return new Response(bytes,{headers:{"content-type":"image/jpeg"}});
+ };
+ const signal = new AbortController().signal;
+ const copy = await readFeedPhotoInMemory("https://storage.test/photo.jpg",signal,response(valid),4);
+ assert.equal(copy.size,4);
+ await assert.rejects(readFeedPhotoInMemory("https://storage.test/photo.jpg",signal,response(valid),3),/unavailable/);
+});
+
+test("the Story dismissal happens before Chat handoff and Chat stages the photo for explicit sending", () => {
+ const story=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
+ const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
+ const chat=readFileSync(new URL("../app/messages.tsx",import.meta.url),"utf8");
+ assert.match(story,/visible=\{!chatTicket\}[\s\S]*?onDismiss=\{chatTicket\?openChat:undefined\}/);
+ assert.match(story,/removal=\{confirming\?/);
+ assert.match(viewer,/Math.max\(insets.top, screenInsets.top\)/);
+ assert.match(viewer,/testID="story-remove-confirmation"/);
+ assert.match(viewer,/const busy = operationBusy \|\| Boolean\(removal\)/);
+ const attach=chat.slice(chat.indexOf("async function attachStoryPhoto"),chat.indexOf("async function sendVoice"));
+ assert.match(attach,/selected.status !== "accepted"/);
+ assert.match(attach,/await verifyChatPeer\(userId,peer,signal\)/);
+ assert.match(attach,/prepareAttachmentMessage/);
+ assert.match(attach,/attempted:false/);
+ assert.doesNotMatch(attach,/deliverPendingMedia|sendAttachmentMessage/);
 });
