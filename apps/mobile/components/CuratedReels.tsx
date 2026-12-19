@@ -22,7 +22,7 @@ import { CuratedReelEngagement } from "./CuratedReelEngagement";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeReel } from "../src/native/nativeReelCatalog";
-import { canPreloadReel, eligibleCuratedReels, reelCatalogDeadline, reelPageMode, reelVerticalStep, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer";
+import { resolveAuthorizedReelStep, canUseSelectedReel, canPreloadReel, eligibleCuratedReels, reelCatalogDeadline, reelPageMode, reelVerticalStep, shouldRenewReelCatalog } from "../src/native/nativeReelViewer";
 
 type Props = { owner: string; origin: string; canWrite?: boolean; requestedReel?: string | null; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
@@ -44,9 +44,9 @@ function applyReelPlayerBuffer(player:VideoPlayer,selected:boolean){
 }
 
 /** Only the selected player has a surface. One silent neighbour can warm its in-memory HLS buffer. */
-function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight, onStep, selected, signal, onReady }: {
-  videoHeight:number; reel:CuratedNativeReel; authorizationDeadline:number; onFailure:()=>void; onStep:(delta:number)=>void;
-  selected:boolean; signal?:AbortSignal; onReady:(id:string,ready:boolean)=>void;
+function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight, onStep, selected, signal, onReady, selectionKey }: {
+  videoHeight:number; reel:CuratedNativeReel; authorizationDeadline:number; onFailure:()=>void; onStep:(delta:number,from:CuratedNativeReel,grant:AbortSignal|undefined,key:object)=>void; selectionKey:object;
+  selected:boolean; signal?:AbortSignal; onReady:(id:string,signal:AbortSignal,ready:boolean)=>void;
 }) {
   const {language}=useNativeLanguage();const ct=(key:ReelEditorKey)=>reelEditorText(language,key);
   const player = useVideoPlayer({ uri: reel.source.hlsUrl, contentType: "hls", useCaching: false }, p => {
@@ -66,22 +66,22 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight,
   useEffect(() => {
     const observe = (value: string) => {
       setPlaybackStatus(value);
-      if (selected) {
-        onReady(reel.id,value==="readyToPlay");
-        if (value === "error" && !signal?.aborted) onFailure();
+      if (signal && canUseSelectedReel(selected,signal,AppState.currentState,authorizationDeadline,reel.source.expiresAt,Date.now())) {
+        onReady(reel.id,signal,value==="readyToPlay");
+        if (value === "error") onFailure();
       }
     };
     const status = player.addListener("statusChange", event => observe(event.status));
     observe(player.status);
     return () => status.remove();
-  }, [player, selected, reel.id, onReady, onFailure, signal]);
+  }, [player, selected, reel.id, reel.source.expiresAt, authorizationDeadline, onReady, onFailure, signal]);
 
   // Layout cleanup silences the former active player before a warmed neighbour runs.
   useLayoutEffect(() => {
     const silence = () => { try { applyReelPlayerAudio(player,true); player.pause(); } catch { /* native release may have completed */ } };
     const synchronize = () => {
       const now = Date.now();
-      if (selected && !signal?.aborted && now < authorizationDeadline && shouldPlaySignedReel(playing && !holding, AppState.currentState, reel.source.expiresAt, now)) {
+      if (playing && !holding && canUseSelectedReel(selected, signal, AppState.currentState, authorizationDeadline, reel.source.expiresAt, now)) {
         applyReelPlayerAudio(player,muted);
         player.play();
       } else silence();
@@ -97,10 +97,10 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight,
   // When swiping backwards the former active reel may be the new silent neighbour.
   useEffect(() => { if(!selected){setMuted(true);setPlaying(true);setHolding(false);} },[selected]);
   const swipe=useMemo(()=>Gesture.Pan().enabled(Platform.OS!=="web"&&selected).activeOffsetY([-14,14]).failOffsetX([-20,20]).runOnJS(true)
-    .onEnd(({translationX,translationY,velocityY},success)=>{const delta=reelVerticalStep(translationX,translationY,velocityY);if(success&&delta)onStep(delta);}),[selected,onStep]);
+    .onEnd(({translationX,translationY,velocityY},success)=>{const delta=reelVerticalStep(translationX,translationY,velocityY);if(success&&delta)onStep(delta,reel,signal,selectionKey);}),[selected,onStep,reel,signal,selectionKey]);
+  const canInteract=()=>canUseSelectedReel(selected,signal,AppState.currentState,authorizationDeadline,reel.source.expiresAt,Date.now());
   function togglePlayback(){
-    const now=Date.now();
-    if(signal?.aborted||now>=authorizationDeadline||!shouldPlaySignedReel(true,AppState.currentState,reel.source.expiresAt,now))return;
+    if(!canInteract())return;
     setPlaying(value=>!value);
   }
   if (!selected) return null;
@@ -109,15 +109,16 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight,
       {/* SurfaceView can escape its scrolling parent and draw above controls on Android. */}
       <VideoView surfaceType={Platform.OS==="android"?"textureView":undefined} accessibilityLabel={socialAccessText(language,"videoPlayer")} player={player} style={{ width: "100%", height: videoHeight }} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} />
       <GestureDetector gesture={swipe} touchAction="none"><Pressable accessible={false} focusable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={StyleSheet.absoluteFill} delayLongPress={250} onLongPress={()=>{if(playing){haptic("tab");setHolding(true);}}} onPressOut={()=>setHolding(false)} onPress={togglePlayback}/></GestureDetector>
+        style={StyleSheet.absoluteFill} delayLongPress={250} onLongPress={()=>{if(playing&&canInteract()){haptic("tab");setHolding(true);}}} onPressOut={()=>setHolding(false)} onPress={togglePlayback}/></GestureDetector>
       {playbackStatus === "loading" || playbackStatus === "idle" ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center", gap: 6 }}><ActivityIndicator color="#F7F7F5" /><Text style={{color:"#F7F7F5", backgroundColor:"#171717", paddingHorizontal:10, paddingVertical:5, borderRadius:8}}>{ct("loadingVideo")}</Text></View> : null}
     </View>
     <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12 }}>{ct(!playing || holding ? "paused" : playbackStatus === "readyToPlay" ? "readyToPlay" : "preparingPlayback")}</Text>
     <GlassSurface navigation branded style={{flexDirection:stackActions?"column":"row",direction:nativeDirection(language),gap:8,padding:4}}>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(playing?"pauseReel":"playReel")} onPress={togglePlayback} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Ionicons name={playing?"pause":"play"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct(playing?"pauseReel":"playReel")}</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={ct(muted?"soundOn":"muteReel")} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,borderRadius:22,backgroundColor:theme.elevatedSurface}} onPress={() => {
-        applyReelPlayerAudio(player,!muted);
-        setMuted(!muted);
+        if(!canInteract())return;
+        // Let the fenced layout effect apply native audio on the next commit.
+        setMuted(value=>!value);
       }}><Ionicons name={muted?"volume-mute-outline":"volume-high-outline"} size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct(muted?"soundOn":"muteReel")}</Text></Pressable>
     </GlassSurface>
   </View>;
@@ -134,9 +135,13 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
   const [state, setState] = useState<CatalogState>({ kind: "loading" });
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const [readyId, setReadyId] = useState<string|null>(null);
+  const [ready, setReady] = useState<{id:string;signal:AbortSignal}|null>(null);
   const [unmetered, setUnmetered] = useState(false);
-  const onReady = useCallback((id:string,ready:boolean) => setReadyId(previous => ready ? id : previous===id ? null : previous), []);
+  const onReady = useCallback((id:string,signal:AbortSignal,isReady:boolean) => {
+    if(signal.aborted)return;
+    setReady(previous => isReady ? (previous?.id===id&&previous.signal===signal ? previous : {id,signal})
+      : previous?.id===id&&previous.signal===signal ? null : previous);
+  }, []);
   useEffect(() => {
     if (Platform.OS === "web") return;
     return NetInfo.addEventListener(connection => setUnmetered(canPreloadReel(connection)));
@@ -145,7 +150,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
   const currentController = useRef<AbortController | null>(null);
   const refresh = useCallback(() => {
     currentController.current?.abort();
-    setReadyId(null); setShareError(false); setState({ kind: "loading" }); setRevision(value => value + 1);
+    setReady(null); setShareError(false); setState({ kind: "loading" }); setRevision(value => value + 1);
   }, []);
   const fail = useCallback(() => {
     currentController.current?.abort();
@@ -160,14 +165,14 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
     let expiry: ReturnType<typeof setTimeout> | undefined;
     const invalidate = () => {
       controller.abort(); clearTimeout(expiry);
-      if (live) { setReadyId(null); setSelected(null); setState({ kind: "error" }); }
+      if (live) { setReady(null); setSelected(null); setState({ kind: "error" }); }
     };
     // Discard signed sources before reauthorization. Keep only the selected ID,
     // never the expired playback URL; a fresh catalog must independently allow it.
     const renew = (reason: "deadline" | "token-refresh") => {
       if (!shouldRenewReelCatalog(reason, live, controller.signal.aborted, AppState.currentState)) return;
       controller.abort(); clearTimeout(expiry);
-      setReadyId(null);
+      setReady(null);
       setState({ kind: "loading" });
       setRevision(value => value + 1);
     };
@@ -202,23 +207,25 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
   const index = Math.max(0, posts.findIndex(post => post.id === selected));
   const reel = posts[index];
   const reelId=reel?.id;
+  const selectionKey=useMemo(()=>({}),[reel]);
   const previous=posts[index-1], next=posts[index+1];
-  const swipeScope=useRef<{deadline:number;signal:AbortSignal;previous?:CuratedNativeReel;next?:CuratedNativeReel;hidden:readonly string[];excluded:readonly string[]}|null>(null);
+  const swipeScope=useRef<Parameters<typeof resolveAuthorizedReelStep>[0]>(null);
   useLayoutEffect(()=>{
-    swipeScope.current=state.kind==="ready"?{deadline:state.deadline,signal:state.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors}:null;
+    swipeScope.current=state.kind==="ready"&&reel?{reel,key:selectionKey,deadline:state.deadline,signal:state.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors}:null;
     return ()=>{swipeScope.current=null;};
-  },[state,previous,next,hiddenIds,excludedAuthors]);
-  // Read the current authorized scope at gesture dispatch, never in render.
-  const step = useCallback((delta: number) => {
-    const scope=swipeScope.current, dispatchTime=Date.now();
-    if (!scope || scope.deadline <= dispatchTime || AppState.currentState !== "active" || scope.signal.aborted) return;
-    const target = delta === 1 ? scope.next : delta === -1 ? scope.previous : undefined;
-    if (target && eligibleCuratedReels([target], scope.hidden, scope.excluded, dispatchTime).length) setSelected(target.id);
+  },[state,reel,previous,next,hiddenIds,excludedAuthors,selectionKey]);
+  // A native callback can arrive after the selected item or its grant changed.
+  const step = useCallback((delta:number,from:CuratedNativeReel,grant:AbortSignal|undefined,key:object) => {
+    const target=resolveAuthorizedReelStep(swipeScope.current,delta,from,grant,key,AppState.currentState,Date.now());
+    if (!target) return;
+    // Consume this scope synchronously before another tap/gesture can dispatch.
+    swipeScope.current=null;
+    setSelected(target.id);
   }, []);
   useEffect(()=>{if(reelId)setSelected(reelId);setShareError(false);},[reelId]);
   const deadline = state.kind === "ready" ? state.deadline : 0;
   const activeSignal = state.kind === "ready" ? state.signal : undefined;
-  const playerWindow = reel ? posts.slice(index,index+(unmetered && readyId===reel.id ? 2 : 1)) : [];
+  const playerWindow = reel ? posts.slice(index,index+(unmetered && activeSignal && ready?.signal===activeSignal && ready.id===reel.id ? 2 : 1)) : [];
   async function shareReel(){
     try {
       setShareError(false);
@@ -231,12 +238,12 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
       {playerWindow.map((item,offset) => {
         const mode=reelPageMode(index+offset,index,posts.length,state.kind==="ready",deadline,now);
         if(mode==="poster")return null;
-        return <SignedReelPlayer key={item.id + ":" + item.source.expiresAt} reel={item} selected={mode==="play"} signal={activeSignal} videoHeight={reelVideoHeight(viewerHeight ?? Math.min(height,360),fontScale)} authorizationDeadline={deadline} onFailure={fail} onStep={step} onReady={onReady} />;
+        return <SignedReelPlayer key={item.id + ":" + item.source.expiresAt} reel={item} selected={mode==="play"} signal={activeSignal} videoHeight={reelVideoHeight(viewerHeight ?? Math.min(height,360),fontScale)} authorizationDeadline={deadline} onFailure={fail} onStep={step} selectionKey={selectionKey} onReady={onReady} />;
       })}
       {reel.caption ? <Text style={{ color: theme.foreground, paddingHorizontal:16, fontSize:15, lineHeight:21 }}>{reel.caption}</Text> : null}
       <View style={{flexDirection:stackActions?"column":"row",gap:8,paddingHorizontal:12}}>
-        <Pressable accessibilityRole="button" accessibilityLabel={ct("previousReel")} accessibilityState={{disabled:index===0}} disabled={index===0} onPress={()=>step(-1)} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.elevatedSurface,opacity:index===0?.45:1}}><Ionicons name="chevron-up" size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct("previousReel")}</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={ct("nextReel")} accessibilityState={{disabled:index>=posts.length-1}} disabled={index>=posts.length-1} onPress={()=>step(1)} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.foreground,opacity:index>=posts.length-1?.45:1}}><Text style={{color:theme.background,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct("nextReel")}</Text><Ionicons name="chevron-down" size={20} color={theme.background}/></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={ct("previousReel")} accessibilityState={{disabled:index===0}} disabled={index===0} onPress={()=>step(-1,reel,activeSignal,selectionKey)} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.elevatedSurface,opacity:index===0?.45:1}}><Ionicons name="chevron-up" size={20} color={theme.foreground}/><Text style={{color:theme.foreground,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct("previousReel")}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={ct("nextReel")} accessibilityState={{disabled:index>=posts.length-1}} disabled={index>=posts.length-1} onPress={()=>step(1,reel,activeSignal,selectionKey)} style={{flex:stackActions?undefined:1,minWidth:0,paddingHorizontal:8,paddingVertical:6,minHeight:48,borderRadius:24,flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,backgroundColor:theme.foreground,opacity:index>=posts.length-1?.45:1}}><Text style={{color:theme.background,fontWeight:"700",minWidth:0,flexShrink:1,textAlign:"center"}}>{ct("nextReel")}</Text><Ionicons name="chevron-down" size={20} color={theme.background}/></Pressable>
       </View>
       <View style={{ flexDirection:"row",flexWrap:"wrap",gap:8,paddingHorizontal:12 }}>
         {activeSignal?<CuratedReelEngagement key={JSON.stringify([owner,reel.id,deadline,canWrite])} owner={owner} postId={reel.id} authorId={reel.authorId} expiresAt={Math.min(deadline,reel.source.expiresAt)} signal={activeSignal} canWrite={canWrite}/>:null}
