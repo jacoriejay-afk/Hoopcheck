@@ -41,19 +41,21 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true } = {}) {
-  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, now } = {}) {
+  const calls = { push: [], replace: [], reset: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
+  const stateListeners = new Set();
   const storage = path === "app/_layout.tsx" ? resumeStorage : careerStorage;
   let slot = 0;
   const router = { push: p => calls.push.push(p), replace: p => calls.replace.push(p) };
+  const navigation = { isReady: () => true, resetRoot: value => calls.reset.push(value) };
   function Stack() {}
   Stack.Screen = "Screen";
   const imports = name => {
     if (name.endsWith("/native/readDeadline")) return { readWithDeadline: async read=>read() };
     if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f, useContext: () => showGuestWelcome };
-    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: { addEventListener: () => ({ remove() {} }) }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
-    if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
+    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: { addEventListener: (_event, listener) => { stateListeners.add(listener); return { remove: () => stateListeners.delete(listener) }; } }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
+    if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useNavigationContainerRef: () => navigation, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
     if (name === "expo-font") return { useFonts: () => [fontsLoaded, null] };
     if (name === "expo-status-bar") return { StatusBar: "StatusBar" };
@@ -151,14 +153,14 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (/\.(png|ttf|webp)$/.test(name)) return 1;
     return require(name);
   };
-  const Component = compile(path, imports).default;
+  const Component = compile(path, imports, now ? { Date: class extends Date { static now() { return now(); } } } : {}).default;
   const tree = Component();
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
     const children = ["RootLayout", "ExploreDirectoryLink", "ReferenceCategories", "ReferenceSearchField"].includes(node.type?.name) ? node.type(node.props) : node.props?.children;
     return [node, ...[children].flat(Infinity).flatMap(nodes)];
   }
-  return { calls, effects, nodes: nodes(tree) };
+  return { calls, effects, nodes: nodes(tree), appState: value => stateListeners.forEach(listener => listener(value)) };
 }
 const profile = username => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { username } }) }) }) }) });
 
@@ -344,6 +346,28 @@ test("cold native launch restores only the current owner’s primary feed, after
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(f.calls.replace,[expected]);
   }
+});
+
+test("a 30-second iPhone absence resets the root stack and a cold relaunch goes to Home", async () => {
+  const state = [{ready:true,userId:"first",error:null}];
+  const resumeStorage = new Map([["hoopcheck:last-primary-route:first","/feed"]]);
+  let clock = Date.UTC(2026,11,19);
+  const options = {state,resumeStorage,now:()=>clock};
+  const warm = screen("app/_layout.tsx",{...options,segments:["feed"]});
+  warm.effects.forEach(effect=>effect());
+  warm.appState("background");
+  clock += 29_999;
+  warm.appState("active");
+  assert.deepEqual(warm.calls.reset,[]);
+  warm.appState("background");
+  clock += 30_000;
+  const cold = screen("app/_layout.tsx",{...options,segments:["index"]});
+  cold.effects.at(-3)();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(cold.calls.replace,["/dashboard"]);
+  warm.appState("active");
+  assert.deepEqual(warm.calls.reset,[{index:0,routes:[{name:"dashboard"}]}]);
+  assert.equal(resumeStorage.has("hoopcheck:last-background:first"),false);
 });
 
 test("an explicit destination arriving during the saved-route read wins the launch", async () => {

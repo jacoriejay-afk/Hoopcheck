@@ -24,7 +24,9 @@ test("both mobile group entry points keep the guarded composer and pending submi
  assert.match(channels,/\{composerVisible&&channel&&!composerOpen\?<Pressable testID="hoopgroups-open-composer"/);
  assert.match(channels,/\{composerVisible&&channel&&composerOpen\?<View testID="hoopgroups-composer"/);
  assert.match(channels,/Keyboard\.dismiss\(\);setComposerChannel\(null\);setAccentChannel\(null\);/);
- assert.match(channels,/if\(draft\.trim\(\)\) \{\s*Alert\.alert\("Discard your draft\?"/);
+ assert.match(channels,/useNativeDraft\("hoopgroups:draft:"\+\(channel\?\.id\?\?""\),draftOwner\)/);
+ assert.match(channels,/useNativeDraft\("hoopgroups:reply:"\+\(channel\?\.id\?\?""\),draftOwner\)/);
+ assert.match(channels,/composerVisible&&channel&&submitError\?<View testID="hoopgroups-submit-error"/);
  assert.match(channels,/accessibilityState=\{\{expanded:accentChannel===channel.id,disabled:!canCompose\}\}/);
  assert.match(channels,/onPress=\{\(\)=>\{setDraft\(next\);setAccentChannel\(null\);\}\}/);
  assert.match(channels,/onPress=\{\(\)=>void send\(\)\}.*Submit for review/);
