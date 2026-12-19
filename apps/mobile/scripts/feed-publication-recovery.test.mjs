@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createPublicationJournalObserver,resolvePublication,resolvePublicationDetails,recoveryMessage} from "../src/native/publicationReceiptCore.ts";
+import {createPublicationJournalObserver,createPublicationRecoveryGate,resolvePublication,resolvePublicationDetails,recoveryMessage} from "../src/native/publicationReceiptCore.ts";
 const key="10000000-0000-4000-8000-000000000001",origin="https://example.invalid";
 test("checking a missing receipt does not request cancellation",async()=>{
  const result=await resolvePublication(origin,"fixture",key,false,async(_url,options)=>{
@@ -35,4 +35,21 @@ test("publication journal distinguishes pending, unavailable, working and cleare
  read=()=>new Promise(done=>{resolve=done;});
  const afterBlur=view.refresh();view.close();resolve(null);await afterBlur;
  assert.equal(states.at(-1),"working");
+});
+
+test("a previously removed publication can be checked once without cancelling or retrying a missing receipt",async()=>{
+ const check=createPublicationRecoveryGate(),owner="11111111-1111-4111-8111-111111111111";
+ assert.equal(check(owner,true,"working",false),false);
+ assert.equal(check(owner,true,"pending",false),true);
+ assert.equal(check(owner,true,"working",true),false);
+ assert.equal(check(owner,true,"pending",false),false);
+ const state=await resolvePublication(origin,"fixture",key,false,async(_,options)=>{
+  assert.equal(JSON.parse(options.body).cancel_missing,false); return Response.json({publication_id:key,state:"removed"});
+ });
+ assert.equal(state,"removed");
+ assert.equal(check(owner,true,"ready",false),false);
+ assert.equal(check(owner,true,"pending",true),false);
+ assert.equal(check(owner,true,"pending",false),true);
+ assert.equal(check(owner,false,"pending",false),false);
+ assert.equal(check(owner,true,"pending",false),true);
 });
