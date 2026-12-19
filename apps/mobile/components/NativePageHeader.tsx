@@ -28,7 +28,7 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack, 
   return <View testID="native-page-header" pointerEvents={overlay ? "box-none" : undefined} style={{ paddingTop: insets.top + theme.spacing.xs, paddingBottom: theme.spacing.xs,
     paddingLeft: Math.max(theme.spacing.sm, insets.left), paddingRight: Math.max(theme.spacing.sm, insets.right), backgroundColor: overlay ? "transparent" : theme.background }}>
     {overlay ? <View pointerEvents="none" accessible={false} style={{position:"absolute",top:0,left:0,right:0,height:insets.top,backgroundColor: theme.background}}/> : null}
-    <View style={{width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center",borderRadius:24,backgroundColor:theme.background}}>
+    <View testID="native-page-header-backdrop" style={{width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center",borderRadius:24,backgroundColor:Platform.OS==="ios"?"transparent":theme.background}}>
     <GlassSurface navigation branded fixedBackdrop clearChrome edgeTracer={active?"header":false} solid={Platform.OS==="android"} style={{ minHeight: theme.touch.prominent, width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center",...(Platform.OS==="android"?{borderWidth:0,borderRadius:0}:{borderRadius:24}),
       flexDirection: "row", direction:rtl?"rtl":"ltr", alignItems: "center", paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, gap: theme.spacing.xs }}>
       {onBack ? <View style={{ width: navigation.touchTarget,flexShrink:0 }}> <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")}

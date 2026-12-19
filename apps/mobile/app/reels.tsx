@@ -1,4 +1,5 @@
-import { ScrollView } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
+import { NativePageHeader } from "../components/NativePageHeader";
 import { BrandHeading } from "../components/BrandHeading";
 import { AppText as Text } from "../components/AppText";
 import { Button } from "../src/primitives";
@@ -22,10 +23,13 @@ export default function ReelsScreen() {
 /** Public, status-only pause: never mounts Feed or starts catalog/media reads. */
 function ReelsUnavailable(){
   const router=useRouter(),theme=useEntryTheme(),{language}=useNativeLanguage();
-  return <ScrollView testID="hoopreels-rollout-hold" style={{flex:1,backgroundColor:theme.background}}
+  const goBack=()=>{if(router.canGoBack())router.back();else router.replace("/feed");};
+  return <View style={{flex:1,backgroundColor:theme.background}}>
+    {Platform.OS!=="web"?<NativePageHeader title="HoopReels" onBack={goBack}/>:null}
+    <ScrollView testID="hoopreels-rollout-hold" style={{flex:1,backgroundColor:theme.background}}
     contentContainerStyle={{flexGrow:1,justifyContent:"center",alignItems:"center",gap:16,padding:24,paddingBottom:112}}>
-    <BrandHeading accessibilityRole="header">HoopReels</BrandHeading>
+    {Platform.OS==="web"?<BrandHeading accessibilityRole="header">HoopReels</BrandHeading>:null}
     <Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>HoopReels playback isn’t available in this build yet.</Text>
-    <Button secondary onPress={()=>{if(router.canGoBack())router.back();else router.replace("/feed");}}>{router.canGoBack()?"Back":reelViewerText(language,"openFeed")}</Button>
-  </ScrollView>;
+    <Button secondary onPress={goBack}>{router.canGoBack()?"Back":reelViewerText(language,"openFeed")}</Button>
+  </ScrollView></View>;
 }

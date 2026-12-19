@@ -47,7 +47,8 @@ test("skeleton is neutral and the startup shield remains in place", () => {
   assert.match(skeleton, /pointerEvents="none"/);
   assert.match(root, /<StartupHomeSkeleton decorative \/>/);
   assert.match(lock, /<Modal visible=\{true\}/);
-  assert.match(lock, /!authReady \? <StartupHomeSkeleton \/> : <AppOpening ready=\{false\} \/>/);
+  assert.match(lock, /<StartupHomeSkeleton \/>/);
+  assert.doesNotMatch(lock, /<AppOpening/);
   assert.match(root, /const pushOwner = .*framePassed.*sessionReady.*!session.error.*!session.pendingSocialSignup/);
   assert.match(root, /<NativeChatPush owner=\{pushOwner\} \/>/);
   assert.match(root, /<NativeAdminPush owner=\{pushOwner\} \/>/);
