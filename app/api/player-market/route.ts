@@ -72,7 +72,7 @@ export async function POST(request:Request){
   return {authenticated:true as const,role:profile.data.account_type,owner:data.user.id};
  }
  const result=await executeMarketRequest({
-  enabled,token,payload,
+  enabled,scoutBoardEnabled:process.env.PLAYER_MARKET_SCOUT_BOARD_ENABLED==="true",token,payload,
   authenticate:async (jwt:string)=>{
    state.initiating=await authorize(jwt);return state.initiating;
   },
