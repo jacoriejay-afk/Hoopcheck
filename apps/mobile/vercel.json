@@ -209,9 +209,10 @@
       "fix/ios-glass-underlays": false,
       "fix/hoopcheck-motion-edges": false,
       "fix/hoopstory-viewer-avatar": false,
+      "feature/hoopstories-private-interaction-review": false,
       "perf/flagship-speed-foundation": false,
       "fix/hoopgroups-role-posting": false,
-      "feature/hoopstories-private-interaction-review": false
+      "feature/hoopgroups-photo-evidence-review": false
     }
   }
 }
