@@ -20,6 +20,7 @@
       "polish/connected-social-experience": false,
       "main": false,
       "fix/player-signup-current-team": false,
+      "fix/native-30s-home-resume": false,
       "fix/player-career-spotlight-prompt": false,
       "fix/permanent-profile-pins": false,
       "fix/analytics-minimize-existing-web-page-view": false,
