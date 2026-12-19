@@ -291,7 +291,7 @@ test('signed-in welcome does not expose registration role or change account role
   const tree=await render(load('Onboarding',state),{signedIn:true});
   await pressLabel(tree,'Continue');
   assert.equal(tree.root.findAllByType('Switch').length,1);
-  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,2);
+  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,3);
   await pressLabel(tree,'Enter HoopCheck');
   assert.equal(writes.length,1);
   assert.equal(Object.hasOwn(writes[0],'role'),false);

@@ -197,7 +197,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
       <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12 + headerInset, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
         {loading ? <ContentLoadingPlaceholder variant="profile" label="Loading player profile" /> : error ? (
           <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/career-history")}>Manage Career Passport</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>
-        ) : player && passportPreview ? <PlayerPassport player={player} inline /> : player ? (
+        ) : player && passportPreview ? <><PlayerPassport player={player} inline />{activeScreen && !offline ? <PlayerCareer key={`${viewerId}:${player.id}:passport-preview`} playerId={player.id} viewer={viewer} passportOnly /> : null}</> : player ? (
           <>
             <View style={styles.hero}>
               <View style={{width:"100%",gap:theme.spacing.sm}}>
@@ -246,6 +246,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
                 <Button secondary onPress={() => router.push("/account/career-history")}>{nativeCareerClaimsEnabled?"Add or verify past teams":"Manage Career Passport"}</Button>
               </> : null}
               {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
+            {profileTab==="Career Passport" && activeScreen && !offline ? <PlayerCareer key={`${viewerId}:${player.id}:passport`} playerId={player.id} viewer={viewer} passportOnly /> : null}
             </GlassCard></View>
             <View style={{display:profileTab==="Overview"?"flex":"none"}}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENTS_ENABLED==="true"&&profileTab==="Overview"&&activeScreen&&!offline&&account?.user.id===viewerId?<NativePlayerAchievements viewer={viewerId} player={player.id}/>:null}
@@ -268,7 +269,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
             </GlassCard>
             </View><View style={{display:profileTab==="Career"?"flex":"none"}}>
             <OwnAffiliations key={`${viewerId}:${player.id}`} profileId={player.id} />
-            <PlayerCareer key={`${viewerId}:${player.id}`} playerId={player.id} viewer={viewer} />
+            {profileTab==="Career" && activeScreen && !offline ? <PlayerCareer key={`${viewerId}:${player.id}:career`} playerId={player.id} viewer={viewer} /> : null}
             {activeScreen && player.id === viewerId && account?.user.id === viewerId && account.user.accountType === "player" && account.tier === "premium" ? <PrivateContractCountdown key={viewerId} /> : null}
             </View></SwipePanel>
             {player.id !== viewerId ? <GlassCard style={styles.reportCard}>
