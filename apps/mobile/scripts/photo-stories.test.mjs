@@ -194,7 +194,7 @@ test("social story rings only render authorized visible rows and preserve the gu
  const media=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
  assert.ok(media.includes("story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.(postId)"));
  assert.ok(cam.includes("await publishPhotoStory("));
- assert.ok(cam.includes("storyUnconfirmed||publicationBlocked||originReviewRequired"));
+ assert.ok(cam.includes("storyUnconfirmed||storyPublished||publicationBlocked||originReviewRequired"));
  });
 
 test("only rendered authorized exact Story media can create a private viewed receipt",()=>{
