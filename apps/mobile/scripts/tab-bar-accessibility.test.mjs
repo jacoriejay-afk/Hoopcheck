@@ -1,3 +1,4 @@
+import {createFeedDockRetapBus} from "../src/native/feedTabRetap.ts";
 import {tipOffFinish} from "../src/native/tipOffPalette.ts";
 import {hoopCamDockState} from "../src/native/hoopCamDockState.ts";
 import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
@@ -27,6 +28,9 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
   const navigations = [];
   const alerts = [];
   const feedback = [];
+  const retaps = [];
+  const feedDockRetap=createFeedDockRetapBus();
+  feedDockRetap.register("fixture-owner",()=>{retaps.push("fixture-owner");return true;});
   const animations = [];
   const exports = {};
   let status={path,accountType,loading,securityOwner:"fixture-owner",phase:"ready"};
@@ -84,6 +88,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     },
     '../src/motion/Provider': { useMotionSetting: () => reduceMotion },
     '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
+    '../src/native/feedTabRetap': {feedDockRetap},
     '../src/native/haptics': { useHaptics: () => value => feedback.push(value) },
     '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', finish: tipOffFinish(false,platform), chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', button: '#f60', onButton: '#000', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
     '../src/native/useHoopChatUnread': { useHoopChatUnread: () => unread },
@@ -99,7 +104,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
   const element=()=>React.createElement(Status.Provider,{value:status},React.createElement(exports.TabBar));
   await act(async () => { tree = create(element()); });
   async function update(values){status={...status,...values};await act(async()=>tree.update(element()));}
-  return { tree, navigations, alerts, animations, feedback, update };
+  return { tree, navigations, alerts, animations, feedback, update, retaps };
 }
 
 
@@ -224,6 +229,18 @@ test("custom dock retains its center camera and chat, selects Feed and keeps den
   }
 });
 
+
+test("reselecting the exact native Feed dock sends only to its ready owner",async()=>{
+ const {tree,navigations,retaps,update}=await render("player","/feed","ios",0,false,{layout:"chat-feed"});
+ try{
+  const press=()=>tree.root.findByProps({testID:"orange-dock-feed"}).props.onPress();
+  await act(async()=>press());
+  assert.deepEqual(retaps,["fixture-owner"]);assert.deepEqual(navigations,[]);
+  await update({phase:"loading"});
+  await act(async()=>press());
+  assert.deepEqual(retaps,["fixture-owner"]);assert.deepEqual(navigations,[]);
+ }finally{await act(async()=>tree.unmount());}
+});
 
 test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on the dock", async()=>{
   for (const reduceTransparency of [false,true]){
