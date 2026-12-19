@@ -1,6 +1,13 @@
 // A true native background trip, not an inactive interruption (Face ID,
 // permission prompts, Control Center, or a purchase sheet), drives this policy.
 const resumeResetMs = 30_000;
+export const backgroundTimestampKey = (owner: string) => "hoopcheck:last-background:" + owner;
+
+export function primaryRouteAfterColdStart(saved: string | null, backgrounded: string | null, now: number) {
+  const timestamp = backgrounded && /^\d{1,16}$/.test(backgrounded) ? Number(backgrounded) : null;
+  const awayLongEnough = timestamp !== null && Number.isSafeInteger(timestamp) && timestamp > 0 && now - timestamp >= resumeResetMs;
+  return saved === "/feed" && !awayLongEnough ? "/feed" : "/dashboard";
+}
 const memberAreas = new Set(["dashboard","team-hub","fan-live","notifications","messages","feed-welcome","hoopgroups","feed","fan-feed","reels","account","search","teams","womens","leagues","players","player-market","coaches","settings","membership","pre-sign","connections","hoopworld"]);
 export type ForegroundScope = { owner: string | null; pathname: string; routeVersion: number };
 export function createForegroundHomeReset() {

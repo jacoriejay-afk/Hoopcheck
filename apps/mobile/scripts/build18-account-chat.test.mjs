@@ -4,7 +4,7 @@ import {test} from "node:test";
 const read = p=>readFileSync(new URL(p,import.meta.url),"utf8");
 test("Chat avoids showing empty and error states together and hides inbox actions inside a thread",()=>{
  const chat=read("../app/messages.tsx");
- assert.match(chat,/!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length/);
+ assert.match(chat,/!opened&&effectiveFilter!=="groups"&&!inboxPending&&!offline&&!error&&!matchingThreads.length/);
  assert.match(chat,/!opened \? <View testID="hoopchat-inbox-heading"/);
  assert.match(chat,/!opened&&effectiveFilter!=="groups"&&serverInboxEnabled&&\(requests.length>0\|\|serverPage>1/);
  assert.match(chat,/!opened&&effectiveFilter!=="groups"&&!serverInboxEnabled&&\(requests.length>0\|\|inboxMore\)/);
