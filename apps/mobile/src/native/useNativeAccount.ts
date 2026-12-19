@@ -83,6 +83,18 @@ function useAccountRequest() {
     const current = generation.current;
     const requestIdentity = !offline && security.phase === "ready" && security.owner ? { owner: security.owner, generation: current } : null;
     pending.current = requestIdentity;
+    // MFA and reachability resolve before this request is eligible. Do not
+    // publish an artificial failure, start a timeout, or clear the loading UI
+    // while the shared security provider is still restoring the session.
+    if (!requestIdentity) {
+      quietOwner.current = null;
+      lastCheck.current = null;
+      setAccount(null);
+      setLoading(security.phase === "loading" && !offline);
+      setError(offline ? "Reconnect to verify your account and membership."
+        : security.phase === "error" ? security.error : "");
+      return;
+    }
     const keepVerifiedAccount = requestIdentity !== null && quietOwner.current === requestIdentity.owner;
     quietOwner.current = null;
     lastCheck.current = null;
@@ -104,10 +116,7 @@ function useAccountRequest() {
     const recordStage: RecordBootstrapStage = value => { stage = value; };
     const load = async () => {
       try {
-        if (offline) throw new Error("Offline");
-        if (security.phase !== "ready") throw new Error("Finish security verification first");
-        const owner = security.owner;
-        if (!owner) throw new Error("Finish security verification first");
+        const owner = requestIdentity.owner;
         // Validate the whole initial-session -> bearer request -> refreshed-session
         // sequence. Supabase may rotate the token while preserving this owner.
         const result = await loadNativeAccountForSession(
@@ -152,12 +161,13 @@ function useAccountRequest() {
     };
     void load();
     return () => { active = false; if (pending.current === requestIdentity) pending.current = null; clearTimeout(deadline); controller.abort(); };
-  }, [offline, revision, refresh, security.phase, security.owner]);
+  }, [offline, revision, refresh, security.phase, security.owner, security.error]);
   // The security owner can change before the account request effect runs.
   // Never render the previous account's entitlements or private workspace grants.
   const verifiedAccount = !offline && security.phase === "ready" && account?.user.id === security.owner ? account : null;
-  return useMemo(() => ({ account: verifiedAccount, loading, error, retry, refreshOnFocus }),
-    [verifiedAccount, loading, error, retry, refreshOnFocus]);
+  const verifying = loading || (!offline && security.phase === "loading");
+  return useMemo(() => ({ account: verifiedAccount, loading: verifying, error, retry, refreshOnFocus }),
+    [verifiedAccount, verifying, error, retry, refreshOnFocus]);
 }
 
 const AccountContext = createContext<ReturnType<typeof useAccountRequest>>({ account: null, loading: true, error: "", retry: () => {}, refreshOnFocus: () => {} });
