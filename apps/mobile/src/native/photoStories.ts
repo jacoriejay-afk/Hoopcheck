@@ -22,8 +22,9 @@ export function adjacentStoryId(rows:readonly Story[],selected:string,direction:
  return visible[index+direction]?.id??null;
 }
 function cursorValid(cursor:StoryCursor){return isFeedId(cursor.id)&&/^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(cursor.created_at)&&Number.isFinite(Date.parse(cursor.created_at));}
-export async function readPhotoStories(client:SupabaseClient,uid:string,signal:AbortSignal,cursor?:StoryCursor,now=new Date(),allowCommunity=communityPhotoStoriesEnabled,allowReviewedVideo=false){
- if(!isFeedId(uid)||(cursor&&!cursorValid(cursor))||signal.aborted)throw Error("Invalid Story request.");
+type StoryReadScope = {own:true} | {id:string};
+export async function readPhotoStories(client:SupabaseClient,uid:string,signal:AbortSignal,cursor?:StoryCursor,now=new Date(),allowCommunity=communityPhotoStoriesEnabled,allowReviewedVideo=false,scope?:StoryReadScope){
+ if(!isFeedId(uid)||(cursor&&!cursorValid(cursor))||(scope&&"id" in scope&&(cursor||!isFeedId(scope.id)))||signal.aborted)throw Error("Invalid Story request.");
  const session=await client.auth.getSession();
  if(session.error||session.data.session?.user.id!==uid||signal.aborted)throw Error("Verify your account.");
  const token=session.data.session.access_token,header="Bearer "+token;
@@ -32,6 +33,7 @@ export async function readPhotoStories(client:SupabaseClient,uid:string,signal:A
  let query=client.from("feed_posts").select("id,author_id,body,image_url,image_urls,video_url,post_kind,status,community_visible,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey(display_name,avatar_url,avatar_moderation_status)")
  .eq("status","approved").eq("post_kind","story").gt("expires_at",now.toISOString())
  .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(21).setHeader("Authorization",header).abortSignal(signal);
+ if(scope)query="own" in scope?query.eq("author_id",uid):query.eq("id",scope.id);
  if(!allowReviewedVideo)query=query.is("video_url",null);
  if(!allowCommunity)query=query.eq("community_visible",false);
  if(cursor)query=query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
@@ -40,7 +42,7 @@ export async function readPhotoStories(client:SupabaseClient,uid:string,signal:A
    const result=await query;
    if(signal.aborted||result.error||!Array.isArray(result.data)||result.data.length>21)throw Error("Stories unavailable.");
    const rows=result.data;
-   if(rows.some(row=>!cursorValid(row)||!isFeedId(row.author_id))||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error("Invalid Story response.");
+   if(rows.some(row=>!cursorValid(row)||!isFeedId(row.author_id)||(scope&&("own" in scope?row.author_id!==uid:row.id!==scope.id)))||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error("Invalid Story response.");
    const page=rows.slice(0,20);
    const archives=page.length?await client.from("feed_post_archives").select("post_id").eq("user_id",uid).in("post_id",page.map(row=>row.id)).setHeader("Authorization",header).abortSignal(signal):{data:[],error:null};
    return {rows,page,archives};

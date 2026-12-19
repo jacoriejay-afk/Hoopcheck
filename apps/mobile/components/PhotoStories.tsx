@@ -55,7 +55,21 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),12000);
   try{
    const page=await readPhotoStories(supabase,uid,abort.signal,cursor,new Date(),communityPhotoStoriesEnabled,reviewedPublicationEnabled);
-   if(alive.current&&!abort.signal.aborted){setRows(previous=>cursor?[...new Map([...previous,...page.stories].map(row=>[row.id,row])).values()]:page.stories);setNext(page.next);setNow(Date.now());if(!cursor&&initialEntry.current){const id=initialEntry.current;initialEntry.current=undefined;if(page.stories.some(row=>row.id===id&&storyVisible(row)))setSelected(id);}}
+   if(!alive.current||abort.signal.aborted)return;
+   const id=!cursor?initialEntry.current:undefined;
+   let stories=page.stories;
+   if(id&&!stories.some(row=>row.id===id&&storyVisible(row))){
+    const exact=await readPhotoStories(supabase,uid,abort.signal,undefined,new Date(),communityPhotoStoriesEnabled,reviewedPublicationEnabled,{id});
+    if(!alive.current||abort.signal.aborted)return;
+    stories=[...new Map([...stories,...exact.stories].map(row=>[row.id,row])).values()];
+   }
+   setRows(previous=>cursor?[...new Map([...previous,...stories].map(row=>[row.id,row])).values()]:stories);
+   setNext(page.next);setNow(Date.now());
+   if(id){
+    initialEntry.current=undefined;
+    if(stories.some(row=>row.id===id&&storyVisible(row)))setSelected(id);
+    else setMessage("This Story is no longer available.");
+   }
   }catch(error){if(alive.current){setRows([]);setSelected(null);setNext(null);setMessage(error instanceof Error?error.message:"Stories unavailable.");}}
   finally{clearTimeout(deadline);locked.current=false;if(alive.current){if(!cursor)setRailLoaded(true);setBusy(false);}}
  },[uid]);

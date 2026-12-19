@@ -12,6 +12,8 @@ function fixture(changed=false,beforeResponse=async()=>{}){
  const calls=[];let sessions=0;
  const db=createClient("https://fixture.supabase.co","fixture",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:async input=>{
  const url=new URL(String(input));calls.push(url);await beforeResponse(url);
+ if(url.pathname.endsWith("/feed_posts")&&url.searchParams.has("id"))return Response.json([row(70)].filter(item=>"eq."+item.id===url.searchParams.get("id")));
+ if(url.pathname.endsWith("/feed_posts")&&url.searchParams.has("author_id"))return Response.json([row(70)].filter(item=>"eq."+item.author_id===url.searchParams.get("author_id")));
  if(url.pathname.endsWith("/feed_posts"))return Response.json([row(0),{...row(1),author_id:other,image_url:photoRef.replace(uid,other),image_urls:[photoRef.replace(uid,other)]},{...row(2),community_visible:true},{...row(3),expires_at:"2026-11-27T11:00:00Z"},{...row(4),post_kind:"discussion"},row(5),{...row(6),status:"pending"},{...row(7),image_urls:[photoRef,photoRef]},{...row(8),image_url:"https://example.test/photo.jpg",image_urls:["https://example.test/photo.jpg"]}]);
  if(url.pathname.endsWith("/user_blocks"))return Response.json([{blocked_id:other}]);
  if(url.pathname.endsWith("/feed_post_archives"))return Response.json([{post_id:id(5)}]);
@@ -192,7 +194,7 @@ test("social story rings only render authorized visible rows and preserve the gu
  const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8"),home=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8"),feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8"),ui=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8"),cam=readFileSync(new URL("../components/MediaPostComposer.tsx",import.meta.url),"utf8");
  assert.ok(rail.includes("readPhotoStories(supabase,uid,abort.signal"));
  assert.ok(rail.includes("page?.owner===uid"));
- assert.ok(home.includes("photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed"));
+ assert.doesNotMatch(home,/HoopStoriesRail|HoopStoriesHeld/);
  assert.ok(feed.includes("!photoStoriesEnabled||!uid||!canRead||!blocksVerified"));
  assert.ok(ui.includes('presentationStyle="fullScreen"'));
 
@@ -249,7 +251,7 @@ test("held HoopStories stays discoverable to authorized readers without a data r
  const home=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
  const held=readFileSync(new URL("../components/HoopStoriesHeld.tsx",import.meta.url),"utf8");
- assert.match(home,/!photoStoriesEnabled&&currentAccount\?\.features.canReadHoopFeed&&!searchOpen\?<HoopStoriesHeld/);
+ assert.doesNotMatch(home,/HoopStoriesRail|HoopStoriesHeld/);
  assert.match(feed,/!photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified \?[^\n]*<HoopStoriesHeld/);
  assert.match(feed,/photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified \?[^\n]*<HoopStoriesRail/);
  assert.match(held,/Not available in this version\./);
@@ -268,4 +270,22 @@ test("the native Story viewer uses the already-visible author's avatar with the 
  assert.doesNotMatch(viewer,/\.from\(|\.rpc\(|\bfetch\(/);
  assert.match(avatar,/safeAvatar\(url\)/);
  assert.match(avatar,/AvatarFallback name=\{name\}/);
+});
+
+test("opening Your Story is independent of the network page and addition keeps a separate control",async()=>{
+ const {db,calls}=fixture(),signal=new AbortController().signal;
+ const network=await readPhotoStories(db,uid,signal,undefined,now);
+ assert.equal(network.stories.some(story=>story.id===id(70)),false);
+ const own=await readPhotoStories(db,uid,signal,undefined,now,false,false,{own:true});
+ assert.deepEqual(own.stories.map(story=>story.id),[id(70)]);
+ const exact=await readPhotoStories(db,uid,signal,undefined,now,false,false,{id:id(70)});
+ assert.deepEqual(exact.stories.map(story=>story.id),[id(70)]);
+ assert.equal((await readPhotoStories(db,uid,signal,undefined,now,false,false,{id:id(71)})).stories.length,0);
+ assert.ok(calls.some(url=>url.searchParams.get("id")==="eq."+id(70)));
+ const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8");
+ assert.match(rail,/row.author_id===uid\?row:unseen\?\?row/);
+ assert.match(rail,/hoopstories-create-more[^\n]*onPress=\{create\}/);
+ const viewer=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
+ assert.match(viewer,/readPhotoStories[^\n]*,\{id\}\)/);
+ assert.match(viewer,/stories\.some\(row=>row\.id===id&&storyVisible\(row\)\)\)setSelected\(id\)/);
 });
