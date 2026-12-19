@@ -70,3 +70,26 @@ test("new clients are held by independent flags, never populate legacy consent o
  assert.match(shared,/schema:"public",table:"hoop_dm_signals",filter:"member_id=eq."\+owner/);
  assert.match(shared,/if\(last\)serverCursor.current=last/);
 });
+test("checking a peer does not send a request; explicit send has no message content",async()=>{
+ const f=fixture(),api=exports.directMessagesClient(f.client,owner);
+ f.setResponse({kind:"available",member_id:peer});
+ assert.deepEqual(await api.request(peer,false),{kind:"available",member:peer});
+ f.setResponse({kind:"sent",member_id:peer});
+ assert.deepEqual(await api.request(peer,true),{kind:"sent",member:peer});
+ assert.deepEqual(f.observed.map(([name,args])=>[name,args]),[
+  ["hoop_dm_request_open",{p_member_id:peer,p_send:false}],["hoop_dm_request_open",{p_member_id:peer,p_send:true}]
+ ]);
+ f.setResponse({kind:"sent",member_id:peer,conversation_id:thread});
+ await assert.rejects(api.request(peer,true),/could not be verified/);
+});
+test("requests use exact recipient actions and lose access when the account changes",async()=>{
+ const f=fixture(),api=exports.directMessagesClient(f.client,owner);
+ f.setResponse([{request_id:message,member_id:peer,display_name:"Pro Hooper",direction:"incoming",created_at:date}]);
+ assert.equal((await api.requests())[0].id,message);
+ f.setResponse({kind:"direct",member_id:peer,conversation_id:thread});
+ assert.equal((await api.respond(message,"accept")).id,thread);
+ assert.deepEqual(f.observed[1],["hoop_dm_request_respond",{p_request_id:message,p_action:"accept"},"Authorization","Bearer session-token"]);
+ f.switch();
+ await assert.rejects(api.requests(),/Sign in/);
+ assert.equal(f.observed.length,2);
+});
