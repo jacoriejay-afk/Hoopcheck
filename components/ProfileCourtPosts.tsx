@@ -9,6 +9,7 @@ import {getEffectiveMembership} from "../lib/billing/client-membership";
 import {getHoopCheckEntitlements} from "../lib/membership-tier";
 import {useProfileFeed} from "../lib/social/use-profile-feed";
 import HoopFeedPrivateMedia from "./HoopFeedPrivateMedia";
+import {withProfilePinsFirst} from "../lib/hoopfeed/profile-pins";
 
 /** Existing feed entitlements and RLS remain the gate for profile posts. */
 export default function ProfileCourtPosts({profileId}:{profileId:string}) {
@@ -49,12 +50,12 @@ function VisibleProfilePosts({viewerId,profileId}:{viewerId:string;profileId:str
     <header><h2>Posts</h2>{viewerId===profileId&&<Link href="/feed#compose">Create post</Link>}</header>
     {feed.loading?<p role="status">Loading posts…</p>:feed.failed?<button type="button" className="btn" onClick={feed.retry}>Retry posts</button>:<>
       {feed.posts.length===0&&<p className="muted">No visible posts on this page.</p>}
-      <div className="hc-profile-court-grid">{feed.posts.map(post=>{
+      <div className="hc-profile-court-grid">{withProfilePinsFirst(feed.posts).map(post=>{
         const photo=post.image_urls?.[0]||post.image_url;
         const caption=post.body?.trim()||(photo?"Photo":post.video_url?"Video":"HoopFeed post");
         return <article key={post.id}>
           {photo&&<HoopFeedPrivateMedia postId={post.id} reference={photo} kind="image" alt="HoopFeed photo"/>}
-          <Link href={"/feed#post-"+post.id} aria-label={"Open post: "+caption}><span className="hc-profile-court-caption">{caption}</span><small>Open post <span aria-hidden="true">↗</span></small></Link>
+          <Link href={"/feed#post-"+post.id} aria-label={"Open post: "+caption}>{post.is_pinned===true&&<small>Pinned</small>}<span className="hc-profile-court-caption">{caption}</span><small>Open post <span aria-hidden="true">↗</span></small></Link>
         </article>;
       })}</div>
       <div className="hc-profile-court-paging">{feed.isOlder&&<button type="button" className="btn" onClick={feed.latest}>Latest posts</button>}{feed.hasNext&&<button type="button" className="btn" onClick={feed.older}>Older posts</button>}</div>
