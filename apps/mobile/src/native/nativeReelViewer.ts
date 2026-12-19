@@ -47,3 +47,8 @@ export function reelVerticalStep(x:number,y:number,velocityY:number):0|1|-1{
  if(Math.abs(y)<60&&!(Math.abs(y)>=30&&Math.sign(y)===Math.sign(velocityY)&&Math.abs(velocityY)>=700))return 0;
  return y<0?1:-1;
 }
+
+/** UI events/native callbacks can outlive the current foreground catalog. */
+export function canUseSelectedReel(selected:boolean,signal:AbortSignal|undefined,appState:string|null,deadline:number,expiresAt:number,now:number):boolean{
+ return selected&&signal!==undefined&&!signal.aborted&&Number.isFinite(deadline)&&now<deadline&&shouldPlaySignedReel(true,appState,expiresAt,now);
+}

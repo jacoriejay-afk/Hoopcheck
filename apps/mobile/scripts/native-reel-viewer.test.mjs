@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canPreloadReel, reelPageMode, reelVerticalStep, eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer.ts";
+import { canUseSelectedReel, canPreloadReel, reelPageMode, reelVerticalStep, eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer.ts";
 const now=1000000;
 const row=(id,authorId,expiresAt=now+600000)=>({id,authorId,source:{expiresAt}});
 test("viewer excludes hidden and blocked creators without exposing expired streams",()=>{
@@ -31,7 +31,7 @@ test("Metro can resolve shared signed source validation and mute remains user co
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopreels"\)/);
  assert.match(viewer,/p\.muted = true/);
- assert.match(viewer,/applyReelPlayerAudio\(player,!muted\);\s*setMuted\(!muted\);/);
+ assert.match(viewer,/setMuted\(value=>!value\);/);
 });
 
 test("playback requires requested foreground state and a valid unexpired grant",()=>{
@@ -45,7 +45,7 @@ test("viewer reports initial and subsequent player status with one visible playe
  assert.match(viewer,/observe\(player.status\)/);
  assert.match(viewer,/statusChange/);
  assert.match(viewer,/ct\("loadingVideo"\)/);
- assert.match(viewer,/shouldPlaySignedReel\(playing && !holding, AppState.currentState, reel.source.expiresAt, now\)/);
+ assert.match(viewer,/canUseSelectedReel\(selected, signal, AppState.currentState, authorizationDeadline, reel.source.expiresAt, now\)/);
  assert.equal((viewer.match(/useVideoPlayer\(/g)||[]).length,1);
 });
 
@@ -60,7 +60,7 @@ test("catalog renewal is limited to a live foreground grant and normal refresh e
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/expiry = setTimeout\(\(\) => renew\("deadline"\), deadline - now\)/);
  assert.match(viewer,/event === "TOKEN_REFRESHED"/);
- assert.match(viewer,/controller\.abort\(\); clearTimeout\(expiry\);\s*setReadyId\(null\);\s*setState\(\{ kind: "loading" \}\);\s*setRevision/);
+ assert.match(viewer,/controller\.abort\(\); clearTimeout\(expiry\);\s*setReady\(null\);\s*setState\(\{ kind: "loading" \}\);\s*setRevision/);
 });
 
 test("social Reel controls use only the selected authorized catalog and real player state",()=>{
@@ -68,9 +68,9 @@ test("social Reel controls use only the selected authorized catalog and real pla
  assert.match(viewer,/accessibilityLabel=\{ct\(playing\?"pauseReel":"playReel"\)\}/);
  assert.equal((viewer.match(/onPress=\{togglePlayback\}/g)||[]).length,2);
  assert.match(viewer,/<GestureDetector gesture=\{swipe\} touchAction="none"><Pressable accessible=\{false\} focusable=\{false\}/);
- assert.match(viewer,/if\(signal\?\.aborted\|\|now>=authorizationDeadline\|\|!shouldPlaySignedReel\(true,AppState.currentState,reel.source.expiresAt,now\)\)return/);
+ assert.match(viewer,/if\(!canInteract\(\)\)return/);
  assert.match(viewer,/setPlaying\(value=>!value\)/);
- assert.match(viewer,/onLongPress=\{\(\)=>\{if\(playing\)\{haptic\("tab"\);setHolding\(true\);\}\}\}/);
+ assert.match(viewer,/onLongPress=\{\(\)=>\{if\(playing&&canInteract\(\)\)\{haptic\("tab"\);setHolding\(true\);\}\}\}/);
  assert.match(viewer,/onPressOut=\{\(\)=>setHolding\(false\)\}/);
  assert.match(viewer,/swipeScope\.current=state\.kind==="ready"\?\{deadline:state\.deadline,signal:state\.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors\}/);
  assert.match(viewer,/scope\.deadline <= dispatchTime \|\| AppState\.currentState !== "active" \|\| scope\.signal\.aborted/);
@@ -88,7 +88,7 @@ test("foreground window allows only the selected reel and its forward neighbour 
  assert.deepEqual([0,1,2,3].map(index=>reelPageMode(index,1,4,true,now+5000,now)),["poster","play","preload","poster"]);
  for(const foreground of [false,true]) assert.equal(reelPageMode(2,1,4,foreground,now,now),"poster");
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
- assert.match(viewer,/posts.slice\(index,index\+\(unmetered && readyId===reel.id \? 2 : 1\)\)/);
+ assert.match(viewer,/activeSignal && ready\?\.signal===activeSignal && ready\.id===reel\.id/);
  assert.match(viewer,/if \(!selected\) return null;\s*return <View/);
  assert.match(viewer,/signal\?\.addEventListener\("abort",silence,\{once:true\}\)/);
  assert.match(viewer,/audioMixingMode = "auto"; p.staysActiveInBackground = false; p.showNowPlayingNotification = false/);
@@ -99,4 +99,24 @@ test("preload needs confirmed unmetered network, and swipe ignores horizontal, a
  assert.equal(canPreloadReel(wifi),true);
  for(const change of [{type:"cellular"},{details:null},{details:{isConnectionExpensive:true}},{isInternetReachable:null},{isConnected:false}])assert.equal(canPreloadReel({...wifi,...change}),false);
  assert.deepEqual([[0,-75,0],[4,80,0],[4,-35,-850],[80,25,950],[35,-32,-950],[4,-35,850],[1,NaN,900]].map(x=>reelVerticalStep(...x)),[1,-1,1,0,0,0,0]);
+});
+
+test("stale tap or readiness callback cannot unmute/prime a renewed or unavailable grant",()=>{
+ const now=1_300_000,valid=new AbortController(),old=new AbortController();
+ old.abort();
+ assert.equal(canUseSelectedReel(true,valid.signal,"active",now+1,now+90001,now),true);
+ for(const args of [
+  [false,valid.signal,"active",now+1,now+90001,now],
+  [true,undefined,"active",now+1,now+90001,now],
+  [true,old.signal,"active",now+1,now+90001,now],
+  [true,valid.signal,"inactive",now+1,now+90001,now],
+  [true,valid.signal,"active",now,now+90001,now],
+  [true,valid.signal,"active",Infinity,now+90001,now],
+  [true,valid.signal,"active",now+1,now+90000,now],
+  [true,valid.signal,"active",now+1,now+90001,NaN],
+ ]) assert.equal(canUseSelectedReel(...args),false);
+ const screen=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
+ assert.doesNotMatch(screen,/applyReelPlayerAudio\(player,!muted\)/);
+ assert.match(screen,/if\(!canInteract\(\)\)return;\s*\/\/ Let the fenced layout effect/);
+ assert.match(screen,/onReady\(reel.id,signal,value==="readyToPlay"\)/);
 });
