@@ -9,6 +9,7 @@ import HoopLoading from "../../components/HoopLoading";
 import TeamLogo from "../../components/TeamLogo";
 import TeamFanGroupEntry from "../../components/TeamFanGroupEntry";
 import FanPredictionXp from "../../components/FanPredictionXp";
+import FanCareerFollowing from "../../components/FanCareerFollowing";
 import FanBasketballSideSwitch, { useFanBasketballSide } from "../../components/FanBasketballSideSwitch";
 import { useLanguage } from "../../components/LanguageProvider";
 import { teamHubCopy } from "./i18n";
@@ -130,6 +131,7 @@ export default function TeamHubPage(){
     <section className="hero-card hc-feed-hero"><div><p className="eyebrow">{labels.kicker}</p><h1>{labels.title}</h1><p className="muted">{labels.description}</p></div><p className="hc-feed-expiry-note">{labels.yourTeams}<span>{labels.refreshNote}</span></p></section>
     {signedIn&&<FanBasketballSideSwitch lockedHint/>}
     {signedIn&&fanAccountId&&<FanPredictionXp key={fanAccountId} accountId={fanAccountId}/> }
+    {process.env.NEXT_PUBLIC_HOOPCHECK_FAN_CAREER_ACCEPTED==="true"&&signedIn&&fanAccountId&&<FanCareerFollowing key={fanAccountId} owner={fanAccountId}/>}
     {!signedIn&&!message&&<section className="dashboard-card hc-feed-empty"><h2>{labels.signInTitle}</h2><p>{labels.signInBody}</p><Link className="btn" href="/login">{labels.signIn}</Link></section>}
     {signedIn&&!message&&!teams.length&&<section className="dashboard-card hc-feed-empty"><p className="eyebrow">{labels.startFollowing}</p><h2>{labels.emptyTitle}</h2><p>{labels.emptyBody}</p><Link className="btn" href={directoryHref}>{labels.findTeams}</Link></section>}
     {!!message&&<p className="hc-feed-message" role="status">{message}</p>}

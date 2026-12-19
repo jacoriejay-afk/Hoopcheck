@@ -214,3 +214,29 @@ test("the fullscreen HoopFeed header keeps the same accessible bell as Home", ()
   assert.match(badge,/void refresh\(\);\s*const periodic=visible\?setInterval\(\(\)=>void refresh\(\),30_000\):null/);
   assert.match(badge,/result\?\.owner===owner&&!offline\?result.count:0/);
 });
+
+
+import {careerFollowing} from "../../../lib/fan-career/client.ts";
+import {nativeDestination} from "../src/native/deepLinks.ts";
+test("career notice opens only the fan career following workspace",()=>{
+ assert.equal(notificationPath({target_type:"fan_career",target_id:uid}),"/account/career-following");
+ assert.equal(notificationPath({target_type:"fan_career",target_id:uid},"web"),"/team-hub#career-following");
+ assert.equal(notificationPath({target_type:"fan_career",target_id:"bad"}),null);
+ assert.equal(nativeDestination("/team-hub#career-following"),"/account/career-following");
+});
+test("career tracking binds exact owner and strips unexpected data",async()=>{
+ const target="22222222-2222-4222-8222-222222222222";
+ const rows=[{player_id:target,display_name:"Player",team_name:"Club",available:true,private_data:"discard"}];
+ let call;
+ const db=createClient("https://fixture.supabase.co","key",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input,options)=>{call={url:new URL(String(input)),options};return Response.json(rows);}}});
+ db.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:"fixture"}},error:null});
+ db.auth.getUser=async()=>({data:{user:{id:uid}},error:null});
+ const signal=new AbortController().signal;
+ assert.deepEqual(await careerFollowing(db,uid,{action:"follow",username:" @Player "},signal),[{player_id:target,display_name:"Player",team_name:"Club",available:true}]);
+ assert.equal(call.url.pathname,"/rest/v1/rpc/fan_career_execute");
+ assert.deepEqual(JSON.parse(call.options.body),{p_action:"follow",p_username:"player",p_player:null});
+ rows[0].available=false;
+ await assert.rejects(careerFollowing(db,uid,{action:"list"},signal));
+ rows[0].available=true;
+ await assert.rejects(careerFollowing(db,uid,{action:"unfollow",playerId:target},signal));
+});
