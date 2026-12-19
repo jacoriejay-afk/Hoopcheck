@@ -1019,7 +1019,7 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
 
       {openComments === p.id && <HoopFeedCommentsDialog onClose={() => setOpenComments(null)}>
         {sharedCommentNotice&&<small role="status">{sharedCommentNotice}</small>}<div className="hc-feed-comment-list">
-          {cs.map(c => <article key={c.id} id={`comment-${c.id}`} ref={node=>{if(node&&sharedComment===c.id)node.scrollIntoView({block:"nearest"});}} style={{ marginInlineStart: Math.min(c.depth * 12, 36), outline:sharedComment===c.id?"2px solid var(--orange, #ff5a1f)":undefined }}>
+          {cs.map(c => <article key={c.id} id={`comment-${c.id}`} ref={node=>{if(node&&sharedComment===c.id)node.scrollIntoView({block:"nearest"});}} style={{ marginInlineStart: Math.min(c.depth * 12, 36), outline:sharedComment===c.id?"2px solid var(--accent)":undefined }}>
             {c.profiles?.avatar_url ? <img src={c.profiles.avatar_url} alt="" /> : <span className="player-avatar-fallback">HC</span>}
             <div><strong>{c.profiles?.display_name || "Member"}</strong> {now > 0 && Number.isFinite(Date.parse(c.created_at)) && <small className="muted"><time dateTime={c.created_at}>{hoopFeedAge(c.created_at,now,language)}</time></small>}
               {findReplyGif(c.body)?<ReplyGif body={c.body}/>:<p>{socialText(c.body)}</p>}
