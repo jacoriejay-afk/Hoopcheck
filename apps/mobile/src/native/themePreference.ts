@@ -1,5 +1,5 @@
 import type { GlassPreference } from "./glassPreference.ts";
-export type ThemePreference = "dark" | "light";
+export type ThemePreference = "dark" | "light" | "tipoff-orange";
 let preference: ThemePreference = "dark";
 let glassPreference: GlassPreference = "system";
 const listeners = new Set<() => void>();
@@ -23,11 +23,11 @@ export function setThemePreference(next: ThemePreference) {
 }
 export function themeIsDark(selected: ThemePreference) { return selected !== "light"; }
 
-// Preserve Light/Dark keys; retired appearance values migrate to Dark.
-export const appearanceChoices = ["light", "dark"] as const satisfies readonly ThemePreference[];
+// Preserve Light/Dark and legacy fallback behavior; Orange is an explicit new choice.
+export const appearanceChoices = ["light", "dark", "tipoff-orange"] as const satisfies readonly ThemePreference[];
 export function normalizeThemePreference(value: unknown): ThemePreference {
   return appearanceChoices.find(mode=>mode===value) ?? "dark";
 }
 export function themeChoiceLabel(value: ThemePreference, light: string, dark = "Dark"): string {
-  return value === "light" ? light : dark;
+  return value === "tipoff-orange" ? "TIP-OFF Orange" : value === "light" ? light : dark;
 }
