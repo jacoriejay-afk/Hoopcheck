@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canUseSelectedReel, canPreloadReel, reelPageMode, reelVerticalStep, eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer.ts";
+import { resolveAuthorizedReelStep, canUseSelectedReel, canPreloadReel, reelPageMode, reelVerticalStep, eligibleCuratedReels, reelCatalogDeadline, shouldPlaySignedReel, shouldRenewReelCatalog } from "../src/native/nativeReelViewer.ts";
 const now=1000000;
 const row=(id,authorId,expiresAt=now+600000)=>({id,authorId,source:{expiresAt}});
 test("viewer excludes hidden and blocked creators without exposing expired streams",()=>{
@@ -72,13 +72,13 @@ test("social Reel controls use only the selected authorized catalog and real pla
  assert.match(viewer,/setPlaying\(value=>!value\)/);
  assert.match(viewer,/onLongPress=\{\(\)=>\{if\(playing&&canInteract\(\)\)\{haptic\("tab"\);setHolding\(true\);\}\}\}/);
  assert.match(viewer,/onPressOut=\{\(\)=>setHolding\(false\)\}/);
- assert.match(viewer,/swipeScope\.current=state\.kind==="ready"\?\{deadline:state\.deadline,signal:state\.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors\}/);
- assert.match(viewer,/scope\.deadline <= dispatchTime \|\| AppState\.currentState !== "active" \|\| scope\.signal\.aborted/);
- assert.match(viewer,/eligibleCuratedReels\(\[target\], scope\.hidden, scope\.excluded, dispatchTime\)/);
+ assert.match(viewer,/swipeScope\.current=state\.kind==="ready"&&reel\?\{reel,key:selectionKey,deadline:state\.deadline,signal:state\.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors\}/);
+ assert.match(viewer,/resolveAuthorizedReelStep\(swipeScope\.current,delta,from,grant,key,AppState\.currentState,Date\.now\(\)\)/);
+ assert.match(viewer,/if \(!target\) return;\s*\/\/[^\n]+\n\s*swipeScope\.current=null;\s*setSelected\(target\.id\)/);
  assert.doesNotMatch(viewer,/toggleFeedCheck|tapToCheck|onDoubleTap/);
  assert.match(viewer,/accessibilityLabel=\{ct\("nextReel"\)\}/);
  assert.match(viewer,/disabled=\{index>=posts.length-1\}/);
- assert.match(viewer,/onPress=\{\(\)=>step\(1\)\}/);
+ assert.match(viewer,/onPress=\{\(\)=>step\(1,reel,activeSignal,selectionKey\)\}/);
  assert.match(viewer,/eligibleCuratedReels\(state.posts, hiddenIds, excludedAuthors, now\)/);
 });
 
@@ -92,7 +92,7 @@ test("foreground window allows only the selected reel and its forward neighbour 
  assert.match(viewer,/if \(!selected\) return null;\s*return <View/);
  assert.match(viewer,/signal\?\.addEventListener\("abort",silence,\{once:true\}\)/);
  assert.match(viewer,/audioMixingMode = "auto"; p.staysActiveInBackground = false; p.showNowPlayingNotification = false/);
- assert.match(viewer,/onPress=\{\(\)=>step\(-1\)\}/);
+ assert.match(viewer,/onPress=\{\(\)=>step\(-1,reel,activeSignal,selectionKey\)\}/);
 });
 test("preload needs confirmed unmetered network, and swipe ignores horizontal, ambiguous and small movement",()=>{
  const wifi={type:"wifi",isConnected:true,isInternetReachable:true,details:{isConnectionExpensive:false}};
@@ -119,4 +119,15 @@ test("stale tap or readiness callback cannot unmute/prime a renewed or unavailab
  assert.doesNotMatch(screen,/applyReelPlayerAudio\(player,!muted\)/);
  assert.match(screen,/if\(!canInteract\(\)\)return;\s*\/\/ Let the fenced layout effect/);
  assert.match(screen,/onReady\(reel.id,signal,value==="readyToPlay"\)/);
+});
+
+test("a delayed gesture cannot advance the wrong reel or its renewed grant",()=>{
+ const reel=row("watching","host"),next=row("next","creator"),expired=row("expired","creator",now+60);
+ const grant=new AbortController(),renewed=new AbortController();
+ const scope={reel,key:{},deadline:now+1000,signal:grant.signal,next,hidden:[],excluded:[]};
+ const move=(state=scope,delta=1,from=reel,signal=grant.signal,foreground="active",at=now)=>resolveAuthorizedReelStep(state,delta,from,signal,scope.key,foreground,at);
+ assert.equal(move(),next);
+ for(const resolved of [move(null),move({...scope,key:{}}),move(scope,-1),move(scope,2),move(scope,1,{...reel}),move(scope,1,reel,renewed.signal),move(scope,1,reel,grant.signal,"background"),move(scope,1,reel,grant.signal,"active",now+1000),move({...scope,next:expired}),move({...scope,hidden:["NEXT"]}),move({...scope,excluded:["CREATOR"]})])assert.equal(resolved,undefined);
+ grant.abort();
+ assert.equal(move(),undefined);
 });

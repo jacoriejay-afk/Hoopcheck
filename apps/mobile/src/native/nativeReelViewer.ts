@@ -52,3 +52,15 @@ export function reelVerticalStep(x:number,y:number,velocityY:number):0|1|-1{
 export function canUseSelectedReel(selected:boolean,signal:AbortSignal|undefined,appState:string|null,deadline:number,expiresAt:number,now:number):boolean{
  return selected&&signal!==undefined&&!signal.aborted&&Number.isFinite(deadline)&&now<deadline&&shouldPlaySignedReel(true,appState,expiresAt,now);
 }
+
+type ReelStepScope = {
+ reel:CuratedNativeReel; key:object; deadline:number; signal:AbortSignal;
+ previous?:CuratedNativeReel; next?:CuratedNativeReel; hidden:readonly string[]; excluded:readonly string[];
+};
+
+/** Resolve only gestures from the exact active item and grant; never resolve out-of-bounds steps. */
+export function resolveAuthorizedReelStep(scope:ReelStepScope|null,delta:number,from:CuratedNativeReel,grant:AbortSignal|undefined,key:object,appState:string|null,now:number):CuratedNativeReel|undefined {
+ if(!scope||scope.reel!==from||scope.key!==key||scope.signal!==grant||!canUseSelectedReel(true,grant,appState,scope.deadline,from.source.expiresAt,now))return;
+ const target=delta===1?scope.next:delta===-1?scope.previous:undefined;
+ return target?eligibleCuratedReels([target],scope.hidden,scope.excluded,now)[0]:undefined;
+}
