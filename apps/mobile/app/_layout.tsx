@@ -40,7 +40,7 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { backgroundTimestampKey, createForegroundHomeReset, primaryRouteAfterColdStart } from "../src/native/foregroundHomeReset";
+import { backgroundTimestampKey, isRestorablePrimaryRoute, primaryRouteAfterColdStart } from "../src/native/foregroundHomeReset";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -75,7 +75,6 @@ function RootLayout() {
   const router = useRouter();
   const navigation = useNavigationContainerRef();
   const segments = useSegments();
-  const pathname = usePathname();
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const [session, setSession] = useState<StartupSession>({ ready: false, userId: null, error: null });
@@ -84,7 +83,6 @@ function RootLayout() {
   const signedIn = Boolean(session.userId);
   const [rootLaidOut, setRootLaidOut] = useState(false);
   const [framePassed, setFramePassed] = useState(false);
-  const [returnCover, setReturnCover] = useState(false);
   const onRootLayout = useCallback(() => {
     hideNativeSplash();
     if (Platform.OS !== "web") setRootLaidOut(true);
@@ -93,14 +91,9 @@ function RootLayout() {
     if (!rootLaidOut || Platform.OS === "web") return;
     return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => setFramePassed(true));
   }, [rootLaidOut]);
-  useEffect(() => {
-    if (!returnCover) return;
-    return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => setReturnCover(false));
-  }, [returnCover]);
-  const showStartupCover = Platform.OS !== "web" && !session.error &&
-    (!framePassed || !sessionReady || (signedIn && pathname === "/") || returnCover);
   const pushOwner = (Platform.OS === "web" || framePassed) && sessionReady && !session.error && !session.pendingSocialSignup
     ? session.userId : null;
+  const pathname = usePathname();
   const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; fanGroup?: string | string[]; fanPost?: string | string[]; fanComment?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
 
   const resumeState = useRef({ owner: null as string | null, pathname, routeVersion: 0, paramsKey: "" });
@@ -116,7 +109,6 @@ function RootLayout() {
   }, [pathname, resumeParamsKey, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const resetOnReturn = createForegroundHomeReset();
     let backgroundOwner: string | null = null;
     const subscription = AppState.addEventListener("change", state => {
       const current = resumeState.current;
@@ -127,10 +119,6 @@ function RootLayout() {
       } else if (state === "active" && backgroundOwner) {
         void AsyncStorage.removeItem(backgroundTimestampKey(backgroundOwner)).catch(() => {});
         backgroundOwner = null;
-      }
-      if (resetOnReturn(state, now, current) && navigation.isReady()) {
-        navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] });
-        setReturnCover(true);
       }
     });
     return () => subscription.remove();
@@ -175,7 +163,7 @@ function RootLayout() {
 
   useEffect(() => {
     if (Platform.OS === "web" || !sessionReady || session.error || session.pendingSocialSignup || !session.userId) return;
-    if (pathname !== "/dashboard" && pathname !== "/feed") return;
+    if (!isRestorablePrimaryRoute(pathname)) return;
     void AsyncStorage.setItem("hoopcheck:last-primary-route:" + session.userId, pathname).catch(() => {});
   }, [pathname, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
 
@@ -330,11 +318,11 @@ function RootLayout() {
       </Stack>
       </StartupWelcomeContext.Provider>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
-      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock brandedStartup={showStartupCover} authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
-      {showStartupCover ?
+      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+      {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ?
         <View collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>
-          <StartupHomeSkeleton decorative branded />
+          <StartupHomeSkeleton decorative branded={!framePassed} />
         </View> : null}
     </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 

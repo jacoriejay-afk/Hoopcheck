@@ -14,7 +14,7 @@ test("owner-approved Arena UI and secure opening survive role + chat reconciliat
   assert.match(feed, /ListHeaderComponent=\{[^\n]*\n[^\n]*<HoopStoriesRail/);
   assert.match(dash,/<RoleHub \/>/);
   assert.match(home,/ArenaHeading/);
-  assert.match(layout,/<StartupHomeSkeleton decorative branded \/>/);
+  assert.match(layout,/<StartupHomeSkeleton decorative branded=\{!framePassed\} \/>/);
   assert.match(opening,/hoopcheck-mark\.png/);
   for(const route of ["messages","feed-welcome","hoopgroups"]) {
     assert.ok(layout.includes('name="'+route+'"'),route+" registered");

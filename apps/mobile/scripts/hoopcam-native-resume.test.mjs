@@ -136,14 +136,17 @@ test("hold waits for a fresh native video session and right lock survives releas
   await f.settle();assert.equal(f.counts().captures,1);
  }finally{f.unmount();}
 });
-test("release before ready cancels the hold and keeps photo; photo-only has no recording access",()=>{
+test("release before ready does not record; video stays ready for an explicit tap; photo-only has no recording access",async()=>{
  const f=native();
  try{
   act(()=>f.camera().props.onCameraReady());beginHold(f);
   const pendingReady=f.camera().props.onCameraReady;
   act(()=>f.button("recordVideo").props.onPressOut());
-  assert.equal(f.camera().props.mode,"picture");
+  assert.equal(f.camera().props.mode,"video");
   act(()=>pendingReady());assert.equal(f.counts().recordingCalls,0);
+  act(()=>f.button("recordVideo").props.onPressIn(firstTouch));
+  act(()=>f.button("recordVideo").props.onPress());assert.equal(f.counts().recordingCalls,1);
+  await f.settle();
  }finally{f.unmount();}
  const photo=native({photoOnly:true});
  try{act(()=>photo.camera().props.onCameraReady());assert.equal(photo.button("takePhoto").props.onLongPress,undefined);assert.equal(photo.button("takePhoto").props.accessibilityActions,undefined);}

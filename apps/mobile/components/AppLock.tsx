@@ -16,8 +16,8 @@ import { useMotionSetting } from "../src/motion/Provider";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { supabase } from "../src/lib/supabase";
 
-type Props = { authReady: boolean; protectedScreen: boolean; userId: string | null; startupError?: string | null; retryStartup?: () => void; allowOnboarding?: boolean; brandedStartup?: boolean };
-export function AppLock({ authReady, protectedScreen, userId, startupError, retryStartup, allowOnboarding = true, brandedStartup = false }: Props) {
+type Props = { authReady: boolean; protectedScreen: boolean; userId: string | null; startupError?: string | null; retryStartup?: () => void; allowOnboarding?: boolean };
+export function AppLock({ authReady, protectedScreen, userId, startupError, retryStartup, allowOnboarding = true }: Props) {
   const { ready, preferences, restoreError, retryRestore } = useDevicePreferences();
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
@@ -108,7 +108,7 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   const bootstrapping = !authReady || !ready || securityPending;
   const [completedInitialBoot, setCompletedInitialBoot] = useState(!bootstrapping);
   if (!bootstrapping && !completedInitialBoot) setCompletedInitialBoot(true);
-  const brandAuthSkeleton = brandedStartup || !completedInitialBoot;
+  const brandAuthSkeleton = !completedInitialBoot;
   // Preserve the lock while a signed-in session revalidates, but don't replay
   // the branded cold-launch screen after the same owner has already loaded.
   const warmSecurityCheck = authReady && ready && Boolean(userId && readyOwner === userId) && security.phase === "loading";
