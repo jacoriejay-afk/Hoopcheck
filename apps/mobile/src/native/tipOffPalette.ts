@@ -18,18 +18,24 @@ const materialDark = {
   ...dark, background: "#191419", surface: "#272127", elevatedSurface: "#392D35",
   foreground: "#F4ECEF", muted: "#C5B6BF", border: "#40343C", accentText: "#FFAD92", accentSurface: "#593129", nav: "#282228",
 };
-export function tipOffPalette(isDark: boolean, platform: string) {
+const orange = {
+  ...dark, background: "#4B1B0C", surface: "#24160F", elevatedSurface: "#3D2418",
+  foreground: "#FFF6EB", muted: "#FFD8C1", border: "#84513C", accentText: "#FFB68C",
+  accentSurface: "#65301B", nav: "#49200F",
+};
+export function tipOffPalette(isDark: boolean, platform: string, orangeMode = false) {
+  if (orangeMode) return orange;
   return platform === "android" ? (isDark ? materialDark : materialLight) : isDark ? dark : light;
 }
 
 /** Opaque editorial finishes for reading surfaces; live glass stays in the chrome. */
-export function tipOffFinish(isDark: boolean, platform: string) {
-  const palette = tipOffPalette(isDark, platform);
+export function tipOffFinish(isDark: boolean, platform: string, orangeMode = false) {
+  const palette = tipOffPalette(isDark, platform, orangeMode);
   return {
-    heroStart: isDark ? "#322723" : "#FFF1E6",
+    heroStart: orangeMode ? "#65301B" : isDark ? "#322723" : "#FFF1E6",
     heroEnd: palette.surface,
-    outline: isDark ? "#61504A" : "#DCC3B4",
-    inset: isDark ? "#1C1F26" : "#F9F4EF",
+    outline: orangeMode ? "#A46140" : isDark ? "#61504A" : "#DCC3B4",
+    inset: orangeMode ? "#321C12" : isDark ? "#1C1F26" : "#F9F4EF",
     skeleton: palette.elevatedSurface,
     selection: palette.accentSurface,
     rim: isDark ? "rgba(255,177,130,.56)" : "rgba(179,67,19,.42)",

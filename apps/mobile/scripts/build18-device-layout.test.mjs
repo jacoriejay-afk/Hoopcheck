@@ -34,7 +34,7 @@ test("Home menu sits over a stable scroll viewport and stays below the measured 
   const page = read("../app/dashboard.tsx");
   assert.match(page, /const scrollTop=headerHeight\?\?\(insets.top\+homeChromeHeight\)/);
   assert.match(page, /pinnedHeader: \{ zIndex:2,alignItems:"stretch"/);
-  assert.match(page, /<View pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{paddingTop:insets\.top,backgroundColor:theme\.background\}\]\}/);
+  assert.match(page, /<SafeAreaView edges=\{\["top"\]\} pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{backgroundColor:theme\.background\}\]\}/);
   assert.match(page, /scrollViewport: \{ flex: 1 \}/);
   assert.match(page, /styles\.accountMenu,\{top:scrollTop\+4,direction/);
   assert.match(page, /<\/DashboardScroll>\s*\{menuOpen && !searchOpen/);

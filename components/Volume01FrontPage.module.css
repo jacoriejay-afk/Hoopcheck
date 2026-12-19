@@ -15,6 +15,17 @@
   margin: 0;
 }
 .masthead h2 span { color: #ff8f69; }
+.detailsLink { display: grid; justify-items: start; color: inherit; text-decoration: none; }
+.detailsLink:hover .detailsAction { text-decoration: underline; text-underline-offset: .16em; }
+.detailsAction {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .4rem;
+  color: #ff8f69;
+  font-weight: 800;
+}
+.detailsLink:focus-visible { outline: 2px solid #ff8f69; outline-offset: 3px; }
 .masthead p, .preview { margin: 0; color: #d3d1ce; }
 .masthead .kicker {
   color: #ff8f69;

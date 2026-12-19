@@ -1,0 +1,7 @@
+# Creator Reel intake (review only)
+
+Creator Studio is the entry point on web and mobile. The existing player pilot keeps its own cap and eligibility. Other roles use the same Reel review flow after the server confirms a normal, eligible adult account with a published creator showcase and existing HoopFeed access. Publishing a showcase does not mark its creator professionally verified. The existing Creator badge remains separate from verification.
+
+The additive database candidate starts with cross-role intake disabled and its allowance at zero. It accepts only an owner's existing approved, permanent private HoopFeed video with affirmative consent. A successful submission is a private pending-review receipt, not a published Reel. The bounded intake is independent of the owner pilot, excludes held accounts, and grants no extra membership rights. Disabling intake, losing membership, or unpublishing the showcase does not remove the ability of an otherwise safe, authenticated owner to withdraw an existing request.
+
+No production apply, client flag change, provider operation, or release is included. This candidate is deliberately intake-only: expanding the media worker's role acceptance, and activating review/processing/publication, require their own verification and authorization. The protected intake allowance cannot accept non-player requests while the worker or publication is enabled or the processing budget is nonzero. Recheck the guarded database baseline before any future application; do not replay historical SQL.

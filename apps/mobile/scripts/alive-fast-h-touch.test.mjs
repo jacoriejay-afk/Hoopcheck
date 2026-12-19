@@ -10,6 +10,9 @@ test("the shared instant pressable drives feedback from press-in shared values",
   assert.match(source, /pressScale\.set\(withTiming\(scale, \{ duration: motion\.pressFeedback/);
   assert.match(source, /pressScale\.set\(withSpring\(1, motion\.spring\)\)/);
   assert.match(source, /useMotionSetting\(\)/);
+  assert.match(source, /pressOpacity\.set\(reduced \? pressedOpacity : withTiming\(pressedOpacity/);
+  const feed=read("../app/feed.tsx");
+  assert.match(feed, /<InstantPressable key=\{value\} testID=\{`feed-tab-\$\{value\}`\} hapticKind="tab"/);
   // No artificial press delays may creep into the shared primitive.
   assert.doesNotMatch(source, /delayPressIn|delayPressOut/);
 });

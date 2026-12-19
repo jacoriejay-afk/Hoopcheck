@@ -28,6 +28,11 @@ function renderSheet({ reduced = false, os = "android" } = {}) {
         if (!state[i] || deps.some((value, j) => !Object.is(value, state[i].deps[j]))) state[i] = { fn, deps };
         return state[i].fn;
       },
+      useImperativeHandle: (ref, init, deps) => layoutEffects.push([index++, () => {
+        if (!ref) return;
+        ref.current = init();
+        return () => { ref.current = null; };
+      }, [ref, ...deps]]),
       useEffect: (fn, deps) => effects.push([index++, fn, deps]),
       useLayoutEffect: (fn, deps) => layoutEffects.push([index++, fn, deps]),
       useState: initial => [initial, () => {}],

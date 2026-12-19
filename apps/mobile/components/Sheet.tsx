@@ -1,5 +1,5 @@
 import { useMotionSetting } from "../src/motion/Provider";
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { BackHandler, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetScrollView, type BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
@@ -10,7 +10,9 @@ import { motion } from "../src/motion/config";
 const VERTICAL_INTENT = [-8, 8] as const;
 const HORIZONTAL_FAILURE = [-18, 18] as const;
 
-export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close" }: { closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export type SheetCloseHandle = { requestClose: () => boolean };
+
+export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close", closeHandle }: { closeHandle?: Ref<SheetCloseHandle>; closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<BottomSheetModal>(null);
   const current = useRef({ open, dismissible, onClose });
   const theme = useEntryTheme();
@@ -20,8 +22,11 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
 
   useLayoutEffect(() => { current.current = { open, dismissible, onClose }; }, [open, dismissible, onClose]);
   const requestClose = useCallback(() => {
-    if (current.current.open && current.current.dismissible) ref.current?.dismiss();
+    if (!current.current.open || !current.current.dismissible || !ref.current) return false;
+    ref.current.dismiss();
+    return true;
   }, []);
+  useImperativeHandle(closeHandle, () => ({requestClose}), [requestClose]);
   const handleDismiss = useCallback(() => {
     const latest = current.current;
     if (!latest.open) return; // The owner already closed it.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {storyRailSnapshot,storyRailAvatarUrl} from '../src/native/storyRailSnapshot.ts';
+import {orderStoryRail,storyRailSnapshot,storyRailAvatarUrl} from '../src/native/storyRailSnapshot.ts';
 
 const row=(id,author_id,expires)=>({id,author_id,expires_at:typeof expires==="number"?new Date(expires).toISOString():expires});
 test("story rail preserves order, excludes blocked authors, and replaces an expired representative",()=>{
@@ -30,4 +30,11 @@ test("a ring stays unseen until every currently visible Story for that author wa
  assert.deepEqual(storyRailSnapshot([a,a2,b],1,["b"],new Map([[a.id,60],[a2.id,76]])).firstUnseen,new Map([["a",a2]]));
  assert.equal(storyRailSnapshot([a,a2,b],1,["b"],new Map([[a.id,60],[a2.id,75]])).firstUnseen.size,0);
  assert.deepEqual(storyRailSnapshot([a,a2,b],75,[],new Map()).firstUnseen,new Map([["b",b]]));
+});
+
+test("Your Story is distinct and unviewed people precede viewed in server-stable order",()=>{
+ const viewed1=row("v","v",70), own=row("mine","me",90), fresh=row("u","u",60), viewed2=row("v2","v2",80);
+ const result=storyRailSnapshot([viewed1,own,fresh,viewed2],0,[],new Map([["v",70],["v2",80]]));
+ assert.deepEqual(orderStoryRail(result.authors,"me",result.firstUnseen),{own,network:[fresh,viewed1,viewed2]});
+ assert.deepEqual(orderStoryRail(result.authors,"not-present",result.firstUnseen),{own:undefined,network:[own,fresh,viewed1,viewed2]});
 });

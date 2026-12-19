@@ -47,20 +47,20 @@ export const tokens = {
     fontFamily: Platform.select({ ios: "System", android: "sans-serif", default: "system-ui" }),
   },
 };
-export function getEntryTheme(dark: boolean, material: GlassPreference = "system") {
-  const palette = tipOffPalette(dark, Platform.OS);
+export function getEntryTheme(dark: boolean, material: GlassPreference = "system", orangeMode = false) {
+  const palette = tipOffPalette(dark, Platform.OS, orangeMode);
   const { surface, foreground, muted, border, nav, accentSurface } = palette;
   const radius = Platform.OS === "android" ? 20 : 17;
   const glassBorder = dark ? "rgba(255,255,255,.27)" : "rgba(35,22,17,.21)";
   return {
     ...tokens, ...palette, dark,
-    finish: tipOffFinish(dark, Platform.OS),
+    finish: tipOffFinish(dark, Platform.OS, orangeMode),
     input: surface,
     accent: tipOffOrange,
     chip: palette.elevatedSurface, onChip: foreground,
     radius: { ...tokens.radius, control: Platform.OS === "android" ? 14 : 22, card: radius, hero: radius },
-    glassFill: dark ? "rgba(28,33,41,.62)" : "rgba(255,255,255,.70)",
-    glassTint: dark ? "rgba(18,20,25,.60)" : "rgba(255,250,245,.70)",
+    glassFill: orangeMode ? "rgba(52,27,17,.72)" : dark ? "rgba(28,33,41,.62)" : "rgba(255,255,255,.70)",
+    glassTint: orangeMode ? "rgba(65,24,10,.65)" : dark ? "rgba(18,20,25,.60)" : "rgba(255,250,245,.70)",
     glassBrandTint: dark ? "rgba(255,90,31,.15)" : "rgba(255,90,31,.08)",
     glassBorder,
     glass: {
@@ -80,7 +80,7 @@ export function getPreferredEntryTheme(preference: ThemePreference, glass: Glass
   const key=`${preference}:${dark}:${glass}`;
   let theme=cache.get(key);
   if(!theme){
-    theme=getEntryTheme(dark, glass);
+    theme=getEntryTheme(dark, glass, preference === "tipoff-orange");
     cache.set(key,theme);
   }
   return theme;

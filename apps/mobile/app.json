@@ -67,7 +67,10 @@
       "associatedDomains": [
         "applinks:hoopcheck.online"
       ],
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "NSPhotoLibraryAddUsageDescription": "Allow HoopCheck to add photos to your library when you choose to save them."
+      }
     },
     "android": {
       "package": "online.hoopcheck.app",

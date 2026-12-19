@@ -34,8 +34,8 @@ test("camera only accepts app-cache native video with allowed format and bounded
 test("dedicated preview is opt-in, explicit capture and separate moderated composer",()=>{
  assert.match(src,/EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED === "true"/);
  assert.match(composer,/cameraOpen && enabled && nativeCameraEnabled && Platform.OS !== "web"/);
- assert.match(ui,/<CameraView/);assert.match(ui,/onCameraReady/);
- assert.match(ui,/onPressOut=\{\(\)=>\{if\(held.current\)stop\(\);\}\}/);
+ assert.match(ui,/<CameraView/);assert.match(ui,/<Modal[^>]*>[\s\S]*?<SafeAreaProvider[^>]*>[\s\S]*?<SafeAreaView/);assert.match(ui,/onCameraReady/);
+ assert.match(ui,/onPressOut=\{\(\)=>endShutter\(\)\}/);assert.match(ui,/if\(held.current\)stop\(\)/);
  assert.doesNotMatch(ui,/videoQuality=|codec\s*:/);
  assert.match(ui,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
  assert.match(ui,/base64:false,skipProcessing:false/);
@@ -85,7 +85,7 @@ test("a ready iPhone switches photo/video on its existing view; unready and Andr
  assert.equal(gate.canCapture(0),false);
  assert.equal(gate.ready(retry),true);
  assert.match(ui,/<CameraView key=\{previewRevision\}/);
- assert.match(ui,/if\(!keepCameraPreviewForMode\(Platform\.OS,cameraCycle\.current\.canCapture\(previewRevision\)\)\)resetPreview\(\)/);
+ assert.match(ui,/gesture.pending=true[\s\S]*resetPreview\(\);setMode\("video"\)/);assert.match(ui,/onCameraReady=\{[\s\S]*startVideo\(!gesture.locked,true\)/);
  assert.match(ui,/function flip\(\)\{[^\n]*resetPreview\(\)/);
 });
 
@@ -97,7 +97,7 @@ test("capture reservations outlive a React teardown, and stale photos never hand
  assert.match(capture,/operation.canAdopt\(\).*AppState.currentState==="active".*camera.current===view/);
  assert.match(capture,/await preparePhoto\(picture\)[\s\S]*if\(stillCurrent\(\)\)accepted=captureRef.current/);
  assert.match(capture,/finally\s*\{[\s\S]*operation.finish\(\)/);
- const cleanup=ui.slice(ui.indexOf("alive.current=false;subscription.remove()"),ui.indexOf("},[cancel,getPermission,resumePreview,stop,verification])"));
+ const cleanup=ui.slice(ui.indexOf("alive.current=false;subscription.remove()"),ui.indexOf("},[cancel,getPermission,resumePreview,returnToPhoto,stop,verification])"));
  assert.match(cleanup,/photoOperation.current\?\.interrupt\(\)/);
  assert.match(cleanup,/videoOperation.current\?\.interrupt\(\)/);
  assert.doesNotMatch(cleanup,/Operation.current\?\.finish\(\)/);

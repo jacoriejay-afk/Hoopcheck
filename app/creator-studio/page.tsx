@@ -75,19 +75,27 @@ export default function CreatorStudioPage(){
       const response=await fetch("/api/network/creator-studio",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store",signal});
       const payload=await response.json();
       if(!current()||signal.aborted)return;
-      let pilot=false;
-      if(payload?.profile?.account_type==="player" && process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED!=="true"){
+      if(!response.ok||!creatorStudioOwner(uid,payload.profile?.id)){setError("Creator Studio is unavailable.");setLoading(false);return;}
+      const legacyPlayer=payload.profile.account_type==="player";
+      const reelFlag=process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true";
+      let creatorReels=false,pilot=false;
+      if(legacyPlayer&&!reelFlag){
         try{
           const result=await supabase.rpc("my_reel_pilot_enabled").setHeader("Authorization","Bearer "+session.access_token).abortSignal(signal);
           pilot=!result.error && result.data===true;
         }catch{pilot=false;}
       }
+      if(!legacyPlayer&&reelFlag){
+        try{
+          const result=await supabase.rpc("my_creator_reel_workspace_enabled").setHeader("Authorization","Bearer "+session.access_token).abortSignal(signal);
+          creatorReels=!result.error&&result.data===true;
+        }catch{creatorReels=false;}
+      }
       const latest=await supabase.auth.getSession();
       if(!current()||signal.aborted)return;
-      if(latest.error||!creatorStudioOwner(uid,latest.data.session?.user.id))throw Error("Account changed.");
-      if(!response.ok||!creatorStudioOwner(uid,payload.profile?.id)){setError("Creator Studio is unavailable.");setLoading(false);return;}
+      if(latest.error||!creatorStudioOwner(uid,latest.data.session?.user.id)||latest.data.session?.access_token!==session.access_token)throw Error("Account changed.");
       setUserId(uid);
-      setCanManageReels((pilot||process.env.NEXT_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED==="true")&&payload.profile.account_type==="player");
+      setCanManageReels(legacyPlayer?(pilot||reelFlag):creatorReels);
       setAccountNormal(payload.profile.moderation_status==="normal");setProfileReady(true);
       setPubliclyVisible(payload.creator?.is_published===true&&payload.profile.moderation_status==="normal");
       if(payload.creator){
@@ -131,6 +139,7 @@ export default function CreatorStudioPage(){
       },15000,controller);
       if(current()){
         setPubliclyVisible(result.publicly_visible===true);
+        setCanManageReels(false);setReload(value=>value+1);
         setNotice(result.publicly_visible?"Creator showcase published.":published?"Your showcase was saved, but is not publicly visible.":"Creator draft saved privately.");
       }
     }catch{if(current())setError("Could not confirm your creator profile save. Refresh before retrying.");}

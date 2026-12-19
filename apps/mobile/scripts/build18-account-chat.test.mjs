@@ -4,7 +4,7 @@ import {test} from "node:test";
 const read = p=>readFileSync(new URL(p,import.meta.url),"utf8");
 test("Chat avoids showing empty and error states together and hides inbox actions inside a thread",()=>{
  const chat=read("../app/messages.tsx");
- assert.match(chat,/!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length/);
+ assert.match(chat,/!opened&&effectiveFilter!=="groups"&&!inboxPending&&!offline&&!error&&!matchingThreads.length/);
  assert.match(chat,/!opened \? <View testID="hoopchat-inbox-heading"/);
  assert.match(chat,/!opened&&effectiveFilter!=="groups"&&serverInboxEnabled&&\(requests.length>0\|\|serverPage>1/);
  assert.match(chat,/!opened&&effectiveFilter!=="groups"&&!serverInboxEnabled&&\(requests.length>0\|\|inboxMore\)/);
@@ -29,7 +29,7 @@ test("Social rows preserve real actions and owner scoped counts",()=>{
  assert.match(feed,/avatar_moderation_status === "approved"/);
  assert.match(account,/stats\?\.owner===account\.user\.id/);
  assert.match(account,/account\.features\.canReadHoopFeed\?<CourtCardPress[^\n]*testID="profile-posts-link"[^\n]*setOpenPostsFor\(/);
- assert.match(account,/activeScreen&&!offline&&account\.features\.canReadHoopFeed&&openPostsFor===account\.user\.id\?<View[^\n]*<NativeProfilePosts[^\n]*viewerId=\{account\.user\.id\} profileId=\{account\.user\.id\}/);
+ assert.match(account,/!offline&&account\.features\.canReadHoopFeed&&openPostsFor===account\.user\.id\?<View[^\n]*<NativeProfilePosts[^\n]*viewerId=\{account\.user\.id\} profileId=\{account\.user\.id\} active=\{activeScreen\}/);
  assert.match(account,/title="View my posts in HoopFeed"[^\n]*collection:"mine"/);
  assert.match(chat,/testID="hoopchat-thread-heading"/);
  assert.match(chat,/accessibilityLabel=\{ft\("Write a message…"\)\}/);

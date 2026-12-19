@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TextInput
 import { AppText as Text } from "../../../components/AppText";
 import { BrandHeading } from "../../../components/BrandHeading";
 import { Button } from "../../../src/primitives";
+import { leaveReview } from "../../../src/native/reviewBack";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../../src/lib/supabase";
@@ -129,7 +130,7 @@ export default function LeagueReviewScreen() {
     }
   }
 
-  if (sessionInvalidated) return <SafeAreaView style={styles.safe}><View style={styles.content}><Text accessibilityRole="alert" style={styles.noticeText}>Your session changed. Reopen this review form.</Text><Pressable onPress={() => router.back()}><Text style={styles.back}>Back to league</Text></Pressable></View></SafeAreaView>;
+  if (sessionInvalidated) return <SafeAreaView style={styles.safe}><View style={styles.content}><Text accessibilityRole="alert" style={styles.noticeText}>Your session changed. Reopen this review form.</Text><Pressable onPress={() => leaveReview(router, "leagues/[id]/review", params)}><Text style={styles.back}>Back to league</Text></Pressable></View></SafeAreaView>;
   if (!identityReady) return <SafeAreaView style={styles.safe}><View style={styles.content}><ActivityIndicator color={theme.accent} /><Text style={styles.noticeText}>Checking your account…</Text></View></SafeAreaView>;
   if (leagueId && confirmedLeague===leagueId) return (
     <SafeAreaView style={styles.safe}>
@@ -144,7 +145,7 @@ export default function LeagueReviewScreen() {
     <SafeAreaView style={styles.safe}>
       <OfflineBanner savedAt={null} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back to league</Text></Pressable>
+        <Pressable onPress={() => leaveReview(router, "leagues/[id]/review", params)}><Text style={styles.back}>‹ Back to league</Text></Pressable>
         <Text style={styles.kicker}>PLAYER EXPERIENCE</Text>
         <Text style={styles.heading}>Review {leagueName || "this league"}</Text>
         <Text style={styles.subtitle}>Share a factual account of your experience to help players make informed decisions. Reviews are moderated before publication.</Text>

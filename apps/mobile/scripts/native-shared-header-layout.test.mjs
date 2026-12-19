@@ -6,13 +6,13 @@ import { act, create } from "react-test-renderer";
 import ts from "typescript";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-function component(name, { width = 320, fontScale = 1.7, language = "ar" } = {}) {
+function component(name, { width = 320, fontScale = 1.7, language = "ar", platform = "ios" } = {}) {
   const source = readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8");
   const js = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS } }).outputText;
   const exports = {};
   const mock = {
     "react": React,
-    "react-native": { Platform: { OS:"ios" }, View: "View", Pressable: "Pressable", useWindowDimensions: () => ({ width, fontScale }) },
+    "react-native": { Platform: { OS:platform }, View: "View", Pressable: "Pressable", useWindowDimensions: () => ({ width, fontScale }) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ left: 15, right: 11, top: 50 }) },
     "@expo/vector-icons": { Ionicons: "Ionicons" },
     "expo-router": { useRouter: () => ({ navigate() {} }), usePathname: () => "/dashboard" },
@@ -85,9 +85,41 @@ test("floating detail chrome leaves space behind the glass while keeping the sta
   assert.equal(status.props.style.backgroundColor, "#fff");
   assert.equal(status.props.pointerEvents, "none");
   assert.equal(header.findByType("GlassSurface").props.clearChrome, true);
+  assert.equal(header.findByProps({ testID:"native-page-header-backdrop" }).props.style.backgroundColor,"transparent");
   await act(async () => {
     tree.update(React.createElement(Header, { title: "Settings", onBack() {} }));
   });
   assert.equal(tree.root.findByProps({ testID: "native-page-header" }).props.style.backgroundColor, "#fff");
   await act(async () => tree.unmount());
+});
+
+test("regular HoopFeed uses one clear Glass toolbar and preserves all 44pt RTL actions", async () => {
+  const Header=component("FeedReadingHeader");
+  let tree,back=0,expand=0;
+  await act(async()=>{tree=create(React.createElement(Header,{backLabel:"Back",expandLabel:"Full screen",cameraAction:React.createElement("CameraAction"),onBack:()=>back++,onExpand:()=>expand++}));});
+  const glass=tree.root.findByType("GlassSurface");
+  assert.equal(glass.props.testID,"feed-reading-top-glass");
+  assert.equal(glass.props.clearChrome,true);
+  assert.equal(glass.props.edgeTracer,"header");
+  assert.equal(glass.props.style.direction,"rtl");
+  assert.equal(glass.props.style.backgroundColor,undefined);
+  assert.equal(glass.findByType("BrandHeading").props.children,"HoopFeed");
+  assert.equal(glass.findByType("AlertBell").props.ink,"#171410");
+  assert.ok(glass.findByType("CameraAction"));
+  const backButton=glass.findByProps({testID:"feed-reading-back"});
+  assert.equal(backButton.findByType("Ionicons").props.name,"arrow-forward");
+  assert.equal(backButton.props.style.minWidth,44);
+  const expandButton=glass.findByProps({accessibilityLabel:"Full screen"});
+  assert.equal(expandButton.props.style.minHeight,44);
+  backButton.props.onPress();expandButton.props.onPress();
+  assert.equal(back,1);assert.equal(expand,1);
+  await act(async()=>tree.unmount());
+});
+
+test("Android retains the solid fallback behind the shared page header",async()=>{
+  const Header=component("NativePageHeader",{platform:"android"});
+  let tree;await act(async()=>{tree=create(React.createElement(Header,{title:"Settings"}));});
+  assert.equal(tree.root.findByType("GlassSurface").props.solid,true);
+  assert.equal(tree.root.findByProps({testID:"native-page-header-backdrop"}).props.style.backgroundColor,"#fff");
+  await act(async()=>tree.unmount());
 });

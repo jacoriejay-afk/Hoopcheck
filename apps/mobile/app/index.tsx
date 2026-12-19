@@ -1,6 +1,8 @@
+import { useContext, useState } from "react";
+import { StartupWelcomeContext } from "../src/native/startupWelcome";
+import { StartupHomeSkeleton } from "../components/StartupHomeSkeleton";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { GlassSurface } from "../components/GlassSurface";
-import { useState } from "react";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -16,10 +18,12 @@ import { useEntryTheme } from "../src/theme";
 export default function WelcomeScreen() {
   const theme = useEntryTheme();
   const router = useRouter();
+  const showGuestWelcome = useContext(StartupWelcomeContext);
   const { fontScale } = useWindowDimensions();
   const [search, setSearch] = useState("");
   const stack = fontScale > 1.25;
   const searchDirectory = () => router.push({ pathname: "/search", params: { q: search.trim() } });
+  if (Platform.OS !== "web" && !showGuestWelcome) return <StartupHomeSkeleton />;
   return <SafeAreaView edges={["left","right","bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <SafeAreaView edges={["top"]} style={{backgroundColor:theme.background,paddingHorizontal:12}}>
         <GlassSurface navigation branded fixedBackdrop clearChrome solid={Platform.OS==="android"} style={{ paddingHorizontal: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 62, borderRadius:28 }}>

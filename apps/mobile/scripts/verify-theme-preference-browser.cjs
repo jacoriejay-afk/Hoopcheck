@@ -38,6 +38,7 @@ const uid='11111111-1111-4111-8111-111111111111';
  await background('rgb(20, 22, 28)');
  for(const [label,id,color] of [
    ['Light theme','light','rgb(251, 248, 244)'],
+   ['TIP-OFF Orange theme','tipoff-orange','rgb(75, 27, 12)'],
    ['Dark theme','dark','rgb(20, 22, 28)'],
  ]){
    await choose(label,id,color);
@@ -47,7 +48,7 @@ const uid='11111111-1111-4111-8111-111111111111';
    await captureAppearance(id);
  }
  await group.waitFor();
- assert.equal(await group.getByRole('radio').count(),2);
+ assert.equal(await group.getByRole('radio').count(),3);
  await page.evaluate(()=>{window.fixtureOriginalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='hoopcheck:device-preferences:v1')throw new Error('Fixture storage failure');return window.fixtureOriginalSet.call(this,key,value);};});
  await page.getByRole('radio',{name:'Light theme',exact:true}).click();
  await page.getByText('Couldn’t save appearance. Please try again.',{exact:true}).waitFor();
@@ -57,7 +58,7 @@ const uid='11111111-1111-4111-8111-111111111111';
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('hoopcheck:device-preferences:v1')).haptics===true);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('hoopcheck:device-preferences:v1')).theme),'dark');
  await require("./compact-layout.cjs").capture(page, {path:'/tmp/hoopcheck-theme-ui.png',fullPage:true});
- console.log('PASS: theme overrides, persistence/reload, Light/Dark selection, failed-save isolation');
+ console.log('PASS: theme overrides, persistence/reload, Light/Dark/TIP-OFF Orange selection, failed-save isolation');
  await context.close();
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

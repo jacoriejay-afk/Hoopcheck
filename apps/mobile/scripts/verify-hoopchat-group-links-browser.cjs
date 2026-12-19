@@ -14,12 +14,13 @@ const group = { id: uuid(2), slug: "film-room", name: "Courtside Film Room", cat
 const channel = { id: uuid(3), space_id: group.id, slug: "fourth-quarter", name: "Fourth quarter breakdowns", sort_index: 0 };
 const hidden = { id: uuid(4), space_id: group.id, slug: "private", name: "Uninvited private channel", sort_index: 1 };
 const body = "Fixture: watch the weak-side rotation before the last possession.";
+const invitation = { id: uuid(9), group_name: "Invitation-only film group", expires_at: "2027-01-01T00:00:00.000Z" };
 
 async function verify(browser, theme, revoke) {
   const context = await browser.newContext({ viewport, colorScheme: theme });
   const exp = Math.floor(Date.now() / 1000) + 3600;
   const token = Buffer.from('{"alg":"HS256"}').toString("base64url") + "." + Buffer.from(JSON.stringify({ sub: uid, exp, role: "authenticated" })).toString("base64url") + ".fixture";
-  let member = true, joinedReads = 0, membershipReads = 0, postReads = 0;
+  let member = true, joinedReads = 0, membershipReads = 0, postReads = 0, accessReads = 0;
   const errors = [];
   await context.routeWebSocket("**/*", socket => socket.close());
   await context.route("**/*", async route => {
@@ -34,8 +35,24 @@ async function verify(browser, theme, revoke) {
     if (url.hostname === "fixture.supabase.co") {
       const routeName = url.pathname.split("/").pop(), select = url.searchParams.get("select") || "";
       if (url.pathname === "/auth/v1/user") return json(user);
+      if (routeName === "notifications" && req.method() === "HEAD") {
+        return route.fulfill({status:200,headers:{"access-control-allow-origin":"*","access-control-expose-headers":"content-range","content-range":"*/0"}});
+      }
       if (routeName === "get_own_profile") return json({ id: uid, account_type: "player", display_name: "Fixture Player", preferred_language: "en" });
       if (["user_blocks", "hoop_group_blocks", "player_contact_requests", "player_contact_messages", "profiles"].includes(routeName)) return json([]);
+      if (routeName === "hoop_group_access_snapshot") {
+        const {p_space: space_id} = req.postDataJSON();
+        assert.ok(space_id === group.id || space_id === null);
+        assert.equal(req.headers().authorization, "Bearer " + token);
+        accessReads++;
+        return json({space_id, is_owner:false, can_moderate:false, members:[], contacts:[], private_channels:[],
+          banned:[], invitations:[], pending_invites:[], queue:[]});
+      }
+      if (routeName === "hoop_group_invitation_detail") {
+        assert.equal(req.postDataJSON().p_invite, invitation.id);
+        assert.equal(req.headers().authorization, "Bearer " + token);
+        return json(invitation);
+      }
       if (routeName === "hoop_group_directory_page") {
         const input = req.postDataJSON();
         if (input.p_mode === "joined") {
@@ -57,17 +74,24 @@ async function verify(browser, theme, revoke) {
       if (routeName === "hoop_group_posts") {
         postReads++;
         assert.ok(member);
+        if (req.method() === "POST") {
+          const attempted = req.postDataJSON();
+          assert.equal(attempted.channel_id, channel.id);
+          assert.equal(attempted.body, "Fixture draft");
+          return json({code:"P0001",message:"Fixture slow mode"},400);
+        }
         assert.equal(url.searchParams.get("channel_id"), "eq." + channel.id);
+        if (url.searchParams.has("id")) return json(null);
         return json([{ id: uuid(8), author_id: uuid(6), body, moderation_status: "approved", created_at: "2026-12-01T00:00:00.000Z", ...(select.includes("was_reply") ? { was_reply: false, reply_to_id: null } : {}) }]);
       }
     }
     errors.push(`Unexpected request: ${req.method()} ${url.origin}${url.pathname}`);
     return json([], 404);
   });
-  await context.addInitScript(({ token, user, exp }) => {
+  await context.addInitScript(({ token, user, exp, theme }) => {
     localStorage.setItem("sb-fixture-auth-token", JSON.stringify({ access_token: token, refresh_token: "fixture", token_type: "bearer", expires_at: exp, user }));
-    localStorage.setItem("hoopcheck:device-preferences:v1", JSON.stringify({ appLock: false, haptics: false, onboardingDone: true }));
-  }, { token, user, exp });
+    localStorage.setItem("hoopcheck:device-preferences:v1", JSON.stringify({ appLock: false, haptics: false, onboardingDone: true, theme }));
+  }, { token, user, exp, theme });
   const page = await context.newPage();
   page.on("pageerror", error => errors.push(error.message));
   try {
@@ -92,7 +116,39 @@ async function verify(browser, theme, revoke) {
       await page.getByText(body, { exact: true }).waitFor();
       assert.ok(membershipReads > 0);
       assert.ok(postReads > 0);
+      assert.equal(accessReads, 0, "Opening the discussion keeps private access settings closed");
+      assert.equal(await page.getByTestId("hoopgroups-composer").count(), 0);
+      assert.equal(await page.getByRole("button", {name:"Leave group",exact:true}).count(), 0);
       await capture(page, { path: `${output}/hoopchat-group-thread-${theme}.png`, fullPage: true });
+      const access = page.getByRole("button", { name: "Community access & invitations", exact: true });
+      await access.click();
+      await page.getByText("No pending invitations.", {exact:true}).waitFor();
+      await page.getByRole("button", {name:"Leave group",exact:true}).waitFor();
+      assert.ok(accessReads > 0, "Opening access loads invitations without a separate refresh");
+      assert.equal(await page.getByLabel("Private channel name", {exact:true}).count(), 0);
+      await access.click();
+      await page.getByTestId("hoopgroups-access-details").waitFor({state:"hidden"});
+
+      const openComposer = page.getByTestId("hoopgroups-open-composer");
+      await openComposer.click();
+      const composer = page.getByTestId("hoopgroups-composer");
+      const input = composer.getByRole("textbox", { name: "Message in " + channel.name });
+      await input.fill("Fixture draft");
+      await composer.getByRole("button", { name: "Close", exact: true }).click();
+      await composer.waitFor({state:"hidden"});
+      await openComposer.click();
+      assert.equal(await input.inputValue(), "Fixture draft");
+      await composer.getByRole("button", {name:"Submit for review",exact:true}).click();
+      await page.getByTestId("hoopgroups-submit-error").getByRole("alert").getByText(/Message not confirmed/).waitFor();
+      assert.equal(await input.inputValue(), "Fixture draft");
+      await page.getByRole("button", {name:"Back",exact:true}).click();
+      await row.click();
+      await openComposer.click();
+      assert.equal(await input.inputValue(), "Fixture draft");
+
+      await page.goto(`${base}/hoopgroups?invitation=${invitation.id}`);
+      await page.getByText(invitation.group_name, {exact:false}).waitFor();
+      await page.getByRole("button", {name:"Accept",exact:true}).waitFor();
     }
     assert.deepEqual(errors, []);
     console.log(`PASS ${theme}: ${revoke ? "stale membership cannot open a thread or read posts" : "joined channel opens verified HoopGroups discussion"}`);
