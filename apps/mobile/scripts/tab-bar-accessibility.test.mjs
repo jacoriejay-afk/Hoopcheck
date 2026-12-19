@@ -67,7 +67,11 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     'expo-router': { usePathname: () => React.useContext(Status).path, useRouter: () => ({ navigate: route => navigations.push(route), push: route => navigations.push(route), setParams: params => navigations.push(params) }) },
     './ArenaIcon': { ArenaIcon: 'ArenaIcon' },
     './TipOffChromeMotion': { TipOffChromeTracer: () => null },
-    './Sheet': { Sheet: ({open,children})=>open?React.createElement('Sheet',null,children):null },
+    './Sheet': { Sheet: ({open,children,closeHandle,onClose})=>{
+      const [dismissRequested,setDismissRequested]=React.useState(false);
+      React.useImperativeHandle(closeHandle,()=>({requestClose:()=>{setDismissRequested(true);return true;}}),[]);
+      return open?React.createElement('Sheet',{dismissRequested,onDismiss:onClose},children):null;
+    } },
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../src/native/reducedTransparency': { observeReducedTransparency },
     '../src/native/glassPreference': { glassMaterial },
@@ -193,7 +197,10 @@ test("Quick Court long hold opens shortcuts without navigating or opening captur
  const sheet=tree.root.findByType("Sheet");
  const links=sheet.findAllByType("Pressable");
  assert.ok(links.length>0);
- await act(async()=>links[0].props.onPress());
+ await act(async()=>{links[0].props.onPress();links[0].props.onPress();});
+ assert.equal(sheet.props.dismissRequested,true);
+ assert.deepEqual(navigations,[],"Shortcut must wait for the native dismissal");
+ await act(async()=>{sheet.props.onDismiss();sheet.props.onDismiss();});
  assert.deepEqual(navigations,["/feed"]);
  }finally{await act(async()=>tree.unmount());}
 });
