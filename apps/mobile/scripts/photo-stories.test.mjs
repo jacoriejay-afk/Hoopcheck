@@ -167,7 +167,7 @@ test("social story rings only render authorized visible rows and preserve the gu
  assert.match(ui,/haptic\("tab"\);setSelected\(row\.id\)/);
  assert.match(ui,/const current=visible.find/);
  const view=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
- assert.match(ui,/<HoopStoryViewer key=\{current.id\}/);
+ assert.match(ui,/<HoopStoryViewer key=\{`\$\{uid\}:\$\{current.id\}`\}/);
  assert.match(view,/<FeedMedia userId=\{uid\} postId=\{current.id\}/);
 });
 
@@ -181,7 +181,7 @@ test("social story rings only render authorized visible rows and preserve the gu
 
  const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
  assert.ok(viewer.includes("onStoryReady={markReady}"));
- assert.ok(ui.includes("<HoopStoryViewer key={current.id}"));
+ assert.ok(ui.includes("<HoopStoryViewer key={`${uid}:${current.id}`}"));
  assert.ok(viewer.includes("storyVideoControls={videoControls}"));
  assert.ok(viewer.includes("playbackPaused=paused||held||dragging||tools||busy||!foreground||expired"));
  assert.ok(viewer.includes("playing=ready&&!playbackPaused"));
