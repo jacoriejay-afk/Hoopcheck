@@ -26,6 +26,7 @@ import { supabase } from "../src/lib/supabase";
 import { requireOnline, useNetwork } from "../src/native/network";
 import { useMfaSession } from "../src/native/mfa";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { useNativeDraft } from "../src/native/drafts";
 import { GroupModerationPanel } from "./GroupModerationPanel";
 import { Skeleton } from "./Motion";
 import { HoopCheckLoading } from "./HoopCheckLoading";
@@ -133,10 +134,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const [unreadSnapshot,setUnreadSnapshot]=useState<{channelId:string;counts:GroupUnread}|null>(null);
   const [postError,setPostError]=useState("");
   const [postRefresh,setPostRefresh]=useState(0);
-  const [replySnapshot,setReplySnapshot]=useState<{channelId:string;id:string}|null>(null);
   const [composerChannel,setComposerChannel]=useState<string|null>(null);
   const [accentChannel,setAccentChannel]=useState<string|null>(null);
-  const [draftState,setDraftState]=useState<{channelId:string;value:string}|null>(null);
+  const [submitIssue,setSubmitIssue]=useState<{channelId:string;message:string}|null>(null);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [withdrawTarget,setWithdrawTarget]=useState<{owner:string;channel:string;id:string}|null>(null);
@@ -272,28 +272,20 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     return ()=>cancelAnimationFrame(frame);
   },[sharedCommentVisible,commentHint,jumpToVisiblePost]);
   const unread=!offline&&member&&channel&&unreadSnapshot?.channelId===channel.id?unreadSnapshot.counts:null;
-  const draft=member&&channel&&draftState?.channelId===channel.id?draftState.value:"";
-  const replyId=member&&channel&&replySnapshot?.channelId===channel.id?replySnapshot.id:"";
+  const draftOwner=member&&channel&&roleCanPost?userId:undefined;
+  const [draft,setDraft]=useNativeDraft("hoopgroups:draft:"+(channel?.id??""),draftOwner);
+  const [replyId,setReply]=useNativeDraft("hoopgroups:reply:"+(channel?.id??""),draftOwner);
+  const clearDraft=useCallback(()=>{setDraft("");setReply("");},[setDraft,setReply]);
+  const submitError=submitIssue?.channelId===channel?.id?submitIssue?.message:"";
   const replyParent=approvedDiscussionPosts.get(replyId);
   const discussionAuthor=(post:Post)=>post.author_id===userId?"You":"Community member";
   const discussionExcerpt=(post:Post)=>findReplyGif(post.body)?"GIF":post.body.trim().replace(/\s+/g," ").slice(0,120);
-  function setDraft(value:string) {setDraftState(value&&channel?{channelId:channel.id,value}:null);}
   function selectChannel(next:string) {
     if (channel?.id===next||busy) return;
-    const openChannel=()=>{
-      Keyboard.dismiss();
-      setChannelId(next);
-      setDraftState(null);
-      setReplySnapshot(null);
-      setAccentChannel(null);
-      setComposerChannel(null);
-    };
-    if(draft.trim()) {
-      Alert.alert("Discard your draft?","Switching channels clears the unsent draft.",[
-        {text:ft("Cancel"),style:"cancel"},
-        {text:"Discard draft",style:"destructive",onPress:openChannel},
-      ]);
-    } else openChannel();
+    Keyboard.dismiss();
+    setChannelId(next);
+    setAccentChannel(null);
+    setComposerChannel(null);
   }
   const managing=editing&&editingGroupId===selected?.id;
   function navigateDirectory(direction:"search"|"clear"|"next"|"previous",mode:"discover"|"recommended"|"joined"|"mine"=filter){
@@ -302,13 +294,14 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     if(direction==="next"){if(!directoryNext)return;current.stack.push(directoryNext);}
     else if(direction==="previous"){if(current.stack.length<=1)return;current.stack.pop();}
     else {current.stack=[null];current.query=direction==="clear"?"":query.trim().slice(0,80);if(direction==="clear")setQuery("");current.mode=mode==="discover"?"all":mode;setFilter(mode);}
-    ignoredDirectoryLink.current={invite:inviteSlug,discussion:discussionHint};current.slug=null;setDirectoryNext(null);setSpaceId("");setChannelId("");setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);setEditing(false);setRevision(v=>v+1);
+    ignoredDirectoryLink.current={invite:inviteSlug,discussion:discussionHint};current.slug=null;setDirectoryNext(null);setSpaceId("");setChannelId("");setPostSnapshot(null);setUnreadSnapshot(null);setEditing(false);setRevision(v=>v+1);
   }
   const queueScope = member && roleCanPost && channel && userId && (!privateAccessEnabled||!offline) ? channel.id : null;
   const saved = queued?.channel === queueScope && queued.owner===userId && outboxReady===queueScope ? queued : null;
 
   const deliverQueued = useCallback(async (message: GroupSend, spaceId: string, controller: AbortController) => {
     if (!outbox || message.owner!==userId || controller.signal.aborted || delivery.current || (AppState.currentState!==null&&AppState.currentState!=="active")) return;
+    setSubmitIssue(current=>current?.channelId===message.channel?null:current);
     delivery.current = controller;
     setDelivering(true);
     const signal = controller.signal;
@@ -337,7 +330,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         setPostRefresh(value => value + 1);
       }
     } catch {
-      if (!signal.aborted) setError("Saved message could not be confirmed. Retry or remove it.");
+      if (!signal.aborted) setSubmitIssue({channelId:message.channel,message:"Saved message could not be confirmed. Retry or remove it."});
     } finally {
       clearTimeout(timeout);
       if (delivery.current === controller) {
@@ -372,7 +365,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       setOutboxReady(queueScope);
       if (message && !offline) void deliverQueued(message, channel.space_id, controller);
     }).catch(() => {
-      if (!controller.signal.aborted) setError("Saved messages could not be opened.");
+      if (!controller.signal.aborted) setSubmitIssue({channelId:queueScope,message:"Saved messages could not be opened. Retry loading saved messages."});
     });
     return () => {
       appState.remove();
@@ -436,7 +429,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         if(!alive||controller.signal.aborted)return;
         if(membership.error)throw Error("Membership could not be verified.");
         if(membership.data?.space_id!==channel!.space_id){
-          stopRealtime();setJoined(current=>current.filter(id=>id!==channel!.space_id));setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);if(privateAccessEnabled){setSpaces(previous=>previous.filter(s=>s.id!==channel!.space_id));setChannels(previous=>previous.filter(c=>c.space_id!==channel!.space_id));}return;
+          stopRealtime();setJoined(current=>current.filter(id=>id!==channel!.space_id));setPostSnapshot(null);setUnreadSnapshot(null);clearDraft();pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);if(privateAccessEnabled){setSpaces(previous=>previous.filter(s=>s.id!==channel!.space_id));setChannels(previous=>previous.filter(c=>c.space_id!==channel!.space_id));}return;
         }
         if(privateAccessEnabled){
           const access=await read(()=>readGroupChannelAccess(supabase,channel!.space_id,channel!.id,"Bearer "+token,controller.signal));
@@ -444,7 +437,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           socketAllowed=access.channelVisible&&!access.private;
           if(!socketAllowed)stopRealtime();
           if(!access.channelVisible){
-            setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);
+            setPostSnapshot(null);setUnreadSnapshot(null);clearDraft();pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);
             setChannels(previous=>previous.filter(c=>access.spaceVisible?c.id!==channel!.id:c.space_id!==channel!.space_id));
             if(!access.spaceVisible){setSpaces(previous=>previous.filter(s=>s.id!==channel!.space_id));setJoined(previous=>previous.filter(id=>id!==channel!.space_id));}
             throw Error("Channel access changed.");
@@ -469,7 +462,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           socketAllowed=access.channelVisible&&!access.private;
           if(!socketAllowed)stopRealtime();
           if(!access.channelVisible){
-            setPostSnapshot(null);setUnreadSnapshot(null);setDraftState(null);setReplySnapshot(null);pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);
+            setPostSnapshot(null);setUnreadSnapshot(null);clearDraft();pendingSend.current=null;activeOutbox.current?.abort();delivery.current?.abort();setQueued(null);setOutboxReady(null);
             setChannels(previous=>previous.filter(c=>access.spaceVisible?c.id!==channel!.id:c.space_id!==channel!.space_id));
             if(!access.spaceVisible){setSpaces(previous=>previous.filter(s=>s.id!==channel!.space_id));setJoined(previous=>previous.filter(id=>id!==channel!.space_id));}
             throw Error("Channel access changed.");
@@ -498,7 +491,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       else {stopRealtime();resumePending=false;activeController?.abort();setUnreadSnapshot(null);setPostSnapshot(null);}
     });
     return()=>{alive=false;stopRealtime();queue.dispose();clearInterval(refreshTimer);appState.remove();activeController?.abort();setPostSnapshot(null);};
-  },[userId,offline,member,channel?.id,revision,postRefresh,safetyToken]));
+  },[userId,offline,member,channel?.id,revision,postRefresh,safetyToken,clearDraft]));
 
   async function join() {
     if(!selected||!userId||offline||busy||member||unconfirmedJoin===selected.id)return;
@@ -590,7 +583,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     try{
       await requireOnline();
       const result=await withHoopChatDeadline(signal=>setGroupMembership(supabase,userId,selected.id,false,signal));
-      setJoined(current=>current.filter(id=>id!==result.spaceId));setPostSnapshot(null);setDraft("");
+      setJoined(current=>current.filter(id=>id!==result.spaceId));setPostSnapshot(null);clearDraft();
     }catch(failure){setError(failure instanceof Error?failure.message:"Could not leave group.");}
     finally{mutationLocked.current=false;setBusy(false);}
   }
@@ -631,7 +624,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     if (outbox ? !active || outboxReady !== channel.id || Boolean(saved) : offline) return;
     mutationLocked.current = true;
     setBusy(true);
-    setError("");
+    setSubmitIssue(null);
     try {
       if (repliesEnabled && replyId && !replyParent && !offline) throw Error("Reply unavailable. Clear the reply or refresh.");
       const submittedReply = repliesEnabled ? replyParent?.id ?? (offline && replyId ? replyId : undefined) : undefined;
@@ -655,13 +648,13 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         } finally { clearTimeout(deadline); }
         setPostRefresh(value => value + 1);
       }
-      setDraftState(current => current?.channelId === channel.id && current.value === draft ? null : current);
-      setReplySnapshot(current => current?.channelId === channel.id && current.id === submittedReply ? null : current);
+      setDraft(current => current===draft?"":current);
+      setReply(current => current===submittedReply?"":current);
       setComposerChannel(current => current===channel.id ? null : current);
       setAccentChannel(current => current===channel.id ? null : current);
       Keyboard.dismiss();
     } catch (failure) {
-      setError(failure instanceof Error && !outbox ? failure.message : "Message could not be saved or submitted.");
+      setSubmitIssue({channelId:channel.id,message:failure instanceof Error && !outbox ? failure.message : "Message could not be saved or submitted."});
     } finally {
       mutationLocked.current = false;
       setBusy(false);
@@ -678,7 +671,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         if(error||data!==id)throw Error("Removal unconfirmed.");
       });
       setPostSnapshot(current=>current?.channelId===activeChannel?{...current,posts:current.posts.filter(p=>p.id!==id)}:current);
-      setReplySnapshot(current=>current?.channelId===activeChannel&&current.id===id?null:current);
+      setReply(current=>current===id?"":current);
       setWithdrawTarget(null);setPostRefresh(v=>v+1);setError("Post removed from the discussion.");
     }catch{setError("Removal could not be confirmed. Refresh and try again.");}
     finally{mutationLocked.current=false;setBusy(false);}
@@ -690,6 +683,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     try {
       await outbox.remove(message);
       setQueued(current => current?.id === message.id ? null : current);
+      setSubmitIssue(current => current?.channelId === message.channel ? null : current);
     } catch {
       setError("Saved message could not be removed.");
     } finally {
@@ -807,7 +801,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           {approved && repliesEnabled && roleCanPost?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
             <Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
               style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:9,borderRadius:10,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:busy?.5:1})}
-              onPress={()=>{setReplySnapshot({channelId:channel.id,id:post.id});setComposerChannel(channel.id);}}>
+              onPress={()=>{setReply(post.id);setComposerChannel(channel.id);}}>
               <Ionicons accessible={false} name="chatbubble-outline" size={18} color={theme.accentText}/>
               <Text style={{color:theme.accentText,fontWeight:"800"}}>Reply</Text>
             </Pressable>
@@ -977,7 +971,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     footer={<View style={{direction,gap:9}}>
        {selected&&member&&channel&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))?<View style={{gap:10,padding:12,borderRadius: 0,borderBottomWidth: 1,borderColor:theme.border,backgroundColor: "transparent"}}>
         {!posts.length&&(!postLoading&&!postError&&postSnapshot?.channelId===channel.id?<Text style={{color:theme.muted,marginVertical:12}}>No approved messages yet.</Text>:null)}
-        {saved?<View accessibilityLiveRegion="polite" style={{gap:6}}>
+        {saved&&!submitError?<View accessibilityLiveRegion="polite" style={{gap:6}}>
           <Text style={{color:theme.foreground}}>{posts.some(post=>post.id===saved.id)?"Saved copy for this message":saved.body}</Text>
           <Text style={{color:theme.muted}}>{delivering?"Submitting…":offline?"Queued until you reconnect":"Saved on this device · delivery unconfirmed"}</Text>
           <Button secondary disabled={offline||busy||delivering} onPress={()=>void deliverQueued(saved, channel.space_id, new AbortController())}>Retry submission</Button>
@@ -989,6 +983,13 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       {groupDirectorySearching(directoryEnabled,query,directoryApplied)?ft("No matching results."):filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities are available yet."}
     </Text></View>:null}</View>}/>
     {member&&channel&&!roleCanPost?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,padding:12}}>Only matching account types can post or reply in this group.</Text>:null}
+    {composerVisible&&channel&&submitError?<View testID="hoopgroups-submit-error" style={{paddingHorizontal:theme.spacing.md,gap:4}}>
+      <Text accessibilityRole="alert" style={{color:theme.accentText}}>{submitError}</Text>
+      {saved?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+        <Button secondary disabled={offline||busy||delivering} onPress={()=>void deliverQueued(saved,channel.space_id,new AbortController())}>Retry submission</Button>
+        <Button secondary disabled={busy||delivering} onPress={()=>void removeSaved(saved)}>Remove saved copy</Button>
+      </View>:outbox&&outboxReady!==channel.id?<Button secondary disabled={offline||busy} onPress={()=>{setSubmitIssue(null);setOutboxEpoch(value=>value+1);}}>Retry saved messages</Button>:null}
+    </View>:null}
     {composerVisible&&channel&&!composerOpen?<Pressable testID="hoopgroups-open-composer" accessibilityRole="button"
       disabled={!canCompose} onPress={()=>setComposerChannel(channel.id)}
       style={{minHeight:48,flexDirection:"row",direction,alignItems:"center",gap:8,marginHorizontal:theme.spacing.md,marginVertical:5,paddingHorizontal:12,borderRadius:14,backgroundColor:theme.accentSurface}}>
@@ -1004,7 +1005,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             <Ionicons accessible={false} name="close" size={22} color={theme.foreground}/>
           </Pressable>
         </View>
-        {repliesEnabled&&replyId?<View style={{flexDirection:"row",alignItems:"center",gap:8}}><View style={{flex:1,minWidth:0,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}><Text numberOfLines={1} style={{color:theme.accentText,fontWeight:"700"}}>{replyParent?"Replying to "+discussionAuthor(replyParent):"Original message unavailable"}</Text>{replyParent?<Text numberOfLines={2} style={{color:theme.muted}}>{discussionExcerpt(replyParent)}</Text>:null}</View><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setReplySnapshot(null)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Clear reply</Text></Pressable></View>:null}
+        {repliesEnabled&&replyId?<View style={{flexDirection:"row",alignItems:"center",gap:8}}><View style={{flex:1,minWidth:0,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}><Text numberOfLines={1} style={{color:theme.accentText,fontWeight:"700"}}>{replyParent?"Replying to "+discussionAuthor(replyParent):"Original message unavailable"}</Text>{replyParent?<Text numberOfLines={2} style={{color:theme.muted}}>{discussionExcerpt(replyParent)}</Text>:null}</View><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setReply("")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Clear reply</Text></Pressable></View>:null}
         <TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200} autoFocus
           editable={canCompose} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
