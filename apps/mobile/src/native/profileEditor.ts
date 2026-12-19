@@ -65,6 +65,15 @@ export async function saveOwnProfile(client: SupabaseClient, userId: string, dra
   const token = session.data.session.access_token;
   const { data, error } = await deadline(signal => client.from("profiles").update(values).eq("id", userId).select("id").setHeader("Authorization", `Bearer ${token}`).abortSignal(signal).maybeSingle());
   if (error || data?.id !== userId) throw new Error("Profile save could not be confirmed. Your draft is unchanged.");
+  if (profile.account_type === "player" &&
+      (profile.free_agent !== values.free_agent || (profile.current_team || null) !== values.current_team)) {
+    const persisted = await readOwnProfile(client, userId);
+    if (persisted.account_type !== "player" || persisted.free_agent !== values.free_agent ||
+        (persisted.current_team || null) !== values.current_team) {
+      throw new Error("Your current team could not be confirmed. Your draft is unchanged.");
+    }
+    return persisted;
+  }
   // Use the accepted values, not raw text or hidden role fields, as the next editor baseline.
   const saved = {...profile, ...Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value ?? ""]))};
   return {...profile, ...parseProfileDraft(saved)};

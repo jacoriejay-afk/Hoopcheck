@@ -1,6 +1,6 @@
 import { traceFlow } from "./telemetry";
-import {AppState} from "react-native";
-import {directoryTeamPage,prefetchDirectory,resetDirectoryPerformance} from "./directoryPerformance";
+import { AppState, Platform } from "react-native";
+import { resetDirectoryPerformance } from "./directoryPerformance";
 import NetInfo from "@react-native-community/netinfo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
@@ -11,10 +11,20 @@ const Context = createContext({ offline: false, revision: 0, directoryRevision:0
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const [network, setNetwork] = useState({ offline: false, revision: 0 });
   const [directoryRevision,setDirectoryRevision]=useState(0);
-  useEffect(() => NetInfo.addEventListener(state => {
-    const offline = state.isConnected === false || state.isInternetReachable === false;
-    setNetwork(previous => previous.offline === offline ? previous : { offline, revision: previous.offline && !offline ? previous.revision + 1 : previous.revision });
-  }), []);
+  useEffect(() => {
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const apply = (offline: boolean) => setNetwork(previous => previous.offline === offline ? previous : { offline, revision: previous.offline && !offline ? previous.revision + 1 : previous.revision });
+    // iOS may report a transient failed internet probe during resume. A
+    // definite disconnected link is immediate; a failed probe on an
+    // attached link is confirmed briefly before replacing the current UI.
+    const unsubscribe = NetInfo.addEventListener(state => {
+      clearTimeout(pending);
+      if (state.isConnected === false) { apply(true); return; }
+      if (state.isInternetReachable !== false) { apply(false); return; }
+      pending = setTimeout(() => apply(true), 650);
+    });
+    return () => { clearTimeout(pending); unsubscribe(); };
+  }, []);
   useEffect(() => {
     void clearLegacyPlayerDirectoryCache().catch(()=>{});
     let owner:string|null|undefined;
@@ -25,12 +35,19 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  useEffect(()=>{
-    const subscription=AppState.addEventListener("change",state=>{
-      if(state==="active"&&!network.offline)prefetchDirectory(directoryTeamPage(false,"",0),false);
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    let backgrounded = AppState.currentState === "background";
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "background") backgrounded = true;
+      if (state !== "active" || !backgrounded) return;
+      backgrounded = false;
+      // iOS can miss reachability changes while suspended. Refresh broadcasts
+      // the new state to the listener above, which wakes paused account reads.
+      void NetInfo.refresh().catch(() => {});
     });
-    return ()=>subscription.remove();
-  },[network.offline]);
+    return () => subscription.remove();
+  }, []);
   const context=useMemo(()=>({...network,directoryRevision}),[network,directoryRevision]);
   return <Context.Provider value={context}>{children}</Context.Provider>;
 }
@@ -46,7 +63,12 @@ export function useCachedRead() {
   const read = useCallback(async <T,>(key: string, request: () => PromiseLike<{ data: T | null; error: unknown }>): Promise<{ data: T | null; error: unknown }> => {
     const changedAccount = () => ({ data: null, error: new Error("Account changed. Reload this page to continue.") });
     try {
-      const initial = await readWithDeadline(() => supabase.auth.getSession());
+      // Reachability is independent of the identity read. Do not start the
+      // public query or expose cached rows until both finish and the owner matches.
+      const [initial, state] = await Promise.all([
+        readWithDeadline(() => supabase.auth.getSession()),
+        readWithDeadline(() => NetInfo.fetch()),
+      ]);
       if (initial.error) return changedAccount();
       const owner = initial.data.session?.user.id ?? null;
       const token = initial.data.session?.access_token ?? null;
@@ -55,7 +77,6 @@ export function useCachedRead() {
         const current = await readWithDeadline(() => supabase.auth.getSession());
         return !current.error && (current.data.session?.user.id ?? null) === owner && (current.data.session?.access_token ?? null) === token;
       };
-      const state = await readWithDeadline(() => NetInfo.fetch());
       if (!await sameAccount()) return changedAccount();
       if (state.isConnected === false || state.isInternetReachable === false) {
         const cached = await readWithDeadline(() => readCache<T>(scopedKey));

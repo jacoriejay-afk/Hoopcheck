@@ -5,6 +5,7 @@ on:
       - '.github/workflows/reel-pilot-offline-contract.yml'
       - '.github/workflows/production-reel-pilot-scan.yml'
       - 'docs/hoopreels-pilot-intake-projection-review/**'
+      - 'supabase/candidates/hoopreels_creator_intake_review_only.sql'
       - 'scripts/*reel*worker.mjs'
       - 'scripts/*reel*pilot*.mjs'
       - 'lib/hoopreels/**'
@@ -26,5 +27,6 @@ jobs:
         run: |
           npm install --ignore-scripts --no-audit --no-fund --no-package-lock --prefix . @electric-sql/pglite@0.3.14
           node verify.mjs
+          node verify-creators.mjs
       - name: Verify read-only production check dispatch without a network
         run: node --test scripts/test-reel-pilot-check-mode.mjs

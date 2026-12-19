@@ -1,4 +1,5 @@
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
+import {mergeCachedSearchGroups,publicCachedSearchGroups} from "../src/native/searchPartialResults";
 import {DIRECTORY_PUBLIC_MAX_AGE} from "../src/native/directoryPerfStore";
 import {DirectoryLastUpdated,DirectoryOfflineState} from "../components/DirectoryOfflineState";
 import {openDirectorySearchCache,prefetchTeamDetail} from "../src/native/directoryPerformance";
@@ -74,7 +75,7 @@ export default function SearchScreen() {
   const { q, worldCountry } = useLocalSearchParams<{ q?: string; worldCountry?: string }>();
   const routeCountry = worldRouteCountry(q, worldCountry);
   const [term, setTerm] = useState(typeof q === "string" ? q : "");
-  const [result, setResult] = useState<{ term: string; scope: string; filtersKey: string; offsets: Partial<Record<SearchKind,number>>; groups: SearchGroup[]; savedAt?:number } | null>(null);
+  const [result, setResult] = useState<{ term: string; scope: string; filtersKey: string; offsets: Partial<Record<SearchKind,number>>; groups: SearchGroup[]; savedAt?:number; liveGroups?:SearchGroup[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [kind, setKind] = useState<SearchKind | "all">("all");
   const [country, setCountry] = useState(routeCountry);
@@ -118,21 +119,34 @@ export default function SearchScreen() {
       return;
     }
     const controller = new AbortController();
-    let settled=false,shownSaved=false;
+    let live:SearchGroup[]|undefined;
+    let saved:{data:SearchGroup[];fetchedAt:number}|null=null;
+    const show = () => {
+      const cached=saved&&saved.fetchedAt<=Date.now()&&Date.now()-saved.fetchedAt<DIRECTORY_PUBLIC_MAX_AGE
+        ? publicCachedSearchGroups(saved.data) : [];
+      if(live!==undefined){
+        const groups=mergeCachedSearchGroups(live,cached);
+        setResult({term,scope,filtersKey,offsets,groups,
+          ...(groups!==live&&saved?{savedAt:saved.fetchedAt,liveGroups:live}:{})});
+      }else if(saved&&cached.length){
+        setResult({term,scope,filtersKey,offsets,groups:cached,savedAt:saved.fetchedAt});
+        setLoading(false);
+        setFailed(false);
+      }
+    };
     setLoading(!offline);setFailed(false);
     const disk=term.trim().startsWith("@")||selectedKind==="players"?Promise.resolve(null):openDirectorySearchCache().catch(()=>null);
     void disk.then(async store=>{
       const row=await store?.read<SearchGroup[]>(resultKey);
-      if(controller.signal.aborted||!row||settled)return;
-      shownSaved=true;
-      setResult({term,scope,filtersKey,offsets,groups:row.data,savedAt:row.fetchedAt});
-      setLoading(false);
-    });
+      if(controller.signal.aborted||!row||live&&!live.some(group=>group.failed&&(group.kind==="teams"||group.kind==="women")))return;
+      saved=row;
+      show();
+    }).catch(()=>{});
     if(offline)return()=>controller.abort();
     const timer = setTimeout(() => {
       void searchDirectory(supabase, term, includePlayers, offsets, controller.signal, { country, verifiedOnly }, selectedKind).then(groups => {
         if (controller.signal.aborted) return;
-        settled=true;
+        live=groups;
         if (!includePlayers && groups.every(group => !group.failed)) {
           const cache = publicResults.current;
           if (cache.size >= 12) {
@@ -145,10 +159,9 @@ export default function SearchScreen() {
         // privacy-filtered by a live RPC and never cross the disk boundary.
         const publicTeams=groups.filter(group=>group.kind==="teams"||group.kind==="women");
         if((selectedKind==="all"||selectedKind==="teams"||selectedKind==="women")&&publicTeams.length&&publicTeams.every(group=>!group.failed))void disk.then(store=>{if(!controller.signal.aborted)store?.save(resultKey,publicTeams);});
-        if(!shownSaved||groups.some(group=>!group.failed&&group.rows.length)||publicTeams.every(group=>!group.failed))setResult({ term, scope, filtersKey, offsets, groups });
+        show();
       }).catch(() => {
-        settled=true;
-        if (!controller.signal.aborted) { if(!shownSaved)setResult(null); setFailed(!shownSaved); }
+        if (!controller.signal.aborted && !saved) { setResult(null); setFailed(true); }
       }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, motion.searchDelay);
     return () => { clearTimeout(timer); controller.abort(); };
@@ -157,11 +170,13 @@ export default function SearchScreen() {
   const savedAt=currentResult?.savedAt;
   useEffect(()=>{
     if(savedAt===undefined)return;
-    const timer=setTimeout(()=>setResult(previous=>previous===currentResult?null:previous),
+    const timer=setTimeout(()=>setResult(previous=>previous&&previous===currentResult
+      ? (previous.liveGroups ? {...previous,groups:previous.liveGroups,savedAt:undefined,liveGroups:undefined} : null)
+      : previous),
       Math.max(0,savedAt+DIRECTORY_PUBLIC_MAX_AGE-Date.now()));
     return ()=>clearTimeout(timer);
   },[currentResult,savedAt]);
-  const groups = offline?(currentResult?.savedAt?currentResult.groups:EMPTY_SEARCH_GROUPS):currentResult?.groups??EMPTY_SEARCH_GROUPS;
+  const groups = offline?(currentResult?.savedAt&&!currentResult.liveGroups?currentResult.groups:EMPTY_SEARCH_GROUPS):currentResult?.groups??EMPTY_SEARCH_GROUPS;
   const countryOptions = [...new Set([...countries, ...groups.flatMap(group => group.rows.map(row => row.country).filter((value): value is string => typeof value === "string" && value.length > 0)), ...(country ? [country] : [])])].sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language));
   const visibleCountries = countryOptions.filter(value=>directoryLabelMatches(language,countryLabel(value),value,countryTerm));
   const visibleGroups = useMemo(() => groups.filter(group => (group.kind !== "players" || includePlayers) && (selectedKind === "all" || selectedKind === group.kind)), [groups, includePlayers, selectedKind]);
@@ -255,4 +270,5 @@ export default function SearchScreen() {
     />
   </SafeAreaView>;
 }
+
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { matchesFeedExplore, exploreFilters, cleanExploreSearch, splitFeedTopics, splitFeedSocialText, loadedFeedTopics } from "../src/native/feedExplore.ts";
+import { mixExplorePage, matchesFeedExplore, exploreFilters, cleanExploreSearch, splitFeedTopics, splitFeedSocialText, loadedFeedTopics } from "../src/native/feedExplore.ts";
 const post = {body:"Overseas basketball #training",post_kind:"discussion",profiles:{display_name:"Fixture Creator"},image_url:null,image_urls:null,video_url:null};
 test("Explore searches loaded text and creator names, not private metadata",()=>{
   assert.deepEqual(exploreFilters,["all","discussion","media","polls"]);
@@ -111,6 +111,7 @@ test("tapping a topic reuses authorized account-scoped Explore rather than addin
  assert.match(handler,/viewer.current.scope !== scope/);
  assert.match(handler,/viewer.current.uid !== uid/);
  assert.match(handler,/setSavedMode\(\{owner:uid,enabled:false\}\)/);
+ assert.match(handler,/setExploreToolsOpen\(true\)/);
  assert.match(handler,/setExplore\(\{owner:uid,active:true,search,applied:search,filter:"all",target:"posts"\}\)/);
  assert.match(feed,/onPress=\{\(\)=>openTopic\(part.text\)\}/);
 });
@@ -154,4 +155,13 @@ test("own post Explore is scoped to the current viewer before paging and after r
  const profile=readFileSync(new URL("../components/NativePlayerSocialStats.tsx",import.meta.url),"utf8");
  assert.match(profile,/canOpenOwnPosts = own && canReadPosts && snapshot\?\.scope === scope/);
  assert.match(profile,/collection:"mine"/);
+});
+
+test("unfiltered discovery preserves the authorized page while mixing recent authors and content",()=>{
+ const rows=[{...post,id:"1",author_id:"a"},{...post,id:"2",author_id:"a"},{...post,id:"3",author_id:"b",post_kind:"poll"},{...post,id:"4",author_id:"c",image_url:"photo"}];
+ const mixed=mixExplorePage(rows);
+ assert.deepEqual(mixed.map(row=>row.id),["1","3","2","4"]);
+ assert.deepEqual(mixed.map(row=>row.id).sort(),rows.map(row=>row.id));
+ assert.deepEqual(mixExplorePage(rows),mixed);
+ assert.deepEqual(mixExplorePage([]),[]);
 });

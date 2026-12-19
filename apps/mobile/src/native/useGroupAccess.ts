@@ -37,7 +37,7 @@ export function useGroupAccess(client:SupabaseClient,uid:string,space:string|nul
    const value=await groupAccessDeadline(async signal=>{
     let initial=await readGroupAccess(client,uid,space,signal);
     let preferences:{community:boolean;channel:boolean|null}|null=null;
-    if(alertsEnabled&&invitationHint&&!initial.invitations.some(i=>i.id===invitationHint)){
+    if(invitationHint&&!initial.invitations.some(i=>i.id===invitationHint)){
      const linked=await readGroupInvitation(client,uid,invitationHint,signal);
      if(linked)initial={...initial,invitations:[linked,...initial.invitations]};
     }

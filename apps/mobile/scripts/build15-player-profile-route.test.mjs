@@ -5,7 +5,8 @@ const source=readFileSync(new URL("../app/players/[id].tsx",import.meta.url),"ut
 test("profile routes remount all private view and report state when target or viewer changes",()=>{
   assert.match(source,/const id = typeof rawId === "string" \? rawId : ""/);
   assert.match(source,/<PlayerAccess headerInset=\{headerInset\}>\{viewer => <PlayerProfileDetails headerInset=\{headerInset\} key=\{JSON\.stringify\(\[viewer\.id, viewer\.accountType, id, section\]\)\}/);
-  assert.match(source,/function PlayerProfileDetails\(\{ viewer, id, initialMediaTab, headerInset = 0 \}/);
+  assert.match(source,/function PlayerProfileDetails\(\{ viewer, id, initialMediaTab, passportPreview, headerInset = 0 \}/);
+  assert.match(source,/passportPreview=\{section==="passport"&&id===viewer.id\}/);
   assert.match(source,/initialMediaTab=\{section==="posts"\?"Posts":section==="reels"\?"Reels":null\}/);
   assert.match(source,/if\s*\(!active\)\s*return;[\s\S]{0,180}?setPlayer\(result\)/);
   assert.match(source,/return \(\) => \{ active = false; \}/);

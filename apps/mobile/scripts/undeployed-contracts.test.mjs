@@ -23,3 +23,12 @@ test("retired roster flags cannot restore retired capabilities",()=>{
 });
 
 test("retired native roster research screens are absent",()=>{for(const file of ["TeamRoster","WomensLinkedPlayers"])assert.equal(existsSync(new URL("../components/"+file+".tsx",import.meta.url)),false);});
+
+test("passport-specific rollout does not restore retired roster capabilities",()=>{
+ const source=readFileSync(new URL("../src/native/courtsideFeatures.ts",import.meta.url),"utf8");
+ const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
+ const exports={};
+ vm.runInNewContext(code,{exports,process:{env:{EXPO_PUBLIC_HOOPCHECK_CAREER_PASSPORT_ENABLED:"true"}}});
+ assert.equal(exports.courtsideFeatures.careerStatistics,true);
+ for(const key of ["teamRosterHistory","rosterOpportunities","teamRoster"]) assert.equal(exports.courtsideFeatures[key],false);
+});

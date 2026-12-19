@@ -41,17 +41,21 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false, darkTheme = false } = {}) {
-  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, now } = {}) {
+  const calls = { push: [], replace: [], reset: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
+  const stateListeners = new Set();
+  const storage = path === "app/_layout.tsx" ? resumeStorage : careerStorage;
   let slot = 0;
   const router = { push: p => calls.push.push(p), replace: p => calls.replace.push(p) };
+  const navigation = { isReady: () => true, resetRoot: value => calls.reset.push(value) };
   function Stack() {}
   Stack.Screen = "Screen";
   const imports = name => {
-    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useCallback: f => f };
-    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
-    if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
+    if (name.endsWith("/native/readDeadline")) return { readWithDeadline: async read=>read() };
+    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f, useContext: () => showGuestWelcome };
+    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: { addEventListener: (_event, listener) => { stateListeners.add(listener); return { remove: () => stateListeners.delete(listener) }; } }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
+    if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useNavigationContainerRef: () => navigation, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
     if (name === "expo-font") return { useFonts: () => [fontsLoaded, null] };
     if (name === "expo-status-bar") return { StatusBar: "StatusBar" };
@@ -80,6 +84,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/ArenaBrand")) return { ArenaBrand: "ArenaBrand" };
     if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
     if (name.endsWith("/AppleSignIn")) return { __esModule: true, default: "AppleSignIn" };
+    if (name.endsWith("/native/startupWelcome")) return {StartupWelcomeContext:{Provider:"StartupWelcomeProvider"}};
     if (name.endsWith("/StartupHomeSkeleton")) return { StartupHomeSkeleton: "StartupHomeSkeleton" };
     if (name.endsWith("/native/afterStartupFrame")) return { afterStartupFrame: () => () => {} };
     if (name.endsWith("/AppOpening")) return { AppOpening: "AppOpening" };
@@ -95,6 +100,8 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/primitives")) return { GlassCard: "GlassCard", Input: "Input", Button: "Button", SectionHeader: "SectionHeader" };
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
+    if (name.endsWith("/native/reviewBack")) return compile("src/native/reviewBack.ts", dependency => { throw Error("Unexpected review Back dependency "+dependency); });
+    if (name.endsWith("/native/foregroundHomeReset")) return compile("src/native/foregroundHomeReset.ts", dependency => { throw Error("Unexpected resume dependency "+dependency); });
     if (name.endsWith("/native/feedDetailNavigation")) return compile("src/native/feedDetailNavigation.ts",dependency=>{throw Error("Unexpected feed detail dependency "+dependency);});
     if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
     if (name.endsWith("/native/recoveryEmail")) return compile("src/native/recoveryEmail.ts", require);
@@ -107,7 +114,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
       // Use the actual persistence boundary, where the root's raw intent hints
       // are validated. Keep seeded callback destinations isolated per screen.
       const store = destinationFixture();
-      return { takeDestination: () => pendingDestination ?? store.takeDestination(), rememberDestination: value => {
+      return { takeDestination: () => (typeof pendingDestination === "function" ? pendingDestination() : pendingDestination) ?? store.takeDestination(), rememberDestination: value => {
         store.rememberDestination(value);
         const safe = store.takeDestination();
         if (safe) { calls.remembered.push(safe); store.rememberDestination(safe); }
@@ -117,7 +124,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/native/signup-membership")) return compile("src/native/signup-membership.ts", require);
     if (name.endsWith("/native/careerSignup")) return compile("src/native/careerSignup.ts", require);
     if (name.endsWith("/native/socialSignup")) return compile("src/native/socialSignup.ts", require);
-    if (name === "@react-native-async-storage/async-storage") return { __esModule: true, default: { getItem: async key => careerStorage.get(key) ?? null, setItem: async (key, value) => { careerStorage.set(key, value); }, removeItem: async key => { careerStorage.delete(key); } } };
+    if (name === "@react-native-async-storage/async-storage") return { __esModule: true, default: { getItem: async key => storage.get(key) ?? null, setItem: async (key, value) => { storage.set(key, value); }, removeItem: async key => { storage.delete(key); } } };
     if (name === "react-native-gesture-handler") return { GestureHandlerRootView: "GestureHandlerRootView" };
     if (name === "@gorhom/bottom-sheet") return { BottomSheetModalProvider: "BottomSheetModalProvider" };
     if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => { calls.splashHold++; }, setOptions: () => {}, hideAsync: async () => { calls.splashHide++; } };
@@ -146,16 +153,28 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (/\.(png|ttf|webp)$/.test(name)) return 1;
     return require(name);
   };
-  const Component = compile(path, imports).default;
+  const Component = compile(path, imports, now ? { Date: class extends Date { static now() { return now(); } } } : {}).default;
   const tree = Component();
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
     const children = ["RootLayout", "ExploreDirectoryLink", "ReferenceCategories", "ReferenceSearchField"].includes(node.type?.name) ? node.type(node.props) : node.props?.children;
     return [node, ...[children].flat(Infinity).flatMap(nodes)];
   }
-  return { calls, effects, nodes: nodes(tree) };
+  return { calls, effects, nodes: nodes(tree), appState: value => stateListeners.forEach(listener => listener(value)) };
 }
 const profile = username => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { username } }) }) }) }) });
+
+test("native startup never mounts the guest welcome while the signed-in route is settling", () => {
+  const landing = screen("app/index.tsx", { showGuestWelcome: false });
+  assert.ok(landing.nodes.some(n => n.type === "StartupHomeSkeleton"));
+  assert.ok(!landing.nodes.some(n => n.type === "Button"));
+  const root = screen("app/_layout.tsx", { state: [{ ready: true, userId: "owner", error: null }], segments: ["index"] });
+  assert.equal(root.nodes.find(n => n.type === "StartupWelcomeProvider")?.props.value, false);
+  const guest = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments: ["index"] });
+  assert.equal(guest.nodes.find(n => n.type === "StartupWelcomeProvider")?.props.value, true);
+  assert.doesNotMatch(source("components/AppLock.tsx"), /<AppOpening/);
+  assert.doesNotMatch(source("app/_layout.tsx"), /exiting=\{/);
+});
 
 test("themed welcome buttons navigate explicitly to sign-in and sign-up", () => {
   const f = screen("app/index.tsx");
@@ -295,7 +314,7 @@ test("the actual entry lays out before fonts and hands off without opening the a
   }
 });
 
-test("layout does not interrupt callback exchange, but retains protected-route redirects", () => {
+test("layout does not interrupt callback exchange, but retains protected-route redirects", async () => {
   for (const [segments, signedIn, expected] of [
     [["auth", "callback"], true, []], [["auth", "callback"], false, []],
     [["reset-password"], true, []], [["sign-in"], true, []],
@@ -306,9 +325,64 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     [["index"], true, ["/dashboard"]],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: signedIn ? "user" : null, error: null }], segments });
+    f.effects.at(-3)();
     f.effects.at(-1)();
+    await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(f.calls.replace, expected);
   }
+});
+
+test("cold native launch restores only the current owner’s primary feed, after explicit destinations", async () => {
+  const owner={ready:true,userId:"first",error:null};
+  const storage=new Map();
+  const record=screen("app/_layout.tsx",{state:[owner],segments:["feed"],params:{post:"private-post"},resumeStorage:storage});
+  record.effects.at(-2)();
+  assert.deepEqual([...storage],[["hoopcheck:last-primary-route:first","/feed"]]);
+  for(const [userId,pendingDestination,expected] of [
+    ["first",null,"/feed"],["second",null,"/dashboard"],["first","/teams","/teams"],
+  ]){
+    const f=screen("app/_layout.tsx",{state:[{...owner,userId}],segments:["index"],pendingDestination,resumeStorage:storage});
+    f.effects.at(-3)();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(f.calls.replace,[expected]);
+  }
+});
+
+test("a long iPhone absence preserves the warm stack and restores only the safe owner primary route after a cold relaunch", async () => {
+  const state = [{ready:true,userId:"first",error:null}];
+  const resumeStorage = new Map([["hoopcheck:last-primary-route:first","/feed"]]);
+  let clock = Date.UTC(2026,11,19);
+  const options = {state,resumeStorage,now:()=>clock};
+  const warm = screen("app/_layout.tsx",{...options,segments:["feed"]});
+  warm.effects.forEach(effect=>effect());
+  warm.appState("background");
+  clock += 29_999;
+  warm.appState("active");
+  assert.deepEqual(warm.calls.reset,[]);
+  warm.appState("background");
+  clock += 30_000;
+  const cold = screen("app/_layout.tsx",{...options,segments:["index"]});
+  cold.effects.at(-3)();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(cold.calls.replace,["/feed"]);
+  warm.appState("active");
+  assert.deepEqual(warm.calls.reset,[]);
+  assert.equal(resumeStorage.has("hoopcheck:last-background:first"),false);
+});
+
+test("an explicit destination arriving during the saved-route read wins the launch", async () => {
+  let incoming = null, completeRead;
+  const routeRead = new Promise(resolve => { completeRead = resolve; });
+  const root = screen("app/_layout.tsx", {
+    state: [{ ready: true, userId: "first", error: null }], segments: ["index"],
+    resumeStorage: { get: () => routeRead },
+    pendingDestination: () => { const target = incoming; incoming = null; return target; },
+  });
+  root.effects.at(-3)();
+  incoming = "/teams";
+  completeRead("/feed");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(root.calls.replace, ["/teams"]);
 });
 
 test("root guards follow the current pathname while router segments settle", () => {
