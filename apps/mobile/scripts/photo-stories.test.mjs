@@ -238,12 +238,12 @@ test("only rendered authorized exact Story media can create a private viewed rec
 test("the authorized rail preserves one Your Story tile and exposes scoped retry and creation",()=>{
  const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8");
  assert.match(rail,/hasOwnStory=authors.some\(row=>row.author_id===uid\)/);
- assert.match(rail,/!hasOwnStory\?<Pressable testID="hoopstories-your-story"/);
- assert.match(rail,/canWrite&&hasOwnStory\?<Pressable testID="hoopstories-create-more"/);
+ assert.match(rail,/storyPage&&!hasOwnStory\?<Pressable testID="hoopstories-your-story"/);
+ assert.match(rail,/canWrite&&\(hasOwnStory\|\|!storyPage\)\?<Pressable testID="hoopstories-create-more"/);
  assert.match(rail,/appActive&&failed\?<Pressable testID="hoopstories-rail-retry"/);
  assert.match(rail,/readPhotoStories\(supabase,uid,abort.signal/);
  assert.match(rail,/!storyVisible\(row,time\)\|\|blockedIds\.includes\(row.author_id\)/);
- assert.match(rail,/onPress=\{\(\)=>openStory\(unseen\?\?row\)\}/);
+ assert.match(rail,/onPress=\{\(\)=>openStory\(row.author_id===uid\?row:unseen\?\?row\)\}/);
  assert.doesNotMatch(rail,/AsyncStorage|localStorage|createSignedUrl/);
 });
 
