@@ -18,6 +18,7 @@
       "polish/connected-social-experience": false,
       "main": false,
       "fix/flat-and-scoped-hoopfeed-comment-replies": false,
+      "fix/player-market-trading-cards": false,
       "fix/account-bootstrap-deadlines": false,
       "fix/build30-creator-publication-recovery": false,
       "fix/native-hoopstories-photo-experience": false,
