@@ -55,7 +55,7 @@ export default function Settings() {
   const switchOwner=account?.user.id??null;
   const switchOpen=Boolean(switchOwner&&switchPicker?.owner===switchOwner);
   async function openSwitchPicker(){
-    if(!switchOwner||signOutLock.current)return;
+    if(!switchOwner||signingOut)return;
     if(switchOpen){setSwitchPicker(null);return;}
     const owner=switchOwner;
     setSwitchPicker({owner,emails:null});
