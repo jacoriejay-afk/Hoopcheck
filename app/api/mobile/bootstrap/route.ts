@@ -3,6 +3,25 @@ import { createClient } from "@supabase/supabase-js";
 import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 export const dynamic = "force-dynamic";
+// Leave room for the native client's 15-second deadline and final session read.
+const REQUIRED_READ_LIMIT_MS = 9_000;
+const WORKSPACE_GRACE_MS = 1_000;
+const deniedWorkspaces = { owner: false, ambassador: false };
+
+async function workspaceWithinGrace<T>(read: Promise<T>, signal: AbortController, onTimeout: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([read, new Promise<typeof deniedWorkspaces>(resolve => {
+      timer = setTimeout(() => {
+        onTimeout();
+        signal.abort();
+        resolve(deniedWorkspaces);
+      }, WORKSPACE_GRACE_MS);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 type FailureCode = "AUTH_REQUIRED" | "AUTH_INVALID" | "SESSION_EXPIRED" | "ACCOUNT_PROFILE_MISSING" | "ACCOUNT_PROFILE_UNAVAILABLE" | "ACCOUNT_ENTITLEMENTS_UNAVAILABLE" | "ACCOUNT_ROLE_UNAVAILABLE" | "ACCOUNT_SERVICE_UNAVAILABLE";
 function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -75,9 +94,30 @@ export async function GET(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
   if (!url || !key) return failure(reference, "configuration", "ACCOUNT_SERVICE_UNAVAILABLE", 503);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  request.signal.addEventListener("abort", cancel, { once: true });
+  if (request.signal.aborted) cancel();
+  let stage = "authentication-timeout";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Reject even if an upstream client ignores AbortSignal. Only read-only
+  // work runs inside this budget; a late result cannot change the response.
+  const requiredDeadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("Account bootstrap upstream deadline"));
+    }, REQUIRED_READ_LIMIT_MS);
+  });
   try {
-    const scoped = createClient(url, key, { global: { headers: { Authorization: `Bearer ${match[1]}` } }, auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
-    const { data: auth, error: authError } = await scoped.auth.getUser(match[1]);
+    const scoped = createClient(url, key, {
+      global: {
+        headers: { Authorization: `Bearer ${match[1]}` },
+        fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal }),
+      },
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    });
+    const { data: auth, error: authError } = await Promise.race([scoped.auth.getUser(match[1]), requiredDeadline]);
+    if (controller.signal.aborted) return failure(reference, stage, "ACCOUNT_SERVICE_UNAVAILABLE", 503);
     if (authError || !auth.user) {
       const tokenDiagnostics = safeTokenDiagnostics(match[1], url);
       // Temporary Auth failures are not evidence that a user's session is invalid.
@@ -105,16 +145,19 @@ export async function GET(request: Request) {
         ...safeAuthErrorDiagnostics(authError),
       });
     }
+    stage = "entitlement-reads-timeout";
     // Both gates need the same verified owner's profile in this request.
     // Reuse that scoped read; neither account status nor workspace access is cached.
     const profileRead = Promise.resolve(scoped.from("profiles").select("account_type,display_name,player_verified,moderation_status").eq("id", auth.user.id).maybeSingle());
-    const workspaceRead = mobileWorkspaceAccess(scoped, match[1], auth.user, profileRead)
-      .catch(() => ({ owner: false, ambassador: false }));
-    const [profile, subscription, role] = await Promise.all([
+    const workspaceRead = mobileWorkspaceAccess(scoped, match[1], auth.user, profileRead, controller.signal)
+      .catch(() => deniedWorkspaces);
+    const [profile, subscription, role] = await Promise.race([Promise.all([
       profileRead,
       scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
       scoped.rpc("get_current_user_admin_role"),
-    ]);
+    ]), requiredDeadline]);
+    clearTimeout(timer);
+    if (controller.signal.aborted) return failure(reference, stage, "ACCOUNT_SERVICE_UNAVAILABLE", 503);
     // A token can expire after Auth admitted the request but before the Data API
     // validates the same bearer. Preserve other permission and outage failures.
     const jwtError = [profile.error, subscription.error, role.error].find(error => error?.code === "PGRST301" || error?.code === "PGRST303");
@@ -126,10 +169,16 @@ export async function GET(request: Request) {
     if (role.error) return failure(reference, "role-query", "ACCOUNT_ROLE_UNAVAILABLE", 503, role.error.code);
     if (!profile.data) return failure(reference, "profile-missing", "ACCOUNT_PROFILE_MISSING", 409);
     const entitlements = getHoopCheckEntitlements({ accountType: profile.data.account_type, subscription: subscription.data, isAdmin: role.data === "admin", playerVerified: profile.data.player_verified === true });
-    const workspaces = await workspaceRead;
+    const workspaces = await workspaceWithinGrace(workspaceRead, controller, () => {
+      console.warn("[mobile-bootstrap]", JSON.stringify({ reference, stage: "workspace-timeout", code: "WORKSPACE_GRANTS_UNAVAILABLE" }));
+    });
     return reply({ user: { id: auth.user.id, displayName: profile.data.display_name, accountType: profile.data.account_type }, entitlements, workspaces });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;
-    return failure(reference, "unexpected", "ACCOUNT_SERVICE_UNAVAILABLE", 503, code);
+    return failure(reference, controller.signal.aborted ? stage : "unexpected", "ACCOUNT_SERVICE_UNAVAILABLE", 503, code);
+  } finally {
+    clearTimeout(timer);
+    request.signal.removeEventListener("abort", cancel);
+    controller.abort();
   }
 }
