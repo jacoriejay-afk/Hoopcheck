@@ -27,6 +27,21 @@ export class VerificationStatusUnavailable extends Error {
   readonly status: number;
   constructor(status: number) { super("Verification status unavailable"); this.status = status; }
 }
+export class HostedIdentityStartUnavailable extends Error {
+  readonly status:number;
+  constructor(status:number) { super("Unable to start identity verification"); this.status=status; }
+}
+
+export function hostedIdentityStartMessage(error:unknown):string {
+  if (error instanceof HostedIdentityStartUnavailable) {
+    if (error.status === 401) return "Your sign-in could not be confirmed. Sign in again in the app before retrying.";
+    if (error.status === 403) return "Verification access could not be confirmed. Check your account or contact Verification help.";
+    if (error.status === 409) return "A verification may already be in progress. Check your status here.";
+    if (error.status === 503) return "Identity verification is temporarily unavailable in the app. Try again later.";
+  }
+  return "Unable to start secure identity verification in the app. Try again.";
+}
+
 export function verificationStatusLabel(status: VerificationStatus): string { return statusLabels[status]; }
 export function parseVerificationStatus(value: unknown): VerificationStatus {
   if (!value || typeof value !== "object") throw Error("Invalid verification status");
@@ -58,7 +73,8 @@ export async function requestHostedIdentityTicket(token: string, signal: AbortSi
     method: "POST", headers: { Authorization: "Bearer " + token, "X-HoopCheck-Identity-Flow": "app-hosted" },
     cache: "no-store", redirect: "error", signal,
   }), signal, "Verification canceled");
-  if (!response.ok || response.redirected || response.url !== endpoint || signal.aborted) throw Error("Verification unavailable");
+  if (response.redirected || response.url !== endpoint || signal.aborted) throw Error("Verification unavailable");
+  if (!response.ok) throw new HostedIdentityStartUnavailable(response.status);
   const value: unknown = await awaitAbortable(() => response.json(), signal, "Verification canceled");
   if (!value || typeof value !== "object" || Array.isArray(value) || signal.aborted) throw Error("Verification unavailable");
   const row = value as Record<string, unknown>;

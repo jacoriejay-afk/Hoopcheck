@@ -28,15 +28,16 @@ export default function LegacyReelSubmissions(){
  const {post}=useLocalSearchParams<{post?:string|string[]}>(),target=reelSourceHint(post);
  return <Redirect href={{pathname:"/account/creator-studio",params:{section:"reels",...(target?{post:target}:{})}}}/>;
 }
-export function ReelSubmissions(){
+export function ReelSubmissions({creatorOwner=null,pilotOwner=null}:{creatorOwner?:string|null;pilotOwner?:string|null}={}){
  const t=useEntryTheme(),{account}=useNativeAccount(),active=useActiveScreen();
  const params=useLocalSearchParams<{post?:string|string[]}>(),target=reelSourceHint(params.post);
  const {offline}=useNetwork();
+ const pilot=Boolean(!nativeReelSubmissionsEnabled&&active&&!offline&&account?.user.accountType==="player"&&account.user.id===pilotOwner);
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
- {nativeReelSubmissionsEnabled&&active&&account?.user.accountType==="player"?<Panel key={account.user.id+":"+(target??"all")} owner={account.user.id} selected={target} canCreate={Boolean(account.features.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled)}/>:<Text style={{padding:16,color:t.muted}}>Reel submissions are unavailable.</Text>}
+ {account&&active&&!offline&&(pilot||(nativeReelSubmissionsEnabled&&(account.user.accountType==="player"||account.user.id===creatorOwner)))?<Panel key={account.user.id+":"+(target??"all")} owner={account.user.id} selected={target} pilot={pilot} canCreate={Boolean(account.features.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled)}/>:<Text style={{padding:16,color:t.muted}}>Reel submissions are unavailable.</Text>}
  </SafeAreaView>;
 }
-function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;canCreate:boolean}){
+function Panel({owner,selected,canCreate,pilot}:{owner:string;selected:string|null;canCreate:boolean;pilot:boolean}){
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
  const [target,setTarget]=useState(selected);
@@ -76,7 +77,7 @@ function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;can
   const c=new AbortController();pending.current=c;setBusy(true);setRows(null);setMessage("");
   const timer=setTimeout(()=>c.abort(),15000);
   try{
-   const data=await requestReelSubmissions(supabase,owner,op,c.signal);
+   const data=await requestReelSubmissions(supabase,owner,op,c.signal,nativeReelSubmissionsEnabled||pilot,pilot);
    if(alive.current&&pending.current===c&&!c.signal.aborted){setRows(data);if(op.action!=="list"&&op.action!=="get")setConsent(false);setMessage(op.action==="submit"?reelEditorText(language,"progress_submittedReview"):op.action==="withdraw"?reelEditorText(language,"progress_withdrawn"):"");}
   }catch{if(alive.current&&pending.current===c){setRows(null);setConsent(false);setMessage(reelEditorText(language,"progress_requestUnconfirmed"));}}
   finally{clearTimeout(timer);if(pending.current===c){pending.current=null;if(alive.current)setBusy(false);}}

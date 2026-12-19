@@ -12,11 +12,10 @@ test("verification entry accepts only existing eligible roles and fixed HTTPS de
 });
 test("native verification opens existing browser workflow without forwarding secrets or approving badges", () => {
   const screen = readFileSync(new URL("../app/account/verification.tsx", import.meta.url), "utf8");
-  assert.match(screen, /WebBrowser\.openBrowserAsync\(verificationTarget\(origin,"\/verification"\)\)/);
   assert.match(screen, /const origin=process\.env\.EXPO_PUBLIC_HOOPCHECK_API_URL/);
-  assert.match(screen, /data\.session\?\.user\.id !== owner/);
+  assert.match(screen, /prepareSessionBoundIdentity\(supabase, owner, controller\.signal/);
   assert.match(screen, /canOpenVerification\(account\.user\.accountType\)/);
-  const browser = screen.slice(screen.indexOf("async function openVerification()"), screen.indexOf("useEffect(() => { if (active"));
+  const browser = screen.slice(screen.indexOf("async function verifyInApp()"), screen.lastIndexOf("useEffect(() => { if (active"));
   assert.doesNotMatch(browser, /access_token|client_secret|\.from\(|\.rpc\(|fetch\(/);
   assert.match(screen, /checkSessionBoundVerification\(supabase, owner, controller\.signal, \(token, signal\) => checkVerificationStatus\(token, signal, firstPartyJsonFetch, origin\)\)/);
   assert.doesNotMatch(screen, /client_secret|\.from\(|\.rpc\(|fetch\(/);
@@ -196,15 +195,27 @@ test("app-hosted verification checks account continuity, reads status on return,
  assert.ok(pkg.dependencies["expo-web-browser"]);
 });
 
-test("identity and professional verification show separate website fallbacks only when needed",()=>{
+test("native Verification Center stays in app when unavailable and opens only a signed Stripe ticket",()=>{
  const screen=readFileSync(new URL("../app/account/verification.tsx",import.meta.url),"utf8");
  assert.match(screen,/Platform\.OS !== "web" && process\.env\.EXPO_PUBLIC_HOOPCHECK_HOSTED_IDENTITY_ENABLED === "true"/);
  assert.match(screen,/const professionalInApp = professionalVerificationEnabled && Platform\.OS !== "web"/);
- assert.match(screen,/const identityNeedsAction = status !== "verified" && status !== "processing"/);
- assert.match(screen,/const showIdentityWebsite = identityNeedsAction && \(!hostedIdentity \|\| identityStartFailed\)/);
- assert.match(screen,/\{hostedIdentity && identityNeedsAction \?[\s\S]+?onPress=\{\(\) => void verifyInApp\(\)\}[\s\S]+?Verify identity with Stripe/);
- assert.match(screen,/\{showIdentityWebsite \?[\s\S]+?Continue identity verification on website/);
- assert.match(screen,/\{professionalInApp \?[\s\S]+?<NativeProfessionalVerification[\s\S]+?: <GlassCard>[\s\S]+?Continue professional verification on website/);
- assert.match(screen,/setIdentityStartFailed\(true\);[\s\S]*?Could not start identity verification in the app/);
- assert.doesNotMatch(screen,/Open secure verification website/);
+ assert.match(screen,/<NativeProfessionalVerification/);
+ assert.match(screen,/Check identity verification status/);
+ assert.match(screen,/hostedIdentityStartMessage\(failure\)/);
+ assert.match(screen,/router\.push\("\/account\/support"\)/);
+ assert.doesNotMatch(screen,/website|Linking\.openURL|verificationTarget|function openVerification/i);
+ assert.equal((screen.match(/WebBrowser\.openBrowserAsync\(/g)??[]).length,1);
+ assert.match(screen,/WebBrowser\.openBrowserAsync\(ticket\.url\)/);
+});
+
+test("start failure stays inside Verification Center and does not expose response data",async()=>{
+ const {requestHostedIdentityTicket,hostedIdentityStartMessage}=await import("../src/native/verificationEntry.ts");
+ const signal=new AbortController().signal;
+ const statuses={401:/Sign in again in the app/,403:/could not be confirmed/,409:/Check your status here/,503:/temporarily unavailable in the app/};
+ for(const [key,message] of Object.entries(statuses)){
+  await assert.rejects(requestHostedIdentityTicket("fixture",signal,async()=>({ok:false,redirected:false,url:verificationStatusEndpoint,status:Number(key),json:()=>assert.fail("Do not read provider error body")}),"https://hoopcheck.online"),
+   error=>message.test(hostedIdentityStartMessage(error)));
+ }
+ await assert.rejects(requestHostedIdentityTicket("fixture",signal,async()=>({ok:false,redirected:true,url:verificationStatusEndpoint,status:403,json:()=>assert.fail("Do not read redirected response")}),"https://hoopcheck.online"),
+  error=>!/could not be confirmed/i.test(hostedIdentityStartMessage(error)));
 });

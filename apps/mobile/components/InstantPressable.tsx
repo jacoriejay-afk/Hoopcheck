@@ -48,9 +48,9 @@ export function InstantPressable({
   }));
   return <Pressable {...props} disabled={disabled}
     onPressIn={event => {
-      if (!disabled && !reduced) {
-        pressScale.set(withTiming(scale, { duration: motion.pressFeedback, easing: motion.easeOut }));
-        if (pressedOpacity !== 1) pressOpacity.set(withTiming(pressedOpacity, { duration: motion.pressFeedback, easing: motion.easeOut }));
+      if (!disabled) {
+        if (!reduced && scale !== 1) pressScale.set(withTiming(scale, { duration: motion.pressFeedback, easing: motion.easeOut }));
+        if (pressedOpacity !== 1) pressOpacity.set(reduced ? pressedOpacity : withTiming(pressedOpacity, { duration: motion.pressFeedback, easing: motion.easeOut }));
       }
       onPressIn?.(event);
     }}

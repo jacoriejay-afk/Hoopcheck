@@ -1,5 +1,5 @@
 import {HOOPCAM_FILTERS,HOOPCAM_INK,HOOPCAM_MAX_STROKES,HOOPCAM_MAX_POINTS,validHoopCamOverlayText,type HoopCamFilter,type HoopCamStroke} from "./hoopCamEdit.ts";
-export const PHOTO_TEXT_FONTS=["system","serif","mono"] as const;
+export const PHOTO_TEXT_FONTS=["system","glass","court","serif","mono"] as const;
 export type PhotoTextFont=(typeof PHOTO_TEXT_FONTS)[number];
 export type PhotoLabel={text:string;x:number;y:number;size:number;rotation:number;align:"left"|"center"|"right";color:HoopCamStroke["color"];font?:PhotoTextFont};
 export type PhotoEdit={filter:HoopCamFilter;strokes:HoopCamStroke[];text:PhotoLabel;sticker:PhotoLabel};

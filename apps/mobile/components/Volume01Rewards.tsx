@@ -12,7 +12,7 @@ import { useHaptics } from "../src/native/haptics";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { supabase } from "../src/lib/supabase";
 import { useVolume01,useVolume01Display } from "../../../lib/rewards/use-volume01";
-import { MILESTONES,STYLES,SHOP,EARNING,weekDays,displayLabel,styleColor,roleReward,type RewardAction,type Display } from "../../../lib/rewards/volume01";
+import { MILESTONES,STYLES,SHOP,EARNING,VOLUME01_PREVIEW,weekDays,displayLabel,styleColor,roleReward,type RewardAction,type Display } from "../../../lib/rewards/volume01";
 
 export const volume01NativeEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VOLUME01_ENABLED==="true";
 const endpoint=(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online").replace(/\/$/,"")+"/api/rewards";
@@ -51,9 +51,33 @@ export function Volume01RewardsScreen(){
  const heading={color:theme.foreground,fontSize:18,fontWeight:"800" as const};
  const body={color:theme.muted,fontSize:14};
  const action=(label:string,a?:RewardAction,disabled=false)=><Pressable accessibilityRole="button" accessibilityState={{disabled:disabled||busy}} disabled={disabled||busy} onPress={()=>a?send(a):void run()} style={({pressed})=>({minHeight:44,justifyContent:"center",alignItems:"center",paddingHorizontal:14,paddingVertical:8,borderRadius:theme.radius.control,backgroundColor:disabled||busy?theme.chip:theme.accentSurface,opacity:pressed?.7:1})}><Text style={{fontWeight:"800",color:disabled||busy?theme.muted:theme.accentText,textAlign:"center"}}>{label}</Text></Pressable>;
- if(!volume01NativeEnabled||!account&&!loading)return <View style={{flex:1,padding:20,gap:12,backgroundColor:theme.background}}><Text style={heading}>Volume 01 rewards are not available yet.</Text>{!account&&<Pressable accessibilityRole="button" onPress={()=>router.replace("/sign-in")}><Text style={{color:theme.accentText}}>Sign in</Text></Pressable>}</View>;
  return <ScrollView style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{padding:16,gap:14,paddingBottom:insets.bottom+(Platform.OS==="ios"?100:80),width:"100%",maxWidth:638,alignSelf:"center"}}>
-  {!state?<View style={card}><BrandHeading size="page">VOL. 01 · TIP-OFF</BrandHeading><Text style={body}>{busy||loading?"Checking your HoopPass…":"Rewards could not be verified yet."}</Text>{!busy&&!loading&&action("Try again")}</View>:<>
+  {!volume01NativeEnabled||!account||!state?<>
+   <GlassSurface branded translucentContent style={{borderRadius:theme.radius.hero,padding:17,gap:12}}>
+    <BrandHeading accessibilityRole="header" size="hero">VOL. 01 · TIP-OFF</BrandHeading>
+    <Text style={body}>{VOLUME01_PREVIEW.description}</Text>
+    {!volume01NativeEnabled?<Text style={body}>{VOLUME01_PREVIEW.status}</Text>:busy||loading?<Text style={body}>Checking your HoopPass…</Text>:!account?
+     <Pressable accessibilityRole="link" onPress={()=>router.replace("/sign-in")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"800"}}>Sign in to open your HoopPass</Text></Pressable>:<>
+      <Text style={body}>Rewards could not be verified yet.</Text>{action("Try again")}
+     </>}
+   </GlassSurface>
+   <View style={card}>
+    <Text accessibilityRole="header" style={heading}>How to earn HoopPoints</Text>
+    {EARNING.map(e=><View key={e.id} style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"800"}}>{e.label}</Text><Text style={body}>{e.detail}</Text></View><Text style={{color:theme.accentText,fontWeight:"800"}}>+{e.points} HP</Text></View>)}
+    <Text style={body}>{VOLUME01_PREVIEW.activityNote}</Text>
+   </View>
+   <View style={card}>
+    <Text accessibilityRole="header" style={heading}>HoopPass streak milestones</Text>
+    {MILESTONES.map(m=><View key={m.id} style={{gap:2}}><Text style={{color:theme.foreground,fontWeight:"800"}}>{m.days} days · {m.label}</Text><Text style={body}>{m.bonus}</Text></View>)}
+    <Text style={body}>{VOLUME01_PREVIEW.collectionNote}</Text>
+   </View>
+   <View style={card}>
+    <Text accessibilityRole="header" style={heading}>HoopPoints shop</Text>
+    {SHOP.filter(r=>r.available).map(r=><View key={r.id} style={{gap:2}}><Text style={{color:theme.foreground,fontWeight:"800"}}>{r.label} · {r.cost} HP</Text><Text style={body}>{r.detail}</Text></View>)}
+    <Text style={body}>{VOLUME01_PREVIEW.shopNote}</Text>
+    <Text style={body}>{VOLUME01_PREVIEW.pointsNote}</Text>
+   </View>
+  </>:<>
   <GlassSurface branded translucentContent style={{borderRadius:theme.radius.hero,padding:17,gap:12}}>
    <Text style={{color:theme.accentText,fontWeight:"900",letterSpacing:1}}>INAUGURAL SEASON</Text>
    <BrandHeading size="hero">VOL. 01 · TIP-OFF</BrandHeading>

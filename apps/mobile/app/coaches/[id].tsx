@@ -1,3 +1,4 @@
+import {countryFlag} from "../../src/countryFlag";
 import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandHeading } from "../../components/BrandHeading";
@@ -91,7 +92,7 @@ function CoachDetails({id,headerInset=0}:{id:string;headerInset?:number}){
     <View accessible={false} pointerEvents="none" style={{position:"absolute",end:-18,top:-26,width:126,height:126,borderRadius:63,borderWidth:1,borderColor:t.border}}/>
     <View style={{flexDirection:"row",alignItems:"center",gap:7}}><Ionicons accessible={false} name="school-outline" size={20} color={t.accentText}/><Text style={{...t.type.caption,color:t.accentText,fontWeight:"800",letterSpacing:1}}>COACH PROFILE</Text></View>
     <BrandHeading accessibilityRole="header" size="hero" tone={t.foreground} accessibilityLabel={coach.name}>{coach.name}</BrandHeading>
-    <Text style={{...t.type.metadata,color:t.muted}}>{[coach.city,coach.country].filter(Boolean).join(", ")||"Location not listed"}</Text>
+    <Text style={{...t.type.metadata,color:t.muted}}>{[coach.city,coach.country?[countryFlag(coach.country),coach.country].filter(Boolean).join(" "):null].filter(Boolean).join(", ")||"Location not listed"}</Text>
    </View>
    <NativeWatchButton targetType="coach" targetId={coach.id}/>
    {reviewAccess?.canWrite?<Button onPress={()=>router.push({pathname:"/coaches/[id]/review",params:{id:coach.id,coachName:coach.name}})}>Write a coach review</Button>:null}

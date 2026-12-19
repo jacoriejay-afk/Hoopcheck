@@ -73,20 +73,20 @@ function StaffSafety({uid}:{uid:string}){
     lock.current=true;setBusy(true);setNotice("");setError("");
     const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
     try{
-      const before=await readWithDeadline(()=>supabase.auth.getSession());
-      if(before.error||!before.data.session||before.data.session.user.id!==uid||!alive.current||controller.signal.aborted)throw Error("Verify access.");
-      const token=before.data.session.access_token,header="Bearer "+token;
-      const actual=await readWithDeadline(()=>supabase.auth.getUser(token));
-      if(actual.error||actual.data.user?.id!==uid||!actual.data.user.email_confirmed_at)throw Error("Verify access.");
+      const before=await readConfirmedStaffSession(uid);
+      if(!alive.current||controller.signal.aborted)throw Error("Verify access.");
+      const header="Bearer "+before.token;
       const role=await supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization",header).abortSignal(controller.signal);
       if(role.error||role.data!==true)throw Error("Staff access not verified.");
       const target=await supabase.from("support_tickets").select("id,status").eq("id",ticket.id).eq("category","security").setHeader("Authorization",header).abortSignal(controller.signal).maybeSingle();
       if(target.error||target.data?.id!==ticket.id||target.data.status!==ticket.status||!alive.current||controller.signal.aborted)throw Error("Ticket changed.");
-      const result=await supabase.rpc("admin_update_support_ticket",{p_ticket_id:ticket.id,p_status:status}).setHeader("Authorization",header).abortSignal(controller.signal);
+      const current=await readWithDeadline(()=>readStableMfaSession(supabase,uid));
+      if(!alive.current||controller.signal.aborted||current.assurance.required||!sameVerifiedSession(before,current))throw Error("Staff session changed.");
+      const result=await supabase.rpc("admin_update_support_ticket",{p_ticket_id:ticket.id,p_status:status}).setHeader("Authorization","Bearer "+current.token).abortSignal(controller.signal);
       if(result.error||result.data!==true)throw Error("Update unconfirmed.");
-      const after=await readWithDeadline(()=>supabase.auth.getSession());
-      const staff=await supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization",header).abortSignal(controller.signal);
-      if(after.error||after.data.session?.user.id!==uid||staff.error||staff.data!==true||!alive.current||controller.signal.aborted)throw Error("Verify access.");
+      const after=await readWithDeadline(()=>readStableMfaSession(supabase,uid));
+      const staff=await supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization","Bearer "+after.token).abortSignal(controller.signal);
+      if(after.assurance.required||!sameVerifiedSession(current,after)||staff.error||staff.data!==true||!alive.current||controller.signal.aborted)throw Error("Verify access.");
       setNotice("Ticket status updated. This is not a content removal or a finding of misconduct.");setSelected(null);setNextStatus(null);setRevision(v=>v+1);
     }catch{if(alive.current){setTickets(null);setSelected(null);setNextStatus(null);setNotice("Ticket update could not be confirmed. Refresh and verify access before retrying.");setRevision(v=>v+1);}}
     finally{clearTimeout(deadline);lock.current=false;if(alive.current)setBusy(false);}

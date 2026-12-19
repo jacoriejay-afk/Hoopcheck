@@ -41,7 +41,7 @@ test("guest heading uses approved type, original artwork and no member route/act
   assert.doesNotMatch(guest,/router\.push|member\.tier/);
 });
 
-test("member Home keeps original artwork and surfaces the same signed-in shortcuts before stories",()=>{
+test("member Home keeps original artwork and signed-in shortcuts without a duplicate Stories rail",()=>{
   const banner=readFileSync(new URL("../components/HomeWelcomeBanner.tsx",import.meta.url),"utf8");
   const dashboard=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
   const court=readFileSync(new URL("../components/HomeCourtside.tsx",import.meta.url),"utf8");
@@ -50,7 +50,7 @@ test("member Home keeps original artwork and surfaces the same signed-in shortcu
   assert.match(dashboard,/<HomeSocialShortcuts \/>/);
   assert.doesNotMatch(dashboard,/currentAccount \? <HomeSocialShortcuts/);
   assert.ok(dashboard.indexOf("<HomeSocialShortcuts") < dashboard.indexOf("<HomeCourtside refreshVersion"));
-  assert.ok(dashboard.indexOf("<HomeSocialShortcuts") < dashboard.indexOf("<HoopStoriesRail"));
+  assert.doesNotMatch(dashboard,/HoopStoriesRail|HoopStoriesHeld/);
   assert.match(court,/label: "HoopFeed"[^}]+href: "\/feed"/);
   assert.match(court,/label: "HoopReels"[^}]+href: "\/reels"/);
   assert.match(court,/width < 345 \|\| fontScale > 1.25/);

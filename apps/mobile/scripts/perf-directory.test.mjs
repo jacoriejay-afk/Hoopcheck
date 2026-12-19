@@ -96,3 +96,17 @@ test("a rendered directory snapshot expires at its deadline regardless of a newe
  assert.ok(directorySnapshotUsable(entry,key,oldest+DIRECTORY_PUBLIC_MAX_AGE-1));
  assert.equal(directorySnapshotUsable(entry,key,oldest+DIRECTORY_PUBLIC_MAX_AGE),false);
 });
+
+test("a cached directory preview does not wait for the optional LRU index read", async () => {
+ const storage=disk(), now=5000;
+ const cache=createDirectoryStore(storage,()=>now);
+ await cache.write("owner-a","detail:men:one","team:one",{data:{name:"Club"},fetchedAt:now});
+ const original=storage.getItem;
+ let release;
+ const blocked=new Promise(resolve=>{release=resolve;});
+ storage.getItem=async key=>{if(key.endsWith(":index"))await blocked;return original(key);};
+ try {
+  const result=await Promise.race([cache.read("owner-a","detail:men:one"),new Promise(resolve=>setImmediate(()=>resolve("blocked")))]);
+  assert.deepEqual(result,{data:{name:"Club"},fetchedAt:now});
+ } finally {release();await cache.clear();}
+});

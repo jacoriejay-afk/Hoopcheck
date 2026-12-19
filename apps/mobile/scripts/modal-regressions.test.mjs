@@ -30,7 +30,7 @@ function load(name, state, overrides = {}) {
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../src/native/preferences': { useDevicePreferences: () => state },
     '../src/native/themePreference': { appearanceChoices, themeChoiceLabel },
-    '../src/theme': { useEntryTheme: () => ({radius:{control:12,card:16,hero:20,pill:999},type:{body:{},title:{},section:{},metadata:{},caption:{},display:{},ui:{}},spacing:{xs:4,sm:8,md:12,lg:16,xl:24,xxl:32}}), getPreferredEntryTheme: value => ({...tipOffPalette(value!=="light","ios"),accent:"#FF5A1F"}) },
+    '../src/theme': { useEntryTheme: () => ({radius:{control:12,card:16,hero:20,pill:999},type:{body:{},title:{},section:{},metadata:{},caption:{},display:{},ui:{}},spacing:{xs:4,sm:8,md:12,lg:16,xl:24,xxl:32}}), getPreferredEntryTheme: value => ({...tipOffPalette(value!=="light","ios",value==="tipoff-orange"),accent:"#FF5A1F"}) },
     '../src/native/mfa': { useMfaSession: () => ({ phase: 'ready', state: null, error: '', verifiedRevision: 0, retry() {} }) },
     './MfaChallenge': { MfaChallenge: 'MfaChallenge' },
     './Motion': { Reveal: ({ children }) => children },
@@ -78,8 +78,8 @@ test('app lock conceals content throughout hydration', async () => {
   for (const [authReady, ready] of [[false, false], [false, true], [true, false]]) {
     const tree = await render(load('AppLock', { ready, preferences: { appLock: false } }), { authReady, protectedScreen: true, userId: "user-a" });
     assert.equal(tree.root.findByType('Modal').props.visible, true);
-    assert.equal(tree.root.findAllByType('StartupHomeSkeleton').length, authReady ? 0 : 1);
-    assert.equal(tree.root.findAllByType('AppOpening').length, authReady ? 1 : 0);
+    assert.equal(tree.root.findAllByType('StartupHomeSkeleton').length, 1);
+    assert.equal(tree.root.findAllByType('AppOpening').length, 0);
     await act(async () => tree.unmount());
   }
 });
@@ -291,7 +291,7 @@ test('signed-in welcome does not expose registration role or change account role
   const tree=await render(load('Onboarding',state),{signedIn:true});
   await pressLabel(tree,'Continue');
   assert.equal(tree.root.findAllByType('Switch').length,1);
-  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,2);
+  assert.equal(tree.root.findAllByType('Pressable').filter(node=>node.props.accessibilityRole==='radio').length,3);
   await pressLabel(tree,'Enter HoopCheck');
   assert.equal(writes.length,1);
   assert.equal(Object.hasOwn(writes[0],'role'),false);
@@ -308,6 +308,8 @@ test('Tip-Off dark previews and persists without changing app lock or role', asy
   assert.equal(preview(),'#14161C');
   await pressLabel(tree,'Light');
   assert.equal(preview(),'#FBF8F4');
+  await pressLabel(tree,'TIP-OFF Orange');
+  assert.equal(preview(),'#4B1B0C');
   await pressLabel(tree,'Dark');
   assert.equal(preview(),'#14161C');
   await pressLabel(tree,'Enter HoopCheck');

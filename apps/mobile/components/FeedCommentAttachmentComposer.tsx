@@ -48,6 +48,7 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
   const awaitingReceipt=!!restartReceipt&&!attempt;
   const selection=attempt??picked;
   const caption=attempt?.text??text;
+  const attachmentText=caption.trim()||(selection?.kind==="gif"?"GIF":selection?.kind==="sticker"?"Sticker":"Photo");
   const request = useRef<AbortController | null>(null);
   const picking = useRef(false);
   const mounted = useRef(false);
@@ -76,9 +77,9 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
     finally { picking.current = false; }
   }
   async function submit() {
-    if (!selection || busy || disabled || !caption.trim() || request.current || !active() ||
+    if (!selection || busy || disabled || request.current || !active() ||
         (Platform.OS !== "web" && AppState.currentState !== "active") || result === "conflict" || awaitingReceipt) return;
-    const payload = attempt ?? { id: randomUUID(), text: caption.trim(), parentId, kind: selection.kind, file: selection.file };
+    const payload = attempt ?? { id: randomUUID(), text: attachmentText, parentId, kind: selection.kind, file: selection.file };
     const controller = new AbortController(); request.current = controller; setBusy(true); setMessage("Checking safety…");
     const timeout=setTimeout(()=>controller.abort(),30_000);
     const current = () => mounted.current && active() && !controller.signal.aborted &&
@@ -159,8 +160,8 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
     </View> : <View style={{gap:5}}>
       <Text style={{color:foreground}}>{selection.kind === "gif" ? "GIF" : selection.kind === "sticker" ? "Sticker" : "Photo"} selected</Text>
       <TextInput accessibilityLabel="Write a comment with attachment" editable={!busy&&!attempt} maxLength={1000}
-        value={caption} onChangeText={onText} style={{color:foreground,minHeight:48,padding:8}} />
-      <Pressable accessibilityRole="button" style={control} disabled={busy || disabled || !caption.trim() || result === "conflict"} onPress={()=>void submit()}>
+        value={caption} onChangeText={onText} placeholder="Add a caption (optional)" placeholderTextColor={muted} style={{color:foreground,minHeight:48,padding:8}} />
+      <Pressable accessibilityRole="button" style={control} disabled={busy || disabled || result === "conflict"} onPress={()=>void submit()}>
         <Text style={label}>{busy ? "Checking safety…" : attempt ? "Check again" : "Send with attachment"}</Text>
       </Pressable>
       {!attempt && <Pressable accessibilityRole="button" style={control} disabled={busy} onPress={()=>{setSelection(null);setMessage("");}}><Text style={{color:muted}}>Remove attachment</Text></Pressable>}

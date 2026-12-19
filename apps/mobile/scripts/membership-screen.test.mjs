@@ -37,6 +37,15 @@ test('backgrounding clears a prepared quote and returning to the screen requires
 test('restore errors remain actionable and controls recover without granting access',async()=>{
  const f=fixture({restoreError:true}),tree=await render(f);await click(tree,'Restore purchases');assert.match(words(tree),/Restore could not be verified/);assert.doesNotMatch(words(tree),/private-store-diagnostic/);assert.equal(tree.root.findAllByType('Button').find(b=>b.props.children==='Restore purchases').props.disabled,false);assert.equal(f.calls.some(c=>c[0]==='refresh'),false);await act(async()=>tree.unmount());
 });
+test('Apple restore verifies and refreshes access without another storefront fetch',async()=>{
+ const f=fixture({membershipProvider:"manual"}),tree=await render(f);
+ assert.match(words(tree),/Your current access is granted by HoopCheck/);
+ await click(tree,'Restore purchases');
+ assert.match(words(tree),/Verified Apple purchases: 1/);
+ assert.deepEqual(f.catalogCalls,['apple']);
+ assert.equal(f.calls.filter(call=>call[0]==='membership').length,2);
+ await act(async()=>tree.unmount());
+});
 test('fan accounts retain restore/manage controls without priced offers',async()=>{
  const f=fixture({role:'fan'}),tree=await render(f);assert.match(words(tree),/No paid fan products are offered/);assert.doesNotMatch(words(tree),/5,99 €/);await click(tree,'Restore purchases');assert.match(words(tree),/Verified Apple purchases: 1/);assert.equal(f.calls.filter(c=>c[0]==='refresh').length,0);await click(tree,'Manage Apple subscription');assert.ok(f.calls.some(c=>c[0]==='manage'));await act(async()=>tree.unmount());
 });

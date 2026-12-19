@@ -23,7 +23,7 @@ test("native Feed multi-photo rows authorize only the focused slide", () => {
   const feed = readFileSync(new URL("../app/feed.tsx", import.meta.url), "utf8");
   const carousel = readFileSync(new URL("../components/FeedPhotoCarousel.tsx", import.meta.url), "utf8");
   assert.match(feed, /Platform\.OS !== "web" && photos\.length > 1 \? <FeedPhotoCarousel key=\{JSON\.stringify\(\[scope, post\.id, photos\]\)\}/);
-  assert.match(feed, /photos=\{photos\} enabled=\{inView\}/);
+  assert.match(feed, /photos=\{photos\} enabled=\{photoVisible\}/);
   assert.equal([...carousel.matchAll(/<FeedMedia\b/g)].length, 1);
   assert.match(carousel, /key=\{reference\} userId=\{userId\} postId=\{postId\} reference=\{reference\} enabled=\{enabled\}/);
   assert.match(carousel, /\.failOffsetY\(\[-12, 12\]\)/);

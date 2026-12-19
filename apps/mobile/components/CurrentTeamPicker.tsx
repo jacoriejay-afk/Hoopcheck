@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText as Text } from "./AppText";
 import { NativePageHeader } from "./NativePageHeader";
@@ -13,7 +13,7 @@ type TeamKind = "teams" | "women";
 type TeamResult = { row: SearchRow; kind: TeamKind };
 type Result = { input: string; filter: TeamKind | "all"; rows: TeamResult[]; failed: boolean };
 
-export function CurrentTeamPicker({ disabled, offline, onSelect }: { disabled: boolean; offline: boolean; onSelect: (name: string) => void }) {
+export function CurrentTeamPicker({ disabled, offline, currentTeam, onSelect }: { disabled: boolean; offline: boolean; currentTeam: string; onSelect: (name: string) => void }) {
   const theme = useEntryTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -47,14 +47,14 @@ export function CurrentTeamPicker({ disabled, offline, onSelect }: { disabled: b
   const close = () => { setOpen(false); setQuery(""); setResult(null); };
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel="Choose from team directory" accessibilityState={{ expanded: open, disabled: disabled || offline }} disabled={disabled || offline}
-      onPress={() => { setFilter("all"); setOpen(true); }} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "space-between", backgroundColor: theme.elevatedSurface, borderRadius: theme.radius.control }}>
+      onPress={() => { setFilter("all"); setQuery(currentTeam.trim().slice(0, 100)); setOpen(true); }} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "space-between", backgroundColor: theme.elevatedSurface, borderRadius: theme.radius.control }}>
       <Text style={{ color: theme.foreground, flex: 1, fontWeight: "700" }}>Choose from team directory</Text>
       <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden={true}>
         <Ionicons name="chevron-down" size={18} color={theme.accentText} />
       </View>
     </Pressable>
     {open && !disabled ? <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={close}>
-      <View style={{ flex: 1, backgroundColor: theme.background }}>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}><View style={{ flex: 1, backgroundColor: theme.background }}>
         <NativePageHeader title="Choose current team" onBack={close} />
         <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1 }}>
           <View style={{ gap: 8, padding: 12 }}>
@@ -79,7 +79,7 @@ export function CurrentTeamPicker({ disabled, offline, onSelect }: { disabled: b
             </>}
           </ScrollView>
         </SafeAreaView>
-      </View>
+      </View></SafeAreaProvider>
     </Modal> : null}
   </>;
 }

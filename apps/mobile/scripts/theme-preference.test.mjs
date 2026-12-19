@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getThemePreference, getServerThemePreference, setThemePreference, subscribeThemePreference, themeIsDark } from '../src/native/themePreference.ts';
 import { restorePreferences, createPreferenceWriter, defaultPreferences } from '../src/native/preferenceStore.ts';
-test('the two Tip-Off appearances choose status bar and keyboard ink', () => {
+test('the three Tip-Off appearances choose status bar and keyboard ink', () => {
   {
     assert.equal(themeIsDark('light'),false);
     assert.equal(themeIsDark('dark'),true);
+    assert.equal(themeIsDark('tipoff-orange'),true);
   }
 });
 test('all theme subscribers update together and cleanup removes the listener', () => {
@@ -20,6 +21,7 @@ test('legacy and unsupported choices fall back to Tip-Off Dark', () => {
   assert.equal(restorePreferences('{}').theme,'dark');
   assert.equal(restorePreferences('{"theme":"dark"}').theme,'dark');
   assert.equal(restorePreferences('{"theme":"light"}').theme,'light');
+  assert.equal(restorePreferences('{"theme":"tipoff-orange"}').theme,'tipoff-orange');
   assert.equal(restorePreferences('{"theme":"midnight"}').theme,'dark');
   assert.equal(restorePreferences('{"theme":"unknown"}').theme,'dark');
 });

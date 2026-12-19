@@ -53,7 +53,8 @@ test("HoopGroups uses a compact community directory while preserving owner setti
   assert.match(groups, /borderColor:accent\(space\.accent_color\)/);
   assert.match(groups, /managing && selected\?\.owner_id===userId/);
   assert.match(groups, /onPress=\{\(\)=>router\.push\(\{pathname:"\/hoopgroups\/\[slug\]",params:\{slug:space\.slug\}\}\)\}/);
-  assert.match(groups, /setSpaceId\(invited\.id\);setChannelId\(""\);setPostSnapshot\(null\);setDraftState\(null\);setEditing\(false\)/);
+  assert.match(groups, /if\(invited\)\{setQuery\(""\);setFilter\("discover"\);setSpaceId\(invited\.id\);\}/);
+  assert.match(groups, /setSpaceId\(linked\.space\.id\);setChannelId\(linked\.channel\.id\)/);
   assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
   assert.match(groups, /const own = post\.author_id === userId;/);
   assert.match(groups, /const approved = post\.moderation_status === "approved";/);
@@ -69,9 +70,11 @@ test("HoopGroups uses a compact community directory while preserving owner setti
 test("HoopGroups resets local state across account changes and scopes private channel content", () => {
   const groups = read("../components/HoopGroupsChannels.tsx");
   assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\),inviteSlug,discussionHint,invitationHint,fromChat,commentParent,commentHint\]\)\}/);
-  assert.match(groups, /const posts=!offline&&member&&channel&&postSnapshot\?\.channelId===channel\.id\?postSnapshot\.posts:\[\]/);
-  assert.match(groups, /const draft=member&&channel&&draftState\?\.channelId===channel\.id\?draftState\.value:""/);
-  assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\)return;/);assert.match(groups, /if\(readError\|\|controller\.signal\.aborted\)throw Error/);
+  assert.match(groups, /const posts=!offline&&member&&channel&&postSnapshot\?\.channelId===channel\.id\?postSnapshot\.posts:EMPTY_CHANNEL_POSTS/);
+  assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\)return;/);assert.match(groups, /readGroupChannelBatch\([\s\S]*?\.setHeader\("Authorization","Bearer "\+token\)\.abortSignal\(controller\.signal\);[\s\S]*?if\(result\.error\)throw Error/);
+  assert.match(groups, /if\(controller\.signal\.aborted\)throw Error\("Channel read canceled"\)/);
+  assert.match(groups, /const draftOwner=member&&channel&&roleCanPost\?userId:undefined/);
+  assert.match(groups, /useNativeDraft\("hoopgroups:draft:"\+\(channel\?\.id\?\?""\),draftOwner\)/);
   assert.match(groups, /if\(alive\)setPostSnapshot\(\{channelId:channel!\.id,posts:/);assert.match(groups, /filter\(post=>!blocked\.has\(post\.author_id\)\)/);
   assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
   assert.match(groups, /if\(!selected \|\| !managing \|\| !userId/);

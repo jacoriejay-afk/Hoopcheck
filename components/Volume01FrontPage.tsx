@@ -12,7 +12,10 @@ export default function Volume01FrontPage() {
   return <section className={styles.section} aria-labelledby="volume01-front-title">
     <div className={styles.masthead}>
       <p className={styles.kicker}>WHAT’S NEW</p>
-      <h2 id="volume01-front-title">Volume 01 <span>Tip-Off</span></h2>
+      <Link href="/rewards" className={styles.detailsLink}>
+        <h2 id="volume01-front-title">Volume 01 <span>Tip-Off</span></h2>
+        <span className={styles.detailsAction}>View season details <span aria-hidden="true">↗</span></span>
+      </Link>
       <p>The first HoopCheck season is taking shape. Find your starting point in HoopCheck.</p>
     </div>
     <ul className={styles.features}>

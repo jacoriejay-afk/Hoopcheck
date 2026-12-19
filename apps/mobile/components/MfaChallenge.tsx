@@ -24,19 +24,22 @@ export function MfaChallenge({ state, onVerified }: { state: MfaState; onVerifie
   const paragraph = { writingDirection: direction, textAlign: direction === "rtl" ? "right" : "left" } as const;
   const factors = state.factors.filter(factor => factor.verified && factor.type === "totp");
   const [selected, setSelected] = useState(factors[0]?.id ?? ""); const [code, setCode] = useState(""); const [busy, setBusy] = useState(false); const [message, setMessage] = useState<"" | "freshCode" | "signOutError">(""); const active = useRef(true);
+  const action = useRef(false);
+  const factorId = factors.find(factor => factor.id === selected)?.id ?? factors[0]?.id;
   useEffect(() => { active.current = true; const listener = AppState.addEventListener("change", value => { if (value !== "active") setCode(""); }); return () => { active.current = false; listener.remove(); }; }, []);
   async function verify() {
-    if (busy || !/^\d{6}$/.test(code)) return;
+    if (action.current || !factorId || !/^\d{6}$/.test(code)) return;
+    action.current = true;
     const input = code; setCode(""); setBusy(true); setMessage("");
-    try { await verifyTotp(supabase, state.owner, selected, input); if (active.current) onVerified(); }
+    try { await verifyTotp(supabase, state.owner, factorId, input); if (active.current) onVerified(); }
     catch { if (active.current) setMessage("freshCode"); }
-    finally { if (active.current) setBusy(false); }
+    finally { action.current = false; if (active.current) setBusy(false); }
   }
   async function signOut() {
-    if (busy) return; setCode(""); setBusy(true); setMessage("");
+    if (action.current) return; action.current = true; setCode(""); setBusy(true); setMessage("");
     try { const result = await supabase.auth.signOut({ scope: "local" }); if (result.error) throw result.error; }
     catch { if (active.current) setMessage("signOutError"); }
-    finally { if (active.current) setBusy(false); }
+    finally { action.current = false; if (active.current) setBusy(false); }
   }
   return <SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
     <StatusBar style={theme.dark?"light":"dark"}/>
@@ -47,12 +50,12 @@ export function MfaChallenge({ state, onVerified }: { state: MfaState; onVerifie
           <Text style={{ ...paragraph, color: theme.muted }}>{copy.instructions}</Text>
           {factors.length ? <>
             <View accessibilityRole="radiogroup" accessibilityLabel={copy.method} style={{ gap: 8 }}>
-              {factors.map(factor => <Pressable key={factor.id} accessibilityRole="radio" accessibilityLabel={factor.name} accessibilityState={{ checked: selected === factor.id }} disabled={busy} onPress={() => { setSelected(factor.id); setCode(""); }} style={{ minHeight: 48, padding: 12, borderWidth: 1, borderColor: selected === factor.id ? theme.accent : theme.border, borderRadius: 12 }}>
+              {factors.map(factor => <Pressable key={factor.id} accessibilityRole="radio" accessibilityLabel={factor.name} accessibilityState={{ checked: factorId === factor.id }} disabled={busy} onPress={() => { setSelected(factor.id); setCode(""); }} style={{ minHeight: 48, padding: 12, borderWidth: 1, borderColor: factorId === factor.id ? theme.accent : theme.border, borderRadius: 12 }}>
                 <Text style={{ ...paragraph, color: theme.foreground }}>{factor.name}</Text>
               </Pressable>)}
             </View>
             <TextInput testID="mfa-code" accessibilityLabel={accountSecurityText(language,"Six-digit authenticator code")} value={code} onChangeText={value => setCode(normalizeMfaEntry(value))} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} editable={!busy} style={{ minHeight: 52, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.foreground, backgroundColor: theme.input, fontSize: 20, letterSpacing: 4, direction: "ltr", writingDirection: "ltr", textAlign: "left" }} />
-            <Button disabled={busy || code.length !== 6} onPress={() => void verify()}>{busy ? accountSecurityText(language,"Verifying security settings…") : copy.verify}</Button>
+            <Button disabled={busy || !factorId || code.length !== 6} onPress={() => void verify()}>{busy ? accountSecurityText(language,"Verifying security settings…") : copy.verify}</Button>
           </> : <Text style={{ ...paragraph, color: theme.foreground }}>{copy.unavailable}</Text>}
           <Button secondary disabled={busy} onPress={() => void signOut()}>{settingsAlertText(language,"signOutDevice")}</Button>
           {message ? <Text selectable accessibilityRole="alert" style={{ ...paragraph, color: theme.foreground }}>{message === "freshCode" ? accountStatusText(language,message) : devicePrivacyText(language,message)}</Text> : null}

@@ -10,10 +10,12 @@ test("only persistent navigation chrome explicitly opts into live background sam
   const usages = ["app", "components"].flatMap((dir) => readdirSync(new URL(dir + "/", base), { recursive: true })
     .filter((name) => name.endsWith(".tsx"))
     .map((name) => dir + "/" + name));
-  const allowed = ["app/dashboard.tsx", "app/index.tsx", "components/NativePageHeader.tsx", "components/OrangeIdentityHeader.tsx", "components/TabBar.tsx"];
+  const allowed = ["app/dashboard.tsx", "app/index.tsx", "components/FeedReadingHeader.tsx", "components/NativePageHeader.tsx", "components/OrangeIdentityHeader.tsx", "components/TabBar.tsx"];
   const live = usages.filter((path) => /<GlassSurface\b[^>]*\bfixedBackdrop\b/.test(read(path))).sort();
   assert.deepEqual(live, allowed);
   for (const path of live) assert.equal([...read(path).matchAll(/<GlassSurface\b[^>]*\bfixedBackdrop\b/g)].length, path === "components/TabBar.tsx" ? 2 : 1, path);
+  assert.match(read("app/feed.tsx"), /timelineFullScreen\?<FeedReadingHeader/);
+  assert.match(read("components/FeedReadingHeader.tsx"), /<GlassSurface navigation branded fixedBackdrop clearChrome/);
   assert.match(glass, /fixedBackdrop = false/);
   assert.match(glass, /const chromeCanSample = navigation && fixedBackdrop && !translucentContent && !solid/);
   assert.match(glass, /chromeCanSample && !opaque && Platform.OS === "ios"/);
