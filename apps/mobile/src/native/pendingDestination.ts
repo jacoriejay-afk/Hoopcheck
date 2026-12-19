@@ -74,3 +74,5 @@ export function takeDestination(): string | null {
   pending = null;
   return path;
 }
+
+export function hasPendingDestination(): boolean { return pending !== null; }
