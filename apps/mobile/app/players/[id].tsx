@@ -228,7 +228,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
               {player.id === viewerId && accountType === "player" ? <Button secondary onPress={() => router.push("/account/edit")}>Edit my profile</Button> : null}
               {identityTagsEnabled && mentionLookupEnabled && activeScreen && !offline && player.id===viewerId && accountType==="player" && account?.user.id===viewerId && account.user.accountType==="player" && account.features.canReadHoopFeed ? <Button secondary onPress={()=>{if(live.current)router.push({pathname:"/feed",params:{tags:"accepted"}});}}>Tagged</Button> : null}
               <ShareSheet title={name} path={`/players/${player.id}`} />
-              {activeScreen&&!offline&&account?.user.id===viewerId&&player.id!==viewerId?<NativePlayerFollow key={viewerId+":"+player.id} viewer={viewer} profileId={player.id} onChange={()=>setFollowRevision(n=>n+1)}/>:null}
+              {activeScreen&&!offline&&account?.user.id===viewerId&&player.id!==viewerId?<View testID="player-profile-follow-action"><NativePlayerFollow key={viewerId+":"+player.id} viewer={viewer} profileId={player.id} onChange={()=>setFollowRevision(n=>n+1)}/></View>:null}
               {nativeBasicDmEnabled&&activeScreen&&!offline&&player.id!==viewerId?<Button secondary onPress={()=>router.push({pathname:"/messages",params:{dm:"1",peer:player.id}})}>Message</Button>:null}
               <NativeShareCard key={viewerId+":"+player.id} kind="player" id={player.id}/>
               {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <Button secondary onPress={() => router.push("/account/verification")}>Verification Center</Button> : null}

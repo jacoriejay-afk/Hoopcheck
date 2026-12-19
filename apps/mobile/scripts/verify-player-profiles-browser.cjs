@@ -82,14 +82,16 @@ async function verify(browser,theme,role='player'){
   if(role==='fan'){
    await page.getByText('Player profiles are unavailable for fan accounts.',{exact:true}).waitFor();assert.deepEqual(queries,[]);await page.goto(`${base}/players/${target}`);await page.getByText('Player profiles are unavailable for fan accounts.',{exact:true}).waitFor();assert.deepEqual(queries,[]);
   }else{
-   await page.getByPlaceholder('Enter a name or @username').fill('@player_one');await page.getByText('Fixture Visible Player',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('Fixture Visible Player',{exact:true}).click();await page.getByText('Public fixture biography',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('VERIFIED',{exact:true}).waitFor();await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Professional player verified',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/player-profile-${theme}.png`,fullPage:true});
+   await page.getByPlaceholder('Enter a name or @username').fill('@player_one');await page.getByText('Fixture Visible Player',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('Fixture Visible Player',{exact:true}).click();await page.getByText('Public fixture biography',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('VERIFIED',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/player-profile-${theme}.png`,fullPage:true});
    const relationWrite=method=>page.waitForResponse(response=>{
      const url=new URL(response.url());
      return url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/follow_relationships'&&response.request().method()===method&&response.ok();
    });
-   await Promise.all([relationWrite('POST'),page.getByRole('button',{name:'Follow',exact:true}).click()]);
-   await Promise.all([relationWrite('DELETE'),page.getByRole('button',{name:'Following',exact:true}).click()]);
-   await page.getByRole('button',{name:'Follow',exact:true}).waitFor();
+   const followAction=page.getByTestId('player-profile-follow-action');
+   await Promise.all([relationWrite('POST'),followAction.getByRole('button',{name:'Follow',exact:true}).click()]);
+   await Promise.all([relationWrite('DELETE'),followAction.getByRole('button',{name:'Following',exact:true}).click()]);
+   await followAction.getByRole('button',{name:'Follow',exact:true}).waitFor();
+   await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Professional player verified',{exact:true}).waitFor();
    assert.deepEqual(followWrites,['follow','unfollow']);
    await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
    assert.ok(!queries.includes('/rest/v1/player_career_stops'),'unconnected peers must not query career history');assert.equal(await page.getByRole('button',{name:'Preview Player Passport',exact:true}).count(),0,'the owner passport must not mount on a peer profile');
