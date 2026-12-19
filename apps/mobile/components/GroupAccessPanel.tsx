@@ -7,56 +7,62 @@ import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {formatNativeDate,formatNativeNumber} from "../src/native/languageFormat";
 import {groupAccessText,type GroupAccessLabel} from "../../../lib/mobile-copy/group-access-copy";
 import {useEffect,useRef,useState} from "react";
-import {Text,TextInput,View} from "react-native";
+import {Pressable,Text,TextInput,View} from "react-native";
 import {randomUUID} from "expo-crypto";
 import {Button} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
 import {useGroupAccess} from "../src/native/useGroupAccess";
 import type {GroupAccessAction} from "../src/native/groupAccess";
-export function GroupAccessPanel({uid,space,onChanged,invitationHint=null,channel=null,alertsEnabled=false}:{uid:string;space:string|null;onChanged:()=>void;invitationHint?:string|null;channel?:string|null;alertsEnabled?:boolean}){
+export function GroupAccessPanel({uid,space,onChanged,onLeave,invitationHint=null,channel=null,alertsEnabled=false}:{uid:string;space:string|null;onChanged:()=>void;onLeave?:()=>void;invitationHint?:string|null;channel?:string|null;alertsEnabled?:boolean}){
  const {language}=useNativeLanguage();
  const gt=(label:GroupAccessLabel)=>groupAccessText(language,label);
  const ct=(key:CommunityDialogKey)=>communityDialogText(language,key);
  const dir=nativeDirection(language);
  const ft=(label:string)=>nativeFeatureText(language,label);
  const t=useEntryTheme(),{snapshot,busy,notice,run,rosterNext,rosterPage,pageRoster,alertPrefs,toggleAlert}=useGroupAccess(supabase,uid,space,onChanged,invitationHint,channel,alertsEnabled);
- const [expanded,setExpanded]=useState(false);
+ const [expanded,setExpanded]=useState(Boolean(invitationHint));
  const [name,setName]=useState(""),[description,setDescription]=useState(""),[member,setMember]=useState("");
- useEffect(()=>{if(alertsEnabled&&invitationHint)void run();},[invitationHint,alertsEnabled]);
- const accessScope=JSON.stringify([uid,space,channel]);
+ const accessScope=JSON.stringify([uid,space,channel,invitationHint,alertsEnabled]);
+ const lastOpened=useRef<string|null>(null);
+ useEffect(()=>{
+  if(!expanded){lastOpened.current=null;return;}
+  if(lastOpened.current===accessScope)return;
+  lastOpened.current=accessScope;
+  void run();
+ },[accessScope,expanded,run]);
  const [pendingChange,setPendingChange]=useState<{scope:string;label:string;action:GroupAccessAction;actionLabel:string}|null>(null);
  const changeLock=useRef(false);
  const [rosterSearch,setRosterSearch]=useState("");
  const intent=useRef<{key:string;id:string}|null>(null);
+ async function performAction(action:GroupAccessAction){
+  if(!await run(action))return false;
+  void run();
+  return true;
+ }
  async function create(action:"create_private_group"|"create_private_channel"){
   const value=name.trim(),key=JSON.stringify([uid,space,action,value,description]);
   if(!intent.current||intent.current.key!==key)intent.current={key,id:randomUUID()};
-  if(await run({action,target:intent.current.id,name:value,description:action==="create_private_group"?description.trim():undefined})){intent.current=null;setName("");setDescription("");}
+  if(await performAction({action,target:intent.current.id,name:value,description:action==="create_private_group"?description.trim():undefined})){intent.current=null;setName("");setDescription("");}
  }
  const selected=snapshot?.members.find(m=>m.user_id===member&&m.role!=="owner");
- const button=(label:GroupAccessLabel,action:GroupAccessAction)=><Button secondary disabled={busy} onPress={()=>void run(action)}>{gt(label)}</Button>;
+ const button=(label:GroupAccessLabel,action:GroupAccessAction)=><Button secondary disabled={busy} onPress={()=>void performAction(action)}>{gt(label)}</Button>;
  const confirm=(label:string,action:GroupAccessAction)=>setPendingChange({scope:accessScope,label,action,actionLabel:gt(action.action==="ban_member"?"Ban member":"Remove member")});
  async function applyChange(){
   const change=pendingChange;
   if(!change||change.scope!==accessScope||busy||changeLock.current||!snapshot?.is_owner||selected?.user_id!==change.action.target)return;
   changeLock.current=true;
-  try{await run(change.action);}finally{changeLock.current=false;setPendingChange(value=>value===change?null:value);}
+  try{await performAction(change.action);}finally{changeLock.current=false;setPendingChange(value=>value===change?null:value);}
  }
 
- // Keep incoming invitations and group-detail management immediately accessible.
- // The directory otherwise starts with discovery rather than a private-group form.
- const directoryPanel=!space&&!invitationHint;
- if(directoryPanel&&!expanded)return <Button secondary onPress={()=>setExpanded(true)}>{gt("Community access & invitations")}</Button>;
- return <View style={{direction:dir,gap:8,paddingVertical:10,borderTopWidth:1,borderColor:t.border}}>
-  {directoryPanel?<Button secondary onPress={()=>setExpanded(false)}>{ft("Close")}</Button>:null}
-  <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>{gt("Community access & invitations")}</Text>
-  <Text style={{color:t.muted}}>Private communities require an invitation. Private channels require individual access.</Text>
-  <Button secondary disabled={busy} onPress={()=>void run()}>Refresh permissions and invitations</Button>
-  <TextInput accessibilityLabel="New private community or channel name" placeholder="Private community or channel name" placeholderTextColor={t.muted} value={name} onChangeText={setName} maxLength={80} style={{textAlign:dir==="rtl"?"right":"left",color:t.foreground,backgroundColor:t.input,padding:10,minHeight:44}}/>
-  <TextInput accessibilityLabel="Community description" placeholder="Community description" placeholderTextColor={t.muted} value={description} onChangeText={setDescription} maxLength={300} multiline style={{textAlign:dir==="rtl"?"right":"left",color:t.foreground,backgroundColor:t.input,padding:10,minHeight:44}}/>
-  <Button secondary disabled={busy||name.trim().length<3} onPress={()=>void create("create_private_group")}>{gt("Create private community")}</Button>
-  {snapshot?.is_owner&&space?<Button secondary disabled={busy||name.trim().length<2||name.trim().length>50} onPress={()=>void create("create_private_channel")}>{gt("Create private channel")}</Button>:null}
+ const canCreate=!invitationHint&&(!space||snapshot?.is_owner===true);
+ return <View style={{direction:dir}}>
+  <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setExpanded(value=>!value)}
+   style={{minHeight:44,justifyContent:"center",alignSelf:"flex-start",paddingHorizontal:8}}>
+   <Text style={{color:t.accentText,fontWeight:"800"}}>{gt("Community access & invitations")}</Text>
+  </Pressable>
+  {expanded?<View testID="hoopgroups-access-details" style={{gap:8,padding:10,borderRadius:12,backgroundColor:t.surface}}>
+  <Button secondary disabled={busy} onPress={()=>void run()}>{busy?ft("Loading…"):ft("Refresh")}</Button>
   {notice?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{notice}</Text>:null}
   {alertPrefs?<View style={{gap:6}}><Text style={{color:t.foreground,fontWeight:"800"}}>Discussion notifications</Text><Button secondary disabled={busy} onPress={()=>void toggleAlert("community")}>{alertPrefs.community?"Community alerts on":"Community alerts off"}</Button>{alertPrefs.channel!==null?<Button secondary disabled={busy} onPress={()=>void toggleAlert("channel")}>{alertPrefs.channel?"Channel alerts on":"Channel alerts off"}</Button>:null}<Text style={{color:t.muted}}>In-app alerts appear when you refresh Alerts. Community alerts include channels you can access.</Text></View>:null}
   {invitationHint&&snapshot&&!snapshot.invitations.some(i=>i.id===invitationHint)?<Text accessibilityRole="alert" style={{color:t.muted}}>This invitation is no longer available.</Text>:null}
@@ -70,6 +76,13 @@ export function GroupAccessPanel({uid,space,onChanged,invitationHint=null,channe
   {snapshot.banned.map(m=><View key={m.user_id}><Text style={{color:t.muted}}>{m.name} · banned</Text>{button("Lift ban",{action:"unban",target:m.user_id})}</View>)}</>:null}
   {snapshot.can_moderate?<><Text style={{color:t.foreground,fontWeight:"800"}}>{gt("Pending moderation")}</Text>{snapshot.queue.length?snapshot.queue.map(p=><View key={p.id} style={{gap:4}}><Text style={{color:t.foreground}}>{p.body}</Text>{button("Approve",{action:"moderate",target:p.id,status:"approved"})}{button("Reject",{action:"moderate",target:p.id,status:"rejected"})}</View>):<Text style={{color:t.muted}}>{ct("nonePending")}</Text>}</>:null}
   </>:null}
+  {canCreate?<View style={{gap:8,borderTopWidth:1,borderColor:t.border,paddingTop:8}}>
+   <TextInput accessibilityLabel={space?"Private channel name":"Private community name"} placeholder={space?"Private channel name":"Private community name"} placeholderTextColor={t.muted} value={name} onChangeText={setName} maxLength={space?50:80} style={{textAlign:dir==="rtl"?"right":"left",color:t.foreground,backgroundColor:t.input,borderRadius:10,padding:10,minHeight:44}}/>
+   {!space?<TextInput accessibilityLabel="Community description" placeholder="Community description" placeholderTextColor={t.muted} value={description} onChangeText={setDescription} maxLength={300} multiline style={{textAlign:dir==="rtl"?"right":"left",color:t.foreground,backgroundColor:t.input,borderRadius:10,padding:10,minHeight:44}}/>:null}
+   <Button secondary disabled={busy||name.trim().length<(space?2:3)} onPress={()=>void create(space?"create_private_channel":"create_private_group")}>{gt(space?"Create private channel":"Create private community")}</Button>
+  </View>:null}
+  {onLeave?<Button secondary disabled={busy} onPress={onLeave}>{ft("Leave group")}</Button>:null}
+  </View>:null}
   <DestructiveActionSheet open={!!pendingChange&&pendingChange.scope===accessScope&&snapshot?.is_owner===true}
    title={pendingChange?.label??""} body={ct("confirmMembership")} actionLabel={pendingChange?.actionLabel??ct("confirm")}
    cancelLabel={ft("Cancel")} busyLabel={ct("checking")} busy={busy} onCancel={()=>setPendingChange(null)} onConfirm={()=>void applyChange()}/>

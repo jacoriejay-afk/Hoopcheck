@@ -33,6 +33,7 @@ export function privateEvent<T extends object>(input: T): T {
   const trace = record(record(event.contexts)?.trace);
   const exception = record(event.exception);
   const debug = record(event.debug_meta);
+  const bundles = new Set<string>();
   const safe = {
     event_id: id(event.event_id), timestamp: number(event.timestamp), start_timestamp: number(event.start_timestamp),
     platform: "javascript", level: event.level === "fatal" ? "fatal" : "error",
@@ -47,16 +48,24 @@ export function privateEvent<T extends object>(input: T): T {
       mechanism: typeof record(value.mechanism)?.handled === "boolean"
         ? { type: "generic", handled: record(value.mechanism)?.handled }
         : undefined,
-      stacktrace: { frames: records(record(value.stacktrace)?.frames, 100).map(frame => ({
-        // Retain only bundled source locations needed by source-map symbolication.
-        filename: bundledLocation(frame.filename),
-        lineno: number(frame.lineno), colno: number(frame.colno), in_app: frame.in_app === true,
-      })) },
+      stacktrace: { frames: records(record(value.stacktrace)?.frames, 100).map(frame => {
+        // Sentry joins the frame's abs_path to debug_meta.images[].code_file.
+        // Use the same allowlist on both sides and never forward the raw paths.
+        const filename = bundledLocation(frame.filename);
+        const absPath = bundledLocation(frame.abs_path) ?? filename;
+        if (absPath) bundles.add(absPath);
+        return { filename, abs_path: absPath, lineno: number(frame.lineno), colno: number(frame.colno), in_app: frame.in_app === true };
+      }) },
     })) } : undefined,
     // Raw span descriptions/data, breadcrumbs, requests, user context, logs,
     // attachments and arbitrary extras are deliberately never forwarded.
     spans: event.type === "transaction" ? [] : undefined,
-    debug_meta: debug ? { images: records(debug.images, 32).filter(image => image.type === "sourcemap" && id(image.debug_id)).map(image => ({ type: "sourcemap", debug_id: id(image.debug_id) })) } : undefined,
+    debug_meta: debug ? { images: records(debug.images, 32).flatMap(image => {
+      const codeFile = bundledLocation(image.code_file);
+      const debugId = id(image.debug_id);
+      return image.type === "sourcemap" && debugId && codeFile && bundles.has(codeFile)
+        ? [{ type: "sourcemap", debug_id: debugId, code_file: codeFile }] : [];
+    }) } : undefined,
   };
   return safe as T;
 }
