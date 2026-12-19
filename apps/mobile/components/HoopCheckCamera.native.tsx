@@ -21,7 +21,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import Svg, { Circle } from "react-native-svg";
 import Animated, { cancelAnimation, Easing, FadeIn, useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
 import { createCameraRecordingLease, nativeCameraCaptureGate, type NativeCameraOperation } from "../src/native/cameraRecordingLease";
-import { pinchZoom, touchDistance, isDoubleTap } from "../src/native/hoopCamGestures";
+import { pinchZoom, touchDistance, isDoubleTap, isGallerySwipe } from "../src/native/hoopCamGestures";
 
 type Props = { onClose:()=>void; onCapture:(capture:NativeCapture)=>boolean; videoOnly?:boolean; photoOnly?:boolean; verification?:boolean;onOpenGallery?:()=>Promise<void>;onOpenDrafts?:()=>void };
 function CameraControl({label,onPress,disabled=false,selected=false}:{label:string;onPress:()=>void;disabled?:boolean;selected?:boolean}) {
@@ -111,7 +111,14 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   function feedback(){if(!verification)haptic("tab");}
   function beginGesture(e:GestureResponderEvent){const touches=e.nativeEvent.touches;const g=gesture.current;g.distance=touchDistance(touches);g.zoom=zoom;g.multi=touches.length>1;g.x=e.nativeEvent.pageX;g.y=e.nativeEvent.pageY;}
   function moveGesture(e:GestureResponderEvent){const touches=e.nativeEvent.touches;const g=gesture.current;if(captureLock.current.isLocked()||touches.length<2)return;const d=touchDistance(touches);g.multi=true;g.lastTap=0;if(!g.distance){g.distance=d;g.zoom=zoom;}else setZoom(value=>{const next=pinchZoom(g.zoom,g.distance,d);return Math.abs(next-value)>=.005?next:value;});}
-  function endGesture(e:GestureResponderEvent){const g=gesture.current;if(captureLock.current.isLocked()||g.multi||Math.hypot(e.nativeEvent.pageX-g.x,e.nativeEvent.pageY-g.y)>20){g.lastTap=0;return;}const now=e.nativeEvent.timestamp;if(isDoubleTap(g.lastTap,now)){g.lastTap=0;flip();feedback();}else g.lastTap=now;}
+  function endGesture(e:GestureResponderEvent){
+    const g=gesture.current,dx=e.nativeEvent.pageX-g.x,dy=e.nativeEvent.pageY-g.y;
+    if(captureLock.current.isLocked()||g.multi){g.lastTap=0;return;}
+    if(galleryEnabled&&isGallerySwipe(dx,dy)){g.lastTap=0;if(!busy&&!pendingVideo&&!audioPending){feedback();void pickFromGallery();}return;}
+    if(Math.hypot(dx,dy)>20){g.lastTap=0;return;}
+    const now=e.nativeEvent.timestamp;
+    if(isDoubleTap(g.lastTap,now)){g.lastTap=0;flip();feedback();}else g.lastTap=now;
+  }
   const alive = useRef(true);
   const captureLock = useRef(createCameraInteractionLock());
   const recordingLease = useRef<ReturnType<typeof createCameraRecordingLease>|null>(null);

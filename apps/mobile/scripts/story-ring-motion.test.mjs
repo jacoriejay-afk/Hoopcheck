@@ -9,7 +9,7 @@ test("all visible native verified Stories can move regardless of read status or 
   assert.match(ui,/animate=\{ringViewport\.animate\(row\.id\)\}/);
   assert.doesNotMatch(ui,/index<8/);
  }
- assert.match(rail,/HoopStoryRing animate=\{false\} selected=\{false\}/);
+ assert.match(rail,/HoopStoryRing animate=\{ownStory\?ringViewport\.animate\(ownStory\.id\):false\} selected=\{false\}/);
  assert.match(motion,/enabled&&active&&!reduced&&inRail\.has\(key\)/);
  assert.doesNotMatch(motion,/measureInWindow|setInterval|requestAnimationFrame/);
  assert.match(motion,/viewableItems\.filter\(item=>item\.isViewable\)/);

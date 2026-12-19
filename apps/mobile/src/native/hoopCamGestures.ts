@@ -10,3 +10,7 @@ export function pinchZoom(base:number,initial:number,current:number):number{
 export function isDoubleTap(previous:number,now:number):boolean{
  return previous>0&&now>=previous&&now-previous<=280;
 }
+
+export function isGallerySwipe(dx:number,dy:number):boolean{
+ return Number.isFinite(dx)&&Number.isFinite(dy)&&dy<=-72&&-dy>1.75*Math.abs(dx);
+}
