@@ -1,3 +1,5 @@
+import type {NativeJsonFetch} from "./firstPartyJsonTypes.ts";
+
 // The local journal contains only the opaque, owner-scoped publication UUID.
 // No caption, attachment, token, or response body is persisted.
 export const publicationIdPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -7,7 +9,7 @@ export function publicationStorageKey(owner:string){
 }
 export type ReceiptState="published"|"removed"|"cancelled"|"missing";
 export type PublicationDetails={state:ReceiptState;postId:string|null};
-export async function resolvePublicationDetails(origin:string,token:string,key:string,cancelMissing:boolean,request:typeof fetch=fetch):Promise<PublicationDetails>{
+export async function resolvePublicationDetails(origin:string,token:string,key:string,cancelMissing:boolean,request:NativeJsonFetch=fetch):Promise<PublicationDetails>{
  if(!publicationIdPattern.test(key)||!token)throw Error("Publication verification unavailable.");
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{
@@ -19,7 +21,7 @@ export async function resolvePublicationDetails(origin:string,token:string,key:s
   return {state:result.state,postId:result.state==="published"?postId:null};
  }finally{clearTimeout(timer);}
 }
-export async function resolvePublication(origin:string,token:string,key:string,cancelMissing:boolean,request:typeof fetch=fetch):Promise<ReceiptState>{
+export async function resolvePublication(origin:string,token:string,key:string,cancelMissing:boolean,request:NativeJsonFetch=fetch):Promise<ReceiptState>{
  return (await resolvePublicationDetails(origin,token,key,cancelMissing,request)).state;
 }
 export function requirePublicationAck(key:string|undefined,result:unknown){
@@ -69,4 +71,16 @@ export function createPublicationJournalObserver(
   }
  }
  return {refresh,close:()=>{open=false;version++;}};
+}
+
+/** Claim at most one automatic, read-only reconciliation per visible owner.
+ * An unresolved receipt stays pending; a later explicit cancellation is the
+ * only way to retire a missing receipt. Busy/working transitions do not rearm. */
+export function createPublicationRecoveryGate(){
+ let attemptedOwner:string|null=null;
+ return (owner:string|undefined,visible:boolean,state:LocalPublicationState,busy:boolean)=>{
+  if(!visible||!owner||state==="ready"){attemptedOwner=null;return false;}
+  if(busy||state!=="pending"||attemptedOwner===owner)return false;
+  attemptedOwner=owner;return true;
+ };
 }
