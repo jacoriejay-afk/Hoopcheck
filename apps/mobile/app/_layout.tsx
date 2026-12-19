@@ -13,7 +13,7 @@ import { rememberDestination, takeDestination } from "../src/native/pendingDesti
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
-import { Platform, StyleSheet } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import Animated, { Easing, Keyframe } from "react-native-reanimated";
 import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
@@ -30,6 +30,7 @@ import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
 import {nativeStatusBarStyle,secondaryBack,secondaryTitle,usesFloatingDetailHeader} from "../src/native/secondaryChrome";
 import { NativePageHeader } from "../components/NativePageHeader";
+import { reviewBackDestination } from "../src/native/reviewBack";
 import { feedDetailStackMotion } from "../src/native/feedDetailNavigation";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
@@ -38,7 +39,7 @@ import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
-import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from "expo-router";
+import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
@@ -184,7 +185,7 @@ function RootLayout() {
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
             const hasHistory = Boolean(back) || navigation.canGoBack();
-            const fallback = hasHistory ? null : secondaryBack(route.name, signedIn);
+            const fallback = hasHistory ? null : (signedIn ? reviewBackDestination(route.name, route.params) : null) ?? secondaryBack(route.name, signedIn);
             const onBack = hasHistory ? () => navigation.goBack() : fallback ? () => router.replace(fallback) : undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
               <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} overlay={usesFloatingDetailHeader(route.name,Platform.OS)} onBack={onBack}/>;
@@ -279,6 +280,25 @@ function AppRoot() {
   const [fontReady] = useFonts(launchFonts);
   const [editorialReady] = useFonts(editorialFonts);
   return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><TipOffChromeClock><RootLayout /></TipOffChromeClock></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
+}
+
+const reportedRenderErrors = new WeakSet<Error>();
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const dark = useColorScheme() === "dark";
+  const fg = dark ? "#f7f7f7" : "#191919";
+  useEffect(() => {
+    if (reportedRenderErrors.has(error)) return;
+    reportedRenderErrors.add(error);
+    Sentry.captureException(error);
+  }, [error]);
+  return (
+    <View onLayout={hideNativeSplash} style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 12, backgroundColor: dark ? "#191919" : "#f7f7f7" }}>
+      <Text accessibilityRole="alert" style={{ color: fg, fontSize: 18, fontWeight: "700", textAlign: "center" }}>HoopCheck couldn’t open this screen.</Text>
+      <Pressable accessibilityRole="button" onPress={() => void retry()} style={({ pressed }) => ({ paddingHorizontal: 16, minHeight: 44, justifyContent: "center", opacity: pressed ? 0.65 : 1 })}>
+        <Text style={{ color: fg, fontWeight: "700" }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 export default Sentry.wrap(AppRoot);

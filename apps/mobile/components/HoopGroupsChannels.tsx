@@ -38,6 +38,7 @@ import {GroupAccessPanel} from "./GroupAccessPanel";
 import {groupDirectorySearching,readGroupDirectoryPage,type DirectoryMode} from "../src/native/groupDirectoryPage";
 import {resolveGroupChannelLink} from "../src/native/groupAlertLinks";
 import {readGroupChannelAccess,readGroupBlockedIds} from "../src/native/hoopGroupsChannelAccess";
+import { readGroupChannelBatch } from "../src/native/hoopGroupsReadBatch";
 import { createGroupRefreshQueue } from "../src/native/hoopGroupsRefresh";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { readWithDeadline } from "../src/native/readDeadline";
@@ -422,13 +423,16 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         }
         const blocked=await read(()=>readGroupBlockedIds(supabase,userId,"Bearer "+token,controller.signal));
         if(!alive||controller.signal.aborted)return;
-        const {data,error:readError}=await read(()=>supabase.from("hoop_group_posts")
-          .select(repliesEnabled?GROUP_POST_REPLY_FIELDS:GROUP_POST_FIELDS)
-          .eq("channel_id",channel!.id).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100)
-          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal));
-        if(readError||controller.signal.aborted)throw Error("Channel messages could not be loaded.");
-        let counts:GroupUnread|null=null;
-        if(readStateEnabled){try{counts=await read(()=>readGroupUnread(supabase,channel!.space_id,"Bearer "+token,controller.signal));}catch{/* Do not fabricate unread counts. */}}
+        const [{data},counts]=await readGroupChannelBatch(
+          ()=>read(async()=>{
+            const result=await supabase.from("hoop_group_posts")
+              .select(repliesEnabled?GROUP_POST_REPLY_FIELDS:GROUP_POST_FIELDS)
+              .eq("channel_id",channel!.id).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100)
+              .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
+            if(result.error)throw Error("Channel messages could not be loaded.");
+            return result;
+          }),
+          readStateEnabled?()=>read(()=>readGroupUnread(supabase,channel!.space_id,"Bearer "+token,controller.signal)):undefined);
         if(controller.signal.aborted)throw Error("Channel read canceled");
         if(privateAccessEnabled){
           const access=await read(()=>readGroupChannelAccess(supabase,channel!.space_id,channel!.id,"Bearer "+token,controller.signal));
@@ -995,3 +999,4 @@ function GroupReplyActions({owner,channel,parent,comment}:{owner:string;channel:
   {(notice||checks.failure)?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{notice||"Check not confirmed."}</Text>:null}
  </View>;
 }
+
