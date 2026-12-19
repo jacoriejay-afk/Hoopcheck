@@ -21,7 +21,11 @@ import { GlassAppearancePicker } from "../components/glass-appearance-picker";
 import { BottomBarSetting } from "../components/bottom-bar-setting";
 import { AlternateIcons } from "../components/AlternateIcons";
 import { useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { accountPickerKey, parseRememberedEmails } from "../../../lib/auth/remembered-accounts";
+import { rememberSwitchEmail } from "../src/native/recoveryEmail";
 import { clearPublicCache } from "../src/native/cache";
+import { readWithDeadline } from "../src/native/readDeadline";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
@@ -47,18 +51,39 @@ export default function Settings() {
   const signOutLock=useRef(false);
   const [signingOut,setSigningOut]=useState(false);
   const [showBenefits,setShowBenefits]=useState(false);
-  const [switchOpen,setSwitchOpen]=useState(false);
-  async function signOut(){
+  const [switchPicker,setSwitchPicker]=useState<{owner:string;emails:string[]|null}|null>(null);
+  const switchOwner=account?.user.id??null;
+  const switchOpen=Boolean(switchOwner&&switchPicker?.owner===switchOwner);
+  async function openSwitchPicker(){
+    if(!switchOwner||signingOut)return;
+    if(switchOpen){setSwitchPicker(null);return;}
+    const owner=switchOwner;
+    setSwitchPicker({owner,emails:null});
+    const [saved,session]=await Promise.all([
+      readWithDeadline(()=>AsyncStorage.getItem(accountPickerKey),2000).catch(()=>null),
+      readWithDeadline(()=>supabase.auth.getSession(),2000).catch(()=>null),
+    ]);
+    const currentEmail=session?.data.session?.user.id===owner?session.data.session.user.email?.toLowerCase():undefined;
+    setSwitchPicker(current=>current?.owner===owner&&current.emails===null
+      ?{owner,emails:parseRememberedEmails(saved).filter(email=>email.toLowerCase()!==currentEmail)}
+      :current);
+  }
+  async function signOut(nextEmail=""){
     if(signOutLock.current)return;
     signOutLock.current=true;setSigningOut(true);setError("");
     let resumePush:(()=>void)|undefined;
     try {
       resumePush=await revokeNativeChatPushBeforeSignOut();
+      if(nextEmail){
+        const session=await readWithDeadline(()=>supabase.auth.getSession(),2000);
+        if(session.error||session.data.session?.user.id!==switchOwner)throw Error("Your account changed");
+      }
+      rememberSwitchEmail(nextEmail);
       const result=await supabase.auth.signOut({scope:"local"});
       if(result.error)throw result.error;
       router.replace("/sign-in");
     } catch {
-      resumePush?.();setError("signOutError");
+      rememberSwitchEmail("");resumePush?.();setError("signOutError");
     } finally{signOutLock.current=false;setSigningOut(false);}
   }
   const [error, setError] = useState<DevicePrivacyKey | "">("");
@@ -113,11 +138,16 @@ export default function Settings() {
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
-      {row("person-circle-outline",nativeText(language,"switchAccount"),()=>setSwitchOpen(value=>!value),nativeText(language,"anotherAccount"))}
+      {switchOwner?row("person-circle-outline",nativeText(language,"switchAccount"),()=>void openSwitchPicker(),nativeText(language,"chooseAccount")):null}
       {switchOpen?<View style={{padding:12,gap:10}}>
-        <Text style={{color:theme.foreground}}>{nativeText(language,"switchConfirm")}</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>void signOut()} style={{minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{signingOut?nativeText(language,"signingIn"):nativeText(language,"switchContinue")}</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchOpen(false)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
+        <Text style={{color:theme.muted}}>{nativeText(language,"switchConfirm")}</Text>
+        {switchPicker?.emails===null?<Text accessibilityRole="progressbar" style={{color:theme.muted}}>{ft("Loading…")}</Text>:null}
+        {switchPicker?.emails?.map(email=><Pressable key={email} accessibilityRole="button" disabled={signingOut}
+          onPress={()=>void signOut(email)} style={({pressed})=>({minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:pressed?theme.accentSurface:theme.surface})}>
+          <Text style={{color:theme.foreground,fontWeight:"700"}}>{email}</Text>
+        </Pressable>)}
+        <Pressable accessibilityRole="button" accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>void signOut()} style={{minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{signingOut?ft("Loading…"):nativeText(language,"anotherAccount")}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchPicker(null)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
       </View>:null}
     </>)}
     <TipOffModePicker />

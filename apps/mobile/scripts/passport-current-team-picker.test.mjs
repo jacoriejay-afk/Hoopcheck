@@ -30,7 +30,7 @@ test("the real picker searches both directories automatically and accepts a resu
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  const stubs={
   "react-native":{Modal:"Modal",Pressable:"Pressable",ScrollView:"ScrollView",TextInput:"TextInput",View:"View"},
-  "react-native-safe-area-context":{SafeAreaView:"SafeAreaView"},"@expo/vector-icons":{Ionicons:"Ionicons"},
+  "react-native-safe-area-context":{SafeAreaProvider:"SafeAreaProvider",SafeAreaView:"SafeAreaView"},"@expo/vector-icons":{Ionicons:"Ionicons"},
   "./AppText":{AppText:"Text"},"./NativePageHeader":{NativePageHeader:"NativePageHeader"},
   "../src/primitives":{Button:"Button"},"../src/lib/supabase":{supabase:{}},
   "../src/theme":{useEntryTheme:()=>({radius:{control:8}})},
@@ -40,12 +40,13 @@ test("the real picker searches both directories automatically and accepts a resu
   }},
  };
  new Function("exports","require",ts.transpileModule(read("components/CurrentTeamPicker.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(exports,id=>stubs[id]||require(id));
- let tree;await act(async()=>{tree=create(React.createElement(exports.CurrentTeamPicker,{disabled:false,offline:false,onSelect:name=>selected.push(name)}));});
+ let tree;await act(async()=>{tree=create(React.createElement(exports.CurrentTeamPicker,{disabled:false,offline:false,currentTeam:"Previously selected",onSelect:name=>selected.push(name)}));});
  const option=label=>tree.root.findAllByType("Pressable").find(node=>node.findAllByType("Text").some(text=>text.props.children===label));
  const launch=option("Choose from team directory");
  assert.ok(launch);
  assert.equal(launch.props.accessibilityLabel,"Choose from team directory");
  await act(async()=>launch.props.onPress());
+ assert.equal(tree.root.findByType("TextInput").props.value,"Previously selected");
  await act(async()=>{
   tree.root.findByType("TextInput").props.onChangeText("Tigers");
  });

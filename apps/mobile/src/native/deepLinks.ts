@@ -182,7 +182,8 @@ export function nativeDestination(path: string): string {
       const fragment = new URLSearchParams(url.hash.slice(1));
       const link = recoveryLink(url.searchParams, fragment);
       if (link?.token) return `/reset-password?token_hash=${link.token}&type=recovery`;
-      if (link?.code && url.pathname === "/reset-password") return `/reset-password?code=${link.code}`;
+      // The native recovery screen still requires this device’s recovery PKCE verifier.
+      if (link?.code) return `/reset-password?code=${link.code}`;
       return url.search || url.hash ? "/reset-password?error_code=invalid_link" : "/reset-password";
     }
     if (url.pathname === "/auth/callback") {

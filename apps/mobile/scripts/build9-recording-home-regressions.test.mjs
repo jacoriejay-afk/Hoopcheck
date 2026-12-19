@@ -11,7 +11,7 @@ const fixture = (id, status, scheduled_at) => ({ id, status, scheduled_at, score
 
 test("Home header stays pinned below iPhone's top safe area", () => {
   assert.match(dash, /<SafeAreaView edges=\{\["left", "right"\]\}/);
-  const pinned = dash.indexOf('<View pointerEvents="box-none" style={[styles.pinnedHeader,{paddingTop:insets.top,backgroundColor:theme.background}]}');
+  const pinned = dash.indexOf('<SafeAreaView edges={["top"]} pointerEvents="box-none" style={[styles.pinnedHeader,{backgroundColor:theme.background}]}');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
   const brand = dash.indexOf('<HomeBrandLockup size={width<360?28:width<400?34:37} />', pinned);
   const menu = dash.indexOf('accessibilityLabel="Open account menu"', pinned);
@@ -20,7 +20,7 @@ test("Home header stays pinned below iPhone's top safe area", () => {
   assert.match(dash,/pinnedHeader: \{ zIndex:2,alignItems:"stretch"/);
   assert.match(dash,/contentContainerStyle=\{\[styles\.scroll,\{paddingTop:8,paddingBottom:[^\n]+\}\]\}/);
   assert.match(dash,/accountMenu: \{position:"absolute",zIndex:5/);
-  assert.match(dash,/styles\.pinnedHeader,\{paddingTop:insets\.top,backgroundColor:theme\.background\}/);
+  assert.match(dash,/edges=\{\["top"\]\} pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{backgroundColor:theme\.background\}\]/);
 });
 
 test("Home shows followed teams once, labels loading, and does not lose account scope checks", () => {

@@ -1,3 +1,6 @@
+import { reviewBackDestination } from "../src/native/reviewBack";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { readWithDeadline } from "../src/native/readDeadline";
 import { HomeCourtCacheProvider } from "../src/native/HomeCourtCache";
 import { NativeAlertsBadgeProvider } from "../src/native/NativeAlertsBadge";
 import "react-native-gesture-handler";
@@ -30,7 +33,6 @@ import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
 import {nativeStatusBarStyle,secondaryBack,secondaryTitle,usesFloatingDetailHeader} from "../src/native/secondaryChrome";
 import { NativePageHeader } from "../components/NativePageHeader";
-import { reviewBackDestination } from "../src/native/reviewBack";
 import { feedDetailStackMotion } from "../src/native/feedDetailNavigation";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
@@ -136,6 +138,31 @@ function RootLayout() {
   }, []);
 
   useEffect(() => {
+    if (!sessionReady || session.error || session.pendingSocialSignup || !session.userId || pathname !== "/") return;
+    const target = takeDestination();
+    if (target || Platform.OS === "web") {
+      router.replace((target ?? "/dashboard") as "/dashboard");
+      return;
+    }
+
+    // Resume a primary surface only. Never retain a post ID, a search, or a draft.
+    let current = true;
+    const key = "hoopcheck:last-primary-route:" + session.userId;
+    void readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null).then(saved => {
+      if (!current) return;
+      const destination = takeDestination();
+      router.replace((destination ?? (saved === "/feed" ? "/feed" : "/dashboard")) as "/dashboard");
+    });
+    return () => { current = false; };
+  }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || !sessionReady || session.error || session.pendingSocialSignup || !session.userId) return;
+    if (pathname !== "/dashboard" && pathname !== "/feed") return;
+    void AsyncStorage.setItem("hoopcheck:last-primary-route:" + session.userId, pathname).catch(() => {});
+  }, [pathname, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+
+  useEffect(() => {
     if (!sessionReady) return;
     const currentRoute = pathname.split("/")[1] || segments[0]?.split("/")[0] || "";
     const inAppArea = ["dashboard", "team-hub", "fan-live", "notifications", "messages", "feed-welcome", "hoopgroups", "feed", "fan-feed", "reels", "account", "search", "teams", "womens", "leagues", "players", "player-market", "coaches", "choose-username", "settings", "membership", "pre-sign"].includes(currentRoute);
@@ -151,10 +178,6 @@ function RootLayout() {
     if (pathname === "/account/policies") return;
     if (["about", "appearance", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
     const designProtected = currentRoute === "connections";
-    if (signedIn && pathname === "/" && (!currentRoute || currentRoute === "index")) {
-      const target = takeDestination();
-      router.replace((target ?? "/dashboard") as "/dashboard");
-    }
     if (!signedIn && (inAppArea || designProtected)) {
       const query = new URLSearchParams();
       const intentFields = currentRoute === "feed" || currentRoute === "fan-feed" ? ["post","comments","focus","comment"] as const

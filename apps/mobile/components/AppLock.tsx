@@ -23,11 +23,11 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const security = useMfaSession();
-  const readyOwner = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (readyOwner.current !== userId) readyOwner.current = null;
-    if (authReady && ready && userId && security.owner === userId && security.phase === "ready") readyOwner.current = userId;
-  }, [authReady, ready, security.owner, security.phase, userId]);
+  const [readyOwner, setReadyOwner] = useState<string | null>(null);
+  const nextReadyOwner = authReady && ready && userId && security.owner === userId && security.phase === "ready"
+    ? userId
+    : readyOwner === userId ? readyOwner : null;
+  if (nextReadyOwner !== readyOwner) setReadyOwner(nextReadyOwner);
   const leftAt = useRef<number | null>(null);
   const [unlockedUser, setUnlockedUser] = useState<string | null>(null);
   const identity = useRef(userId);
@@ -109,7 +109,7 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   const bootstrapping = !authReady || !ready || securityPending;
   // Preserve the lock while a signed-in session revalidates, but don't replay
   // the branded cold-launch screen after the same owner has already loaded.
-  const warmSecurityCheck = authReady && ready && Boolean(userId && readyOwner.current === userId) && security.phase === "loading";
+  const warmSecurityCheck = authReady && ready && Boolean(userId && readyOwner === userId) && security.phase === "loading";
   const needsLock = lockScreenRequired(authReady, ready, protectedScreen, preferences.appLock, !userId || unlockedUser !== userId) || securityPending;
   const needsOnboarding = allowOnboarding && ready && !preferences.onboardingDone;
   const recoveryMessage = startupError || restoreError || (userId && security.phase === "error" ? security.error : "");

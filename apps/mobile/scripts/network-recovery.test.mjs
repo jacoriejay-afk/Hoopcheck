@@ -11,13 +11,16 @@ const code = ts.transpileModule(readFileSync(new URL('../src/native/network.tsx'
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
 }).outputText;
 function setup() {
-  const exports = {}, state = { owner: 'a', token: 'token-a', offline: false, writes: [], listener: null };
+  const exports = {}, state = { owner: 'a', token: 'token-a', offline: false, writes: [], listener: null, appState: null, refreshes: 0 };
   const stubs = {
-    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
-    './directoryPerformance': { directoryTeamPage: () => ({}), prefetchDirectory() {}, resetDirectoryPerformance() {} },
+    'react-native': { Platform: { OS: 'ios' }, AppState: { currentState: 'active', addEventListener: (_, listener) => {
+      state.appState = listener;
+      return { remove() { state.appState = null; } };
+    } } },
+    './directoryPerformance': { resetDirectoryPerformance() {} },
     './telemetry': { traceFlow: (_, run) => run() },
     './readDeadline': { readWithDeadline: async run => run() },
-    '@react-native-community/netinfo': { addEventListener: listener => { state.listener = listener; return () => { state.listener = null; }; }, fetch: async () => ({ isConnected: !state.offline }) },
+    '@react-native-community/netinfo': { addEventListener: listener => { state.listener = listener; return () => { state.listener = null; }; }, fetch: async () => ({ isConnected: !state.offline }), refresh: async () => { state.refreshes++; state.listener({ isConnected: !state.offline }); } },
     '../lib/supabase': { supabase: { auth: {
       getSession: async () => ({ data: { session: state.owner ? { user: { id: state.owner }, access_token: state.token } : null }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
@@ -94,4 +97,27 @@ test('fresh directory data returns even while optional public-cache storage is p
     finishStorage();
     await act(async () => { await pendingRead; tree.unmount(); });
   }
+});
+
+test('iOS resumes after a background network change without refreshing for a transient interruption', async () => {
+  const { state, NetworkProvider, useNetwork } = setup();
+  let snapshot, tree;
+  function Consumer() { snapshot = useNetwork(); return null; }
+  await act(async () => { tree = create(React.createElement(NetworkProvider, null, React.createElement(Consumer))); });
+  try {
+    await act(async () => state.listener({ isConnected: false }));
+    assert.equal(snapshot.offline, true);
+    await act(async () => { state.appState('inactive'); state.appState('active'); });
+    assert.equal(state.refreshes, 0);
+    await act(async () => {
+      state.appState('background');
+      state.offline = false;
+      state.appState('inactive');
+      state.appState('active');
+      state.appState('active');
+    });
+    assert.equal(state.refreshes, 1);
+    assert.equal(snapshot.offline, false);
+    assert.equal(snapshot.revision, 1);
+  } finally { await act(async () => tree.unmount()); }
 });

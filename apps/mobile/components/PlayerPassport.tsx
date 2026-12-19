@@ -17,7 +17,7 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { passportFields, selectPassportFields, type PassportDisclosure } from "../src/native/playerPassport";
 import type { PlayerProfile } from "../src/native/playerProfiles";
 
-export function PlayerPassport({ player }: { player: PlayerProfile }) {
+export function PlayerPassport({ player, inline = false }: { player: PlayerProfile; inline?: boolean }) {
   const t = useEntryTheme(); const haptic = useHaptics();
   const reducedMotion = useMotionSetting();
   const { account } = useNativeAccount();
@@ -76,10 +76,8 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
     } finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
 
-  return <>
-    <Button secondary style={{minHeight:52,borderLeftWidth:3,borderLeftColor:t.button}} onPress={() => { if (locked.current) return; setDisclosure({ position: true, team: true, years: true }); setError(""); setOpen(true); }}>Preview Player Passport</Button>
-    <Sheet dismissible={!busy} open={open} onClose={() => { if (!busy) setOpen(false); }} title="Your Player Passport">
-      {open ? <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(180)} style={{
+  const content = <>
+      {(open || inline) ? <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(180)} style={{
         backgroundColor: t.surface, borderRadius: t.radius.card, borderCurve: "continuous",
         padding: 18, gap: 14, overflow:"hidden", borderWidth: 1, borderColor: t.border, borderTopWidth: 3, borderTopColor: t.button,
       }}>
@@ -116,6 +114,12 @@ export function PlayerPassport({ player }: { player: PlayerProfile }) {
       <Text style={{ color: t.muted, ...t.type.caption }}>The PDF includes your name, professional verification status and only the optional details selected above. It excludes your location, contact information and private career stops. Share only with people you choose.</Text>
       <Button disabled={busy} accessibilityState={{ busy, disabled: busy }} onPress={() => void share()}>{busy ? "Preparing Passport…" : "Export & share PDF"}</Button>
       {error ? <Text accessibilityRole="alert" style={{ color: t.muted }}>{error}</Text> : null}
+  </>;
+  if (inline) return content;
+  return <>
+    <Button secondary style={{minHeight:52,borderLeftWidth:3,borderLeftColor:t.button}} onPress={() => { if (locked.current) return; setDisclosure({ position: true, team: true, years: true }); setError(""); setOpen(true); }}>Preview Player Passport</Button>
+    <Sheet dismissible={!busy} open={open} onClose={() => { if (!busy) setOpen(false); }} title="Your Player Passport">
+      {content}
     </Sheet>
   </>;
 }

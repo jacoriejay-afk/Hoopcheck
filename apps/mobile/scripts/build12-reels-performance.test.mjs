@@ -11,11 +11,12 @@ test("HoopFeed uses measured recycling; curated Reels own independent playback",
  assert.match(feed,/<CuratedReels key=\{uid\}/);
  assert.match(viewer,/contentType: "hls", useCaching: false/);
 });
-test("Only visible authorized Feed cells may start signed media and Reels never use that fallback",()=>{
+test("Only visible authorized Feed cells and explicitly opened photos may start signed media",()=>{
  const feed=read("../app/feed.tsx"),media=read("../components/FeedMedia.tsx"),video=read("../components/FeedVideo.tsx");
  assert.match(feed,/blockedCreators\.owner === uid && blockedCreators\.ready && !blockedCreators\.failed/);
  assert.match(feed,/const cell=target==="Cell",inView=cell&&focused&&blocksVerified&&visible\.scope===scope&&visible\.ids\.has\(post\.id\)/);
- assert.match(feed,/<FeedMedia[^>]+enabled=\{inView\}/);
+ assert.match(feed,/const photoVisible=inView\|\|\(cell&&focused&&canRead&&blocksVerified&&focusedPost&&post.id===linkedId\)/);
+ assert.match(feed,/<FeedMedia[^>]+enabled=\{photoVisible\}/);
  assert.match(feed,/<FeedMedia[^>]+video enabled=\{inView&&\(Platform\.OS==="web"\|\|activeFeedVideoId===post\.id\)\}/);
  assert.match(feed,/activeTimelineVideo\(displayPosts,visible\.ids,Platform\.OS!=="web"&&focused&&blocksVerified&&!reels/);
  assert.match(media,/data\.session\.user\.id !== userId/);

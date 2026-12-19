@@ -71,7 +71,8 @@ test("HoopGroups resets local state across account changes and scopes private ch
   assert.match(groups, /<ScopedHoopGroups key=\{JSON\.stringify\(\[userId,privateAccessEnabled&&\(offline\|\|!verifiedId\),inviteSlug,discussionHint,invitationHint,fromChat,commentParent,commentHint\]\)\}/);
   assert.match(groups, /const posts=!offline&&member&&channel&&postSnapshot\?\.channelId===channel\.id\?postSnapshot\.posts:\[\]/);
   assert.match(groups, /const draft=member&&channel&&draftState\?\.channelId===channel\.id\?draftState\.value:""/);
-  assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\)return;/);assert.match(groups, /if\(readError\|\|controller\.signal\.aborted\)throw Error/);
+  assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\)return;/);assert.match(groups, /readGroupChannelBatch\([\s\S]*?\.setHeader\("Authorization","Bearer "\+token\)\.abortSignal\(controller\.signal\);[\s\S]*?if\(result\.error\)throw Error/);
+  assert.match(groups, /if\(controller\.signal\.aborted\)throw Error\("Channel read canceled"\)/);
   assert.match(groups, /if\(alive\)setPostSnapshot\(\{channelId:channel!\.id,posts:/);assert.match(groups, /filter\(post=>!blocked\.has\(post\.author_id\)\)/);
   assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
   assert.match(groups, /if\(!selected \|\| !managing \|\| !userId/);

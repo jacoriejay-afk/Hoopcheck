@@ -44,7 +44,7 @@ test("Home safe-area header preserves glass controls and reserves the measured f
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);
-  assert.match(home, /<View pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{paddingTop:insets\.top,backgroundColor:theme\.background\}\]\}/);
+  assert.match(home, /<SafeAreaView edges=\{\["top"\]\} pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{backgroundColor:theme\.background\}\]\}/);
   assert.match(home, /<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /label:"HoopChat",path:"\/messages"/);

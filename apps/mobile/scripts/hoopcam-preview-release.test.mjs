@@ -19,7 +19,7 @@ test("failed, unattached preview frees its native player and file while its scre
    pause(){events.push("pause-"+id);},release(){events.push("release-"+id);},
    async replaceAsync(uri){events.push("replace-"+uri);if(uri==="bad")throw Error("load failed");}};
  }
- const module={exports:{}};
+ const previewModule={exports:{}};
  const runtime=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  function deps(name){
   if(name==="expo-video")return {createVideoPlayer,VideoView:"NativeVideoView"};
@@ -27,8 +27,8 @@ test("failed, unattached preview frees its native player and file while its scre
   if(name.endsWith("/hoopCamPreviewLifetime"))return {hoopCamPreviewLifetime:life};
   return require(name);
  }
- new Function("require","module","exports",runtime)(deps,module,module.exports);
- const {HoopCamVideoPreview}=module.exports;
+ new Function("require","module","exports",runtime)(deps,previewModule,previewModule.exports);
+ const {HoopCamVideoPreview}=previewModule.exports;
  const props={editing:true,onFailure:()=>events.push("failure"),onPlayback:()=>{},onHandle:()=>{}};
  let failed,working;
  try{

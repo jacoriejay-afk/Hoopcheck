@@ -180,8 +180,8 @@ export const TabBar=memo(function TabBar(){
     <View testID="native-tab-bar-content" pointerEvents="box-none" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),gap:split?8:0,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       {split?<View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
         style={[StyleSheet.absoluteFillObject,{flexDirection:"row",direction:nativeDirection(language),gap:8}]}>
-        <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4}}>{null}</GlassSurface>
-        <GlassSurface navigation branded fixedBackdrop clearChrome testID="tip-off-profile-glass" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1}}>{null}</GlassSurface>
+        <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4,backgroundColor:Platform.OS==="ios"&&floating?theme.background:undefined}}>{null}</GlassSurface>
+        <GlassSurface navigation branded fixedBackdrop clearChrome testID="tip-off-profile-glass" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1,backgroundColor:Platform.OS==="ios"&&floating?theme.background:undefined}}>{null}</GlassSurface>
       </View>:null}
       <View pointerEvents="box-none" style={{flex:split?4:1,flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:split?5:0}}>
         {tabs.filter(item=>!split||item.id!=="profile").map(renderTab)}

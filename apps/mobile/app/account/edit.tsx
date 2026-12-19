@@ -159,7 +159,7 @@ export default function ProfileEditorScreen() {
   function chooseCurrentTeam(name: string) {
     if (!values || saving.current) return;
     setDraft(JSON.stringify({ ...values, current_team: name, free_agent: false }));
-    setMessage("");
+    setMessage(values.current_team===name&&!values.free_agent ? "Current team is already selected." : "Team selected. Tap Save to update your Career Passport.");
   }
   const currentTeamControls=<>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}>
@@ -170,7 +170,7 @@ export default function ProfileEditorScreen() {
       <Text style={{...theme.type.metadata,color:theme.foreground,fontWeight:"700"}}>{fieldNames.current_team}</Text>
       <TextInput accessibilityLabel={fieldNames.current_team} value={values?.current_team||""} onChangeText={value=>change("current_team",value)} maxLength={160} editable={!pending} style={{...theme.type.ui,...theme.type.body,minHeight:theme.touch.prominent,padding:theme.spacing.md,borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.control,color:theme.foreground,backgroundColor:theme.input,textAlign:direction==="rtl"?"right":"left"}}/>
     </View>:null}
-    <CurrentTeamPicker key={uid} disabled={pending} offline={offline} onSelect={chooseCurrentTeam}/>
+    <CurrentTeamPicker key={uid} disabled={pending} offline={offline} currentTeam={values?.current_team??""} onSelect={chooseCurrentTeam}/>
     <Text style={{color:theme.muted}}>Current team is self-reported. Save your profile to show it on your Passport. It does not verify a club or unlock reviews.</Text>
   </>;
   const canShow = Boolean(uid && profile?.id === uid && values && !accountLoading);
