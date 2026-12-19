@@ -10,9 +10,6 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { BrandHeading } from "../components/BrandHeading";
-import { HoopStoriesRail } from "../components/HoopStoriesRail";
-import { HoopStoriesHeld } from "../components/HoopStoriesHeld";
-import { photoStoriesEnabled } from "../src/native/photoStories";
 import { HomeBrandLockup, HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import {PublicAnnouncement} from "../components/PublicAnnouncement";
 import { ExploreDirectoryLink, ReferenceCategories } from "../components/ReferenceCourt";
@@ -179,8 +176,6 @@ export default function DashboardScreen() {
           {accountLoading&&!currentAccount ? <ContentLoadingPlaceholder variant="profile" label={ft("Loading…")}/> : <>
           <View style={{gap:8}}>
             <HomeSocialShortcuts />
-            {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} ownerName={currentAccount.user.displayName} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onCreate={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1",story:"1"}})} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
-            {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
           </View>
           {currentAccount&&!searchOpen?<Volume01HomePreview/>:null}
           {showFanWorkspace ? <RoleHub /> : null}

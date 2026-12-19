@@ -1,4 +1,5 @@
 import { Volume01Shortcut,useNativeVolume01Display } from "../components/Volume01Rewards";
+import { AdminDiscoveryEntry } from "../components/AdminDiscovery";
 import { displayLabel,styleColor } from "../../../lib/rewards/volume01";
 import { NativeProfilePosts } from "../components/NativeProfilePosts";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
@@ -267,6 +268,7 @@ export default function AccountScreen() {
                 </View>
                 {seasonalLabel&&<Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>VOL. 01 · {seasonalLabel}</Text>}
                 <Volume01Shortcut owner={account.user.id} active={activeScreen&&!offline}/>
+                <AdminDiscoveryEntry />
                 <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<View style={{gap:4,marginTop:6,paddingTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}}>

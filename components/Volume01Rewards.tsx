@@ -1,10 +1,10 @@
 "use client";
-import { useEffect,useState } from "react";
+import { useEffect,useState,type ReactNode } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import { useVolume01,useVolume01Display } from "../lib/rewards/use-volume01";
 import { rewardsRequest } from "../lib/rewards/client";
-import { EARNING,MILESTONES,SHOP,STYLES,weekDays,roleReward,displayLabel,type RewardAction } from "../lib/rewards/volume01";
+import { EARNING,MILESTONES,SHOP,STYLES,VOLUME01_PREVIEW,weekDays,roleReward,displayLabel,type RewardAction } from "../lib/rewards/volume01";
 import styles from "./Volume01Rewards.module.css";
 
 export const volume01WebEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_VOLUME01_ENABLED==="true";
@@ -31,6 +31,31 @@ export function Volume01WebShortcut({owner}:{owner:string}){
  if(!volume01WebEnabled||viewer!==owner)return null;
  return <Link href="/rewards" className={styles.shortcut}><span className={styles.flame} aria-hidden="true">✦</span><span><strong>VOL. 01 · TIP-OFF</strong><small>{state?`${state.streak} day streak · ${state.points} HP`:"Open HoopPass"}</small></span><span aria-hidden="true">›</span></Link>;
 }
+function Volume01SeasonPreview({children}:{children:ReactNode}) {
+ return <>
+  <section className={styles.hero}>
+   <h1>VOL. 01 <em>TIP-OFF</em></h1>
+   <p>{VOLUME01_PREVIEW.description}</p>
+   {children}
+  </section>
+  <section className={styles.card}>
+   <h2>How to earn HoopPoints</h2>
+   {EARNING.map(e=><div key={e.id} className={styles.line}><div><strong>{e.label}</strong><small>{e.detail}</small></div><strong className={styles.kicker}>+{e.points} HP</strong></div>)}
+   <p>{VOLUME01_PREVIEW.activityNote}</p>
+  </section>
+  <section className={styles.card}>
+   <h2>HoopPass streak milestones</h2>
+   <div className={styles.collection}>{MILESTONES.map(m=><div key={m.id} className={styles.badge}><strong>{m.days} days · {m.label}</strong><small>{m.bonus}</small></div>)}</div>
+   <p>{VOLUME01_PREVIEW.collectionNote}</p>
+  </section>
+  <section className={styles.card}>
+   <h2>HoopPoints shop</h2>
+   {SHOP.filter(r=>r.available).map(r=><div key={r.id} className={styles.line}><div><strong>{r.label}</strong><small>{r.detail}</small></div><strong className={styles.kicker}>{r.cost} HP</strong></div>)}
+   <p>{VOLUME01_PREVIEW.shopNote}</p>
+   <p>{VOLUME01_PREVIEW.pointsNote}</p>
+  </section>
+ </>;
+}
 export function Volume01WebScreen(){
  const owner=useViewer(),{state,busy,error,run}=useVolume01({enabled:volume01WebEnabled,endpoint:endpoint(),owner,active:true,getSession});
  const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState(false);
@@ -56,8 +81,13 @@ export function Volume01WebScreen(){
   }catch{setExportError(true);}finally{clearTimeout(timer);setExporting(false);}
  }
  return <main className="page-shell"><div className={styles.shell}>
-  <Link href="/dashboard" className={styles.back}>‹ Home</Link>
-  {!volume01WebEnabled?<section className={styles.card}><h1>Volume 01 rewards</h1><p>The season is not available yet.</p></section>:!owner?<section className={styles.card}><h1>Volume 01 rewards</h1><p>Sign in to open your HoopPass.</p><Link href="/login?returnTo=/rewards">Sign in</Link></section>:!state?<section className={styles.card}><h1>VOL. 01 · TIP-OFF</h1><p>{busy?"Checking your HoopPass…":"Rewards could not be verified yet."}</p><button disabled={busy} onClick={()=>void run()}>Try again</button></section>:<>
+  <Link href="/" className={styles.back}>‹ Home</Link>
+  {!volume01WebEnabled||!owner||!state?<Volume01SeasonPreview>
+   {!volume01WebEnabled?<p>{VOLUME01_PREVIEW.status}</p>:!owner?<Link href="/login?returnTo=/rewards">Sign in to open your HoopPass</Link>:<>
+    <p>{busy?"Checking your HoopPass…":"Rewards could not be verified yet."}</p>
+    {!busy&&<div className={styles.actions}><button type="button" onClick={()=>void run()}>Try again</button></div>}
+   </>}
+  </Volume01SeasonPreview>:<>
   <section className={styles.hero}>
     <p className={styles.kicker}>INAUGURAL SEASON</p><h1>VOL. 01 <em>TIP-OFF</em></h1>
     <p>{state.status==="active"?"Every day counts. Build your legacy.":state.status==="upcoming"?"Season opens soon.":"Season archived. Keep your collection."}</p>

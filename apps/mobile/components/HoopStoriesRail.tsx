@@ -36,8 +36,13 @@ export function HoopStoriesRail({uid,ownerName,canWrite,onOpen,onCreate,refreshV
   let active=true;const abort=new AbortController();inFlight.current=abort;
   setPage(null);setFailed(false);setNow(Date.now());
   const deadline=setTimeout(()=>abort.abort(),12000);
-  void readPhotoStories(supabase,uid,abort.signal,undefined,new Date(),undefined,reviewedVideo).then(result=>{
-   if(active&&!abort.signal.aborted){setNow(Date.now());setPage({owner:uid,rows:result.stories});}
+  const date=new Date();
+  void Promise.all([
+   readPhotoStories(supabase,uid,abort.signal,undefined,date,undefined,reviewedVideo),
+   readPhotoStories(supabase,uid,abort.signal,undefined,date,undefined,reviewedVideo,{own:true}),
+  ]).then(([network,own])=>{
+   const rows=[...new Map([...own.stories,...network.stories].map(story=>[story.id,story])).values()];
+   if(active&&!abort.signal.aborted){setNow(Date.now());setPage({owner:uid,rows});}
   }).catch(()=>{if(active)setFailed(true);}).finally(()=>clearTimeout(deadline));
   return ()=>{active=false;abort.abort();if(inFlight.current===abort)inFlight.current=null;clearTimeout(deadline);setPage(null);};
  },[appActive,uid,refreshVersion,retry]));
@@ -60,13 +65,13 @@ export function HoopStoriesRail({uid,ownerName,canWrite,onOpen,onCreate,refreshV
  return <View testID="hoopstories-rail" style={{gap:6}}>
   <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
    <Pressable accessibilityRole="button" onPress={()=>open()} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground,fontSize:16,fontWeight:"700"}}>HoopStories</Text><Ionicons name="chevron-forward" size={19} color={t.accent}/></Pressable>
-   {canWrite&&hasOwnStory?<Pressable testID="hoopstories-create-more" accessibilityRole="button" accessibilityLabel="Create a Story" onPress={create} style={{minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}><Ionicons name="add" size={24} color={t.accent}/></Pressable>:null}
+   {canWrite&&(hasOwnStory||!storyPage)?<Pressable testID="hoopstories-create-more" accessibilityRole="button" accessibilityLabel="Create a Story" onPress={create} style={{minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}><Ionicons name="add" size={24} color={t.accent}/></Pressable>:null}
   </View>
   {appActive&&failed?<Pressable testID="hoopstories-rail-retry" accessibilityRole="button" onPress={()=>setRetry(value=>value+1)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.muted}}>Stories couldn’t load. Tap to retry.</Text></Pressable>:null}
   <FlatList horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingBottom:4}} data={authors} keyExtractor={row=>row.id} onViewableItemsChanged={ringViewport.onViewableItemsChanged} ListHeaderComponent={
-   !hasOwnStory?<Pressable testID="hoopstories-your-story" accessibilityRole="button" accessibilityLabel={canWrite?"Create a Story":"Open Stories"} onPress={canWrite?create:()=>open()} style={{width:76,alignItems:"center",gap:5,minHeight:86}}><HoopStoryRing animate={false} selected={false}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+   storyPage&&!hasOwnStory?<Pressable testID="hoopstories-your-story" accessibilityRole="button" accessibilityLabel={canWrite?"Create a Story":"Open Stories"} onPress={canWrite?create:()=>open()} style={{width:76,alignItems:"center",gap:5,minHeight:86}}><HoopStoryRing animate={false} selected={false}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
      {canWrite?<><ProfileAvatar name={ownerName||"HoopCheck member"} size={50}/><View style={{position:"absolute",end:-1,bottom:-1,width:21,height:21,borderRadius:11,borderWidth:2,borderColor:t.background,backgroundColor:t.button,alignItems:"center",justifyContent:"center"}}><Ionicons name="add" size={13} color={t.onButton}/></View></>:<View style={{width:50,height:50,borderRadius:25,backgroundColor:t.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name="images-outline" size={25} color={t.accent}/></View>}
    </View></HoopStoryRing><Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{canWrite?"Your Story":"Stories"}</Text></Pressable>:null}
-   renderItem={({item:row})=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member",count=storyCounts.get(row.author_id)??1,unseen=firstUnseen.get(row.author_id);return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={"View Story by "+name} accessibilityHint={`${unseen?"Unseen Story":"Viewed Stories"}${count>1?`; ${count} Stories loaded`:""}`} onPress={()=>openStory(unseen??row)} style={{width:76,minHeight:86,alignItems:"center",gap:5}}><HoopStoryRing selected={false} viewed={!unseen} animate={ringViewport.animate(row.id)}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={row.profiles?.display_name||"HoopCheck member"} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{name}</Text></Pressable>;}} />
+   renderItem={({item:row})=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member",count=storyCounts.get(row.author_id)??1,unseen=firstUnseen.get(row.author_id);return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={"View Story by "+name} accessibilityHint={`${unseen?"Unseen Story":"Viewed Stories"}${count>1?`; ${count} Stories loaded`:""}`} onPress={()=>openStory(row.author_id===uid?row:unseen??row)} style={{width:76,minHeight:86,alignItems:"center",gap:5}}><HoopStoryRing selected={false} viewed={!unseen} animate={ringViewport.animate(row.id)}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={row.profiles?.display_name||"HoopCheck member"} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,fontSize:12,textAlign:"center"}}>{name}</Text></Pressable>;}} />
  </View>;
 }

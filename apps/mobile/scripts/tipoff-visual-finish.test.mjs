@@ -11,8 +11,8 @@ function lum(hex){
 }
 const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
 test("Tip-Off hero finishes keep regular and secondary text legible on native and web",()=>{
-  for(const os of ["ios","android","web"])for(const dark of [true,false]){
-    const p=tipOffPalette(dark,os),f=tipOffFinish(dark,os);
+  for(const os of ["ios","android","web"])for(const [dark,orange] of [[true,false],[false,false],[true,true]]){
+    const p=tipOffPalette(dark,os,orange),f=tipOffFinish(dark,os,orange);
     for(const bg of [f.heroStart,f.heroEnd,f.inset,f.selection])
       for(const ink of [p.foreground,p.muted,p.accentText])assert.ok(contrast(bg,ink)>=4.5,[os,dark,bg,ink,contrast(bg,ink)].join(" "));
   }
