@@ -4,6 +4,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import {canBrowsePlayers,readPlayerProfile,type PlayerViewer} from "./playerProfiles";
 import {createDirectoryHandoff} from "./directoryPerfStore";
 import {readWithDeadline} from "./readDeadline";
+import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core";
 
 const liveReads=createDirectoryHandoff(Date.now,0);
 let epoch=0;
@@ -17,7 +18,7 @@ async function scope(viewer:PlayerViewer,id:string){
   if(generation!==epoch||error||!token||data.session?.user.id!==viewer.id)throw Error("Verify access");
   const requireCurrent=async()=>{
     const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());
-    if(generation!==epoch||error||data.session?.user.id!==viewer.id||data.session.access_token!==token)throw Error("Profile session changed");
+    if(generation!==epoch||error||data.session?.user.id!==viewer.id||!sameAuthSessionToken(token,data.session.access_token))throw Error("Profile session changed");
   };
   return {key:JSON.stringify([viewer.id,viewer.accountType,token,id]),requireCurrent,token};
 }

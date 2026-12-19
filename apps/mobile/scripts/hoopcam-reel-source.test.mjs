@@ -20,8 +20,8 @@ test("HoopCam recovery revalidates the current account without requiring the ren
  const recover=publisher.slice(publisher.indexOf(" async function recover("),publisher.indexOf(" return <ScrollView"));
  assert.match(studio,/authorize=\{\(\)=>authorizeFeed\(branded\)\} authorizeRecovery=\{readCurrentOwnerToken\}/);
  const current=studio.slice(studio.indexOf("async function readCurrentOwnerToken"),studio.indexOf(" function retainPhoto"));
- assert.match(current,/supabase.auth.getUser\(token\)/);
- assert.match(current,/after.data.session\?\.access_token!==token\|\|!current\(epoch\)/);
+ assert.match(current,/readStableMfaSession\(supabase,owner\)/);
+ assert.match(current,/proof.assurance.required\|\|!current\(epoch\)/);
  assert.match(recover,/awaitAbortable\(authorizeRecovery,abort.signal/);
  assert.doesNotMatch(recover,/awaitAbortable\(authorize,|\.video|receipt\.uri/);
  assert.match(recover,/\(cancelMissing&&!expected\)/);
@@ -33,7 +33,7 @@ test("HoopCam video and photo caption controls stay reachable with the keyboard 
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  assert.match(read("../components/HoopCamFeedPublisher.tsx"),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(read("../components/HoopCamPhotoStudio.tsx"),/<KeyboardAvoidingView/);
- assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-canvas[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{publishFeedback\}\s*\{primaryAction\}/);
+ assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-review[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{publishFeedback\}\s*\{cameraPhotoPreferStory\?null:primaryAction\}/);
 });
 
 test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{
