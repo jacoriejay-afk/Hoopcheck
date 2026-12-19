@@ -27,7 +27,7 @@ test("channel refresh is bounded, foreground scoped, session verified and preser
   assert.match(source,/if\(!alive\|\|controller\.signal\.aborted\|\|current!==token\)throw Error/);
   assert.match(source,/setInterval\(\(\)=>void loadPosts\(\),25000\)/);
   assert.match(source,/clearInterval\(refreshTimer\);appState\.remove\(\);activeController\?\.abort\(\)/);
-  assert.match(source,/setDraftState\(current => current\?\.channelId === channel\.id && current\.value === draft \? null : current\)/);
+  assert.match(source,/setDraft\(current => current===draft\?"":current\)/);
   assert.match(source,/accessibilityLabel=\{ct\("refreshMessages"\)\}/);
   assert.match(source,/!postLoading&&!postError&&postSnapshot\?\.channelId===channel\.id/);
   assert.match(source,/\.order\("created_at",\{ascending:false\}\)\.order\("id",\{ascending:false\}\)\.limit\(100\)/);
@@ -35,7 +35,7 @@ test("channel refresh is bounded, foreground scoped, session verified and preser
 
 test("refresh verifies membership and does not restore a stale blocked member snapshot",()=>{
   assert.match(source,/const membership=await read\(\(\)=>supabase\.from\("hoop_group_members"\)\.select\("space_id"\)\s*\.eq\("space_id",channel!\.space_id\)\.eq\("user_id",userId\)/);
-  assert.match(source,/if\(membership\.data\?\.space_id!==channel!\.space_id\)\{\s*stopRealtime\(\);setJoined\(current=>current\.filter\(id=>id!==channel!\.space_id\)\);setPostSnapshot\(null\);setUnreadSnapshot\(null\);setDraftState\(null\);setReplySnapshot\(null\);pendingSend\.current=null;[\s\S]*?return;/);
+  assert.match(source,/if\(membership\.data\?\.space_id!==channel!\.space_id\)\{\s*stopRealtime\(\);setJoined\(current=>current\.filter\(id=>id!==channel!\.space_id\)\);setPostSnapshot\(null\);setUnreadSnapshot\(null\);clearDraft\(\);pendingSend\.current=null;[\s\S]*?return;/);
   assert.match(source,/if\(state==="active"\)\{if\(running\)resumePending=true;else void loadPosts\(\);\}/);
   assert.match(source,/if\(resumePending\)\{resumePending=false;void loadPosts\(\);\}/);
   assert.match(source,/async function block\(item:Post\)[\s\S]*?setPostRefresh\(value=>value\+1\)/);
@@ -44,11 +44,11 @@ test("refresh verifies membership and does not restore a stale blocked member sn
 test("group catalog and linked discussions cannot cross replacement of a verified token",()=>{
  const auth=source.slice(source.indexOf("async function safetyToken()"),source.indexOf("useFocusEffect",source.indexOf("async function safetyToken()")));
  assert.match(auth,/latest\.data\.session\.access_token!==token/);
- const start=source.indexOf("const linked=(groupAlertsEnabled||fromChat||");
+ const start=source.indexOf("const shouldOpenDiscussion=Boolean((groupAlertsEnabled||fromChat||");
  assert.ok(start>=0,"linked discussions resolve only from authorized hints");
  const link=source.slice(start,source.indexOf("setSpaces(spaces)",start));
  assert.match(link,/\(groupAlertsEnabled\|\|fromChat\|\|\(commentActionsEnabled&&commentHint&&commentParent\)\)&&discussionHint/);
- assert.match(link,/await resolveGroupChannelLink\(supabase,userId,discussionHint,header,controller\.signal\)[\s\S]*?await safetyToken\(\)!==token\|\|!alive\|\|controller\.signal\.aborted[\s\S]*?setChannelId\(linked\.channel\.id\)/);
+ assert.match(link,/shouldOpenDiscussion&&discussionHint\?resolveGroupChannelLink\(supabase,userId,discussionHint,header,controller\.signal\)[\s\S]*?const current=await safetyToken\(\);[\s\S]*?current!==token[\s\S]*?setChannelId\(linked\.channel\.id\)/);
 });
 
 test("native HoopGroups uses shared role discovery for plural community categories",()=>{

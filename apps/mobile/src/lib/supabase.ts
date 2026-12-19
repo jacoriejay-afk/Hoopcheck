@@ -10,6 +10,7 @@ import { createAuthIntents, browserAuthIntentStore, browserAuthActionLock, guard
 import { serializeAuthStorage } from "../../../../lib/auth/serialized-storage";
 import { validateSupabaseUrl } from "./supabase-url";
 import { readWithDeadline } from "../native/readDeadline";
+import { createForegroundAuthStorage } from "./foregroundAuthStorage";
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -23,11 +24,15 @@ export const supabaseConfigurationError =
     ? "Supabase publishable key is missing from this build."
     : null);
 
-const serializedSecureStorage = serializeAuthStorage({
+const effectiveProjectUrl = supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!;
+// Match the SDK default explicitly so only the auth session (not the PKCE verifier) is coalesced.
+const sessionKey = `sb-${new URL(effectiveProjectUrl).hostname.split(".")[0]}-auth-token`;
+const foregroundAuthStorage = createForegroundAuthStorage({
   getItem: (key: string) => SecureStore.getItemAsync(key),
   setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value),
   removeItem: (key: string) => SecureStore.deleteItemAsync(key),
-});
+}, sessionKey, () => AppState.currentState === "active");
+const serializedSecureStorage = serializeAuthStorage(foregroundAuthStorage);
 const secureStorage = { ...serializedSecureStorage, getItem: (key: string) => readWithDeadline(() => serializedSecureStorage.getItem(key)) };
 
 const webStorage = {
@@ -44,6 +49,7 @@ export const supabase = createClient(
     global: { fetch: guardAuthResponses(supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!, authIntents) },
     auth: {
       storage: Platform.OS === "web" ? webStorage : secureStorage,
+      storageKey: sessionKey,
       autoRefreshToken: !supabaseConfigurationError,
       persistSession: true,
       detectSessionInUrl: false,
@@ -57,6 +63,7 @@ bindAuthIntents(supabase.auth, authIntents, browserAuthActionLock(supabaseConfig
 
 if (!supabaseConfigurationError && Platform.OS !== "web") {
   AppState.addEventListener("change", (state) => {
+    foregroundAuthStorage.invalidate();
     if (state === "active") supabase.auth.startAutoRefresh();
     else supabase.auth.stopAutoRefresh();
   });

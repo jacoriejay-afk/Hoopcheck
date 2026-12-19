@@ -54,8 +54,14 @@ export function createDirectoryStore(storage:Storage,clock=Date.now,cap=DEFAULT_
           if(!active()||!value||value.length>entryCap)return null;
           const entry=JSON.parse(value) as SavedDirectoryData<T>;
           if(!entry||!directorySnapshotUsable(entry,key,clock()))return null;
-          const rows=await index();
-          if(active()&&rows.some(row=>row.key===full))await storage.setItem(INDEX,JSON.stringify(rows.map(row=>row.key===full?{...row,viewed:clock()}:row))).catch(()=>{});
+          // LRU bookkeeping is not needed to render the cached result.
+          // Keep it serialized with disk writes, but return the validated
+          // payload before loading and rewriting the (potentially large) index.
+          if(active())void within(async stillActive=>{
+            if(!stillActive())return;
+            const rows=await index();
+            if(stillActive()&&rows.some(row=>row.key===full))await storage.setItem(INDEX,JSON.stringify(rows.map(row=>row.key===full?{...row,viewed:clock()}:row))).catch(()=>{});
+          }).catch(()=>{});
           return active()?entry:null;
         }catch{return null;}
       });

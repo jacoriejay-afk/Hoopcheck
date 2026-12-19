@@ -74,7 +74,14 @@ async function verify(browser, theme, revoke) {
       if (routeName === "hoop_group_posts") {
         postReads++;
         assert.ok(member);
+        if (req.method() === "POST") {
+          const attempted = req.postDataJSON();
+          assert.equal(attempted.channel_id, channel.id);
+          assert.equal(attempted.body, "Fixture draft");
+          return json({code:"P0001",message:"Fixture slow mode"},400);
+        }
         assert.equal(url.searchParams.get("channel_id"), "eq." + channel.id);
+        if (url.searchParams.has("id")) return json(null);
         return json([{ id: uuid(8), author_id: uuid(6), body, moderation_status: "approved", created_at: "2026-12-01T00:00:00.000Z", ...(select.includes("was_reply") ? { was_reply: false, reply_to_id: null } : {}) }]);
       }
     }
@@ -129,6 +136,13 @@ async function verify(browser, theme, revoke) {
       await input.fill("Fixture draft");
       await composer.getByRole("button", { name: "Close", exact: true }).click();
       await composer.waitFor({state:"hidden"});
+      await openComposer.click();
+      assert.equal(await input.inputValue(), "Fixture draft");
+      await composer.getByRole("button", {name:"Submit for review",exact:true}).click();
+      await page.getByTestId("hoopgroups-submit-error").getByRole("alert").getByText(/Message not confirmed/).waitFor();
+      assert.equal(await input.inputValue(), "Fixture draft");
+      await page.getByRole("button", {name:"Back",exact:true}).click();
+      await row.click();
       await openComposer.click();
       assert.equal(await input.inputValue(), "Fixture draft");
 
