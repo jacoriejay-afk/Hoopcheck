@@ -17,18 +17,33 @@ export function orderCommentThreads<T extends ThreadComment>(rows: readonly T[])
   const ordered: Array<T & { depth: number }> = [];
   const visited = new Set<string>();
   const visit = (root: T) => {
-    const stack = [{ row: root, depth: 0 }];
+    if (visited.has(root.id)) return;
+    visited.add(root.id);
+    ordered.push({ ...root, depth: 0 });
+    const descendants: T[] = [];
+    const stack = [...(children.get(root.id) ?? [])];
     while (stack.length) {
-      const { row, depth } = stack.pop()!;
+      const row = stack.pop()!;
       if (visited.has(row.id)) continue;
       visited.add(row.id);
-      ordered.push({ ...row, depth });
-      const replies = children.get(row.id) ?? [];
-      for (let i = replies.length - 1; i >= 0; i--) stack.push({ row: replies[i], depth: Math.min(depth + 1, 3) });
+      descendants.push(row);
+      for (const reply of children.get(row.id) ?? []) stack.push(reply);
     }
+    // One visual reply level; the original parent ID still identifies the
+    // actual reply target for existing exact links and permission checks.
+    for (const row of descendants.sort(chronological)) ordered.push({ ...row, depth: 1 });
   };
   for (const root of [...(children.get(null) ?? [])].reverse()) visit(root);
   // Preserve readable replies if an older parent isn't loaded or a malformed cycle is returned.
   for (const row of entries.sort((a, b) => chronological(b, a))) visit(row);
   return ordered;
+}
+
+type ReplyContext = {owner:string|null|undefined;scope:string;postId?:string;canWrite:boolean;visible:readonly {id:string}[]};
+type ReplyViewer = {uid:string|null|undefined;scope:string;focused:boolean;canRead:boolean};
+export function allowReplyIntent(
+ current:ReplyContext,viewer:ReplyViewer,selected:{owner:string;scope:string;postId:string;id:string},
+):boolean{
+ return current.canWrite&&current.owner===selected.owner&&current.scope===selected.scope&&current.postId===selected.postId&&
+   viewer.uid===selected.owner&&viewer.scope===selected.scope&&viewer.focused&&viewer.canRead&&current.visible.some(row=>row.id===selected.id);
 }

@@ -20,6 +20,7 @@
       "polish/connected-social-experience": false,
       "main": false,
       "fix/fan-group-private-community-feed": false,
+      "fix/flat-and-scoped-hoopfeed-comment-replies": false,
       "fix/native-reels-current-playback-grant": false,
       "fix/review-aggregate-five-rating-floor": false,
       "fix/player-market-trading-cards": false,
