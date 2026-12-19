@@ -105,13 +105,13 @@ export async function GET(request: Request) {
         ...safeAuthErrorDiagnostics(authError),
       });
     }
-    // Workspace grants are independent of these three owner-scoped reads.
-    // Start both tracks after Auth verifies the bearer instead of adding
-    // every workspace round trip to the end of account verification.
-    const workspaceRead = mobileWorkspaceAccess(scoped, match[1], auth.user)
+    // Both gates need the same verified owner's profile in this request.
+    // Reuse that scoped read; neither account status nor workspace access is cached.
+    const profileRead = Promise.resolve(scoped.from("profiles").select("account_type,display_name,player_verified,moderation_status").eq("id", auth.user.id).maybeSingle());
+    const workspaceRead = mobileWorkspaceAccess(scoped, match[1], auth.user, profileRead)
       .catch(() => ({ owner: false, ambassador: false }));
     const [profile, subscription, role] = await Promise.all([
-      scoped.from("profiles").select("account_type,display_name,player_verified").eq("id", auth.user.id).maybeSingle(),
+      profileRead,
       scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
       scoped.rpc("get_current_user_admin_role"),
     ]);

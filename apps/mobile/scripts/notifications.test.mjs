@@ -207,7 +207,9 @@ test("the fullscreen HoopFeed header keeps the same accessible bell as Home", ()
   const dashboard=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
   const bell=readFileSync(new URL("../components/AlertBell.tsx",import.meta.url),"utf8");
   const badge=readFileSync(new URL("../src/native/NativeAlertsBadge.tsx",import.meta.url),"utf8");
-  assert.match(feed,/timelineFullScreen\?<>{cameraAction}<AlertBell ink={theme.foreground}/);
+  const feedHeader=readFileSync(new URL("../components/FeedReadingHeader.tsx",import.meta.url),"utf8");
+  assert.match(feed,/timelineFullScreen\?<FeedReadingHeader/);
+  assert.match(feedHeader,/<AlertBell ink=\{ink\}/);
   assert.match(dashboard,/<AlertBell\b/);
   assert.match(bell,/pathname:"\/notifications",params:{tab:"activity"}/);
   assert.match(bell,/count>0\?<View testID="header-unread-alert-count"/);

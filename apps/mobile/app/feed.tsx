@@ -50,8 +50,8 @@ import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "../components/BrandHeading";
 import { CourtPress } from "../components/CourtPress";
 import { useHaptics } from "../src/native/haptics";
-import { AlertBell } from "../components/AlertBell";
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { FeedReadingHeader } from "../components/FeedReadingHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
@@ -965,14 +965,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       <BrandHeading accessibilityRole="header">HoopFeed</BrandHeading>
     </View> : <>{!timelineFullScreen?<OrangeIdentityHeader>{cameraAction}</OrangeIdentityHeader>:null}
     <View style={{paddingHorizontal:timelineFullScreen?8:13,paddingTop:timelineFullScreen?2:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
+      {timelineFullScreen?<FeedReadingHeader backLabel={ft("Back")} expandLabel={ft("Full screen")} cameraAction={cameraAction}
+        onBack={()=>{if(router.canGoBack())router.back();else router.replace("/dashboard");}}
+        onExpand={()=>{haptic("tab");setImmersive(true);}}/>:
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-        {timelineFullScreen?<Pressable testID="feed-reading-back" accessibilityRole="button" accessibilityLabel={ft("Back")}
-          onPress={()=>{if(router.canGoBack())router.back();else router.replace("/dashboard");}}
-          style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={23} color={theme.foreground}/></Pressable>:null}
         <View style={{flex:1,minWidth:0}}><BrandHeading accessibilityRole="header" size="navigation">HoopFeed</BrandHeading></View>
-        {timelineFullScreen?<>{cameraAction}<AlertBell ink={theme.foreground} /></>:null}
         <Pressable accessibilityRole="button" accessibilityLabel={ft("Full screen")} onPress={()=>{haptic("tab");setImmersive(true);}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="expand-outline" color={theme.accentText} size={22}/></Pressable>
-      </View>
+      </View>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{flexGrow:1}}><View accessibilityRole="tablist" style={{flexGrow:1,flexDirection:"row",gap:3,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
       {(["all","following","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:value==="following"?following:!savedOnly&&!exploring&&!following);

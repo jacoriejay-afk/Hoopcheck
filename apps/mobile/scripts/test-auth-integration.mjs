@@ -41,7 +41,7 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false } = {}) {
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true } = {}) {
   const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   const storage = path === "app/_layout.tsx" ? resumeStorage : careerStorage;
@@ -51,7 +51,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
   Stack.Screen = "Screen";
   const imports = name => {
     if (name.endsWith("/native/readDeadline")) return { readWithDeadline: async read=>read() };
-    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f };
+    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f, useContext: () => showGuestWelcome };
     if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: { addEventListener: () => ({ remove() {} }) }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
@@ -82,6 +82,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/ArenaBrand")) return { ArenaBrand: "ArenaBrand" };
     if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
     if (name.endsWith("/AppleSignIn")) return { __esModule: true, default: "AppleSignIn" };
+    if (name.endsWith("/native/startupWelcome")) return {StartupWelcomeContext:{Provider:"StartupWelcomeProvider"}};
     if (name.endsWith("/StartupHomeSkeleton")) return { StartupHomeSkeleton: "StartupHomeSkeleton" };
     if (name.endsWith("/native/afterStartupFrame")) return { afterStartupFrame: () => () => {} };
     if (name.endsWith("/AppOpening")) return { AppOpening: "AppOpening" };
@@ -160,6 +161,18 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
   return { calls, effects, nodes: nodes(tree) };
 }
 const profile = username => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { username } }) }) }) }) });
+
+test("native startup never mounts the guest welcome while the signed-in route is settling", () => {
+  const landing = screen("app/index.tsx", { showGuestWelcome: false });
+  assert.ok(landing.nodes.some(n => n.type === "StartupHomeSkeleton"));
+  assert.ok(!landing.nodes.some(n => n.type === "Button"));
+  const root = screen("app/_layout.tsx", { state: [{ ready: true, userId: "owner", error: null }], segments: ["index"] });
+  assert.equal(root.nodes.find(n => n.type === "StartupWelcomeProvider")?.props.value, false);
+  const guest = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments: ["index"] });
+  assert.equal(guest.nodes.find(n => n.type === "StartupWelcomeProvider")?.props.value, true);
+  assert.doesNotMatch(source("components/AppLock.tsx"), /<AppOpening/);
+  assert.doesNotMatch(source("app/_layout.tsx"), /exiting=\{/);
+});
 
 test("themed welcome buttons navigate explicitly to sign-in and sign-up", () => {
   const f = screen("app/index.tsx");

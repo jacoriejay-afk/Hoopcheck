@@ -78,8 +78,8 @@ test('app lock conceals content throughout hydration', async () => {
   for (const [authReady, ready] of [[false, false], [false, true], [true, false]]) {
     const tree = await render(load('AppLock', { ready, preferences: { appLock: false } }), { authReady, protectedScreen: true, userId: "user-a" });
     assert.equal(tree.root.findByType('Modal').props.visible, true);
-    assert.equal(tree.root.findAllByType('StartupHomeSkeleton').length, authReady ? 0 : 1);
-    assert.equal(tree.root.findAllByType('AppOpening').length, authReady ? 1 : 0);
+    assert.equal(tree.root.findAllByType('StartupHomeSkeleton').length, 1);
+    assert.equal(tree.root.findAllByType('AppOpening').length, 0);
     await act(async () => tree.unmount());
   }
 });

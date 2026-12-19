@@ -1,0 +1,34 @@
+import { type ReactNode } from "react";
+import { Platform, Pressable } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useEntryTheme } from "../src/theme";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../src/native/languageCopy";
+import { chromeMaximumWidth } from "../src/native/secondaryChrome";
+import { useActiveScreen } from "../src/native/useActiveScreen";
+import { AlertBell } from "./AlertBell";
+import { BrandHeading } from "./BrandHeading";
+import { GlassSurface } from "./GlassSurface";
+
+const action = {minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"} as const;
+
+/** The ordinary timeline owns top chrome while keeping its edge-to-edge reading layout. */
+export function FeedReadingHeader({ backLabel, expandLabel, cameraAction, onBack, onExpand }: {
+  backLabel: string; expandLabel: string; cameraAction?: ReactNode; onBack: () => void; onExpand: () => void;
+}) {
+  const theme=useEntryTheme(), active=useActiveScreen(), {language}=useNativeLanguage();
+  const direction=nativeDirection(language),ink=theme.chrome.ink;
+  return <GlassSurface navigation branded fixedBackdrop clearChrome edgeTracer={active?"header":false}
+    solid={Platform.OS==="android"} testID="feed-reading-top-glass"
+    style={{flexDirection:"row",direction,alignItems:"center",gap:4,paddingHorizontal:4,minHeight:52,borderRadius:24,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+    <Pressable testID="feed-reading-back" accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={action}>
+      <Ionicons accessible={false} name={direction==="rtl"?"arrow-forward":"arrow-back"} size={23} color={ink}/>
+    </Pressable>
+    <BrandHeading accessibilityRole="header" size="navigation" tone={ink} style={{flex:1,minWidth:0,writingDirection:direction}}>HoopFeed</BrandHeading>
+    {cameraAction}
+    <AlertBell ink={ink}/>
+    <Pressable accessibilityRole="button" accessibilityLabel={expandLabel} onPress={onExpand} style={action}>
+      <Ionicons accessible={false} name="expand-outline" color={ink} size={22}/>
+    </Pressable>
+  </GlassSurface>;
+}
