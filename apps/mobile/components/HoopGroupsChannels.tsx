@@ -78,6 +78,8 @@ const colorOptions = { orange:"#FF873C", blue:"#60A5FA", purple:"#A78BFA", green
 const iconOptions = { basketball:"🏀", flame:"🔥", globe:"🌐", star:"⭐", trophy:"🏆", users:"👥" } as const;
 const accent = (name:string) => colorOptions[name as keyof typeof colorOptions] ?? colorOptions.orange;
 const emblem = (name:string) => iconOptions[name as keyof typeof iconOptions] ?? iconOptions.basketball;
+const EMPTY_CHANNEL_POSTS: Post[]=[];
+
 export default function HoopGroupsChannels({inviteSlug = null,invitationHint=null,discussionHint=null,commentParent=null,commentHint=null,fromChat=false,header}:{inviteSlug?:string|null;invitationHint?:string|null;discussionHint?:string|null;commentParent?:string|null;commentHint?:string|null;fromChat?:boolean;header?:ReactNode}) {
   const {account}=useNativeAccount();
   const {offline}=useNetwork();
@@ -191,38 +193,44 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         const token=await safetyToken();
         if(!alive||controller.signal.aborted)return;
         const header="Bearer "+token;
-        let directory:Awaited<ReturnType<typeof readGroupDirectoryPage>>|null=null;
-        if(directoryEnabled){
-          const d=directoryInput.current;
-          directory=await readGroupDirectoryPage(supabase,userId,header,{query:d.query,mode:d.mode,after:d.stack.at(-1)??null},controller.signal);
-          const shared=d.slug||(inviteSlug!==ignoredDirectoryLink.current.invite?inviteSlug:null);
-          if(shared&&/^[a-z0-9-]{3,60}$/.test(shared)&&!directory.spaces.some(s=>s.slug===shared)){
-            const linked=await readGroupDirectoryPage(supabase,userId,header,{query:"",mode:"all",after:null,slug:shared},controller.signal);
-            directory.spaces.unshift(...linked.spaces);directory.channels.unshift(...linked.channels);directory.joined.push(...linked.joined);
-          }
-          if(!alive||controller.signal.aborted)return;
-        }
-        const [a,b,c]=directory?[
-          {data:directory.spaces,error:null},{data:directory.channels,error:null},{data:directory.joined.map(space_id=>({space_id})),error:null}
-        ]:await Promise.all([
-          supabase.from("hoop_group_spaces").select("id,slug,name,category,description,owner_id,accent_color,icon_key").order("name").setHeader("Authorization",header).abortSignal(controller.signal),
-          supabase.from("hoop_group_channels").select("id,space_id,name,slug,sort_index").order("sort_index").setHeader("Authorization",header).abortSignal(controller.signal),
-          supabase.from("hoop_group_members").select("space_id").eq("user_id",userId).setHeader("Authorization",header).abortSignal(controller.signal),
+        const shouldOpenDiscussion=Boolean((groupAlertsEnabled||fromChat||(commentActionsEnabled&&commentHint&&commentParent))&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion));
+        const [listed,linked]=await Promise.all([
+          (async()=>{
+            let directory:Awaited<ReturnType<typeof readGroupDirectoryPage>>|null=null;
+            if(directoryEnabled){
+              const d=directoryInput.current;
+              directory=await readGroupDirectoryPage(supabase,userId,header,{query:d.query,mode:d.mode,after:d.stack.at(-1)??null},controller.signal);
+              const shared=d.slug||(inviteSlug!==ignoredDirectoryLink.current.invite?inviteSlug:null);
+              if(shared&&/^[a-z0-9-]{3,60}$/.test(shared)&&!directory.spaces.some(s=>s.slug===shared)){
+                const linked=await readGroupDirectoryPage(supabase,userId,header,{query:"",mode:"all",after:null,slug:shared},controller.signal);
+                directory.spaces.unshift(...linked.spaces);directory.channels.unshift(...linked.channels);directory.joined.push(...linked.joined);
+              }
+              if(!alive||controller.signal.aborted)return null;
+            }
+            const [a,b,c]=directory?[
+              {data:directory.spaces,error:null},{data:directory.channels,error:null},{data:directory.joined.map(space_id=>({space_id})),error:null}
+            ]:await Promise.all([
+              supabase.from("hoop_group_spaces").select("id,slug,name,category,description,owner_id,accent_color,icon_key").order("name").setHeader("Authorization",header).abortSignal(controller.signal),
+              supabase.from("hoop_group_channels").select("id,space_id,name,slug,sort_index").order("sort_index").setHeader("Authorization",header).abortSignal(controller.signal),
+              supabase.from("hoop_group_members").select("space_id").eq("user_id",userId).setHeader("Authorization",header).abortSignal(controller.signal),
+            ]);
+            if(a.error||b.error||c.error||controller.signal.aborted)throw Error("HoopGroups channels are not available yet.");
+            return {directory,spaces:(a.data||[]) as Space[],channels:(b.data||[]) as Channel[],memberIds:(c.data||[]).map(row=>row.space_id)};
+          })(),
+          shouldOpenDiscussion&&discussionHint?resolveGroupChannelLink(supabase,userId,discussionHint,header,controller.signal):Promise.resolve(null),
         ]);
-        if(a.error||b.error||c.error||controller.signal.aborted)throw Error("HoopGroups channels are not available yet.");
-        if(!alive)return;
+        if(!alive||!listed||controller.signal.aborted)return;
+        // Neither lookup publishes until the original authenticated owner and
+        // exact bearer are verified again, including private linked channels.
         const current=await safetyToken();
         if(!alive||controller.signal.aborted||current!==token)throw Error("Account changed. Refresh HoopGroups.");
-        const spaces=(a.data||[]) as Space[],channels=(b.data||[]) as Channel[],memberIds=(c.data||[]).map(row=>row.space_id);
-        const linked=(groupAlertsEnabled||fromChat||(commentActionsEnabled&&commentHint&&commentParent))&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion)?await resolveGroupChannelLink(supabase,userId,discussionHint,header,controller.signal):null;
-        if(!alive||controller.signal.aborted)return;
-        if(await safetyToken()!==token||!alive||controller.signal.aborted)throw Error("Account changed. Refresh HoopGroups.");
+        const {directory,spaces,channels,memberIds}=listed;
         if(linked){if(!spaces.some(s=>s.id===linked.space.id))spaces.unshift(linked.space);if(!channels.some(c=>c.id===linked.channel.id))channels.unshift(linked.channel);if(!memberIds.includes(linked.space.id))memberIds.push(linked.space.id);setSpaceId(linked.space.id);setChannelId(linked.channel.id);setQuery("");setFilter("discover");}
-        else {if((groupAlertsEnabled||fromChat||(commentActionsEnabled&&commentHint&&commentParent))&&discussionHint&&(!directoryEnabled||discussionHint!==ignoredDirectoryLink.current.discussion))setError("This discussion is no longer available.");setSpaceId(current=>spaces.some(row=>row.id===current)?current:"");}
+        else {if(shouldOpenDiscussion)setError("This discussion is no longer available.");setSpaceId(current=>spaces.some(row=>row.id===current)?current:"");}
         setSpaces(spaces);setChannels(channels);setJoined(memberIds);
         setUnconfirmedJoin(current=>current&&spaces.some(space=>space.id===current)?null:current);
         if(directory){setDirectoryNext(directory.next);setDirectoryPage(directoryInput.current.stack.length);setDirectoryApplied(directoryInput.current.query);}
-      }catch(failure){if(alive){setSpaces([]);setChannels([]);setJoined([]);setPostSnapshot(null);setError(failure instanceof Error?failure.message:"Could not open HoopGroups.");}}
+      }catch(failure){controller.abort();if(alive){setSpaces([]);setChannels([]);setJoined([]);setPostSnapshot(null);setError(failure instanceof Error?failure.message:"Could not open HoopGroups.");}}
       finally{clearTimeout(deadline);if(alive)setLoading(false);}
     }
     void load();
@@ -254,7 +262,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const availableChannels=channels.filter(item=>item.space_id===selected?.id);
   const channel=availableChannels.find(item=>item.id===channelId)||availableChannels[0];
   const member=Boolean(selected&&joined.includes(selected.id));
-  const posts=!offline&&member&&channel&&postSnapshot?.channelId===channel.id?postSnapshot.posts:[];
+  const posts=!offline&&member&&channel&&postSnapshot?.channelId===channel.id?postSnapshot.posts:EMPTY_CHANNEL_POSTS;
+  const approvedDiscussionPosts=useMemo(()=>new Map(posts.filter(post=>post.moderation_status==="approved").map(post=>[post.id,post])),[posts]);
   const jumpedComment=useRef<string|null>(null);
   const sharedCommentVisible=Boolean(commentActionsEnabled&&channel?.id===discussionHint&&commentHint&&posts.some(post=>post.id===commentHint&&post.reply_to_id===commentParent&&post.moderation_status==="approved"));
   useEffect(()=>{
@@ -265,7 +274,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const unread=!offline&&member&&channel&&unreadSnapshot?.channelId===channel.id?unreadSnapshot.counts:null;
   const draft=member&&channel&&draftState?.channelId===channel.id?draftState.value:"";
   const replyId=member&&channel&&replySnapshot?.channelId===channel.id?replySnapshot.id:"";
-  const replyParent=posts.find(p=>p.id===replyId&&p.moderation_status==="approved");
+  const replyParent=approvedDiscussionPosts.get(replyId);
+  const discussionAuthor=(post:Post)=>post.author_id===userId?"You":"Community member";
+  const discussionExcerpt=(post:Post)=>findReplyGif(post.body)?"GIF":post.body.trim().replace(/\s+/g," ").slice(0,120);
   function setDraft(value:string) {setDraftState(value&&channel?{channelId:channel.id,value}:null);}
   function selectChannel(next:string) {
     if (channel?.id===next||busy) return;
@@ -764,11 +775,12 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           <Text accessible={false} style={{color:theme.accentText,fontSize:20}}>›</Text>
         </Pressable>;}
   function renderPost(post:Post){
-          const parent = posts.find(p => p.id === post.reply_to_id && p.moderation_status === "approved");
+          const nested = repliesEnabled && post.was_reply === true;
+          const parent = nested && post.reply_to_id && post.reply_to_id!==post.id ? approvedDiscussionPosts.get(post.reply_to_id) : undefined;
           const own = post.author_id === userId;
           const approved = post.moderation_status === "approved";
           return <View key={post.id} testID="hoopgroups-discussion-post"
-            style={{borderWidth:1,borderColor:theme.border,borderRadius:theme.radius.card,backgroundColor:sharedCommentVisible&&commentHint===post.id?theme.accentSurface:theme.surface,padding:theme.spacing.md,gap:theme.spacing.sm}}>
+            style={{marginStart:nested?12:0,borderStartWidth:nested?2:0,borderStartColor:theme.accent,borderBottomWidth:1,borderBottomColor:theme.border,backgroundColor:sharedCommentVisible&&commentHint===post.id?theme.accentSurface:"transparent",paddingHorizontal:theme.spacing.sm,paddingVertical:theme.spacing.sm,gap:4}}>
           <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
             <View accessible={false} style={{width:38,height:38,borderRadius:19,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}>
               <Ionicons accessible={false} name={own?"person-outline":"people-outline"} color={theme.accentText} size={19}/>
@@ -782,16 +794,17 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
               <Ionicons accessible={false} name="ellipsis-horizontal" size={22} color={theme.muted}/>
             </Pressable>:null}
           </View>
-          {repliesEnabled && post.was_reply ? (parent ? <Pressable accessibilityRole="button" accessibilityLabel={ct("originalMessage")}
+          {nested ? (parent ? <Pressable accessibilityRole="button" accessibilityLabel={ct("originalMessage")}
               onPress={() => jumpToVisiblePost(parent.id)}
               style={({pressed})=>({minHeight:44,justifyContent:"center",paddingHorizontal:12,paddingVertical:7,borderStartWidth:2,borderStartColor:theme.accent,borderRadius:8,backgroundColor:pressed?theme.accentSurface:theme.elevatedSurface})}>
-              <Text style={{color:theme.accentText}} numberOfLines={2}>{parent.body.slice(0,100)}</Text>
+              <Text style={{color:theme.accentText,fontWeight:"700"}} numberOfLines={1}>In reply to {discussionAuthor(parent)}</Text>
+              <Text style={{color:theme.muted}} numberOfLines={2}>{discussionExcerpt(parent)}</Text>
             </Pressable> : <Text style={{color:theme.muted}}>Original message unavailable</Text>) : null}
           {findReplyGif(post.body)?<ReplyGif body={post.body}/>:<Text style={{...theme.type.body,color:theme.foreground,fontSize:16,lineHeight:24}}>{post.body}</Text>}
           {ownerWithdrawalEnabled&&own&&(approved||post.moderation_status==="pending")&&channel?<Button secondary disabled={busy||postLoading||Boolean(postError)} onPress={()=>setWithdrawTarget({owner:userId,channel:channel.id,id:post.id})}>Remove my post</Button>:null}
           {commentActionsEnabled&&approved&&post.reply_to_id&&channel?<GroupReplyActions key={userId+":"+post.id} owner={userId} channel={channel.id} parent={post.reply_to_id} comment={post.id}/>:null}
           {!approved?<Text style={{color:theme.accentText,fontSize:12}}>Pending review · visible only to you</Text>:null}
-          {approved && repliesEnabled && roleCanPost?<View style={{borderTopWidth:1,borderColor:theme.border,flexDirection:"row",flexWrap:"wrap",gap:8}}>
+          {approved && repliesEnabled && roleCanPost?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
             <Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
               style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:9,borderRadius:10,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:busy?.5:1})}
               onPress={()=>{setReplySnapshot({channelId:channel.id,id:post.id});setComposerChannel(channel.id);}}>
@@ -991,7 +1004,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             <Ionicons accessible={false} name="close" size={22} color={theme.foreground}/>
           </Pressable>
         </View>
-        {repliesEnabled&&replyId?<View style={{flexDirection:"row",alignItems:"center",gap:8}}><Text numberOfLines={2} style={{flex:1,color:theme.muted}}>{replyParent?"Replying to: "+replyParent.body.slice(0,120):"Original message unavailable"}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setReplySnapshot(null)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Clear reply</Text></Pressable></View>:null}
+        {repliesEnabled&&replyId?<View style={{flexDirection:"row",alignItems:"center",gap:8}}><View style={{flex:1,minWidth:0,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}><Text numberOfLines={1} style={{color:theme.accentText,fontWeight:"700"}}>{replyParent?"Replying to "+discussionAuthor(replyParent):"Original message unavailable"}</Text>{replyParent?<Text numberOfLines={2} style={{color:theme.muted}}>{discussionExcerpt(replyParent)}</Text>:null}</View><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setReplySnapshot(null)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Clear reply</Text></Pressable></View>:null}
         <TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200} autoFocus
           editable={canCompose} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,

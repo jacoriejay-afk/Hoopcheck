@@ -53,7 +53,7 @@ import { identityTagsEnabled } from "../../src/native/identityTags";
 import { mentionLookupEnabled } from "../../src/native/mentionSuggestions";
 
 // The native bottom-sheet input integrates with mobile keyboards; RN Web does not expose its focus API.
-const profileTabs=["Posts","Reels","Career Passport","Overview","Career"] as const;
+const profileTabs=["Posts","Reels","Overview","Career"] as const;
 const ProfileReportInput=Platform.OS==="web"?TextInput:BottomSheetTextInput;
 
 export default function PlayerDetailScreen() {
@@ -75,11 +75,11 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
   const { account } = useNativeAccount();
   const router = useRouter();
   const haptic = useHaptics();
-  const [selectedTab,setProfileTab]=useState<(typeof profileTabs)[number]>(initialMediaTab??"Career Passport");
+  const [selectedTab,setProfileTab]=useState<(typeof profileTabs)[number]>(initialMediaTab??"Career");
   const canReadPosts=account?.user.id===viewerId&&account.features.canReadHoopFeed;
   const canWatchReels=canEnterNativeReels(canReadPosts);
   const visibleProfileTabs=profileTabs.filter(tab=>tab==="Posts"?canReadPosts:tab==="Reels"?canWatchReels:true);
-  const profileTab=visibleProfileTabs.includes(selectedTab)?selectedTab:"Career Passport";
+  const profileTab=visibleProfileTabs.includes(selectedTab)?selectedTab:"Career";
   const { revision, offline } = useNetwork();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshId, setRefreshId] = useState(0);
@@ -237,17 +237,6 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
             <SwipePanel tabs={visibleProfileTabs} value={profileTab} onChange={setProfileTab} style={{minHeight:180}}>
             {profileTab==="Posts"&&(activeScreen||viewerId===id)&&!offline&&canReadPosts?<NativeProfilePosts key={JSON.stringify([viewerId,id,refreshId,revision])} viewerId={viewerId} profileId={id} active={activeScreen}/>:null}
             {profileTab==="Reels"&&activeScreen&&canWatchReels?(offline?<Text style={styles.body}>Reconnect to check published Reels.</Text>:<NativePlayerPublishedHighlights key={JSON.stringify([viewerId,player.id,refreshId,revision])} owner={viewerId} playerId={player.id}/>):null}
-            <View style={{display:profileTab==="Career Passport"?"flex":"none"}}><GlassCard style={styles.card}>
-              <BrandHeading accessibilityRole="header">Career Passport</BrandHeading>
-              <PlayerPassport player={player} />
-              {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <>
-                <Info label="Current team · Self-reported" value={player.current_team || "Not listed"}/>
-                <Button secondary onPress={() => router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
-                <Button secondary onPress={() => router.push("/account/career-history")}>{nativeCareerClaimsEnabled?"Add or verify past teams":"Manage Career Passport"}</Button>
-              </> : null}
-              {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
-            {profileTab==="Career Passport" && activeScreen && !offline ? <PlayerCareer key={`${viewerId}:${player.id}:passport`} playerId={player.id} viewer={viewer} passportOnly /> : null}
-            </GlassCard></View>
             <View style={{display:profileTab==="Overview"?"flex":"none"}}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENTS_ENABLED==="true"&&profileTab==="Overview"&&activeScreen&&!offline&&account?.user.id===viewerId?<NativePlayerAchievements viewer={viewerId} player={player.id}/>:null}
 
@@ -268,6 +257,14 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
               <Text style={styles.body}>Verification reflects your HoopCheck profile and is separate from any playing award.</Text>
             </GlassCard>
             </View><View style={{display:profileTab==="Career"?"flex":"none"}}>
+            {profileTab==="Career" && player.id===viewerId && accountType==="player" && account?.user.id===viewerId && account.user.accountType==="player"?<GlassCard style={styles.card}>
+              <BrandHeading accessibilityRole="header">Career Passport</BrandHeading>
+              <PlayerPassport player={player} />
+              <Info label="Current team · Self-reported" value={player.current_team || "Not listed"}/>
+              <Button secondary onPress={() => router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
+              <Button secondary onPress={() => router.push("/account/career-history")}>{nativeCareerClaimsEnabled?"Add or verify past teams":"Manage Career Passport"}</Button>
+              {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
+            </GlassCard>:null}
             <OwnAffiliations key={`${viewerId}:${player.id}`} profileId={player.id} />
             {profileTab==="Career" && activeScreen && !offline ? <PlayerCareer key={`${viewerId}:${player.id}:career`} playerId={player.id} viewer={viewer} /> : null}
             {activeScreen && player.id === viewerId && account?.user.id === viewerId && account.user.accountType === "player" && account.tier === "premium" ? <PrivateContractCountdown key={viewerId} /> : null}
