@@ -206,7 +206,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if(searchEntry.current?.owner===uid&&searchEntry.current.query===search)return;
     searchEntry.current={owner:uid,query:search};
     setFollowingOwner(null);
-    setReels(false);setSavedMode({owner:uid,enabled:false});setExplore({owner:uid,active:true,search,applied:search,filter:"all",target:"posts"});
+    setReels(false);setSavedMode({owner:uid,enabled:false});setExploreToolsOpen(true);setExplore({owner:uid,active:true,search,applied:search,filter:"all",target:"posts"});
   },[params.q,params.collection,params.compose,linkedId,initialReels,uid,canRead]);
   const exploreSearch = exploring ? explore.applied : "";
   const exploreFilter = exploring ? explore.filter : "all";
@@ -822,6 +822,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setFollowingOwner(null);
     setReels(false);
     setSavedMode({owner:uid,enabled:false});
+    setExploreToolsOpen(true);
     setExplore({owner:uid,active:true,search,applied:search,filter:"all",target:"posts"});
   }
   function openMention(mention:string) {

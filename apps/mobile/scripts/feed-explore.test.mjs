@@ -111,6 +111,7 @@ test("tapping a topic reuses authorized account-scoped Explore rather than addin
  assert.match(handler,/viewer.current.scope !== scope/);
  assert.match(handler,/viewer.current.uid !== uid/);
  assert.match(handler,/setSavedMode\(\{owner:uid,enabled:false\}\)/);
+ assert.match(handler,/setExploreToolsOpen\(true\)/);
  assert.match(handler,/setExplore\(\{owner:uid,active:true,search,applied:search,filter:"all",target:"posts"\}\)/);
  assert.match(feed,/onPress=\{\(\)=>openTopic\(part.text\)\}/);
 });
