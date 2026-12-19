@@ -61,9 +61,11 @@ test("HoopCam highlight publication stays player-only; Studio also accepts the v
  assert.match(studio,/canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled/);
  assert.match(studio,/canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible\(branded\)/);
  assert.match(studio,/\{canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
- assert.match(panel,/nativeReelSubmissionsEnabled&&active&&account&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)/);
+ assert.match(panel,/account&&active&&!offline&&\(pilot\|\|\(nativeReelSubmissionsEnabled&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)\)\)/);
+ assert.match(panel,/account\.user\.id===pilotOwner/);
+ assert.match(panel,/requestReelSubmissions\(supabase,owner,op,c\.signal,nativeReelSubmissionsEnabled\|\|pilot,pilot\)/);
  assert.match(panel,/canCreate=\{Boolean\(account\.features\.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled\)\}/);
  const creator=read("../app/account/creator-studio.tsx");
  assert.match(creator,/rpc\("my_creator_reel_workspace_enabled"\).*setHeader\("Authorization","Bearer "\+session\.access_token\)/);
- assert.match(creator,/result\.data===true[^;]*latest\.data\.session\.access_token===session\.access_token[^;]*setCreatorReelOwner\(owner\)/);
+ assert.match(creator,/result\.data===true[^;]*latest\.data\.session\.access_token===session\.access_token[^;]*setPilotReelOwner\(owner\);else setCreatorReelOwner\(owner\)/);
 });

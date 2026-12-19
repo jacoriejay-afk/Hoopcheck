@@ -14,22 +14,26 @@ const RATING_FIELDS = [
   "playing_time_honesty_rating",
 ] as const;
 
-function average(rows: ReviewSummaryRow[], field: string): number | null {
+const MIN_RATED_REVIEWS = 5;
+
+function average(rows: ReviewSummaryRow[], field: string, minimum: number): number | null {
   const values = rows
     .map(row => Number(row[field]))
     .filter(value => Number.isFinite(value) && value >= 1 && value <= 5);
-  if (!values.length) return null;
+  if (values.length < minimum) return null;
   return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * 100) / 100;
 }
 
-/** All headline and category ratings derive from the exact same approved rows. */
+/** Headline and category ratings derive from approved rows supplied by the caller.
+ * PAYIDX-1: each aggregate requires five valid approved ratings for that field.
+ */
 export function calculateReviewSummary(rows: ReviewSummaryRow[], includeCategories = true) {
   const summary: Record<string, number | null> = {
-    overall_rating: average(rows, "overall_rating"),
+    overall_rating: average(rows, "overall_rating", MIN_RATED_REVIEWS),
     review_count: rows.length,
   };
   if (includeCategories) {
-    for (const field of RATING_FIELDS.slice(1)) summary[field] = average(rows, field);
+    for (const field of RATING_FIELDS.slice(1)) summary[field] = average(rows, field, MIN_RATED_REVIEWS);
   }
   return summary as {
     overall_rating: number | null;

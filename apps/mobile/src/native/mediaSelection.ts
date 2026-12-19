@@ -118,6 +118,21 @@ export async function chooseVideo(): Promise<Video | null> {
   if (asset.duration != null && (!Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > 180000)) throw new Error("Choose a video of up to 3 minutes.");
   return prepareVideo(asset);
 }
+// One library picker for HoopCam, with native asset type determining the editor.
+export async function chooseHoopCamAsset(): Promise<{kind:"photo";photo:Photo}|{kind:"video";video:Video}|null> {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images","videos"], allowsEditing: false, quality: 1,
+    videoExportPreset: ImagePicker.VideoExportPreset.Passthrough, exif: false, base64: false,
+  });
+  if (result.canceled) return null;
+  const asset = result.assets[0];
+  if (asset.type === "video" || asset.mimeType?.startsWith("video/")) {
+    if (typeof asset.duration !== "number" || !Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > 60000) throw new Error("Choose a video up to 60 seconds.");
+    return {kind:"video",video:prepareVideo(asset)};
+  }
+  if (asset.type && asset.type !== "image") throw new Error("Choose a photo or video.");
+  return {kind:"photo",photo:await preparePhoto(asset)};
+}
 function prepareVideo(asset: ImagePicker.ImagePickerAsset): Video {
   localUri(asset.uri);
   const type = asset.mimeType === "video/mp4" || asset.mimeType === "video/quicktime" || asset.mimeType === "video/webm" ? asset.mimeType : /\.mov$/i.test(asset.fileName ?? asset.uri) ? "video/quicktime" : /\.mp4$/i.test(asset.fileName ?? asset.uri) ? "video/mp4" : null;

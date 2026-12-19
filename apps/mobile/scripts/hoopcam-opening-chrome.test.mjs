@@ -6,7 +6,7 @@ const camera = readFileSync(new URL("../components/HoopCheckCamera.native.tsx", 
 test("iPhone capture presents with a reduced-motion aware fade; the camera mounts without chrome animation callbacks",()=>{
   assert.match(shell,/name="account\/highlight-camera" options=\{\{ title: "HoopCam", animation: "none" \}\}/);
   assert.match(camera,/animationType=\{reduceCameraMotion\?"none":Platform\.OS==="ios"\?"fade":"slide"\}/);
-  assert.match(camera,/const cameraChromeEntrance = FadeIn\.duration\(motion\.fade\)\.easing\(motion\.easeOut\)/);
+  assert.match(camera,/const cameraChromeEntrance = FadeIn\.duration\(Math\.min\(motion\.fade,110\)\)\.easing\(motion\.easeOut\)/);
   assert.match(camera,/entering=\{!reduceCameraMotion&&Platform\.OS==="ios"\?cameraChromeEntrance:undefined\}/);
   assert.ok(camera.indexOf("<CameraView")<camera.indexOf('entering={!reduceCameraMotion'));
   assert.doesNotMatch(camera,/cameraChromeEntrance[^;\n]*withCallback/);
