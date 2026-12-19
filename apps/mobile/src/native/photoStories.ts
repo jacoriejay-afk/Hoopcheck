@@ -35,15 +35,19 @@ export async function readPhotoStories(client:SupabaseClient,uid:string,signal:A
  if(!allowReviewedVideo)query=query.is("video_url",null);
  if(!allowCommunity)query=query.eq("community_visible",false);
  if(cursor)query=query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
- const result=await query;
- if(signal.aborted||result.error||!Array.isArray(result.data)||result.data.length>21)throw Error("Stories unavailable.");
- const rows=result.data;
- if(rows.some(row=>!cursorValid(row)||!isFeedId(row.author_id))||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error("Invalid Story response.");
- const page=rows.slice(0,20);
- const [blocks,archives]=await Promise.all([
- client.from("user_blocks").select("blocked_id").eq("blocker_id",uid).limit(501).setHeader("Authorization",header).abortSignal(signal),
- page.length?client.from("feed_post_archives").select("post_id").eq("user_id",uid).in("post_id",page.map(row=>row.id)).setHeader("Authorization",header).abortSignal(signal):Promise.resolve({data:[],error:null})
+ const [listing,blocks]=await Promise.all([
+  (async()=>{
+   const result=await query;
+   if(signal.aborted||result.error||!Array.isArray(result.data)||result.data.length>21)throw Error("Stories unavailable.");
+   const rows=result.data;
+   if(rows.some(row=>!cursorValid(row)||!isFeedId(row.author_id))||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error("Invalid Story response.");
+   const page=rows.slice(0,20);
+   const archives=page.length?await client.from("feed_post_archives").select("post_id").eq("user_id",uid).in("post_id",page.map(row=>row.id)).setHeader("Authorization",header).abortSignal(signal):{data:[],error:null};
+   return {rows,page,archives};
+  })(),
+  client.from("user_blocks").select("blocked_id").eq("blocker_id",uid).limit(501).setHeader("Authorization",header).abortSignal(signal),
  ]);
+ const {rows,page,archives}=listing;
  if(signal.aborted||blocks.error||archives.error||!Array.isArray(blocks.data)||!Array.isArray(archives.data)||blocks.data.length>500||blocks.data.some(row=>!isFeedId(row.blocked_id)))throw Error("Story access could not be verified.");
  const hidden=new Set(archives.data.map(row=>row.post_id)),blocked=new Set(blocks.data.map(row=>row.blocked_id));
  const stories:Story[]=page.filter(row=>row.status==="approved"&&row.post_kind==="story"&&(row.community_visible===false||(allowCommunity&&row.community_visible===true))&&(row.video_url===null&&resolveStoryPhoto(row.author_id,row.image_url,row.image_urls)||allowReviewedVideo&&row.community_visible===false&&row.image_url===null&&Array.isArray(row.image_urls)&&row.image_urls.length===0&&typeof row.video_url==="string"&&resolveReviewedStoryVideo(row.author_id,row.video_url))&&typeof row.expires_at==="string"&&Date.parse(row.expires_at)-Date.parse(row.created_at)===86400000&&Date.parse(row.expires_at)>now.getTime()&&!hidden.has(row.id)&&!blocked.has(row.author_id)).map(row=>({audience:row.community_visible===true?"community" as const:"followers" as const,id:row.id,author_id:row.author_id,body:typeof row.body==="string"?row.body:null,image_url:row.image_url||"",...(typeof row.video_url==="string"?{video_url:row.video_url}:{}),created_at:row.created_at,expires_at:row.expires_at,profiles:storyProfile(row.author_id,row.profiles)}));

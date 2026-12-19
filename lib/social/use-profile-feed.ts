@@ -12,9 +12,21 @@ export function useProfileFeed(client:SupabaseClient,viewerId:string,profileId:s
   useEffect(()=>{
     let live=true;
     const controller=new AbortController();
+    let observedToken: string | null = null;
     const {data:{subscription}}=client.auth.onAuthStateChange((event,session)=>{
-      if(event==="SIGNED_OUT"||session?.user.id!==viewerId){controller.abort();setSnapshot(null);}
-      else if(event!=="INITIAL_SESSION"){controller.abort();setSnapshot(null);setRevision(v=>v+1);}
+      const previousToken = observedToken;
+      observedToken = session?.user.id === viewerId ? session.access_token : null;
+      if (event === "SIGNED_OUT" || session?.user.id !== viewerId) {
+        controller.abort();
+        setSnapshot(null);
+        return;
+      }
+      // Supabase can echo the current sign-in on foreground. Keep the verified
+      // rows and mounted thumbnails when the caller and token are identical.
+      if (event === "INITIAL_SESSION" || (event === "SIGNED_IN" && observedToken && observedToken === previousToken)) return;
+      controller.abort();
+      setSnapshot(null);
+      setRevision(value => value + 1);
     });
     void readProfileFeedPage(client,viewerId,profileId,cursor,controller.signal).then(page=>{
       if(live&&!controller.signal.aborted)setSnapshot({key,...page,failed:false});

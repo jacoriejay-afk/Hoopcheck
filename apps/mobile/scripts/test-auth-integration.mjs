@@ -109,7 +109,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
       // Use the actual persistence boundary, where the root's raw intent hints
       // are validated. Keep seeded callback destinations isolated per screen.
       const store = destinationFixture();
-      return { takeDestination: () => pendingDestination ?? store.takeDestination(), rememberDestination: value => {
+      return { takeDestination: () => (typeof pendingDestination === "function" ? pendingDestination() : pendingDestination) ?? store.takeDestination(), rememberDestination: value => {
         store.rememberDestination(value);
         const safe = store.takeDestination();
         if (safe) { calls.remembered.push(safe); store.rememberDestination(safe); }
@@ -329,6 +329,21 @@ test("cold native launch restores only the current owner’s primary feed, after
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(f.calls.replace,[expected]);
   }
+});
+
+test("an explicit destination arriving during the saved-route read wins the launch", async () => {
+  let incoming = null, completeRead;
+  const routeRead = new Promise(resolve => { completeRead = resolve; });
+  const root = screen("app/_layout.tsx", {
+    state: [{ ready: true, userId: "first", error: null }], segments: ["index"],
+    resumeStorage: { get: () => routeRead },
+    pendingDestination: () => { const target = incoming; incoming = null; return target; },
+  });
+  root.effects.at(-3)();
+  incoming = "/teams";
+  completeRead("/feed");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(root.calls.replace, ["/teams"]);
 });
 
 test("root guards follow the current pathname while router segments settle", () => {

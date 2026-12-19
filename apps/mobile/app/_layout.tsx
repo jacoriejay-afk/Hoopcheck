@@ -125,7 +125,9 @@ function RootLayout() {
     let current = true;
     const key = "hoopcheck:last-primary-route:" + session.userId;
     void readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null).then(saved => {
-      if (current) router.replace(saved === "/feed" ? "/feed" : "/dashboard");
+      if (!current) return;
+      const destination = takeDestination();
+      router.replace((destination ?? (saved === "/feed" ? "/feed" : "/dashboard")) as "/dashboard");
     });
     return () => { current = false; };
   }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);

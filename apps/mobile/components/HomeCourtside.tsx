@@ -5,7 +5,7 @@ import { useHomeCourtCache } from "../src/native/HomeCourtCache";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -73,6 +73,17 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
   const { account, loading, error, retry }=useNativeAccount();
   const [revision,setRevision]=useState(0);
   const active = useActiveScreen();
+  const [lifecycle, setLifecycle] = useState(() => ({ backgrounded: AppState.currentState === "background", resumes: 0 }));
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", state => {
+      if (state === "background") {
+        setLifecycle(current => current.backgrounded ? current : { ...current, backgrounded: true });
+      } else if (state === "active") {
+        setLifecycle(current => current.backgrounded ? { backgrounded: false, resumes: current.resumes + 1 } : current);
+      }
+    });
+    return () => listener.remove();
+  }, []);
   const [clockMs, setClockMs] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
@@ -92,6 +103,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
   const fullGames=account?.features.canUseLiveGameHub===true;
   const scope=`${uid}:${role}:${gameAccess}:${feedAccess}:${fullGames}`;
   useFocusEffect(useCallback(() => {
+    if (lifecycle.backgrounded) return;
     let active = true; const controller = new AbortController();
     let refreshFinished=false;
     function finishRefresh(){if(active&&!refreshFinished){refreshFinished=true;onRefreshFinished?.();}}
@@ -165,7 +177,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
     }
     void load();
     return () => { active = false; controller.abort(); clearTimeout(timeout); };
-  }, [uid, role, scope, revision, refreshVersion, onRefreshFinished, gameAccess, feedAccess, fullGames, cache]));
+  }, [uid, role, scope, revision, refreshVersion, onRefreshFinished, gameAccess, feedAccess, fullGames, cache, lifecycle]));
   const data=account&&snapshot?.scope===scope?snapshot:null;
   const games = data?.games?.games;
   const previewGames = useMemo(() => selectHomePreviewGames((games??[]).filter(game=>fixtureScheduleState(game,clockMs).upcoming), clockMs), [games, clockMs]);
@@ -214,10 +226,10 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
     </View>}
 
     {afterFixtures}
-    {!data?null:<>
+    <>
       <ArenaHeading title="From HoopFeed" cta="Open HoopFeed" onPress={()=>router.push("/feed")}/>
       {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
-        data.posts===undefined?<Skeleton compact rows={1} label="Loading HoopFeed preview" />:data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
+        data?.posts===undefined?<Skeleton compact rows={1} label="Loading HoopFeed preview" />:data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
         !data.posts.length?<CourtCardPress feedbackRadius={12} accessibilityRole="link" accessibilityLabel="Open HoopFeed to start a discussion"
           onPress={()=>router.push("/feed")} style={{minHeight:48,justifyContent:"center",
             borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,
@@ -231,8 +243,8 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString(language)}</Text>
           <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
         </CourtCardPress>)}
-      {data.teams===null || (gameAccess && data.games===null) || (feedAccess && data.posts===null) ? <Button secondary onPress={()=>setRevision(v=>v+1)}>Retry unavailable content</Button> : null}
-    </>}
+      {data?.teams===null || (gameAccess && data?.games===null) || (feedAccess && data?.posts===null) ? <Button secondary onPress={()=>setRevision(v=>v+1)}>Retry unavailable content</Button> : null}
+    </>
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     {role==="player"&&reviewPromptVisible?<View style={{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border}}>
       <Pressable accessibilityRole="link" onPress={()=>router.push("/teams")} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:10}}><Ionicons name="clipboard-outline" color={t.accentText} size={22}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>Share a team review</Text><Text style={{color:t.muted,fontSize:12}}>Help the next player</Text></View></Pressable>
