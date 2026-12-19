@@ -24,6 +24,20 @@ test("private iOS and Android profiles use preview, never auto-submission or pro
   assert.equal(entry.env.EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED,"false");
  }
 });
+test("private iOS push acceptance is confined to the isolated profile", () => {
+ const ios = profiles["build25-private-ios"];
+ for (const flag of [
+   "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED",
+   "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED",
+   "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED"
+ ]) {
+  assert.equal(ios.env[flag], "true");
+  assert.equal(profiles.production.env?.[flag], undefined);
+  assert.equal(profiles["build25-private-android"].env?.[flag], undefined);
+ }
+ assert.throws(() => load({ ...ios.env, EAS_BUILD_PROFILE: "build25-private-ios" }), /approved isolated/);
+ assert.ok(load({ ...preview, ...ios.env, EAS_BUILD_PROFILE: "build25-private-ios" }).plugins.length);
+});
 test("private build metadata is inert without a matching isolated backend",()=>{
  assert.ok(load(preview).plugins.length);
  assert.ok(load({EAS_BUILD_PROFILE:"production"}).plugins.length);
