@@ -26,7 +26,7 @@ import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
 import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
-import Animated, { FadeInUp, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { IOS_HEADER_COLLAPSED_MARK_SCALE, iosScrollEdgeProgress } from "../src/motion/iosScrollEdge";
 import { useMotionSetting } from "../src/motion/Provider";
@@ -139,13 +139,13 @@ export default function DashboardScreen() {
       <SafeAreaView edges={["top"]} pointerEvents="box-none" style={[styles.pinnedHeader,{backgroundColor:theme.background}]}
         onLayout={({nativeEvent:{layout}})=>setHeaderHeight(previous=>previous===layout.height?previous:layout.height)}>
           <GlassSurface navigation branded fixedBackdrop clearChrome court={false} edgeTracer={activeChrome?"header":false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
-            {searchOpen ? <View style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
+            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
                 style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:16 }} />
               <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
-            </View> : <View style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
+            </Animated.View> : <View style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
               flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:3}}>
               <Animated.View style={[{flex:1,minWidth:0,transformOrigin:direction==="rtl"?"right center":"left center"},brandScrollStyle]}><HomeBrandLockup size={width<360?28:width<400?34:37} /></Animated.View>
               <CourtPress accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{setMenuOpen(false);setSearchOpen(true);}}
