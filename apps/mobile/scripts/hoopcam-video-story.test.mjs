@@ -50,8 +50,8 @@ test("video intake is default off and does not show another account’s receipt"
 
 test("the story plus opens HoopCam while the rail still opens existing stories",()=>{
  const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8");
- assert.match(rail,/testID="hoopstories-your-story"[^>]*onPress=\{canWrite\?create:\(\)=>open\(\)\}/);
- assert.match(rail,/onPress=\{\(\)=>openStory\(row.author_id===uid\?row:unseen\?\?row\)\}/);
+ assert.match(rail,/testID="hoopstories-your-story"[^>]*onPress=\{own\?\(\)=>openStory\(own\):create\}/);
+ assert.match(rail,/onPress=\{\(\)=>openStory\(unseen\?\?row\)\}/);
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
  const dashboard=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
  assert.match(feed,/<HoopStoriesRail[^\n]*onCreate=\{[^\n]*pathname:\"\/account\/highlight-camera\"[^\n]*story:\"1\"/);
