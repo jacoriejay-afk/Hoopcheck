@@ -348,7 +348,7 @@ test("cold native launch restores only the current owner’s primary feed, after
   }
 });
 
-test("a 30-second iPhone absence resets the root stack and a cold relaunch goes to Home", async () => {
+test("a long iPhone absence preserves the warm stack and restores only the safe owner primary route after a cold relaunch", async () => {
   const state = [{ready:true,userId:"first",error:null}];
   const resumeStorage = new Map([["hoopcheck:last-primary-route:first","/feed"]]);
   let clock = Date.UTC(2026,11,19);
@@ -364,9 +364,9 @@ test("a 30-second iPhone absence resets the root stack and a cold relaunch goes 
   const cold = screen("app/_layout.tsx",{...options,segments:["index"]});
   cold.effects.at(-3)();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(cold.calls.replace,["/dashboard"]);
+  assert.deepEqual(cold.calls.replace,["/feed"]);
   warm.appState("active");
-  assert.deepEqual(warm.calls.reset,[{index:0,routes:[{name:"dashboard"}]}]);
+  assert.deepEqual(warm.calls.reset,[]);
   assert.equal(resumeStorage.has("hoopcheck:last-background:first"),false);
 });
 

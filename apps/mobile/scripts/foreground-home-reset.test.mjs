@@ -8,10 +8,10 @@ test("a short true background trip and inactive-only interruptions never reset",
  assert.equal(next("inactive",0,context),false);assert.equal(next("active",55000,context),false);
  assert.equal(next("background",60000,context),false);assert.equal(next("active",89999,context),false);
 });
-test("a true 30-second trip resets once without extending on duplicate events",()=>{
+test("a true 30-second trip retains the current route even after duplicate events",()=>{
  const next=createForegroundHomeReset();
  next("background",1000,context);next("background",20000,context);next("inactive",20500,context);
- assert.equal(next("active",31000,context),true);assert.equal(next("active",50000,context),false);
+ assert.equal(next("active",31000,context),false);assert.equal(next("active",50000,context),false);
 });
 test("auth routes, guest sessions, different owners and intentional route changes are preserved",()=>{
  for(const change of [{owner:null},{owner:"another-owner"},{pathname:"/reset-password",routeVersion:2},{routeVersion:2},{pathname:"/dashboard"}]){
@@ -23,20 +23,22 @@ test("auth routes, guest sessions, different owners and intentional route change
   next("background",1000,current);assert.equal(next("active",40000,current),false);
  }
 });
-test("native resets only navigation and warm revalidation retains the authentication lock",()=>{
+test("native does not reset navigation and warm revalidation retains the authentication lock",()=>{
  const layout=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
  const lock=readFileSync(new URL("../components/AppLock.tsx",import.meta.url),"utf8");
- assert.match(layout,/if \(resetOnReturn\(state, now, current\) && navigation.isReady\(\)\) \{\s*navigation.resetRoot\(\{ index: 0, routes: \[\{ name: "dashboard" \}\] \}\)/);
+ assert.doesNotMatch(layout,/navigation\.resetRoot/);
  assert.match(layout,/destination \?\? primaryRouteAfterColdStart/);
  assert.match(lock,/lockScreenRequired\([^\n]+\) \|\| securityPending/);
  assert.match(lock,/warmSecurityCheck \? <ActivityIndicator/);
  assert.match(lock,/security.phase === "challenge"[^\n]*<MfaChallenge/);
 });
-test("a cold start lands at Home after 30 seconds away and still restores a recent Feed",()=>{
+test("a cold start restores only safe primary destinations regardless of absence duration",()=>{
  const away=String(Date.UTC(2026,11,19));
  assert.equal(primaryRouteAfterColdStart("/feed",away,Number(away)+29_999),"/feed");
- assert.equal(primaryRouteAfterColdStart("/feed",away,Number(away)+30_000),"/dashboard");
+ assert.equal(primaryRouteAfterColdStart("/feed",away,Number(away)+30_000),"/feed");
  assert.equal(primaryRouteAfterColdStart("/feed",null,Number(away)+30_000),"/feed");
  assert.equal(primaryRouteAfterColdStart("/feed","invalid",Number(away)+30_000),"/feed");
  assert.equal(primaryRouteAfterColdStart("/hoopgroups/players",away,Number(away)+20_000),"/dashboard");
+ for(const route of ["/search","/messages","/account","/reels","/hoopgroups"])assert.equal(primaryRouteAfterColdStart(route,away,Number(away)+300_000),route);
+ for(const route of ["/messages?thread=secret","/account/security","/reset-password"])assert.equal(primaryRouteAfterColdStart(route,away,Number(away)+300_000),"/dashboard");
 });
