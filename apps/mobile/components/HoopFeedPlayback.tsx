@@ -26,6 +26,18 @@ function clock(value: number) {
   return minutes + ":" + String(total % 60).padStart(2, "0");
 }
 
+function PlaybackButton({ icon, label, onPress, disabled = false }: {
+  icon: ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
+    onPress={onPress} style={[styles.button, disabled && styles.disabled]}>
+    <Ionicons accessible={false} name={icon} size={21} color={white} />
+  </Pressable>;
+}
+
 export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
   uri: string;
   height: number;
@@ -126,14 +138,13 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
   const wantsPlayback = requested ?? autoplay;
   const attached = presentation === "inline" || presentation === "fullscreen";
   useEffect(() => {
-    if (!player || current.current !== player) return;
+    const native = current.current;
+    if (!native || native !== player) return;
     try {
-      // eslint-disable-next-line react-hooks/immutability -- Expo Video uses imperative native settings.
-      player.loop = loop;
-      // eslint-disable-next-line react-hooks/immutability -- Expo Video uses imperative native settings.
-      player.muted = muted;
-      if (attached && foreground && AppState.currentState === "active" && snapshot.ready && wantsPlayback && !snapshot.ended) player.play();
-      else player.pause();
+      native.loop = loop;
+      native.muted = muted;
+      if (attached && foreground && AppState.currentState === "active" && snapshot.ready && wantsPlayback && !snapshot.ended) native.play();
+      else native.pause();
     } catch { failure.current(); }
   }, [player, attached, foreground, loop, muted, snapshot.ready, snapshot.ended, wantsPlayback]);
 
@@ -152,10 +163,11 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
   }
 
   function seek(target: number) {
-    if (!player || current.current !== player || !foreground || !snapshot.ready || snapshot.duration <= 0) return;
+    const native = current.current;
+    if (!native || !foreground || !snapshot.ready || snapshot.duration <= 0) return;
     const time = Math.max(0, Math.min(snapshot.duration, target));
     try {
-      player.currentTime = time;
+      native.currentTime = time;
       setSnapshot(previous => ({ ...previous, time, ended: false }));
     } catch { failure.current(); }
   }
@@ -179,13 +191,6 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
   const playIcon = snapshot.ended ? "refresh" : wantsPlayback ? "pause" : "play";
   const playLabel = snapshot.ended ? "Replay video" : wantsPlayback ? "Pause video" : "Play video";
 
-  function button(icon: ComponentProps<typeof Ionicons>["name"], title: string, onPress: () => void, disabled = false) {
-    return <Pressable accessibilityRole="button" accessibilityLabel={label(title)} disabled={disabled}
-      onPress={onPress} style={[styles.button, disabled && styles.disabled]}>
-      <Ionicons accessible={false} name={icon} size={21} color={white} />
-    </Pressable>;
-  }
-
   const surface = player ? <VideoView player={player} accessibilityLabel="HoopFeed video"
     style={StyleSheet.absoluteFill} contentFit={fullscreen && fill ? "cover" : "contain"}
     surfaceType={Platform.OS === "android" ? "textureView" : undefined}
@@ -194,7 +199,7 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
     <ActivityIndicator color={theme.accent} accessibilityLabel={label("Loading video")} />
   </View> : null;
   const controls = <View style={styles.controls}>
-    {button(playIcon, playLabel, togglePlayback, !snapshot.ready)}
+    <PlaybackButton icon={playIcon} label={label(playLabel)} onPress={togglePlayback} disabled={!snapshot.ready} />
     <View style={styles.timeline}>
       <Pressable accessibilityRole="adjustable" accessibilityLabel={label("Video progress")}
         accessibilityValue={{ min: 0, max: Math.ceil(snapshot.duration), now: Math.min(Math.floor(snapshot.time), Math.ceil(snapshot.duration)), text: clock(snapshot.time) + " / " + clock(snapshot.duration) }}
@@ -208,10 +213,13 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
       </Pressable>
       <Text accessible={false} style={styles.time}>{clock(snapshot.time)} / {clock(snapshot.duration)}</Text>
     </View>
-    {button(muted ? "volume-mute" : "volume-high", muted ? "Unmute video" : "Mute video", () => setMuted(value => !value))}
+    <PlaybackButton icon={muted ? "volume-mute" : "volume-high"} label={label(muted ? "Unmute video" : "Mute video")}
+      onPress={() => setMuted(value => !value)} />
     {fullscreen
-      ? button(fill ? "contract-outline" : "expand-outline", fill ? "Fit video to screen" : "Fill screen with video", () => setFill(value => !value))
-      : button("expand-outline", "Open video full screen", () => setPresentation("opening"), !snapshot.ready)}
+      ? <PlaybackButton icon={fill ? "contract-outline" : "expand-outline"} label={label(fill ? "Fit video to screen" : "Fill screen with video")}
+          onPress={() => setFill(value => !value)} />
+      : <PlaybackButton icon="expand-outline" label={label("Open video full screen")}
+          onPress={() => setPresentation("opening")} disabled={!snapshot.ready} />}
   </View>;
 
   return <>
@@ -228,7 +236,7 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
         <SafeAreaView style={styles.fullscreenControls} pointerEvents="box-none">
           <View style={styles.header}>
             <BrandMark size={28} ink={white} />
-            {button("close-outline", "Close full-screen video", closeFullscreen)}
+            <PlaybackButton icon="close-outline" label={label("Close full-screen video")} onPress={closeFullscreen} />
           </View>
           {fullscreen ? controls : null}
         </SafeAreaView>

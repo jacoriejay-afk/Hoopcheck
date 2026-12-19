@@ -16,7 +16,7 @@ test("the active timeline selects at most one authorized visible video",()=>{
 });
 
 test("native autoplay follows focus and blocks, and reauthorizes signed video on expiry",()=>{
-  const feed=read("../app/feed.tsx"),media=read("../components/FeedMedia.tsx"),video=read("../components/FeedVideo.tsx");
+  const feed=read("../app/feed.tsx"),media=read("../components/FeedMedia.tsx");
   assert.match(feed,/activeTimelineVideo\(displayPosts,visible\.ids,Platform\.OS!=="web"&&focused&&blocksVerified&&!reels&&commentPanel\?\.scope!==scope&&sharePanel\?\.scope!==scope&&visible\.scope===scope\)/);
   assert.match(feed,/enabled=\{inView&&\(Platform\.OS==="web"\|\|activeFeedVideoId===post\.id\)\}/);
   assert.match(feed,/inlineAutoplay=\{Platform\.OS!=="web"&&!reduced\}/);
