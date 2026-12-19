@@ -6,6 +6,10 @@ The website and native existing Messages route have a Direct Messages mode and a
 
 Each send is optimistic with one caller-generated UUID, a verified server receipt, and explicit Retry using the same UUID. Failed drafts are retained only in the current logged-in view's memory; after loss of connection, no new message is queued silently. Links are tappable HTTP(S), without unfurls. Composer and database enforce the text limit; no attachments, calls, group DMs, reactions or typing were added.
 
+## Promotion — 2026-12-19
+
+The owner approved free basic private messaging for all registered members on 2026-12-19. The three reviewed candidates are promoted, in install order, to `supabase/migrations/20261219090000_dm1_basic_direct_messages.sql`, `supabase/migrations/20261219090100_dm1_account_privacy.sql` and `supabase/migrations/20261219090200_dm1_report_retention.sql`, reconciled against the 2026-12-14 production schema export (see the migration headers). The native release configuration enables the client switch (`EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED=true` in the eas.json production profile). Nothing here is live in production yet: the migrations install with the server switch **off**, and production application plus the activation flip remain a separate verified step. The web client switch (`NEXT_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED`) is set in the Vercel production environment at activation time. The retention worker stays unscheduled. The release-hold notes below are retained as the design record.
+
 ## Release hold
 
 - The SQL is a reviewed **candidate**, not an applied migration. It installs with the server switch **off** and the web/native client switches are default off (NEXT_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED / EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED).

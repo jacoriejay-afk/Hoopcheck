@@ -27,7 +27,9 @@ test("native intake is gated and checks session ownership",()=>{
  assert.match(screen,/after\.data\.session\?\.user\.id!==userId/);
  assert.match(screen,/if\(lock\.current\)return/);
  assert.match(screen,/reviews are not unlocked/);
- assert.match(account,/nativeCareerClaimsEnabled \? <AccountRow/);
+ assert.match(account,/title="Manage Career Passport"[^\n]+router\.push\("\/account\/career-history"\)/);
+ assert.match(screen,/nativeCareerClaimsEnabled\?<Intake key=\{account\.user\.id\} userId=\{account\.user\.id\}\/>:<ScrollView[^\n]*<CurrentCareerPassport/);
+ assert.match(screen,/Past-team claims are unavailable in this build\./);
 });
 
 test("account identity changes permanently hide the private intake and reject further actions on that mount",()=>{

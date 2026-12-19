@@ -1,3 +1,5 @@
+// Preserve only fixed ECMAScript categories, never a caller-named class.
+const exceptionKinds = new Set(["Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError", "AggregateError"]);
 const flows = new Set(["startup", "directory", "team", "league", "profile", "posting", "feed"]);
 const id = (value: unknown) => typeof value === "string" && /^[a-f0-9-]{16,40}$/i.test(value) ? value : undefined;
 const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -40,7 +42,11 @@ export function privateEvent<T extends object>(input: T): T {
     transaction: typeof event.transaction === "string" && flows.has(event.transaction) ? event.transaction : undefined,
     contexts: trace ? { trace: { trace_id: id(trace.trace_id), span_id: id(trace.span_id), op: "app.flow" } } : undefined,
     exception: exception ? { values: records(exception.values, 8).map(value => ({
-      type: "Error", value: "App error — content redacted",
+      type: typeof value.type === "string" && exceptionKinds.has(value.type) ? value.type : "Error",
+      value: "App error — content redacted",
+      mechanism: typeof record(value.mechanism)?.handled === "boolean"
+        ? { type: "generic", handled: record(value.mechanism)?.handled }
+        : undefined,
       stacktrace: { frames: records(record(value.stacktrace)?.frames, 100).map(frame => ({
         // Retain only bundled source locations needed by source-map symbolication.
         filename: bundledLocation(frame.filename),

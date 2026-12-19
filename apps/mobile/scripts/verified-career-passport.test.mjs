@@ -8,13 +8,15 @@ test("private passport counts only separately verified canonical club-season rec
  assert.deepEqual(verifiedCareerPassport(rows,true),{clubs:2,seasons:2,countries:["Austria","Portugal"],unresolved:1,partial:true});
  assert.deepEqual(verifiedCareerPassport([],false),{clubs:0,seasons:0,countries:[],unresolved:0,partial:false});
 });
-test("private career passport remains gated and is not part of public or PDF projection",()=>{
+test("a player can open their own Passport while verified past-team claims remain gated and private",()=>{
  const screen=readFileSync(new URL("../app/account/career-history.tsx",import.meta.url),"utf8");
  const profile=readFileSync(new URL("../app/players/[id].tsx",import.meta.url),"utf8");
  const pdf=readFileSync(new URL("../src/native/playerPassport.ts",import.meta.url),"utf8");
- assert.match(screen,/!nativeCareerClaimsEnabled/);
+ assert.match(screen,/nativeCareerClaimsEnabled\?<Intake[\s\S]*?:<ScrollView[\s\S]*?<CurrentCareerPassport/);
+ assert.match(screen,/readOwnProfile\(supabase,owner\)/);
+ assert.match(screen,/value.id!==owner\|\|value.account_type!=="player"/);
  assert.match(screen,/verifiedCareerPassport\(history\.claims,history\.hasMore\|\|historyOffset>0\)/);
  assert.match(profile,/player\.id === viewerId && accountType === "player" && account\?\.user\.id === viewerId/);
- assert.match(profile,/nativeCareerClaimsEnabled\?"Add or verify past teams":"Career team verification status"/);
+ assert.match(profile,/nativeCareerClaimsEnabled\?"Add or verify past teams":"Manage Career Passport"/);
  assert.doesNotMatch(pdf,/verifiedCareerPassport|history\.claims/);
 });

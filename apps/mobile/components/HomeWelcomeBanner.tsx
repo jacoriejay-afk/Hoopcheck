@@ -86,13 +86,13 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
     {label: nativeNavigationText(language, "Explore"), href:"/search", primary:false},
   ] as const;
   return <View testID="home-welcome-banner" style={{direction,gap:10}}>
-    <TipOffPanel testID="tip-off-welcome-focus" style={{gap:5,paddingTop:13,paddingBottom:12,minHeight:84}}>
+    <TipOffPanel testID="tip-off-welcome-focus" style={{gap:5,paddingTop:10,paddingBottom:10,minHeight:70}}>
       {roomy?<Svg accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
         width={156} height={116} viewBox="0 0 156 116" style={{position:"absolute",end:0,top:0,transform:[{scaleX:rtl?-1:1}]}}>
         <Path d="M155 8H102a50 50 0 0 0 0 100h53 M151 28h-47v60h47" stroke={theme.accent} strokeWidth={1} strokeOpacity={theme.dark?.25:.17} fill="none"/>
         <Circle cx={104} cy={58} r={19} stroke={theme.accent} strokeOpacity={.22} strokeWidth={1} fill="none"/>
       </Svg>:null}
-      <BrandHeading size="hero" accessibilityRole="header" style={{textAlign:rtl?"right":"left"}}>{greeting}</BrandHeading>
+      <BrandHeading size="page" accessibilityRole="header" style={{textAlign:rtl?"right":"left"}}>{greeting}</BrandHeading>
       {displayName?<Text style={{...editorial("name",displayName),color:theme.muted}}>{displayName}</Text>:
         pending?<View accessible={false} style={{width:104,height:16,borderRadius:6,backgroundColor:theme.border,marginVertical:4}}/>:null}
     </TipOffPanel>

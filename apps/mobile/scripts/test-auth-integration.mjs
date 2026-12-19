@@ -41,15 +41,15 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = "/", configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false, darkTheme = false } = {}) {
-  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], splashHold: 0, splashHide: 0 };
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), captchaToken, captchaError = false, darkTheme = false } = {}) {
+  const calls = { push: [], replace: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   let slot = 0;
   const router = { push: p => calls.push.push(p), replace: p => calls.replace.push(p) };
   function Stack() {}
   Stack.Screen = "Screen";
   const imports = name => {
-    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => [state[slot++] ?? initial, () => {}], useEffect: f => effects.push(f), useCallback: f => f };
+    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useCallback: f => f };
     if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
@@ -97,6 +97,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = "/", 
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
     if (name.endsWith("/native/feedDetailNavigation")) return compile("src/native/feedDetailNavigation.ts",dependency=>{throw Error("Unexpected feed detail dependency "+dependency);});
     if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
+    if (name.endsWith("/native/recoveryEmail")) return compile("src/native/recoveryEmail.ts", require);
     if (name.endsWith("/auth/password-recovery")) return recoveryModule();
     if (name.endsWith("/lib/auth/remembered-accounts")) return compile("../../lib/auth/remembered-accounts.ts", dependency=>{throw new Error("Unexpected account picker dependency "+dependency);});
     if (name.endsWith("/native/startupSplash")) return compile("src/native/startupSplash.ts", require);
@@ -270,8 +271,10 @@ test("native recovery requests an HTTPS browser fallback and gives generic resen
   await send.props.onPress();
   await send.props.onPress();
   assert.deepEqual(requests, [["player@example.com", { redirectTo: "https://hoopcheck.online/recover-password" }]]);
-  assert.match(f.calls.alerts[0][1], /If there’s an account/);
-  assert.equal(f.calls.alerts[1][0], "Please wait");
+  const feedback = f.calls.stateWrites.map(write => write.value).filter(value => typeof value === "string" && value);
+  assert.match(feedback[0], /If there’s an account/);
+  assert.match(feedback[1], /Wait one minute/);
+  assert.deepEqual(f.calls.alerts, []);
 });
 
 test("the actual entry lays out before fonts and hands off without opening the auth gate", async () => {
@@ -297,11 +300,25 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     [["auth", "callback"], true, []], [["auth", "callback"], false, []],
     [["reset-password"], true, []], [["sign-in"], true, []],
     [["dashboard"], false, ["/sign-in"]],
+    [["account/verification"], true, []],
+    [["account/verification"], false, ["/sign-in"]],
+    [[], true, ["/dashboard"]],
+    [["index"], true, ["/dashboard"]],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: signedIn ? "user" : null, error: null }], segments });
     f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, expected);
   }
+});
+
+test("root guards follow the current pathname while router segments settle", () => {
+  const pending = { ready: true, userId: "pending", error: null, pendingSocialSignup: true };
+  const recovery = screen("app/_layout.tsx", { state: [pending], segments: ["dashboard"], pathname: "/reset-password" });
+  recovery.effects.at(-1)();
+  assert.deepEqual(recovery.calls.replace, []);
+  const protectedRoute = screen("app/_layout.tsx", { state: [{ ready: true, userId: null, error: null }], segments: ["auth", "callback"], pathname: "/dashboard" });
+  protectedRoute.effects.at(-1)();
+  assert.deepEqual(protectedRoute.calls.replace, ["/sign-in"]);
 });
 
 test("native Arena chrome keeps a legible status bar and respects real Back history", () => {
@@ -314,11 +331,13 @@ test("native Arena chrome keeps a legible status bar and respects real Back hist
   const stack=f.nodes.find(node=>typeof node.props?.screenOptions==="function");
   const route={name:"womens/[id]"};
   const header=stack.props.screenOptions({route}).header;
-  let historyBack=0;
-  const navigation={goBack:()=>historyBack++},options={title:"Team profile"};
+  let historyBack=0, hasHistory=true;
+  const navigation={canGoBack:()=>hasHistory,goBack:()=>historyBack++},options={title:"Team profile"};
   header({navigation,options,route,back:{title:"Directory"}}).props.onBack();
-  assert.equal(historyBack,1);
+  header({navigation,options,route,back:undefined}).props.onBack();
+  assert.equal(historyBack,2);
   assert.deepEqual(f.calls.replace,[]);
+  hasHistory=false;
   header({navigation,options,route,back:undefined}).props.onBack();
   assert.deepEqual(f.calls.replace,["/womens"]);
 });

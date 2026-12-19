@@ -8,7 +8,7 @@ class PushPreflightError extends Error {
 // Emit only fixed local codes, never exception text or credential-derived values.
 export function pushDiagnosticCode(error){return error instanceof PushPreflightError&&["worker_held","project_url","service_key_format","service_key_role","service_key_project","expo_token_format","database_client","sender_gate","batch_limit"].includes(error.code)?error.code:"worker_failed";}
 export async function runPrivateChatPush({env=process.env,mode,createClient,fetcher=fetch}={}){
- if(env.HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED!=="true"||!["send","receipt"].includes(mode))throw new PushPreflightError("worker_held","Push worker held");
+ if(mode!=="preflight"&&(env.HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED!=="true"||!["send","receipt"].includes(mode)))throw new PushPreflightError("worker_held","Push worker held");
  const ref=env.HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF,url=env.NEXT_PUBLIC_SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  if(!/^[a-z0-9]{20}$/.test(ref??"")||url!=="https://"+ref+".supabase.co")throw new PushPreflightError("project_url");
  if(typeof key!=="string"||key.length>8192)throw new PushPreflightError("service_key_format");
@@ -18,6 +18,9 @@ export async function runPrivateChatPush({env=process.env,mode,createClient,fetc
  if(claims?.ref!==ref)throw new PushPreflightError("service_key_project");
  let provider;
  try{provider=createExpoPushProvider({accessToken:env.HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN,fetcher});}catch{throw new PushPreflightError("expo_token_format");}
+ // Configuration validation only: never import the DB client, open a socket,
+ // claim receipts, or pretend these local checks prove provider acceptance.
+ if(mode==="preflight")return "configuration_validated_only";
  let db;
  try{const factory=createClient??(await import("@supabase/supabase-js")).createClient;
  db=await factory(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch(input,init){const u=new URL(input instanceof Request?input.url:input);if(u.origin!==url)throw Error("Unexpected worker origin");const signal=init?.signal??(input instanceof Request?input.signal:undefined);const timeout=AbortSignal.timeout(10000);return fetcher(input,{...init,redirect:"error",signal:signal?AbortSignal.any([signal,timeout]):timeout});}}});
@@ -44,7 +47,8 @@ export async function runPrivateChatPushBatch({env=process.env,mode,...options}=
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
-  const result=process.env.HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS===undefined?{outcome:await runPrivateChatPush({mode:process.argv[2]})}:await runPrivateChatPushBatch({mode:process.argv[2]});
+  const mode=process.argv[2];
+  const result=mode==="preflight"||process.env.HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS===undefined?{outcome:await runPrivateChatPush({mode})}:await runPrivateChatPushBatch({mode});
   console.log(JSON.stringify(result));
   if(result.outcome==="uncertain")process.exitCode=2;
  }

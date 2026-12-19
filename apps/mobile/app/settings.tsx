@@ -109,6 +109,7 @@ export default function Settings() {
   }
   const tier=account?.tier==="premium"?"Premium":account?.tier==="pro"?"Pro":"Free";
   return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
+    <AdminSafetyCenter />
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
@@ -138,7 +139,6 @@ export default function Settings() {
       {process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED==="true"?row("trash-outline",ft("Delete account"),()=>router.push("/account/delete")):null}
     </>)}
     <BlockedAccounts />
-    <AdminSafetyCenter />
     <StaffAccessCheck />
     {group(local("helpLegal"),<>
       {row("help-circle-outline",local("support"),()=>router.push("/account/support"))}
