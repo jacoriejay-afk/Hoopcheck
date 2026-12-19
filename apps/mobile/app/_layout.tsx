@@ -322,7 +322,7 @@ function RootLayout() {
       {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ?
         <View collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>
-          <StartupHomeSkeleton decorative />
+          <StartupHomeSkeleton decorative branded={!framePassed} />
         </View> : null}
     </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
