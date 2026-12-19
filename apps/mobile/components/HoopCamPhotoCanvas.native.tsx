@@ -32,6 +32,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  const [layout,setLayout]=useState({width:0,height:0}),[ready,setReady]=useState(false),[previewAttempt,setPreviewAttempt]=useState(0),[previewTimedOut,setPreviewTimedOut]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState("");
  const svg=useRef<Svg|null>(null),live=useRef(true),locked=useRef(false),revision=useRef(0),scope=useRef({disabled,photo:photo.uri});
  const editRef=useRef(edit);
+ const textInput=useRef<TextInput>(null);
  useLayoutEffect(()=>{editRef.current=edit;scope.current={disabled,photo:photo.uri};},[edit,disabled,photo.uri]);
  const stroke=useRef<HoopCamStroke|null>(null);
  const drag=useRef<{base:PhotoEdit;startX:number;startY:number;kind:"text"|"sticker";pair?:{distance:number;angle:number;label:PhotoLabel}}|null>(null);
@@ -58,7 +59,21 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
   if(touches.length>=2){const a=touches[0],b=touches[1],distance=Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY),angle=Math.atan2(b.pageY-a.pageY,b.pageX-a.pageX);if(!g.pair){g.pair={distance,angle,label};return;}if(g.pair.distance<1)return;const rotation=((g.pair.label.rotation+(angle-g.pair.angle)*180/Math.PI+540)%360)-180;const next=boundPhotoLabel({...label,size:g.pair.label.size*distance/g.pair.distance,rotation});setEdit({...current,[g.kind]:next});return;}
   if(g.pair)return;const original=g.base[g.kind];setEdit({...current,[g.kind]:boundPhotoLabel({...label,x:original.x+(e.nativeEvent.pageX-g.startX)/width*1000,y:original.y+(e.nativeEvent.pageY-g.startY)/height*1000})});
  }
- function finish(){const s=stroke.current,g=drag.current;stroke.current=null;drag.current=null;setActive(null);if(blocked)return;if(s&&s.points.length>=2)commit({...editRef.current,strokes:[...editRef.current.strokes,s]});else if(g)commit(editRef.current,g.base);}
+ function finish(event:GestureResponderEvent){
+  const nextStroke=stroke.current,gesture=drag.current;
+  stroke.current=null;drag.current=null;setActive(null);
+  if(blocked)return;
+  if(nextStroke&&nextStroke.points.length>=2){
+   commit({...editRef.current,strokes:[...editRef.current.strokes,nextStroke]});
+  }else if(gesture){
+   const {pageX,pageY}=event.nativeEvent;
+   const tappedText=gesture.kind==="text"&&!gesture.pair&&Math.hypot(pageX-gesture.startX,pageY-gesture.startY)<8;
+   if(tappedText){setEdit(gesture.base);textInput.current?.focus();}
+   else commit(editRef.current,gesture.base);
+  }else if(tool==="text"){
+   textInput.current?.focus();
+  }
+ }
  function cancel(){stroke.current=null;setActive(null);const g=drag.current;drag.current=null;if(g)setEdit(g.base);}
  async function exportEdit(action:"next"|"draft"){
   if(blocked||locked.current||stroke.current||drag.current)return;
@@ -91,6 +106,8 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
      {[...edit.strokes,...(active?[active]:[])].map((s,i)=><Polyline key={i} points={s.points.map(p=>`${p.x*viewW/1000},${p.y*viewH/1000}`).join(" ")} stroke={HOOPCAM_INK.find(c=>c.id===s.color)?.hex??"#fff"} strokeWidth={short*.013} strokeLinecap="round" strokeLinejoin="round" fill="none"/>)}
      {renderLabel(edit.sticker)}{renderLabel(edit.text)}
     </Svg>
+    {!tool?<Pressable accessibilityRole="button" accessibilityLabel={ct("addText")} disabled={blocked}
+      onPress={()=>setTool("text")} style={StyleSheet.absoluteFill}/>:null}
     {tool==="draw"||tool==="text"||tool==="sticker"?<View accessibilityLabel={st("editPhoto")} style={{position:"absolute",top:0,left:0,width,height}} onStartShouldSetResponder={()=>!blocked} onMoveShouldSetResponder={()=>!blocked} onResponderGrant={start} onResponderMove={move} onResponderRelease={finish} onResponderTerminate={cancel}/>:null}
    </View>:null}
    {!ready?<View style={{position:"absolute",bottom:12,backgroundColor:"#151515",padding:8,borderRadius:12}}><Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{previewTimedOut?st("previewUnavailable"):st("preparing")}</Text>{previewTimedOut?<Button secondary disabled={disabled} onPress={()=>{setPreviewTimedOut(false);setPreviewAttempt(v=>v+1);}}>{ct("captureRetry")}</Button>:null}</View>:null}
@@ -103,7 +120,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
   {tool?<GlassSurface navigation branded style={{padding:8,gap:6}}>
    {tool==="filter"?<ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>{HOOPCAM_FILTERS.map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:edit.filter===f.id}} disabled={blocked} onPress={()=>commit({...editRef.current,filter:f.id})} style={{minHeight:44,padding:8,borderRadius:12,borderWidth:1,borderColor:edit.filter===f.id?t.accent:t.border}}><View style={{height:18,backgroundColor:f.swatch,borderRadius:6}}/><Text style={{color:t.foreground}}>{f.label}</Text></Pressable>)}</ScrollView>:null}
    {tool==="draw"||labelKind?<ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8,alignItems:"center"}}>{HOOPCAM_INK.map(c=><Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.id+" ink"} disabled={blocked} onPress={()=>labelKind?updateLabel(labelKind,{color:c.id}):setInk(c.id)} style={{width:44,height:44,borderRadius:22,backgroundColor:c.hex,borderWidth:(labelKind?edit[labelKind].color:ink)===c.id?4:1,borderColor:t.accent}}/>)}</ScrollView>:null}
-   {tool==="text"?<TextInput accessibilityLabel={ct("textLabel")} value={edit.text.text} editable={!blocked} maxLength={40} placeholder={ct("addText")} placeholderTextColor={t.muted} onChangeText={text=>updateLabel("text",{text:cleanHoopCamOverlayText(text,true)})} style={{minHeight:44,color:t.foreground,backgroundColor:t.input,paddingHorizontal:10,borderRadius:12}}/>:null}
+   {tool==="text"?<TextInput ref={textInput} autoFocus accessibilityLabel={ct("textLabel")} value={edit.text.text} editable={!blocked} maxLength={40} placeholder={ct("addText")} placeholderTextColor={t.muted} onChangeText={text=>updateLabel("text",{text:cleanHoopCamOverlayText(text,true)})} style={{minHeight:44,color:t.foreground,backgroundColor:t.input,paddingHorizontal:10,borderRadius:12}}/>:null}
    {tool==="sticker"?<ScrollView horizontal contentContainerStyle={{gap:6}}>{PHOTO_EMOJIS.map(text=><Button key={text} secondary disabled={blocked} onPress={()=>updateLabel("sticker",{text})}>{text}</Button>)}</ScrollView>:null}
    {labelKind?<ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:6}}>{(["left","center","right"] as const).map(align=><Button key={align} secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{align})}>{align==="center"?st("center"):ct(align)}</Button>)}<Button secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{size:edit[labelKind].size-10})}>A−</Button><Button secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{size:edit[labelKind].size+10})}>A+</Button><Button secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{rotation:((edit[labelKind].rotation+45+540)%360)-180})}>{ct("rotateRight")}</Button><Button secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{text:""})}>{st("remove")}</Button></ScrollView>:null}
    {tool==="crop"?<><Button secondary onPress={()=>setFit(value=>!value)}>{fit?"Fill screen":"Fit entire photo"}</Button><Text style={{color:t.muted}}>{st("cropFirst")}</Text><ScrollView horizontal contentContainerStyle={{gap:6}}><Button secondary disabled={blocked||photoEditChanged(edit)} onPress={onRotate}>{ct("rotateRight")}</Button>{(["square","portrait","landscape"] as const).map((crop,i)=><Button key={crop} secondary disabled={blocked||photoEditChanged(edit)} onPress={()=>onCrop(crop)}>{["1:1","4:5","4:3"][i]}</Button>)}</ScrollView></>:null}
