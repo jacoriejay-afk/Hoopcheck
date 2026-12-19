@@ -44,7 +44,7 @@ import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, RefreshControl, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "../../src/lib/supabase";
 import { readWithDeadline } from "../../src/native/readDeadline";
 import { isFeedId } from "../../src/native/feedClient";
@@ -60,10 +60,10 @@ export default function PlayerDetailScreen() {
   const headerInset = useDetailHeaderInset();
   const { id: rawId, section } = useLocalSearchParams<{ id: string; section?: string }>();
   const id = typeof rawId === "string" ? rawId : "";
-  return <PlayerAccess headerInset={headerInset}>{viewer => <PlayerProfileDetails headerInset={headerInset} key={JSON.stringify([viewer.id, viewer.accountType, id, section])} viewer={viewer} id={id} initialMediaTab={section==="posts"?"Posts":section==="reels"?"Reels":null} />}</PlayerAccess>;
+  return <PlayerAccess headerInset={headerInset}>{viewer => <PlayerProfileDetails headerInset={headerInset} key={JSON.stringify([viewer.id, viewer.accountType, id, section])} viewer={viewer} id={id} passportPreview={section==="passport"&&id===viewer.id} initialMediaTab={section==="posts"?"Posts":section==="reels"?"Reels":null} />}</PlayerAccess>;
 }
 
-function PlayerProfileDetails({ viewer, id, initialMediaTab, headerInset = 0 }: { viewer: PlayerViewer; id: string; headerInset?: number; initialMediaTab: "Posts"|"Reels"|null }) {
+function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, headerInset = 0 }: { viewer: PlayerViewer; id: string; headerInset?: number; passportPreview: boolean; initialMediaTab: "Posts"|"Reels"|null }) {
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
   const direction=nativeDirection(language);
@@ -193,10 +193,11 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, headerInset = 0 }: 
   const name = player?.display_name || ("Player profile");
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
+      {passportPreview?<Stack.Screen options={{title:"Player Passport"}}/>:null}
       <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12 + headerInset, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
         {loading ? <ContentLoadingPlaceholder variant="profile" label="Loading player profile" /> : error ? (
           <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/career-history")}>Manage Career Passport</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>
-        ) : player ? (
+        ) : player && passportPreview ? <PlayerPassport player={player} inline /> : player ? (
           <>
             <View style={styles.hero}>
               <View style={{width:"100%",gap:theme.spacing.sm}}>

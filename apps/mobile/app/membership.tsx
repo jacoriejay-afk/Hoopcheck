@@ -43,6 +43,7 @@ export default function MembershipScreen() {
   const playDiagnostic = android && __DEV__ && process.env.EXPO_PUBLIC_HOOPCHECK_PLAY_CATALOG_DIAGNOSTIC === "true";
   const theme = useEntryTheme(), store = useStoreKit(), { account, retry } = useNativeAccount();
   const [products, setProducts] = useState<StoreProduct[]>([]), [membership, setMembership] = useState<EffectiveMembership | null>(null);
+  const [openingApple, setOpeningApple] = useState(false);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState<AccountStatusKey | "">("");
   const [billingMonths,setBillingMonths]=useState<1|6|12>(1);
   const [prepared, setPrepared] = useState<PreparedPurchase | null>(null);
@@ -193,7 +194,12 @@ export default function MembershipScreen() {
         if (!live()) return;
         setMessage(result.failed ? { key: "restorePartial" } : result.restored ? { key: "appleRestored", count: result.restored } : result.foreign ? "These purchases belong to another HoopCheck account. Sign in to the original account to restore them." : { key: "restoreEmpty" });
       }, "restoreUnconfirmed")}>{ft("Restore purchases")}</Button>}
-      {apple && store.supported && <Button secondary disabled={busy || !scopedAccount} onPress={() => void act(async live => { setPrepared(null); await store.manage(); if (live()&&focused.current) await load({keepNotice:true}); })}>{ft("Manage Apple subscription")}</Button>}
+      {apple && store.supported && <Button secondary disabled={busy || !scopedAccount} onPress={() => void act(async live => { setPrepared(null);
+        setOpeningApple(true);
+        try { await store.manage(); }
+        finally { if (mounted.current) setOpeningApple(false); }
+        if (live()&&focused.current) await load({keepNotice:true});
+      })}>{openingApple ? "Opening Apple subscriptions…" : ft("Manage Apple subscription")}</Button>}
       {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}
       </GlassCard>
       <MembershipPreview showPlanComparison />

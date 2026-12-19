@@ -3,6 +3,7 @@ import { Volume01HomePreview } from "../components/Volume01HomePreview";
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
+import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { CourtPress } from "../components/CourtPress";
 import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -25,7 +26,7 @@ import { Input, Chip } from "../src/primitives";
 import { useCallback, useState } from "react";
 import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
-import Animated, { FadeIn, FadeInUp, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeInUp, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
 import { IOS_HEADER_COLLAPSED_MARK_SCALE, iosScrollEdgeProgress } from "../src/motion/iosScrollEdge";
 import { useMotionSetting } from "../src/motion/Provider";
@@ -93,7 +94,7 @@ export default function DashboardScreen() {
   },[closeSearch,menuOpen,searchOpen]));
   const submitSearch = () => { closeSearch(); router.push({ pathname: "/search", params: { q: search } }); };
   const [busy, setBusy] = useState(false);
-  const { account: currentAccount, retry: retryAccount } = useNativeAccount();
+  const { account: currentAccount, loading: accountLoading, retry: retryAccount } = useNativeAccount();
   // Display the verified profile role, not editable auth metadata.
   const accountType = currentAccount?.user.accountType.replaceAll("_", " ") || "";
   const showFanWorkspace = workspace === "fan" && currentAccount?.user.accountType === "fan";
@@ -135,16 +136,16 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.background }]}>
-      <View pointerEvents="box-none" style={[styles.pinnedHeader,{paddingTop:insets.top,backgroundColor:theme.background}]}
+      <SafeAreaView edges={["top"]} pointerEvents="box-none" style={[styles.pinnedHeader,{backgroundColor:theme.background}]}
         onLayout={({nativeEvent:{layout}})=>setHeaderHeight(previous=>previous===layout.height?previous:layout.height)}>
           <GlassSurface navigation branded fixedBackdrop clearChrome court={false} edgeTracer={activeChrome?"header":false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
-            {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
+            {searchOpen ? <View style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
               <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
                 style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:16 }} />
               <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
-            </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
+            </View> : <View style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
               flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:3}}>
               <Animated.View style={[{flex:1,minWidth:0,transformOrigin:direction==="rtl"?"right center":"left center"},brandScrollStyle]}><HomeBrandLockup size={width<360?28:width<400?34:37} /></Animated.View>
               <CourtPress accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{setMenuOpen(false);setSearchOpen(true);}}
@@ -161,11 +162,11 @@ export default function DashboardScreen() {
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
                 <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen?theme.accentText:theme.foreground} />
               </CourtPress>
-            </Animated.View>}
+            </View>}
             {useScrollChrome&&!searchOpen?<Animated.View pointerEvents="none" accessible={false}
               style={[styles.scrollEdge,{backgroundColor:theme.glassBorder},edgeScrollStyle]}/>:null}
           </GlassSurface>
-      </View>
+      </SafeAreaView>
       <DashboardScroll contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} onScroll={useScrollChrome?handleHomeScroll:undefined} scrollEventThrottle={useScrollChrome?16:undefined} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:8,paddingBottom:24+(usesFloatingMainDock("/dashboard",Platform.OS)?mainDockScrollClearance+insets.bottom:0)}]}>
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 18, gap: 10 }}>
@@ -175,6 +176,7 @@ export default function DashboardScreen() {
 
           </View>
           <View style={styles.members}>
+          {accountLoading&&!currentAccount ? <ContentLoadingPlaceholder variant="profile" label={ft("Loading…")}/> : <>
           <View style={{gap:8}}>
             <HomeSocialShortcuts />
             {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onCreate={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1",story:"1"}})} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
@@ -226,6 +228,7 @@ export default function DashboardScreen() {
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
             <Text style={[styles.rowLabel, { color: theme.accentText }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
           </Pressable></>:null}
+          </>}
           </View>
         </View>
       </DashboardScroll>

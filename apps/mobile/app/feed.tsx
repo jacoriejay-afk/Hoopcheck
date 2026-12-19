@@ -177,7 +177,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const exploring = !reels && !savedOnly && explore.owner === uid && explore.active;
   const [followingOwner, setFollowingOwner] = useState<string | null>(null);
   const following = Boolean(uid && followingOwner === uid && !reels && !savedOnly && !exploring && !linkedId);
-  const timelineFullScreen=Platform.OS!=="web"&&canRead&&!reels&&!savedOnly&&!exploring&&!linkedId;
+  const timelineFullScreen=Platform.OS!=="web"&&canRead&&!reels&&!linkedId;
   const edgeToEdge=timelineFullScreen||focusedPost||immersive;
   useNativeChromeHidden(timelineFullScreen || focusedPost || (immersive && canRead) || (Platform.OS==="ios" && reels));
   const followingLabel = followingTabLabel(language);
@@ -957,8 +957,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     </View> : <>{!timelineFullScreen?<OrangeIdentityHeader>{cameraAction}</OrangeIdentityHeader>:null}
     <View style={{paddingHorizontal:timelineFullScreen?8:13,paddingTop:timelineFullScreen?2:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-        {timelineFullScreen&&router.canGoBack()?<Pressable testID="feed-reading-back" accessibilityRole="button" accessibilityLabel={ft("Back")}
-          onPress={()=>{if(router.canGoBack())router.back();}}
+        {timelineFullScreen?<Pressable testID="feed-reading-back" accessibilityRole="button" accessibilityLabel={ft("Back")}
+          onPress={()=>{if(router.canGoBack())router.back();else router.replace("/dashboard");}}
           style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={23} color={theme.foreground}/></Pressable>:null}
         <View style={{flex:1,minWidth:0}}><BrandHeading accessibilityRole="header" size="navigation">HoopFeed</BrandHeading></View>
         {timelineFullScreen?<>{cameraAction}<AlertBell ink={theme.foreground} /></>:null}
@@ -1031,6 +1031,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       </View>}
       renderItem={({ item: post, target }) => {
         const cell=target==="Cell",inView=cell&&focused&&blocksVerified&&visible.scope===scope&&visible.ids.has(post.id);
+        const photoVisible=inView||(cell&&focused&&canRead&&blocksVerified&&focusedPost&&post.id===linkedId);
         const rawPage = comments.owner === uid ? comments.values[post.id] : undefined;
         const page = rawPage ? {...rawPage, rows:rawPage.rows.filter(comment=>!blockedCreators.ids.includes(comment.author_id))} : undefined;
 
@@ -1077,7 +1078,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           {post.video_url || photos.length ? <View style={{marginHorizontal:edgeToEdge?-8:-14,gap:2}} testID="feed-full-bleed-media">
             {post.video_url ? <FeedMedia userId={uid!} postId={post.id} reference={post.video_url} video enabled={inView&&(Platform.OS==="web"||activeFeedVideoId===post.id)} inlineTimeline={Platform.OS!=="web"} inlineAutoplay={Platform.OS!=="web"&&!reduced} height={feedVideoHeight} immersive /> :
               Platform.OS !== "web" && photos.length > 1 ? <FeedPhotoCarousel key={JSON.stringify([scope, post.id, photos])} userId={uid!} postId={post.id} photos={photos} enabled={inView} /> :
-              photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={inView} immersive />)}
+              photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={photoVisible} immersive />)}
           </View> : null}
           {collaborationEnabled && identityTagsEnabled && mentionLookupEnabled && !post.shared_post_id && post.expires_at===null && <Pressable accessibilityRole="button" style={touch}
             onPress={() => setTagPanel({scope,postId:post.id})}><Text style={linkStyle}>Co-authors</Text></Pressable>}

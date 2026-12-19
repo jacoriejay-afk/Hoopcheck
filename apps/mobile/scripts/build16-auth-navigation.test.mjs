@@ -25,7 +25,8 @@ test("recovery links preserve only recognized fields", () => {
   assert.equal(nativeDestination("hoopcheck://reset-password?code=a&code=b"), "/reset-password?error_code=invalid_link");
   assert.equal(nativeDestination("hoopcheck://reset-password?code=legacy-fixture"), "/reset-password?code=legacy-fixture");
   assert.equal(nativeDestination("https://hoopcheck.online/recover-password?token_hash=fixture&type=recovery"), "/reset-password?token_hash=fixture&type=recovery");
-  for (const query of ["code=fixture", "token_hash=%00&type=recovery", "token_hash=fixture&type=recovery&type=signup", "token_hash=fixture&type=recovery#code=other", "token_hash=fixture&type=recovery&error="]) {
+  assert.equal(nativeDestination("https://hoopcheck.online/recover-password?code=fixture"), "/reset-password?code=fixture");
+  for (const query of ["code=fixture&type=signup", "code=fixture&access_token=unexpected", "token_hash=%00&type=recovery", "token_hash=fixture&type=recovery&type=signup", "token_hash=fixture&type=recovery#code=other", "token_hash=fixture&type=recovery&error="]) {
     assert.equal(nativeDestination(`https://hoopcheck.online/recover-password?${query}`), "/reset-password?error_code=invalid_link");
   }
   assert.equal(nativeDestination("https://other.test/recover-password?token_hash=fixture&type=recovery"), "/");
