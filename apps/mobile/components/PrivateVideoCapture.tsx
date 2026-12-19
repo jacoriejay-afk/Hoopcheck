@@ -6,7 +6,7 @@ import { socialFeedbackText } from "../../../lib/mobile-copy/social-feedback-cop
 import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import {HoopCamPhotoStudio} from "./HoopCamPhotoStudio";
-import {choosePhoto,chooseVideo,uploadVideoFile,type Photo} from "../src/native/mediaSelection";
+import {choosePhoto,chooseHoopCamAsset,uploadVideoFile,type Photo} from "../src/native/mediaSelection";
 import {hoopCamStudioText} from "../../../lib/mobile-copy/hoopcam-studio-copy";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
@@ -308,35 +308,43 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  function retainVideo(source:string){
   try{const video=prepareCameraVideo(source);if(video.uri===draft.current)return false;discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConfirmedStoryReceipt(null);setConsent(false);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");clearEditHistory();setDestination(null);setPublishCaption("");setPendingPublication(null);draft.current=video.uri;captureEpoch.current.invalidate();setUri(video.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setOpen(null);setMessage("");return true;}catch{return false;}
  }
- async function videoFromGallery(cameraEpoch?:number){
+ async function anyFromGallery(cameraEpoch?:number){
   const epoch=generation.current;
   if(purpose!=="highlight"||lock.current||(open!==null&&cameraEpoch===undefined)||(cameraEpoch!==undefined&&!captureEpoch.current.matches(cameraEpoch))||!current(epoch))return;
   const request=++galleryRevision.current;
   const active=()=>mounted.current&&galleryRevision.current===request&&focused.current&&!invalidated.current&&(cameraEpoch===undefined||captureEpoch.current.matches(cameraEpoch));
   lock.current=true;setBusy(true);setMessage("");
-  let temporary:File|null=null,retained=false;
+  let selected:Awaited<ReturnType<typeof chooseHoopCamAsset>>=null,temporary:File|null=null,retained=false;
   try{
    await readCurrentOwnerToken();
-   const selected=await chooseVideo();
+   selected=await chooseHoopCamAsset();
    if(!selected||!active())return;
    await waitForPhotoForeground(active);
    await readCurrentOwnerToken();
    if(!active())return;
-   // Only a private
-   // working copy can enter the highlight editor; never delete the source.
-   if((selected.type!=="video/mp4"&&selected.type!=="video/quicktime")||!Number.isSafeInteger(selected.durationMs)||selected.durationMs!<=0||selected.durationMs!>60000||!selected.uri.startsWith("file://"))throw Error("Unsupported highlight clip");
-   const source=new File(selected.uri);
-   if(!source.exists||source.size!==selected.size)throw Error("Clip changed");
-   temporary=new File(Paths.cache,"hoopcam-import-"+randomUUID()+(selected.type==="video/mp4"?".mp4":".mov"));
-   if(temporary.exists){temporary=null;throw Error("Working copy already exists");}
-   source.copy(temporary);
-   if(!temporary.exists||temporary.size!==selected.size)throw Error("Clip copy changed");
-   await readCurrentOwnerToken();
-   if(!active())return;
-   if(!retainVideo(temporary.uri))throw Error("Clip unavailable");
-   retained=true;
-  }catch{if(active()){setMessage("Choose an MP4 or MOV video up to 60 seconds and 50 MB, with a known duration.");if(cameraEpoch!==undefined)throw Error(ct("videoFailed"));}}
-  finally{if(temporary&&!retained)discardCameraFile(temporary.uri);lock.current=false;if(mounted.current)setBusy(false);}
+   if(selected.kind==="photo"){
+    if(!retainPhoto(selected.photo))throw Error("Photo unavailable");
+    retained=true;captureEpoch.current.invalidate();setOpen(null);
+   }else{
+    const video=selected.video;
+    if((video.type!=="video/mp4"&&video.type!=="video/quicktime")||!Number.isSafeInteger(video.durationMs)||video.durationMs!<=0||video.durationMs!>60000||!video.uri.startsWith("file://"))throw Error("Unsupported highlight clip");
+    const source=new File(video.uri);
+    if(!source.exists||source.size!==video.size)throw Error("Clip changed");
+    temporary=new File(Paths.cache,"hoopcam-import-"+randomUUID()+(video.type==="video/mp4"?".mp4":".mov"));
+    if(temporary.exists){temporary=null;throw Error("Working copy already exists");}
+    source.copy(temporary);
+    if(!temporary.exists||temporary.size!==video.size)throw Error("Clip copy changed");
+    await readCurrentOwnerToken();
+    if(!active())return;
+    if(!retainVideo(temporary.uri))throw Error("Clip unavailable");
+    retained=true;
+   }
+  }catch{if(active()){setMessage("Choose a supported photo or MP4/MOV video up to 60 seconds and 50 MB.");if(cameraEpoch!==undefined)throw Error("Library selection failed");}}
+  finally{
+   if(selected?.kind==="photo"&&!retained&&selected.photo.uri!==privatePhoto.current?.uri)discardCameraFile(selected.photo.uri);
+   if(temporary&&!retained)discardCameraFile(temporary.uri);
+   lock.current=false;if(mounted.current)setBusy(false);
+  }
  }
  function accept(epoch:number,capture:NativeCapture){
   if(capture.kind==="photo"){
@@ -426,7 +434,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const activeTool=visibleTools.find(item=>item.id===tool)?.id??(studioToolsEnabled?null:visibleTools[0]?.id??"titles");
  const canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled;
  const canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible(branded);
- const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);if(direct&&!privatePhoto.current&&!draft.current)leaveCapture();}}} onCapture={capture=>accept(open,capture)} onOpenDrafts={direct?openDrafts:undefined} onOpenGallery={purpose==="highlight"?(kind=>kind==="photo"?fromGallery(open):videoFromGallery(open)):undefined}/>:null;
+ const cameraModal=accessVerified&&open!==null?<HoopCheckCamera key={open} onClose={()=>{if(captureEpoch.current.matches(open)){captureEpoch.current.invalidate();setOpen(null);if(direct&&!privatePhoto.current&&!draft.current)leaveCapture();}}} onCapture={capture=>accept(open,capture)} onOpenDrafts={direct?openDrafts:undefined} onOpenGallery={purpose==="highlight"?(()=>anyFromGallery(open)):undefined}/>:null;
  // The native modal must not unmount review; cancellation keeps the original edits.
  if(photo&&purpose==="highlight")return <View style={{flex:1,backgroundColor:t.background}}>{!accessVerified?accessPending:null}<HoopCamPhotoStudio key={photo.uri} photo={photo} owner={owner} canPublish={canWriteFeed&&publicationReceiptsEnabled} token={readCurrentOwnerToken}
   openingCamera={busy||open!==null} preferStory={storyEntry} cameraError={message} suspended={!accessVerified||!foreground||!routeFocused} caption={photoCaption} onCaption={setPhotoCaption} onSaveDraft={async edited=>{const epoch=generation.current;await savePrivatePhotoDraft(owner,edited,photoCaption,()=>current(epoch));}} onRetake={()=>void start()} onChoosePhoto={()=>void fromGallery()} onExit={returnToCapture} onPublished={postId=>completeFeed(postId)}/>{cameraModal}</View>;
@@ -539,8 +547,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingTop:immersiveEditor?insets.top+t.spacing.lg:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
    <GlassCard style={{gap:10}}>
     <Button disabled={busy||open!==null} onPress={()=>void start()}>{busy?ft("Loading…"):"Open HoopCam"}</Button>
-    <Button secondary disabled={busy||open!==null} onPress={()=>void fromGallery()}>{messagingCopy(language).photos}</Button>
-    <Button secondary disabled={busy||open!==null} onPress={()=>void videoFromGallery()}>{ct("video")} · {messagingCopy(language).photos}</Button>
+    <Button secondary disabled={busy||open!==null} onPress={()=>void anyFromGallery()}>{messagingCopy(language).photos}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("restore")}>{ct("resumeDraft")}</Button>
     <Button secondary disabled={busy||open!==null} onPress={confirmDeleteDraft}>{ct("deleteSavedDraft")}</Button>
     <Button secondary disabled={busy||open!==null} onPress={()=>void photoDraftAction("restore")}>{ct("resumeDraft")} · {ct("photo")}</Button>

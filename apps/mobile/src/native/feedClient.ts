@@ -3,7 +3,7 @@ import { sessionIdOf, sameAuthSessionToken } from "../../../../lib/auth/mfa-core
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { requirePublicationAck } from "./publicationReceiptCore.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cleanExploreSearch, exploreFilters, matchesFeedExplore, type ExploreFilter, type ExploreTarget } from "./feedExplore.ts";
+import { mixExplorePage, cleanExploreSearch, exploreFilters, matchesFeedExplore, type ExploreFilter, type ExploreTarget } from "./feedExplore.ts";
 export const FEED_PAGE_SIZE = 20;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isFeedId = (value: string) => uuid.test(value);
@@ -239,7 +239,7 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
           .filter(row=>(target!=="mine" || (row.author_id===userId&&row.post_kind!=="story"))&&matchesFeedExplore(row,filter,clean,target));
         const current = await client.auth.getSession();
         if (controller.signal.aborted || current.error || current.data.session?.user.id !== userId || !sameAuthSessionToken(token, current.data.session.access_token)) throw new Error("Account changed. Refresh Explore");
-        return {posts,next:rows.length>FEED_PAGE_SIZE?{id:page[page.length-1].id,created_at:page[page.length-1].created_at}:null};
+        return {posts:filter==="all"&&!clean&&target==="posts"?mixExplorePage(posts):posts,next:rows.length>FEED_PAGE_SIZE?{id:page[page.length-1].id,created_at:page[page.length-1].created_at}:null};
       })(),
       new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error("Explore did not finish loading"));},12000);}),
     ]);

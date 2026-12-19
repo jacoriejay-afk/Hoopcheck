@@ -50,7 +50,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
   const confirmed=await dm.safety(safety,reason);
   if(confirmed){setNotice(safety==="report"?"Report submitted.":"Member blocked.");setSafety(null);setReason("");}
  };
- return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
+ return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
   <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
    <View style={{padding:14,gap:8,borderBottomWidth:1,borderColor:theme.border}}>
     <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
@@ -59,7 +59,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
      {dm.thread&&online?<Button secondary onPress={()=>setSafety("report")} accessibilityLabel="Report conversation">Report</Button>:null}
     </View>
     {!online?<Text accessibilityRole="alert" style={muted}>{offline?"You’re offline. Reconnect before reading or sending messages.":"Checking your account before opening messages."}</Text>:null}
-    {dm.error?<View style={{gap:5}}><Text accessibilityRole="alert" style={{color:theme.error}}>{dm.error}</Text>{online?<Button secondary onPress={()=>void dm.refresh()}>Refresh</Button>:null}</View>:null}
+    {dm.error?<View style={{gap:5}}><Text accessibilityRole="alert" style={{color:theme.error}}>{dm.error}</Text>{online?<Button secondary onPress={()=>{if(!dm.selected&&dmId(peer)&&peer!==owner){void dm.begin(peer);}else void dm.refresh();}}>Retry</Button>:null}</View>:null}
     {notice?<Text accessibilityLiveRegion="polite" style={line}>{notice}</Text>:null}
    </View>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:10}}>
