@@ -27,3 +27,7 @@ separate from first-party interests and from crash reporting. Do not add a vendo
 Before activation require an explicit lawful purpose and first-party destination,
 retention/deletion and signed permission/opt-out verification. A zero means a
 confirmed count over a defined window, never silence or a missing feed.
+
+### Native trace validation (review only)
+
+Use integer microseconds for `startup.milestone_timing` (first actual visible content or verified interactive readiness, never splash/session restore) and `render.native_frame_summary` (expected presentation slots, dropped slots, worst presented-frame interval). Inputs must come from real platform-native tracing at the target cadence, not JS timers, React renders, preload or simulator. An all-dropped or unobservable trace is an invalid summary and must be counted separately; never infer zero drops. Keep mode (for startup), platform, theme and surface cohorts separate. Retain approved release and sample/rate metadata in the reviewed aggregate protocol, not IDs/raw paths in these events. Calculate p50/p95/p99 only over sufficient accepted samples; pooled drop rate uses total dropped / total expected. The existing bucketed event remains unchanged and must not be counted again. Nothing here collects or activates telemetry.
