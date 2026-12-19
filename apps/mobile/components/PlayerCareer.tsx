@@ -47,6 +47,9 @@ export function PlayerCareer({ playerId, viewer }: { playerId: string; viewer: P
   const state = snapshot?.scope === scope ? snapshot : { rows: [], loading: true, error: "", limited: false };
   const summary = summarizeCareer(state.rows);
   const stamps = careerCountryStamps(state.rows);
+  const stampInk = t.dark ? "#FFF1E7" : "#542A20";
+  const stampBorder = t.dark ? "#FF995B" : "#B86743";
+  const stampPaper = t.dark ? "#262539" : "#FFF9EE";
   return <View style={{ gap: t.spacing.md, marginBottom: t.spacing.xl }}>
     {!state.loading && !state.error ? <View style={{ gap: t.spacing.sm }}>
       <SectionHeader>HoopMilestones · Career history</SectionHeader>
@@ -58,7 +61,21 @@ export function PlayerCareer({ playerId, viewer }: { playerId: string; viewer: P
       <SectionHeader>Career Passport · Countries</SectionHeader>
       <Text style={{ color: t.muted, ...t.type.caption }}>Countries recorded in the career history visible to your account. These are not verified travel or identity records.</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.spacing.sm }}>
-        {stamps.map(country => <View key={country} style={{ backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: t.radius.control, padding: t.spacing.sm, maxWidth: "100%" }}><Text style={{ color: t.foreground, fontWeight: "700" }}>{[countryFlag(country), country].filter(Boolean).join(" ")}</Text></View>)}
+        {stamps.map(country => {
+          const key = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+          const stops = state.rows.filter(stop => key(stop.country || "") === key(country));
+          const teams = [...new Set(stops.map(stop => stop.team_name?.trim()).filter(Boolean))];
+          const seasons = [...new Set(stops.map(stop => stop.seasons?.trim()).filter(Boolean))];
+          return <View key={country} style={{ flexBasis: "46%", flexGrow: 1, minWidth: 120, minHeight: 136, backgroundColor: stampPaper, borderWidth: 2, borderStyle: "dashed", borderColor: stampBorder, borderRadius: 17, padding: 4 }}>
+            <View style={{ flex: 1, borderWidth: 1, borderColor: t.dark ? "#714C43" : "#EAD3BD", borderRadius: 11, padding: 8, gap: 5 }}>
+              <Text style={{ color: stampInk, fontSize: 11, fontWeight: "900", letterSpacing: 1 }}>{countryFlag(country) || "🌍"}  CAREER PASSPORT</Text>
+              <Text style={{ color: stampInk, fontFamily: t.type.display.fontFamily, fontSize: 23, lineHeight: 27 }}>{country}</Text>
+              <Text style={{ color: stampInk, fontSize: 12, fontWeight: "700" }}>{teams.slice(0, 2).join(" · ")}{teams.length > 2 ? ` +${teams.length - 2} teams` : ""}</Text>
+              <Text style={{ color: stampInk, fontSize: 11, fontWeight: "700", marginTop: "auto" }}>{seasons.slice(0, 2).join(" / ") || "Season not listed"}</Text>
+              {viewer.id === playerId && stops.some(stop => !stop.is_public) ? <Text style={{ color: stampInk, fontSize: 10 }}>Includes private</Text> : null}
+            </View>
+          </View>;
+        })}
       </View>
     </View> : null}
     <SectionHeader>Career journey</SectionHeader>
