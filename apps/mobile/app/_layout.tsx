@@ -40,9 +40,9 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createForegroundHomeReset } from "../src/native/foregroundHomeReset";
+import { backgroundTimestampKey, createForegroundHomeReset, primaryRouteAfterColdStart } from "../src/native/foregroundHomeReset";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
-import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
+import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
@@ -80,6 +80,7 @@ const launchHandoff = new Keyframe({
 
 function RootLayout() {
   const router = useRouter();
+  const navigation = useNavigationContainerRef();
   const segments = useSegments();
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
@@ -102,7 +103,7 @@ function RootLayout() {
   const pathname = usePathname();
   const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; fanGroup?: string | string[]; fanPost?: string | string[]; fanComment?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
 
-  const resumeState = useRef({ owner: null as string | null, pathname, routeVersion: 0, paramsKey: "", router });
+  const resumeState = useRef({ owner: null as string | null, pathname, routeVersion: 0, paramsKey: "" });
   const resumeParamsKey = JSON.stringify(routeParams);
   useLayoutEffect(() => {
     const previous = resumeState.current;
@@ -111,18 +112,28 @@ function RootLayout() {
       pathname,
       routeVersion: previous.routeVersion + (previous.pathname !== pathname || previous.paramsKey !== resumeParamsKey ? 1 : 0),
       paramsKey: resumeParamsKey,
-      router,
     };
-  }, [pathname, resumeParamsKey, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+  }, [pathname, resumeParamsKey, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
   useEffect(() => {
     if (Platform.OS === "web") return;
     const resetOnReturn = createForegroundHomeReset();
+    let backgroundOwner: string | null = null;
     const subscription = AppState.addEventListener("change", state => {
       const current = resumeState.current;
-      if (resetOnReturn(state, Date.now(), current)) current.router.dismissTo("/dashboard");
+      const now = Date.now();
+      if (state === "background" && current.owner && !backgroundOwner) {
+        backgroundOwner = current.owner;
+        void AsyncStorage.setItem(backgroundTimestampKey(backgroundOwner), String(now)).catch(() => {});
+      } else if (state === "active" && backgroundOwner) {
+        void AsyncStorage.removeItem(backgroundTimestampKey(backgroundOwner)).catch(() => {});
+        backgroundOwner = null;
+      }
+      if (resetOnReturn(state, now, current) && navigation.isReady()) {
+        navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] });
+      }
     });
     return () => subscription.remove();
-  }, []);
+  }, [navigation]);
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(
@@ -148,10 +159,15 @@ function RootLayout() {
     // Resume a primary surface only. Never retain a post ID, a search, or a draft.
     let current = true;
     const key = "hoopcheck:last-primary-route:" + session.userId;
-    void readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null).then(saved => {
+    const activityKey = backgroundTimestampKey(session.userId);
+    void Promise.all([
+      readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null),
+      readWithDeadline(() => AsyncStorage.getItem(activityKey), 750).catch(() => null),
+    ]).then(([saved, backgrounded]) => {
       if (!current) return;
       const destination = takeDestination();
-      router.replace((destination ?? (saved === "/feed" ? "/feed" : "/dashboard")) as "/dashboard");
+      void AsyncStorage.removeItem(activityKey).catch(() => {});
+      router.replace((destination ?? primaryRouteAfterColdStart(saved, backgrounded, Date.now())) as "/dashboard");
     });
     return () => { current = false; };
   }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
