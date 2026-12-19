@@ -3,6 +3,7 @@ import {AppState,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Text,View
 import Animated,{cancelAnimation,Easing,useAnimatedStyle,useSharedValue,withTiming} from "react-native-reanimated";
 import { useSafeAreaInsets, type EdgeInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import { LinearGradient } from "expo-linear-gradient";
 import { BrandHeading } from "./BrandHeading";
 import { GlassSurface } from "./GlassSurface";
 import { Button } from "../src/primitives";
@@ -157,6 +158,8 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
     </Animated.View>:null}
     {ready&&safeToMount&&!tools&&!busy?<View style={[StyleSheet.absoluteFill,{direction:rtl?"rtl":"ltr",flexDirection:"row"}]}><StoryTapZone direction={-1} onHold={hold} onAdvance={advance}/><StoryTapZone direction={1} onHold={hold} onAdvance={advance}/></View>:null}
    </View>
+   <LinearGradient pointerEvents="none" colors={["#101013","rgba(16,16,19,0)"]}
+     style={{position:"absolute",top:0,left:0,right:0,height:paddingTop+76}} />
    <View pointerEvents={removal?"none":"box-none"} accessibilityElementsHidden={Boolean(removal)}
      importantForAccessibility={removal?"no-hide-descendants":"auto"}
      style={[StyleSheet.absoluteFill,{justifyContent:"space-between",paddingTop,paddingBottom,paddingLeft:Math.max(insets.left,screenInsets.left)+12,paddingRight:Math.max(insets.right,screenInsets.right)+12}]}>
