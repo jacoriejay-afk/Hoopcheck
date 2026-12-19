@@ -1,5 +1,6 @@
 "use client";
 
+import { directoryLeagueFacts, directoryWebsite } from "../../../../lib/directory/profile-facts";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -11,7 +12,7 @@ import TeamLogo, { type LogoBackground } from "../../../../components/TeamLogo";
 import DirectoryCorrectionLink from "../../../../components/DirectoryCorrectionLink";
 import "../../../hoopcheck-brand-team.css";
 
-type League = { id:string; name: string; country: string | null; level: string | null; logo_url: string | null };
+type League = { id:string; name: string; country: string | null; level: string | null; logo_url: string | null; season?: string | null; website?: string | null };
 type Club = { id: string; name: string; city: string | null; country: string | null; logo_url: string | null; logo_bg: LogoBackground | null };
 
 export default function WomensLeaguePage() {
@@ -38,9 +39,10 @@ export default function WomensLeaguePage() {
       throw Error("Women's league club paging limit reached");
     }
     void (async()=>{
-      const leagueResult=await supabase.from("womens_leagues").select("id,name,country,level,logo_url").eq("id", id).eq("active", true).abortSignal(controller.signal).maybeSingle();
+      const columns=process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_PARITY_COLUMNS_ENABLED==="true"?"id,name,country,level,logo_url,season,website":"id,name,country,level,logo_url";
+      const leagueResult=await supabase.from("womens_leagues").select(columns).eq("id", id).eq("active", true).abortSignal(controller.signal).maybeSingle();
       if(!active)return;
-      setLeague(leagueResult.error||leagueResult.data?.id!==id?null:leagueResult.data);
+      setLeague(leagueResult.error||leagueResult.data?.id!==id?null:leagueResult.data as League);
       if(leagueResult.error||leagueResult.data?.id!==id)return;
       try{
         const rows=await loadClubs();
@@ -69,7 +71,10 @@ export default function WomensLeaguePage() {
         {league.level && <p className="hc-team-hero-kicker">{league.level}</p>}
         <div className="actions"><Link href="/womens" className="btn dark">Browse women’s teams</Link><DirectoryCorrectionLink kind="womens/leagues" id={league.id}/></div>
       </section>
-      <section className="hero" aria-labelledby="womens-league-clubs">
+      <section className="card" aria-label="League details"><dl className="hc-team-profile-facts">{directoryLeagueFacts(league).map(fact=>{const website=fact.label==="Website"?directoryWebsite(league.website):null;return <div key={fact.label}><dt>{fact.label}</dt><dd>{website?<a href={website} target="_blank" rel="noopener noreferrer">{fact.value}</a>:fact.value||"Not listed"}</dd></div>;})}</dl></section>
+      <nav className="hc-league-profile-jumps" aria-label="League profile sections"><a href="#womens-league-history">Team history</a><a href="#womens-league-current-clubs">Current clubs</a></nav>
+      <section id="womens-league-history" className="hero"><p className="eyebrow">Team Membership History</p><h2>Teams by season</h2><p>Verified season-by-season memberships are not available in this directory. Current affiliations are listed below.</p></section>
+      <section id="womens-league-current-clubs" className="hero" aria-labelledby="womens-league-clubs">
         <p className="eyebrow">Teams in this league</p>
         <h2 id="womens-league-clubs">Professional organizations</h2>
         {clubs === null ? <p role="status">Teams could not load. Refresh the page to try again.</p> :

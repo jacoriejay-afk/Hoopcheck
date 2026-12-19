@@ -1,5 +1,6 @@
 "use client";
 
+import { directoryClubFacts, directoryLeagueHref, directoryWebsite } from "../../../lib/directory/profile-facts";
 import { readTeamReviewEligibility, teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
 
 import ShareCardButton from "../../../components/ShareCardButton";
@@ -51,6 +52,7 @@ type Team = {
   city: string | null;
   logo_url?: string | null;
   logo_bg?: "transparent" | "light" | "dark" | null;
+  website?: string | null;
 };
 
 type Coach = {
@@ -273,7 +275,7 @@ export default function TeamDetailPage() {
       } = await supabase
         .from("teams")
         .select(
-          "id, name, country, league_name, league_id, city, logo_url, logo_bg"
+          "id, name, country, league_name, league_id, city, logo_url, logo_bg, website"
         )
         .eq("id", id)
         .maybeSingle();
@@ -646,8 +648,7 @@ export default function TeamDetailPage() {
           <h2 id="hc-team-about-title">About {team.name}</h2>
           <p>{team.name} is a basketball club{team.city ? ` based in ${team.city}` : team.country ? ` based in ${team.country}` : ""}{league?.name || team.league_name ? `, competing in ${league?.name || team.league_name}` : ""}.</p>
           <dl className="hc-team-profile-facts">
-            <div><dt>League</dt><dd>{league?.name || team.league_name || "Not listed"}</dd></div>
-            <div><dt>Location</dt><dd>{[team.city,team.country].filter(Boolean).join(", ") || "Not listed"}</dd></div>
+            {directoryClubFacts({...team,league_name:league?.name||team.league_name}).map(fact=>{const leagueHref=fact.label==="League"?directoryLeagueHref("men",team.league_id):null;const website=fact.label==="Website"?directoryWebsite(team.website):null;return <div key={fact.label}><dt>{fact.label}</dt><dd>{leagueHref?<Link href={leagueHref}>{fact.value||"Open league profile"}</Link>:website?<a href={website} target="_blank" rel="noopener noreferrer">{fact.value}</a>:fact.value||"Not listed"}</dd></div>;})}
           </dl>
         </section>
         
