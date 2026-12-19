@@ -39,7 +39,7 @@ test("Shared Orange Glass chrome and owner-selected navigation use one material"
  assert.match(dock,/<GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome"/);
  assert.match(glass,/courtColors/);
  assert.match(home,/<HomeWelcomeBanner member=/);
- assert.match(read("../app/account.tsx"),/<OrangeIdentityHeader includeTopInset \/>/);
+ assert.match(read("../app/account.tsx"),/<OrangeIdentityHeader includeTopInset>/);
  assert.doesNotMatch(read("../app/account.tsx"),/<GlassSurface navigation branded court/);
  assert.match(read("../app/notifications.tsx"),/borderBottomColor:section===tab.id\?theme.accent:"transparent"/);
  assert.match(read("../app/index.tsx"),/<GlassSurface navigation branded fixedBackdrop clearChrome/);

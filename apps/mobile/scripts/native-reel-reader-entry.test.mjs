@@ -7,7 +7,8 @@ const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("native Reel watch entry uses only the existing launch switch and confirmed reader entitlement",()=>{
  for(const flag of [false,true])for(const reader of [true,false,undefined])assert.equal(canEnterNativeReels(reader,flag),flag&&reader===true);
  const home=read("components/HomeCourtside.tsx"),explore=read("components/ExploreLinks.tsx"),feed=read("app/feed.tsx");
- for(const surface of [home,explore]) {
+ assert.doesNotMatch(home,/href:\s*"\/reels"/);
+ for(const surface of [explore]) {
   assert.match(surface,/href:\s*"\/reels"/);
   assert.doesNotMatch(surface,/nativeReelSubmissionsEnabled|watchReels/);
  }

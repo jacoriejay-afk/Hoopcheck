@@ -16,6 +16,7 @@ import { AccountLanguageSetting } from "../components/AccountLanguageSetting";
 import { PublicSystemLinksSetting } from "../components/PublicSystemLinks";
 import { StaffAccessCheck } from "../components/StaffAccessCheck";
 import { BlockedAccounts } from "../components/BlockedAccounts";
+import { AdminDiscoveryEntry } from "../components/AdminDiscovery";
 import { AdminSafetyCenter } from "../components/AdminSafetyCenter";
 import { GlassAppearancePicker } from "../components/glass-appearance-picker";
 import { BottomBarSetting } from "../components/bottom-bar-setting";
@@ -134,6 +135,7 @@ export default function Settings() {
   }
   const tier=account?.tier==="premium"?"Premium":account?.tier==="pro"?"Pro":"Free";
   return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
+    <AdminDiscoveryEntry />
     <AdminSafetyCenter />
     {group(ft("Profile"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}

@@ -3,10 +3,9 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("Native Home places the editorial preview inside signed-in scroll content and retains both gated rewards shortcuts",()=>{
+test("Native Home removes planned release copy from signed-in Home and retains both gated rewards shortcuts",()=>{
  const dashboard=read("../app/dashboard.tsx");
- assert.match(dashboard,/currentAccount&&!searchOpen\?<Volume01HomePreview\/>:null/);
- assert.ok(dashboard.indexOf("<DashboardScroll")<dashboard.indexOf("<Volume01HomePreview/>"));
+ assert.doesNotMatch(dashboard,/Volume01HomePreview/);
  assert.match(dashboard,/currentAccount&&width>=400&&<Volume01Shortcut/);
  assert.match(dashboard,/currentAccount&&width<400&&<Volume01Shortcut/);
 });
