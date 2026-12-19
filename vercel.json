@@ -19,6 +19,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/private-message-requests-across-roles": false,
       "fix/feed-post-session-before-receipt": false,
       "fix/creator-reel-intake-across-roles": false,
       "fix/priority2-fan-career-tracking": false,
