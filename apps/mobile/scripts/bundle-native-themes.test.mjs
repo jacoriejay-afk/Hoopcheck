@@ -27,6 +27,8 @@ test("Tip-Off choices persist without modifying account preferences",async()=>{
   assert.equal(defaultPreferences.theme,"dark");
   for(const retired of ["system","night","playground","mixtape","midnight","orange"]) assert.equal(restorePreferences(JSON.stringify({theme:retired})).theme,"dark");
   assert.equal(themeChoiceLabel("dark","Light"),"Dark");
+  assert.equal(themeChoiceLabel("tipoff-orange","Light"),"TIP-OFF Orange");
+  assert.equal(themeIsDark("tipoff-orange"),true);
   assert.equal(themeIsDark("light"),false);
   assert.equal(themeIsDark("dark"),true);
 });

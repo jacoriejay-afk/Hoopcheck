@@ -1,3 +1,4 @@
+import { reviewBackDestination } from "../src/native/reviewBack";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { HomeCourtCacheProvider } from "../src/native/HomeCourtCache";
@@ -15,7 +16,7 @@ import { rememberDestination, takeDestination } from "../src/native/pendingDesti
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
-import { Platform, StyleSheet } from "react-native";
+import { AppState, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import Animated, { Easing, Keyframe } from "react-native-reanimated";
 import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
@@ -38,9 +39,10 @@ import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createForegroundHomeReset } from "../src/native/foregroundHomeReset";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
-import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from "expo-router";
+import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
@@ -99,6 +101,28 @@ function RootLayout() {
     ? session.userId : null;
   const pathname = usePathname();
   const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; fanGroup?: string | string[]; fanPost?: string | string[]; fanComment?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
+
+  const resumeState = useRef({ owner: null as string | null, pathname, routeVersion: 0, paramsKey: "", router });
+  const resumeParamsKey = JSON.stringify(routeParams);
+  useLayoutEffect(() => {
+    const previous = resumeState.current;
+    resumeState.current = {
+      owner: sessionReady && !session.error && !session.pendingSocialSignup ? session.userId : null,
+      pathname,
+      routeVersion: previous.routeVersion + (previous.pathname !== pathname || previous.paramsKey !== resumeParamsKey ? 1 : 0),
+      paramsKey: resumeParamsKey,
+      router,
+    };
+  }, [pathname, resumeParamsKey, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const resetOnReturn = createForegroundHomeReset();
+    const subscription = AppState.addEventListener("change", state => {
+      const current = resumeState.current;
+      if (resetOnReturn(state, Date.now(), current)) current.router.dismissTo("/dashboard");
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(
@@ -207,7 +231,7 @@ function RootLayout() {
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
             const hasHistory = Boolean(back) || navigation.canGoBack();
-            const fallback = hasHistory ? null : secondaryBack(route.name, signedIn);
+            const fallback = hasHistory ? null : (signedIn ? reviewBackDestination(route.name, route.params) : null) ?? secondaryBack(route.name, signedIn);
             const onBack = hasHistory ? () => navigation.goBack() : fallback ? () => router.replace(fallback) : undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
               <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} overlay={usesFloatingDetailHeader(route.name,Platform.OS)} onBack={onBack}/>;
@@ -230,7 +254,7 @@ function RootLayout() {
         <Stack.Screen name="notifications" options={{ title: "Alerts", headerShown: false }} />
         <Stack.Screen name="messages" options={{ title: "HoopChat", headerShown: false }} />
         <Stack.Screen name="feed-welcome" options={{ title: "HoopFeed Welcome" }} />
-        <Stack.Screen name="hoopgroups" options={{ title: "HoopGroups Communities" }} />
+        <Stack.Screen name="hoopgroups" options={{ title: "HoopGroups" }} />
         <Stack.Screen name="hoopgroups/[slug]" options={{ title: "HoopGroup" }} />
         <Stack.Screen name="feed" options={({route})=>({headerShown:false,...feedDetailStackMotion(route.params,Platform.OS,reduced)})} />
         <Stack.Screen name="fan-feed" options={{ headerShown: false }} />
@@ -254,6 +278,7 @@ function RootLayout() {
         <Stack.Screen name="account/career-following" options={{ title: "Career following" }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "Creator Studio · Reels" }} />
         <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam", animation: "none" }} />
+        <Stack.Screen name="account/admin" options={{ title: "Admin Control Center" }} />
         <Stack.Screen name="account/owner-hq" options={{ title: "Owner HQ" }} />
         <Stack.Screen name="account/ambassador-hq" options={{ title: "Ambassador HQ" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
@@ -302,6 +327,25 @@ function AppRoot() {
   const [fontReady] = useFonts(launchFonts);
   const [editorialReady] = useFonts(editorialFonts);
   return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><TipOffChromeClock><RootLayout /></TipOffChromeClock></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
+}
+
+const reportedRenderErrors = new WeakSet<Error>();
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const dark = useColorScheme() === "dark";
+  const fg = dark ? "#f7f7f7" : "#191919";
+  useEffect(() => {
+    if (reportedRenderErrors.has(error)) return;
+    reportedRenderErrors.add(error);
+    Sentry.captureException(error);
+  }, [error]);
+  return (
+    <View onLayout={hideNativeSplash} style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 12, backgroundColor: dark ? "#191919" : "#f7f7f7" }}>
+      <Text accessibilityRole="alert" style={{ color: fg, fontSize: 18, fontWeight: "700", textAlign: "center" }}>HoopCheck couldn’t open this screen.</Text>
+      <Pressable accessibilityRole="button" onPress={() => void retry()} style={({ pressed }) => ({ paddingHorizontal: 16, minHeight: 44, justifyContent: "center", opacity: pressed ? 0.65 : 1 })}>
+        <Text style={{ color: fg, fontWeight: "700" }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 export default Sentry.wrap(AppRoot);

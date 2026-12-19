@@ -51,8 +51,8 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
   Stack.Screen = "Screen";
   const imports = name => {
     if (name.endsWith("/native/readDeadline")) return { readWithDeadline: async read=>read() };
-    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useCallback: f => f };
-    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
+    if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f };
+    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: { addEventListener: () => ({ remove() {} }) }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
     if (name === "expo-font") return { useFonts: () => [fontsLoaded, null] };
@@ -97,6 +97,8 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/primitives")) return { GlassCard: "GlassCard", Input: "Input", Button: "Button", SectionHeader: "SectionHeader" };
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
+    if (name.endsWith("/native/reviewBack")) return compile("src/native/reviewBack.ts", dependency => { throw Error("Unexpected review Back dependency "+dependency); });
+    if (name.endsWith("/native/foregroundHomeReset")) return compile("src/native/foregroundHomeReset.ts", dependency => { throw Error("Unexpected resume dependency "+dependency); });
     if (name.endsWith("/native/feedDetailNavigation")) return compile("src/native/feedDetailNavigation.ts",dependency=>{throw Error("Unexpected feed detail dependency "+dependency);});
     if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
     if (name.endsWith("/native/recoveryEmail")) return compile("src/native/recoveryEmail.ts", require);

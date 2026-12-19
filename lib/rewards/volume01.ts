@@ -1,4 +1,12 @@
 /** Shared web / Expo contract. The database is the only authority for grants and balances. */
+export const VOLUME01_PREVIEW = {
+ description: "HoopCheck’s first 90-day season. Earn HoopPoints through eligible activity, build a HoopStreak with daily check-ins, and track your milestones in HoopPass.",
+ status: "Season preview · earning and redemption are currently closed.",
+ activityNote: "HoopReels and verified Arena rewards will open separately.",
+ collectionNote: "Seasonal badges are separate from Founder, Premium and verified status.",
+ shopNote: "Membership offers, merchandise and partner rewards are planned for later.",
+ pointsNote: "HoopPoints are non-transferable, have no cash value and do not change membership access.",
+} as const;
 export const MILESTONES = [
  {id:"rookie",days:3,label:"Rookie",bonus:"100 HP"},
  {id:"tipoff",days:7,label:"Tip-Off",bonus:"Limited-edition badge"},

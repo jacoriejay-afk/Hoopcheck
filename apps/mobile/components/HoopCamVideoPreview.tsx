@@ -27,6 +27,7 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
     });
    };
    const remove:(()=>void)[]=[];
+   let handedToView=false;
    try{
     player.loop=false;
     player.volume=Number.isFinite(volumeRef.current)?Math.max(0,Math.min(1,volumeRef.current)):1;
@@ -44,6 +45,8 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
     // replaceAsync is settled even when the user navigates away immediately.
     await player.replaceAsync(uri);
     if(bound()){
+     // From this point a VideoView may attach, even before this callback returns.
+     handedToView=true;
      activePlayer.current={uri,player};
      setOwned({uri,player});
      report();
@@ -54,9 +57,9 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
     }
    }catch{if(bound())callbacks.current.onFailure();}
    finally{
-    // The view may still be attached when setup fails. Never release it
-    // under a mounted VideoView or run late player operations on a new clip.
-    await detached;
+    // Only an installed player has a VideoView to detach. A failed source
+    // load otherwise blocks every queued preview until its error UI unmounts.
+    if(handedToView)await detached;
     for(const unsubscribe of remove)try{unsubscribe();}catch{/* Native emitter already unavailable. */}
     pause?.();
     try{player.release();}catch{/* Native player already unavailable. */}
