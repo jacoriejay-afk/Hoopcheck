@@ -17,6 +17,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/polish-existing-readable-accent-tokens": false,
       "fix/native-hoopstories-photo-experience": false,
       "fix/native-themed-startup-logo": false,
       "fix/private-message-requests-across-roles": false,
