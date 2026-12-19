@@ -117,7 +117,7 @@ async function sample(browser, origin, scenario, capture) {
         await page.screenshot({ path: path.join(output, `${origin.port}-search.png`) });
         await page.getByRole("tab", { name: "Home", exact: true }).click();
         await page.getByRole("link", { name: "Open HoopGroups communities", exact: true }).click();
-        await page.getByRole("heading", { name: "HoopGroups Communities", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "HoopGroups", exact: true }).waitFor();
         await page.screenshot({ path: path.join(output, `${origin.port}-hoopgroups.png`) });
       }
     }

@@ -35,7 +35,7 @@ test("new owner appearance controls do not bypass the independent HoopGroups rol
 test("group visuals come from approved fixed choices, not unmoderated image URLs",()=>{
   const groups=read("../components/HoopGroupsChannels.tsx");
   assert.match(groups,/emblem\(space\.icon_key\)/);
-  assert.match(groups,/accent\(selected\?\.accent_color\|\|"orange"\)/);
+  assert.match(groups,/accent\(selected\.accent_color\)/);
   assert.match(groups,/accessibilityRole="radio"/);
   assert.match(groups,/managing\?"Close group settings":"Manage group appearance"/);
   assert.doesNotMatch(groups,/upload.*banner|banner_url|cover_url/i);
