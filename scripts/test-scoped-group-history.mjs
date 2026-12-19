@@ -1,6 +1,18 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {requestScopedHistory} from "../lib/team-hq/scoped-group-history.mjs";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
+// Hosted web CI runs Node 20. Execute the same shared session policy as the
+// application, rather than requiring Node to import its TypeScript directly.
+const asModule = source => "data:text/javascript;base64," + Buffer.from(source).toString("base64");
+const sessionSource = readFileSync(new URL("../lib/auth/mfa-core.ts", import.meta.url), "utf8");
+const sessionModule = asModule(ts.transpileModule(sessionSource, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+const historySource = readFileSync(new URL("../lib/team-hq/scoped-group-history.mjs", import.meta.url), "utf8");
+assert.ok(historySource.includes('"../auth/mfa-core.ts"'));
+const historyFile = new URL("../lib/team-hq/scoped-group-history.mjs", import.meta.url);
+const executable = historySource.replace('"../auth/mfa-core.ts"', JSON.stringify(sessionModule))
+  .replace(/from "(\.\/[^"]+\.mjs)"/g, (_, specifier) => "from " + JSON.stringify(new URL(specifier, historyFile).href));
+const {requestScopedHistory} = await import(asModule(executable));
 const userId="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222",clubId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",groupId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",postId="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const scope={directory:"women",clubId},membership={...scope,groupId,userId,member:true},base={...scope,groupId,userId},row={id:postId,authorId:other,body:"Fixture text",createdAt:"2026-12-10T12:00:00.123456+00:00"};
 const response={...base,posts:[row]};
