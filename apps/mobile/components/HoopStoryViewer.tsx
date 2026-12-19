@@ -1,7 +1,11 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {AppState,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,type PanResponderInstance} from "react-native";
 import Animated,{cancelAnimation,Easing,useAnimatedStyle,useSharedValue,withTiming} from "react-native-reanimated";
-import {SafeAreaView} from "react-native-safe-area-context";
+import { useSafeAreaInsets, type EdgeInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
+import { BrandHeading } from "./BrandHeading";
+import { GlassSurface } from "./GlassSurface";
+import { Button } from "../src/primitives";
 import {Ionicons} from "@expo/vector-icons";
 import {useMotionSetting} from "../src/motion/Provider";
 import {useEntryTheme} from "../src/theme";
@@ -27,11 +31,15 @@ function StoryIcon({name,label,action,disabled=false}:{name:keyof typeof Ionicon
  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{disabled}} onPress={action}
   style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:"rgba(20,20,20,.78)",opacity:disabled ? .4 : 1}}><Ionicons name={name} size={23} color="#fff"/></Pressable>;
 }
-type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;now:number;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode;renderPrivateReply?:(active:boolean)=>ReactNode};
+type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;now:number;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode;screenInsets:EdgeInsets;removal?:{cancel:()=>void;confirm:()=>void};renderPrivateReply?:(active:boolean)=>ReactNode};
 
-export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack,move,moveAccount,onClose,children,renderPrivateReply}:Props) {
+export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy,now,canGoBack,move,moveAccount,onClose,children,screenInsets,removal,renderPrivateReply}:Props) {
  const reduced=useMotionSetting(),theme=useEntryTheme(),{language}=useNativeLanguage(),{height}=useWindowDimensions();
  const rtl=nativeDirection(language)==="rtl";
+ const insets = useSafeAreaInsets();
+ const paddingTop = Math.max(insets.top, screenInsets.top) + 8;
+ const paddingBottom = Math.max(insets.bottom, screenInsets.bottom) + 8;
+ const busy = operationBusy || Boolean(removal);
  const [ready,setReady]=useState(false),[paused,setPaused]=useState(false),[held,setHeld]=useState(false),[dragging,setDragging]=useState(false),[tools,setTools]=useState(false),[muted,setMuted]=useState(true);
  const [foreground,setForeground]=useState(()=>AppState.currentState==="active"||Platform.OS==="web"&&AppState.currentState==null);
  const [expired,setExpired]=useState(()=>storyExpiryRemaining(current.expires_at,Date.now())===0);
@@ -140,14 +148,18 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
  const name=current.author_id===uid?"Your Story":current.profiles?.display_name||"HoopCheck member";
  if(expired)return <View accessibilityViewIsModal style={{flex:1,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",gap:12}}><Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>This Story has expired.</Text><StoryIcon name="close" label="Close Story" action={onClose}/></View>;
  return <View accessibilityViewIsModal testID="hoopstories-viewer" style={{flex:1,backgroundColor:"#090909"}}>
-   <View style={StyleSheet.absoluteFill} {...swipeHandlers}>
+   <StatusBar style="light" />
+   <View style={StyleSheet.absoluteFill} {...swipeHandlers}
+     accessibilityElementsHidden={Boolean(removal)} importantForAccessibility={removal?"no-hide-descendants":"auto"}>
     {safeToMount?<Animated.View style={[StyleSheet.absoluteFill,mediaStyle]}>
      <FeedMedia userId={uid} postId={current.id} reference={current.video_url||current.image_url} video={video} enabled story height={height}
       onStoryReady={markReady} onStoryFailure={markFailed} onStoryDisplayed={markDisplayed} storyVideoControls={videoControls}/>
     </Animated.View>:null}
-    {ready&&safeToMount&&!tools?<View style={[StyleSheet.absoluteFill,{direction:rtl?"rtl":"ltr",flexDirection:"row"}]}><StoryTapZone direction={-1} onHold={hold} onAdvance={advance}/><StoryTapZone direction={1} onHold={hold} onAdvance={advance}/></View>:null}
+    {ready&&safeToMount&&!tools&&!busy?<View style={[StyleSheet.absoluteFill,{direction:rtl?"rtl":"ltr",flexDirection:"row"}]}><StoryTapZone direction={-1} onHold={hold} onAdvance={advance}/><StoryTapZone direction={1} onHold={hold} onAdvance={advance}/></View>:null}
    </View>
-   <SafeAreaView pointerEvents="box-none" style={[StyleSheet.absoluteFill,{justifyContent:"space-between",paddingHorizontal:12}]}>
+   <View pointerEvents={removal?"none":"box-none"} accessibilityElementsHidden={Boolean(removal)}
+     importantForAccessibility={removal?"no-hide-descendants":"auto"}
+     style={[StyleSheet.absoluteFill,{justifyContent:"space-between",paddingTop,paddingBottom,paddingLeft:Math.max(insets.left,screenInsets.left)+12,paddingRight:Math.max(insets.right,screenInsets.right)+12}]}>
     <View pointerEvents="box-none" style={{gap:6}}>
      <View accessible accessibilityLabel={`Story ${activeIndex+1} of ${segments.length}`} style={{direction:rtl?"rtl":"ltr",flexDirection:"row",gap:3,paddingTop:5}}>
       {segments.map((row,index)=><View key={row.id} style={{flex:1,height:3,borderRadius:2,backgroundColor:"rgba(255,255,255,.42)",overflow:"hidden"}}>
@@ -166,10 +178,10 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
       </View>
       {video?<StoryIcon name={muted?"volume-mute":"volume-high"} label={muted?"Unmute Story":"Mute Story"} action={()=>setMuted(value=>!value)}/>:null}
       <StoryIcon name={paused?"play":"pause"} label={paused?"Resume Story":"Pause Story"} action={()=>setPaused(value=>!value)}/>
-      <StoryIcon name="close" label="Close Story" action={onClose}/>
+      <StoryIcon name="close" label="Close Story" action={onClose} disabled={busy}/>
      </View>
     </View>
-    <View pointerEvents="box-none" style={{gap:8,paddingBottom:8}}>
+    <View pointerEvents="box-none" style={{gap:8}}>
      {message?<Text accessibilityLiveRegion="polite" style={{borderRadius:14,padding:10,backgroundColor:"rgba(20,20,20,.78)",color:"#fff"}}>{message}</Text>:null}
      {current.body?<Text numberOfLines={5} style={{borderRadius:14,padding:10,backgroundColor:"rgba(20,20,20,.78)",color:"#fff"}}>{current.body}</Text>:null}
      {renderPrivateReply?.(tools&&safeToMount&&!busy)}
@@ -180,6 +192,27 @@ export function HoopStoryViewer({message,uid,current,segments,busy,now,canGoBack
       <StoryIcon name="chevron-forward" label="Next Story" action={()=>advance(1)} disabled={busy}/>
      </View>
     </View>
-   </SafeAreaView>
+   </View>
+   {removal?<View accessibilityViewIsModal testID="story-remove-confirmation" onAccessibilityEscape={operationBusy?undefined:removal.cancel}
+     style={[StyleSheet.absoluteFill,{backgroundColor:"rgba(8,8,10,.70)",justifyContent:"flex-end",paddingHorizontal:16,paddingTop,paddingBottom}]}>
+     <GlassSurface solid style={{borderRadius:theme.radius.hero,borderColor:theme.border,borderWidth:1,borderTopColor:theme.accent,borderTopWidth:2}}>
+      <ScrollView style={{maxHeight:Math.max(160,height-paddingTop-paddingBottom)}} contentContainerStyle={{padding:theme.spacing.lg,gap:12}}>
+       <View style={{alignSelf:"flex-start",padding:9,borderRadius:theme.radius.control,backgroundColor:theme.errorSurface}}>
+        <Ionicons accessible={false} name="trash-outline" size={21} color={theme.error}/>
+       </View>
+       <BrandHeading accessibilityRole="header" size="page">Remove your Story?</BrandHeading>
+       <Text style={{...theme.type.body,color:theme.muted}}>This removes it from HoopStories.</Text>
+       {message?<Text accessibilityRole="alert" style={{color:theme.error}}>{message}</Text>:null}
+       <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+        <Button secondary disabled={operationBusy} style={{flexGrow:1,minWidth:110}} onPress={removal.cancel}>Cancel</Button>
+        <Pressable accessibilityRole="button" accessibilityState={{disabled:operationBusy,busy:operationBusy}} disabled={operationBusy}
+          onPress={removal.confirm} style={({pressed})=>({flexGrow:1,minWidth:132,minHeight:theme.touch.prominent,justifyContent:"center",alignItems:"center",
+            paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:theme.errorSurface,borderWidth:1,borderColor:theme.error,opacity:pressed?.7:1})}>
+         <Text style={{...theme.type.body,fontWeight:"700",color:theme.error,textAlign:"center"}}>{operationBusy?"Removing…":"Remove Story"}</Text>
+        </Pressable>
+       </View>
+      </ScrollView>
+     </GlassSurface>
+   </View>:null}
  </View>;
 }

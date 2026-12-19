@@ -7,6 +7,8 @@ import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroup
 import {PrivateGroupChat,privateNativeGroupsEnabled} from "../components/chat/PrivateGroupChat";
 import {isAcceptedGroupContact} from "../../../lib/hoopgroups/private-chat";
 import {ChatCameraPhoto} from "../components/chat/ChatCameraPhoto";
+import { storyPhotoHandoff } from "../src/native/storyPhotoHandoff";
+import { prepareStoryPhoto, storyPhotoFile } from "../src/native/storyPhotoTransfer";
 import {File} from "expo-file-system";
 import {discardCameraFile,isCameraCacheFile} from "../src/native/cameraCapture";
 import type {Photo} from "../src/native/mediaTypes";
@@ -131,13 +133,20 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   const {compactThread,toolsMaxHeight}=socialSurfaceLayout(width,height,fontScale);
   const haptic = useHaptics();
   const router = useRouter();
-  const params=useLocalSearchParams<{thread?:string|string[];conversation?:string|string[];groupNotice?:string|string[]}>();
+  const params=useLocalSearchParams<{thread?:string|string[];conversation?:string|string[];groupNotice?:string|string[];storyPhoto?:string|string[]}>();
   const privateNotice=privateNativeGroupNotificationsEnabled&&!embedded?privateGroupNoticeEvent(params.groupNotice,params.thread,params.conversation):null;
   const threadHint=embedded||params.groupNotice!==undefined||params.thread!==undefined&&params.conversation!==undefined?null:parseChatThread(params.conversation??params.thread);
   const consumedLink=useRef<string|null>(null);
   const linkedDestination=useRef<{id:string;owner:string}|null>(null);
   const { offline } = useNetwork();
   const [userId, setUserId] = useState("");
+  const storyTicket = !embedded && hoopChatAttachmentsEnabled ? parseChatThread(params.storyPhoto) : null;
+  const storyPhoto = storyTicket && userId ? storyPhotoHandoff.read(storyTicket,userId) : null;
+  function clearStoryTicket() {
+    if (!storyTicket) return;
+    storyPhotoHandoff.clear(storyTicket,userId);
+    router.setParams({storyPhoto:""});
+  }
   const [requests, setRequests] = useState<ContactRequest[]>([]);
   const inboxPages=useRef(1);
   const [appliedServerQuery,setAppliedServerQuery]=useState("");
@@ -162,10 +171,11 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   const [filter,setFilter] = useState<"all"|"unread"|"requests"|"groups"|"archived">("all");
   const [refreshing,setRefreshing] = useState(false);
   const [toolsScope,setToolsScope] = useState("");
-  const pendingMedia=useRef<{row:OutgoingAttachmentMessage;bytes:ArrayBuffer;captionDraft:string|null;cameraUri?:string}|null>(null);
+  const pendingMedia=useRef<{row:OutgoingAttachmentMessage;bytes:ArrayBuffer;captionDraft:string|null;cameraUri?:string;disposePreview?:()=>void}|null>(null);
   const discardPendingMedia=useCallback(()=>{
     const value=pendingMedia.current;pendingMedia.current=null;
     if(value?.cameraUri)discardCameraFile(value.cameraUri);
+    value?.disposePreview?.();
   },[]);
   useEffect(()=>discardPendingMedia,[discardPendingMedia]);
   const [retryMedia,setRetryMedia]=useState<{owner:string;thread:string;preview?:string;attempted:boolean}|null>(null);
@@ -255,13 +265,14 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     void load();
     return () => {
       focused.current = false;consumedLink.current=null;linkedDestination.current=null;
+      if (pendingMedia.current?.disposePreview) {discardPendingMedia();setRetryMedia(null);}
       if (reloadTimer.current !== null) clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
       generation.current++;inboxLoading.current=false;
       setServerUnread(null);inboxPages.current=1;setInboxMore(false);setInboxLimit(false);serverQuery.current="";setAppliedServerQuery("");cursorStack.current=[null];setNextCursor(null);setServerPage(1);setAllUnread(null);
       setRequests([]); setMessages([]); setContacts({}); setUserId(""); setSelectedId(""); setOpenedId(""); setSearch(""); setReplyTarget(null); setForwardSelection(null); setThreadPage(null); setThreadError(null); historyRequest.current++; historyPaging.current=false; setHistoryBusy(false);
     };
-  }, [load,setReplyTarget]));
+  }, [load,setReplyTarget,discardPendingMedia,setRetryMedia]));
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -600,6 +611,34 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     })();
     return true;
   }
+  async function attachStoryPhoto() {
+    if (!storyPhoto || !storyTicket || !selected || selected.status !== "accepted" || !opened || !currentPage
+      || sending || offline || mutationLocked.current || pendingMedia.current) return;
+    const revision = generation.current, thread = selected.id, peer = peerId(selected);
+    const active = () => revision === generation.current && authIdentity.current === userId
+      && focused.current && AppState.currentState === "active" && storyPhotoHandoff.read(storyTicket,userId) === storyPhoto;
+    mutationLocked.current=true;setSending(true);setError("");
+    let preview: ReturnType<typeof storyPhotoFile> | undefined;
+    try {
+      const bytes = await withHoopChatDeadline(async signal => {
+        await verifyChatPeer(userId,peer,signal);
+        return prepareStoryPhoto(storyPhoto,signal,active);
+      });
+      if (!active()) return;
+      const row = prepareAttachmentMessage({requestId:thread,senderId:userId,caption:draft.trim()?draft:undefined,
+        descriptor:{mime:"image/jpeg",sizeBytes:bytes.byteLength},createId:randomUUID});
+      preview = storyPhotoFile(bytes);
+      pendingMedia.current={row,bytes,captionDraft:draft,disposePreview:preview.dispose};
+      setRetryMedia({owner:userId,thread,preview:preview.uri,attempted:false});
+      preview=undefined;
+      setToolsScope(threadScope);
+      clearStoryTicket();
+    } catch {
+      if (revision===generation.current && focused.current) setError("Couldn’t attach the Story photo. Check the conversation and try again.");
+    } finally {
+      preview?.dispose();mutationLocked.current=false;setSending(false);
+    }
+  }
   async function sendVoice(descriptor:{kind:"image"|"file"|"voice";mime:string;sizeBytes:number;durationMs?:number},uri:string){
     if(!selected||selected.status!=="accepted"||!opened||sending||offline||mutationLocked.current||pendingMedia.current)return;
     mutationLocked.current=true;setSending(true);setError("");
@@ -826,6 +865,10 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
           onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1,borderRadius:22,backgroundColor:effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:effectiveFilter===key?theme.accent:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("All"):words[key])}}>{key==="all"?ft("All"):words[key]}</Text></Pressable>)}
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{error}</Text>:null}
+      {!opened&&storyPhoto?<View style={{padding:12,gap:5,backgroundColor:theme.accentSurface,borderRadius:theme.radius.control}}>
+        <Text style={{color:theme.foreground,fontWeight:"700"}}>Choose a conversation for your Story photo</Text>
+        <Button secondary onPress={clearStoryTicket}>Cancel photo</Button>
+      </View>:null}
       {loading&&!visibleThreads.length?<ContentLoadingPlaceholder variant="inbox" label="Loading conversations…" />:null}
       {!opened&&!embedded&&nativeBasicDmEnabled?<Button secondary onPress={()=>router.push({pathname:"/messages",params:{dm:"1"}})}>Direct Messages</Button>:null}
       {offline?<Text style={{color:theme.muted}}>Reconnect to view or send messages.</Text>:null}
@@ -854,6 +897,10 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
 
     {opened&&jumpVisible?<Pressable accessibilityRole="button" accessibilityLabel={words.latest} onPress={()=>scrollToLatest(true)} style={{alignSelf:"center",minHeight:44,paddingHorizontal:13,marginBottom:5,borderRadius:22,backgroundColor:theme.accentSurface,flexDirection:"row",alignItems:"center",gap:6}}><Ionicons accessible={false} name="arrow-down" size={16} color={theme.accentText}/><Text style={{color:theme.accentText,...type("action",words.latest)}}>{words.latest}</Text></Pressable>:null}
     {opened&&selected?.status==="accepted"?<View testID="hoopchat-pinned-composer" style={{gap:5,paddingHorizontal:12,paddingTop:5,paddingBottom:embedded?14:8,backgroundColor:theme.background,borderTopWidth:1,borderTopColor:theme.border}}>
+          {storyPhoto?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+            <Button disabled={sending||offline||!currentPage||Boolean(retryMedia)} onPress={()=>void attachStoryPhoto()}>Attach Story photo</Button>
+            <Button secondary disabled={sending} onPress={clearStoryTicket}>Cancel photo</Button>
+          </View>:null}
           {structuredReplies&&replyTarget?.scope===threadScope?<View style={{gap:4}}><Text style={{color:theme.muted}}>{replyId?"Reply linked to a message":"Reply target unavailable"}</Text><Button secondary disabled={sending} onPress={()=>setReplyTarget(null)}>{copy.removeReply}</Button></View>:null}
           <ChatTypingBasketball active={motionActive && Boolean(draft.trim()) && !sending} />
           <ChatTypingBasketball active={typingEnabled&&peerTyping&&motionActive&&!offline} remote label={`${name(selected)} is typing…`} />
