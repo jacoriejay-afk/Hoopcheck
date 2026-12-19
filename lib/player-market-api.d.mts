@@ -7,5 +7,7 @@ export function executeMarketRequest(input:{
  token:string;
  payload:unknown;
  authenticate:(token:string)=>Promise<MarketVerifiedCaller|null>;
+ confirmScoutRead?:(token:string)=>Promise<boolean>;
  execute:(token:string,operation:MarketOperation)=>Promise<{data:unknown;error?:unknown}>;
 }):Promise<MarketApiResult>;
+

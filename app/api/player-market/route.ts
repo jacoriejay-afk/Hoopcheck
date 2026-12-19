@@ -71,8 +71,9 @@ export async function POST(request:Request){
   if(!hasActiveMarketPremium(membership.data))return accessDenied("premium");
   return {authenticated:true as const,role:profile.data.account_type,owner:data.user.id};
  }
+ const scoutBoardEnabled=()=>process.env.PLAYER_MARKET_SCOUT_BOARD_ENABLED==="true";
  const result=await executeMarketRequest({
-  enabled,scoutBoardEnabled:process.env.PLAYER_MARKET_SCOUT_BOARD_ENABLED==="true",token,payload,
+  enabled,scoutBoardEnabled:scoutBoardEnabled(),token,payload,
   authenticate:async (jwt:string)=>{
    state.initiating=await authorize(jwt);return state.initiating;
   },
@@ -81,6 +82,11 @@ export async function POST(request:Request){
    if(signal.aborted||!state.initiating||!current||current.owner!==state.initiating.owner||current.role!==state.initiating.role)return {data:null,error:"Authorization changed"};
    return client.rpc("player_market_execute",{p_operation:operation});
   },
+  confirmScoutRead:async(jwt:string)=>{
+   if(!scoutBoardEnabled()||signal.aborted||!state.initiating)return false;
+   const current=await authorize(jwt);
+   return scoutBoardEnabled()&&!signal.aborted&&!!current&&current.owner===state.initiating.owner&&current.role===state.initiating.role;
+  },
  });
  if(signal.aborted)return deny(503,"Market request could not be confirmed. Refresh before retrying.","unconfirmed");
  if(state.failure)return denyAccess(state.failure);
@@ -88,3 +94,4 @@ export async function POST(request:Request){
  if(result.status===503)return deny(503,"Player Market could not confirm this request. Refresh before retrying.","unconfirmed");
  return NextResponse.json(result.body,{status:result.status,headers});
 }
+

@@ -34,7 +34,7 @@ test("Scout and Board require expected fields, a bounded page and no duplicate p
 test("independent flag and live recruiter role are checked before database execution",async()=>{
  let calls=0;
  const execute=async()=>{calls++;return {data:[saved]};};
- const input={payload:board,token:"token",enabled:true,authenticate:async()=>({authenticated:true,role:"scout"}),execute};
+ const input={payload:board,token:"token",enabled:true,authenticate:async()=>({authenticated:true,role:"scout"}),execute,confirmScoutRead:async()=>true};
  assert.equal((await executeMarketRequest(input)).status,503);
  assert.equal((await executeMarketRequest({...input,scoutBoardEnabled:true,authenticate:async()=>({authenticated:true,role:"player"})})).status,403);
  assert.equal(calls,0);
@@ -58,3 +58,22 @@ test("scouting contact uses only the existing HoopChat consent path and a curren
  assert.equal(exports.marketRequestEntry(scope,{...row,expires_at:"2020-01-01"},controls,now),null);
  assert.equal(exports.marketRequestEntry(scope,{...row,player_id:owner},controls,now),null);
 });
+
+test("new private reads require same-bearer confirmation after the RPC settles",async()=>{
+ let executed=false;
+ const input={enabled:true,scoutBoardEnabled:true,token:"fixture-bearer",payload:board,
+  authenticate:async()=>({authenticated:true,role:"scout"}),
+  execute:async()=>{executed=true;return {data:[saved]};}};
+ for(const confirmScoutRead of [undefined,async token=>{assert.equal(token,"fixture-bearer");assert.equal(executed,true);return false;}]){
+  executed=false;
+  const result=await executeMarketRequest({...input,confirmScoutRead});
+  assert.equal(result.status,403);
+  assert.doesNotMatch(JSON.stringify(result.body),/Pro Hooper|saved_at/);
+ }
+ const result=await executeMarketRequest({...input,confirmScoutRead:async()=>true});
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body,{ok:true,data:[saved]});
+ const route=readFileSync(new URL("../app/api/player-market/route.ts",import.meta.url),"utf8");
+ assert.match(route,/confirmScoutRead:async[\s\S]*?authorize\(jwt\)[\s\S]*?scoutBoardEnabled\(\)&&!signal\.aborted&&!!current&&current\.owner===state\.initiating\.owner&&current\.role===state\.initiating\.role/);
+});
+
