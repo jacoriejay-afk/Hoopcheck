@@ -224,7 +224,7 @@ export default function DashboardScreen() {
           </View>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} onPress={signOut} disabled={busy}
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
-            <Text style={[styles.rowLabel, { color: theme.accent }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
+            <Text style={[styles.rowLabel, { color: theme.accentText }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
           </Pressable></>:null}
           </View>
         </View>
