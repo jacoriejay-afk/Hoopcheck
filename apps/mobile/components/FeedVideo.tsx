@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
 import { VideoView, useVideoPlayer, type VideoPlayer } from "expo-video";
+import { HoopFeedPlayback } from "./HoopFeedPlayback";
 
 /** expo-video exposes native player configuration via imperative setters. */
 function configureFeedPlayback(player:VideoPlayer,loop:boolean,autoplay:boolean) {
@@ -18,7 +19,17 @@ function configureFeedPlayback(player:VideoPlayer,loop:boolean,autoplay:boolean)
  * Replacing it on every viewability change caused a visible black flash and
  * rewound the stream when scrolling between reels.
  */
-export function FeedVideo({ uri, enabled, loop, autoplay = false, onFailure, height, previewVolume=1, editingOverlay=false }: { editingOverlay?:boolean;previewVolume?:number;height: number; uri: string | null; enabled: boolean; loop: boolean; autoplay?: boolean; onFailure: () => void }) {
+type FeedVideoProps = { editingOverlay?:boolean;previewVolume?:number;height: number; uri: string | null; enabled: boolean; loop: boolean; autoplay?: boolean; onFailure: () => void; hoopFeedPlayer?: boolean };
+
+export function FeedVideo(props: FeedVideoProps) {
+  if (props.hoopFeedPlayer) {
+    return props.uri && props.enabled ? <HoopFeedPlayback key={props.uri} uri={props.uri} height={props.height}
+      autoplay={props.loop || props.autoplay === true} loop={props.loop} onFailure={props.onFailure} /> : null;
+  }
+  return <PreviewVideo {...props} />;
+}
+
+function PreviewVideo({ uri, enabled, loop, autoplay = false, onFailure, height, previewVolume=1, editingOverlay=false }: FeedVideoProps) {
   const player = useVideoPlayer(null, value => configureFeedPlayback(value,loop,autoplay));
   const readyUri = useRef<string | null>(null);
   const shouldAutoPlay = loop || autoplay;
