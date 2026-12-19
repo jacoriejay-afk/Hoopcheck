@@ -18,6 +18,8 @@
       "polish/connected-social-experience": false,
       "main": false,
       "fix/native-home-profile-front-page": false,
+      "fix/player-market-trading-cards": false,
+      "fix/account-bootstrap-deadlines": false,
       "fix/build30-creator-publication-recovery": false,
       "fix/native-hoopstories-photo-experience": false,
       "fix/native-themed-startup-logo": false,
