@@ -29,7 +29,7 @@ test("native does not reset navigation and warm revalidation retains the authent
  assert.doesNotMatch(layout,/navigation\.resetRoot/);
  assert.match(layout,/destination \?\? primaryRouteAfterColdStart/);
  assert.match(lock,/lockScreenRequired\([^\n]+\) \|\| securityPending/);
- assert.match(lock,/warmSecurityCheck \? <ActivityIndicator/);
+ assert.match(lock,/warmSecurityCheck && !brandAuthSkeleton \? <ActivityIndicator/);
  assert.match(lock,/security.phase === "challenge"[^\n]*<MfaChallenge/);
 });
 test("a cold start restores only safe primary destinations regardless of absence duration",()=>{

@@ -240,9 +240,9 @@ test("only rendered authorized exact Story media can create a private viewed rec
 test("the authorized rail preserves one Your Story tile and exposes scoped retry and creation",()=>{
  const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8");
  assert.match(rail,/orderStoryRail\(authors,uid,firstUnseen\)/);
- assert.match(rail,/data=\{network\}[^\n]*ListHeaderComponent=/);
- assert.match(rail,/testID="hoopstories-your-story"[^>]*onPress=\{own\?\(\)=>openStory\(own\):create\}/);
- assert.match(rail,/own&&canWrite\?<Pressable testID="hoopstories-create-more"/);
+ assert.match(rail,/data=\{railRows\}[^\n]*ListHeaderComponent=/);
+ assert.match(rail,/testID="hoopstories-your-story"[^>]*onPress=\{ownStory\?\(\)=>openStory\(ownStory\):create\}/);
+ assert.match(rail,/ownStory&&canWrite\?<Pressable testID="hoopstories-create-more"/);
  assert.match(rail,/appActive&&failed\?<Pressable testID="hoopstories-rail-retry"/);
  assert.match(rail,/readPhotoStories\(supabase,uid,abort.signal/);
  assert.match(rail,/!storyVisible\(row,time\)\|\|blockedIds\.includes\(row.author_id\)/);
@@ -338,7 +338,7 @@ test("opening Your Story is independent of the network page and addition keeps a
  assert.equal((await readPhotoStories(db,uid,signal,undefined,now,false,false,{id:id(71)})).stories.length,0);
  assert.ok(calls.some(url=>url.searchParams.get("id")==="eq."+id(70)));
  const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8");
- assert.match(rail,/own\?\(\)=>openStory\(own\):create/);
+ assert.match(rail,/ownStory\?\(\)=>openStory\(ownStory\):create/);
  assert.match(rail,/hoopstories-create-more[^\n]*onPress=\{create\}/);
  const viewer=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  assert.match(viewer,/readPhotoStories[^\n]*,\{id\}\)/);
