@@ -28,12 +28,12 @@ export default function LegacyReelSubmissions(){
  const {post}=useLocalSearchParams<{post?:string|string[]}>(),target=reelSourceHint(post);
  return <Redirect href={{pathname:"/account/creator-studio",params:{section:"reels",...(target?{post:target}:{})}}}/>;
 }
-export function ReelSubmissions(){
+export function ReelSubmissions({creatorOwner=null}:{creatorOwner?:string|null}={}){
  const t=useEntryTheme(),{account}=useNativeAccount(),active=useActiveScreen();
  const params=useLocalSearchParams<{post?:string|string[]}>(),target=reelSourceHint(params.post);
  const {offline}=useNetwork();
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
- {nativeReelSubmissionsEnabled&&active&&account?.user.accountType==="player"?<Panel key={account.user.id+":"+(target??"all")} owner={account.user.id} selected={target} canCreate={Boolean(account.features.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled)}/>:<Text style={{padding:16,color:t.muted}}>Reel submissions are unavailable.</Text>}
+ {nativeReelSubmissionsEnabled&&active&&account&&(account.user.accountType==="player"||account.user.id===creatorOwner)?<Panel key={account.user.id+":"+(target??"all")} owner={account.user.id} selected={target} canCreate={Boolean(account.features.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled)}/>:<Text style={{padding:16,color:t.muted}}>Reel submissions are unavailable.</Text>}
  </SafeAreaView>;
 }
 function Panel({owner,selected,canCreate}:{owner:string;selected:string|null;canCreate:boolean}){
