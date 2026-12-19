@@ -15,10 +15,10 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { formatNativeDate,formatNativeNumber } from "../src/native/languageFormat";
 import { blockNativeAccount } from "../src/native/accountBlocking";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { appendGroupPostAccent, appendGroupPostMarker, groupPostAccents, groupPostMarkers } from "../src/native/groupPostAccents.mjs";
 import { useFocusEffect, useRouter } from "expo-router";
-import { GroupMasthead } from "./GroupCourtside";
+import { BrandHeading } from "./BrandHeading";
 import { GlassSurface } from "./GlassSurface";
 import { Button, GlassCard } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -131,6 +131,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const [postError,setPostError]=useState("");
   const [postRefresh,setPostRefresh]=useState(0);
   const [replySnapshot,setReplySnapshot]=useState<{channelId:string;id:string}|null>(null);
+  const [composerChannel,setComposerChannel]=useState<string|null>(null);
   const [accentChannel,setAccentChannel]=useState<string|null>(null);
   const [draftState,setDraftState]=useState<{channelId:string;value:string}|null>(null);
   const [loading,setLoading]=useState(true);
@@ -233,7 +234,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     const invited=findInvitedGroup(spaces,inviteSlug);
     setHandledInvite(inviteSlug);
     setInviteUnavailable(!invited);
-    if(invited){setQuery("");setFilter("discover");setSpaceId(invited.id);setChannelId("");setPostSnapshot(null);setDraftState(null);setEditing(false);}
+    if(invited){setQuery("");setFilter("discover");setSpaceId(invited.id);}
   },[inviteSlug,spaces,loading,error,offline,userId,handledInvite]);
 
   const ordered=useMemo(()=>orderGroupsForRole(spaces,role),[spaces,role]);
@@ -265,6 +266,23 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const replyId=member&&channel&&replySnapshot?.channelId===channel.id?replySnapshot.id:"";
   const replyParent=posts.find(p=>p.id===replyId&&p.moderation_status==="approved");
   function setDraft(value:string) {setDraftState(value&&channel?{channelId:channel.id,value}:null);}
+  function selectChannel(next:string) {
+    if (channel?.id===next||busy) return;
+    const openChannel=()=>{
+      Keyboard.dismiss();
+      setChannelId(next);
+      setDraftState(null);
+      setReplySnapshot(null);
+      setAccentChannel(null);
+      setComposerChannel(null);
+    };
+    if(draft.trim()) {
+      Alert.alert("Discard your draft?","Switching channels clears the unsent draft.",[
+        {text:ft("Cancel"),style:"cancel"},
+        {text:"Discard draft",style:"destructive",onPress:openChannel},
+      ]);
+    } else openChannel();
+  }
   const managing=editing&&editingGroupId===selected?.id;
   function navigateDirectory(direction:"search"|"clear"|"next"|"previous",mode:"discover"|"recommended"|"joined"|"mine"=filter){
     if(!directoryEnabled||offline||loading||busy||mutationLocked.current||draft.trim())return;
@@ -624,6 +642,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       }
       setDraftState(current => current?.channelId === channel.id && current.value === draft ? null : current);
       setReplySnapshot(current => current?.channelId === channel.id && current.id === submittedReply ? null : current);
+      setComposerChannel(current => current===channel.id ? null : current);
+      setAccentChannel(current => current===channel.id ? null : current);
+      Keyboard.dismiss();
     } catch (failure) {
       setError(failure instanceof Error && !outbox ? failure.message : "Message could not be saved or submitted.");
     } finally {
@@ -724,6 +745,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       ?posts.map(post=>({kind:"post",post})):[];
   const canCompose=!busy&&(!offline||Boolean(outbox));
   const composerVisible=Boolean(selected&&member&&roleCanPost&&channel&&(!offline||(!privateAccessEnabled&&Boolean(outbox))));
+  const composerOpen=Boolean(channel&&composerChannel===channel.id);
+  const accessPanel=privateAccessEnabled&&!offline&&userId&&(showDirectory||selected||invitationHint)?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)} onLeave={member&&!busy?()=>void leaveGroup():undefined}/>:null;
   function renderSpace(space:Space){return         <Pressable key={space.id} accessibilityRole="button"
           accessibilityLabel={`Open ${space.name} group`}
           onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
@@ -767,7 +790,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           {approved && repliesEnabled && roleCanPost?<View style={{borderTopWidth:1,borderColor:theme.border,flexDirection:"row",flexWrap:"wrap",gap:8}}>
             <Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
               style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:9,borderRadius:10,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:busy?.5:1})}
-              onPress={()=>setReplySnapshot({channelId:channel.id,id:post.id})}>
+              onPress={()=>{setReplySnapshot({channelId:channel.id,id:post.id});setComposerChannel(channel.id);}}>
               <Ionicons accessible={false} name="chatbubble-outline" size={18} color={theme.accentText}/>
               <Text style={{color:theme.accentText,fontWeight:"800"}}>Reply</Text>
             </Pressable>
@@ -780,7 +803,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     contentStyle={{direction,paddingHorizontal:showDirectory?theme.spacing.md:theme.spacing.sm,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl}}
     header={<View style={{direction,gap:9}}>{header}
     {loading && !spaces.length ? <Skeleton compact rows={3} label="Finding HoopGroups" /> : null}
-    {privateAccessEnabled&&!offline&&userId&&(showDirectory||selected||invitationHint)?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)}/>:null}
+    {!selected&&invitationHint?accessPanel:null}
     {(!showDirectory&&!selected&&!loading&&!offline&&!error)?<GlassCard><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:20,fontWeight:"800"}}>Group unavailable</Text><Text style={{color:theme.muted}}>This community may not exist or may require an invitation.</Text><Button secondary onPress={()=>router.replace("/hoopgroups")}>Browse HoopGroups</Button></GlassCard>:null}
     {inviteUnavailable?<Text accessibilityRole="alert" style={{color:theme.muted}}>This invited community is unavailable or you do not have access.</Text>:null}
     {error?<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.accent}}>{error}</Text>{!offline&&userId?<Button secondary disabled={busy||loading} onPress={()=>{setHandledInvite(null);setRevision(v=>v+1);}}>Retry communities</Button>:null}</View>:null}
@@ -806,6 +829,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Text>
         </Pressable>)}
       </View></GlassSurface>
+      {!invitationHint?accessPanel:null}
       <Pressable accessibilityRole="button" accessibilityLabel={creating?"Cancel new group":"Create a group"}
         onPress={()=>setCreating(value=>!value)}
         style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8,
@@ -844,23 +868,19 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
 
 
     {selected&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
-      <Button secondary onPress={()=>router.replace("/hoopgroups")}>← All HoopGroups</Button>
-      <GroupMasthead eyebrow={`HOOPGROUPS · ${selected.category.toUpperCase()}`} title={selected.name}
-        description={selected.description} emblem={<Text accessible={false} style={{fontSize:26}}>{emblem(selected.icon_key)}</Text>} />
-      <View style={{gap:10,paddingVertical:8}}>
+      <View style={{gap:6,paddingHorizontal:8}}>
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
-          <View style={{flex:1,gap:6}}>
-            <Text style={{color:theme.foreground,fontSize:14,fontWeight:"800"}}>{selected.owner_id===userId?"Your group":member?"Joined community":"About this group"}</Text>
-            <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-              <View style={{width:8,height:8,borderRadius:4,backgroundColor:accent(selected?.accent_color||"orange")}}/>
-              <Text style={{color:theme.muted,fontSize:12,flexShrink:1}}>{availableChannels.length} discussion {availableChannels.length===1?"topic":"topics"}</Text>
-            </View>
+          <View style={{width:36,height:36,alignItems:"center",justifyContent:"center",borderRadius:10,backgroundColor:theme.input,borderBottomWidth:2,borderColor:accent(selected.accent_color)}}>
+            <Text accessible={false} style={{fontSize:20}}>{emblem(selected.icon_key)}</Text>
           </View>
+          <View style={{flex:1,minWidth:0}}><BrandHeading accessibilityRole="header" size="page">{selected.name}</BrandHeading></View>
           <Pressable accessibilityRole="button" accessibilityLabel={ct("inviteLink")} onPress={()=>void shareGroup()}
             style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center"}}>
             <Text style={{color:theme.accent,fontSize:12,fontWeight:"800"}}>{ft("Share")}</Text>
           </Pressable>
         </View>
+        {selected.description?<Text style={{color:theme.muted}}>{selected.description}</Text>:null}
+        {accessPanel}
         {selected?.owner_id===userId?<Pressable accessibilityRole="button"
           accessibilityLabel={managing?"Close group settings":"Manage group appearance"}
           onPress={()=>managing?setEditing(false):beginManage()}
@@ -902,36 +922,36 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           <Button disabled={busy||offline||editName.trim().length<3||editDescription.trim().length>300}
             onPress={()=>void saveGroup()}>{busy?"Saving…":"Save group settings"}</Button>
         </View>:null}
-        {selected && selected.owner_id===userId && !offline?<GroupModerationPanel key={userId+":"+selected.id} userId={userId} spaceId={selected.id} onChanged={()=>setRevision(value=>value+1)}/>:null}
-        {!member?<Button disabled={busy||offline||loading} accessibilityState={{busy:joinIntent===selected?.id}} onPress={()=>{if(selected&&unconfirmedJoin===selected.id){setRevision(value=>value+1);return;}void join();}}>{joinIntent===selected?.id?ft("Loading…"):unconfirmedJoin===selected?.id?ft("Refresh"):"Join group"}</Button>:
+        {managing && selected.owner_id===userId && !offline?<GroupModerationPanel key={userId+":"+selected.id} userId={userId} spaceId={selected.id} onChanged={()=>setRevision(value=>value+1)}/>:null}
+        {!member?<Button disabled={busy||offline||loading} accessibilityState={{busy:joinIntent===selected?.id}} onPress={()=>{if(selected&&unconfirmedJoin===selected.id){setRevision(value=>value+1);return;}void join();}}>{joinIntent===selected?.id?ft("Loading…"):unconfirmedJoin===selected?.id?ft("Refresh"):"Join group"}</Button>:!accessPanel?
           <Pressable accessibilityRole="button" accessibilityLabel={ft("Leave group")} disabled={busy||offline}
-            onPress={()=>void leaveGroup()} style={{minHeight:44,justifyContent:"center",alignItems:"flex-start"}}>
+            onPress={()=>void leaveGroup()} style={{minHeight:44,justifyContent:"center",alignSelf:"flex-start"}}>
             <Text style={{color:theme.accent,fontSize:12,fontWeight:"800"}}>{ft("Leave group")}</Text>
-          </Pressable>}
-        {member?<>
+          </Pressable>:null}
+        {member&&availableChannels.length>1?<>
           <Text accessibilityRole="header" style={{color:theme.muted,fontSize:12,fontWeight:"800",letterSpacing:1}}>DISCUSSION CHANNELS</Text>
-          <View accessibilityLabel="Discussion channels" style={{gap:2}}>
+          <View accessibilityLabel="Discussion channels" style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
             {availableChannels.map(item=><Pressable key={item.id} accessibilityRole="button"
               accessibilityLabel={item.name+(unread&&unread[item.id]>0?"; "+unread[item.id]+" unread":"")}
               accessibilityState={{selected:channel?.id===item.id}}
-              onPress={()=>{if(channel?.id!==item.id){setChannelId(item.id);setDraft("");}}}
-              style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:8,borderStartWidth:3,borderStartColor:channel?.id===item.id?theme.accent:"transparent",
+              disabled={busy} onPress={()=>selectChannel(item.id)}
+              style={{minHeight:44,justifyContent:"center",paddingHorizontal:10,borderRadius:8,borderWidth:1,borderColor:channel?.id===item.id?theme.accent:theme.border,
                 backgroundColor:channel?.id===item.id?theme.accentSurface:"transparent"}}>
               <Text style={{color:channel?.id===item.id?theme.accent:theme.foreground,fontWeight:"700",fontSize:13}}># {item.name}{unread&&unread[item.id]>0?` · ${unread[item.id]} unread`:""}</Text>
             </Pressable>)}
           </View>
-          {selected?.owner_id===userId&&availableChannels.length<12?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+        </>:null}
+        {member&&managing&&selected.owner_id===userId&&availableChannels.length<12?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
             <TextInput accessibilityLabel="New discussion channel" placeholder="New channel name" placeholderTextColor={theme.muted}
               maxLength={50} value={newChannel} onChangeText={setNewChannel}
               style={{flex:1,minHeight:44,color:theme.foreground,backgroundColor:theme.input,
                 borderRadius:11,paddingHorizontal:10}} />
             <Button secondary disabled={busy||newChannel.trim().length<2} onPress={()=>void createChannel()}>Add topic</Button>
-          </View>:null}
-        </>:null}
+        </View>:null}
       </View>
       {member&&channel?<View style={{gap:10,padding:12,borderRadius: 0,borderBottomWidth: 1,borderColor:theme.border,backgroundColor: "transparent"}}>
-        <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{flex:1,gap:3}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:20,fontWeight:"800"}}># {channel.name}</Text><Text style={{color:theme.muted,fontSize:11}}>Members only · moderated · 20-second slow mode</Text></View><Pressable accessibilityRole="button" accessibilityLabel={ct("refreshMessages")} disabled={postLoading||busy||offline} onPress={()=>setPostRefresh(value=>value+1)} style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center",borderRadius:12,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accent,fontSize:22,fontWeight:"700"}}>↻</Text></Pressable></View>
-        {readStateEnabled?<Button secondary disabled={busy||postLoading||Boolean(postError)||!posts.length} onPress={()=>void markVisibleRead()}>Mark loaded messages read</Button>:null}
+        <View style={{flexDirection:"row",alignItems:"center",gap:10}}><Text accessibilityRole="header" style={{flex:1,color:theme.foreground,fontSize:17,fontWeight:"800"}}># {channel.name}</Text><Pressable accessibilityRole="button" accessibilityLabel={ct("refreshMessages")} disabled={postLoading||busy||offline} onPress={()=>setPostRefresh(value=>value+1)} style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center",borderRadius:12}}><Ionicons accessible={false} name="refresh" size={19} color={theme.accentText}/></Pressable></View>
+        {readStateEnabled&&unread&&unread[channel.id]>0&&posts.length?<Pressable accessibilityRole="button" disabled={busy||postLoading||Boolean(postError)} onPress={()=>void markVisibleRead()} style={{alignSelf:"flex-start",minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Mark loaded messages read</Text></Pressable>:null}
         {postLoading?<HoopCheckLoading compact label="Loading channel messages…" />:null}
         {postError?<Text accessibilityRole="alert" style={{color:theme.accent}}>{postError}</Text>:null}
       </View>:null}
@@ -940,7 +960,6 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     footer={<View style={{direction,gap:9}}>
        {selected&&member&&channel&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))?<View style={{gap:10,padding:12,borderRadius: 0,borderBottomWidth: 1,borderColor:theme.border,backgroundColor: "transparent"}}>
         {!posts.length&&(!postLoading&&!postError&&postSnapshot?.channelId===channel.id?<Text style={{color:theme.muted,marginVertical:12}}>No approved messages yet.</Text>:null)}
-        {repliesEnabled&&replyId?<View><Text style={{color:theme.muted}}>{replyParent?"Replying to: "+replyParent.body.slice(0,120):"Original message unavailable"}</Text><Button secondary disabled={busy} onPress={()=>setReplySnapshot(null)}>Clear reply</Button></View>:null}
         {saved?<View accessibilityLiveRegion="polite" style={{gap:6}}>
           <Text style={{color:theme.foreground}}>{posts.some(post=>post.id===saved.id)?"Saved copy for this message":saved.body}</Text>
           <Text style={{color:theme.muted}}>{delivering?"Submitting…":offline?"Queued until you reconnect":"Saved on this device · delivery unconfirmed"}</Text>
@@ -951,7 +970,25 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       </View>:null}
     {showDirectory&&Boolean(userId)&&!loading&&!filtered.length&&!error&&!offline?<View style={{gap:6}}>{userId && filter==="discover" && !spaces.length && !query.trim() && !directoryApplied && directoryPage===1 && !directoryNext ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{color:theme.muted}}>
       {groupDirectorySearching(directoryEnabled,query,directoryApplied)?ft("No matching results."):filter==="recommended"?"No role-matched groups found here. Try Discover to explore other communities.":filter==="joined"?"You haven’t joined any groups yet.":filter==="mine"?"You haven’t created a group yet.":"No communities are available yet."}
-    </Text></View>:null}</View>}/>{member&&channel&&!roleCanPost?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,padding:12}}>Only matching account types can post or reply in this group.</Text>:null}{composerVisible&&channel?<View testID="hoopgroups-composer" style={{direction,paddingHorizontal:theme.spacing.md,paddingVertical:8,borderTopWidth:1,borderColor:theme.border,gap:5,backgroundColor:theme.surface}}><Text accessibilityRole="header" style={{color:theme.foreground,fontSize:13,fontWeight:"800"}}>{replyId?"Reply to discussion":ft("Join the discussion")}</Text><TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200}
+    </Text></View>:null}</View>}/>
+    {member&&channel&&!roleCanPost?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,padding:12}}>Only matching account types can post or reply in this group.</Text>:null}
+    {composerVisible&&channel&&!composerOpen?<Pressable testID="hoopgroups-open-composer" accessibilityRole="button"
+      disabled={!canCompose} onPress={()=>setComposerChannel(channel.id)}
+      style={{minHeight:48,flexDirection:"row",direction,alignItems:"center",gap:8,marginHorizontal:theme.spacing.md,marginVertical:5,paddingHorizontal:12,borderRadius:14,backgroundColor:theme.accentSurface}}>
+      <Ionicons name="create-outline" accessible={false} size={19} color={theme.accentText}/>
+      <Text style={{flex:1,color:theme.accentText,fontWeight:"800"}}>{draft||replyId?"Continue draft":ft("Join the discussion")}</Text>
+    </Pressable>:null}
+    {composerVisible&&channel&&composerOpen?<View testID="hoopgroups-composer" style={{direction,paddingHorizontal:theme.spacing.md,paddingVertical:8,borderTopWidth:1,borderColor:theme.border,gap:5,backgroundColor:theme.surface}}>
+        <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+          <Text accessibilityRole="header" style={{flex:1,color:theme.foreground,fontSize:13,fontWeight:"800"}}>{replyId?"Reply to discussion":ft("Join the discussion")}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={ft("Close")} disabled={busy}
+            onPress={()=>{Keyboard.dismiss();setComposerChannel(null);setAccentChannel(null);}}
+            style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
+            <Ionicons accessible={false} name="close" size={22} color={theme.foreground}/>
+          </Pressable>
+        </View>
+        {repliesEnabled&&replyId?<View style={{flexDirection:"row",alignItems:"center",gap:8}}><Text numberOfLines={2} style={{flex:1,color:theme.muted}}>{replyParent?"Replying to: "+replyParent.body.slice(0,120):"Original message unavailable"}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setReplySnapshot(null)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Clear reply</Text></Pressable></View>:null}
+        <TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200} autoFocus
           editable={canCompose} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
             padding:9,minHeight:48,maxHeight:84,textAlignVertical:"top",borderRadius:14}} />

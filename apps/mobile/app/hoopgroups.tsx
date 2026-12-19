@@ -33,7 +33,7 @@ export default function HoopGroups() {
       <Button secondary onPress={()=>router.replace("/hoopgroups")}>{ft("Browse HoopGroups")}</Button>
     </ScrollView>
   </SafeAreaView>;
-  return <SafeAreaView edges={["bottom","left","right"]} style={{flex:1,backgroundColor:theme.background}}>
+  return <SafeAreaView edges={["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     {enabled ? <HoopGroupsChannels inviteSlug={inviteSlug} invitationHint={groupAlertId(invitation)} discussionHint={chatDiscussionHint ?? groupAlertId(channel)} commentParent={groupAlertId(params.parent)} commentHint={groupAlertId(params.comment)} fromChat={Boolean(chatDiscussionHint)}
       header={!inviteSlug&&!chatDiscussionHint?<View style={{gap:14}}><GroupMasthead eyebrow="HOOPGROUPS" title={ct("groupFind")} description={ct("groupTagline")}/>
         <GroupSwitchLink label="Team Fan Groups" detail="Find the fan group for a club." onPress={()=>router.push("/team-hub/groups")}/></View>:null}/>:

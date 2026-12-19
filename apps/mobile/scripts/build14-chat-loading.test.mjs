@@ -53,7 +53,8 @@ test("HoopGroups uses a compact community directory while preserving owner setti
   assert.match(groups, /borderColor:accent\(space\.accent_color\)/);
   assert.match(groups, /managing && selected\?\.owner_id===userId/);
   assert.match(groups, /onPress=\{\(\)=>router\.push\(\{pathname:"\/hoopgroups\/\[slug\]",params:\{slug:space\.slug\}\}\)\}/);
-  assert.match(groups, /setSpaceId\(invited\.id\);setChannelId\(""\);setPostSnapshot\(null\);setDraftState\(null\);setEditing\(false\)/);
+  assert.match(groups, /if\(invited\)\{setQuery\(""\);setFilter\("discover"\);setSpaceId\(invited\.id\);\}/);
+  assert.match(groups, /setSpaceId\(linked\.space\.id\);setChannelId\(linked\.channel\.id\)/);
   assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
   assert.match(groups, /const own = post\.author_id === userId;/);
   assert.match(groups, /const approved = post\.moderation_status === "approved";/);
