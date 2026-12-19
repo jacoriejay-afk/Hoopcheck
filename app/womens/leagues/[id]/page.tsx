@@ -39,8 +39,10 @@ export default function WomensLeaguePage() {
       throw Error("Women's league club paging limit reached");
     }
     void (async()=>{
-      const columns=process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_PARITY_COLUMNS_ENABLED==="true"?"id,name,country,level,logo_url,season,website":"id,name,country,level,logo_url";
-      const leagueResult=await supabase.from("womens_leagues").select(columns).eq("id", id).eq("active", true).abortSignal(controller.signal).maybeSingle();
+      const leagueQuery=process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_PARITY_COLUMNS_ENABLED==="true"
+        ? supabase.from("womens_leagues").select("id,name,country,level,logo_url,season,website").eq("id",id).eq("active",true).abortSignal(controller.signal).maybeSingle()
+        : supabase.from("womens_leagues").select("id,name,country,level,logo_url").eq("id",id).eq("active",true).abortSignal(controller.signal).maybeSingle();
+      const leagueResult=await leagueQuery;
       if(!active)return;
       setLeague(leagueResult.error||leagueResult.data?.id!==id?null:leagueResult.data as League);
       if(leagueResult.error||leagueResult.data?.id!==id)return;

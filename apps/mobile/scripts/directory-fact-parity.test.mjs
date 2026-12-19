@@ -29,5 +29,6 @@ test("both web and native share facts; women’s optional fields stay compatible
   assert.match(source(p),/directoryLeagueFacts\(/);
  assert.match(source("../../../app/womens/[id]/page.tsx"),/initialLeagueHref=directoryLeagueHref\("women",publicIdentity\?\.leagueId\)/);
  assert.match(source("../app/womens/leagues/[id].tsx"),/PARITY_COLUMNS_ENABLED==="true"\?"id,name,country,level,logo_url,season,website":"id,name,country,level,logo_url"/);
- assert.match(source("../../../app/womens/leagues/[id]/page.tsx"),/PARITY_COLUMNS_ENABLED==="true"\?"id,name,country,level,logo_url,season,website":"id,name,country,level,logo_url"/);
+ assert.match(source("../../../app/womens/leagues/[id]/page.tsx"),/PARITY_COLUMNS_ENABLED==="true"[\s\S]*?\? supabase.from\("womens_leagues"\).select\("id,name,country,level,logo_url,season,website"\)[\s\S]*?: supabase.from\("womens_leagues"\).select\("id,name,country,level,logo_url"\)/);
+ assert.match(source("../../../app/womens/[id]/page.tsx"),/PARITY_COLUMNS_ENABLED==="true"[\s\S]*?\? supabase.from\("womens_teams"\).select\("id,name,country,city,league_id,league_name,logo_url,logo_bg,website"\)[\s\S]*?: supabase.from\("womens_teams"\).select\("id,name,country,city,league_id,league_name,logo_url,logo_bg"\)/);
 });

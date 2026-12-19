@@ -70,9 +70,11 @@ export default function WomensTeam(){
    setReviewTier("free");
    setAccountType("");
    (async () => {
-     const columns=process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_PARITY_COLUMNS_ENABLED==="true"?"id,name,country,city,league_id,league_name,logo_url,logo_bg,website":"id,name,country,city,league_id,league_name,logo_url,logo_bg";
+     const teamQuery=process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_PARITY_COLUMNS_ENABLED==="true"
+       ? supabase.from("womens_teams").select("id,name,country,city,league_id,league_name,logo_url,logo_bg,website").eq("id",id).eq("active",true).maybeSingle()
+       : supabase.from("womens_teams").select("id,name,country,city,league_id,league_name,logo_url,logo_bg").eq("id",id).eq("active",true).maybeSingle();
      const [{ data: teamData, error: teamError }, { count: followerCount }] = await Promise.all([
-       supabase.from("womens_teams").select(columns).eq("id", id).eq("active",true).maybeSingle(),
+       teamQuery,
        supabase.from("follow_relationships").select("id", { count: "exact", head: true }).eq("target_type", "team").eq("target_id", id),
      ]);
      if (teamError) console.error("Unable to load women’s team profile:", teamError);

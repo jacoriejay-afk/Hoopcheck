@@ -40,7 +40,7 @@ test("both screens use the existing owner-authorized data and expose withdrawal"
   assert.doesNotMatch(screen,/useVideoPlayer|video_url|AsyncStorage|\.from\(/);
  }
  assert.match(native,/requestReelSubmissions\(supabase,owner,op,c.signal\)/);
- assert.match(native,/nativeReelSubmissionsEnabled&&active&&account\?\.user\.accountType==="player"/);
+ assert.match(native,/nativeReelSubmissionsEnabled&&active&&account&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)/);
  assert.match(web,/VerifiedAccountBoundary/);
  assert.match(web,/assertCurrentScope\(scope!\)/);
 });

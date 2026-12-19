@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createForegroundHomeReset} from "../src/native/foregroundHomeReset.ts";
+import {createForegroundHomeReset,primaryRouteAfterColdStart} from "../src/native/foregroundHomeReset.ts";
 const context={owner:"fixture-owner",pathname:"/feed",routeVersion:1};
 test("a short true background trip and inactive-only interruptions never reset",()=>{
  const next=createForegroundHomeReset();
@@ -26,8 +26,17 @@ test("auth routes, guest sessions, different owners and intentional route change
 test("native resets only navigation and warm revalidation retains the authentication lock",()=>{
  const layout=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
  const lock=readFileSync(new URL("../components/AppLock.tsx",import.meta.url),"utf8");
- assert.match(layout,/if \(resetOnReturn\(state, Date.now\(\), current\)\) current.router.dismissTo\("\/dashboard"\)/);
+ assert.match(layout,/if \(resetOnReturn\(state, now, current\) && navigation.isReady\(\)\) \{\s*navigation.resetRoot\(\{ index: 0, routes: \[\{ name: "dashboard" \}\] \}\)/);
+ assert.match(layout,/destination \?\? primaryRouteAfterColdStart/);
  assert.match(lock,/lockScreenRequired\([^\n]+\) \|\| securityPending/);
  assert.match(lock,/warmSecurityCheck \? <ActivityIndicator/);
  assert.match(lock,/security.phase === "challenge"[^\n]*<MfaChallenge/);
+});
+test("a cold start lands at Home after 30 seconds away and still restores a recent Feed",()=>{
+ const away=String(Date.UTC(2026,11,19));
+ assert.equal(primaryRouteAfterColdStart("/feed",away,Number(away)+29_999),"/feed");
+ assert.equal(primaryRouteAfterColdStart("/feed",away,Number(away)+30_000),"/dashboard");
+ assert.equal(primaryRouteAfterColdStart("/feed",null,Number(away)+30_000),"/feed");
+ assert.equal(primaryRouteAfterColdStart("/feed","invalid",Number(away)+30_000),"/feed");
+ assert.equal(primaryRouteAfterColdStart("/hoopgroups/players",away,Number(away)+20_000),"/dashboard");
 });

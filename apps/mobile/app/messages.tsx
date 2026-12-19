@@ -201,6 +201,8 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   const focused = useRef(false);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Blur removes private inbox rows. A return with no verified inbox is loading, not empty.
+  const inboxPending = loading || (!userId && !offline && !error);
   const inboxLoading=useRef(false);
   const load = useCallback(async (background=false) => {
     if(background&&(mutationLocked.current||inboxLoading.current))return;
@@ -869,10 +871,10 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
         <Text style={{color:theme.foreground,fontWeight:"700"}}>Choose a conversation for your Story photo</Text>
         <Button secondary onPress={clearStoryTicket}>Cancel photo</Button>
       </View>:null}
-      {loading&&!visibleThreads.length?<ContentLoadingPlaceholder variant="inbox" label="Loading conversations…" />:null}
+      {inboxPending&&!visibleThreads.length?<ContentLoadingPlaceholder variant="inbox" label="Loading conversations…" />:null}
       {!opened&&!embedded&&nativeBasicDmEnabled?<Button secondary onPress={()=>router.push({pathname:"/messages",params:{dm:"1"}})}>Direct Messages</Button>:null}
       {offline?<Text style={{color:theme.muted}}>Reconnect to view or send messages.</Text>:null}
-      {!opened&&effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:10,paddingVertical:28,alignItems:"center",paddingHorizontal:16}}>
+      {!opened&&effectiveFilter!=="groups"&&!inboxPending&&!offline&&!error&&!matchingThreads.length&&!searchingInbox?<View style={{gap:10,paddingVertical:28,alignItems:"center",paddingHorizontal:16}}>
         <Ionicons name="chatbubbles-outline" size={32} color={theme.muted}/>
         <Text style={{color:theme.foreground,fontWeight:"800"}}>
           {effectiveFilter==="unread"?words.noUnread:effectiveFilter==="archived"?words.noArchived:mode==="requests"||effectiveFilter==="requests"?words.noRequests:words.noChats}
@@ -886,7 +888,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
           <TextInput accessibilityLabel="Search conversations by name or username" value={search} onChangeText={setSearch} maxLength={80} returnKeyType="search" onSubmitEditing={serverInboxEnabled?()=>navigateInbox("search"):undefined} placeholder={words.search} placeholderTextColor={theme.muted} style={{flex:1,minWidth:0,minHeight:46,paddingHorizontal:8,backgroundColor:"transparent",color:theme.foreground,...type("body",search||words.search)}} />
         </View>
         {serverInboxEnabled?<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("search")}>Search all</Button><Button secondary disabled={loading||offline||sending} onPress={()=>navigateInbox("first")}>Clear search</Button></View>:null}
-        {effectiveFilter!=="groups"&&!loading&&!offline&&!error&&!matchingThreads.length&&searchingInbox?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,paddingVertical:10}}>{ft("No matching results.")}</Text>:null}
+        {effectiveFilter!=="groups"&&!inboxPending&&!offline&&!error&&!matchingThreads.length&&searchingInbox?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,paddingVertical:10}}>{ft("No matching results.")}</Text>:null}
       </View>:null}</View>}
       footer={<View style={{gap:8}}>
 
