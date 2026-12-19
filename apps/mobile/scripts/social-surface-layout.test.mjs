@@ -40,7 +40,7 @@ test("HoopCam and HoopReels keep large text readable without changing media auth
  assert.match(reels,/direction:nativeDirection\(language\)/);
  assert.equal((reels.match(/flexDirection:stackActions\?"column":"row"/g)||[]).length,2);
  assert.match(reels,/useCaching: false/);
- assert.match(reels,/authorizationDeadline\|\|!shouldPlaySignedReel/);
+ assert.match(reels,/canUseSelectedReel\(selected,\s*signal,\s*AppState\.currentState,\s*authorizationDeadline,\s*reel\.source\.expiresAt,\s*now\)/);
 });
 test("HoopChat tools scroll independently and private composer remains outside the transcript, behind existing group verification",()=>{
  const dm=read("../app/messages.tsx"),group=read("../components/chat/PrivateGroupChat.tsx");
@@ -58,7 +58,7 @@ test("short HoopCam capture uses a horizontal rail without changing the permissi
  assert.match(camera,/shutterSize=shortViewport\?68:84/);
  assert.match(camera,/flexDirection:shortViewport\?"row":"column"/);
  assert.match(camera,/!permission\?\.granted \? <SafeAreaView style=\{\{flex:1\}\}><ScrollView/);
- assert.match(camera,/if\(recordingLease.current\)\{stop\(\);return;\}[^\n]+if\(mode==="picture"\)photo\(\);else if\(!combined\)void startVideo\(\);/);
+ assert.match(camera,/if\(recordingLease.current\)\{stop\(\);return;\}[^\n]+if\(mode==="picture"\)photo\(\);else void startVideo\(\);/);
 });
 
 test("Reel player budgets against actual viewport and Android uses a composited texture",()=>{
