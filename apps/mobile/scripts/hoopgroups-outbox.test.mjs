@@ -54,7 +54,8 @@ test("offline composer retains only a matching unexpired verified identity and r
   const source = await readFile(new URL("../components/HoopGroupsChannels.tsx", import.meta.url), "utf8");
   assert.match(source, /security\.phase === "ready"[\s\S]*?expiresAt[\s\S]*?previous\?\.id === security\.owner/);
   assert.match(source, /const posts=!offline&&member&&channel/);
-  assert.match(source, /const parent = posts\.find\(p => p\.id === post\.reply_to_id && p\.moderation_status === "approved"\)/);
+  assert.match(source, /new Map\(posts\.filter\(post=>post\.moderation_status==="approved"\)\.map\(post=>\[post\.id,post\]\)\)/);
+  assert.match(source, /post\.reply_to_id!==post\.id \? approvedDiscussionPosts\.get\(post\.reply_to_id\) : undefined/);
   assert.match(source, /jumpToVisiblePost\(parent\.id\)/);
   assert.match(source, /setTimeout\(\(\) => setPrevious\(null\), Math\.max\(0, expiresAt - Date\.now\(\)\)\)/);
 });
