@@ -76,6 +76,7 @@ function SecuritySettings({ owner }: { owner: string }) {
     <Text style={{ color: theme.muted }}>Use an authenticator app to protect password and Google sign-ins. A registered backup authenticator on a different device provides recovery; password reset does not bypass this protection.</Text>
     <GlassCard style={{gap:8}}>
       <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,fontWeight:"800"}}>{security.phase!=="ready" ? ft("Verifying security settings…") : factors.some(factor=>factor.verified) ? ft("Two-factor sign-in is on") : ft("Two-factor sign-in is off")}</Text>
+      {security.phase==="ready"?<Text style={{color:theme.muted}}>{verified.length?`${verified.length} verified authenticator${verified.length===1?"":"s"}`:ft("No authenticator enabled")}</Text>:null}
       {singleAuthenticator&&policy==="required"?<Text style={{color:theme.muted}}>{ft("Two-factor sign-in is required for Admin. Add a backup before removing your only authenticator.")}</Text>:null}
       {singleAuthenticator&&policy==="unavailable"?<Text style={{color:theme.muted}}>{ft("Couldn’t verify whether this account can turn off two-factor sign-in. Refresh security settings to try again.")}</Text>:null}
       {allowDisable&&!setup&&!remove?<Button secondary disabled={pending} onPress={()=>{setRemove(verified[0].id);setCode("");setConfirmDisable(false);setVerifyWith(verified[0].id);}}>{ft("Turn off two-factor sign-in")}</Button>:null}
