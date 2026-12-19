@@ -14,6 +14,13 @@ async function verify(browser,theme){
   if(url.hostname==='api.test'&&url.pathname==='/api/mobile/bootstrap'){assert.ok(level==='aal2'||!factors.some(f=>f.status==='verified'),'bootstrap must wait for challenge');bootstrap++;return json({user:{id:uid,displayName:'Fixture',accountType:'player'},entitlements:{tier:'free',hasPaidMembership:false}});}
   if(url.hostname==='fixture.supabase.co'){
    if(url.pathname==='/auth/v1/user')return json(user());
+   if(url.pathname==='/rest/v1/rpc/is_current_user_admin_or_moderator'){
+    assert.equal(method,'POST');
+    const bearer=request.headers().authorization||'';assert.match(bearer,/^Bearer /);
+    const claims=JSON.parse(Buffer.from(bearer.slice(7).split('.')[1],'base64url').toString('utf8'));
+    assert.equal(claims.sub,uid);assert.equal(claims.aal,'aal2');
+    return json(false);
+   }
    if(url.pathname==='/rest/v1/rpc/get_own_profile'){
     assert.equal(method,'POST');assert.deepEqual(request.postDataJSON()||{},{});
     const bearer=request.headers().authorization||'';assert.match(bearer,/^Bearer /);
@@ -45,8 +52,7 @@ async function verify(browser,theme){
   assert.equal(await consent.isChecked(),false);
   const beforeUnconfirmedRemoval=verifications.length;
   await code.fill('123456');
-  await page.getByRole('button',{name:'Verify and remove authenticator',exact:true}).click();
-  await page.getByRole('alert').filter({hasText:'Security change could not be confirmed. Refresh before trying again.'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Verify and remove authenticator',exact:true}).isDisabled(),true);
   assert.equal(factors.length,1);
   assert.equal(verifications.length,beforeUnconfirmedRemoval);
   assert.equal(await consent.isChecked(),false);
