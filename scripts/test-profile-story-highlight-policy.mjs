@@ -29,3 +29,12 @@ test("after normal Story expiry a separately opted-in independently moderated ph
 test("fail closed for removed/unknown originals, revoked Highlights, or a reused source Story asset",()=>{
  for(const value of [{sourceDisposition:"removed"},{sourceDisposition:"unknown"},{independentPrivateAsset:false},{revoked:true},{sourceAudience:"followers"},{visibility:"public"},{policy:null},{moderation:"pending"},{mediaKind:"video"},{copiedAt:1000},{copiedAt:1200}])assert.equal(canRead({...saved,...value},owner,viewer,1100),false);
 });
+
+test("lifecycle disposition agrees with the exact expiry boundary",()=>{
+ const active={...saved,sourceDisposition:"active"};
+ assert.equal(canRead(active,owner,viewer,999),true);
+ assert.equal(canRead(saved,owner,viewer,999),false);
+ assert.equal(canRead(active,owner,viewer,1000),false);
+ assert.equal(canRead(saved,owner,viewer,1000),true);
+ assert.equal(canRead({...saved,sourceDisposition:"removed"},owner,viewer,1000),false);
+});
