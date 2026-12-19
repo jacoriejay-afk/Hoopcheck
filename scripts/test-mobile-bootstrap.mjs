@@ -25,8 +25,9 @@ function fixture(options = {}) {
     if (name === 'next/server') return { NextResponse: { json: (body, init) => Response.json(body, init) } };
     if (name === '@supabase/supabase-js') return { createClient: (...args) => { calls.push(['client',...args]); return db; } };
     if (name === '../../../../lib/membership-tier') return membership;
-    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async () => {
+    if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async (_scoped, _bearer, _owner, profileRead) => {
       calls.push(["workspace"]);
+      if (options.verifySharedProfile) options.verifySharedProfile(await profileRead);
       if (options.workspaceGate) await options.workspaceGate();
       return options.workspaces || { owner: false, ambassador: false };
     } };
@@ -182,4 +183,16 @@ test("profile failure does not wait for workspace lookup, and a workspace failur
   const healthy = await f.get("Bearer fixture");
   assert.equal(healthy.status, 200);
   assert.deepEqual((await healthy.json()).workspaces, { owner: false, ambassador: false });
+});
+
+test('bootstrap shares exactly one fresh identity-bound profile read without exposing moderation', async () => {
+ const f=fixture({verifySharedProfile: result=>assert.equal(result.data.display_name,'Fixture')});
+ const response=await f.get('Bearer fixture');
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('cache-control'),'private, no-store');
+ const reads=f.calls.filter(call=>call[0]==='select'&&call[1]==='profiles');
+ assert.equal(reads.length,1);
+ assert.ok(reads[0][2].split(',').includes('moderation_status'));
+ assert.ok(f.calls.some(call=>call[0]==='eq'&&call[1]==='profiles'&&call[2]==='id'&&call[3]===id));
+ assert.doesNotMatch(await response.text(),/moderation_status/);
 });

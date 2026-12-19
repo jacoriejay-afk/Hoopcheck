@@ -53,7 +53,12 @@ export function useCachedRead() {
   const read = useCallback(async <T,>(key: string, request: () => PromiseLike<{ data: T | null; error: unknown }>): Promise<{ data: T | null; error: unknown }> => {
     const changedAccount = () => ({ data: null, error: new Error("Account changed. Reload this page to continue.") });
     try {
-      const initial = await readWithDeadline(() => supabase.auth.getSession());
+      // Reachability is independent of the identity read. Do not start the
+      // public query or expose cached rows until both finish and the owner matches.
+      const [initial, state] = await Promise.all([
+        readWithDeadline(() => supabase.auth.getSession()),
+        readWithDeadline(() => NetInfo.fetch()),
+      ]);
       if (initial.error) return changedAccount();
       const owner = initial.data.session?.user.id ?? null;
       const token = initial.data.session?.access_token ?? null;
@@ -62,7 +67,6 @@ export function useCachedRead() {
         const current = await readWithDeadline(() => supabase.auth.getSession());
         return !current.error && (current.data.session?.user.id ?? null) === owner && (current.data.session?.access_token ?? null) === token;
       };
-      const state = await readWithDeadline(() => NetInfo.fetch());
       if (!await sameAccount()) return changedAccount();
       if (state.isConnected === false || state.isInternetReachable === false) {
         const cached = await readWithDeadline(() => readCache<T>(scopedKey));

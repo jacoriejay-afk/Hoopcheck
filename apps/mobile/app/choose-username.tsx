@@ -34,7 +34,9 @@ export default function ChooseUsernameScreen() {
       if (current.error || current.data.session?.user.id !== session.user.id) {
         throw new Error("The active account changed. Sign in again to continue.");
       }
-      if (result.error) throw new Error(result.error.code === "23505" ? "That username is taken." : "Your username could not be saved. Try again.");
+      if (result.error) throw new Error(result.error.code === "23505" ? "That username is taken."
+        : result.error.code === "HC060" ? "You can change your username once every 60 days."
+        : "Your username could not be saved. Try again.");
       router.replace((takeDestination() ?? "/dashboard") as "/dashboard");
     } catch (error) {
       Alert.alert("Username", error instanceof Error ? error.message : "Your username could not be saved.");
@@ -70,3 +72,4 @@ const createStyles = (theme: ReturnType<typeof useEntryTheme>) => StyleSheet.cre
  buttonText:{color: theme.onButton,fontSize:16,fontWeight:"900"},
  skip:{padding:16,alignItems:"center"},skipText:{color:theme.accentText,fontWeight:"700",textDecorationLine:"underline"},
 });
+
