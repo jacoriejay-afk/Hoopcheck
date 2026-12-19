@@ -236,16 +236,20 @@ test("remembering an account is opt-in and stores only the normalized email afte
   assert.deepEqual(JSON.parse(storage.get("hoopcheck.remembered-emails.v1")),["player@example.com"]);
 });
 
-test("career signup handoff preserves the role, identity, flag and pending-link gates", async () => {
+test("current-team signup handoff preserves role, exact identity and pending links independently of past-team claims", async () => {
   const id = "11111111-1111-4111-8111-111111111111";
   const otherId = "22222222-2222-4222-8222-222222222222";
   const key = "hoopcheck:career-signup:v1:" + id;
+  const setupRoute = { pathname: "/account/career-history", params: { setup: "1" } };
   for (const [careerEnabled, role, sessionId, pendingDestination, expected, consumed] of [
-    [true, "player", id, null, "/account/career-history", true],
+    [true, "player", id, null, setupRoute, true],
     [true, "player", id, "/teams/fixture", "/teams/fixture", true],
     [true, "player", otherId, null, null, true],
-    [false, "player", id, null, "/dashboard", false],
+    [false, "player", id, null, setupRoute, true],
+    [false, "player", id, "/teams/fixture", "/teams/fixture", true],
+    [false, "player", otherId, null, null, true],
     [true, "fan", id, null, "/dashboard", false],
+    [false, "fan", id, null, "/dashboard", false],
   ]) {
     const careerStorage = new Map([[key, String(Date.now())]]);
     const f = screen("app/sign-in.tsx", {
