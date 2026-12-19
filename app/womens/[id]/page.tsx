@@ -1,5 +1,6 @@
 "use client";
 
+import { directoryClubFacts, directoryLeagueHref, directoryWebsite } from "../../../lib/directory/profile-facts";
 import { readTeamReviewEligibility, teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
 
 import ShareCardButton from "../../../components/ShareCardButton";
@@ -25,6 +26,7 @@ import FanTeamPosts from "../../../components/FanTeamPosts";
 
 export default function WomensTeam(){
  const publicIdentity = usePublicTeamIdentity();
+ const initialLeagueHref=directoryLeagueHref("women",publicIdentity?.leagueId);
  const {formatDate,formatNumber,t}=useLanguage();
  const [activeSection,setActiveSection]=useState<"overview"|"coaches"|"reviews"|"fan-group">("overview");
  useEffect(()=>{
@@ -68,8 +70,9 @@ export default function WomensTeam(){
    setReviewTier("free");
    setAccountType("");
    (async () => {
+     const columns=process.env.NEXT_PUBLIC_HOOPCHECK_DIRECTORY_PARITY_COLUMNS_ENABLED==="true"?"id,name,country,city,league_id,league_name,logo_url,logo_bg,website":"id,name,country,city,league_id,league_name,logo_url,logo_bg";
      const [{ data: teamData, error: teamError }, { count: followerCount }] = await Promise.all([
-       supabase.from("womens_teams").select("id,name,country,city,league_id,league_name,logo_url,logo_bg").eq("id", id).maybeSingle(),
+       supabase.from("womens_teams").select(columns).eq("id", id).eq("active",true).maybeSingle(),
        supabase.from("follow_relationships").select("id", { count: "exact", head: true }).eq("target_type", "team").eq("target_id", id),
      ]);
      if (teamError) console.error("Unable to load women’s team profile:", teamError);
@@ -123,7 +126,7 @@ export default function WomensTeam(){
    })().catch(error => { console.error("Unable to load women’s team review access:", error); if (active) setLoading(false); });
    return () => { active = false; };
  }, [id,reviewAuthRevision]);
- if(loading)return <main className="page-shell hc-womens-profile-page"><div className="page-container">{publicIdentity && <section className="hero-card"><h1>{publicIdentity.name}</h1>{publicIdentity.location && <p>{publicIdentity.location}</p>}{publicIdentity.leagueName && <p>League: {publicIdentity.leagueId ? <Link href={`/leagues/${encodeURIComponent(publicIdentity.leagueId)}`}>{publicIdentity.leagueName}</Link> : publicIdentity.leagueName}</p>}<p>Discover this women’s basketball club and available player feedback on HoopCheck. Membership rules apply to reviews.</p><Link href="/womens">Browse women’s basketball teams</Link></section>}<HoopLoading label={t("loadingWomensTeam")} /></div></main>;
+ if(loading)return <main className="page-shell hc-womens-profile-page"><div className="page-container">{publicIdentity && <section className="hero-card"><h1>{publicIdentity.name}</h1>{publicIdentity.location && <p>{publicIdentity.location}</p>}{publicIdentity.leagueName && <p>League: {initialLeagueHref ? <Link href={initialLeagueHref}>{publicIdentity.leagueName}</Link> : publicIdentity.leagueName}</p>}<p>Discover this women’s basketball club and available player feedback on HoopCheck. Membership rules apply to reviews.</p><Link href="/womens">Browse women’s basketball teams</Link></section>}<HoopLoading label={t("loadingWomensTeam")} /></div></main>;
  if(!team)return <main className="page-shell hc-womens-profile-page"><div className="page-container"><Surface as="section" className="hero-card"><h1>{t("womenTeamNotFound")}</h1><Link href="/womens" className="btn">{t("backToWomensBasketball")}</Link></Surface></div></main>;
  const average=ratingAverage;
  return <main className="page-shell hc-womens-profile-page"><div className="page-container">
@@ -175,8 +178,7 @@ export default function WomensTeam(){
      <h2 id="hc-womens-team-about-title">About {team.name}</h2>
      <p>{team.name} is a basketball club{team.city ? ` based in ${team.city}` : team.country ? ` based in ${team.country}` : ""}{team.league_name ? `, competing in ${team.league_name}` : ""}.</p>
      <dl className="hc-team-profile-facts">
-       <div><dt>League</dt><dd>{team.league_id ? <Link href={`/womens/leagues/${team.league_id}`}>{team.league_name || "View league"}</Link> : team.league_name || "Not listed"}</dd></div>
-       <div><dt>Location</dt><dd>{[team.city,team.country].filter(Boolean).join(", ") || "Not listed"}</dd></div>
+       {directoryClubFacts(team).map(fact=>{const leagueHref=fact.label==="League"?directoryLeagueHref("women",team.league_id):null;const website=fact.label==="Website"?directoryWebsite(team.website):null;return <div key={fact.label}><dt>{fact.label}</dt><dd>{leagueHref?<Link href={leagueHref}>{fact.value||"Open league profile"}</Link>:website?<a href={website} target="_blank" rel="noopener noreferrer">{fact.value}</a>:fact.value||"Not listed"}</dd></div>;})}
      </dl>
    </section>
    <section className="hc-team-profile-snapshot" aria-labelledby="hc-womens-team-snapshot-title">
