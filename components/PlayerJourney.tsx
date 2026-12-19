@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type CSSProperties } from "react";
 import Link from "next/link";
+import { useLanguage } from "./LanguageProvider";
+import { careerSpotlightCopy, careerSpotlightCountry } from "../lib/career/spotlight";
+import { countryFlag } from "../lib/countryFlag";
 import { supabase } from "../lib/supabase";
 import { readOwnReviews } from "../lib/own-review-reads";
 import { passportStateLabels } from "../apps/mobile/src/native/passportEntries";
@@ -43,7 +46,17 @@ function normalizePassportCountry(country:string) {
 }
 
 
-export default function PlayerJourney({ playerId, isOwnProfile, canManage, playerName, verifiedPlayer }: { playerId:string; isOwnProfile:boolean; canManage:boolean; playerName:string; verifiedPlayer:boolean }) {
+export default function PlayerJourney({ playerId, isOwnProfile, canManage, canShareCareer=false, playerName, verifiedPlayer }: { playerId:string; isOwnProfile:boolean; canManage:boolean; canShareCareer?:boolean; playerName:string; verifiedPlayer:boolean }) {
+  const {language}=useLanguage();
+  const [shareOwner,setShareOwner]=useState<string|null>(null);
+  useEffect(()=>{
+    setShareOwner(null);
+    if(!isOwnProfile||!canShareCareer)return;
+    const subscription=supabase.auth.onAuthStateChange((event,session)=>{
+      setShareOwner(event!=="SIGNED_OUT"&&session?.user.id===playerId?playerId:null);
+    }).data.subscription;
+    return()=>subscription.unsubscribe();
+  },[isOwnProfile,canShareCareer,playerId]);
   const [stops,setStops] = useState<CareerStop[]>([]);
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
@@ -86,6 +99,10 @@ export default function PlayerJourney({ playerId, isOwnProfile, canManage, playe
     }
     return [...countries.values()];
   },[visibleStops]);
+
+  const suggestion=!loading&&!loadError&&isOwnProfile&&canShareCareer&&shareOwner===playerId
+    ?careerSpotlightCountry(visibleStops.filter(stop=>stop.player_id===playerId),countryFlag):null;
+  const spotlight=suggestion?careerSpotlightCopy(language,suggestion):null;
 
   async function load() {
     setLoading(true);
@@ -221,6 +238,9 @@ export default function PlayerJourney({ playerId, isOwnProfile, canManage, playe
       </ul>
       <p className="hc-passport-countries__note">Career entries are player-reported, not independently verified.{isOwnProfile ? " Private entries are visible only to you." : ""}</p>
     </div>}
+    {spotlight?<aside className="hc-journey-stop__card" aria-label={spotlight.title}>
+      <h3>{spotlight.title}</h3><p>{spotlight.prompt}</p><Link className="btn" href="/feed#compose">{spotlight.action}</Link>
+    </aside>:null}
     {!loading && !loadError && visibleStops.length > 0 ? <div className="hc-journey-timeline">
       {visibleStops.map((stop,index) => <article className="hc-journey-stop" key={stop.id}>
         <div className="hc-journey-stop__rail"><span className="hc-journey-stop__dot">{String(index+1).padStart(2,"0")}</span>{index<visibleStops.length-1&&<span className="hc-journey-stop__line"/>}</div>
