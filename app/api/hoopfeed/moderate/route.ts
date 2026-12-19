@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { canPinPermanentProfilePost } from "../../../../lib/hoopfeed/profile-pins";
 import {isLegacyGifOnlyReply} from "../../../../apps/mobile/src/native/replyGifs";
 import { createClient } from "@supabase/supabase-js";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
@@ -314,13 +315,17 @@ export async function POST(request: Request) {
       const pinned = pinnedValues[0] === "true";
       if (!postId) return NextResponse.json({ allowed: false, message: "Couldn't update the pin. Please try again." }, { status: 400 });
       const { data: targetPost, error: targetError } = await db.from("feed_posts")
-        .select("id,author_id,status,expires_at").eq("id", postId).maybeSingle();
+        .select("id,author_id,status,expires_at,post_kind").eq("id", postId).maybeSingle();
       if (targetError) return NextResponse.json({ allowed: false, message: "Couldn't update the pin. Please try again." }, { status: 500 });
-      if (!targetPost || (pinned && (targetPost.status !== "approved"))) {
+      if (!targetPost || (pinned && !canPinPermanentProfilePost(targetPost))) {
         return NextResponse.json({ allowed: false, message: "This post is no longer available for pinning." }, { status: 404 });
       }
       if (targetPost.author_id !== user.id) return NextResponse.json({ allowed: false, message: "You can only pin your own posts." }, { status: 403 });
-      const { data: updated, error } = await db.from("feed_posts").update({ is_pinned: pinned, pinned_at: pinned ? new Date().toISOString() : null }).eq("id", postId).eq("author_id", user.id).select("id,is_pinned").maybeSingle();
+      let pinUpdate = db.from("feed_posts").update({ is_pinned: pinned, pinned_at: pinned ? new Date().toISOString() : null })
+        .eq("id", postId).eq("author_id", user.id);
+      // Recheck the source at the write boundary, not just in the initial read.
+      if (pinned) pinUpdate = pinUpdate.eq("status", "approved").is("expires_at", null).neq("post_kind", "story");
+      const { data: updated, error } = await pinUpdate.select("id,is_pinned").maybeSingle();
       if (error || updated?.id !== postId || updated.is_pinned !== pinned) return NextResponse.json({ allowed: false, message: "Couldn't update the pin. Please try again." }, { status: 400 });
       return NextResponse.json({ allowed: true });
     }
