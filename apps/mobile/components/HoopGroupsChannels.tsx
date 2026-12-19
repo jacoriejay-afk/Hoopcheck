@@ -532,9 +532,10 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       const attempt=groupCreationSlug(pendingCreation.current,JSON.stringify([name,description,newCategory]),()=> (base+"-"+randomUUID().replace(/-/g,"").slice(0,12)).slice(0,60));
       pendingCreation.current=attempt;
       const slug=attempt.slug;
-      let {data,error:createError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_spaces")
+      const {data:created,error:createError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_spaces")
         .insert({slug,name,description,category:newCategory,owner_id:userId,accent_color:"orange",icon_key:"basketball"}).setHeader("Authorization","Bearer "+token)
         .select("id,slug,name,category,description,owner_id,accent_color,icon_key").abortSignal(signal).single());
+      let data=created;
       if(createError||!data){
         // A timed-out response may have committed the exact slug. Recover
         // only our own matching group, never create a second one or bypass RLS.
