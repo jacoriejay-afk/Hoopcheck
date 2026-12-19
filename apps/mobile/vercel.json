@@ -18,6 +18,7 @@
       "polish/connected-social-experience": false,
       "main": false,
       "fix/native-30s-home-resume": false,
+      "fix/permanent-profile-pins": false,
       "fix/analytics-minimize-existing-web-page-view": false,
       "fix/flat-and-scoped-hoopfeed-comment-replies": false,
       "fix/native-reels-current-playback-grant": false,

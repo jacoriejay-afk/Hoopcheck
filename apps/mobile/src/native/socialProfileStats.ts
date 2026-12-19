@@ -24,6 +24,7 @@ export function verifiedProfileHighlights(input: unknown, profileId: string): Pr
   for (const row of input) {
     if (!row || typeof row.id !== "string" || !highlightId.test(row.id) ||
         row.author_id !== profileId || row.status !== "approved" || row.is_pinned !== true || row.expires_at !== null ||
+        typeof row.post_kind !== "string" || !row.post_kind || row.post_kind === "story" ||
         (row.body !== null && typeof row.body !== "string") || seen.has(row.id.toLowerCase())) return [];
     seen.add(row.id.toLowerCase());
     rows.push({id:row.id, body:row.body});
