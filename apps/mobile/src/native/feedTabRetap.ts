@@ -1,13 +1,11 @@
-export const FEED_RETAP_MS=440;
-
-/** A pair is consumed on its second tap; navigating resets the gesture scope. */
+/** Retaps only share intent within the exact focused Feed scope. */
 export function createFeedTabRetap(){
- let previous:{scope:string;at:number}|null=null;
+ let armed:string|null=null;
  return {
-  clear(){previous=null;},
-  press(scope:string,at:number):"top"|"refresh"{
-   if(previous?.scope===scope&&at>=previous.at&&at-previous.at<=FEED_RETAP_MS){previous=null;return "refresh";}
-   previous={scope,at};return "top";
+  clear(){armed=null;},
+  press(scope:string,offset:number):"top"|"root"{
+   if(armed===scope&&Number.isFinite(offset)&&Math.abs(offset)<=2){armed=null;return "root";}
+   armed=scope;return "top";
   }
  };
 }

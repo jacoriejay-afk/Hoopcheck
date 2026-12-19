@@ -25,12 +25,12 @@ const source = readFileSync(new URL('../components/TabBar.tsx', import.meta.url)
 const glassSource = readFileSync(new URL('../components/GlassSurface.tsx', import.meta.url), 'utf8');
 
 async function render(accountType, path, platform = "ios", unread = 0, hidden = false, {offline=false,loading=false,enabled=true,renderer=true,layout="standard",tier="pro",supportedGlass=false,reduceTransparency=true,finish="system",reduceMotion=true}={}) {
-  const navigations = [];
-  const alerts = [];
-  const feedback = [];
   const retaps = [];
   const feedDockRetap=createFeedDockRetapBus();
   feedDockRetap.register("fixture-owner",()=>{retaps.push("fixture-owner");return true;});
+  const navigations = [];
+  const alerts = [];
+  const feedback = [];
   const animations = [];
   const exports = {};
   let status={path,accountType,loading,securityOwner:"fixture-owner",phase:"ready"};
@@ -230,18 +230,6 @@ test("custom dock retains its center camera and chat, selects Feed and keeps den
 });
 
 
-test("reselecting the exact native Feed dock sends only to its ready owner",async()=>{
- const {tree,navigations,retaps,update}=await render("player","/feed","ios",0,false,{layout:"chat-feed"});
- try{
-  const press=()=>tree.root.findByProps({testID:"orange-dock-feed"}).props.onPress();
-  await act(async()=>press());
-  assert.deepEqual(retaps,["fixture-owner"]);assert.deepEqual(navigations,[]);
-  await update({phase:"loading"});
-  await act(async()=>press());
-  assert.deepEqual(retaps,["fixture-owner"]);assert.deepEqual(navigations,[]);
- }finally{await act(async()=>tree.unmount());}
-});
-
 test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on the dock", async()=>{
   for (const reduceTransparency of [false,true]){
     const {tree}=await render("player","/dashboard","ios",0,false,{supportedGlass:true,reduceTransparency});
@@ -320,4 +308,17 @@ test("embedded iOS reels preserve immersive controls and Feed uses dock-aware cl
  assert.match(feed,/useNativeChromeHidden\(timelineFullScreen \|\| focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
  assert.match(feed,/const edgeToEdge=timelineFullScreen\|\|focusedPost\|\|immersive/);
  assert.match(feed,/paddingBottom: edgeToEdge\?24:32\+\(usesFloatingMainDock\("\/feed",Platform.OS\)\?mainDockScrollClearance:0\)/);
+});
+
+
+test("reselecting the exact native Feed dock sends only to its ready owner",async()=>{
+ const {tree,navigations,retaps,feedback,update}=await render("player","/feed","ios",0,false,{layout:"chat-feed"});
+ try{
+  const press=()=>tree.root.findByProps({testID:"orange-dock-feed"}).props.onPress();
+  await act(async()=>press());
+  assert.deepEqual(retaps,["fixture-owner"]);assert.deepEqual(navigations,[]);assert.deepEqual(feedback,["tab"]);
+  await update({phase:"loading"});
+  await act(async()=>press());
+  assert.deepEqual(retaps,["fixture-owner"]);assert.deepEqual(navigations,[]);
+ }finally{await act(async()=>tree.unmount());}
 });
