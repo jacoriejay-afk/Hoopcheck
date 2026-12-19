@@ -17,10 +17,11 @@ test('check invokes only preflight even if an approved work ID is passed', async
  assert.equal(verifies,1);
 });
 test('wrong ref, Mux scope and mode cannot enter a worker', async()=>{
- for(const overrides of [{GITHUB_REF:'refs/heads/preview'},{HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID:'test'},{HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME:'HoopCheck Test'}]){
-  await assert.rejects(scan({...scope,...overrides},never,never,never),/Wrong environment/);
+ await assert.rejects(scan({...scope,GITHUB_REF:'refs/heads/preview'},never,never,never),/PREFLIGHT_ENV_INVALID/);
+ for(const overrides of [{HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID:'test'},{HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME:'HoopCheck Test'}]){
+  await assert.rejects(scan({...scope,...overrides},never,never,never),/MUX_ENVIRONMENT_MISMATCH/);
  }
  await assert.rejects(scan({...scope,MODE:'upload'},async()=>{},never,never),/Held/);
  await assert.rejects(scan({...scope,MODE:'moderation'},async()=>{},never,never),/Held/);
- await assert.rejects(preflight({env:{...scope,HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED:'true',NEXT_PUBLIC_SUPABASE_URL:'https://example.invalid'},request:never,clientFactory:never}),/not authorized/);
+ await assert.rejects(preflight({env:{...scope,HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED:'true',NEXT_PUBLIC_SUPABASE_URL:'https://example.invalid'},request:never,clientFactory:never}),/PREFLIGHT_ENV_INVALID/);
 });
