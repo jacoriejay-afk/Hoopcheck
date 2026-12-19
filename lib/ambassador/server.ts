@@ -15,10 +15,10 @@ export function ambassadorDb() {
   });
 }
 
-export async function getAmbassadorWorkspace(userId: string) {
+export async function getAmbassadorWorkspace(userId: string, signal?: AbortSignal) {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return false;
-  const { data, error } = await ambassadorDb().from("ambassador_grants")
-    .select("id").eq("user_id", userId).maybeSingle();
+  const query = ambassadorDb().from("ambassador_grants").select("id").eq("user_id", userId);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
   return !error && Boolean(data);
 }
 

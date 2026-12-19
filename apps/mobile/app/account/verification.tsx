@@ -22,10 +22,10 @@ const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopche
 
 export default function VerificationCenter() {
   const t = useEntryTheme(), router = useRouter();
-  const { account, loading, retry } = useNativeAccount();
+  const { account, loading, error, retry } = useNativeAccount();
   if (!account) return <View style={{ flex: 1, backgroundColor: t.background, padding: t.spacing.lg, gap: t.spacing.md }}>
-    <Text style={{ color: t.foreground }}>{loading ? "Checking your account…" : "Verify access to your account first."}</Text>
-    <Button secondary onPress={retry}>Retry account access</Button>
+    <Text accessibilityLiveRegion="polite" style={{ color: t.foreground }}>{loading ? "Checking your account…" : error || "Verify access to your account first."}</Text>
+    <Button secondary disabled={loading} onPress={retry}>Retry account access</Button>
   </View>;
   if (!canOpenVerification(account.user.accountType)) return <View style={{ flex: 1, backgroundColor: t.background, padding: t.spacing.lg, gap: t.spacing.md }}>
     <Text accessibilityRole="header" style={{ color: t.foreground }}>Verification is available for player and coach accounts.</Text>
