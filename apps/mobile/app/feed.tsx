@@ -750,8 +750,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     void ExpoImage.prefetch(JSON.parse(avatarWarmList) as string[],{cachePolicy:"memory-disk"}).catch(()=>{});
   },[avatarWarmList,scope]);
   const armLookahead=()=>{
-    retap.clear();
     stopEntry();
+    retap.clear();
     armedLookahead.current=lookaheadEligible?{scope,generation:generation.current,attemptedCursor:lastLookahead.current?.scope===scope?lastLookahead.current.key:null}:null;
   };
   const lookAhead=()=>{

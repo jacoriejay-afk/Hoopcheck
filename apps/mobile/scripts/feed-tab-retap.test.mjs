@@ -38,7 +38,7 @@ test("Feed retaps use a verified owner, measured offset and route pop, never dat
  assert.match(action,/if\(router.canDismiss\(\)\)router.dismissAll\(\)/);
  assert.match(action,/list.scrollToOffset\(\{offset:0,animated:!reduced\}\)/);
  assert.doesNotMatch(action,/refreshFeed|fetch\(|load\(/);
- assert.match(feed,/const armLookahead=\(\)=>\{\s*retap.clear\(\);/);
+ assert.match(feed,/const armLookahead=\(\)=>\{\s*stopEntry\(\);\s*retap.clear\(\);/);
  assert.match(dock,/features.canReadHoopFeed===true&&security.phase==="ready"&&security.owner===account.user.id&&feedDockRetap.emit\(account.user.id\)\)haptic\("tab"\)/);
  assert.doesNotMatch(read("../src/native/feedTabRetap.ts"),/AsyncStorage|fetch\(|setTimeout|setInterval/);
 });
