@@ -63,3 +63,21 @@ export function dmArchiveMessage(row:unknown,owner:string,thread:string):DirectM
  if(!record(row)||Object.keys(row).some(key=>!["id","conversation_id","sender_id","body","created_at"].includes(key))||message.sender_id!==owner||message.conversation_id!==thread)throw Error("Message archive could not be verified.");
  return message;
 }
+
+export type DirectRequest={id:string;member:string;displayName:string;direction:"incoming"|"sent";createdAt:string};
+export type DirectRequestEntry=DirectEntry|{kind:"available"|"incoming"|"sent"|"unavailable"|"declined"|"blocked";member:string};
+export function dmRequestRow(row:unknown):DirectRequest{
+ if(!record(row)||!dmId(row.request_id)||!dmId(row.member_id)||!text(row.display_name,160)||!date(row.created_at)||
+  (row.direction!=="incoming"&&row.direction!=="sent"))throw Error("Message request could not be verified.");
+ return {id:row.request_id,member:row.member_id,displayName:row.display_name,direction:row.direction,createdAt:row.created_at};
+}
+export function dmRequestEntry(value:unknown):DirectRequestEntry{
+ if(!record(value)||!dmId(value.member_id))throw Error("Message request could not be verified.");
+ if(value.kind==="direct"||value.kind==="legacy")return dmEntry(value);
+ switch(value.kind){
+ case "available":case "incoming":case "sent":case "unavailable":case "declined":case "blocked":
+  if("conversation_id" in value)break;
+  return {kind:value.kind,member:value.member_id};
+ }
+ throw Error("Message request could not be verified.");
+}
