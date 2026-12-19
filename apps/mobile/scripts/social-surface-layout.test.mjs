@@ -40,7 +40,7 @@ test("HoopCam and HoopReels keep large text readable without changing media auth
  assert.match(reels,/direction:nativeDirection\(language\)/);
  assert.equal((reels.match(/flexDirection:stackActions\?"column":"row"/g)||[]).length,2);
  assert.match(reels,/useCaching: false/);
- assert.match(reels,/authorizationDeadline\|\|!shouldPlaySignedReel/);
+ assert.match(reels,/canUseSelectedReel\(selected,\s*signal,\s*AppState\.currentState,\s*authorizationDeadline,\s*reel\.source\.expiresAt,\s*now\)/);
 });
 test("HoopChat tools scroll independently and private composer remains outside the transcript, behind existing group verification",()=>{
  const dm=read("../app/messages.tsx"),group=read("../components/chat/PrivateGroupChat.tsx");
