@@ -17,6 +17,9 @@ import {readWithDeadline} from "../../src/native/readDeadline";
 import {awaitAbortable} from "../../src/native/awaitAbortable";
 import {firstPartyJsonFetch} from "../../src/native/firstPartyJsonFetch";
 import {HoopCheckLoading} from "../../components/HoopCheckLoading";
+import {CreatorReelDraftShelf} from "../../components/CreatorReelDraftShelf";
+import {CreatorPublishedReels} from "../../components/CreatorPublishedReels";
+import {CreatorStudioIdentity} from "../../components/CreatorStudioIdentity";
 import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core";
 import {creatorCategories,readCreatorStudio,saveCreatorStudio,validCreatorWebsite,validateCreatorDraft,type CreatorCategory,type CreatorDraft} from "../../src/native/creatorStudio";
 
@@ -74,12 +77,13 @@ export default function CreatorStudioScreen(){
   const canUseCamera=privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable();
   return <StudioRenderBoundary key={account.user.id+":"+renderAttempt} fallback={<View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>Creator Studio could not load. Try reopening it.</Text><Button secondary onPress={()=>{setSection("studio");setRenderAttempt(value=>value+1);}}>Reopen Studio</Button></View>}>
     <View style={{flex:1,backgroundColor:t.background}}>
-      {canManageReels&&section==="reels"?<><View style={{paddingHorizontal:t.spacing.lg,paddingVertical:t.spacing.sm}}><Button secondary onPress={()=>setSection("studio")}>Back to Studio</Button></View><Suspense fallback={<HoopCheckLoading compact label="Loading Reel workspace…"/>}><ReelSubmissions creatorOwner={creatorReelOwner}/></Suspense></>:<CreatorStudioContent owner={account.user.id} canPost={canPost} canUseCamera={canUseCamera} offline={offline} openReels={canManageReels?()=>setSection("reels"):undefined} reelUnavailable={!canManageReels&&section==="reels"} onShowcaseSaved={onShowcaseSaved}/>}
+      <CreatorStudioIdentity owner={account.user.id} name={account.user.displayName?.trim()||"HoopCheck member"} role={account.user.accountType} tier={account.tier} paid={account.hasPaidMembership===true} active={active&&!offline} compact={section==="reels"}/>
+      {canManageReels&&section==="reels"?<><View style={{paddingHorizontal:t.spacing.lg,paddingVertical:t.spacing.sm}}><Button secondary onPress={()=>setSection("studio")}>Back to Studio</Button></View><Suspense fallback={<HoopCheckLoading compact label="Loading Reel workspace…"/>}><ReelSubmissions creatorOwner={creatorReelOwner}/></Suspense></>:<CreatorStudioContent owner={account.user.id} canRead={account.features.canReadHoopFeed===true} canPost={canPost} canUseCamera={canUseCamera} offline={offline} openReels={canManageReels?()=>setSection("reels"):undefined} reelUnavailable={!canManageReels&&section==="reels"} onShowcaseSaved={onShowcaseSaved}/>}
     </View>
   </StudioRenderBoundary>;
 }
 
-function CreatorStudioContent({owner,canPost,canUseCamera,offline,openReels,reelUnavailable,onShowcaseSaved}:{owner:string;canPost:boolean;canUseCamera:boolean;offline:boolean;openReels?:()=>void;reelUnavailable:boolean;onShowcaseSaved:()=>void}){
+function CreatorStudioContent({owner,canRead,canPost,canUseCamera,offline,openReels,reelUnavailable,onShowcaseSaved}:{owner:string;canRead:boolean;canPost:boolean;canUseCamera:boolean;offline:boolean;openReels?:()=>void;reelUnavailable:boolean;onShowcaseSaved:()=>void}){
   const t=useEntryTheme(),active=useActiveScreen(),router=useRouter();
   const [showcaseOpen,setShowcaseOpen]=useState(false),[publiclyVisible,setPubliclyVisible]=useState(false);
   const [ready,setReady]=useState(false),[accountNormal,setAccountNormal]=useState(true);
@@ -205,6 +209,8 @@ function CreatorStudioContent({owner,canPost,canUseCamera,offline,openReels,reel
         <Ionicons name="chevron-forward" size={18} color={t.muted}/>
       </Pressable>)}
     </View>
+    {canUseCamera?<CreatorReelDraftShelf key={owner} owner={owner}/>:null}
+    <CreatorPublishedReels key={owner} owner={owner} active={active} offline={offline} canRead={canRead}/>
     <View style={{gap:t.spacing.sm}}>
       <Text accessibilityRole="header" style={{...t.type.ui,...t.type.section,color:t.foreground}}>Creator showcase</Text>
       <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Your showcase stays private until you choose to publish it.</Text>

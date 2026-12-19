@@ -17,25 +17,29 @@ async function verify(owner:string,current:()=>boolean){
  if(!validOwner(owner)||!current())throw unavailable();
  const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());
  if(error||data.session?.user.id!==owner||!current())throw unavailable();
+ return data.session.access_token;
 }
 async function exclusive<T>(owner:string,work:()=>Promise<T>){
  if(locks.has(owner))throw unavailable();
  locks.add(owner);try{return await work();}finally{locks.delete(owner);}
 }
-type Manifest={version:1;owner:string;extension:"mp4"|"mov";size:number;edit:HoopCamEdit};
+type Manifest={version:1;owner:string;extension:"mp4"|"mov";size:number;edit:HoopCamEdit;savedAtMs?:number;durationMs?:number};
+export type PrivateHoopCamDraftSummary={savedAtMs:number|null;durationMs:number|null};
+const savedTime=(x:unknown):number|null=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=946684800000&&x<=Date.now()+60000?x:null;
+const clipDuration=(x:unknown):number|null=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=1&&x<=3600000?x:null;
 function parseManifest(value:unknown,owner:string):Manifest{
  if(!value||typeof value!=="object"||Array.isArray(value))throw unavailable();
  const m=value as Manifest;
  if(m.version!==1||m.owner!==owner||!["mp4","mov"].includes(m.extension)||!Number.isSafeInteger(m.size)||m.size<1||m.size>50*1024*1024)throw unavailable();
- return {version:1,owner,extension:m.extension,size:m.size,edit:validateHoopCamEdit(m.edit)};
+ return {version:1,owner,extension:m.extension,size:m.size,edit:validateHoopCamEdit(m.edit),savedAtMs:savedTime(m.savedAtMs)??undefined,durationMs:clipDuration(m.durationMs)??undefined};
 }
 /** Explicit local cache save. Never grants publication permission or saves consent.
  * An existing saved draft must be deleted explicitly before another is saved. */
-export async function savePrivateHoopCamDraft(owner:string,uri:string,edit:HoopCamEdit,current:()=>boolean){
+export async function savePrivateHoopCamDraft(owner:string,uri:string,edit:HoopCamEdit,current:()=>boolean,durationMs?:number){
  return exclusive(owner,async()=>{
   await verify(owner,current);
   const video=prepareCameraVideo(uri),dir=folder(owner);
-  const metadata=parseManifest({version:1,owner,extension:video.type==="video/mp4"?"mp4":"mov",size:video.size,edit},owner);
+  const metadata=parseManifest({version:1,owner,extension:video.type==="video/mp4"?"mp4":"mov",size:video.size,edit,savedAtMs:Date.now(),durationMs},owner);
   if(dir.exists)throw Error("A saved HoopCam draft already exists. Delete it before saving another.");
   let created=false;
   try{
@@ -47,6 +51,22 @@ export async function savePrivateHoopCamDraft(owner:string,uri:string,edit:HoopC
    const manifest=new File(dir,"draft.json");manifest.create();manifest.write(JSON.stringify(metadata));
    await verify(owner,current);
   }catch(error){if(created){try{dir.delete();}catch{/* Incomplete drafts cannot be resumed. */}}throw error;}
+ });
+}
+/** Read metadata only; never expose a saved path, overlay text or a video handle. */
+export async function readPrivateHoopCamDraftSummary(owner:string,current:()=>boolean):Promise<PrivateHoopCamDraftSummary|null>{
+ return exclusive(owner,async()=>{
+  const token=await verify(owner,current);
+  if(!token)throw unavailable();
+  const dir=folder(owner);if(!dir.exists)return null;
+  const manifest=new File(dir,"draft.json");
+  if(!manifest.exists||manifest.size<1||manifest.size>65536)throw unavailable();
+  const metadata=parseManifest(JSON.parse(await readWithDeadline(()=>manifest.text())),owner);
+  const source=new File(dir,"clip."+metadata.extension);
+  if(!source.exists||source.size!==metadata.size)throw unavailable();
+  const savedAtMs=metadata.savedAtMs??savedTime(manifest.modificationTime);
+  if(await verify(owner,current)!==token)throw unavailable();
+  return {savedAtMs,durationMs:metadata.durationMs??null};
  });
 }
 /** Restore an independent working copy. Leaving the editor cannot delete the saved clip. */
