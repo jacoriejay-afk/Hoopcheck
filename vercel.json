@@ -19,6 +19,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/native-feed-retap-touch-feedback": false,
       "fix/polish-existing-readable-accent-tokens": false,
       "fix/google-womens-league-discovery": false,
       "fix/native-30s-home-resume": false,
