@@ -83,6 +83,7 @@ function RootLayout() {
   const signedIn = Boolean(session.userId);
   const [rootLaidOut, setRootLaidOut] = useState(false);
   const [framePassed, setFramePassed] = useState(false);
+  const [returnCover, setReturnCover] = useState(false);
   const onRootLayout = useCallback(() => {
     hideNativeSplash();
     if (Platform.OS !== "web") setRootLaidOut(true);
@@ -91,6 +92,12 @@ function RootLayout() {
     if (!rootLaidOut || Platform.OS === "web") return;
     return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => setFramePassed(true));
   }, [rootLaidOut]);
+  useEffect(() => {
+    if (!returnCover) return;
+    return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => setReturnCover(false));
+  }, [returnCover]);
+  const showStartupCover = Platform.OS !== "web" && !session.error &&
+    (!framePassed || !sessionReady || (signedIn && pathname === "/") || returnCover);
   const pushOwner = (Platform.OS === "web" || framePassed) && sessionReady && !session.error && !session.pendingSocialSignup
     ? session.userId : null;
   const pathname = usePathname();
@@ -123,6 +130,7 @@ function RootLayout() {
       }
       if (resetOnReturn(state, now, current) && navigation.isReady()) {
         navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] });
+        setReturnCover(true);
       }
     });
     return () => subscription.remove();
@@ -322,11 +330,11 @@ function RootLayout() {
       </Stack>
       </StartupWelcomeContext.Provider>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
-      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
-      {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ?
+      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock brandedStartup={showStartupCover} authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+      {showStartupCover ?
         <View collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>
-          <StartupHomeSkeleton decorative />
+          <StartupHomeSkeleton decorative branded />
         </View> : null}
     </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 

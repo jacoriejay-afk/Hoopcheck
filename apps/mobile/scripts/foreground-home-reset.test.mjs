@@ -29,7 +29,7 @@ test("native resets only navigation and warm revalidation retains the authentica
  assert.match(layout,/if \(resetOnReturn\(state, now, current\) && navigation.isReady\(\)\) \{\s*navigation.resetRoot\(\{ index: 0, routes: \[\{ name: "dashboard" \}\] \}\)/);
  assert.match(layout,/destination \?\? primaryRouteAfterColdStart/);
  assert.match(lock,/lockScreenRequired\([^\n]+\) \|\| securityPending/);
- assert.match(lock,/warmSecurityCheck \? <ActivityIndicator/);
+ assert.match(lock,/warmSecurityCheck && !brandAuthSkeleton \? <ActivityIndicator/);
  assert.match(lock,/security.phase === "challenge"[^\n]*<MfaChallenge/);
 });
 test("a cold start lands at Home after 30 seconds away and still restores a recent Feed",()=>{

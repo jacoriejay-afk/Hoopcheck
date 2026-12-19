@@ -43,11 +43,13 @@ test("unmount before either frame drops all pending startup work", () => {
 test("skeleton is neutral and the startup shield remains in place", () => {
   const skeleton = read("../components/StartupHomeSkeleton.tsx");
   const root = read("../app/_layout.tsx"), lock = read("../components/AppLock.tsx");
-  assert.doesNotMatch(skeleton, /useNativeAccount|supabase|useEffect|Image|ActivityIndicator|setTimeout/);
+  assert.doesNotMatch(skeleton, /useNativeAccount|supabase|useEffect|ActivityIndicator|setTimeout/);
   assert.match(skeleton, /pointerEvents="none"/);
-  assert.match(root, /<StartupHomeSkeleton decorative \/>/);
+  assert.match(root, /<StartupHomeSkeleton decorative branded \/>/);
   assert.match(lock, /<Modal visible=\{true\}/);
   assert.match(lock, /<StartupHomeSkeleton \/>/);
+  assert.match(lock, /brandAuthSkeleton \? <StartupHomeSkeleton branded \/>/);
+  assert.match(root, /<AppLock brandedStartup=\{showStartupCover\}/);
   assert.doesNotMatch(lock, /<AppOpening/);
   assert.match(root, /const pushOwner = .*framePassed.*sessionReady.*!session.error.*!session.pendingSocialSignup/);
   assert.match(root, /<NativeChatPush owner=\{pushOwner\} \/>/);
@@ -63,4 +65,21 @@ test("directory cells keep list identity at the recycler, not in the row", () =>
   const avatar = read("../components/ProfileAvatar.tsx");
   assert.match(avatar, /<RemoteAvatar key=\{source\}/);
   assert.match(avatar, /recyclingKey=\{source\}/);
+});
+
+test("the first native frame and only qualified Home resets use the themed official lockup", () => {
+  const skeleton = read("../components/StartupHomeSkeleton.tsx"), root = read("../app/_layout.tsx");
+  assert.match(skeleton, /require\("\.\.\/assets\/hoopcheck-mark\.png"\)/);
+  assert.match(skeleton, /require\("\.\.\/assets\/hoopcheck-mark-light\.png"\)/);
+  assert.match(skeleton, /require\("\.\.\/assets\/launch-wordmark\.png"\)/);
+  assert.match(skeleton, /backgroundColor: theme\.background/);
+  assert.match(skeleton, /source=\{theme\.dark \? brightMark : darkInkMark\}/);
+  assert.match(skeleton, /tintColor: theme\.foreground/);
+  assert.match(skeleton, /import \{ Image \} from "expo-image"/);
+  assert.equal((skeleton.match(/transition=\{0\}/g) ?? []).length, 2);
+  assert.doesNotMatch(skeleton, /https?:|Animated\.|requestAnimationFrame/);
+  assert.match(root, /const showStartupCover = Platform\.OS !== "web" && !session\.error &&\s*\(!framePassed \|\| !sessionReady \|\| \(signedIn && pathname === "\/"\) \|\| returnCover\)/);
+  assert.match(root, /if \(resetOnReturn\(state, now, current\) && navigation\.isReady\(\)\) \{\s*navigation\.resetRoot\([^\n]+\);\s*setReturnCover\(true\);/);
+  assert.match(root, /if \(!returnCover\) return;\s*return afterStartupFrame\(requestAnimationFrame, cancelAnimationFrame, \(\) => setReturnCover\(false\)\);/);
+  assert.equal((root.match(/<StartupHomeSkeleton decorative branded \/>/g) ?? []).length, 1);
 });
