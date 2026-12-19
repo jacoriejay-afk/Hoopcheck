@@ -77,7 +77,10 @@ test("only the first native frame uses the themed official lockup", () => {
   assert.match(skeleton, /import \{ Image \} from "expo-image"/);
   assert.equal((skeleton.match(/transition=\{0\}/g) ?? []).length, 2);
   assert.doesNotMatch(skeleton, /https?:|Animated\.|requestAnimationFrame/);
-  assert.doesNotMatch(root, /navigation\.resetRoot|setReturnCover|resetOnReturn/);
+  assert.doesNotMatch(root, /setReturnCover|resetOnReturn/);
+  // The single Home reset is scoped to native foregrounding, not the branded boot frame.
+  assert.equal((root.match(/navigation\.resetRoot\(/g) ?? []).length, 1);
+  assert.match(root, /if \(shouldReset\) \{[\s\S]*?afterStartupFrame\([\s\S]*?AppState\.currentState !== "active"[\s\S]*?navigation\.resetRoot\(\{ index:0, routes:\[\{name:"dashboard"\}\] \}\)/);
   assert.equal((root.match(/<StartupHomeSkeleton decorative branded=\{!framePassed\} \/>/g) ?? []).length, 1);
 });
 
