@@ -58,3 +58,13 @@ test("owner Reel progress exposes lifecycle without provider identifiers or clai
  assert.equal(reelProgressLabel(parseReelSubmissions([{...row,state:"withdrawn",progress:"withdrawn"}])[0]),"Withdrawn");
  assert.equal(reelProgressLabel(parseReelSubmissions([row])[0]),"Awaiting source review");
 });
+
+test("native owner pilot checks current signed grant before touching a Reel",async()=>{
+ for(const allowed of [false,true]){
+  const calls=[],controller=new AbortController();
+  const client={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:"fixture"}}}),getUser:async()=>({data:{user:{id:owner}}})},rpc(name){calls.push(name);return {setHeader(k,v){assert.equal(k,"Authorization");assert.equal(v,"Bearer fixture");return this;},abortSignal(s){assert.equal(s,controller.signal);return Promise.resolve({data:name==="my_reel_pilot_enabled"?allowed:[row],error:null});}};}};
+  const run=()=>requestReelSubmissions(client,owner,{action:"list"},controller.signal,true,true);
+  if(allowed){assert.deepEqual(await run(),[row]);assert.deepEqual(calls,["my_reel_pilot_enabled","reel_submission_execute"]);}
+  else{await assert.rejects(run());assert.deepEqual(calls,["my_reel_pilot_enabled"]);}
+ }
+});

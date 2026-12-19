@@ -5,7 +5,7 @@ export const nativeReelSubmissionsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REEL
 import {parseReelSubmissions,parseExactReelSource,confirmReelSubmissionReceipt,reelMutationAcknowledgement,ReelMutationTransportUncertain,reelSubmissionId as uuid,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
 export {parseReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "./reelSubmissionReceipts.ts";
 const fail=()=>Error("Reel request not confirmed. Refresh before retrying.");
-export async function requestReelSubmissions(client:SupabaseClient,owner:string,op:ReelSubmissionAction,signal:AbortSignal,enabled=nativeReelSubmissionsEnabled):Promise<ReelSubmission[]>{
+export async function requestReelSubmissions(client:SupabaseClient,owner:string,op:ReelSubmissionAction,signal:AbortSignal,enabled=nativeReelSubmissionsEnabled,pilot=false):Promise<ReelSubmission[]>{
  if(!enabled||!uuid(owner)||signal.aborted||op.action!=="list"&&!uuid(op.postId)||op.action==="submit"&&op.consent!==true)throw fail();
  const bounded=<T>(fn:()=>PromiseLike<T>)=>awaitAbortable(fn,signal,"Reel request not confirmed. Refresh before retrying.");
  const before=await bounded(()=>client.auth.getSession()),token=before.data.session?.access_token;
@@ -16,6 +16,15 @@ export async function requestReelSubmissions(client:SupabaseClient,owner:string,
   const r=await bounded(()=>client.auth.getSession());
   if(r.error||r.data.session?.user.id!==owner||r.data.session.access_token!==token||signal.aborted)throw fail();
  };
+ // A mounted pilot workspace is not a durable grant. Verify it with the
+ // exact current bearer before each read or mutation; the database also
+ // independently enforces the owner-only submission cap.
+ if(pilot){
+  await current();
+  const permission=await bounded(()=>client.rpc("my_reel_pilot_enabled").setHeader("Authorization","Bearer "+token).abortSignal(signal));
+  await current();
+  if(permission.error||permission.data!==true)throw fail();
+ }
  const call=async(a:ReelSubmissionAction)=>{
   await current();
   const custom=a.action==="submit"&&a.coverMs!==undefined;

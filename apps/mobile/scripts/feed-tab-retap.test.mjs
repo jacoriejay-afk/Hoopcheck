@@ -32,7 +32,7 @@ test("native retaps never change the route, bypass membership or refresh offline
  const feed=read("../app/feed.tsx"),dock=read("../components/TabBar.tsx");
  assert.match(feed,/canRetap=Platform.OS!=="web".*focused&&canRead&&blocksVerified&&!reels/);
  assert.match(feed,/viewer.current.scope!==scope\|\|!viewer.current.canRead\|\|!viewer.current.focused/);
- assert.match(feed,/if\(!offline\)void refreshFeed\(true\)/);
+ assert.match(feed,/if\(!offline\)void refreshFeed\(\)/);
  assert.match(feed,/list.scrollToOffset\(\{offset:0,animated:!reduced\}\)/);
  assert.match(dock,/features.canReadHoopFeed===true&&security.phase==="ready"&&security.owner===account.user.id\)feedDockRetap.emit\(account.user.id\)/);
  assert.doesNotMatch(read("../src/native/feedTabRetap.ts"),/AsyncStorage|fetch\(|setTimeout|setInterval/);
