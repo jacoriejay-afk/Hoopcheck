@@ -211,7 +211,8 @@
       "fix/hoopstory-viewer-avatar": false,
       "perf/flagship-speed-foundation": false,
       "fix/hoopgroups-role-posting": false,
-      "feature/hoopgroups-photo-evidence-review": false
+      "feature/hoopgroups-photo-evidence-review": false,
+      "fix/hoopreels-pilot-read-preflight": false
     }
   }
 }
