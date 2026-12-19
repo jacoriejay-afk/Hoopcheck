@@ -34,7 +34,11 @@ test("market cards keep consent, bounded pagination and data-derived country lab
  for(const path of ["components/PlayerMarketPanel.tsx","apps/mobile/components/PlayerMarketPanel.tsx"]){
   const s=await readFile(new URL("../"+path,import.meta.url),"utf8");
   assert.match(s,/marketInitials\(j\.team_name/);
-  assert.match(s,/marketInitials\(p\.display_name/);
+  assert.match(s,/<MarketPlayerTradingCard key=\{p\.player_id\} player=\{p\} identity=\{identities\[p\.player_id\]\}/);
+  const card=await readFile(new URL("../"+path.replace(/PlayerMarketPanel\.tsx$/,"MarketPlayerTradingCard.tsx"),import.meta.url),"utf8");
+  assert.match(card,/const name=player\.display_name\?\.trim\(\)\|\|player\.username\?\.trim\(\)/);
+  assert.match(card,/marketInitials\(name,"PL"\)/);
+  assert.match(card,/identity\?\.avatar\?<ProfileAvatar/);
   assert.match(s,/countryFlag\(j\.country\)/);
   assert.match(s,/marketNextPageAllowed\(offset,/);
   assert.match(s,/shareConsent:true/);
