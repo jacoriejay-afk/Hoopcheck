@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
+        description: Use check for read-only diagnostics; no upload or processing
         type: choice
         options: [check, upload, moderation]
         default: check
@@ -44,7 +45,7 @@ jobs:
           fi
           command -v ffmpeg >/dev/null
           command -v ffprobe >/dev/null
-      - name: Verify Mux and run the selected pilot operation
+      - name: Run protected pilot check or explicitly selected operation
         env:
           HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED: ${{ vars.HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED }}
           NEXT_PUBLIC_SUPABASE_URL: 'https://ucbdceaieyenljcwlhnj.supabase.co'

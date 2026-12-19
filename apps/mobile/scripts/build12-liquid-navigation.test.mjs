@@ -34,17 +34,17 @@ test("bottom navigation uses a legible surface, customizable iOS glass and reduc
 test("Home safe-area header preserves glass controls and reserves the measured first-content inset", () => {
   const home = read("../app/dashboard.tsx");
   assert.match(home, /<GlassSurface navigation branded/);
-  assert.match(home, /pinnedHeader: \{ position:"absolute",top:0/);
+  assert.match(home, /pinnedHeader: \{ zIndex:2,alignItems:"stretch"/);
   assert.match(home, /scrollViewport: \{ flex: 1 \}/);
   assert.match(home, /scroll: \{ flexGrow: 1, paddingBottom: 24/);
   assert.doesNotMatch(read("../components/TabBar.tsx"), /const floating = \[[^\]]*"\/dashboard"/);
-  assert.match(home, /pointerEvents="none" accessible=\{false\} style=\{\[styles\.statusInset,\{height:insets\.top,backgroundColor:theme\.background\}\]\}/);
-  assert.doesNotMatch(home, /(?:pinnedHeader|scrollViewport)[^\n]*paddingTop:[^\n]*insets\.top/);
-  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:scrollTop,paddingBottom:[^\n]+\}\]\}/);
+  assert.match(home, /onLayout=\{\(\{nativeEvent:\{layout\}\}\)=>setHeaderHeight/);
+  assert.match(home, /<SafeAreaView edges=\{\["left", "right"\]\}/);
+  assert.match(home, /style=\{styles\.scrollViewport\} contentContainerStyle=\{\[styles\.scroll,\{paddingTop:8,paddingBottom:[^\n]+\}\]\}/);
   assert.doesNotMatch(home, /rgba\(255,135,67,\.65\)/);
   assert.doesNotMatch(home, /rgba\(255,255,255,\.75\)/);
   assert.match(home, /testID="home-account-menu"[^\n]*height-insets\.top-insets\.bottom/);
-  assert.match(home, /<SafeAreaView pointerEvents="box-none" edges=\{\["top"\]\} style=\{styles\.pinnedHeader\}/);
+  assert.match(home, /<View pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{paddingTop:insets\.top,backgroundColor:theme\.background\}\]\}/);
   assert.match(home, /<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
   assert.match(home, /accessibilityLabel="Open account menu"/);
   assert.match(home, /label:"HoopChat",path:"\/messages"/);

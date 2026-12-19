@@ -34,3 +34,18 @@ test('initial-session subscription echo does not restart owner verification',asy
  await act(async()=>f.auth('INITIAL_SESSION',{user:{id:owner}}));assert.equal(f.current().phase,'ready');assert.equal(f.requests.length,1);
  await act(async()=>f.auth('SIGNED_OUT',null));assert.equal(f.current().phase,'loading');await act(async()=>f.tree.unmount());
 });
+
+
+test('same-token sign-in echoes do not hide an open workspace; a replacement token still requires proof',async()=>{
+ const f=await fixture();
+ const session={user:{id:owner},access_token:'verified-token'};
+ await act(async()=>f.auth('INITIAL_SESSION',session));
+ await act(async()=>f.requests[0].resolve(f.verified));
+ await act(async()=>f.auth('SIGNED_IN',session));
+ assert.equal(f.current().phase,'ready');
+ assert.equal(f.requests.length,1);
+ await act(async()=>f.auth('SIGNED_IN',{...session,access_token:'replacement-token'}));
+ assert.equal(f.current().phase,'loading');
+ assert.equal(f.requests.length,2);
+ await act(async()=>f.tree.unmount());
+});

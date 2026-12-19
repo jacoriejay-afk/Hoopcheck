@@ -7,7 +7,7 @@ const policy=readFileSync(new URL("../src/native/useFeedPolicyFocus.ts",import.m
 
 test("native Posts/Following read edge to edge by default with genuine route back and no renamed scope",()=>{
  assert.match(feed,/timelineFullScreen=Platform.OS!=="web"&&canRead&&!reels&&!savedOnly&&!exploring&&!linkedId/);
- assert.match(feed,/testID="feed-reading-back"[\s\S]{0,220}if\(router.canGoBack\(\)\)router.back\(\);else router.replace\("\/"\)/);
+ assert.match(feed,/timelineFullScreen&&router\.canGoBack\(\)\?<Pressable testID="feed-reading-back"[\s\S]{0,220}if\(router\.canGoBack\(\)\)router\.back\(\);/);
  assert.match(feed,/key=\{scope\}[\s\S]{0,250}data=\{visibleTimelineRows\} extraData=\{now\}/);
  assert.match(feed,/params:\{post:post.id,focus:"1"\}/);
  assert.match(feed,/marginHorizontal:edgeToEdge\?-8:-14/);

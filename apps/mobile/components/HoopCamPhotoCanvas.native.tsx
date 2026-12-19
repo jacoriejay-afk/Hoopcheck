@@ -1,7 +1,7 @@
 import {nativeDirection} from "../src/native/languageCopy";
 import {HoopCamEditorToolRail} from "./HoopCamEditorToolRail";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
-import {AppState,Pressable,ScrollView,Text,TextInput,View,type GestureResponderEvent} from "react-native";
+import {AppState,Pressable,ScrollView,StyleSheet,Text,TextInput,View,type GestureResponderEvent} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import type {ComponentProps} from "react";
 import Svg,{Image as SvgImage,Rect,Polyline,Text as SvgText} from "react-native-svg";
@@ -38,7 +38,10 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  useEffect(()=>{live.current=true;return()=>{live.current=false;revision.current++;};},[]);
  useEffect(()=>{const s=AppState.addEventListener("change",state=>{if(state!=="active"){revision.current++;stroke.current=null;drag.current=null;setActive(null);}});return()=>s.remove();},[]);
  useEffect(()=>{if(ready)return;const timeout=setTimeout(()=>setPreviewTimedOut(true),12000);return()=>clearTimeout(timeout);},[ready,previewAttempt]);
- const width=Math.min(layout.width,layout.height*photo.width/photo.height),height=width*photo.height/photo.width;
+ const [fit,setFit]=useState(false);
+ const ratio=photo.width/photo.height;
+ const width=layout.width>0&&layout.height>0?(fit?Math.min:Math.max)(layout.width,layout.height*ratio):0;
+ const height=width/ratio;
  const out=photoExportSize(photo.width,photo.height),viewW=out.width,viewH=out.height,short=Math.min(viewW,viewH);
  const blocked=disabled||exporting||!ready;
  function commit(next:PhotoEdit,base=editRef.current){if(JSON.stringify(next)===JSON.stringify(base))return;setHistory(old=>[...old,base].slice(-24));setRedo([]);setEdit(next);haptic("tab");}
@@ -66,7 +69,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
    const snapshot=editRef.current;if(!validPhotoEdit(snapshot))throw Error("Review your photo edits.");
    if(!photoEditChanged(snapshot)){if(!await onCommit(photo,action)&&current())throw Error("Photo action unavailable.");return;}
    const node=svg.current;if(!node)throw Error("Photo preview is not ready.");
-   const base64=await readWithDeadline(()=>new Promise<string>((resolve,reject)=>{try{node.toDataURL(value=>typeof value==="string"&&value.length>0&&value.length<16_000_000?resolve(value):reject(Error("Photo export unavailable")));}catch(e){reject(e);}}),12000);
+   const base64=await readWithDeadline(()=>new Promise<string>((resolve,reject)=>{try{node.toDataURL(value=>typeof value==="string"&&value.length>0&&value.length<16_000_000?resolve(value):reject(Error("Photo export unavailable")),{width:out.width,height:out.height});}catch(e){reject(e);}}),12000);
    if(!current())return;
    const output=new File(Paths.cache,"hoopcam-photo-"+randomUUID()+".png");temporary=output.uri;output.create();output.write(base64.replace(/^data:image\/png;base64,/,"").replace(/\s/g,""),{encoding:"base64"});
    if(!output.exists||output.size<1)throw Error("Photo export unavailable.");
@@ -80,7 +83,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  const renderLabel=(label:PhotoLabel)=>label.text?<SvgText x={label.x*viewW/1000} y={label.y*viewH/1000} fill={HOOPCAM_INK.find(c=>c.id===label.color)?.hex??"#fff"} stroke="#111" strokeWidth={Math.max(.5,short*.0015)} fontSize={label.size*short/1000} fontWeight="bold" textAnchor={label.align==="left"?"start":label.align==="right"?"end":"middle"} alignmentBaseline="middle" rotation={label.rotation} originX={label.x*viewW/1000} originY={label.y*viewH/1000}>{label.text}</SvgText>:null;
  const labelKind=tool==="text"||tool==="sticker"?tool:null;
  return <View style={{flex:1,backgroundColor:"#090909"}}>
-  <View onLayout={e=>{const {width,height}=e.nativeEvent.layout;setLayout({width,height});}} style={{flex:1,minHeight:100,alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
+  <View onLayout={e=>{const {width,height}=e.nativeEvent.layout;setLayout({width,height});}} style={[StyleSheet.absoluteFill,{alignItems:"center",justifyContent:"center",overflow:"hidden"}]}>
    {width>0&&height>0?<View style={{width,height}}>
     <Svg key={previewAttempt} ref={svg} width={width} height={height} viewBox={`0 0 ${viewW} ${viewH}`}>
      <SvgImage href={{uri:photo.uri}} width={viewW} height={viewH} preserveAspectRatio="none" onLoad={()=>{setReady(true);setPreviewTimedOut(false);}}/>
@@ -92,6 +95,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
    </View>:null}
    {!ready?<View style={{position:"absolute",bottom:12,backgroundColor:"#151515",padding:8,borderRadius:12}}><Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{previewTimedOut?st("previewUnavailable"):st("preparing")}</Text>{previewTimedOut?<Button secondary disabled={disabled} onPress={()=>{setPreviewTimedOut(false);setPreviewAttempt(v=>v+1);}}>{ct("captureRetry")}</Button>:null}</View>:null}
   </View>
+  <View pointerEvents="box-none" style={{marginTop:"auto"}}>
   <HoopCamEditorToolRail tools={tools.map(item=>({...item,label:item.id==="crop"?st("crop"):ct(item.id==="filter"?"looks":item.id==="draw"?"drawingSurface":item.id==="text"?"textLabel":"stickers")}))}
    selected={tool} rtl={nativeDirection(language)==="rtl"} blocked={blocked} onTool={id=>{cancel();setTool(old=>old===id?null:id);haptic("tab");}}
    undo={{label:ct("undoDrawing"),enabled:history.length>0,run:undo}}
@@ -102,11 +106,12 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
    {tool==="text"?<TextInput accessibilityLabel={ct("textLabel")} value={edit.text.text} editable={!blocked} maxLength={40} placeholder={ct("addText")} placeholderTextColor={t.muted} onChangeText={text=>updateLabel("text",{text:cleanHoopCamOverlayText(text,true)})} style={{minHeight:44,color:t.foreground,backgroundColor:t.input,paddingHorizontal:10,borderRadius:12}}/>:null}
    {tool==="sticker"?<ScrollView horizontal contentContainerStyle={{gap:6}}>{PHOTO_EMOJIS.map(text=><Button key={text} secondary disabled={blocked} onPress={()=>updateLabel("sticker",{text})}>{text}</Button>)}</ScrollView>:null}
    {labelKind?<ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:6}}>{(["left","center","right"] as const).map(align=><Button key={align} secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{align})}>{align==="center"?st("center"):ct(align)}</Button>)}<Button secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{size:edit[labelKind].size-10})}>A−</Button><Button secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{size:edit[labelKind].size+10})}>A+</Button><Button secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{rotation:((edit[labelKind].rotation+45+540)%360)-180})}>{ct("rotateRight")}</Button><Button secondary disabled={blocked} onPress={()=>updateLabel(labelKind,{text:""})}>{st("remove")}</Button></ScrollView>:null}
-   {tool==="crop"?<><Text style={{color:t.muted}}>{st("cropFirst")}</Text><ScrollView horizontal contentContainerStyle={{gap:6}}><Button secondary disabled={blocked||photoEditChanged(edit)} onPress={onRotate}>{ct("rotateRight")}</Button>{(["square","portrait","landscape"] as const).map((crop,i)=><Button key={crop} secondary disabled={blocked||photoEditChanged(edit)} onPress={()=>onCrop(crop)}>{["1:1","4:5","4:3"][i]}</Button>)}</ScrollView></>:null}
+   {tool==="crop"?<><Button secondary onPress={()=>setFit(value=>!value)}>{fit?"Fill screen":"Fit entire photo"}</Button><Text style={{color:t.muted}}>{st("cropFirst")}</Text><ScrollView horizontal contentContainerStyle={{gap:6}}><Button secondary disabled={blocked||photoEditChanged(edit)} onPress={onRotate}>{ct("rotateRight")}</Button>{(["square","portrait","landscape"] as const).map((crop,i)=><Button key={crop} secondary disabled={blocked||photoEditChanged(edit)} onPress={()=>onCrop(crop)}>{["1:1","4:5","4:3"][i]}</Button>)}</ScrollView></>:null}
   </GlassSurface>:null}
   <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(8,insets.bottom),gap:6}}>
    {error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{error}</Text>:null}
-   <View style={{flexDirection:"row",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>{canSaveDraft?<Button secondary disabled={blocked} onPress={()=>void exportEdit("draft")}>{ct("saveDraft")}</Button>:null}<Button disabled={blocked} onPress={()=>void exportEdit("next")}>{exporting?st("preparing"):st("next")}</Button></View>
+   <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8}}>{canSaveDraft?<Button secondary disabled={blocked} onPress={()=>void exportEdit("draft")}>{ct("saveDraft")}</Button>:null}<View style={{flexGrow:1,flexBasis:96}}><Button disabled={blocked} onPress={()=>void exportEdit("next")}>{exporting?st("preparing"):st("next")}</Button></View></View>
   </GlassSurface>
+  </View>
  </View>;
 }

@@ -102,9 +102,9 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, headerInset = 0 }: 
   useEffect(() => {
     let active = true;
     async function load() {
-      setLoading(true); setError(""); setPlayer(null);
+      setError("");
       try {
-        if(offline||!activeScreen)throw Error("Profile unavailable.");
+        if(offline)throw Error("Profile unavailable.");
         if(!active)return;
         const result = await readAuthorizedPlayer({ id: viewerId, accountType }, id);
         if (!active) return;
@@ -117,7 +117,8 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, headerInset = 0 }: 
       setLoading(false);
       setRefreshing(false);
     }
-    if (id) void load(); else { setError("This profile link is invalid."); setLoading(false); }
+    if (!id) { setError("This profile link is invalid."); setLoading(false); }
+    else if (activeScreen) void load();
     return () => { active = false; };
   }, [id, revision, refreshId, offline, viewerId, accountType, activeScreen]);
 
@@ -194,7 +195,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, headerInset = 0 }: 
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
       <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardDismissMode="on-drag" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12 + headerInset, paddingBottom: 100 }]} keyboardShouldPersistTaps="handled">
         {loading ? <ContentLoadingPlaceholder variant="profile" label="Loading player profile" /> : error ? (
-          <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/edit")}>Edit my profile</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>
+          <View style={styles.empty}><Text style={styles.emptyTitle}>Profile unavailable</Text><Text style={styles.body}>{error}</Text><Button secondary onPress={() => setRefreshId(v => v + 1)}>Retry profile</Button>{id === viewerId ? <Button onPress={() => router.push("/account/career-history")}>Manage Career Passport</Button> : <Button style={styles.button} onPress={() => router.replace("/players")}><Text style={styles.buttonText}>Return to player search</Text></Button>}</View>
         ) : player ? (
           <>
             <View style={styles.hero}>
@@ -238,7 +239,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, headerInset = 0 }: 
               {player.id === viewerId && accountType === "player" && account?.user.id === viewerId && account.user.accountType === "player" ? <>
                 <Info label="Current team · Self-reported" value={player.current_team || "Not listed"}/>
                 <Button secondary onPress={() => router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
-                <Button secondary onPress={() => router.push("/account/career-history")}>{nativeCareerClaimsEnabled?"Add or verify past teams":"Career team verification status"}</Button>
+                <Button secondary onPress={() => router.push("/account/career-history")}>{nativeCareerClaimsEnabled?"Add or verify past teams":"Manage Career Passport"}</Button>
               </> : null}
               {player.player_verified ? <Text style={{ color: theme.success, marginTop: 8 }}>Verified professional player</Text> : null}
             </GlassCard></View>

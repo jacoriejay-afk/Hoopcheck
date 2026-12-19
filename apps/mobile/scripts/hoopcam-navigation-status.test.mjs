@@ -25,7 +25,9 @@ test("appearance never grants camera access or prompts an upgrade mid-check",()=
  assert.match(nav,/cameraAccent\?cameraFill/);
  assert.match(nav,/busy:cameraBusy/);
  assert.match(nav,/router\.navigate\(\{pathname:mainDockRoutes\.camera,params:\{capture:"1"\}\}\)/);
- assert.match(account,/setLoading\(true\);\s*setAccount\(null\);\s*setRefresh/);
+ assert.match(account,/keepVerifiedAccount = requestIdentity !== null && quietOwner\.current === requestIdentity\.owner/);
+ assert.match(account,/if \(!keepVerifiedAccount\) \{\s*setAccount\(null\);\s*setLoading\(true\);/);
+ assert.match(account,/security\.phase === "ready" && account\?\.user\.id === security\.owner/);
  assert.match(screen,/grant=!checking&&!offline&&eligibleAccount/);
  assert.match(screen,/accessVerified&&open!==null\?<HoopCheckCamera/);
  assert.match(screen,/await verifyHoopCamEntry/);
