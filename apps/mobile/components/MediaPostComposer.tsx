@@ -217,7 +217,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       <Button secondary onPress={() => controller.current?.abort()}>{rt("uploadCancel")}</Button>
     </View> : null}
     {permissionDenied && !photos.length && !video ? <Button secondary onPress={() => { void Linking.openSettings().catch(() => setMessage("Open your device Settings, allow the required media access for HoopCheck, and return to try again.")); }}>{ct("deviceSettings")}</Button> : null}
-    {canPublish&&publicationReceiptsEnabled&&(journalState==="pending"||journalState==="unknown"||unconfirmed) ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||!enabled} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{journalState==="pending"?<Button secondary disabled={busy||!enabled} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View> : unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
+    {canPublish&&publicationReceiptsEnabled&&(publicationBlocked||unconfirmed) ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||!enabled} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{journalState==="pending"?<Button secondary disabled={busy||!enabled} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View> : unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
     {message ? <Text selectable accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </>;
   // A confirmed Story consumes the draft. Its receipt must not depend on the cleared photo.

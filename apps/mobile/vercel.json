@@ -17,7 +17,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
-      "fix/native-profile-picker-settings-organization": false,
+      "fix/build30-creator-publication-recovery": false,
       "fix/native-hoopstories-photo-experience": false,
       "fix/native-themed-startup-logo": false,
       "fix/private-message-requests-across-roles": false,
@@ -228,7 +228,8 @@
       "perf/flagship-speed-foundation": false,
       "fix/hoopgroups-role-posting": false,
       "feature/hoopgroups-photo-evidence-review": false,
-      "fix/hoopreels-pilot-read-preflight": false
+      "fix/hoopreels-pilot-read-preflight": false,
+      "fix/native-profile-picker-settings-organization": false
     }
   }
 }
