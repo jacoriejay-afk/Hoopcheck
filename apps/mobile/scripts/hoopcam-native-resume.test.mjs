@@ -9,12 +9,12 @@ const {act,create}=require("react-test-renderer");
 const ts=require("typescript");
 const repo=path.resolve(import.meta.dirname,"..");
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-function native(){
- let listener,permissionReads=0,version=0,stopped=0,settle,closed=0,captures=0;
+function native(options={}){
+ let listener,permissionReads=0,version=0,recordingCalls=0,photos=0,stopped=0,settle,closed=0,captures=0;
  const fileRead=rel=>readFileSync(path.join(repo,rel),"utf8");
  const exportsCache=new Map();
  const app={currentState:"active",addEventListener(_name,handler){listener=handler;return {remove:()=>{listener=undefined;}};}};
- const handle={stopRecording(){stopped++;},recordAsync(){return new Promise(resolve=>{settle=resolve;});}};
+ const handle={stopRecording(){stopped++;},recordAsync(){recordingCalls++;return new Promise(resolve=>{settle=resolve;});},takePictureAsync(){photos++;return Promise.resolve({uri:"file:///cache/photo.jpg"});}};
  const Camera=React.forwardRef(function MockCamera(props,ref){
   React.useImperativeHandle(ref,()=>handle,[]);
   React.useEffect(()=>{version++;},[]);
@@ -32,7 +32,7 @@ function native(){
    if(key==="react-native")return rn;
    if(key==="expo-camera")return {CameraView:Camera,useCameraPermissions:()=>[{granted:true},getPermission,getPermission],useMicrophonePermissions:()=>[{granted:true},getPermission]};
    if(key==="expo-router")return {useFocusEffect:fn=>React.useEffect(fn,[fn])};
-   if(key==="react-native-safe-area-context")return {SafeAreaView:"SafeArea"};
+   if(key==="react-native-safe-area-context")return {SafeAreaProvider:"ModalSafeArea",SafeAreaView:"SafeArea"};
    if(key==="expo-file-system")return {Paths:{cache:{uri:"file:///cache/"}},File:class{size=1024;exists=false;}};
    if(key==="react-native-reanimated")return {View:"AnimatedView",FadeIn:{duration:()=>({easing:()=>({})})},createAnimatedComponent:c=>c,useAnimatedProps:fn=>fn(),withTiming:()=>0,useSharedValue:()=>({value:0}),cancelAnimation:()=>{},Easing:{linear:null}};
    if(key==="react-native-svg")return {default:"Svg",__esModule:true,Circle:"Circle"};
@@ -59,17 +59,18 @@ function native(){
  }
  const {HoopCheckCamera}=local("components/HoopCheckCamera.native.tsx");
  let tree;
- act(()=>{tree=create(React.createElement(HoopCheckCamera,{onClose:()=>{closed++},onCapture:()=>{captures++;return true;}}));});
+ act(()=>{tree=create(React.createElement(HoopCheckCamera,{onClose:()=>{closed++},onCapture:()=>{captures++;return true;},...options}));});
  const find=(label)=>tree.root.findAllByType("Pressable").find(x=>x.props.accessibilityLabel===label||x.findAllByType("Text").some(t=>t.props.children===label));
  const camera=()=>tree.root.findAllByType("NativeCamera")[0];
- return {camera,button:find,press:label=>act(()=>{const p=find(label);assert.ok(p,label);assert.equal(p.props.disabled,false,label);p.props.onPress();}),
-  change:state=>act(()=>{app.currentState=state;listener?.(state);}), counts:()=>({version,stopped,closed,captures,permissionReads}),settle:async()=>await act(async()=>{settle({uri:"file:///cache/private.mov"});}),
+ return {camera,hasLocalSafeArea:()=>tree.root.findAllByType("Modal")[0].findAllByType("ModalSafeArea").length===1,button:find,press:label=>act(()=>{const p=find(label);assert.ok(p,label);assert.equal(p.props.disabled,false,label);p.props.onPress();}),
+  change:state=>act(()=>{app.currentState=state;listener?.(state);}), counts:()=>({version,stopped,closed,captures,permissionReads,recordingCalls,photos}),settle:async()=>await act(async()=>{settle({uri:"file:///cache/private.mov"});}),
   unmount:()=>act(()=>tree.unmount())};
 }
 
 test("native entry stays in camera when idle backgrounded; rear lights bind only to fresh camera sessions",()=>{
  const f=native();
  try{
+  assert.equal(f.hasLocalSafeArea(),true,"modal measures its own safe area");
   act(()=>f.camera().props.onCameraReady());
   f.press("flashOff");assert.equal(f.camera().props.flash,"on");
   f.press("torchOff");assert.equal(f.camera().props.enableTorch,true);assert.equal(f.camera().props.flash,"off");
@@ -85,10 +86,10 @@ test("native entry stays in camera when idle backgrounded; rear lights bind only
 });
 
 test("recording retains one view through background return until native settles; interrupted file is not handed off",async()=>{
- const f=native();
+ const f=native({videoOnly:true});
  try{
   act(()=>f.camera().props.onCameraReady());
-  f.press("video");f.press("recordVideo");
+  f.press("recordVideo");
   f.change("inactive");f.change("background");f.change("active");
   assert.equal(f.counts().version,1);
   assert.equal(f.counts().stopped,1);
@@ -99,4 +100,52 @@ test("recording retains one view through background return until native settles;
   act(()=>f.camera().props.onCameraReady());
   assert.equal(f.button("recordVideo").props.disabled,false);
  }finally{f.unmount();}
+});
+
+const firstTouch={nativeEvent:{pageX:100,pageY:100,touches:[{}]}};
+const right={nativeEvent:{pageX:188,pageY:102,touches:[{}]}};
+function beginHold(f){
+ const trigger=f.button("takePhoto");
+ act(()=>trigger.props.onPressIn(firstTouch));
+ act(()=>trigger.props.onLongPress());
+}
+test("one shutter taps for photo only",async()=>{
+ const f=native();
+ try{
+  act(()=>f.camera().props.onCameraReady());
+  await act(async()=>{f.button("takePhoto").props.onPress();});
+  assert.equal(f.counts().photos,1);assert.equal(f.counts().recordingCalls,0);assert.equal(f.counts().captures,1);
+ }finally{f.unmount();}
+});
+test("hold waits for a fresh native video session and right lock survives release",async()=>{
+ const f=native();
+ try{
+  act(()=>f.camera().props.onCameraReady());
+  const stale=f.camera().props.onCameraReady;
+  beginHold(f);
+  assert.equal(f.camera().props.mode,"video");
+  act(()=>stale());assert.equal(f.counts().recordingCalls,0);
+  act(()=>f.camera().props.onCameraReady());
+  assert.equal(f.counts().recordingCalls,1);
+  act(()=>f.button("stopRecording").props.onTouchMove(right));
+  act(()=>f.button("stopRecording").props.onPressOut());assert.equal(f.counts().stopped,0);
+  act(()=>f.button("stopRecording").props.onPressIn(firstTouch));
+  act(()=>f.button("stopRecording").props.onPress());
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,370));});
+  assert.equal(f.counts().stopped,1);
+  await f.settle();assert.equal(f.counts().captures,1);
+ }finally{f.unmount();}
+});
+test("release before ready cancels the hold and keeps photo; photo-only has no recording access",()=>{
+ const f=native();
+ try{
+  act(()=>f.camera().props.onCameraReady());beginHold(f);
+  const pendingReady=f.camera().props.onCameraReady;
+  act(()=>f.button("recordVideo").props.onPressOut());
+  assert.equal(f.camera().props.mode,"picture");
+  act(()=>pendingReady());assert.equal(f.counts().recordingCalls,0);
+ }finally{f.unmount();}
+ const photo=native({photoOnly:true});
+ try{act(()=>photo.camera().props.onCameraReady());assert.equal(photo.button("takePhoto").props.onLongPress,undefined);assert.equal(photo.button("takePhoto").props.accessibilityActions,undefined);}
+ finally{photo.unmount();}
 });

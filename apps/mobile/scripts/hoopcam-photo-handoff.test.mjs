@@ -48,7 +48,7 @@ test("cancelling a photo retake keeps the existing reviewed photo, caption, and 
   const studio=read("components/HoopCamPhotoStudio.tsx");
   assert.match(screen,/if\(photo&&purpose==="highlight"\)return <View style=\{\{flex:1,backgroundColor:t.background\}\}>\{!accessVerified\?accessPending:null\}<HoopCamPhotoStudio key=\{photo.uri\}/);
   assert.match(screen,/openingCamera=\{busy\|\|open!==null\} preferStory=\{storyEntry\} cameraError=\{message\}/);
-  assert.match(screen,/onExit=\{clear\}[\s\S]*?\/>\{cameraModal\}<\/View>/);
+  assert.match(screen,/onExit=\{returnToCapture\}[\s\S]*?\/>\{cameraModal\}<\/View>/);
   assert.match(screen,/navigation.setOptions\(\{headerShown:!immersiveEditor\}\)/);
   assert.match(screen,/purpose==="highlight"&&!invalid&&\(direct\|\|Boolean\(photo\|\|uri\)\)/);
   assert.doesNotMatch(screen,/if\(photo&&open===null/);

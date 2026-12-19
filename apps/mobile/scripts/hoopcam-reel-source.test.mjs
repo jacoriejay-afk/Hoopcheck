@@ -33,7 +33,11 @@ test("HoopCam video and photo caption controls stay reachable with the keyboard 
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  assert.match(read("../components/HoopCamFeedPublisher.tsx"),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(read("../components/HoopCamPhotoStudio.tsx"),/<KeyboardAvoidingView/);
- assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-review[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{publishFeedback\}\s*\{cameraPhotoPreferStory\?null:primaryAction\}/);
+ const reviewer=read("../components/MediaPostComposer.tsx").split('testID="hoopcam-photo-review"')[1].split('</KeyboardAvoidingView>')[0];
+ assert.match(reviewer,/behavior=\{Platform.OS==="ios"\?"padding":undefined\}/);
+ assert.match(reviewer,/<ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[^>]*>[\s\S]*\{cameraPhotoCaptionControl\}[\s\S]*?<\/ScrollView>/);
+ assert.match(reviewer,/<\/ScrollView>[\s\S]*\{publishFeedback\}[\s\S]*\{cameraPhotoPreferStory\?null:primaryAction\}/);
+ assert.match(reviewer,/resizeMode="contain"[\s\S]*width:"100%",height:"100%"/);
 });
 
 test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{
