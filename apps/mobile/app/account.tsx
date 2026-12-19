@@ -40,6 +40,7 @@ import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/play
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
+import { photoStoriesEnabled } from "../src/native/photoStories";
 import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { NATIVE2_ENABLED } from "../src/lib/native2/contracts";
 import { supabase } from "../src/lib/supabase";
@@ -249,6 +250,7 @@ export default function AccountScreen() {
               <View style={{marginTop:-34,paddingHorizontal:8,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",gap:8}}>
                 <View style={{padding:3,backgroundColor:theme.background,borderColor:seasonalColor||theme.accent,borderWidth:seasonalColor?3:2,borderRadius:55}}>
                   <ProfileAvatar deferFallback size={ownAppearance?.layout==="compact"?58:ownAppearance?.layout==="showcase"?87:76} name={name} url={ownIdentity?.avatarUrl ?? null} identityPending={!ownIdentity}/>
+                  {photoStoriesEnabled&&activeScreen&&!offline&&account.features.canReadHoopFeed&&account.features.canWriteHoopFeed&&privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<Pressable testID="profile-create-story" accessibilityRole="button" accessibilityLabel="Create a Story" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1",story:"1"}})} style={{position:"absolute",end:-9,bottom:-9,width:44,height:44,alignItems:"center",justifyContent:"center"}}><View pointerEvents="none" style={{width:27,height:27,alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:theme.background,borderRadius:14,backgroundColor:theme.button}}><Ionicons name="add" size={17} color={theme.onButton}/></View></Pressable>:null}
                 </View>
               </View>
               <View style={{paddingHorizontal:8,gap:3}}>

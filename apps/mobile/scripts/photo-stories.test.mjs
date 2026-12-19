@@ -165,10 +165,10 @@ test("web Stories are separately default off, scoped to the live account, and us
  const web=readFileSync(new URL("../../../components/HoopFeedPhotoStories.tsx",import.meta.url),"utf8");
  const native=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  const viewer=readFileSync(new URL("../components/HoopStoryViewer.tsx",import.meta.url),"utf8");
- assert.ok(viewer.includes(`label="Previous Story" action={()=>advance(-1)}`));assert.ok(viewer.includes(`label="Next Story" action={()=>advance(1)}`));
+ assert.ok(viewer.includes(`label={canGoBack?"Previous Story":"Replay Story"} action={()=>advance(-1)}`));assert.ok(viewer.includes(`label="Next Story" action={()=>advance(1)}`));
  assert.match(viewer,/<StoryTapZone direction=\{-1\}[^\n]+<StoryTapZone direction=\{1\}/);
  assert.match(viewer,/onPress=\{\(\)=>\{if\(!longPressed\.current\)onAdvance\(direction\);\}\}/);
- assert.match(viewer,/if\(!mayNavigate\(\)\|\|\(direction===-1&&!canGoBack\)\)return;/);assert.match(viewer,/!navigated\.current&&!navigation\.current\.busy&&storyExpiryRemaining\(current\.expires_at,Date\.now\(\)\)>0/);assert.match(viewer,/move\(direction\)/);
+ assert.match(viewer,/if\(!mayNavigate\(\)\)return;\s*if\(direction===-1&&!canGoBack\)\{replayPhoto\(\);return;\}/);assert.match(viewer,/!navigated\.current&&!navigation\.current\.busy&&storyExpiryRemaining\(current\.expires_at,Date\.now\(\)\)>0/);assert.match(viewer,/move\(direction\)/);
  assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
  const webViewer=readFileSync(new URL("../../../components/HoopFeedStoryViewer.tsx",import.meta.url),"utf8");
  assert.match(web,/if\(busy\|\|!current\)return false;[\s\S]*?const next=adjacentStoryId\(visible,current\.id,direction,timestamp\);\s*if\(!next\)return false;\s*setSelected\(next\)/);
@@ -239,13 +239,14 @@ test("only rendered authorized exact Story media can create a private viewed rec
 
 test("the authorized rail preserves one Your Story tile and exposes scoped retry and creation",()=>{
  const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8");
- assert.match(rail,/hasOwnStory=authors.some\(row=>row.author_id===uid\)/);
- assert.match(rail,/storyPage&&!hasOwnStory\?<Pressable testID="hoopstories-your-story"/);
- assert.match(rail,/canWrite&&\(hasOwnStory\|\|!storyPage\)\?<Pressable testID="hoopstories-create-more"/);
+ assert.match(rail,/orderStoryRail\(authors,uid,firstUnseen\)/);
+ assert.match(rail,/data=\{railRows\}[^\n]*ListHeaderComponent=/);
+ assert.match(rail,/testID="hoopstories-your-story"[^>]*onPress=\{ownStory\?\(\)=>openStory\(ownStory\):create\}/);
+ assert.match(rail,/ownStory&&canWrite\?<Pressable testID="hoopstories-create-more"/);
  assert.match(rail,/appActive&&failed\?<Pressable testID="hoopstories-rail-retry"/);
  assert.match(rail,/readPhotoStories\(supabase,uid,abort.signal/);
  assert.match(rail,/!storyVisible\(row,time\)\|\|blockedIds\.includes\(row.author_id\)/);
- assert.match(rail,/onPress=\{\(\)=>openStory\(row.author_id===uid\?row:unseen\?\?row\)\}/);
+ assert.match(rail,/onPress=\{\(\)=>openStory\(unseen\?\?row\)\}/);
  assert.doesNotMatch(rail,/AsyncStorage|localStorage|createSignedUrl/);
 });
 
@@ -337,7 +338,7 @@ test("opening Your Story is independent of the network page and addition keeps a
  assert.equal((await readPhotoStories(db,uid,signal,undefined,now,false,false,{id:id(71)})).stories.length,0);
  assert.ok(calls.some(url=>url.searchParams.get("id")==="eq."+id(70)));
  const rail=readFileSync(new URL("../components/HoopStoriesRail.tsx",import.meta.url),"utf8");
- assert.match(rail,/row.author_id===uid\?row:unseen\?\?row/);
+ assert.match(rail,/ownStory\?\(\)=>openStory\(ownStory\):create/);
  assert.match(rail,/hoopstories-create-more[^\n]*onPress=\{create\}/);
  const viewer=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  assert.match(viewer,/readPhotoStories[^\n]*,\{id\}\)/);

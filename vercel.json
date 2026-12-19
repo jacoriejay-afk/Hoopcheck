@@ -20,6 +20,7 @@
       "polish/connected-social-experience": false,
       "main": false,
       "fix/player-career-spotlight-prompt": false,
+      "fix/native-hoopstories-photo-experience": false,
       "fix/native-themed-startup-logo": false,
       "fix/private-message-requests-across-roles": false,
       "fix/feed-post-session-before-receipt": false,
