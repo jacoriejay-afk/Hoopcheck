@@ -51,7 +51,7 @@ export function PlayerCareer({ playerId, viewer, passportOnly = false }: { playe
   const summary = summarizeCareer(state.rows);
   const stamps = careerCountryStamps(state.rows);
   const suggestion=!passportOnly&&!state.loading&&!state.error&&playerId===uid&&role==="player"&&account?.features.canWriteHoopFeed===true
-    ?careerSpotlightCountry(state.rows):null;
+    ?careerSpotlightCountry(state.rows,countryFlag):null;
   const spotlight=suggestion?careerSpotlightCopy(language,suggestion):null;
   const stampInk = t.dark ? "#FFF1E7" : "#542A20";
   const stampBorder = t.dark ? "#FF995B" : "#B86743";

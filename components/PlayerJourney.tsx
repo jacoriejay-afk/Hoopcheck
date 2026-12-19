@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent, type CSSProperties } from
 import Link from "next/link";
 import { useLanguage } from "./LanguageProvider";
 import { careerSpotlightCopy, careerSpotlightCountry } from "../lib/career/spotlight";
+import { countryFlag } from "../lib/countryFlag";
 import { supabase } from "../lib/supabase";
 import { readOwnReviews } from "../lib/own-review-reads";
 import { passportStateLabels } from "../apps/mobile/src/native/passportEntries";
@@ -100,7 +101,7 @@ export default function PlayerJourney({ playerId, isOwnProfile, canManage, canSh
   },[visibleStops]);
 
   const suggestion=!loading&&!loadError&&isOwnProfile&&canShareCareer&&shareOwner===playerId
-    ?careerSpotlightCountry(visibleStops.filter(stop=>stop.player_id===playerId)):null;
+    ?careerSpotlightCountry(visibleStops.filter(stop=>stop.player_id===playerId),countryFlag):null;
   const spotlight=suggestion?careerSpotlightCopy(language,suggestion):null;
 
   async function load() {

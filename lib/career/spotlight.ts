@@ -1,9 +1,7 @@
-import {countryFlag} from "../countryFlag.ts";
-
 type PublicStop={country:unknown;is_public?:unknown};
 
 /** An on-screen suggestion only: never use private stops, residence, nationality or inferred travel. */
-export function careerSpotlightCountry(rows:readonly PublicStop[]):string|null {
+export function careerSpotlightCountry(rows:readonly PublicStop[],countryFlag:(country:string)=>string|null):string|null {
  for(const row of rows){
   if(row.is_public!==true||typeof row.country!=="string")continue;
   const country=row.country.trim().replace(/\s+/g," ");
