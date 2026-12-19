@@ -7,6 +7,7 @@ import {dmId,dmLinkParts} from "../lib/hoopchat/dm1-contract";
 import {useDmArchive} from "../lib/hoopchat/use-dm-archive";
 import {useDirectMessages} from "../lib/hoopchat/use-direct-messages";
 
+const webDmRequestsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_DM_REQUESTS_ENABLED==="true";
 export const webBasicDmEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true";
 export function HoopChatMessageLink({peer}:{peer:string}){
  if(!webBasicDmEnabled||!dmId(peer))return null;
@@ -35,14 +36,20 @@ function WebDirectMessages({peer}:{peer?:string}){
 }
 function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:string}){
  const router=useRouter(),legacy=useCallback((id:string)=>router.replace("/messages?thread="+id),[router]);
- const dm=useDirectMessages({client:supabase,owner,online,active:true,makeId:()=>crypto.randomUUID(),legacy});
+ const [visible,setVisible]=useState(true);
+ useEffect(()=>{
+  const update=()=>setVisible(document.visibilityState==="visible");
+  update();document.addEventListener("visibilitychange",update);
+  return()=>document.removeEventListener("visibilitychange",update);
+ },[]);
+ const dm=useDirectMessages({client:supabase,owner,online,active:!webDmRequestsEnabled||visible,requestsEnabled:webDmRequestsEnabled,makeId:()=>crypto.randomUUID(),legacy});
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const openPeer=useRef<string|null>(null);
  const begin=dm.begin;
  useEffect(()=>{
-  if(!online||!dmId(peer)||peer===owner||openPeer.current===peer)return;
+  if(!online||(webDmRequestsEnabled&&!visible)||!dmId(peer)||peer===owner||openPeer.current===peer)return;
   openPeer.current=peer;void begin(peer);
- },[begin,online,owner,peer]);
+ },[begin,online,owner,peer,visible]);
  useEffect(()=>{setSafety(null);setReason("");setNotice("");},[dm.selected]);
  async function confirmSafety(){
   if(!safety)return;
@@ -62,6 +69,20 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
    <label style={{display:"grid",gap:4}}>Find a member<input type="search" maxLength={64} value={dm.query} onChange={event=>dm.search(event.target.value)} placeholder="Name or @username"/></label>
    {dm.searching?<p role="status">Looking for members…</p>:null}{dm.searchError?<p role="alert">{dm.searchError}</p>:null}
    {dm.peers.map(member=><button className="btn" key={member.id} type="button" disabled={dm.busy} onClick={()=>void dm.begin(member.id,member)}>Message {member.display_name}</button>)}
+   {webDmRequestsEnabled?<section aria-label="Message Requests" style={{display:"grid",gap:8}}>
+    <h3>Message Requests</h3>
+    {dm.offer?<div role="group" aria-label="Confirm message request"><p>Send a message request to {dm.offer.display_name}?</p><button className="btn" type="button" disabled={dm.busy} onClick={dm.sendRequest}>Send request</button><button className="btn" type="button" onClick={dm.cancelRequest}>Cancel</button></div>:null}
+    {dm.requestNotice?<p role="status">{dm.requestNotice}</p>:null}
+    {dm.requestError?<p role="alert">{dm.requestError} <button className="btn" type="button" onClick={()=>void dm.reloadRequests()}>Retry requests</button></p>:null}
+    {dm.requests.map(request=><div key={request.id} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+      <strong>{request.displayName}</strong>
+      {request.direction==="sent"?<span>Awaiting response</span>:<>
+        <button type="button" className="btn" disabled={dm.busy} onClick={()=>void dm.respond(request,"accept")}>Accept</button>
+        <button type="button" className="btn" disabled={dm.busy} onClick={()=>void dm.respond(request,"decline")}>Decline</button>
+        <button type="button" className="btn" disabled={dm.busy} onClick={()=>void dm.respond(request,"block")}>Block member</button>
+      </>}
+    </div>)}
+   </section>:null}
    <h3>Inbox {dm.unread?("· "+dm.unread+" unread"):""}</h3>
    {dm.loading?<p role="status">Loading inbox…</p>:!dm.threads.length?<p>No direct messages yet. Find a member to start one.</p>:null}
    {dm.threads.map(row=><button type="button" className="btn" key={row.id} style={{textAlign:"left",display:"grid",padding:12,gap:4,minHeight:52}} onClick={()=>dm.choose(row.id)}>
