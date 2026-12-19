@@ -51,6 +51,7 @@ import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "../components/BrandHeading";
 import { CourtPress } from "../components/CourtPress";
 import { useHaptics } from "../src/native/haptics";
+import {createFeedTabRetap,feedDockRetap} from "../src/native/feedTabRetap";
 import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
 import { FeedReadingHeader } from "../components/FeedReadingHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
@@ -675,6 +676,27 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   [arrivalHead,scope,linkedId,blockedCreators.ids]);
   const newPosts=useFeedArrival(uid,scope,canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!following&&!linkedId,arrivalBaseline,blockedCreators.ids);
   const feedList=useRef<import("@shopify/flash-list").FlashListRef<FeedPost>>(null);
+  const [retap]=useState(createFeedTabRetap);
+  const feedRetapAction=useRef<()=>boolean>(()=>false);
+  const canRetap=Platform.OS!=="web"&&Boolean(uid&&focused&&canRead&&blocksVerified&&!reels&&!linkedId&&!composerExpanded&&!mediaMode&&storyOwner!==uid);
+  useLayoutEffect(()=>{
+    if(!canRetap)retap.clear();
+    feedRetapAction.current=()=>{
+      const list=feedList.current;
+      if(!canRetap||!list||viewer.current.uid!==uid||viewer.current.scope!==scope||!viewer.current.canRead||!viewer.current.focused)return false;
+      const intent=retap.press(scope,list.getAbsoluteLastScrollOffset());
+      if(intent==="root"){
+        if(router.canDismiss())router.dismissAll();
+      }else list.scrollToOffset({offset:0,animated:!reduced});
+      return true;
+    };
+  });
+  useEffect(()=>{
+    retap.clear();
+    if(!uid||!focused||Platform.OS==="web")return;
+    return feedDockRetap.register(uid,()=>feedRetapAction.current());
+  },[focused,retap,scope,uid]);
+
   const displayPosts = focusedPost ? posts.filter(post=>post.id===linkedId) : exploring ? posts.filter(post => (exploreTarget !== "mine" || post.author_id === uid) && matchesFeedExplore(post, exploreFilter, exploreSearch, exploreTarget)) : posts;
   const visibleTimelineRows = preserveCoveredTimeline ? rows.posts.filter(post=>post.post_kind!=="story"&&(!post.expires_at||Date.parse(post.expires_at)>now)&&!blockedCreators.ids.includes(post.author_id)) : displayPosts;
   useEffect(()=>{
@@ -735,6 +757,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   },[avatarWarmList,scope]);
   const armLookahead=()=>{
     stopEntry();
+    retap.clear();
     armedLookahead.current=lookaheadEligible?{scope,generation:generation.current,attemptedCursor:lastLookahead.current?.scope===scope?lastLookahead.current.key:null}:null;
   };
   const lookAhead=()=>{
@@ -1006,6 +1029,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       {(["all","following","explore","saved","reels"] as const).map(value=>{
         const selected=value==="reels"?reels:!reels&&(value==="explore"?exploring:value==="saved"?savedOnly:value==="following"?following:!savedOnly&&!exploring&&!following);
         return <InstantPressable key={value} testID={`feed-tab-${value}`} hapticKind="tab" scale={1} pressedOpacity={0.62} accessibilityRole="tab" accessibilityState={{selected}} aria-selected={selected} accessibilityLabel={value==="all"?"HoopFeed":value==="following"?followingLabel:value==="saved"?feedCopy("saved"):value==="explore"?ft("Explore"):"Reels"} onPress={()=>{
+          if(selected&&value!=="reels"&&!linkedId&&Platform.OS!=="web"){feedRetapAction.current();return;}
           setReels(value==="reels");
           setFollowingOwner(value==="following" ? uid! : null);
           if (value==="following" && linkedId) router.setParams({post:undefined,comment:undefined,comments:undefined,focus:undefined});
