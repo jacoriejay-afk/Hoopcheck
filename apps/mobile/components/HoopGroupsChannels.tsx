@@ -506,7 +506,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       if(controller.signal.aborted||groupMutationController.current!==controller)return;
       if(!result.joined||result.spaceId!==spaceId)throw Error("Group membership change could not be confirmed. Refresh before retrying.");
       setJoined(current=>[...new Set([...current,result.spaceId])]);
-    }catch(failure){setUnconfirmedJoin(spaceId);setError(failure instanceof Error?failure.message:"Join failed.");}
+      setUnconfirmedJoin(null);
+    }catch(failure){setUnconfirmedJoin(spaceId);setError(failure instanceof Error?failure.message:"Join failed.");setRevision(value=>value+1);}
     finally{
       clearTimeout(deadline);
       if(groupMutationController.current===controller)groupMutationController.current=null;
@@ -531,13 +532,22 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       const attempt=groupCreationSlug(pendingCreation.current,JSON.stringify([name,description,newCategory]),()=> (base+"-"+randomUUID().replace(/-/g,"").slice(0,12)).slice(0,60));
       pendingCreation.current=attempt;
       const slug=attempt.slug;
-      const {data,error:createError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_spaces")
+      const {data:created,error:createError}=await runGroupWrite((token,signal)=>supabase.from("hoop_group_spaces")
         .insert({slug,name,description,category:newCategory,owner_id:userId,accent_color:"orange",icon_key:"basketball"}).setHeader("Authorization","Bearer "+token)
         .select("id,slug,name,category,description,owner_id,accent_color,icon_key").abortSignal(signal).single());
-      if(createError||!data)throw Error("Group creation was not confirmed. You can own up to three groups.");
+      let data=created;
+      if(createError||!data){
+        // A timed-out response may have committed the exact slug. Recover
+        // only our own matching group, never create a second one or bypass RLS.
+        const recovered=await runGroupWrite((token,signal)=>supabase.from("hoop_group_spaces")
+          .select("id,slug,name,category,description,owner_id,accent_color,icon_key")
+          .eq("slug",slug).eq("owner_id",userId).setHeader("Authorization","Bearer "+token).abortSignal(signal).maybeSingle());
+        if(recovered.error||!recovered.data)throw Error("Group creation was not confirmed. Retry to check the same group.");
+        data=recovered.data;
+      }
       if(data.slug!==slug||data.owner_id!==userId||data.name!==name||data.description!==description||data.category!==newCategory||!parseGroupInvite(data.slug))throw Error("Group creation could not be confirmed. Refresh the community before retrying.");
       pendingCreation.current=null;
-      setSpaces(current=>[...current,data as Space]);setSpaceId(data.id);
+      setSpaces(current=>[...current.filter(item=>item.id!==data!.id),data as Space]);setSpaceId(data.id);
       if(directoryEnabled)directoryInput.current={query:"",mode:"all",stack:[null],slug:data.slug};
       setFilter("discover");setQuery("");setCreating(false);setNewName("");setNewDescription("");
       router.push({pathname:"/hoopgroups/[slug]",params:{slug:data.slug}});

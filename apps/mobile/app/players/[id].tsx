@@ -207,7 +207,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
                     <View style={{flex:compactHero?undefined:1,minWidth:0,alignSelf:compactHero?"stretch":"auto",gap:4}}>
                       <BrandHeading accessibilityRole="header" size="hero" accessibilityLabel={name}>{name}</BrandHeading>
                       <Text style={{...theme.type.metadata,color:theme.muted}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
-                      {player.country?<Text style={{...theme.type.metadata,color:theme.foreground}}>{[countryFlag(player.country),player.country].filter(Boolean).join(" ")}</Text>:null}
+                      {player.country?<Text accessibilityLabel={`Nationality: ${player.country}`} style={{...theme.type.metadata,color:theme.foreground}}>{[countryFlag(player.country),player.country].filter(Boolean).join(" ")}</Text>:null}
                     </View>
                   </View>
                   {seasonalLabel&&<Text style={{color:theme.accentText,fontWeight:"800",fontSize:12}}>VOL. 01 · {seasonalLabel}</Text>}

@@ -16,7 +16,7 @@ import { passportStateLabels } from "../src/native/passportEntries.ts";
 export function PlayerCareer({ playerId, viewer, passportOnly = false }: { playerId: string; viewer: PlayerViewer; passportOnly?: boolean }) {
   const t = useEntryTheme();
   const [revision, setRevision] = useState(0);
-  const { account, retry } = useNativeAccount();
+  const { account, loading:accountLoading, retry } = useNativeAccount();
   const foreground = useActiveScreen();
   const uid = account?.user.id;
   const role = account?.user.accountType;
@@ -43,6 +43,7 @@ export function PlayerCareer({ playerId, viewer, passportOnly = false }: { playe
   }, [playerId, viewer.id, viewer.accountType, scope, foreground, accountMatches]);
   if (!courtsideFeatures.careerStatistics) return <View style={{ gap: t.spacing.sm, marginBottom: t.spacing.lg }}><SectionHeader>{passportOnly ? "Career Passport · Countries" : "Career journey"}</SectionHeader><Text style={{ color: t.muted }}>Career history is unavailable in this release.</Text></View>;
   if (!foreground) return null;
+  if (!accountMatches && accountLoading) return <View style={{gap:t.spacing.sm}}><Skeleton review /></View>;
   if (!accountMatches) return <View style={{ gap: t.spacing.sm }}><SectionHeader>{passportOnly ? "Career Passport · Countries" : "Career journey"}</SectionHeader><Text style={{ color: t.muted }}>Verify your account to view career history.</Text><Button secondary onPress={retry}>Verify career access</Button></View>;
   const state = snapshot?.scope === scope ? snapshot : { rows: [], loading: true, error: "", limited: false };
   const summary = summarizeCareer(state.rows);
@@ -80,7 +81,7 @@ export function PlayerCareer({ playerId, viewer, passportOnly = false }: { playe
     </View> : null}
     {passportOnly && !state.loading && !state.error && stamps.length === 0 ? <><SectionHeader>Career Passport · Countries</SectionHeader><Text style={{ color: t.muted }}>No recorded country stamps are available yet.</Text></> : null}
     {!passportOnly || state.loading || state.error ? <SectionHeader>{passportOnly ? "Career Passport · Countries" : "Career journey"}</SectionHeader> : null}
-    {state.loading ? <Skeleton review /> : state.error ? <><Text accessibilityRole="alert" style={{ color: t.muted }}>{state.error}</Text><Button secondary onPress={() => setRevision(value => value + 1)}>Retry career history</Button></> : passportOnly ? null : !state.rows.length ? <Text style={{ color: t.muted }}>No career stops are available to display. Playing history is supplied by the player.</Text> : state.rows.map((stop, index) => <View key={stop.id} style={{ flexDirection: "row", gap: t.spacing.md }}>
+    {state.loading ? <Skeleton review /> : state.error ? <><Text accessibilityRole="alert" style={{ color: t.muted }}>{state.error}</Text>{state.error.startsWith("Connect with this player")?null:<Button secondary onPress={() => setRevision(value => value + 1)}>Retry career history</Button>}</> : passportOnly ? null : !state.rows.length ? <Text style={{ color: t.muted }}>No career stops are available to display. Playing history is supplied by the player.</Text> : state.rows.map((stop, index) => <View key={stop.id} style={{ flexDirection: "row", gap: t.spacing.md }}>
       <View style={{ width: 28, alignItems: "center", borderLeftWidth: 2, borderLeftColor: t.border }}><Text style={{ color: t.accent, ...t.type.caption }}>{String(index + 1).padStart(2, "0")}</Text></View>
       <View style={{ flex: 1, padding: t.spacing.lg, backgroundColor: "transparent", borderRadius: 0, gap: t.spacing.sm }}><Text style={{ color: t.accent, ...t.type.caption }}>{stop.seasons} · {passportStateLabels["self-reported"]}</Text><Text style={{ color: t.foreground, ...t.type.section }}>{stop.team_name}</Text><Text style={{ color: t.muted }}>{[stop.league_name, stop.country, stop.position].filter(Boolean).join(" · ")}</Text>{viewer.id === playerId ? <Text style={{ color: t.muted, ...t.type.caption }}>{stop.is_public ? "Public career stop" : "Private career stop · visible to you"}</Text> : null}</View>
     </View>)}

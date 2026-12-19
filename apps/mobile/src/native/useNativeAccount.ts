@@ -11,7 +11,7 @@ import { readWithDeadline } from "./readDeadline";
 import { awaitAbortable } from "./awaitAbortable";
 import {prefetchPlayerProfile} from "./playerProfilePrefetch";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core";
-import { accountDiagnosticSummary, requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage, type ResponseOriginFailure } from "./accountClient";
+import { requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage, type ResponseOriginFailure } from "./accountClient";
 const focusFreshnessMs = 15_000;
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
@@ -145,7 +145,7 @@ function useAccountRequest() {
             : controller.signal.aborted ? "Account verification timed out. Retry when your connection is stable."
             : failure instanceof NativeAccountEndpointUnavailable || failure instanceof NativeAccountEndpointError ? failure.message
             : "Your account could not be verified. Try again or sign in again.";
-          setError(`${message}\n\n${accountDiagnosticSummary(diagnostic)}`);
+          setError(`${message}\nSupport reference: ${reference}`);
         }
       } finally {
         if (pending.current === requestIdentity) pending.current = null;
@@ -165,7 +165,7 @@ function useAccountRequest() {
   // The security owner can change before the account request effect runs.
   // Never render the previous account's entitlements or private workspace grants.
   const verifiedAccount = !offline && security.phase === "ready" && account?.user.id === security.owner ? account : null;
-  const verifying = loading || (!offline && security.phase === "loading");
+  const verifying = loading || (!offline && (security.phase === "loading" || (security.phase === "ready" && Boolean(security.owner) && !account && !error)));
   return useMemo(() => ({ account: verifiedAccount, loading: verifying, error, retry, refreshOnFocus }),
     [verifiedAccount, verifying, error, retry, refreshOnFocus]);
 }

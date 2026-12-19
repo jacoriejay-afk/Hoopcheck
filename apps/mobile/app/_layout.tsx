@@ -40,7 +40,7 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { backgroundTimestampKey, createForegroundHomeReset, primaryRouteAfterColdStart } from "../src/native/foregroundHomeReset";
+import { backgroundTimestampKey, isRestorablePrimaryRoute, primaryRouteAfterColdStart } from "../src/native/foregroundHomeReset";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -109,7 +109,6 @@ function RootLayout() {
   }, [pathname, resumeParamsKey, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const resetOnReturn = createForegroundHomeReset();
     let backgroundOwner: string | null = null;
     const subscription = AppState.addEventListener("change", state => {
       const current = resumeState.current;
@@ -120,9 +119,6 @@ function RootLayout() {
       } else if (state === "active" && backgroundOwner) {
         void AsyncStorage.removeItem(backgroundTimestampKey(backgroundOwner)).catch(() => {});
         backgroundOwner = null;
-      }
-      if (resetOnReturn(state, now, current) && navigation.isReady()) {
-        navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] });
       }
     });
     return () => subscription.remove();
@@ -167,7 +163,7 @@ function RootLayout() {
 
   useEffect(() => {
     if (Platform.OS === "web" || !sessionReady || session.error || session.pendingSocialSignup || !session.userId) return;
-    if (pathname !== "/dashboard" && pathname !== "/feed") return;
+    if (!isRestorablePrimaryRoute(pathname)) return;
     void AsyncStorage.setItem("hoopcheck:last-primary-route:" + session.userId, pathname).catch(() => {});
   }, [pathname, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
 

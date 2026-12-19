@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {HoopChatMessageLink} from "../../../components/HoopChatDirectMessages";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import "../network.css";
@@ -49,7 +50,7 @@ export default function AgentProfilePage(){
       <section className="hc-network-panel"><h2>About</h2><p>{person.bio||"This member has not added a public biography."}</p></section>
       <section className="hc-network-panel"><h2>Professional focus</h2><p>{person.experience_summary||"Professional focus not listed."}</p><p>{person.agency_name?"Agency (self-reported): "+person.agency_name:"Agency not listed."}</p></section>
     </div>
-    <div className="hc-network-detail-actions"><Link href="/connections" className="hc-network-action">Explore connections</Link><Link href="/scam-alerts" className="hc-network-ghost">Report a suspicious offer</Link></div>
+    <div className="hc-network-detail-actions">{person.id===id?<HoopChatMessageLink peer={person.id}/>:null}<Link href="/connections" className="hc-network-action">Explore connections</Link><Link href="/scam-alerts" className="hc-network-ghost">Report a suspicious offer</Link></div>
     <p className="hc-network-disclaimer">HoopCheck does not certify a person's agency, licensing, representation authority or placement history. An identity-checked label means identity verification only. Never pay placement fees or share confidential records without independent verification.</p>
   </main>;
 }
