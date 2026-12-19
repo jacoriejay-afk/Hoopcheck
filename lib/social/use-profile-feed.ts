@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {readProfileFeedPage,type FeedCursor,type FeedPost} from "../../apps/mobile/src/native/feedClient";
 
-// The hook owns a deliberately small page. On auth, focus or target changes,
-// unmount the scoped consumer; never show its previous account's post rows.
-export function useProfileFeed(client:SupabaseClient,viewerId:string,profileId:string) {
+// Native owners may keep their own post list mounted behind a detail screen.
+// Every return refreshes the page. The account subscription still invalidates
+// the snapshot while the screen is covered.
+export function useProfileFeed(client:SupabaseClient,viewerId:string,profileId:string,active=true) {
   const [cursor,setCursor]=useState<FeedCursor|undefined>();
   const [revision,setRevision]=useState(0);
   const key=JSON.stringify([viewerId,profileId,cursor,revision]);
@@ -28,13 +29,13 @@ export function useProfileFeed(client:SupabaseClient,viewerId:string,profileId:s
       setSnapshot(null);
       setRevision(value => value + 1);
     });
-    void readProfileFeedPage(client,viewerId,profileId,cursor,controller.signal).then(page=>{
+    if(active)void readProfileFeedPage(client,viewerId,profileId,cursor,controller.signal).then(page=>{
       if(live&&!controller.signal.aborted)setSnapshot({key,...page,failed:false});
     }).catch(()=>{
       if(live&&!controller.signal.aborted)setSnapshot({key,posts:[],next:null,failed:true});
     });
     return ()=>{live=false;controller.abort();subscription.unsubscribe();};
-  },[client,viewerId,profileId,cursor,key]);
+  },[client,viewerId,profileId,cursor,key,active]);
   const current=snapshot?.key===key?snapshot:null;
   return {posts:current?.posts??[],loading:!current,failed:current?.failed??false,
     hasNext:Boolean(current?.next),older:()=>{if(current?.next)setCursor(current.next);},

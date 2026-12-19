@@ -29,7 +29,7 @@ test("Social rows preserve real actions and owner scoped counts",()=>{
  assert.match(feed,/avatar_moderation_status === "approved"/);
  assert.match(account,/stats\?\.owner===account\.user\.id/);
  assert.match(account,/account\.features\.canReadHoopFeed\?<CourtCardPress[^\n]*testID="profile-posts-link"[^\n]*setOpenPostsFor\(/);
- assert.match(account,/activeScreen&&!offline&&account\.features\.canReadHoopFeed&&openPostsFor===account\.user\.id\?<View[^\n]*<NativeProfilePosts[^\n]*viewerId=\{account\.user\.id\} profileId=\{account\.user\.id\}/);
+ assert.match(account,/!offline&&account\.features\.canReadHoopFeed&&openPostsFor===account\.user\.id\?<View[^\n]*<NativeProfilePosts[^\n]*viewerId=\{account\.user\.id\} profileId=\{account\.user\.id\} active=\{activeScreen\}/);
  assert.match(account,/title="View my posts in HoopFeed"[^\n]*collection:"mine"/);
  assert.match(chat,/testID="hoopchat-thread-heading"/);
  assert.match(chat,/accessibilityLabel=\{ft\("Write a message…"\)\}/);

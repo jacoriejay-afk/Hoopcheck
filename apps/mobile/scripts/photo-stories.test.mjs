@@ -8,10 +8,10 @@ const uid="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-
 const now=new Date("2026-11-27T12:00:00Z"),id=n=>"33333333-3333-4333-8333-"+String(n).padStart(12,"0");
 const photoRef="hoopfeed-private-images/"+uid+"/"+id(99)+".jpg";
 const row=n=>({id:id(n),author_id:uid,body:"Training",image_url:photoRef,image_urls:[photoRef],status:"approved",video_url:null,post_kind:"story",community_visible:false,created_at:"2026-11-27T10:00:00Z",expires_at:"2026-11-28T10:00:00Z",profiles:{display_name:"Member"}});
-function fixture(changed=false){
+function fixture(changed=false,beforeResponse=async()=>{}){
  const calls=[];let sessions=0;
  const db=createClient("https://fixture.supabase.co","fixture",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:async input=>{
- const url=new URL(String(input));calls.push(url);
+ const url=new URL(String(input));calls.push(url);await beforeResponse(url);
  if(url.pathname.endsWith("/feed_posts"))return Response.json([row(0),{...row(1),author_id:other,image_url:photoRef.replace(uid,other),image_urls:[photoRef.replace(uid,other)]},{...row(2),community_visible:true},{...row(3),expires_at:"2026-11-27T11:00:00Z"},{...row(4),post_kind:"discussion"},row(5),{...row(6),status:"pending"},{...row(7),image_urls:[photoRef,photoRef]},{...row(8),image_url:"https://example.test/photo.jpg",image_urls:["https://example.test/photo.jpg"]}]);
  if(url.pathname.endsWith("/user_blocks"))return Response.json([{blocked_id:other}]);
  if(url.pathname.endsWith("/feed_post_archives"))return Response.json([{post_id:id(5)}]);
@@ -32,6 +32,23 @@ test("read only approved follower-scoped unexpired photos, exclude archive and b
  const wrong=fixture();wrong.db.auth.getUser=async()=>({error:null,data:{user:{id:other}}});
  await assert.rejects(readPhotoStories(wrong.db,uid,new AbortController().signal,undefined,now),/Verify your account/);
  assert.equal(wrong.calls.length,0);
+});
+test("Story block lookup starts before post rows arrive and still filters the result",async()=>{
+ let releasePage,markBlocksStarted;
+ const pageGate=new Promise(resolve=>{releasePage=resolve;});
+ const blocksStarted=new Promise(resolve=>{markBlocksStarted=resolve;});
+ const {db,calls}=fixture(false,async url=>{
+  if(url.pathname.endsWith("/feed_posts"))await pageGate;
+  if(url.pathname.endsWith("/user_blocks"))markBlocksStarted();
+ });
+ const signal=new AbortController().signal;
+ const stories=readPhotoStories(db,uid,signal,undefined,now);
+ let timer;
+ try {
+  await Promise.race([blocksStarted,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Block lookup waited for Story rows")),1000);})]);
+  assert.equal(calls.some(url=>url.pathname.endsWith("/feed_post_archives")),false);
+ } finally {clearTimeout(timer);releasePage();}
+ assert.deepEqual((await stories).stories.map(story=>story.id),[id(0)]);
 });
 test("single photo publication sends explicit follower audience, no client expiry, and requires acknowledgement",async()=>{
  const photo={uri:"file:///private/photo.jpg",name:"photo.jpg",type:"image/jpeg",size:4,width:720,height:720};
@@ -194,7 +211,7 @@ test("social story rings only render authorized visible rows and preserve the gu
  const media=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
  assert.ok(media.includes("story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.(postId)"));
  assert.ok(cam.includes("await publishPhotoStory("));
- assert.ok(cam.includes("storyUnconfirmed||publicationBlocked||originReviewRequired"));
+ assert.ok(cam.includes("storyUnconfirmed||storyPublished||publicationBlocked||originReviewRequired"));
  });
 
 test("only rendered authorized exact Story media can create a private viewed receipt",()=>{

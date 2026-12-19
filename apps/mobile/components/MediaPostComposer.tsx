@@ -128,7 +128,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const originReviewRequired=photos.some(photo=>Boolean(photo.originHint))&&!readFeedDisclosure(caption);
   async function publishCameraStory(){
     const photo=photos[0];
-    if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||publicationBlocked||originReviewRequired)return;
+    if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||storyPublished||publicationBlocked||originReviewRequired)return;
     const epoch=generation.current,revision=captureScope.current.revision;
     const audience:StoryAudience=communityPhotoStoriesEnabled?storyAudience:"followers";
     const sameOwner=()=>epoch===generation.current&&captureScope.current.userId===userId;
@@ -149,7 +149,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     finally{clearTimeout(deadline);if(epoch===generation.current){controller.current=null;working.current=false;setBusy(false);setUploading(false);}}
   }
   async function publish() {
-    if (!canPublish || working.current || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen) return;
+    if (!canPublish || working.current || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || storyPublished || segmentsOpen) return;
     if(originReviewRequired){setMessage("Review the AI-source metadata hint and add a disclosure before posting.");return;}
     if(reelSourceOnly&&(!publicationReceiptsEnabled||!video||photos.length||typeof video.durationMs!=="number"||!Number.isFinite(video.durationMs)||video.durationMs<=0||video.durationMs>60000)){setMessage("Choose a video of up to 60 seconds with a confirmed duration.");return;}
     const current = generation.current; working.current = true; setBusy(true); setUploading(true); setTransfer(null); setMessage("");
@@ -220,6 +220,15 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {canPublish&&publicationReceiptsEnabled&&(journalState==="pending"||journalState==="unknown"||unconfirmed) ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||!enabled} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{journalState==="pending"?<Button secondary disabled={busy||!enabled} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View> : unconfirmed ? <Button secondary onPress={() => { void onRefresh(); }}>Refresh and review feed</Button> : null}
     {message ? <Text selectable accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </>;
+  // A confirmed Story consumes the draft. Its receipt must not depend on the cleared photo.
+  if(cameraPhoto&&storyPublished?.owner===userId)return cameraPhotoSuspended||!enabled?null:
+    <View testID="hoopcam-story-published" style={{flex:1,justifyContent:"flex-end",paddingHorizontal:12,paddingBottom:Math.max(8,insets.bottom)}}>
+      <GlassSurface navigation branded style={{padding:12,gap:8}}>
+        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{color:theme.foreground}}>{storyPublished.audience==="community"?"Story published to eligible HoopCheck community members for 24 hours.":"Story published to followers for 24 hours."}</Text>
+        <Button secondary onPress={()=>{void Promise.resolve().then(()=>{if(captureScope.current.enabled&&captureScope.current.userId===userId)return onPublished();}).catch(()=>setMessage("Story already published. Open HoopFeed to view it."));}}>Continue to HoopFeed</Button>
+        {message?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{message}</Text>:null}
+      </GlassSurface>
+    </View>;
   const editPhoto=editorSource??photos[0];
   const showCameraEditor=!cameraPhotoReview&&!cameraPhotoSuspended;
   const nativeCameraEditor=cameraPhoto&&editPhoto&&Platform.OS!=="web"?<View testID="hoopcam-photo-canvas" accessibilityElementsHidden={!showCameraEditor} importantForAccessibility={showCameraEditor?"auto":"no-hide-descendants"} pointerEvents={showCameraEditor?"auto":"none"} style={{flex:1,display:showCameraEditor?"flex":"none"}}>
@@ -276,12 +285,6 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       </View>:null}
       <Button secondary disabled={busy||!enabled||publicationBlocked||unconfirmed||storyUnconfirmed||originReviewRequired} onPress={()=>void publishCameraStory()}>Post to HoopStories · 24h</Button>
     </View>:null}
-    {cameraPhoto&&enabled&&storyPublished?.owner===userId?<View style={{gap:6}}>
-      <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{color:theme.foreground}}>{storyPublished.audience==="community"?"Story published to eligible HoopCheck community members for 24 hours.":"Story published to followers for 24 hours."}</Text>
-      <Button secondary onPress={()=>{void Promise.resolve().then(()=>onPublished()).catch(()=>setMessage("Story already published. Open HoopFeed to view it."));}}>Continue to HoopFeed</Button>
-    </View>:null}
-
-
       </ScrollView>
       {publishFeedback}
       {cameraPhotoPreferStory?null:primaryAction}

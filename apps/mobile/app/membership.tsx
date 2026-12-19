@@ -68,16 +68,16 @@ export default function MembershipScreen() {
   // access must be readable on web, Android, and older iOS builds with no bridge.
   // Keep the last same-session status visible while fetching; never reuse prices
   // or an old confirmation for a purchase while verification is in flight.
-  const load = useCallback(async ({keepNotice=false}:{keepNotice?:boolean}={}) => {
+  const load = useCallback(async ({keepNotice=false,statusOnly=false}:{keepNotice?:boolean;statusOnly?:boolean}={}) => {
     const current = ++generation.current;
     if (!owner) { setLoading(false); return; }
-    setLoading(true); setError(""); if(!keepNotice)setMessage(""); setProducts([]); setPrepared(null);
+    setLoading(true); setError(""); if(!keepNotice)setMessage(""); if(!statusOnly)setProducts([]); setPrepared(null);
     const live=()=>mounted.current&&current===generation.current;
     const status=store.membership().then(value=>{if(live())setMembership(value);return true;},()=>{
       if(live()){setMembership(null);setError("membershipUnconfirmed");}
       return false;
     });
-    const catalog=apple&&store.supported
+    const catalog=!statusOnly&&apple&&store.supported
       ? store.catalog().then(value=>({ok:true as const,value}),error=>({ok:false as const,error}))
       : Promise.resolve(null);
     const [verified,offers] = await Promise.all([status,catalog]);
@@ -190,9 +190,8 @@ export default function MembershipScreen() {
       <Button secondary disabled={busy || loading} onPress={() => { if(!scopedAccount)retry(); if(!owner)security.retry?.();void load(); }}>{ft("Refresh membership")}</Button>
       {apple && store.supported && <Button secondary disabled={busy || !scopedAccount} onPress={() => void act(async live => {
         setPrepared(null); const result = await store.restore(); if (!live()) return;
-        await load({keepNotice:true});
-        if (!live()) return;
         setMessage(result.failed ? { key: "restorePartial" } : result.restored ? { key: "appleRestored", count: result.restored } : result.foreign ? "These purchases belong to another HoopCheck account. Sign in to the original account to restore them." : { key: "restoreEmpty" });
+        await load({keepNotice:true,statusOnly:true});
       }, "restoreUnconfirmed")}>{ft("Restore purchases")}</Button>}
       {apple && store.supported && <Button secondary disabled={busy || !scopedAccount} onPress={() => void act(async live => { setPrepared(null);
         setOpeningApple(true);
@@ -200,6 +199,7 @@ export default function MembershipScreen() {
         finally { if (mounted.current) setOpeningApple(false); }
         if (live()&&focused.current) await load({keepNotice:true});
       })}>{openingApple ? "Opening Apple subscriptions…" : ft("Manage Apple subscription")}</Button>}
+      {apple&&membership?.provider==="manual"?<Text style={muted}>Your current access is granted by HoopCheck. Apple subscriptions lists purchases billed through Apple.</Text>:null}
       {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}
       </GlassCard>
       <MembershipPreview showPlanComparison />
