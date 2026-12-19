@@ -106,7 +106,10 @@ test("camera recording guards stale views, permission races and repeated close",
 
 test("HoopCam photo opens the text editor from the canvas without losing gesture edits",()=>{
  const canvas=read("../components/HoopCamPhotoCanvas.native.tsx");
- assert.match(canvas,/<Pressable accessibilityRole="button" accessibilityLabel=\{ct\("addText"\)\} disabled=\{blocked\}\s+onPress=\{\(\)=>setTool\("text"\)\}/);
+ assert.match(canvas,/<Pressable testID="hoopcam-canvas-add-text" accessibilityRole="button" accessibilityLabel=\{ct\("addText"\)\} disabled=\{blocked\} onPress=\{beginTyping\}/);
  assert.match(canvas,/<TextInput ref=\{typingInput\} autoFocus/);
- assert.match(canvas,/if\(tappedText\)\{setEdit\(gesture.base\);textInput.current\?\.focus\(\);\}\s+else commit\(editRef.current,gesture.base\);/);
+ assert.match(canvas,/g\.kind==="text"&&!g\.pair&&Math\.hypot\([^\n]+<8\)\{setEdit\(g.base\);beginTyping\(\);\}else commit\(editRef.current,g.base\)/);
+ assert.match(canvas,/setTool\("text"\);setTyping\(true\);typingInput.current\?\.focus\(\)/);
+ assert.match(canvas,/fontFamily=\{photoFont\(label.font\)\}/);
+ assert.match(canvas,/const \[fit,setFit\]=useState\(true\)/);
 });
