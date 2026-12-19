@@ -20,6 +20,7 @@
       "polish/connected-social-experience": false,
       "main": false,
       "fix/analytics-minimize-existing-web-page-view": false,
+      "fix/player-market-trading-cards": false,
       "fix/account-bootstrap-deadlines": false,
       "fix/build30-creator-publication-recovery": false,
       "fix/native-hoopstories-photo-experience": false,
