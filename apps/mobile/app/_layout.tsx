@@ -231,6 +231,7 @@ function RootLayout() {
         <Stack.Screen name="account/career-following" options={{ title: "Career following" }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "Creator Studio · Reels" }} />
         <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam", animation: "none" }} />
+        <Stack.Screen name="account/admin" options={{ title: "Admin Control Center" }} />
         <Stack.Screen name="account/owner-hq" options={{ title: "Owner HQ" }} />
         <Stack.Screen name="account/ambassador-hq" options={{ title: "Ambassador HQ" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
