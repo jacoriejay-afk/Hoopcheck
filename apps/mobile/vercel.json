@@ -17,6 +17,8 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/review-aggregate-five-rating-floor": false,
+      "fix/account-bootstrap-deadlines": false,
       "fix/build30-creator-publication-recovery": false,
       "fix/native-hoopstories-photo-experience": false,
       "fix/native-themed-startup-logo": false,
@@ -228,8 +230,7 @@
       "perf/flagship-speed-foundation": false,
       "fix/hoopgroups-role-posting": false,
       "feature/hoopgroups-photo-evidence-review": false,
-      "fix/hoopreels-pilot-read-preflight": false,
-      "fix/review-aggregate-five-rating-floor": false
+      "fix/hoopreels-pilot-read-preflight": false
     }
   }
 }
