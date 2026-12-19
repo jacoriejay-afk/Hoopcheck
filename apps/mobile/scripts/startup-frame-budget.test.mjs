@@ -83,3 +83,13 @@ test("the first native frame and only qualified Home resets use the themed offic
   assert.match(root, /if \(!returnCover\) return;\s*return afterStartupFrame\(requestAnimationFrame, cancelAnimationFrame, \(\) => setReturnCover\(false\)\);/);
   assert.equal((root.match(/<StartupHomeSkeleton decorative branded \/>/g) ?? []).length, 1);
 });
+
+test("startup cover reads the current route after initialization and tracks first boot in state", () => {
+  const root = readFileSync(new URL("../app/_layout.tsx", import.meta.url), "utf8");
+  const lock = readFileSync(new URL("../components/AppLock.tsx", import.meta.url), "utf8");
+  assert.ok(root.indexOf("const pathname = usePathname();") >= 0);
+  assert.ok(root.indexOf("const pathname = usePathname();") < root.indexOf("const showStartupCover"));
+  assert.match(lock, /const \[completedInitialBoot, setCompletedInitialBoot\] = useState\(!bootstrapping\)/);
+  assert.match(lock, /if \(!bootstrapping && !completedInitialBoot\) setCompletedInitialBoot\(true\)/);
+  assert.doesNotMatch(lock, /completedInitialBoot\.current/);
+});

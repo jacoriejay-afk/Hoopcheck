@@ -106,9 +106,9 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   }
   const securityPending = Boolean(userId && security.phase !== "ready");
   const bootstrapping = !authReady || !ready || securityPending;
-  const completedInitialBoot = useRef(false);
-  useEffect(() => { if (!bootstrapping) completedInitialBoot.current = true; }, [bootstrapping]);
-  const brandAuthSkeleton = brandedStartup || !completedInitialBoot.current;
+  const [completedInitialBoot, setCompletedInitialBoot] = useState(!bootstrapping);
+  if (!bootstrapping && !completedInitialBoot) setCompletedInitialBoot(true);
+  const brandAuthSkeleton = brandedStartup || !completedInitialBoot;
   // Preserve the lock while a signed-in session revalidates, but don't replay
   // the branded cold-launch screen after the same owner has already loaded.
   const warmSecurityCheck = authReady && ready && Boolean(userId && readyOwner === userId) && security.phase === "loading";

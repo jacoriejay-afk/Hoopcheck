@@ -75,6 +75,7 @@ function RootLayout() {
   const router = useRouter();
   const navigation = useNavigationContainerRef();
   const segments = useSegments();
+  const pathname = usePathname();
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const [session, setSession] = useState<StartupSession>({ ready: false, userId: null, error: null });
@@ -100,7 +101,6 @@ function RootLayout() {
     (!framePassed || !sessionReady || (signedIn && pathname === "/") || returnCover);
   const pushOwner = (Platform.OS === "web" || framePassed) && sessionReady && !session.error && !session.pendingSocialSignup
     ? session.userId : null;
-  const pathname = usePathname();
   const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; fanGroup?: string | string[]; fanPost?: string | string[]; fanComment?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
 
   const resumeState = useRef({ owner: null as string | null, pathname, routeVersion: 0, paramsKey: "" });
