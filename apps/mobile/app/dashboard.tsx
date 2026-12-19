@@ -3,7 +3,6 @@ import { Volume01HomePreview } from "../components/Volume01HomePreview";
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
-import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { CourtPress } from "../components/CourtPress";
 import { nativeDirection } from "../src/native/languageCopy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -91,7 +90,7 @@ export default function DashboardScreen() {
   },[closeSearch,menuOpen,searchOpen]));
   const submitSearch = () => { closeSearch(); router.push({ pathname: "/search", params: { q: search } }); };
   const [busy, setBusy] = useState(false);
-  const { account: currentAccount, loading: accountLoading, retry: retryAccount } = useNativeAccount();
+  const { account: currentAccount, retry: retryAccount } = useNativeAccount();
   // Display the verified profile role, not editable auth metadata.
   const accountType = currentAccount?.user.accountType.replaceAll("_", " ") || "";
   const showFanWorkspace = workspace === "fan" && currentAccount?.user.accountType === "fan";
@@ -173,7 +172,7 @@ export default function DashboardScreen() {
 
           </View>
           <View style={styles.members}>
-          {accountLoading&&!currentAccount ? <ContentLoadingPlaceholder variant="profile" label={ft("Loading…")}/> : <>
+          {/* Show navigation immediately; only account-dependent content waits for verification. */}
           <View style={{gap:8}}>
             <HomeSocialShortcuts />
           </View>
@@ -223,7 +222,6 @@ export default function DashboardScreen() {
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
             <Text style={[styles.rowLabel, { color: theme.accentText }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
           </Pressable></>:null}
-          </>}
           </View>
         </View>
       </DashboardScroll>
