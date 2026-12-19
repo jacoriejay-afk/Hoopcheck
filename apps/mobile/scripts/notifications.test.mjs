@@ -192,11 +192,13 @@ test("group fan-out errors leave account-scoped stored alerts readable", async()
 test("native push refresh waits for active alert actions and is cleared on account transitions", () => {
  const screen=readFileSync(new URL("../app/notifications.tsx",import.meta.url),"utf8");
  assert.match(screen,/if\(!focused.current\|\|owner.current!==uid\)\{queuedPushRefresh.current=null;return;\}/);
- assert.match(screen,/if\(marking.current\|\|paging.current\|\|pushLock.current!==null\)return;\s*queuedPushRefresh.current=null;\s*void load\(\);/);
+ assert.match(screen,/if\(reading.current===generation.current\|\|marking.current\|\|paging.current\|\|pushLock.current!==null\)return;\s*queuedPushRefresh.current=null;\s*void load\(true\);/);
  assert.match(screen,/paging.current = false; setLoadingOlder\(false\); flushPushRefresh\(\);/);
  assert.match(screen,/marking.current = false; setBusy\(false\); flushPushRefresh\(\);/);
  assert.match(screen,/if\(!navigated\)flushPushRefresh\(\);/);
  assert.match(screen,/queuedPushRefresh\.current=null;owner\.current = null;/);
+ assert.match(screen,/verifiedAlertSession\(supabase,signal,previousOwner \?\? undefined\)/);
+ assert.match(screen,/AppState.addEventListener\("change"/);
 });
 
 
@@ -205,10 +207,38 @@ test("the fullscreen HoopFeed header keeps the same accessible bell as Home", ()
   const dashboard=readFileSync(new URL("../app/dashboard.tsx",import.meta.url),"utf8");
   const bell=readFileSync(new URL("../components/AlertBell.tsx",import.meta.url),"utf8");
   const badge=readFileSync(new URL("../src/native/NativeAlertsBadge.tsx",import.meta.url),"utf8");
-  assert.match(feed,/timelineFullScreen\?<>{cameraAction}<AlertBell ink={theme.foreground}/);
+  const feedHeader=readFileSync(new URL("../components/FeedReadingHeader.tsx",import.meta.url),"utf8");
+  assert.match(feed,/timelineFullScreen\?<FeedReadingHeader/);
+  assert.match(feedHeader,/<AlertBell ink=\{ink\}/);
   assert.match(dashboard,/<AlertBell\b/);
   assert.match(bell,/pathname:"\/notifications",params:{tab:"activity"}/);
   assert.match(bell,/count>0\?<View testID="header-unread-alert-count"/);
   assert.match(badge,/void refresh\(\);\s*const periodic=visible\?setInterval\(\(\)=>void refresh\(\),30_000\):null/);
   assert.match(badge,/result\?\.owner===owner&&!offline\?result.count:0/);
+});
+
+
+import {careerFollowing} from "../../../lib/fan-career/client.ts";
+import {nativeDestination} from "../src/native/deepLinks.ts";
+test("career notice opens only the fan career following workspace",()=>{
+ assert.equal(notificationPath({target_type:"fan_career",target_id:uid}),"/account/career-following");
+ assert.equal(notificationPath({target_type:"fan_career",target_id:uid},"web"),"/team-hub#career-following");
+ assert.equal(notificationPath({target_type:"fan_career",target_id:"bad"}),null);
+ assert.equal(nativeDestination("/team-hub#career-following"),"/account/career-following");
+});
+test("career tracking binds exact owner and strips unexpected data",async()=>{
+ const target="22222222-2222-4222-8222-222222222222";
+ const rows=[{player_id:target,display_name:"Player",team_name:"Club",available:true,private_data:"discard"}];
+ let call;
+ const db=createClient("https://fixture.supabase.co","key",{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input,options)=>{call={url:new URL(String(input)),options};return Response.json(rows);}}});
+ db.auth.getSession=async()=>({data:{session:{user:{id:uid},access_token:"fixture"}},error:null});
+ db.auth.getUser=async()=>({data:{user:{id:uid}},error:null});
+ const signal=new AbortController().signal;
+ assert.deepEqual(await careerFollowing(db,uid,{action:"follow",username:" @Player "},signal),[{player_id:target,display_name:"Player",team_name:"Club",available:true}]);
+ assert.equal(call.url.pathname,"/rest/v1/rpc/fan_career_execute");
+ assert.deepEqual(JSON.parse(call.options.body),{p_action:"follow",p_username:"player",p_player:null});
+ rows[0].available=false;
+ await assert.rejects(careerFollowing(db,uid,{action:"list"},signal));
+ rows[0].available=true;
+ await assert.rejects(careerFollowing(db,uid,{action:"unfollow",playerId:target},signal));
 });

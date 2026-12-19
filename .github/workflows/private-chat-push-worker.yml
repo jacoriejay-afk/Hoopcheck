@@ -8,6 +8,12 @@ on:
         default: isolated
         type: choice
         options: [isolated, production]
+      operation:
+        description: Read-only configuration preflight, or explicitly approved delivery
+        required: true
+        default: preflight
+        type: choice
+        options: [preflight, deliver]
   schedule:
     - cron: '13,43 * * * *'
 permissions:
@@ -19,9 +25,10 @@ jobs:
   deliver:
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.target == 'isolated' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.operation == 'preflight' && (inputs.target == 'isolated' || inputs.target == 'production')) ||
+       (github.event_name == 'workflow_dispatch' && inputs.operation == 'deliver' && inputs.target == 'isolated' &&
         vars.HOOPCHECK_PUSH_ISOLATED_RUN_ENABLED == 'true') ||
-       (github.event_name == 'workflow_dispatch' && inputs.target == 'production' &&
+       (github.event_name == 'workflow_dispatch' && inputs.operation == 'deliver' && inputs.target == 'production' &&
         vars.HOOPCHECK_PUSH_PRODUCTION_RUN_ENABLED == 'true') ||
        (github.event_name == 'schedule' &&
         vars.HOOPCHECK_PUSH_PRODUCTION_RUN_ENABLED == 'true' &&
@@ -39,8 +46,18 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install locked runtime dependencies
+        if: github.event_name == 'schedule' || inputs.operation == 'deliver'
         run: npm ci --ignore-scripts --omit=dev
+      - name: Validate configuration without database or provider traffic
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'preflight' && (inputs.target == 'isolated' || inputs.target == 'production')
+        env:
+          HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF: ${{ inputs.target == 'isolated' && 'vcprqpjkyubzzcjatdpx' || 'ucbdceaieyenljcwlhnj' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://vcprqpjkyubzzcjatdpx.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PUSH_PRIVATE_SERVICE_ROLE_KEY }}
+          HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PUSH_EXPO_ACCESS_TOKEN }}
+        run: node scripts/run-private-chat-push.mjs preflight
       - name: Reconcile receipts then send bounded batch
+        if: github.event_name == 'schedule' || inputs.operation == 'deliver'
         env:
           HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED: 'true'
           HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS: '5'

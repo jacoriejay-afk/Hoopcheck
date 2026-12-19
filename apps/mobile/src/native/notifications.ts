@@ -83,6 +83,7 @@ export function appendNotificationPage<T extends {id:string}>(previous: readonly
 export function notificationPath(notice: Pick<Notice, "target_type" | "target_id">, platform: "native" | "web" = "native", privateGroupEnabled=false) {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(notice.target_id)) return null;
   switch (notice.target_type) {
+    case "fan_career": return parseChatThread(notice.target_id)?(platform==="web"?"/team-hub#career-following":"/account/career-following"):null;
     case "team": return `/teams/${notice.target_id}`;
     case "coach": return `/coaches/${notice.target_id}`;
     case "league": return `/leagues/${notice.target_id}`;

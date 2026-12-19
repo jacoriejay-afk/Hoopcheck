@@ -44,6 +44,8 @@ export function nativeDestination(path: string): string {
     if (url.protocol !== "https:" || url.hostname !== host || url.username || url.password || url.port) return "/";
     const parts = url.pathname.split("/").filter(Boolean);
     if (["/account/edit", "/account/security", "/account/career-history", "/account/owner-hq", "/account/ambassador-hq", "/account/creator-studio"].includes(url.pathname)) return url.pathname;
+    if (url.pathname === "/account/career-following") return "/account/career-following";
+    if (url.pathname === "/team-hub" && url.hash === "#career-following") return "/account/career-following";
     if (url.pathname === "/creator-studio") return "/account/creator-studio";
     if (url.pathname === "/account/network" || ["/agents", "/creators"].includes(url.pathname)) {
       const kind = url.pathname === "/agents" ? "agents" : url.pathname === "/creators" ? "creators" : url.searchParams.get("kind");
@@ -180,7 +182,8 @@ export function nativeDestination(path: string): string {
       const fragment = new URLSearchParams(url.hash.slice(1));
       const link = recoveryLink(url.searchParams, fragment);
       if (link?.token) return `/reset-password?token_hash=${link.token}&type=recovery`;
-      if (link?.code && url.pathname === "/reset-password") return `/reset-password?code=${link.code}`;
+      // The native recovery screen still requires this device’s recovery PKCE verifier.
+      if (link?.code) return `/reset-password?code=${link.code}`;
       return url.search || url.hash ? "/reset-password?error_code=invalid_link" : "/reset-password";
     }
     if (url.pathname === "/auth/callback") {

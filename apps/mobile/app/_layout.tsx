@@ -1,3 +1,6 @@
+import { reviewBackDestination } from "../src/native/reviewBack";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { readWithDeadline } from "../src/native/readDeadline";
 import { HomeCourtCacheProvider } from "../src/native/HomeCourtCache";
 import { NativeAlertsBadgeProvider } from "../src/native/NativeAlertsBadge";
 import "react-native-gesture-handler";
@@ -13,8 +16,8 @@ import { rememberDestination, takeDestination } from "../src/native/pendingDesti
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
-import { Platform, StyleSheet } from "react-native";
-import Animated, { Easing, Keyframe } from "react-native-reanimated";
+import { AppState, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { StartupWelcomeContext } from "../src/native/startupWelcome";
 import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
 import { NativeChatPush } from "../src/native/nativeChatPush";
@@ -23,7 +26,8 @@ import { NetworkProvider } from "../src/native/network";
 import { TipOffChromeClock } from "../components/TipOffChromeMotion";
 import { MotionProvider, useMotionSetting } from "../src/motion/Provider";
 import { PublicSystemNavigation } from "../components/PublicSystemLinks";
-import { AppOpening } from "../components/AppOpening";
+import { StartupHomeSkeleton } from "../components/StartupHomeSkeleton";
+import { afterStartupFrame } from "../src/native/afterStartupFrame";
 import { AppLock } from "../components/AppLock";
 import { EditorialFontReady } from "../src/editorialType";
 import { BrandFontReady } from "../components/BrandHeading";
@@ -35,9 +39,10 @@ import { TabBar } from "../components/TabBar";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { backgroundTimestampKey, isRestorablePrimaryRoute, primaryRouteAfterColdStart } from "../src/native/foregroundHomeReset";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
-import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from "expo-router";
+import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
@@ -66,15 +71,9 @@ const editorialFonts = {
 const entryRoutes = new Set(["sign-in", "sign-up", "forgot-password", "reset-password", "link-unavailable", "choose-username", "auth/callback"]);
 const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "search", "notifications", "messages", "account"]);
 
-// A one-shot handoff from the matching static splash. No timer, wait for
-// artwork, or input interception; the navigator is already underneath it.
-const launchHandoff = new Keyframe({
-  0: { opacity: 1, transform: [{ scale: 1 }] },
-  100: { opacity: 0, transform: [{ scale: 1.025 }], easing: Easing.bezier(0.23, 1, 0.32, 1) },
-}).duration(240);
-
 function RootLayout() {
   const router = useRouter();
+  const navigation = useNavigationContainerRef();
   const segments = useSegments();
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
@@ -82,8 +81,48 @@ function RootLayout() {
   const bootstrap = useRef<ReturnType<typeof createSessionBootstrap> | null>(null);
   const sessionReady = session.ready;
   const signedIn = Boolean(session.userId);
+  const [rootLaidOut, setRootLaidOut] = useState(false);
+  const [framePassed, setFramePassed] = useState(false);
+  const onRootLayout = useCallback(() => {
+    hideNativeSplash();
+    if (Platform.OS !== "web") setRootLaidOut(true);
+  }, []);
+  useEffect(() => {
+    if (!rootLaidOut || Platform.OS === "web") return;
+    return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => setFramePassed(true));
+  }, [rootLaidOut]);
+  const pushOwner = (Platform.OS === "web" || framePassed) && sessionReady && !session.error && !session.pendingSocialSignup
+    ? session.userId : null;
   const pathname = usePathname();
   const routeParams = useGlobalSearchParams<{ post?: string | string[]; comments?: string | string[]; comment?: string | string[]; parent?: string | string[]; focus?: string | string[]; fanGroup?: string | string[]; fanPost?: string | string[]; fanComment?: string | string[]; request?: string | string[]; q?: string | string[]; gameId?: string | string[]; side?: string | string[]; section?: string | string[]; group?: string | string[]; conversation?: string | string[]; thread?: string | string[]; groupNotice?: string | string[]; invitation?: string | string[]; channel?: string | string[]; tab?: string | string[]; topic?: string | string[]; social?: string | string[]; kind?: string | string[]; reportReel?: string | string[] }>();
+
+  const resumeState = useRef({ owner: null as string | null, pathname, routeVersion: 0, paramsKey: "" });
+  const resumeParamsKey = JSON.stringify(routeParams);
+  useLayoutEffect(() => {
+    const previous = resumeState.current;
+    resumeState.current = {
+      owner: sessionReady && !session.error && !session.pendingSocialSignup ? session.userId : null,
+      pathname,
+      routeVersion: previous.routeVersion + (previous.pathname !== pathname || previous.paramsKey !== resumeParamsKey ? 1 : 0),
+      paramsKey: resumeParamsKey,
+    };
+  }, [pathname, resumeParamsKey, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let backgroundOwner: string | null = null;
+    const subscription = AppState.addEventListener("change", state => {
+      const current = resumeState.current;
+      const now = Date.now();
+      if (state === "background" && current.owner && !backgroundOwner) {
+        backgroundOwner = current.owner;
+        void AsyncStorage.setItem(backgroundTimestampKey(backgroundOwner), String(now)).catch(() => {});
+      } else if (state === "active" && backgroundOwner) {
+        void AsyncStorage.removeItem(backgroundTimestampKey(backgroundOwner)).catch(() => {});
+        backgroundOwner = null;
+      }
+    });
+    return () => subscription.remove();
+  }, [navigation]);
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(
@@ -99,8 +138,38 @@ function RootLayout() {
   }, []);
 
   useEffect(() => {
+    if (!sessionReady || session.error || session.pendingSocialSignup || !session.userId || pathname !== "/") return;
+    const target = takeDestination();
+    if (target || Platform.OS === "web") {
+      router.replace((target ?? "/dashboard") as "/dashboard");
+      return;
+    }
+
+    // Resume a primary surface only. Never retain a post ID, a search, or a draft.
+    let current = true;
+    const key = "hoopcheck:last-primary-route:" + session.userId;
+    const activityKey = backgroundTimestampKey(session.userId);
+    void Promise.all([
+      readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null),
+      readWithDeadline(() => AsyncStorage.getItem(activityKey), 750).catch(() => null),
+    ]).then(([saved, backgrounded]) => {
+      if (!current) return;
+      const destination = takeDestination();
+      void AsyncStorage.removeItem(activityKey).catch(() => {});
+      router.replace((destination ?? primaryRouteAfterColdStart(saved, backgrounded, Date.now())) as "/dashboard");
+    });
+    return () => { current = false; };
+  }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || !sessionReady || session.error || session.pendingSocialSignup || !session.userId) return;
+    if (!isRestorablePrimaryRoute(pathname)) return;
+    void AsyncStorage.setItem("hoopcheck:last-primary-route:" + session.userId, pathname).catch(() => {});
+  }, [pathname, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+
+  useEffect(() => {
     if (!sessionReady) return;
-    const currentRoute = segments[0] ?? "";
+    const currentRoute = pathname.split("/")[1] || segments[0]?.split("/")[0] || "";
     const inAppArea = ["dashboard", "team-hub", "fan-live", "notifications", "messages", "feed-welcome", "hoopgroups", "feed", "fan-feed", "reels", "account", "search", "teams", "womens", "leagues", "players", "player-market", "coaches", "choose-username", "settings", "membership", "pre-sign"].includes(currentRoute);
     // A restricted identity may be restored after the app is closed mid-signup.
     // Server-side role restrictions remain authoritative; this is navigation only.
@@ -113,14 +182,7 @@ function RootLayout() {
     // Static public policy documents are readable during signup; private account screens remain restricted.
     if (pathname === "/account/policies") return;
     if (["about", "appearance", "pre-sign", "link-unavailable", "legal", "sign-in", "sign-up", "forgot-password"].includes(currentRoute)) return;
-    const onPasswordRecovery = currentRoute === "reset-password";
-    // Let the OAuth callback exchange its PKCE code and choose the destination.
-    const onAuthCallback = currentRoute === "auth";
     const designProtected = currentRoute === "connections";
-    if (signedIn && !(inAppArea || designProtected) && !onPasswordRecovery && !onAuthCallback) {
-      const target = takeDestination();
-      router.replace((target ?? "/dashboard") as "/dashboard");
-    }
     if (!signedIn && (inAppArea || designProtected)) {
       const query = new URLSearchParams();
       const intentFields = currentRoute === "feed" || currentRoute === "fan-feed" ? ["post","comments","focus","comment"] as const
@@ -160,10 +222,11 @@ function RootLayout() {
   // Mount the navigator and hand off from the native splash at first layout.
   // Font loading and secure session restoration run independently.
   return (
-    <GestureHandlerRootView onLayout={hideNativeSplash} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
-      <NativeChatPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
-      <NativeAdminPush owner={sessionReady && !session.pendingSocialSignup ? session.userId : null} />
+    <GestureHandlerRootView onLayout={onRootLayout} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
+      <NativeChatPush owner={pushOwner} />
+      <NativeAdminPush owner={pushOwner} />
       <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
+      <StartupWelcomeContext.Provider value={sessionReady && !signedIn && !session.error}>
       <Stack
         screenOptions={({ route }) => ({
           animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : Platform.OS === "ios" ? "default" : "slide_from_right",
@@ -173,8 +236,9 @@ function RootLayout() {
           fullScreenGestureEnabled: false,
           animationDuration: entryRoutes.has(route.name) ? motion.entryTransition : motion.screenTransition,
           header: ({ navigation, options, route, back }) => {
-            const fallback=back?null:secondaryBack(route.name,signedIn);
-            const onBack=back?()=>navigation.goBack():fallback?()=>router.replace(fallback):undefined;
+            const hasHistory = Boolean(back) || navigation.canGoBack();
+            const fallback = hasHistory ? null : (signedIn ? reviewBackDestination(route.name, route.params) : null) ?? secondaryBack(route.name, signedIn);
+            const onBack = hasHistory ? () => navigation.goBack() : fallback ? () => router.replace(fallback) : undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
               <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} overlay={usesFloatingDetailHeader(route.name,Platform.OS)} onBack={onBack}/>;
           },
@@ -196,7 +260,7 @@ function RootLayout() {
         <Stack.Screen name="notifications" options={{ title: "Alerts", headerShown: false }} />
         <Stack.Screen name="messages" options={{ title: "HoopChat", headerShown: false }} />
         <Stack.Screen name="feed-welcome" options={{ title: "HoopFeed Welcome" }} />
-        <Stack.Screen name="hoopgroups" options={{ title: "HoopGroups Communities" }} />
+        <Stack.Screen name="hoopgroups" options={{ title: "HoopGroups" }} />
         <Stack.Screen name="hoopgroups/[slug]" options={{ title: "HoopGroup" }} />
         <Stack.Screen name="feed" options={({route})=>({headerShown:false,...feedDetailStackMotion(route.params,Platform.OS,reduced)})} />
         <Stack.Screen name="fan-feed" options={{ headerShown: false }} />
@@ -217,8 +281,10 @@ function RootLayout() {
         <Stack.Screen name="account/team-fixtures" options={{ title: "Team fixture proposals" }} />
         <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />
+        <Stack.Screen name="account/career-following" options={{ title: "Career following" }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "Creator Studio · Reels" }} />
         <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam", animation: "none" }} />
+        <Stack.Screen name="account/admin" options={{ title: "Admin Control Center" }} />
         <Stack.Screen name="account/owner-hq" options={{ title: "Owner HQ" }} />
         <Stack.Screen name="account/ambassador-hq" options={{ title: "Ambassador HQ" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
@@ -250,13 +316,14 @@ function RootLayout() {
         <Stack.Screen name="leagues" options={{ title: "Leagues" }} />
         <Stack.Screen name="leagues/[id]" options={{ title: "League profile" }} />
       </Stack>
+      </StartupWelcomeContext.Provider>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
       {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
       {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ?
-        <Animated.View collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          exiting={reduced ? undefined : launchHandoff} style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>
-          <AppOpening ready={false} decorative />
-        </Animated.View> : null}
+        <View collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>
+          <StartupHomeSkeleton decorative branded={!framePassed} />
+        </View> : null}
     </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
 
 
@@ -267,6 +334,25 @@ function AppRoot() {
   const [fontReady] = useFonts(launchFonts);
   const [editorialReady] = useFonts(editorialFonts);
   return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><TipOffChromeClock><RootLayout /></TipOffChromeClock></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
+}
+
+const reportedRenderErrors = new WeakSet<Error>();
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const dark = useColorScheme() === "dark";
+  const fg = dark ? "#f7f7f7" : "#191919";
+  useEffect(() => {
+    if (reportedRenderErrors.has(error)) return;
+    reportedRenderErrors.add(error);
+    Sentry.captureException(error);
+  }, [error]);
+  return (
+    <View onLayout={hideNativeSplash} style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 12, backgroundColor: dark ? "#191919" : "#f7f7f7" }}>
+      <Text accessibilityRole="alert" style={{ color: fg, fontSize: 18, fontWeight: "700", textAlign: "center" }}>HoopCheck couldn’t open this screen.</Text>
+      <Pressable accessibilityRole="button" onPress={() => void retry()} style={({ pressed }) => ({ paddingHorizontal: 16, minHeight: 44, justifyContent: "center", opacity: pressed ? 0.65 : 1 })}>
+        <Text style={{ color: fg, fontWeight: "700" }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 export default Sentry.wrap(AppRoot);

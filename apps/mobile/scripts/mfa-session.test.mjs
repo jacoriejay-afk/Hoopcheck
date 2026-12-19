@@ -34,3 +34,44 @@ test('initial-session subscription echo does not restart owner verification',asy
  await act(async()=>f.auth('INITIAL_SESSION',{user:{id:owner}}));assert.equal(f.current().phase,'ready');assert.equal(f.requests.length,1);
  await act(async()=>f.auth('SIGNED_OUT',null));assert.equal(f.current().phase,'loading');await act(async()=>f.tree.unmount());
 });
+
+
+test('same-token sign-in echoes do not hide an open workspace; a replacement token still requires proof',async()=>{
+ const f=await fixture();
+ const session={user:{id:owner},access_token:'verified-token'};
+ await act(async()=>f.auth('INITIAL_SESSION',session));
+ await act(async()=>f.requests[0].resolve(f.verified));
+ await act(async()=>f.auth('SIGNED_IN',session));
+ assert.equal(f.current().phase,'ready');
+ assert.equal(f.requests.length,1);
+ await act(async()=>f.auth('SIGNED_IN',{...session,access_token:'replacement-token'}));
+ assert.equal(f.current().phase,'loading');
+ assert.equal(f.requests.length,2);
+ await act(async()=>f.tree.unmount());
+});
+
+test("manage two-factor sign-in only for the verified non-staff session",async()=>{
+ const source=readFileSync(new URL("../app/account/security.tsx",import.meta.url),"utf8");
+ const start=source.indexOf("async function checkAccountTwoFactorPolicy");
+ const end=source.indexOf("type Setup",start);
+ assert.ok(start>=0&&end>start);
+ const fn=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+ const assess=new Function("context","with(context){"+fn+";return checkAccountTwoFactorPolicy('owner');}");
+ for(const {data,error,level="aal2",matching=true,result} of [
+  {data:false,result:"optional"},{data:true,result:"required"},
+  {data:null,result:null},{data:false,error:{message:"no role data"},result:null},
+  {data:false,level:"aal1",result:null},{data:false,matching:false,result:null},
+ ]) {
+  const calls=[];
+  const context={
+   supabase:{rpc(name){calls.push(name);return {setHeader(key,value){assert.equal(key,"Authorization");assert.equal(value,"Bearer fixture");return Promise.resolve({error,data});}};}},
+   readStableMfaSession:async(client,id)=>{assert.equal(id,"owner");return {token:"fixture",assurance:{required:false,level}};},
+   sameVerifiedSession:()=>matching,readWithDeadline:work=>work(),
+  };
+  if(result)assert.equal(await assess(context),result);else await assert.rejects(assess(context),/Verify security/);
+  assert.equal(calls.length,level==="aal2"?1:0);
+ }
+ assert.match(source,/allowDisable = singleAuthenticator [^\n]+policy === "optional"/);
+ assert.match(source,/await checkAccountTwoFactorPolicy\(owner\) !== "optional"\) throw Error/);
+ assert.match(source,/singleAuthenticator && \(!allowDisable \|\| !confirmDisable\)/);
+});

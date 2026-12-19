@@ -21,9 +21,10 @@ test("all nine icon choices are synchronized with native registration and use th
   });
   assert.equal(new Set(records).size,8, "each alternate should be a distinct file");
 });
-test("startup reuses branded loader while keeping recovery and authentication", () => {
+test("startup uses the Home skeleton while keeping recovery and authentication", () => {
   const lock = read("../components/AppLock.tsx");
-  assert.ok(lock.includes('<AppOpening ready={false} />'));
+  assert.ok(lock.includes('<StartupHomeSkeleton />'));
+  assert.doesNotMatch(lock, /<AppOpening/);
   for (const marker of ["MfaChallenge", "retryStartup?.()", "retryRestore()", "security.retry()", "normalSignIn()", "lockScreenRequired("]) assert.ok(lock.includes(marker));
 });
 test("related routes select the proper navigation destination", () => {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("native cold open decorates the existing startup gate without delaying readiness", () => {
+test("native cold open uses one stationary handoff without delaying readiness", () => {
   const opening = read("../components/AppOpening.native.tsx");
   const root = read("../app/_layout.tsx");
   const lock = read("../components/AppLock.tsx");
@@ -12,12 +12,14 @@ test("native cold open decorates the existing startup gate without delaying read
   assert.doesNotMatch(opening, /setTimeout|useVideoPlayer|withRepeat/);
   assert.match(opening, /useMotionSetting/);
   assert.match(opening, /entering=\{reduced \|\| decorative \? undefined : logoReveal\}/);
-  assert.match(lock, /<AppOpening ready=\{false\} \/>/);
-  assert.match(root, /<AppOpening ready=\{false\} decorative \/>/);
-  assert.match(root, /exiting=\{reduced \? undefined : launchHandoff\}/);
+  assert.match(lock, /<StartupHomeSkeleton \/>/);
+  assert.doesNotMatch(lock, /<AppOpening/);
+  assert.match(root, /<StartupHomeSkeleton decorative branded=\{!framePassed\} \/>/);
+  assert.doesNotMatch(root, /exiting=|launchHandoff/);
   assert.match(root, /pointerEvents="none" accessibilityElementsHidden/);
-  assert.doesNotMatch(root.slice(root.indexOf("const launchHandoff"), root.indexOf("function RootLayout")), /delay|setTimeout/);
-  assert.match(root, /onLayout=\{hideNativeSplash\}/);
+  assert.match(root, /StartupWelcomeContext.Provider value=\{sessionReady && !signedIn && !session.error\}/);
+  assert.match(root, /hideNativeSplash\(\);/);
+  assert.match(root, /onLayout=\{onRootLayout\}/);
   assert.match(root, /startSplashHandoff\(Platform.OS !== "web"/);
   assert.match(root, /motion\.splashDeadline/);
   assert.match(root, /createSessionBootstrap/);

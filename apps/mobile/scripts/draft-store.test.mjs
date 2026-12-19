@@ -41,3 +41,19 @@ test('private HoopChat drafts are isolated by request and verified account, clea
  store.write(uid,first,'Before sign-out');store.switchUser(null);store.switchUser(uid);
  assert.equal(store.read(uid,first),'');
 });
+
+test("discussion drafts and reply context remain channel-scoped and are erased on an account switch",()=>{
+ const store=createDraftStore();store.switchUser(uid);
+ const first="hoopgroups:draft:"+uid,second="hoopgroups:draft:"+other,reply="hoopgroups:reply:"+uid;
+ assert.equal(store.write(uid,first,"First draft"),true);
+ assert.equal(store.write(uid,second,"Second draft"),true);
+ assert.equal(store.write(uid,reply,other),true);
+ assert.equal(store.read(uid,first),"First draft");
+ assert.equal(store.read(uid,second),"Second draft");
+ assert.equal(store.read(uid,reply),other);
+ assert.equal(store.read(other,first),"");
+ store.switchUser(other);store.switchUser(uid);
+ assert.equal(store.read(uid,first),"");
+ assert.equal(store.read(uid,second),"");
+ assert.equal(store.read(uid,reply),"");
+});

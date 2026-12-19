@@ -5,7 +5,10 @@ import { ProfileAvatar } from "./ProfileAvatar";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from "react";
 import { Alert,AppState,FlatList,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { initialWindowMetrics, SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import * as Sharing from "expo-sharing";
+import { Ionicons } from "@expo/vector-icons";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
@@ -18,22 +21,33 @@ import {publishReviewedVideoStory,readVideoStoryStatus,readMyVideoStoryJobs,vide
 import { stageVideoStoryDraft as uploadStoryDraft } from "../src/native/storyVideoStaging";
 import { FeedVideo } from "./FeedVideo";
 import { HoopStoryViewer } from "./HoopStoryViewer";
+import { PrivateStoryReplyComposer,nativeStoryReplyReviewEnabled } from "./PrivateStoryReplyComposer";
+import { createStoryReplyDraftCache } from "../src/native/storyReplyDraft";
 import { storyPlaybackOrder } from "../src/native/storyPlayback";
 import { useStoryRingViewport } from "../src/native/useStoryRingViewport";
 import { getStoryRailViews, subscribeStoryRailViews } from "../src/native/storyRailViews";
+import { ContentLoadingPlaceholder } from "./ContentLoadingPlaceholder";
 import { FeedReport } from "./FeedReport";
+import { hoopChatAttachmentsEnabled } from "../src/native/hoopChatAttachments";
+import { ownStoryPhoto, storyPhotoHandoff, type OwnStoryPhoto } from "../src/native/storyPhotoHandoff";
+import { prepareStoryPhoto, storyPhotoFile } from "../src/native/storyPhotoTransfer";
 const reviewStatusEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_REVIEW_LIFECYCLE_ENABLED==="true";
 const reviewedPublicationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED==="true";
 const stagingEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_STAGING_ENABLED==="true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type Props={uid:string;initialStoryId?:string;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
 export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onBlock}:Props){
- const t=useEntryTheme();
+ const t=useEntryTheme(),router=useRouter(),screenInsets=useSafeAreaInsets();
  const initialEntry=useRef(initialStoryId);
+ const [replyDrafts]=useState(createStoryReplyDraftCache);
+ useEffect(()=>()=>replyDrafts.dropOwner(uid),[uid,replyDrafts]);
  const reduced = useMotionSetting();
  const haptic=useHaptics();
  const [rows,setRows]=useState<Story[]>([]),[next,setNext]=useState<StoryCursor|null>(null),[selected,setSelected]=useState<string|null>(null);
  const [photo,setPhoto]=useState<Photo|null>(null),[caption,setCaption]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[uncertain,setUncertain]=useState(false),[now,setNow]=useState(()=>Date.now());
+ const [railLoaded,setRailLoaded]=useState(false);
+ const [removeTarget,setRemoveTarget]=useState<string|null>(null);
+ const [chatTicket,setChatTicket]=useState<string|null>(null);
  const [audience,setAudience]=useState<StoryAudience>("followers");
  const [videoPhase,setVideoPhase]=useState<VideoStoryPhase|null>(null);
  const [videoDraft,setVideoDraft]=useState<Video|null>(null),[videoJobs,setVideoJobs]=useState<VideoStoryJob[]>([]);
@@ -42,16 +56,40 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const alive=useRef(false),locked=useRef(false),controller=useRef<AbortController|null>(null),closeRef=useRef(onClose);
  useEffect(()=>{closeRef.current=onClose;},[onClose]);
  const close=useCallback(()=>{alive.current=false;controller.current?.abort();closeRef.current();},[]);
+ const openChat = useCallback(() => {
+  if (!chatTicket || !alive.current) return;
+  close();
+  router.push({pathname:"/messages",params:{storyPhoto:chatTicket}});
+ },[chatTicket,close,router]);
+ useEffect(() => {
+  if (!chatTicket || Platform.OS === "ios") return;
+  const frame = requestAnimationFrame(openChat);
+  return () => cancelAnimationFrame(frame);
+ },[chatTicket,openChat]);
  const refresh=useCallback(async(cursor?:StoryCursor)=>{
   if(!alive.current||locked.current)return;
   locked.current=true;setBusy(true);setMessage("");
-  if(!cursor){setRows([]);setSelected(null);setNext(null);}
+  if(!cursor){setRailLoaded(false);setRows([]);setSelected(null);setNext(null);}
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),12000);
   try{
    const page=await readPhotoStories(supabase,uid,abort.signal,cursor,new Date(),communityPhotoStoriesEnabled,reviewedPublicationEnabled);
-   if(alive.current&&!abort.signal.aborted){setRows(previous=>cursor?[...new Map([...previous,...page.stories].map(row=>[row.id,row])).values()]:page.stories);setNext(page.next);setNow(Date.now());if(!cursor&&initialEntry.current){const id=initialEntry.current;initialEntry.current=undefined;if(page.stories.some(row=>row.id===id&&storyVisible(row)))setSelected(id);}}
+   if(!alive.current||abort.signal.aborted)return;
+   const id=!cursor?initialEntry.current:undefined;
+   let stories=page.stories;
+   if(id&&!stories.some(row=>row.id===id&&storyVisible(row))){
+    const exact=await readPhotoStories(supabase,uid,abort.signal,undefined,new Date(),communityPhotoStoriesEnabled,reviewedPublicationEnabled,{id});
+    if(!alive.current||abort.signal.aborted)return;
+    stories=[...new Map([...stories,...exact.stories].map(row=>[row.id,row])).values()];
+   }
+   setRows(previous=>cursor?[...new Map([...previous,...stories].map(row=>[row.id,row])).values()]:stories);
+   setNext(page.next);setNow(Date.now());
+   if(id){
+    initialEntry.current=undefined;
+    if(stories.some(row=>row.id===id&&storyVisible(row)))setSelected(id);
+    else setMessage("This Story is no longer available.");
+   }
   }catch(error){if(alive.current){setRows([]);setSelected(null);setNext(null);setMessage(error instanceof Error?error.message:"Stories unavailable.");}}
-  finally{clearTimeout(deadline);locked.current=false;if(alive.current)setBusy(false);}
+  finally{clearTimeout(deadline);locked.current=false;if(alive.current){if(!cursor)setRailLoaded(true);setBusy(false);}}
  },[uid]);
  useEffect(()=>{
   alive.current=true;void refresh();
@@ -148,10 +186,37 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
   finally{clearTimeout(deadline);locked.current=false;if(alive.current)setBusy(false);}
   if(success&&alive.current){await refresh();if(alive.current)setMessage("Story published for the selected audience for 24 hours.");}
  }
+ async function savePhoto(story: OwnStoryPhoto) {
+  if (locked.current || !alive.current) return;
+  locked.current = true;setBusy(true);setMessage("");
+  const request = new AbortController();controller.current=request;
+  const deadline = setTimeout(() => request.abort(), 15000);
+  let temporary: ReturnType<typeof storyPhotoFile> | undefined;
+  try {
+   if (!await Sharing.isAvailableAsync()) throw Error("Photo sharing is unavailable.");
+   const active = () => alive.current && AppState.currentState === "active";
+   const bytes = await prepareStoryPhoto(story, request.signal, active);
+   if (!active() || request.signal.aborted) return;
+   temporary = storyPhotoFile(bytes);
+   clearTimeout(deadline);
+   await Sharing.shareAsync(temporary.uri,{mimeType:"image/jpeg",UTI:"public.jpeg",dialogTitle:"Save or share your Story photo"});
+  } catch {
+   if (alive.current) setMessage("Couldn’t open the photo to save or share. Try again.");
+  } finally {
+   temporary?.dispose();clearTimeout(deadline);locked.current=false;
+   if (alive.current) setBusy(false);
+  }
+ }
+ function sendPhoto(story: OwnStoryPhoto) {
+  if (locked.current || !alive.current || chatTicket || story.expiresAt <= Date.now()) return;
+  const ticket = randomUUID();
+  storyPhotoHandoff.stage(ticket,story);
+  setChatTicket(ticket);
+ }
  async function remove(post:Story){
-  if(locked.current||post.author_id!==uid||!alive.current)return;
-  locked.current=true;setBusy(true);
-  try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==uid||!alive.current)throw Error("Verify your account.");await deleteOwnedFeedPost(supabase,uid,post.id);if(alive.current){setRows(previous=>previous.filter(row=>row.id!==post.id));setSelected(null);setMessage("Story removed.");}}
+  if(locked.current||removeTarget!==post.id||post.author_id!==uid||!alive.current)return;
+  locked.current=true;setBusy(true);setMessage("");
+  try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==uid||!alive.current)throw Error("Verify your account.");await deleteOwnedFeedPost(supabase,uid,post.id);if(alive.current){setRows(previous=>previous.filter(row=>row.id!==post.id));setRemoveTarget(null);setSelected(null);setMessage("Story removed.");}}
   catch{if(alive.current)setMessage("Removal could not be confirmed. Refresh before retrying.");}
   finally{locked.current=false;if(alive.current)setBusy(false);}
  }
@@ -177,18 +242,37 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const ringViewport=useStoryRingViewport(!current&&groups.length>0);
  const readViews=useCallback(()=>getStoryRailViews(uid),[uid]);
  const viewed=useSyncExternalStore(subscribeStoryRailViews,readViews,readViews);
- if(current)return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"fade"} onRequestClose={returnToRail}><HoopStoryViewer key={current.id} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail}>
-   {current.author_id===uid?<Button secondary disabled={busy} onPress={()=>Alert.alert("Remove your Story?","This removes the Story from HoopCheck.",[{text:"Cancel",style:"cancel"},{text:"Remove",style:"destructive",onPress:()=>void remove(current)}])}>Remove Story</Button>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
- </HoopStoryViewer></Modal>;
- return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
+ const ownPhoto=current&&Platform.OS!=="web"?ownStoryPhoto(uid,current,now):null;
+ const confirming=Boolean(current&&removeTarget===current.id);
+ const cancelRemoval=()=>{setRemoveTarget(null);setMessage("");};
+ if(current||chatTicket)return <Modal visible={!chatTicket} presentationStyle="fullScreen" statusBarTranslucent navigationBarTranslucent
+  animationType={reduced?"none":"fade"} onDismiss={chatTicket?openChat:undefined}
+  onRequestClose={()=>{if(!chatTicket&&!busy){if(confirming)cancelRemoval();else returnToRail();}}}><SafeAreaProvider initialMetrics={initialWindowMetrics}>
+  {current?<HoopStoryViewer key={`${uid}:${current.id}`} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail} screenInsets={screenInsets}
+   removal={confirming?{cancel:cancelRemoval,confirm:()=>void remove(current)}:undefined}
+   renderPrivateReply={nativeStoryReplyReviewEnabled&&current.author_id!==uid?active=><PrivateStoryReplyComposer active={active} cache={replyDrafts} scope={{owner:uid,author:current.author_id,story:current.id,expiresAt:current.expires_at}}/>:undefined}>
+   {current.author_id===uid?<View style={{gap:8}}>
+    {ownPhoto?<Button secondary disabled={busy} onPress={()=>void savePhoto(ownPhoto)}>Save or share photo</Button>:null}
+    {ownPhoto&&hoopChatAttachmentsEnabled?<Button secondary disabled={busy} onPress={()=>sendPhoto(ownPhoto)}>Send in HoopChat</Button>:null}
+    <Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
+      onPress={()=>{setMessage("");setRemoveTarget(current.id);}}
+      style={({pressed})=>({minHeight:t.touch.prominent,flexDirection:"row",alignItems:"center",gap:9,paddingHorizontal:12,
+        backgroundColor:t.errorSurface,borderRadius:t.radius.control,opacity:pressed?.7:1})}>
+      <Ionicons accessible={false} name="trash-outline" size={19} color={t.error}/><Text style={{color:t.error,fontWeight:"700"}}>Remove Story</Text>
+    </Pressable>
+   </View>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
+  </HoopStoryViewer>:null}
+ </SafeAreaProvider></Modal>;
+ return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
   <View style={{padding:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text><Button secondary onPress={close}>Close</Button></View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:12}}>
+   {!railLoaded?<ContentLoadingPlaceholder variant="feed" label="Loading HoopStories"/>:<>
    <Text style={{color:t.muted}}>Photos are visible to the selected eligible audience for 24 hours. Expiration is not a promise that downloaded copies are erased.</Text>
-   {groups.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><FlatList horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}} data={groups} keyExtractor={([row])=>row.id} onViewableItemsChanged={ringViewport.onViewableItemsChanged} renderItem={({item:[row,...rest]})=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityHint={rest.length?`${rest.length+1} Stories loaded`:undefined} onPress={()=>{if(!storyVisible(row,Date.now())||blockedIds.includes(row.author_id)){setNow(Date.now());return;}haptic("tab");setSelected(row.id);}} style={({pressed})=>({width:80,alignItems:"center",gap:5,minHeight:90,opacity:pressed?.72:1})}><HoopStoryRing selected={false} animate={ringViewport.animate(row.id)} viewed={[row,...rest].every(story=>viewed.has(story.id))}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={name} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;}} /></View>:null}
-   {!visible.length?<Text style={{color:t.muted}}>No accessible Stories on this page.</Text>:null}
+   {groups.length?<View style={{gap:8}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:16,fontWeight:"800"}}>Stories from your network</Text><FlatList horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:14,paddingVertical:4}} data={groups} keyExtractor={([row])=>row.id} onViewableItemsChanged={ringViewport.onViewableItemsChanged} renderItem={({item:[row,...rest]})=>{const name=row.author_id===uid?"Your Story":row.profiles?.display_name||"HoopCheck member";return <Pressable key={row.author_id} accessibilityRole="button" accessibilityLabel={`View Story by ${name}`} accessibilityHint={rest.length?`${rest.length+1} Stories loaded`:undefined} onPress={()=>{if(!storyVisible(row,Date.now())||blockedIds.includes(row.author_id)){setNow(Date.now());return;}haptic("tab");setSelected(row.id);}} style={({pressed})=>({width:80,alignItems:"center",gap:5,minHeight:90,opacity:pressed?.72:1})}><HoopStoryRing selected={false} animate={ringViewport.animate(row.id)} viewed={[row,...rest].every(story=>viewed.has(story.id))}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ProfileAvatar name={row.profiles?.display_name||"HoopCheck member"} size={50} url={row.profiles?.avatar_url}/></View></HoopStoryRing><Text numberOfLines={2} style={{color:t.foreground,textAlign:"center",fontSize:12}}>{name}</Text></Pressable>;}} /></View>:null}
+   {!visible.length&&!message?<Text style={{color:t.muted}}>No accessible Stories on this page.</Text>:null}
    {canWrite?<View style={{gap:8,borderTopWidth:1,borderColor:t.border,paddingTop:12}}>
     <Text style={{color:t.foreground,fontWeight:"700"}}>Create a Story</Text>
-    {photo?<Image accessibilityLabel="Selected Story photo" source={{uri:photo.uri}} resizeMode="contain" style={{height:220,width:"100%"}}/>:null}
+    {photo?<Image alt="Selected Story photo" accessibilityLabel="Selected Story photo" source={{uri:photo.uri}} resizeMode="contain" style={{height:220,width:"100%"}}/>:null}
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Button secondary disabled={busy||uncertain} onPress={()=>void pick(false)}>{photo?"Replace photo":"Choose photo"}</Button>{Platform.OS!=="web"?<Button secondary disabled={busy||uncertain} onPress={()=>void pick(true)}>{photo?"Retake":"Take photo"}</Button>:null}{photo&&!uncertain?<Button secondary disabled={busy} onPress={()=>setPhoto(null)}>Remove photo</Button>:null}</View>
     {videoDraft?<View style={{gap:8}}>
       <FeedVideo key={videoDraft.uri} uri={videoDraft.uri} enabled={false} loop={false} height={220} onFailure={previewFailure}/>
@@ -212,6 +296,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
    <Button secondary disabled={busy} onPress={()=>void refresh()}>{busy?"Working…":"Refresh Stories"}</Button>
    {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}
    {next?<Button secondary disabled={busy} onPress={()=>void refresh(next)}>Load more Stories</Button>:null}
+   </>}
   </ScrollView>
- </SafeAreaView></Modal>;
+ </SafeAreaView></SafeAreaProvider></Modal>;
 }

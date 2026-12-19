@@ -20,8 +20,8 @@ test("HoopCam recovery revalidates the current account without requiring the ren
  const recover=publisher.slice(publisher.indexOf(" async function recover("),publisher.indexOf(" return <ScrollView"));
  assert.match(studio,/authorize=\{\(\)=>authorizeFeed\(branded\)\} authorizeRecovery=\{readCurrentOwnerToken\}/);
  const current=studio.slice(studio.indexOf("async function readCurrentOwnerToken"),studio.indexOf(" function retainPhoto"));
- assert.match(current,/supabase.auth.getUser\(token\)/);
- assert.match(current,/after.data.session\?\.access_token!==token\|\|!current\(epoch\)/);
+ assert.match(current,/readStableMfaSession\(supabase,owner\)/);
+ assert.match(current,/proof.assurance.required\|\|!current\(epoch\)/);
  assert.match(recover,/awaitAbortable\(authorizeRecovery,abort.signal/);
  assert.doesNotMatch(recover,/awaitAbortable\(authorize,|\.video|receipt\.uri/);
  assert.match(recover,/\(cancelMissing&&!expected\)/);
@@ -33,7 +33,11 @@ test("HoopCam video and photo caption controls stay reachable with the keyboard 
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  assert.match(read("../components/HoopCamFeedPublisher.tsx"),/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode=/);
  assert.match(read("../components/HoopCamPhotoStudio.tsx"),/<KeyboardAvoidingView/);
- assert.match(read("../components/MediaPostComposer.tsx"),/hoopcam-photo-canvas[\s\S]*automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[\s\S]*<\/ScrollView>\s*\{publishFeedback\}\s*\{primaryAction\}/);
+ const reviewer=read("../components/MediaPostComposer.tsx").split('testID="hoopcam-photo-review"')[1].split('</KeyboardAvoidingView>')[0];
+ assert.match(reviewer,/behavior=\{Platform.OS==="ios"\?"padding":undefined\}/);
+ assert.match(reviewer,/<ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"[^>]*>[\s\S]*\{cameraPhotoCaptionControl\}[\s\S]*?<\/ScrollView>/);
+ assert.match(reviewer,/<\/ScrollView>[\s\S]*\{publishFeedback\}[\s\S]*\{cameraPhotoPreferStory\?null:primaryAction\}/);
+ assert.match(reviewer,/resizeMode="contain"[\s\S]*width:"100%",height:"100%"/);
 });
 
 test("acknowledged HoopCam publication opens the exact Feed post with or without tag-after",()=>{
@@ -51,11 +55,17 @@ test("media composer reconciles only the exact reserved draft and cannot replay 
  assert.match(composer,/if\(reserved&&\(state==="published"\|\|state==="removed"\)\)\{[\s\S]*?setPhotos\(\[\]\);setVideo\(null\)/);
 });
 
-test("HoopCam only offers Reel publication for a player who can access the destination",()=>{
+test("HoopCam highlight publication stays player-only; Studio also accepts the verified eligible creator",()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  const studio=read("../components/PrivateVideoCapture.tsx"),panel=read("../app/account/reel-submissions.tsx");
  assert.match(studio,/canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled/);
  assert.match(studio,/canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible\(branded\)/);
  assert.match(studio,/\{canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
- assert.match(panel,/account\?\.user\.accountType==="player"/);
+ assert.match(panel,/account&&active&&!offline&&\(pilot\|\|\(nativeReelSubmissionsEnabled&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)\)\)/);
+ assert.match(panel,/account\.user\.id===pilotOwner/);
+ assert.match(panel,/requestReelSubmissions\(supabase,owner,op,c\.signal,nativeReelSubmissionsEnabled\|\|pilot,pilot\)/);
+ assert.match(panel,/canCreate=\{Boolean\(account\.features\.canWriteHoopFeed&&!offline&&publicationReceiptsEnabled\)\}/);
+ const creator=read("../app/account/creator-studio.tsx");
+ assert.match(creator,/rpc\("my_creator_reel_workspace_enabled"\).*setHeader\("Authorization","Bearer "\+session\.access_token\)/);
+ assert.match(creator,/result\.data===true[^;]*latest\.data\.session\.access_token===session\.access_token[^;]*setPilotReelOwner\(owner\);else setCreatorReelOwner\(owner\)/);
 });

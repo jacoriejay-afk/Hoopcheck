@@ -9,9 +9,6 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { revokeNativeChatPushBeforeSignOut } from "../src/native/nativeChatPush";
 import { BrandHeading } from "../components/BrandHeading";
-import { HoopStoriesRail } from "../components/HoopStoriesRail";
-import { HoopStoriesHeld } from "../components/HoopStoriesHeld";
-import { photoStoriesEnabled } from "../src/native/photoStories";
 import { HomeBrandLockup, HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import {PublicAnnouncement} from "../components/PublicAnnouncement";
 import { ExploreDirectoryLink, ReferenceCategories } from "../components/ReferenceCourt";
@@ -135,9 +132,7 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.background }]}>
-      <View pointerEvents="none" accessible={false} style={[styles.statusInset,{height:insets.top,backgroundColor:theme.background}]} />
-      {/* Float above scrolling content so iOS glass can sample what is behind it. */}
-      <SafeAreaView pointerEvents="box-none" edges={["top"]} style={styles.pinnedHeader}
+      <SafeAreaView edges={["top"]} pointerEvents="box-none" style={[styles.pinnedHeader,{backgroundColor:theme.background}]}
         onLayout={({nativeEvent:{layout}})=>setHeaderHeight(previous=>previous===layout.height?previous:layout.height)}>
           <GlassSurface navigation branded fixedBackdrop clearChrome court={false} edgeTracer={activeChrome?"header":false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
@@ -146,7 +141,7 @@ export default function DashboardScreen() {
                 style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:16 }} />
               <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
-            </Animated.View> : <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
+            </Animated.View> : <View style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
               flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:3}}>
               <Animated.View style={[{flex:1,minWidth:0,transformOrigin:direction==="rtl"?"right center":"left center"},brandScrollStyle]}><HomeBrandLockup size={width<360?28:width<400?34:37} /></Animated.View>
               <CourtPress accessibilityRole="button" accessibilityLabel={ft("Search")} onPress={()=>{setMenuOpen(false);setSearchOpen(true);}}
@@ -163,12 +158,12 @@ export default function DashboardScreen() {
                   alignItems:"center",justifyContent:"center",opacity:pressed?.72:1})}>
                 <Ionicons name={menuOpen?"close":"menu"} size={25} color={menuOpen?theme.accentText:theme.foreground} />
               </CourtPress>
-            </Animated.View>}
+            </View>}
             {useScrollChrome&&!searchOpen?<Animated.View pointerEvents="none" accessible={false}
               style={[styles.scrollEdge,{backgroundColor:theme.glassBorder},edgeScrollStyle]}/>:null}
           </GlassSurface>
       </SafeAreaView>
-      <DashboardScroll onScroll={useScrollChrome?handleHomeScroll:undefined} scrollEventThrottle={useScrollChrome?16:undefined} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:scrollTop,paddingBottom:24+(usesFloatingMainDock("/dashboard",Platform.OS)?mainDockScrollClearance+insets.bottom:0)}]}>
+      <DashboardScroll contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} onScroll={useScrollChrome?handleHomeScroll:undefined} scrollEventThrottle={useScrollChrome?16:undefined} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:8,paddingBottom:24+(usesFloatingMainDock("/dashboard",Platform.OS)?mainDockScrollClearance+insets.bottom:0)}]}>
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 18, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
@@ -177,10 +172,9 @@ export default function DashboardScreen() {
 
           </View>
           <View style={styles.members}>
+          {/* Show navigation immediately; only account-dependent content waits for verification. */}
           <View style={{gap:8}}>
             <HomeSocialShortcuts />
-            {photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesRail key={currentAccount.user.id} uid={currentAccount.user.id} canWrite={currentAccount.features.canWriteHoopFeed===true} refreshVersion={refreshVersion} onOpen={id=>router.push({pathname:"/feed",params:{stories:id||"1"}})}/>:null}
-            {!photoStoriesEnabled&&currentAccount?.features.canReadHoopFeed&&!searchOpen?<HoopStoriesHeld/>:null}
           </View>
           {currentAccount&&!searchOpen?<Volume01HomePreview/>:null}
           {showFanWorkspace ? <RoleHub /> : null}
@@ -226,7 +220,7 @@ export default function DashboardScreen() {
           </View>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} onPress={signOut} disabled={busy}
             style={({ pressed }) => [styles.signOut, (pressed || busy) && { opacity: 0.65 }]}>
-            <Text style={[styles.rowLabel, { color: theme.accent }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
+            <Text style={[styles.rowLabel, { color: theme.accentText }]}>{busy ? "Signing out…" : ft("Sign out")}</Text>
           </Pressable></>:null}
           </View>
         </View>
@@ -259,8 +253,7 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  statusInset: {position:"absolute",top:0,left:0,right:0,zIndex:1},
-  pinnedHeader: { position:"absolute",top:0,left:0,right:0,zIndex:2,alignItems:"stretch",paddingHorizontal:12,paddingBottom:4 },
+  pinnedHeader: { zIndex:2,alignItems:"stretch",paddingHorizontal:12,paddingBottom:4 },
   accountMenu: {position:"absolute",zIndex:5,width:260,maxWidth:"92%"},
   scrollViewport: { flex: 1 },
   scrollEdge: { position:"absolute",bottom:0,left:20,right:20,height:StyleSheet.hairlineWidth },

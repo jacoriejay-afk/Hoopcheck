@@ -16,7 +16,7 @@ test("HoopCam captures local photos without a verification evidence mode",()=>{
 test("HoopCam photos need explicit review and never use the raw-video export path",()=>{
   const studio=read("components/HoopCamPhotoStudio.tsx");
   const composer=read("components/MediaPostComposer.tsx");
-  assert.match(studio,/libraryOnly cameraPhoto=\{photo\} cameraPhotoSuspended=\{suspended\} caption=\{caption\}/);
+  assert.match(studio,/libraryOnly cameraPhoto=\{photo\} cameraPhotoSuspended=\{suspended\} cameraPhotoPreferStory=\{preferStory\} caption=\{caption\}/);
   assert.match(studio,/await token\(\);[\s\S]*Sharing.shareAsync\(current.uri/);
   assert.match(studio,/cameraPhotoCanPublish=\{canPublish\} cameraPhotoShare=\{share\}/);
   assert.match(composer,/const activePhoto=photos\[0\]/);
@@ -46,11 +46,11 @@ test("Chat camera output stays as the active caller's JPEG draft pending an expl
 test("cancelling a photo retake keeps the existing reviewed photo, caption, and edits mounted",()=>{
   const screen=read("components/PrivateVideoCapture.tsx");
   const studio=read("components/HoopCamPhotoStudio.tsx");
-  assert.match(screen,/if\(photo&&purpose==="highlight"\)return <View style=\{\{flex:1,backgroundColor:t.background,paddingTop:immersiveEditor\?insets.top:0\}\}>\{!accessVerified\?accessPending:null\}<HoopCamPhotoStudio key=\{photo.uri\}/);
-  assert.match(screen,/openingCamera=\{busy\|\|open!==null\} cameraError=\{message\}/);
-  assert.match(screen,/onExit=\{clear\}[\s\S]*?\/>\{cameraModal\}<\/View>/);
+  assert.match(screen,/if\(photo&&purpose==="highlight"\)return <View style=\{\{flex:1,backgroundColor:t.background\}\}>\{!accessVerified\?accessPending:null\}<HoopCamPhotoStudio key=\{photo.uri\}/);
+  assert.match(screen,/openingCamera=\{busy\|\|open!==null\} preferStory=\{storyEntry\} cameraError=\{message\}/);
+  assert.match(screen,/onExit=\{returnToCapture\}[\s\S]*?\/>\{cameraModal\}<\/View>/);
   assert.match(screen,/navigation.setOptions\(\{headerShown:!immersiveEditor\}\)/);
-  assert.match(screen,/purpose==="highlight"&&accessVerified&&!invalid&&Boolean\(photo\|\|\(uri&&!destination\)\)/);
+  assert.match(screen,/purpose==="highlight"&&!invalid&&\(direct\|\|Boolean\(photo\|\|uri\)\)/);
   assert.doesNotMatch(screen,/if\(photo&&open===null/);
   assert.match(studio,/cameraError\?<Text accessibilityRole="alert"/);
   assert.match(studio,/disabled=\{busy\|\|openingCamera\} onPress=\{onRetake\}/);
@@ -60,14 +60,40 @@ test("cancelling a photo retake keeps the existing reviewed photo, caption, and 
 
 test("HoopCam supports gallery replacement without discarding the prior media on cancel or admitting library evidence",()=>{
  const screen=read("components/PrivateVideoCapture.tsx"),studio=read("components/HoopCamPhotoStudio.tsx");
- const gallery=screen.slice(screen.indexOf("async function videoFromGallery"),screen.indexOf("function accept(epoch"));
+ const gallery=screen.slice(screen.indexOf("async function anyFromGallery"),screen.indexOf("function accept(epoch"));
  assert.match(gallery,/purpose!=="highlight"/);
- assert.match(gallery,/await chooseVideo\(\)/);
+ assert.match(gallery,/await chooseHoopCamAsset\(\)/);
  assert.match(gallery,/if\(!selected\|\|!active\(\)\)return/);
  assert.match(gallery,/source\.copy\(temporary\)/);
- assert.match(gallery,/selected\.durationMs!>60000/);
+ assert.match(gallery,/video\.durationMs!>60000/);
  assert.ok(gallery.indexOf("await readCurrentOwnerToken();",gallery.indexOf("source.copy(temporary)"))<gallery.indexOf("retainVideo(temporary.uri)"));
  assert.match(gallery,/if\(temporary&&!retained\)discardCameraFile\(temporary\.uri\)/);
  assert.doesNotMatch(gallery,/discardCameraFile\(selected\.uri\)|submit\(|\.upload\(/);
  assert.match(studio,/disabled=\{busy\|\|openingCamera\} onPress=\{onChoosePhoto\}/);
+});
+
+
+test("local photo review keeps the same editor mounted and checks access before saving or publishing",()=>{
+  const composer=read("components/MediaPostComposer.tsx");
+  assert.match(composer,/const showCameraEditor=!cameraPhotoReview&&!cameraPhotoSuspended/);
+  assert.match(composer,/<HoopCamPhotoCanvas key=\{editPhoto.uri\}/);
+  assert.match(composer,/if\(action==="draft"\)await token\(\)/);
+  assert.match(composer,/setEditorSource\(editPhoto\);\s*setPhotos\(\[edited\]\);\s*setCameraPhotoReview\(true\)/);
+  assert.match(composer,/return <>\{nativeCameraEditor\}/);
+  assert.match(composer,/if\(editorSource\)setPhotos\(\[editorSource\]\);setCameraPhotoReview\(false\)/);
+});
+
+test("a confirmed HoopCam Story renders an owner-scoped receipt after clearing the draft",()=>{
+  const composer=read("components/MediaPostComposer.tsx");
+  const upload=composer.slice(composer.indexOf("async function publishCameraStory"),composer.indexOf("async function publish()"));
+  assert.match(upload,/await publishPhotoStory\([\s\S]*?if\(sameOwner\(\)\)\{setPhotos\(\[\]\);setPreviousCameraPhoto\(null\);setStoryPublished\(\{owner:userId,audience\}\);\}/);
+  assert.match(upload,/working\.current\|\|unconfirmed\|\|storyUnconfirmed\|\|storyPublished/);
+  const receiptAt=composer.indexOf("if(cameraPhoto&&storyPublished?.owner===userId)");
+  const reviewAt=composer.indexOf("if(cameraPhoto&&photos[0])");
+  assert.ok(receiptAt>=0&&receiptAt<reviewAt,"confirmed receipt must render before any photo-dependent branch");
+  const receipt=composer.slice(receiptAt,composer.indexOf("const editPhoto",receiptAt));
+  assert.doesNotMatch(receipt,/photos\[|photo\.uri|publishCameraStory\(/);
+  assert.match(receipt,/cameraPhotoSuspended\|\|!enabled\?null/);
+  assert.match(receipt,/captureScope\.current\.enabled&&captureScope\.current\.userId===userId\)return onPublished\(\)/);
+  assert.match(receipt,/Continue to HoopFeed/);
 });

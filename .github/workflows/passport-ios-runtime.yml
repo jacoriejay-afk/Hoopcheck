@@ -38,7 +38,9 @@ jobs:
     runs-on: macos-15
     # Allow the cold real UI-test runner to compile before genuine light/dark XCTests.
     # Both themes still fail closed under their own bounded watchdogs.
-    timeout-minutes: 75
+    # A cold run reached a successful light XCTest before the 75-minute
+    # cap canceled the job; reserve time for the required dark test too.
+    timeout-minutes: 100
     defaults:
       run:
         working-directory: apps/mobile

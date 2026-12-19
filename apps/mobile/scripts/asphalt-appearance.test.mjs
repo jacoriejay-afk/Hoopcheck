@@ -15,8 +15,8 @@ const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math
 
 test("Tip-Off keeps regular text and orange actions legible on both platforms", () => {
   assert.equal(tipOffOrange,"#FF5A1F");
-  for (const os of ["ios","android"]) for (const dark of [false,true]) {
-    const colors=tipOffPalette(dark,os);
+  for (const os of ["ios","android"]) for (const [dark,orange] of [[false,false],[true,false],[true,true]]) {
+    const colors=tipOffPalette(dark,os,orange);
     for (const surface of [colors.background,colors.surface,colors.elevatedSurface,colors.nav]) {
       for (const ink of [colors.foreground,colors.muted,colors.accentText]) assert.ok(contrast(surface,ink)>=4.5,[os,dark,surface,ink]);
     }
@@ -26,15 +26,15 @@ test("Tip-Off keeps regular text and orange actions legible on both platforms", 
   }
   assert.notEqual(tipOffPalette(true,"ios").nav,tipOffPalette(true,"android").nav);
 });
-test("Tip-Off restores its two choices without affecting the app lock",async()=>{
+test("Tip-Off restores all three choices without affecting the app lock",async()=>{
   let saved;
   const writer=createPreferenceWriter({...defaultPreferences,appLock:true},async prefs=>{saved=JSON.stringify(prefs);});
-  assert.deepEqual(appearanceChoices,["light","dark"]);
+  assert.deepEqual(appearanceChoices,["light","dark","tipoff-orange"]);
   for (const retired of ["midnight","orange","system"]) assert.equal(restorePreferences(JSON.stringify({theme:retired})).theme,"dark");
   for (const theme of appearanceChoices) {
     await writer.update({theme});
     assert.equal(restorePreferences(saved).theme,theme);
-    assert.equal(themeIsDark(theme),theme==="dark");
+    assert.equal(themeIsDark(theme),theme!=="light");
     assert.equal(restorePreferences(saved).appLock,true);
   }
 });

@@ -81,7 +81,8 @@ test("mobile entry points prefetch on touch-down and persist only public team pr
  assert.match(search,/onPressIn=\{\(\)=>\{if\(group.kind==="teams"\|\|group.kind==="women"\)prefetchTeamDetail/);
  assert.match(search,/publicTeams=groups.filter\(group=>group.kind==="teams"\|\|group.kind==="women"\)/);
  assert.match(teams,/onPressIn=\{\(\)=>prefetchTeamDetail/);
- assert.match(profile,/if\(offline\|\|!activeScreen\)throw Error/);
+ assert.match(profile,/else if \(activeScreen\) void load\(\)/);
+ assert.match(profile,/if\(offline\)throw Error/);
  assert.doesNotMatch(read("../app/players.tsx"),/useCachedRead|readViewedDirectory/);
  assert.match(read("../src/native/network.tsx"),/event === "SIGNED_OUT"[\s\S]*?resetDirectoryPerformance\(true\)/);
 });
@@ -94,4 +95,18 @@ test("a rendered directory snapshot expires at its deadline regardless of a newe
  const entry={fetchedAt:oldest,data:[]},key="list:teams:root";
  assert.ok(directorySnapshotUsable(entry,key,oldest+DIRECTORY_PUBLIC_MAX_AGE-1));
  assert.equal(directorySnapshotUsable(entry,key,oldest+DIRECTORY_PUBLIC_MAX_AGE),false);
+});
+
+test("a cached directory preview does not wait for the optional LRU index read", async () => {
+ const storage=disk(), now=5000;
+ const cache=createDirectoryStore(storage,()=>now);
+ await cache.write("owner-a","detail:men:one","team:one",{data:{name:"Club"},fetchedAt:now});
+ const original=storage.getItem;
+ let release;
+ const blocked=new Promise(resolve=>{release=resolve;});
+ storage.getItem=async key=>{if(key.endsWith(":index"))await blocked;return original(key);};
+ try {
+  const result=await Promise.race([cache.read("owner-a","detail:men:one"),new Promise(resolve=>setImmediate(()=>resolve("blocked")))]);
+  assert.deepEqual(result,{data:{name:"Club"},fetchedAt:now});
+ } finally {release();await cache.clear();}
 });

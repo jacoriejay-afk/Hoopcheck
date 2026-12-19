@@ -1,11 +1,11 @@
-import { AppOpening } from "./AppOpening";
+import { StartupHomeSkeleton } from "./StartupHomeSkeleton";
 import { BrandLogo } from "./BrandLogo";
 import { HoopCheckLoading } from "./HoopCheckLoading";
 import { MfaChallenge } from "./MfaChallenge";
 import { useMfaSession } from "../src/native/mfa";
 import { Onboarding } from "./Onboarding";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Modal, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Modal, Platform, Pressable, Text, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { backgroundRequiresLock, consumeFreshSignIn, lockScreenRequired } from "../src/native/lockPolicy";
@@ -22,6 +22,11 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const security = useMfaSession();
+  const [readyOwner, setReadyOwner] = useState<string | null>(null);
+  const nextReadyOwner = authReady && ready && userId && security.owner === userId && security.phase === "ready"
+    ? userId
+    : readyOwner === userId ? readyOwner : null;
+  if (nextReadyOwner !== readyOwner) setReadyOwner(nextReadyOwner);
   const leftAt = useRef<number | null>(null);
   const [unlockedUser, setUnlockedUser] = useState<string | null>(null);
   const identity = useRef(userId);
@@ -101,6 +106,12 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   }
   const securityPending = Boolean(userId && security.phase !== "ready");
   const bootstrapping = !authReady || !ready || securityPending;
+  const [completedInitialBoot, setCompletedInitialBoot] = useState(!bootstrapping);
+  if (!bootstrapping && !completedInitialBoot) setCompletedInitialBoot(true);
+  const brandAuthSkeleton = !completedInitialBoot;
+  // Preserve the lock while a signed-in session revalidates, but don't replay
+  // the branded cold-launch screen after the same owner has already loaded.
+  const warmSecurityCheck = authReady && ready && Boolean(userId && readyOwner === userId) && security.phase === "loading";
   const needsLock = lockScreenRequired(authReady, ready, protectedScreen, preferences.appLock, !userId || unlockedUser !== userId) || securityPending;
   const needsOnboarding = allowOnboarding && ready && !preferences.onboardingDone;
   const recoveryMessage = startupError || restoreError || (userId && security.phase === "error" ? security.error : "");
@@ -118,9 +129,9 @@ export function AppLock({ authReady, protectedScreen, userId, startupError, retr
   },[shouldAutoUnlock,userId]);
   // One native presentation owns hydration, recovery, locking and onboarding.
   if (!needsLock && !needsOnboarding) return null;
-  return <Modal visible={true} animationType={reduced || bootstrapping ? "none" : "fade"} onRequestClose={() => {}}>{authReady && ready && userId && security.phase === "challenge" && security.state?.owner === userId ? <MfaChallenge key={userId} state={security.state} onVerified={security.retry} /> : !needsLock ? <Onboarding key={userId ?? "guest"} signedIn={Boolean(userId)} /> : <View style={{ flex: 1, justifyContent: "center", backgroundColor: bootstrapping && !recoveryMessage ? "#040404" : theme.background, padding: 24, gap: 16 }}>
+  return <Modal visible={true} animationType={reduced || bootstrapping ? "none" : "fade"} onRequestClose={() => {}}>{authReady && ready && userId && security.phase === "challenge" && security.state?.owner === userId ? <MfaChallenge key={userId} state={security.state} onVerified={security.retry} /> : !needsLock ? <Onboarding key={userId ?? "guest"} signedIn={Boolean(userId)} /> : <View style={{ flex: 1, justifyContent: "center", backgroundColor: theme.background, padding: 24, gap: 16 }}>
     {bootstrapping ? <>
-      {recoveryMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{recoveryMessage}</Text> : Platform.OS === "web" ? <HoopCheckLoading label="Preparing HoopCheck…" /> : <AppOpening ready={false} />}
+      {recoveryMessage ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{recoveryMessage}</Text> : Platform.OS !== "web" && warmSecurityCheck && !brandAuthSkeleton ? <ActivityIndicator color={theme.accent} accessibilityRole="progressbar" accessibilityLabel="Checking account…" /> : Platform.OS === "web" ? <HoopCheckLoading label="Preparing HoopCheck…" /> : brandAuthSkeleton ? <StartupHomeSkeleton branded /> : <StartupHomeSkeleton />}
       {recoveryMessage ? <Pressable accessibilityRole="button" onPress={() => { if (startupError) retryStartup?.(); if (restoreError) void retryRestore(); if (security.phase === "error") security.retry(); }} style={{ minHeight: 48, justifyContent: "center" }}><Text style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>Try again</Text></Pressable> : null}
       {recoveryMessage ? <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={() => void normalSignIn()} style={{ minHeight: 48, justifyContent: "center" }}><Text accessibilityLiveRegion="polite" style={{ color: theme.accentText, fontSize: 16, fontWeight:"700" }}>{busy ? "Preparing sign-in…" : "Use normal sign-in"}</Text></Pressable> : null}
     </> : <>
