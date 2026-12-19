@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {activeTimelineVideo} from "../src/native/feedPlaybackPolicy.ts";
+import {createHoopCamPreviewLifetime} from "../src/native/hoopCamPreviewLifetime.ts";
+
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("the active timeline selects at most one authorized visible video",()=>{
   const posts=[{id:"one",video_url:"first"},{id:"two"},{id:"three",video_url:"second"}];
@@ -12,8 +15,7 @@ test("the active timeline selects at most one authorized visible video",()=>{
   assert.equal(activeTimelineVideo(posts.slice(1),new Set(["one"]),true),undefined);
 });
 
-test("native autoplay follows focus and blocks, and does not persist signed video or remove fullscreen",()=>{
-  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+test("native autoplay follows focus and blocks, and reauthorizes signed video on expiry",()=>{
   const feed=read("../app/feed.tsx"),media=read("../components/FeedMedia.tsx"),video=read("../components/FeedVideo.tsx");
   assert.match(feed,/activeTimelineVideo\(displayPosts,visible\.ids,Platform\.OS!=="web"&&focused&&blocksVerified&&!reels&&commentPanel\?\.scope!==scope&&sharePanel\?\.scope!==scope&&visible\.scope===scope\)/);
   assert.match(feed,/enabled=\{inView&&\(Platform\.OS==="web"\|\|activeFeedVideoId===post\.id\)\}/);
@@ -22,6 +24,57 @@ test("native autoplay follows focus and blocks, and does not persist signed vide
   assert.match(media,/if\(!video\|\|inlineTimeline\)/);
   assert.match(media,/Math\.max\(1,video \? remaining : Math\.min\(50000,remaining\)\)/);
   assert.match(media,/enabled=\{enabled\} loop=\{loop\} autoplay=\{inlineAutoplay\}/);
+});
+
+test("timeline videos use one HoopCheck playback surface with app-owned fullscreen and replay", () => {
+  const media = read("../components/FeedMedia.tsx");
+  const video = read("../components/FeedVideo.tsx");
+  const playback = read("../components/HoopFeedPlayback.tsx");
+
+  assert.match(media, /hoopFeedPlayer=\{inlineTimeline\}/);
+  assert.match(video, /props\.uri && props\.enabled \? <HoopFeedPlayback key=\{props\.uri\}/);
+  assert.equal((playback.match(/<VideoView\b/g) ?? []).length, 1);
+  assert.match(playback, /nativeControls=\{false\} allowsFullscreen=\{false\} allowsPictureInPicture=\{false\}/);
+  assert.match(playback, /native\.replaceAsync\(\{ uri, useCaching: false \}\)/);
+  assert.match(playback, /presentationStyle="fullScreen"/);
+  assert.match(playback, /onDismiss=\{restoreInline\}/);
+  assert.match(playback, /value === "opening" \? "fullscreen"/);
+  assert.match(playback, /presentation === "inline" \? <>\{surface\}/);
+  assert.match(playback, /fullscreen \? surface : null/);
+  assert.match(playback, /native\.addListener\("playToEnd"/);
+  assert.match(playback, /if \(snapshot\.ended\) \{\s*seek\(0\)/);
+  assert.match(playback, /await detached;[\s\S]*native\.release\(\)/);
+});
+
+test("a new timeline source waits for the old replacement and view detachment", async () => {
+  const lifetime = createHoopCamPreviewLifetime();
+  const events = [];
+  let resolveReplacement;
+  const replacement = new Promise(resolve => { resolveReplacement = resolve; });
+  const first = lifetime.run("first", async detached => {
+    events.push("first replacing");
+    await replacement;
+    await detached;
+    events.push("first released");
+  });
+  const second = lifetime.run("second", async detached => {
+    events.push("second opened");
+    await detached;
+  });
+
+  await Promise.resolve();
+  assert.deepEqual(events, ["first replacing"]);
+  first.detach();
+  await Promise.resolve();
+  assert.deepEqual(events, ["first replacing"]);
+  second.detach();
+  resolveReplacement();
+  await Promise.all([first.result, second.result]);
+  assert.deepEqual(events, ["first replacing", "first released", "second opened"]);
+});
+
+test("other native media previews retain their existing transport controls", () => {
+  const video = read("../components/FeedVideo.tsx");
   assert.match(video,/player\.replaceAsync\(\{uri,useCaching:false\}\)/);
   assert.match(video,/if\(!alive\|\|playback\.current\.uri!==uri\)return/);
   assert.match(video,/readyUri\.current===uri && AppState\.currentState === "active"/);
