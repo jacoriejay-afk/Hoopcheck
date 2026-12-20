@@ -59,6 +59,7 @@ for (const f of ['20261219090000_dm1_basic_direct_messages.sql','20261219090100_
  await db.exec(await readFile(new URL('../../migrations/'+f,import.meta.url),'utf8'));
 // Verify the shipped switch and RPC grants before enabling the disposable fixture.
 assert.equal(await value('select enabled from hoop_dm_private.config'),false,'migration must remain disabled');
+assert.equal(await value('select requests_enabled from hoop_dm_private.config'),false,'requests gate must remain disabled');
 for(const signature of [
  'public.hoop_dm_inbox_v2(integer,integer,integer,timestamptz,uuid)',
  'public.hoop_dm_peer_state(uuid)',

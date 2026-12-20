@@ -275,6 +275,7 @@
       "draft/profile-story-highlights-privacy": false,
       "fix/private-ios-push-acceptance": false,
       "draft/creator-studio-office-phase-one": false,
+      "draft/follower-alert-backend": false,
       "integrate/hoopchat-dm2-without-group-credits": false,
       "feat/hoopchat-perfection-mobile": false,
       "feat/hoopchat-perfection-backend": false
