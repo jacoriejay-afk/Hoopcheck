@@ -15,7 +15,7 @@ const store="hoopreels-private-drafts",uploadId="testUpload123",assetId="testAss
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const key="e30."+Buffer.from(JSON.stringify({ref:isolatedProjectRef,role:"service_role"})).toString("base64url")+".synthetic";
 function environment(){
- return {HOOPREELS_DIRECT_REVIEWED_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",
+ return {HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"true",HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID:reelId,HOOPREELS_DIRECT_REVIEWED_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",
  NEXT_PUBLIC_SUPABASE_URL:isolatedProjectOrigin,HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL:isolatedProjectOrigin,HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF:isolatedProjectRef,SUPABASE_SERVICE_ROLE_KEY:key};
 }
 function fixture(bytes){
@@ -101,19 +101,36 @@ test("held, wrong environment and cross-kind leases do not reach the provider",a
 });
 test("Mux receipt reconciliation binds direct upload and asset to the distinct direct namespace",async()=>{
  const env={...environment(),MUX_TOKEN_ID:"fixtureToken",MUX_TOKEN_SECRET:"fixtureSecret",HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS:"upload.fixture.mux.com"};
- let expected="hc-reel-direct:"+reelId,assetPassthrough=expected,lastBody;
+ let expected="hc-reel-direct:"+reelId,assetPassthrough=expected,lastBody,assetTest=true,length=.5;
  const fake=async(url,opt)=>{
   if(opt.body)lastBody=JSON.parse(opt.body);
   const data=url.endsWith("/"+assetId)
-   ? {id:assetId,passthrough:assetPassthrough,status:"ready",duration:.5,playback_ids:[{id:playbackId,policy:"signed"}]}
-   : {id:uploadId,timeout:600,asset_id:assetId,status:opt.method==="POST"?"waiting":"asset_created",
-    url:"https://upload.fixture.mux.com/"+uploadId,new_asset_settings:{passthrough:expected,playback_policies:["signed"]}};
+   ? {id:assetId,passthrough:assetPassthrough,status:"ready",duration:length,test:assetTest,playback_ids:[{id:playbackId,policy:"signed"}]}
+   : url.includes("/robots/")
+    ? {id:modId,status:"pending",workflow:"moderate",parameters:lastBody.parameters}
+    : {id:uploadId,timeout:600,asset_id:assetId,status:opt.method==="POST"?"waiting":"asset_created",
+    url:"https://upload.fixture.mux.com/"+uploadId,new_asset_settings:{passthrough:expected,playback_policies:["signed"],test:true}};
   return new Response(JSON.stringify({data}),{headers:{"content-type":"application/json"}});
  };
  const direct=createReviewedReelProvider({env,fetcher:fake,subjectKind:"direct_draft"});
  await direct.create(reelId);
  assert.equal(lastBody.new_asset_settings.passthrough,"hc-reel-direct:"+reelId);
+ assert.equal(lastBody.test,true);
+ assert.equal(lastBody.new_asset_settings.test,true);
+ await assert.rejects(direct.create(draft));
  assert.deepEqual(await direct.asset(reelId,uploadId),{assetId,playbackId});
+ assert.equal(await direct.moderate(assetId),modId);
+ assert.equal(lastBody.parameters.max_samples,3);
+ assert.equal(lastBody.parameters.include_transcript,false);
+ assetPassthrough="hc-reel:"+reelId;
+ await assert.rejects(direct.moderate(assetId));
+ assetPassthrough=expected;
+ assetTest=false;
+ await assert.rejects(direct.asset(reelId,uploadId));
+ assetTest=true;
+ length=10.001;
+ await assert.rejects(direct.asset(reelId,uploadId));
+ length=.5;
  assetPassthrough="hc-reel:"+reelId;
  await assert.rejects(direct.asset(reelId,uploadId));
  expected=assetPassthrough;
@@ -122,8 +139,21 @@ test("Mux receipt reconciliation binds direct upload and asset to the distinct d
 test("protected direct worker dispatch requires the exact approved Reel and separate budget opt-in",async()=>{
  const {run}=await import("./run-reviewed-reel-worker.mjs");
  const base=environment();
+ delete base.HOOPREELS_DIRECT_MUX_BUDGET_APPROVED;
+ delete base.HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID;
  const offlineOnly=()=>assert.fail("An unapproved dispatch must not construct a client");
  assert.equal(await run({env:base,mode:"direct-upload",postId:reelId,createClient:offlineOnly}),"held");
  assert.equal(await run({env:{...base,HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"true",HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID:draft},mode:"direct-upload",postId:reelId,createClient:offlineOnly}),"held");
  assert.equal(await run({env:{...base,HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"true",HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID:reelId},mode:"direct-upload",postId:reelId,createClient:offlineOnly}),"held");
+});
+
+test("decoded videos over ten seconds cannot reserve a provider call",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"hc-direct-reel-cost-"));
+ try{
+  const p=join(dir,"source.mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-f","lavfi","-i","color=black:s=64x64:r=24","-t","10.5","-c:v","libx264","-threads","1","-pix_fmt","yuv420p",p],{timeout:12000});
+  const d=fixture(await readFile(p));
+  await assert.rejects(runReviewedDirectReel(d.options));
+  assert.deepEqual(d.calls,["claim","read_exact"]);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

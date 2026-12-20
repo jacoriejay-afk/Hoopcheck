@@ -181,3 +181,24 @@ it is validated against injected Storage responses, not the hosted API. Keep the
 worker off until those gates, secure isolated provider binding and signed
 acceptance are independently verified. No fallback to the current/latest
 object or to a public Feed post.
+
+
+### Bounded Mux acceptance (not production)
+
+The direct operator adapter is test-asset-only. Before a provider allocation
+it requires one exact approved Reel ID, verified decoded duration of at most
+10 seconds, and the independent budget approval. It sends and checks Mux's
+`test: true` (including the created asset). Mux's Video test asset price is
+zero and Mux automatically expires it after 24 hours. The separately billed
+Robots call has `max_samples: 3` and no transcript. At the public unit price
+of $0.001 per sample the incremental list-price maximum is $0.003, before
+any free units, for one job. The estimate does not assume free credits or a
+billing alert as a cap. Durable compare-and-set prevents retrying ambiguous
+provider allocations. The legacy operator adapter is unchanged.
+
+Sources: [test asset costs](https://www.mux.com/docs/prompts/audit-video-costs)
+and [moderation sample prices and cap](https://www.mux.com/docs/guides/robots-moderate).
+Do not enable the operator until the isolated exact Storage operations,
+protected runner/credential binding, and exact cleanup pathway are verified.
+Do not equate development environment identity with test-asset pricing and
+do not run a paid fallback. This is not a production moderation rule change.
