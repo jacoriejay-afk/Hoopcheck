@@ -5,7 +5,7 @@ import { startSplashHandoff } from "../src/native/startupSplash.ts";
 
 const tick = async () => { await Promise.resolve(); await Promise.resolve(); };
 
-test("first root layout hides immediately without waiting for hold or watchdog", async t => {
+test("first-paint handoff hides without waiting for hold or watchdog", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const calls = [];
   const firstLayout = startSplashHandoff(true, {
@@ -62,6 +62,43 @@ test("late first layout retries a failed watchdog and web never touches the nati
   firstLayout();
   await tick();
   assert.deepEqual(calls, ["hold", "hide", "hide"]);
+});
+
+test("watchdog recovers when both handoff and initial fallback fail", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let attempts = 0;
+  const handoff = startSplashHandoff(true, {
+    hold: async () => {},
+    hide: () => {
+      attempts++;
+      if (attempts === 1) return Promise.reject(new Error("first handoff failed"));
+      if (attempts === 2) return new Promise(() => {});
+      return Promise.resolve();
+    },
+  }, 20);
+  handoff();
+  await tick();
+  t.mock.timers.tick(20);
+  assert.equal(attempts, 2);
+  t.mock.timers.tick(500);
+  assert.equal(attempts, 3);
+  await tick();
+  t.mock.timers.tick(1000);
+  assert.equal(attempts, 3);
+});
+
+test("a stalled bridge has at most three watchdog attempts plus handoff", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let attempts = 0;
+  const handoff = startSplashHandoff(true, {
+    hold: async () => {},
+    hide: () => { attempts++; return new Promise(() => {}); },
+  }, 20);
+  handoff();
+  for (const ms of [20, 500, 500, 1000, 1000]) t.mock.timers.tick(ms);
+  assert.equal(attempts, 4);
+  handoff();
+  assert.equal(attempts, 4);
 });
 
 test("Expo retains New Architecture and the SDK54 Hermes default on both native platforms", () => {

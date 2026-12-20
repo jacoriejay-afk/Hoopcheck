@@ -325,7 +325,17 @@ test("the actual entry lays out before fonts and hands off without opening the a
     assert.equal(f.calls.splashHold, platform === "web" ? 0 : 1);
     assert.equal(f.calls.splashHide, 0);
     root.props.onLayout();
-    assert.equal(f.calls.splashHide, platform === "web" ? 0 : 1);
+    assert.equal(f.calls.splashHide, 0, "layout alone must not uncover an unpainted React root");
+    if (platform !== "web") assert.ok(f.calls.stateWrites.some(write => write.index === 1 && write.value === true));
+    const laidOut = screen("app/_layout.tsx", { platform, fontsLoaded: false,
+      segments: ["account"], pathname: "/account", state: [{ ready: false, userId: null, error: null }, true, false] });
+    laidOut.effects[0]();
+    assert.equal(laidOut.calls.splashHide, 0);
+    laidOut.advanceFrame();
+    assert.equal(laidOut.calls.splashHide, 0, "one scheduling frame is not enough");
+    laidOut.advanceFrame();
+    assert.equal(laidOut.calls.splashHide, platform === "web" ? 0 : 1);
+    assert.equal(laidOut.nodes.find(node => node.type === "AppLock").props.authReady, false);
     f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, [], "an unresolved session does not navigate");
     await Promise.resolve();
@@ -392,6 +402,22 @@ test("native warm windows notify without resetting navigation, and incoming link
   cold.effects.at(-2)();
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(cold.calls.replace,["/dashboard"]);
+});
+
+test("a long browsing absence replaces only that screen, not the navigation stack", () => {
+  const state=[{ready:true,userId:"first",error:null}];
+  let clock=Date.now();
+  for (const [absence,lateLink,expected] of [[29_999,false,[]],[30_000,false,["/dashboard"]],[40_000,true,[]]]) {
+    const f=screen("app/_layout.tsx",{state,segments:["search"],now:()=>clock});
+    f.effects.forEach(effect=>effect());
+    f.appState("background");clock+=absence;f.appState("active");
+    f.advanceFrame();
+    if (lateLink) f.incomingLink();
+    f.advanceFrame();
+    assert.deepEqual(f.calls.replace,expected);
+    assert.deepEqual(f.calls.reset,[]);
+    assert.deepEqual(f.calls.push,[]);
+  }
 });
 
 test("a protected intent takes precedence when signed-in startup becomes ready", () => {

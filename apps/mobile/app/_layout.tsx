@@ -38,7 +38,7 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createForegroundReturn, FOREGROUND_RETURN_EVENT, sameForegroundScope } from "../src/native/foregroundReturn";
+import { createForegroundReturn, FOREGROUND_RETURN_EVENT, sameForegroundScope, shouldReturnHomeOnForeground } from "../src/native/foregroundReturn";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -99,6 +99,8 @@ function RootLayout() {
 
   const resumeState = useRef({ owner: null as string | null, pathname, routeVersion: 0, paramsKey: "" });
   const resumeParamsKey = JSON.stringify(routeParams);
+  const resumeRouter = useRef(router);
+  useLayoutEffect(() => { resumeRouter.current = router; }, [router]);
   useLayoutEffect(() => {
     const previous = resumeState.current;
     const owner = sessionReady && !session.error && !session.pendingSocialSignup ? session.userId : null;
@@ -115,7 +117,7 @@ function RootLayout() {
     const classifyReturn = createForegroundReturn();
     const snapshot = () => ({ ...resumeState.current, blocked: hasPendingDestination() });
     const inbound = Linking.addEventListener("url", () => {
-      // Expo Router alone owns link delivery. A return must not disturb the stack.
+      // Expo Router alone owns link delivery. Do not redirect a pending intent.
       resumeState.current = { ...resumeState.current, routeVersion: resumeState.current.routeVersion + 1 };
       cancelRefresh?.();
     });
@@ -124,10 +126,14 @@ function RootLayout() {
       const current = snapshot();
       const event = classifyReturn(state, Date.now(), current);
       if (!event) return;
-      // Present the existing screen immediately; optional quiet revalidation
-      // happens only after native navigation and incoming intents have settled.
+      // Let native navigation and incoming intents settle before returning from
+      // read-only browsing. In-progress and security routes retain their UI.
       cancelRefresh = afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
         if (AppState.currentState === "active" && sameForegroundScope(current, snapshot())) {
+          if (shouldReturnHomeOnForeground(event, current)) {
+            resumeRouter.current.replace("/dashboard");
+            return;
+          }
           DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
         }
       });
@@ -151,7 +157,7 @@ function RootLayout() {
   useEffect(() => {
     if (!sessionReady || session.error || session.pendingSocialSignup || !session.userId || pathname !== "/") return;
     // Cold entry starts at Home. A verified pending link still wins. Warm
-    // returns never run this root-only redirect or touch the current stack.
+    // returns use the separately guarded, browsing-only policy above.
     const destination = takeDestination();
     router.replace((destination ?? "/dashboard") as "/dashboard");
   }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
