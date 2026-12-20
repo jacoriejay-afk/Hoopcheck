@@ -348,7 +348,14 @@ test("the actual entry lays out before fonts and hands off without opening the a
     assert.equal(f.calls.splashHold, platform === "web" ? 0 : 1);
     assert.equal(f.calls.splashHide, 0);
     root.props.onLayout();
-    assert.equal(f.calls.splashHide, platform === "web" ? 0 : 1);
+    assert.equal(f.calls.splashHide, 0, "root layout does not hide before the React frame");
+    const laidOut = screen("app/_layout.tsx", { platform, fontsLoaded: false,
+      segments: ["account"], pathname: "/account", state: [{ ready: false, userId: null, error: null }, true] });
+    laidOut.effects[0]();
+    laidOut.advanceFrame();
+    assert.equal(laidOut.calls.splashHide, 0);
+    laidOut.advanceFrame();
+    assert.equal(laidOut.calls.splashHide, platform === "web" ? 0 : 1);
     f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, [], "an unresolved session does not navigate");
     await Promise.resolve();
@@ -366,25 +373,19 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     [["index"], true, ["/dashboard"]],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: signedIn ? "user" : null, error: null }], segments });
-    f.effects.at(-3)();
+    f.effects.at(-2)();
     f.effects.at(-1)();
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(f.calls.replace, expected);
   }
 });
 
-test("cold native launch restores only the current owner’s primary feed, after explicit destinations", async () => {
+test("cold native Home never waits for saved-route storage and honors a pending destination", () => {
   const owner={ready:true,userId:"first",error:null};
-  const storage=new Map();
-  const record=screen("app/_layout.tsx",{state:[owner],segments:["feed"],params:{post:"private-post"},resumeStorage:storage});
-  record.effects.at(-2)();
-  assert.deepEqual([...storage],[["hoopcheck:last-primary-route:first","/feed"]]);
-  for(const [userId,pendingDestination,expected] of [
-    ["first",null,"/feed"],["second",null,"/dashboard"],["first","/teams","/teams"],
-  ]){
-    const f=screen("app/_layout.tsx",{state:[{...owner,userId}],segments:["index"],pendingDestination,resumeStorage:storage});
-    f.effects.at(-3)();
-    await new Promise(resolve=>setImmediate(resolve));
+  const storage={get(){throw Error("cold launch read storage");},set(){throw Error("cold launch wrote storage");}};
+  for(const [pendingDestination,expected] of [[null,"/dashboard"],["/teams","/teams"]]){
+    const f=screen("app/_layout.tsx",{state:[owner],segments:["index"],pendingDestination,resumeStorage:storage});
+    f.effects.at(-2)();
     assert.deepEqual(f.calls.replace,[expected]);
   }
 });
@@ -414,24 +415,9 @@ test("native warm windows notify without resetting navigation, and incoming link
   assert.equal(warm.calls.foregroundReturns.length,3,"a late link cancels deferred revalidation, not the navigation stack");
   assert.deepEqual([...resumeStorage],[["hoopcheck:last-primary-route:first","/feed"]]);
   const cold = screen("app/_layout.tsx",{...options,segments:["index"]});
-  cold.effects.at(-3)();
+  cold.effects.at(-2)();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(cold.calls.replace,["/feed"]);
-});
-
-test("an explicit destination arriving during the saved-route read wins the launch", async () => {
-  let incoming = null, completeRead;
-  const routeRead = new Promise(resolve => { completeRead = resolve; });
-  const root = screen("app/_layout.tsx", {
-    state: [{ ready: true, userId: "first", error: null }], segments: ["index"],
-    resumeStorage: { get: () => routeRead },
-    pendingDestination: () => { const target = incoming; incoming = null; return target; },
-  });
-  root.effects.at(-3)();
-  incoming = "/teams";
-  completeRead("/feed");
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(root.calls.replace, ["/teams"]);
+  assert.deepEqual(cold.calls.replace,["/dashboard"]);
 });
 
 test("root guards follow the current pathname while router segments settle", () => {
