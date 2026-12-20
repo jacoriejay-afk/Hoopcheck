@@ -48,8 +48,8 @@ jobs:
             const checks={
               issuer:claim.iss==="https://token.actions.githubusercontent.com",
               audience:claim.aud==="urn:hoopcheck:build32:storage-preflight",
-              subject:claim.sub==="repo:"+repo+":environment:"+env,
-              repository:claim.repository===repo, repository_id:claim.repository_id==="1398296057",
+              subject:claim.sub==="repo:jacoriejay-afk@336123767/Hoopcheck@1398296057:environment:hoopcheck-reel-storage-acceptance",
+              repository:claim.repository===repo, repository_id:claim.repository_id==="1398296057",owner_id:claim.repository_owner_id==="336123767",
               ref:claim.ref===ref, workflow:claim.workflow_ref===repo+"/.github/workflows/reviewed-reel-isolated-worker.yml@"+ref,
               ref_type:claim.ref_type==="branch",event:claim.event_name==="workflow_dispatch",hosted:claim.runner_environment==="github-hosted",
               environment:claim.environment===env,sha:claim.sha===process.env.GITHUB_SHA,workflow_sha:claim.workflow_sha===process.env.GITHUB_SHA,
