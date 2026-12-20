@@ -35,10 +35,57 @@ test("story image decode cannot wait forever and retry requests a fresh grant",(
  assert.match(source,/controller\.abort\(\); clearTimeout\(deadline\); clearTimeout\(expiry\)/);
 });
 test("display completion is tied to the currently granted media and retains private view proof",()=>{
- assert.match(source,/if\(!grant\|\|grant\.identity!==mediaIdentity\|\|grant\.expiresAt<=Date\.now\(\)\)return;[\s\S]*?if\(!video&&source\?\.identity===mediaIdentity\)setLoadedUri\(source\.uri\)/);
+ assert.match(source,/if\(!grant\|\|grant\.identity!==mediaIdentity\|\|grant\.expiresAt<=Date\.now\(\)\|\|source\?\.identity!==mediaIdentity\|\|source\.uri!==grant\.uri\)return;[\s\S]*?if\(!video\)setLoadedUri\(source\.uri\)/);
  assert.match(source,/onDisplay=\{story\?recordDisplay:undefined\}/);
  assert.match(source,/sameAuthSessionToken\(grant\.token,latest\.data\.session\.access_token\)/);
  assert.match(source,/storyGrant\.current!==grant\|\|latest\.error\|\|latest\.data\.session\?\.user\.id!==userId/);
  assert.match(source,/cachePolicy="none"/);
  assert.doesNotMatch(source,/AsyncStorage|localStorage|createSignedUrl/);
+});
+
+const displayCode=source.slice(source.indexOf("  const recordDisplay=useCallback(async()=>{"),source.indexOf("  },[story,enabled,onStoryDisplayed"))
+  .replace("  const recordDisplay=useCallback(async()=>{","return async()=>{").replace('"pending" as const','"pending"')+"}";
+function receiptFixture(){
+ const storyGrant={current:null},displayReceipt={current:null},seen=[],sessions=[],timers=new Map();
+ let id=0;
+ function display(identity,postId,uri){
+  const grant={identity,token:"token",expiresAt:Date.now()+60000,uri};
+  storyGrant.current=grant;
+  const ctx={story:true,enabled:true,storyGrant,displayReceipt,mediaIdentity:identity,source:{identity,uri},video:false,
+   setLoadedUri(){},onStoryDisplayed:post=>seen.push(post),Platform:{OS:"ios"},AppState:{currentState:"active"},
+   supabase:{auth:{getSession:()=>new Promise(resolve=>sessions.push(resolve))}},userId:"owner",postId,
+   AbortController,awaitAbortable,sameAuthSessionToken:(a,b)=>a===b,
+   setTimeout:callback=>{timers.set(++id,callback);return id;},clearTimeout:timer=>timers.delete(timer),Date};
+  return new Function("ctx","with(ctx){"+displayCode+"}")(ctx);
+ }
+ const ok=()=>({data:{session:{user:{id:"owner"},access_token:"token"}},error:null});
+ return {display,storyGrant,displayReceipt,sessions,seen,timers,ok};
+}
+test("two Stories cannot suppress or clear each other's independent view receipts",async()=>{
+ const f=receiptFixture();
+ const first=f.display("one","one","uri1"),a=first();
+ await Promise.resolve();
+ const second=f.display("two","two","uri2"),b=second();
+ await Promise.resolve();
+ f.sessions[0](f.ok());await a;
+ assert.equal(f.displayReceipt.current.identity,"two");
+ assert.equal(f.displayReceipt.current.status,"pending");
+ assert.deepEqual(f.seen,[]);
+ f.sessions[1](f.ok());await b;
+ assert.deepEqual(f.seen,["two"]);
+ await second();
+ assert.equal(f.sessions.length,2);
+ const third=f.display("three","three","uri3"),c=third();await Promise.resolve();
+ f.sessions[2](f.ok());await c;
+ assert.deepEqual(f.seen,["two","three"]);
+});
+test("stalled receipt verification expires, rejects late completion, and permits a fresh display verification",async()=>{
+ const f=receiptFixture(),record=f.display("one","one","uri1");
+ const a=record();await Promise.resolve();
+ [...f.timers.values()][0]();await a;
+ assert.equal(f.displayReceipt.current,null);
+ assert.deepEqual(f.seen,[]);
+ f.sessions[0](f.ok());
+ const b=record();await Promise.resolve();f.sessions[1](f.ok());await b;
+ assert.deepEqual(f.seen,["one"]);
 });

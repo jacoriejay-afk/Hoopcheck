@@ -18,6 +18,8 @@ import { authorizedFeedMediaGrant } from "../src/native/feedClient";
 import { useEntryTheme } from "../src/theme";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 const project = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
+type StoryDisplayGrant={identity:string;token:string;expiresAt:number;uri:string};
+type StoryDisplayAttempt={identity:string;grant:StoryDisplayGrant;status:"pending"|"recorded"};
 export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, video = false, enabled, preload = false, loop = false, inlineAutoplay = false, inlineTimeline = false, height = 300, immersive = false, story = false, onStoryReady, storyVideoControls, onStoryFailure, onStoryDisplayed }: { userId: string; height?: number; postId: string; reference: string; video?: boolean; enabled: boolean; preload?: boolean; loop?: boolean; inlineAutoplay?: boolean; inlineTimeline?: boolean; immersive?: boolean; story?: boolean; onStoryReady?:(postId:string)=>void;storyVideoControls?:StoryVideoControls;onStoryFailure?:()=>void;onStoryDisplayed?:(postId:string)=>void }) {
   const theme = useEntryTheme();
   const reduced=useMotionSetting();
@@ -30,26 +32,34 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
-  const storyGrant=useRef<{identity:string;token:string;expiresAt:number}|null>(null);
-  const displayReceipt=useRef<"pending"|"recorded"|null>(null);
+  const storyGrant=useRef<StoryDisplayGrant|null>(null);
+  const displayReceipt=useRef<StoryDisplayAttempt|null>(null);
   const expiryRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const fail = useCallback(() => { storyGrant.current=null; clearTimeout(expiryRef.current); setError(true); setSource(null); }, []);
   const recordDisplay=useCallback(async()=>{
     if(!story||!enabled)return;
     const grant=storyGrant.current;
-    if(!grant||grant.identity!==mediaIdentity||grant.expiresAt<=Date.now())return;
+    if(!grant||grant.identity!==mediaIdentity||grant.expiresAt<=Date.now()||source?.identity!==mediaIdentity||source.uri!==grant.uri)return;
     // A real display callback also completes the photo loading state if the
     // native loader omitted its earlier onLoad callback.
-    if(!video&&source?.identity===mediaIdentity)setLoadedUri(source.uri);
-    if(!onStoryDisplayed||Platform.OS==="web"||AppState.currentState!=="active"||displayReceipt.current)return;
-    displayReceipt.current="pending";
+    if(!video)setLoadedUri(source.uri);
+    if(!onStoryDisplayed||Platform.OS==="web"||AppState.currentState!=="active")return;
+    const prior=displayReceipt.current;
+    if(prior?.identity===mediaIdentity&&(prior.status==="recorded"||prior.grant===grant))return;
+    const attempt={identity:mediaIdentity,grant,status:"pending" as const};
+    displayReceipt.current=attempt;
+    const receiptController=new AbortController();
+    const receiptDeadline=setTimeout(()=>receiptController.abort(),4000);
     try {
-      const latest=await supabase.auth.getSession();
-      if(storyGrant.current!==grant||latest.error||latest.data.session?.user.id!==userId||!sameAuthSessionToken(grant.token,latest.data.session.access_token)||grant.expiresAt<=Date.now()||AppState.currentState!=="active")return;
+      const latest=await awaitAbortable(()=>supabase.auth.getSession(),receiptController.signal,"Story view verification timed out");
+      if(displayReceipt.current!==attempt||storyGrant.current!==grant||latest.error||latest.data.session?.user.id!==userId||!sameAuthSessionToken(grant.token,latest.data.session.access_token)||grant.expiresAt<=Date.now()||AppState.currentState!=="active")return;
       onStoryDisplayed(postId);
-      displayReceipt.current="recorded";
+      if(displayReceipt.current===attempt)displayReceipt.current={...attempt,status:"recorded"};
     } catch { /* Never infer a receipt when session recheck fails. */ }
-    finally { if(displayReceipt.current==="pending")displayReceipt.current=null; }
+    finally {
+      clearTimeout(receiptDeadline);
+      if(displayReceipt.current===attempt)displayReceipt.current=null;
+    }
   },[story,enabled,onStoryDisplayed,mediaIdentity,userId,postId,video,source]);
   useEffect(() => {
     let active = true;
@@ -72,7 +82,7 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
         if(controller.signal.aborted)throw Error("Media authorization timed out");
         if(latest.error||latest.data.session?.user.id!==userId||!sameAuthSessionToken(token,latest.data.session.access_token)||!expiresAt||expiresAt<=Date.now())throw Error("Account or access changed");
         objectUrl=image?URL.createObjectURL(image):undefined;
-        if(story)storyGrant.current={identity:mediaIdentity,token,expiresAt};
+        if(story)storyGrant.current={identity:mediaIdentity,token,expiresAt,uri:objectUrl??uri};
         setSource({identity:mediaIdentity,uri:objectUrl??uri});
         if(!video||inlineTimeline){
           // The selected Feed video is short-lived too; reauthorize rather than replay an expired URL.
