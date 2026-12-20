@@ -1,5 +1,6 @@
 "use client";
 
+import { directoryLeagueFacts, directoryWebsite } from "../../../lib/directory/profile-facts";
 import HoopFeedFromEntity from "../../../components/HoopFeedFromEntity";
 import {
   useEffect,
@@ -30,6 +31,7 @@ type League = {
   country: string | null;
   level: string | null;
   season?: string | null;
+  website?: string | null;
   logo_url?: string | null;
 };
 
@@ -229,7 +231,7 @@ export default function LeagueDetailPage() {
       } = await supabase
         .from("leagues")
         .select(
-          "id, name, country, level, logo_url, season"
+          "id, name, country, level, logo_url, season, website"
         )
         .eq("id", id)
         .abortSignal(controller.signal)
@@ -591,6 +593,7 @@ export default function LeagueDetailPage() {
         </div>
       </section>
 
+      <section className="card" aria-label="League details"><dl className="hc-team-profile-facts">{directoryLeagueFacts(league).map(fact=>{const website=fact.label==="Website"?directoryWebsite(league.website):null;return <div key={fact.label}><dt>{fact.label}</dt><dd>{website?<a href={website} target="_blank" rel="noopener noreferrer">{fact.value}</a>:fact.value||"Not listed"}</dd></div>;})}</dl></section>
       <nav className="hc-league-profile-jumps" aria-label="League profile sections">
         {process.env.NEXT_PUBLIC_HOOPDATA_STANDINGS_WEB_PREVIEW_ENABLED === "true" && league.season && /^\d{4}(?:-\d{4})?$/.test(league.season) ? <Link prefetch={false} href={`/leagues/${league.id}/standings?season=${encodeURIComponent(league.season)}`}>Standings</Link> : null}<a href="#league-history">Team history</a><a href="#league-clubs">Current clubs</a><a href="#league-insights">League insights</a>
       </nav>
