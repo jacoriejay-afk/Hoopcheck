@@ -56,7 +56,7 @@ export function InstantPressable({
     }}
     onPressOut={event => {
       if (!reduced) {
-        pressScale.set(withSpring(1, motion.spring));
+        if (scale !== 1) pressScale.set(withSpring(1, motion.spring));
         if (pressedOpacity !== 1) pressOpacity.set(withSpring(1, motion.spring));
       } else { pressScale.set(1); pressOpacity.set(1); }
       onPressOut?.(event);
@@ -67,6 +67,8 @@ export function InstantPressable({
       onPress(event);
     } : undefined}
   >
-    {state => <Animated.View style={[wrapperStyle, animated]}>{typeof children === "function" ? children(state) : children}</Animated.View>}
+    {typeof children === "function"
+      ? state => <Animated.View style={[wrapperStyle, animated]}>{children(state)}</Animated.View>
+      : <Animated.View style={[wrapperStyle, animated]}>{children}</Animated.View>}
   </Pressable>;
 }
