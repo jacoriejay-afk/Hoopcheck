@@ -1,9 +1,9 @@
 import {useEffect,useRef} from "react";
 import {AppState,Platform} from "react-native";
 import {VideoView,useVideoPlayer} from "expo-video";
-import {storyFraction} from "../src/native/storyPlayback";
+import {storyExpiryRemaining,storyFraction} from "../src/native/storyPlayback";
 
-export type StoryVideoControls={playing:boolean;muted:boolean;onReady:()=>void;onProgress:(fraction:number)=>void;onEnd:()=>void};
+export type StoryVideoControls={playing:boolean;expiresAt:string;muted:boolean;onReady:()=>void;onProgress:(fraction:number)=>void;onEnd:()=>void};
 
 export function StoryVideo({uri,height,controls,onDisplay,onFailure}:{uri:string;height:number;controls:StoryVideoControls;onDisplay:()=>void;onFailure:()=>void}) {
   const player=useVideoPlayer(uri,value=>{value.loop=false;value.muted=true;value.timeUpdateEventInterval=.15;});
@@ -14,20 +14,20 @@ export function StoryVideo({uri,height,controls,onDisplay,onFailure}:{uri:string
     player.muted=controls.muted;
   },[controls.muted,player]);
   useEffect(()=>{
-    const sync=()=>{if(controls.playing&&AppState.currentState==="active") player.play();else player.pause();};
+    const sync=()=>{if(controls.playing&&AppState.currentState==="active"&&storyExpiryRemaining(controls.expiresAt,Date.now())>0) player.play();else player.pause();};
     sync();
     const sub=AppState.addEventListener("change",sync);
     // useVideoPlayer owns native disposal. Do not call into a potentially released
     // shared object from an effect cleanup during foreground changes or route teardown.
     return ()=>sub.remove();
-  },[controls.playing,player]);
+  },[controls.playing,controls.expiresAt,player]);
   useEffect(()=>{
     const status=player.addListener("statusChange",event=>{
       if(event.status==="readyToPlay") latest.current.onReady();
       else if(event.status==="error")onFailure();
     });
     const time=player.addListener("timeUpdate",event=>latest.current.onProgress(storyFraction(event.currentTime,player.duration)));
-    const end=player.addListener("playToEnd",()=>{if(AppState.currentState==="active"&&latest.current.playing)latest.current.onEnd();});
+    const end=player.addListener("playToEnd",()=>{if(AppState.currentState==="active"&&latest.current.playing&&storyExpiryRemaining(latest.current.expiresAt,Date.now())>0)latest.current.onEnd();});
     if(player.status==="readyToPlay")latest.current.onReady();
     else if(player.status==="error")onFailure();
     return ()=>{status.remove();time.remove();end.remove();};
