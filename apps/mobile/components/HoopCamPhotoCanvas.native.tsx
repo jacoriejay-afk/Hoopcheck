@@ -1,6 +1,6 @@
 import {nativeDirection} from "../src/native/languageCopy";
 import {HoopCamEditorToolRail} from "./HoopCamEditorToolRail";
-import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {AppState,Image,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,type GestureResponderEvent} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import type {ComponentProps} from "react";
@@ -18,6 +18,7 @@ import {hoopCamStudioText,type StudioCopyKey} from "../../../lib/mobile-copy/hoo
 import {preparePhoto,type Photo} from "../src/native/mediaSelection";
 import {discardCameraFile} from "../src/native/cameraCapture";
 import {readWithDeadline} from "../src/native/readDeadline";
+import {createFramePreview} from "../src/native/framePreview";
 import {HOOPCAM_FILTERS,HOOPCAM_INK,HOOPCAM_PREVIEW_TINTS,HOOPCAM_MAX_STROKES,HOOPCAM_MAX_POINTS,hoopCamPoint,cleanHoopCamOverlayText,type HoopCamStroke} from "../src/native/hoopCamEdit";
 import {boundPhotoLabel,emptyPhotoEdit,photoEditChanged,photoExportSize,photoPngDimensions,PHOTO_EMOJIS,PHOTO_TEXT_FONTS,validPhotoEdit,type PhotoEdit,type PhotoLabel,type PhotoTextFont} from "../src/native/hoopCamPhotoEdit";
 import type {HoopCamPhotoCanvasProps} from "./HoopCamPhotoCanvas.types";
@@ -29,6 +30,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  const t=useEntryTheme(),insets=useSafeAreaInsets(),haptic=useHaptics();
  const [edit,setEdit]=useState<PhotoEdit>(emptyPhotoEdit),[tool,setTool]=useState<Tool>(null),[ink,setInk]=useState<HoopCamStroke["color"]>("orange");
  const [history,setHistory]=useState<PhotoEdit[]>([]),[redo,setRedo]=useState<PhotoEdit[]>([]),[active,setActive]=useState<HoopCamStroke|null>(null);
+ const strokePreview=useMemo(()=>createFramePreview<HoopCamStroke>(requestAnimationFrame,cancelAnimationFrame,setActive),[]);
  const [layout,setLayout]=useState({width:0,height:0}),[ready,setReady]=useState(false),[previewAttempt,setPreviewAttempt]=useState(0),[previewTimedOut,setPreviewTimedOut]=useState(false),[exporting,setExporting]=useState(false),[error,setError]=useState("");
  const svg=useRef<Svg|null>(null),live=useRef(true),locked=useRef(false),revision=useRef(0),scope=useRef({disabled,photo:photo.uri});
  const editRef=useRef(edit);
@@ -37,8 +39,8 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  const filterGesture=useRef<{x:number;y:number}|null>(null),swipedFilter=useRef(false);
  const previewEdit=(next:PhotoEdit)=>{editRef.current=next;setEdit(next);};
  const drag=useRef<{base:PhotoEdit;startX:number;startY:number;kind:"text"|"sticker";pair?:{distance:number;angle:number;label:PhotoLabel}}|null>(null);
- useEffect(()=>{live.current=true;return()=>{live.current=false;revision.current++;};},[]);
- useEffect(()=>{const s=AppState.addEventListener("change",state=>{if(state!=="active"){revision.current++;stroke.current=null;drag.current=null;setActive(null);}});return()=>s.remove();},[]);
+ useEffect(()=>{live.current=true;return()=>{live.current=false;revision.current++;strokePreview.cancel();};},[strokePreview]);
+ useEffect(()=>{const s=AppState.addEventListener("change",state=>{if(state!=="active"){revision.current++;strokePreview.cancel();stroke.current=null;drag.current=null;setActive(null);}});return()=>s.remove();},[strokePreview]);
  useEffect(()=>{if(ready)return;const timeout=setTimeout(()=>setPreviewTimedOut(true),12000);return()=>clearTimeout(timeout);},[ready,previewAttempt]);
  const [fit,setFit]=useState(true),[typing,setTyping]=useState(false);
  const typingInput=useRef<TextInput>(null),typingStart=useRef<string|null>(null);
@@ -48,6 +50,10 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  const height=width/ratio;
  const out=photoExportSize(photo.width,photo.height),viewW=out.width,viewH=out.height,short=Math.min(viewW,viewH);
  const blocked=disabled||exporting||!ready;
+ const imageSource=useMemo(()=>({uri:photo.uri}),[photo.uri]);
+ // Completed immutable strokes and the image source do not need to be rebuilt
+ // while a new stroke, label or filter is being previewed.
+ const completedStrokes=useMemo(()=>edit.strokes.map((s,i)=><Polyline key={i} points={s.points.map(p=>`${p.x*viewW/1000},${p.y*viewH/1000}`).join(" ")} stroke={HOOPCAM_INK.find(c=>c.id===s.color)?.hex??"#fff"} strokeWidth={short*.013} strokeLinecap="round" strokeLinejoin="round" fill="none"/>),[edit.strokes,viewW,viewH,short]);
  function commit(next:PhotoEdit,base=editRef.current){if(JSON.stringify(next)===JSON.stringify(base))return;setHistory(old=>[...old,base].slice(-24));setRedo([]);editRef.current=next;setEdit(next);haptic("tab");}
  function updateLabel(kind:"text"|"sticker",change:Partial<PhotoLabel>){const base=editRef.current;commit({...base,[kind]:boundPhotoLabel({...base[kind],...change})},base);}
  function undo(){if(!history.length||blocked)return;const old=history[history.length-1];setRedo(r=>[editRef.current,...r].slice(0,24));setHistory(h=>h.slice(0,-1));setEdit(old);haptic("tab");}
@@ -67,17 +73,17 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
   editRef.current=next;setEdit(next);
  }
  function start(e:GestureResponderEvent){if(blocked||width<=0||height<=0)return;
-  if(tool==="draw"&&editRef.current.strokes.length<HOOPCAM_MAX_STROKES){const p=hoopCamPoint(e.nativeEvent.locationX,e.nativeEvent.locationY,width,height);stroke.current={color:ink,points:[p]};setActive(stroke.current);}
+  if(tool==="draw"&&editRef.current.strokes.length<HOOPCAM_MAX_STROKES){const p=hoopCamPoint(e.nativeEvent.locationX,e.nativeEvent.locationY,width,height);strokePreview.cancel();stroke.current={color:ink,points:[p]};setActive(stroke.current);}
   else if((tool==="text"||tool==="sticker")&&editRef.current[tool].text)drag.current={base:editRef.current,startX:e.nativeEvent.pageX,startY:e.nativeEvent.pageY,kind:tool};
  }
  function move(e:GestureResponderEvent){if(blocked)return;
-  if(stroke.current){const s=stroke.current;if(s.points.length>=HOOPCAM_MAX_POINTS)return;const p=hoopCamPoint(e.nativeEvent.locationX,e.nativeEvent.locationY,width,height),last=s.points[s.points.length-1];if(Math.hypot(p.x-last.x,p.y-last.y)<4)return;stroke.current={...s,points:[...s.points,p]};setActive(stroke.current);return;}
+  if(stroke.current){const s=stroke.current;if(s.points.length>=HOOPCAM_MAX_POINTS)return;const p=hoopCamPoint(e.nativeEvent.locationX,e.nativeEvent.locationY,width,height),last=s.points[s.points.length-1];if(Math.hypot(p.x-last.x,p.y-last.y)<4)return;stroke.current={...s,points:[...s.points,p]};strokePreview.queue(stroke.current);return;}
   const g=drag.current;if(!g)return;const current=editRef.current,label=current[g.kind],touches=e.nativeEvent.touches;
   if(touches.length>=2){const a=touches[0],b=touches[1],distance=Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY),angle=Math.atan2(b.pageY-a.pageY,b.pageX-a.pageX);if(!g.pair){g.pair={distance,angle,label};return;}if(g.pair.distance<1)return;const rotation=((g.pair.label.rotation+(angle-g.pair.angle)*180/Math.PI+540)%360)-180;const next=boundPhotoLabel({...label,size:g.pair.label.size*distance/g.pair.distance,rotation});previewEdit({...current,[g.kind]:next});return;}
   if(g.pair)return;const original=g.base[g.kind];previewEdit({...current,[g.kind]:boundPhotoLabel({...label,x:original.x+(e.nativeEvent.pageX-g.startX)/width*1000,y:original.y+(e.nativeEvent.pageY-g.startY)/height*1000})});
  }
- function finish(e:GestureResponderEvent){const s=stroke.current,g=drag.current;stroke.current=null;drag.current=null;setActive(null);if(blocked)return;if(s&&s.points.length>=2)commit({...editRef.current,strokes:[...editRef.current.strokes,s]});else if(g){if(g.kind==="text"&&!g.pair&&Math.hypot(e.nativeEvent.pageX-g.startX,e.nativeEvent.pageY-g.startY)<8){setEdit(g.base);beginTyping();}else commit(editRef.current,g.base);}}
- function cancel(){stroke.current=null;setActive(null);const g=drag.current;drag.current=null;if(g)setEdit(g.base);}
+ function finish(e:GestureResponderEvent){const s=stroke.current,g=drag.current;strokePreview.cancel();stroke.current=null;drag.current=null;setActive(null);if(blocked)return;if(s&&s.points.length>=2)commit({...editRef.current,strokes:[...editRef.current.strokes,s]});else if(g){if(g.kind==="text"&&!g.pair&&Math.hypot(e.nativeEvent.pageX-g.startX,e.nativeEvent.pageY-g.startY)<8){setEdit(g.base);beginTyping();}else commit(editRef.current,g.base);}}
+ function cancel(){strokePreview.cancel();stroke.current=null;setActive(null);const g=drag.current;drag.current=null;if(g)setEdit(g.base);}
  async function exportEdit(action:"next"|"draft"){
   if(blocked||locked.current||stroke.current||drag.current)return;
   endTyping();
@@ -102,17 +108,18 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
  const renderLabel=(label:PhotoLabel)=>label.text?<SvgText x={label.x*viewW/1000} y={label.y*viewH/1000} fill={HOOPCAM_INK.find(c=>c.id===label.color)?.hex??"#fff"} fillOpacity={label.font==="glass"?.64:1} stroke={label.font==="glass"?"#FFFFFF":"#111"} strokeOpacity={label.font==="glass"?.72:1} strokeWidth={Math.max(.5,short*(label.font==="glass"?.001:.0015))} fontSize={label.size*short/1000} fontFamily={photoFont(label.font)} fontWeight={label.font&&label.font!=="system"?"normal":"bold"} textAnchor={label.align==="left"?"start":label.align==="right"?"end":"middle"} alignmentBaseline="middle" rotation={label.rotation} originX={label.x*viewW/1000} originY={label.y*viewH/1000}>{label.text}</SvgText>:null;
  const labelKind=tool==="text"||tool==="sticker"?tool:null;
  return <View style={{flex:1,backgroundColor:"#090909"}}>
-  <View onLayout={e=>{const {width,height}=e.nativeEvent.layout;setLayout({width,height});}}
+  <View onLayout={e=>{const {width,height}=e.nativeEvent.layout;setLayout(previous=>previous.width===width&&previous.height===height?previous:{width,height});}}
     onTouchStart={e=>{swipedFilter.current=false;if(!blocked&&(tool===null||tool==="filter")&&e.nativeEvent.touches.length===1)filterGesture.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};else filterGesture.current=null;}}
     onTouchEnd={e=>{const start=filterGesture.current;filterGesture.current=null;if(!start||blocked||(tool!==null&&tool!=="filter"))return;const dx=e.nativeEvent.pageX-start.x,dy=e.nativeEvent.pageY-start.y;if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.5)return;swipedFilter.current=true;const index=HOOPCAM_FILTERS.findIndex(item=>item.id===editRef.current.filter);const next=HOOPCAM_FILTERS[(index+(dx<0?1:HOOPCAM_FILTERS.length-1))%HOOPCAM_FILTERS.length];if(next)commit({...editRef.current,filter:next.id});}}
     onTouchCancel={()=>{filterGesture.current=null;}}
     style={[StyleSheet.absoluteFill,{alignItems:"center",justifyContent:"center",overflow:"hidden"}]}>
-   {fit?<Image accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" blurRadius={20} resizeMode="cover" source={{uri:photo.uri}} style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]}/>:null}
+   {fit?<Image accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" blurRadius={20} resizeMode="cover" source={imageSource} style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]}/>:null}
    {width>0&&height>0?<View style={{width,height}}>
     <Svg key={previewAttempt} ref={svg} width={width} height={height} viewBox={`0 0 ${viewW} ${viewH}`}>
-     <SvgImage href={{uri:photo.uri}} width={viewW} height={viewH} preserveAspectRatio="none" onLoad={()=>{setReady(true);setPreviewTimedOut(false);}}/>
+     <SvgImage href={imageSource} width={viewW} height={viewH} preserveAspectRatio="none" onLoad={()=>{setReady(true);setPreviewTimedOut(false);}}/>
      {edit.filter!=="original"?<Rect width={viewW} height={viewH} fill={HOOPCAM_PREVIEW_TINTS[edit.filter]}/>:null}
-     {[...edit.strokes,...(active?[active]:[])].map((s,i)=><Polyline key={i} points={s.points.map(p=>`${p.x*viewW/1000},${p.y*viewH/1000}`).join(" ")} stroke={HOOPCAM_INK.find(c=>c.id===s.color)?.hex??"#fff"} strokeWidth={short*.013} strokeLinecap="round" strokeLinejoin="round" fill="none"/>)}
+     {completedStrokes}
+     {active?<Polyline points={active.points.map(p=>`${p.x*viewW/1000},${p.y*viewH/1000}`).join(" ")} stroke={HOOPCAM_INK.find(c=>c.id===active.color)?.hex??"#fff"} strokeWidth={short*.013} strokeLinecap="round" strokeLinejoin="round" fill="none"/>:null}
      {renderLabel(edit.sticker)}{renderLabel(edit.text)}
     </Svg>
     {tool===null||(tool==="text"&&!edit.text.text)?<Pressable testID="hoopcam-canvas-add-text" accessibilityRole="button" accessibilityLabel={ct("addText")} disabled={blocked} onPress={()=>{if(!swipedFilter.current)beginTyping();}} style={StyleSheet.absoluteFill}/>:null}
