@@ -2,6 +2,7 @@ name: HoopReels verify old reservation closed
 on:
   push:
     branches: [ops/hoopreels-mux-smoke-20261215]
+    paths: [ops/hoopreels-mux-smoke/recover-upload-readonly.mjs]
 permissions:
   contents: read
 jobs:
