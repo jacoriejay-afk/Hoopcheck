@@ -85,7 +85,8 @@ test("a ready iPhone switches photo/video on its existing view; unready and Andr
  assert.equal(gate.canCapture(0),false);
  assert.equal(gate.ready(retry),true);
  assert.match(ui,/<CameraView key=\{previewRevision\}/);
- assert.match(ui,/gesture.pending=true[\s\S]*resetPreview\(\);setMode\("video"\)/);assert.match(ui,/onCameraReady=\{[\s\S]*startVideo\(!gesture.locked,true\)/);
+ assert.match(ui,/if\(warmCombinedVideo\)[\s\S]*startVideo\(!locked\)[\s\S]*gesture.pending=true[\s\S]*resetPreview\(\);setMode\("video"\)/);
+ assert.doesNotMatch(ui,/\["picture","video"\] as const|Video mode · tap to record/);assert.match(ui,/onCameraReady=\{[\s\S]*startVideo\(!gesture.locked,true\)/);
  assert.match(ui,/function flip\(\)\{[^\n]*resetPreview\(\)/);
 });
 

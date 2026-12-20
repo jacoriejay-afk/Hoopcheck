@@ -16,6 +16,7 @@ import { choosePhoto,capturePhoto,chooseVideo,captureVideo,uploadVideoFile,expoP
 import { deleteOwnedFeedPost } from "../src/native/feedClient";
 import { PublicationUnconfirmed } from "../src/native/mediaClient";
 import { readPhotoStories,publishPhotoStory,storyVisible,adjacentStoryId,communityPhotoStoriesEnabled,type StoryAudience,type Story,type StoryCursor } from "../src/native/photoStories";
+import { readOpenedStoryPage } from "../src/native/storyOpenPage";
 import { randomUUID } from "expo-crypto";
 import {publishReviewedVideoStory,readVideoStoryStatus,readMyVideoStoryJobs,videoStoryPhaseLabel,type VideoStoryJob,type VideoStoryPhase} from "../src/native/storyVideoReview";
 import { stageVideoStoryDraft as uploadStoryDraft } from "../src/native/storyVideoStaging";
@@ -72,15 +73,15 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
   if(!cursor){setRailLoaded(false);setRows([]);setSelected(null);setNext(null);}
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),12000);
   try{
-   const page=await readPhotoStories(supabase,uid,abort.signal,cursor,new Date(),communityPhotoStoriesEnabled,reviewedPublicationEnabled);
-   if(!alive.current||abort.signal.aborted)return;
    const id=!cursor?initialEntry.current:undefined;
-   let stories=page.stories;
-   if(id&&!stories.some(row=>row.id===id&&storyVisible(row))){
-    const exact=await readPhotoStories(supabase,uid,abort.signal,undefined,new Date(),communityPhotoStoriesEnabled,reviewedPublicationEnabled,{id});
-    if(!alive.current||abort.signal.aborted)return;
-    stories=[...new Map([...stories,...exact.stories].map(row=>[row.id,row])).values()];
-   }
+   const date=new Date();
+   const page=await readOpenedStoryPage(
+    ()=>readPhotoStories(supabase,uid,abort.signal,cursor,date,communityPhotoStoriesEnabled,reviewedPublicationEnabled),
+    id?()=>readPhotoStories(supabase,uid,abort.signal,undefined,date,communityPhotoStoriesEnabled,reviewedPublicationEnabled,{id}):undefined,
+    id,
+   );
+   if(!alive.current||abort.signal.aborted)return;
+   const stories=page.stories;
    setRows(previous=>cursor?[...new Map([...previous,...stories].map(row=>[row.id,row])).values()]:stories);
    setNext(page.next);setNow(Date.now());
    if(id){
