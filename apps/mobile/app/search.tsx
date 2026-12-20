@@ -217,7 +217,7 @@ export default function SearchScreen() {
       <View style={{flex:1,minWidth:0,gap:4}}>
         <Text style={{ color:theme.foreground,...type("name",row.name||row.display_name||row.username||state("player")) }}>{row.name || row.display_name || (row.username ? `@${row.username}` : state("player"))}</Text>
         {row.current_country || row.country ? <Text style={{ color:theme.muted,...type("label",row.current_country||row.country||"") }}>{countryLabel(row.current_country??row.country??"")}</Text> : null}
-        {group.kind === "players" && row.player_verified === true ? <Text style={{color:theme.accent,...theme.type.metadata}}>{copy("Verified player")}</Text> : null}
+        {group.kind === "players" && row.player_verified === true ? <Text style={{color:theme.accentText,...theme.type.metadata}}>{copy("Verified player")}</Text> : null}
       </View>
       {path ? <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={16} color={theme.accentText}/> : null}
     </CourtCardPress>;

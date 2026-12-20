@@ -3,7 +3,6 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
 import { LanguagePicker, type AppLanguage } from "../components/LanguagePicker";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
-import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { rememberSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { rememberCareerSignup } from "../src/native/careerSignup";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -196,7 +195,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
         recordFreshSignIn(owner);
         const destination = takeDestination();
         if (destination) router.replace(destination as "/dashboard");
-        else router.replace(signupMembershipRoute(nativeCareerClaimsEnabled && accountType === "player"));
+        else router.replace(signupMembershipRoute(accountType === "player"));
         return;
       }
       const captchaToken = await captcha.requestToken();
@@ -213,11 +212,11 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
         recordFreshSignIn(data.session.user.id);
         const destination = takeDestination();
         if (destination) router.replace(destination as "/dashboard");
-        else router.replace(signupMembershipRoute(nativeCareerClaimsEnabled && accountType === "player"));
+        else router.replace(signupMembershipRoute(accountType === "player"));
       } else {
         if (data.user?.id && data.user.identities?.length) {
           await rememberSignupMembership(AsyncStorage, data.user.id);
-          if (nativeCareerClaimsEnabled && accountType === "player") await rememberCareerSignup(AsyncStorage, data.user.id);
+          if (accountType === "player") await rememberCareerSignup(AsyncStorage, data.user.id);
         }
         Alert.alert("Check your email", "If this address can receive a confirmation message, follow its instructions. If you already have an account, sign in or reset your password.", [
           { text: "Go to sign in", onPress: () => router.replace("/sign-in") },
@@ -281,7 +280,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
               </View>
             </>
           ) : null}
-          {nativeCareerClaimsEnabled && accountType === "player" ? <Text style={styles.hint}>After creating your account, add your past teams and seasons privately. You can also do this later from Account. Claims require independent verification.</Text> : null}
+          {accountType === "player" ? <Text style={styles.hint}>After signup, pick your current team and add past teams privately if available. Only verified club seasons can count toward review eligibility.</Text> : null}
           {!socialIdentity ? <>
           <Text style={styles.label}>{t("email")}</Text>
           <Input placeholderTextColor={theme.muted} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" style={[styles.input,styles.machineInput]} accessibilityLabel={t("email")} placeholder="you@example.com" />
