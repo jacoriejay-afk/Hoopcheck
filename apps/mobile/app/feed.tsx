@@ -16,6 +16,7 @@ import {allowReplyIntent,orderCommentThreads} from "../src/native/commentThreads
 import {isLegacyGifOnlyReply} from "../src/native/replyGifs";
 import { DestructiveActionSheet } from "../components/DestructiveActionSheet";
 import { contentDeletionText } from "../../../lib/mobile-copy/content-deletion-copy";
+import { rememberConfirmedFeedDeletion, withoutConfirmedFeedDeletions, type ConfirmedFeedDeletions } from "../src/native/feedDeletionFence";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {isOfficialHoopCheckAuthor,officialHoopCheckIdentity} from "../../../lib/hoopfeed/official-identity";
 import { useNativeChromeHidden } from "../src/native/nativeChromeVisibility";
@@ -56,8 +57,8 @@ import { FeedReadingHeader } from "../components/FeedReadingHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
-import { recoverNativePublication,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
-import {createPublicationRecoveryGate} from "../src/native/publicationReceiptCore";
+import { recoverNativePublicationDetails,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
+import {createPublicationRecoveryGate, matchesRecoveredTextDraft, type ReservedTextDraft, type TextPublicationDraft} from "../src/native/publicationReceiptCore";
 import {feedRecoveryStatus,feedRecoveryText} from "../../../lib/mobile-copy/feed-recovery-copy";
 import { CommunityWordmark } from "../components/BrandLockup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -135,7 +136,7 @@ function FeedCommentPanel({open,title,closeLabel,onClose,children}:{open:boolean
 }
 type FeedBlockState = {owner:string;ids:string[];ready:boolean;failed:boolean;version:number};
 const unverifiedBlocks:FeedBlockState = {owner:"",ids:[],ready:false,failed:false,version:-1};
-type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
+type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string; retryOffset?:number };
 export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
   const theme = useEntryTheme();
   const haptic = useHaptics();
@@ -246,7 +247,14 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [storyRailRevision,setStoryRailRevision]=useState(0);
   const storyEntry=useRef<string|null>(null);
   useFocusEffect(refreshOnFocus);
-  const [rows, setRows] = useState<{ scope: string; posts: FeedPost[] }>({ scope: "", posts: [] });
+  const [rawRows, setRows] = useState<{ scope: string; posts: FeedPost[] }>({ scope: "", posts: [] });
+  const [confirmedDeletions,setConfirmedDeletions]=useState<ConfirmedFeedDeletions>(()=>new Map());
+  // Every presentation path consumes the filtered snapshot, even if a
+  // pre-deletion page, saved lookup or camera receipt finishes afterward.
+  const rows=useMemo(()=>{
+    const posts=withoutConfirmedFeedDeletions(rawRows.posts,confirmedDeletions,uid);
+    return posts===rawRows.posts?rawRows:{scope:rawRows.scope,posts};
+  },[rawRows,confirmedDeletions,uid]);
   const arrivalSelection=useRef<{scope:string;known:Set<string>}|null>(null);
   const arrivalMotion=useRef<ReturnType<typeof createFeedEntryBudget>|null>(null);
   const [arrivalMotionRows,setArrivalMotionRows]=useState<{scope:string;ids:readonly string[]}|null>(null);
@@ -279,6 +287,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [poll, setPoll] = useState({ owner: "", enabled: false, options: ["", ""] });
   const pollEnabled = poll.owner === uid && poll.enabled;
   const pollOptions = poll.owner === uid ? poll.options : ["", ""];
+  const reservedText = useRef<ReservedTextDraft|null>(null);
+  const textSnapshot = useRef<TextPublicationDraft>({owner:uid,text:draft,location,pollEnabled,pollOptions,mediaMode});
+  useLayoutEffect(()=>{
+    textSnapshot.current={owner:uid,text:draft,location,pollEnabled,pollOptions,mediaMode};
+    if(reservedText.current?.owner!==uid)reservedText.current=null;
+  },[uid,draft,location,pollEnabled,pollOptions,mediaMode]);
   let pollValid = !pollEnabled;
   if (pollEnabled) { try { validatedPollOptions(pollOptions); pollValid = true; } catch { /* Keep the draft editable until valid. */ } }
   useEffect(() => {
@@ -318,7 +332,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [commentPanel, setCommentPanel] = useState<{scope:string;postId:string}|null>(null);
 
   const commentEpoch = useRef(0);
-  const commentRequests = useRef(new Map<string, symbol>());
+  const commentRequests = useRef(new Map<string, {offset:number}>());
   useLayoutEffect(() => {
     commentEpoch.current++; commentRequests.current.clear();
     setOutboundComments({});
@@ -554,7 +568,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     finally { requests.current.delete(requestKey); setPending(value => { const next = {...value}; delete next[requestKey]; return next; }); }
   }
   async function publish() {
-    if (!canWrite || publicationBlocked || !draft.trim() || !pollValid) return;
+    if (!canWrite || publicationBlocked || pending["publication-recovery"] || !draft.trim() || !pollValid) return;
     const text = draft;
     await action("post", async () => {
       if(!uid)throw Error("Sign in required.");
@@ -562,10 +576,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       // session check has not sent a post and must not create a pending one.
       const authorization = await token();
       if (viewer.current.uid !== uid || viewer.current.scope !== scope || !viewer.current.canRead || !viewer.current.focused) return;
+      const submitted:TextPublicationDraft={owner:uid,text,location,pollEnabled,pollOptions:[...pollOptions],mediaMode:false};
       await sendWithPublicationReceipt(uid,async publicationId=>{
         if (pollEnabled) await publishFeedPoll(origin, authorization, text, pollOptions, firstPartyTextFormFetch, location,publicationId);
         else await moderateFeedText(origin, authorization, "post", text, undefined, firstPartyTextFormFetch, undefined, location,publicationId);
-      });
+      }, id=>{if(viewer.current.uid===uid)reservedText.current={...submitted,id};});
+      if(reservedText.current?.owner===uid)reservedText.current=null;
       closePublishedComposer(text, location);
       setDraft(current => current === text ? "" : current);
       setPoll(current => current.owner === uid ? { owner: uid!, enabled: false, options: ["", ""] } : current);
@@ -576,8 +592,19 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   async function recoverPublication(cancelMissing=false){
     if(!uid||!canWrite)return;
     await action("publication-recovery",async()=>{
-      const state=await recoverNativePublication(origin,uid,await token(),cancelMissing);
+      const receipt=await recoverNativePublicationDetails(origin,uid,await token(),cancelMissing);
       if(viewer.current.uid!==uid)return;
+      const state=receipt?.state??null;
+      const reserved=reservedText.current;
+      if(receipt&&reserved&&reserved.owner===uid&&reserved.id===receipt.publicationId&&state!=="missing"){
+        if(matchesRecoveredTextDraft(reserved,textSnapshot.current,receipt)&&viewer.current.scope===scope&&viewer.current.canRead){
+          closePublishedComposer(reserved.text,reserved.location);
+          setDraft(current=>current===reserved.text?"":current);
+          setLocationDraft(current=>current.owner===uid&&current.text===reserved.location?{owner:uid,text:"",open:false}:current);
+          setPoll(current=>current.owner===uid?{owner:uid,enabled:false,options:["",""]}:current);
+        }
+        reservedText.current=null;
+      }
       setMessage(feedRecoveryStatus(language,state));
       if(state==="published")void load();
     });
@@ -628,10 +655,10 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     const owner = uid;
 
     const epoch = commentEpoch.current;
-    const requestId = Symbol(postId);
+    const requestId = {offset};
     commentRequests.current.set(postId, requestId);
     const isCurrent = () => commentEpoch.current === epoch && commentRequests.current.get(postId) === requestId && viewer.current.uid === owner && viewer.current.scope === scope && viewer.current.canRead;
-    setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner && offset ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: true, error: "" } } }));
+    setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: previous.owner === owner ? previous.values[postId]?.more ?? false : false, offset: previous.owner === owner ? previous.values[postId]?.offset ?? 0 : 0, loading: true, error: "" } } }));
     try {
       const page = await readFeedComments(supabase, postId, offset, owner);
       if(!offset&&postId===linkedId&&sharedComment){
@@ -642,7 +669,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       }
       if (!isCurrent()) return;
       setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: offset && previous.owner === owner ? [...new Map([...(previous.values[postId]?.rows ?? []), ...page.comments].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) : page.comments, more: page.more, offset, loading: false, error: "" } } }));
-    } catch { if (isCurrent()) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
+    } catch { if (isCurrent()) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: previous.owner === owner ? previous.values[postId]?.more ?? false : false, offset: previous.owner === owner ? previous.values[postId]?.offset ?? 0 : 0, retryOffset:offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
     finally { if(commentRequests.current.get(postId) === requestId) commentRequests.current.delete(postId); }
   }, [uid, canRead, focused, scope, linkedId, sharedComment]);
   useEffect(() => {
@@ -674,8 +701,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     )),
   ) : [];
   const arrivalBaseline=useMemo(()=>arrivalHead?.scope===scope && arrivalHead.linkedId===linkedId
-    ? arrivalHead.posts.filter(post=>post.post_kind!=="story"&&!blockedCreators.ids.includes(post.author_id)) : undefined,
-  [arrivalHead,scope,linkedId,blockedCreators.ids]);
+    ? withoutConfirmedFeedDeletions(arrivalHead.posts,confirmedDeletions,uid).filter(post=>post.post_kind!=="story"&&!blockedCreators.ids.includes(post.author_id)) : undefined,
+  [arrivalHead,scope,linkedId,blockedCreators.ids,confirmedDeletions,uid]);
   const newPosts=useFeedArrival(uid,scope,canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!following&&!linkedId,arrivalBaseline,blockedCreators.ids);
   const feedList=useRef<import("@shopify/flash-list").FlashListRef<FeedPost>>(null);
   const [retap]=useState(createFeedTabRetap);
@@ -857,7 +884,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       await token();
       if(!current())return;
       if(commentId) await deleteOwnedFeedComment(supabase,uid,postId,commentId);
-      else await deleteOwnedFeedPost(supabase,uid,postId);
+      else {
+        await deleteOwnedFeedPost(supabase,uid,postId);
+        // Record only an exact server-confirmed post deletion. A successful
+        // response can arrive after changing tabs or losing focus; the fence
+        // is scoped to the initiating owner, not that old screen scope.
+        setConfirmedDeletions(previous=>rememberConfirmedFeedDeletion(previous,uid,postId));
+      }
       if(!current())return;
       if(commentId){
         commentRequests.current.delete(postId);
@@ -959,17 +992,30 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     void action(`comment:${post.id}`, async () => {
       const epoch=commentEpoch.current;
       try {
-        const published=await moderateFeedText(origin,await token(),"comment",commentDraft,post.id,firstPartyTextFormFetch,replyTarget?.id);
-        if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||!viewer.current.canRead)return;
+        const authorization=await token();
+        // Session lookup may yield while the thread closes, the owner changes,
+        // or a reply target stops being visible. Do not start a write then.
+        if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||
+          !viewer.current.canRead||!viewer.current.focused||replyContext.current.owner!==uid||
+          replyContext.current.scope!==scope||replyContext.current.postId!==post.id||!replyContext.current.canWrite||
+          (replyTarget&&!allowReplyIntent(replyContext.current,viewer.current,{owner:uid,scope,postId:post.id,id:replyTarget.id})))return;
+        const published=await moderateFeedText(origin,authorization,"comment",commentDraft,post.id,firstPartyTextFormFetch,replyTarget?.id);
         if(!published||published.author_id!==uid)throw new Error("Comment couldn’t be confirmed. Reopen Comments before retrying.");
+        // The draft store's exact entry and owner check protects newer edits.
+        // Retire a confirmed submission even if its old thread was closed.
         setDrafts(previous=>clearConfirmedCommentDraft(previous,uid,post.id,draftEntry));
+        if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||!viewer.current.canRead)return;
+        const interruptedRead=commentRequests.current.get(post.id);
         commentRequests.current.delete(post.id);
         setComments(previous=>{
           const current=previous.owner===uid?previous.values[post.id]:undefined;
           const rows=[...new Map([...(current?.rows??[]),{...published,profiles:{display_name:account?.user.displayName??""}}].map(row=>[row.id,row])).values()].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
           return {owner:uid,values:{...(previous.owner===uid?previous.values:{}),[post.id]:{rows,more:current?.more??false,offset:current?.offset??0,loading:false,error:""}}};
         });
-        setReply(current=>current&&current.owner===uid&&current.id===replyTarget?.id?null:current);
+        setReply(current=>current&&current.owner===uid&&current.postId===post.id&&current.id===replyTarget?.id?null:current);
+        // A pending page is invalidated above, so replay that exact read
+        // after confirmation rather than silently advancing/skipping it.
+        if(interruptedRead&&viewer.current.focused)void loadComments(post.id,interruptedRead.offset);
       } finally {
         if(commentEpoch.current===epoch)setOutboundComments(previous=>{
           if(previous[post.id]?.id!==id)return previous;
@@ -984,7 +1030,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       {post ? <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
             {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
-            {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.rows.length?page.offset:0)}>{ft("Try again")}</Button></View> : null}
+            {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.retryOffset??0)}>{ft("Try again")}</Button></View> : null}
             {page && !page.loading && !page.error && !page.rows.length ? <Text style={{ color: theme.muted }}>{feedCopy("commentsEmpty")}</Text> : checkRows.map(comment => <View key={comment.id} style={{ marginStart: comment.depth * 8, paddingStart: comment.depth ? 8 : 0, borderStartWidth: comment.depth ? 2 : 0, borderColor: theme.border,backgroundColor:sharedComment===comment.id?theme.chip:undefined }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name||"HoopCheck member"}`} disabled={!canWrite} delayLongPress={420} onPress={()=>selectCommentReply(comment)} onLongPress={()=>selectCommentReply(comment)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/></Pressable><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text>{findReplyGif(comment.body)?<ReplyGif body={comment.body}/>:<Text style={textStyle}>{socialText(comment.body)}</Text>}</View></View>{commentMedia.visible.includes(comment.id)&&<Pressable accessibilityRole="button" style={touch} onPress={()=>commentMedia.opened?.id===comment.id?commentMedia.close():commentMedia.open(comment.id)}>
               <Text style={linkStyle}>{commentMedia.opened?.id===comment.id?"Close attachment":"View attachment"}</Text></Pressable>}
             {commentMedia.opened?.id===comment.id&&(commentMedia.opened.uri?
@@ -996,7 +1042,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               {commentChecks.failure===comment.id&&<Text accessibilityLiveRegion="polite" style={textStyle}>Check not confirmed.</Text>}
             </View>}<Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} disabled={!canWrite} onPress={()=>selectCommentReply(comment)} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
             {page?.loading && page.rows.length ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{feedCopy("commentsLoading")}</Text>:null}
-            {page?.more ? <Button secondary disabled={page.loading} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
+            {page?.more ? <Button secondary disabled={page.loading||Boolean(page.error)} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
             {canWrite&&(draftStorageStatus==="read-error"||draftStorageStatus==="write-error")?<View accessibilityLiveRegion="polite"><Text style={textStyle}>{ft("Draft could not be saved on this device. Try again.")}</Text><Button secondary onPress={retryDraftStorage}>{ft("Retry")}</Button></View>:null}
             {draftLimitReached&&canWrite?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("You have 12 comment drafts. Finish or discard one before starting another.")}</Text>:null}
@@ -1107,7 +1153,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           {locationDraft.owner===uid&&locationDraft.open?<View style={{gap:4}}><TextInput accessibilityLabel={feedCopy("location")} placeholder={feedCopy("locationExample")} placeholderTextColor={theme.muted} value={location} editable={!pending.post} maxLength={100} onChangeText={text=>setLocationDraft({owner:uid!,text,open:true})} style={{...textStyle,minHeight:44,borderWidth:1,borderColor:theme.border,borderRadius:10,paddingHorizontal:10}}/><Text style={{color:theme.muted,fontSize:11}}>{feedCopy("locationHint")}</Text></View>:null}
           {pollEnabled && !mediaMode ? <View style={{ gap: 8 }}><Text style={{ color: theme.muted }}>{feedCopy("pollRules")}</Text>{pollOptions.map((option, index) => <View key={index} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><TextInput accessibilityLabel={pollOrdinal("answer",index)} value={option} maxLength={60} editable={!pending.post} onChangeText={value => setPoll(current => current.owner === uid ? { ...current, options: current.options.map((item, i) => i === index ? value : item) } : current)} style={{ ...textStyle, flex: 1, minHeight: 48, padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, backgroundColor: theme.input }} />{pollOptions.length > 2 ? <Pressable accessibilityRole="button" accessibilityLabel={pollOrdinal("removeAnswer",index)} disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: current.options.filter((_, i) => i !== index) } : current)} style={touch}><Ionicons accessible={false} name="close-outline" size={22} color={theme.accent}/></Pressable> : null}</View>)}{pollOptions.length < 4 ? <Button secondary disabled={pending.post} onPress={() => setPoll(current => current.owner === uid ? { ...current, options: [...current.options, ""] } : current)}>{feedCopy("addAnswer")}</Button> : null}</View> : null}
           {!mediaMode&&publicationBlocked?<View style={{gap:4,padding:8,borderRadius:12,backgroundColor:theme.surface}}><Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{journalState==="pending"?"Publication pending":"Checking publication"}</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:14}}><Pressable accessibilityRole="button" disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication()} style={touch}><Text style={linkStyle}>{feedRecoveryText(language,"verify")}</Text></Pressable>{journalState==="pending"?<Pressable accessibilityRole="button" disabled={!canWrite||pending["publication-recovery"]||pending.post} onPress={()=>void recoverPublication(true)} style={touch}><Text style={{color:theme.error,fontSize:13}}>{feedRecoveryText(language,"cancel")}</Text></Pressable>:null}</View></View>:null}
-          {mediaMode && uid ? <MediaPostComposer key={uid} libraryOnly userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async postId => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { if (viewer.current.focused) haptic("publication"); setMessage(reelEditorText(language,"publishedSafety")); void load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || publicationBlocked || pending.post || !draft.trim() || !pollValid} onPress={() => void publish()}>{feedCopy(pending.post?"checking":"publish")}</Button>}
+          {mediaMode && uid ? <MediaPostComposer key={uid} libraryOnly userId={uid} enabled={canWrite} caption={draft} location={location} token={token} onRefresh={() => load()} onPublished={async postId => { closePublishedComposer(draft, location); setDraft(current => current === draft ? "" : current); setLocationDraft(current=>current.owner===uid&&current.text===location?{owner:uid,text:"",open:false}:current); if (viewer.current.scope === scope && viewer.current.canRead) { if (viewer.current.focused) haptic("publication"); setMessage(reelEditorText(language,"publishedSafety")); void load(); } }} /> : <Button style={{ minHeight: 44, borderRadius: 999, alignSelf: "flex-end", paddingHorizontal: 24 }} disabled={!canWrite || publicationBlocked || pending.post || pending["publication-recovery"] || !draft.trim() || !pollValid} onPress={() => void publish()}>{feedCopy(pending.post?"checking":"publish")}</Button>}
         </View>}
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
