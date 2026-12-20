@@ -85,3 +85,15 @@ technical decoded-source receipt. It neither enqueues nor approves a Reel.
 The offline pilot workflow generates and decodes actual MP4s with and without
 audio. It also rejects damaged video and changed storage/auth scope without
 Mux, production credentials or member media.
+
+
+## Typed inspected source receipt
+
+The separate review-only registry candidate records explicit Reel-specific
+processing consent and a service-only inspection receipt, after matching the
+current staged object and rechecking account status. It leaves legacy Feed
+identity intact and never charges a second intake slot. Its registry is an
+internal reference, not a current viewing grant or publish decision. No active
+worker claims this type of receipt yet. Erasure must reconcile the receipt
+before deleting the owner-linked draft, and a future worker must recheck
+withdrawal and media/version validity at every step.

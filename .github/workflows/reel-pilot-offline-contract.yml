@@ -10,8 +10,10 @@ on:
       - 'scripts/*reel*pilot*.mjs'
       - 'lib/hoopreels/**'
       - 'supabase/candidates/hoopreels_private_draft_intake_review_only.sql'
+      - 'supabase/candidates/hoopreels_direct_subject_registry_review_only.sql'
       - 'scripts/test-direct-reel-*.mjs'
       - 'scripts/test-private-reel-draft-intake-isolated.mjs'
+      - 'scripts/test-private-reel-subject-registry-isolated.mjs'
       - 'apps/mobile/src/native/directReelDraftStaging.ts'
       - 'apps/mobile/scripts/direct-reel-draft-staging.test.mjs'
 permissions:
@@ -39,7 +41,7 @@ jobs:
       - name: Verify private draft intake and cleanup without a provider
         env:
           HOOPCHECK_DISPOSABLE_PGLITE_MODULE: ${{ github.workspace }}/docs/hoopreels-pilot-intake-projection-review/node_modules/@electric-sql/pglite/dist/index.js
-        run: node --test scripts/test-private-reel-draft-intake-isolated.mjs scripts/test-direct-reel-raw-cleanup.mjs
+        run: node --test scripts/test-private-reel-draft-intake-isolated.mjs scripts/test-direct-reel-raw-cleanup.mjs scripts/test-private-reel-subject-registry-isolated.mjs
       - name: Decode locally generated private Reel clips without provider access
         run: |
           if ! command -v ffmpeg || ! command -v ffprobe; then
