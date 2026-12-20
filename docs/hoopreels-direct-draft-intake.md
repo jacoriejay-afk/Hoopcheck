@@ -202,3 +202,34 @@ Do not enable the operator until the isolated exact Storage operations,
 protected runner/credential binding, and exact cleanup pathway are verified.
 Do not equate development environment identity with test-asset pricing and
 do not run a paid fallback. This is not a production moderation rule change.
+
+### Hosted Storage rehearsal (no Mux calls)
+
+`scripts/rehearse-direct-reel-storage.mjs` is the standalone acceptance
+operator for one named synthetic fixture. Run it only on the isolated project
+from a trusted, reviewed operator environment. Supply the verified isolated
+service binding and public key plus the approved synthetic owner, outsider,
+and draft IDs. Use short-lived, separately issued Auth sessions for the
+two disposable accounts; don't pass credentials on the command line or in
+chat. The operator checks Auth identity, live Storage ownership restrictions,
+exact bytes and explicit processing consent. It does not turn on any gates,
+record the worker's inspection attestation, dispatch processing, or change
+the project or bucket configuration.
+
+1. `preflight` requires exact complete version listing of that empty key.
+   Reconcile the disposable pilot settings and approve this exact fixture
+   before staging. Lock down the service credential and prove the version API
+   is supported before any live upload.
+2. `stage` generates a one-second synthetic MP4, verifies it locally, then
+   attempts a bounded, signed upload. Unauthorized writes and private reads
+   must be refused; exact owner confirmation, server readback and consent
+   must succeed. On ambiguous failure the operator withdraws instead of
+   replaying the upload.
+3. `withdraw`, wait for the existing 15-minute in-flight upload window, then
+   `cleanup`. Require a version-only removal and complete absence; no
+   current-version or path-only fallback. An unsupported or ambiguous
+   response stays held rather than reporting cleanup.
+4. Separately verify that fixture access gates are restored and disposable
+   Auth identities are removed by the authorized isolated fixture owner.
+
+No live test is evidenced by this operator script or its local tests.
