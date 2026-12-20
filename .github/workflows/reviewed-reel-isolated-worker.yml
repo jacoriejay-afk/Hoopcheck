@@ -13,6 +13,7 @@ on:
           - direct-upload
           - direct-resume
           - direct-moderation
+          - direct-cleanup
       post_id:
         description: Independently approved isolated synthetic post or direct Reel subject UUID
         type: string
@@ -48,6 +49,7 @@ jobs:
           OPERATION: ${{ inputs.operation }}
           APPROVED_DIRECT_REEL_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID }}
           DIRECT_STORAGE_VERSION_ACCEPTED: ${{ vars.HOOPREELS_DIRECT_STORAGE_VERSION_ACCEPTED }}
+          DIRECT_CLEANUP_APPROVED: ${{ vars.HOOPREELS_ISOLATED_DIRECT_CLEANUP_APPROVED }}
           DIRECT_MUX_BUDGET_APPROVED: ${{ vars.HOOPREELS_DIRECT_MUX_BUDGET_APPROVED }}
           APPROVED_POST_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_POST_ID }}
           ISOLATED_ACCEPTED: ${{ vars.HOOPREELS_ISOLATED_SCHEMA_ACCEPTED }}
@@ -57,6 +59,11 @@ jobs:
           test "$ISOLATED_ACCEPTED" = true
           test "$PROVIDER_APPROVED" = true
           case "$OPERATION" in
+            direct-cleanup)
+              test -n "$APPROVED_DIRECT_REEL_ID"
+              test "$POST_ID" = "$APPROVED_DIRECT_REEL_ID"
+              test "$DIRECT_CLEANUP_APPROVED" = true
+              ;;
             direct-*)
               test -n "$APPROVED_DIRECT_REEL_ID"
               test "$POST_ID" = "$APPROVED_DIRECT_REEL_ID"
@@ -86,6 +93,8 @@ jobs:
           HOOPREELS_DIRECT_REVIEWED_WORKER_ENABLED: ${{ startsWith(inputs.operation, 'direct-') }}
           HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID }}
           HOOPREELS_DIRECT_STORAGE_VERSION_ACCEPTED: ${{ vars.HOOPREELS_DIRECT_STORAGE_VERSION_ACCEPTED }}
+          HOOPREELS_ISOLATED_DIRECT_CLEANUP_APPROVED: ${{ vars.HOOPREELS_ISOLATED_DIRECT_CLEANUP_APPROVED }}
+          HOOPREELS_ISOLATED_APPROVED_MUX_ENVIRONMENT_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_MUX_ENVIRONMENT_ID }}
           HOOPREELS_DIRECT_MUX_BUDGET_APPROVED: ${{ vars.HOOPREELS_DIRECT_MUX_BUDGET_APPROVED }}
           HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF: ${{ vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF }}
           HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED: ${{ vars.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED }}
@@ -128,12 +137,15 @@ jobs:
             direct-*) export HOOPREELS_ISOLATED_AUTO_PUBLISH=false ;;
           esac
           receipt="$(node scripts/run-reviewed-reel-worker.mjs "$OPERATION" "$POST_ID")"
+          if [ "$receipt" = 'reel_worker: direct_provider_cleanup_verified' ]; then
+            test "$OPERATION" = direct-cleanup
+          fi
           if [ "$receipt" = 'reel_worker: machine_approved' ]; then
             test "$HOOPREELS_ISOLATED_AUTO_PUBLISH" = true
             test "$OPERATION" = moderation
           fi
           case "$receipt" in
-            'reel_worker: transferred'|'reel_worker: processing'|'reel_worker: moderation_submitted'|'reel_worker: human_review'|'reel_worker: flagged'|'reel_worker: machine_approved')
+            'reel_worker: transferred'|'reel_worker: processing'|'reel_worker: moderation_submitted'|'reel_worker: human_review'|'reel_worker: flagged'|'reel_worker: machine_approved'|'reel_worker: direct_provider_cleanup_verified')
               printf '%s\n' "$receipt" ;;
             *)
               echo '::error::No accepted isolated Reel worker receipt; reconcile before retrying.'

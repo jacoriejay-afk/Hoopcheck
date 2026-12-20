@@ -15,7 +15,7 @@ const store="hoopreels-private-drafts",uploadId="testUpload123",assetId="testAss
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const key="e30."+Buffer.from(JSON.stringify({ref:isolatedProjectRef,role:"service_role"})).toString("base64url")+".synthetic";
 function environment(){
- return {HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"true",HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID:reelId,HOOPREELS_DIRECT_REVIEWED_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",
+ return {MUX_TOKEN_ID:"syntheticToken",MUX_TOKEN_SECRET:"syntheticSecret",HOOPREELS_ISOLATED_APPROVED_MUX_ENVIRONMENT_ID:"FixtureTestEnv",HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"true",HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID:reelId,HOOPREELS_DIRECT_REVIEWED_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",
  NEXT_PUBLIC_SUPABASE_URL:isolatedProjectOrigin,HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL:isolatedProjectOrigin,HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF:isolatedProjectRef,SUPABASE_SERVICE_ROLE_KEY:key};
 }
 function fixture(bytes){
@@ -24,12 +24,22 @@ function fixture(bytes){
   storage_version:"exact-version",storage_updated_at:"2026-12-20T14:00:00.000Z"};
  const state={receipt:null,allow:true},calls=[],env=environment();
  const options={env,reelId,mode:"upload",
+  verifyProviderIdentity:async({authorizedEnvironmentId})=>authorizedEnvironmentId,
   readExact:async binding=>{calls.push("read_exact");return {binding,bytes};},
   createClient:(origin,credential)=>{
    assert.equal(origin,isolatedProjectOrigin);assert.equal(credential,key);
    return {storage:{async getBucket(name){assert.equal(name,store);return {data:{id:store,public:false}};}},
     async rpc(name,args){
      assert.equal(args.p_reel,reelId);assert.equal(args.p_post,undefined);
+     if(name==="bind_direct_reel_mux_test_environment"){
+      calls.push("bind_environment");
+      assert.deepEqual(args,{p_reel:reelId,p_fence:fence,p_project:"FixtureTestEnv"});
+      return {data:state.allow&&state.receipt?.state==="claimed"&&state.bind!==false};
+     }
+     if(name==="verify_direct_reel_mux_test_environment"){
+      assert.equal(args.p_project,"FixtureTestEnv");
+      return {data:state.allow&&state.bind!==false};
+     }
      if(name==="claim_reviewed_direct_reel_work"){
       calls.push("claim");
       if(!state.allow||state.receipt)return {data:null};
@@ -75,6 +85,11 @@ test("a real synthetic private MP4 uses typed leases, one provider upload, and m
   assert.equal(await runReviewedDirectReel({...d.options,mode:"moderation"}),"moderation_submitted");
   assert.equal(await runReviewedDirectReel({...d.options,mode:"moderation"}),"human_review");
   assert.equal(d.calls.filter(x=>x==="provider_create").length,1);
+  assert.ok(d.calls.indexOf("bind_environment")<d.calls.indexOf("provider_create"));
+  const independent=fixture(bytes);
+  independent.state.bind=false;
+  await assert.rejects(runReviewedDirectReel(independent.options));
+  assert.equal(independent.calls.includes("provider_create"),false);
   assert.equal(d.calls.filter(x=>x==="provider_transfer").length,1);
   assert.equal(d.calls.filter(x=>x==="provider_moderate").length,1);
   assert.equal(d.state.receipt.state,"human_review");
@@ -156,4 +171,32 @@ test("decoded videos over ten seconds cannot reserve a provider call",async()=>{
   await assert.rejects(runReviewedDirectReel(d.options));
   assert.deepEqual(d.calls,["claim","read_exact"]);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("isolated cleanup uses only exact provider project, Reel and service-only lease RPCs",async()=>{
+ const {runReviewedDirectMuxCleanup}=await import("../lib/hoopreels/direct-reviewed-mux-cleanup.mjs");
+ const env={...environment(),HOOPREELS_ISOLATED_DIRECT_CLEANUP_APPROVED:"true",HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"false"};
+ const lease={reel_id:reelId,project_binding:"FixtureTestEnv"}, proof={asset:"absent_confirmed"},calls=[];
+ const f={env,reelId,
+  createClient:(origin,k)=>{assert.equal(origin,isolatedProjectOrigin);assert.equal(k,key);return {async rpc(name,args){
+   calls.push(name);assert.equal(args.p_reel,reelId);assert.equal(args.p_project,"FixtureTestEnv");
+   if(name.startsWith("claim"))return {data:lease};
+   assert.deepEqual(args.p_lease,lease);
+   if(name.startsWith("confirm"))assert.equal(args.p_proof,proof);
+   return {data:true};
+  }};},
+  cleanup:async({db,authorizedEnvironmentId})=>{
+   assert.equal(authorizedEnvironmentId,"FixtureTestEnv");
+   assert.equal(await db.claim(draft),null);
+   assert.deepEqual(await db.claim(reelId),lease);
+   assert.equal(await db.verify({...lease,project_binding:"fixturetestenv"}),false);
+   assert.equal(await db.verify(lease),true);
+   assert.equal(await db.confirm(lease,proof),true);
+   return {state:"provider_cleanup_confirmed"};
+  },
+ };
+ assert.equal(await runReviewedDirectMuxCleanup(f),"direct_provider_cleanup_verified");
+ assert.deepEqual(calls,["claim_direct_reel_mux_withdrawal","verify_direct_reel_mux_withdrawal","confirm_direct_reel_mux_withdrawal"]);
+ assert.equal(await runReviewedDirectMuxCleanup({...f,env:{...env,HOOPREELS_ISOLATED_DIRECT_CLEANUP_APPROVED:"false"},
+  createClient:()=>assert.fail("unapproved cleanup may not construct a client")}),"held");
 });

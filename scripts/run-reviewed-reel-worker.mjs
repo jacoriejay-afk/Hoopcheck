@@ -1,9 +1,11 @@
 // Explicit one-operation host entry point; no scheduler or automatic retry.
 import {pathToFileURL} from "node:url";
 import {runReviewedDirectReel} from "../lib/hoopreels/direct-reviewed-worker.mjs";
+import {runReviewedDirectMuxCleanup} from "../lib/hoopreels/direct-reviewed-mux-cleanup.mjs";
 import {isolatedProjectOrigin,isolatedWorkerBindingMatches} from "../lib/server/isolated-worker-project.mjs";
 import {createReviewedReelProvider,downloadReviewedReel,runReviewedReelUpload,advanceReviewedReelModeration} from "../lib/hoopreels/reviewed-media-worker.mjs";
 export async function run({env=process.env,mode,postId,createClient,providerFactory=createReviewedReelProvider}={}){
+ if(mode==="direct-cleanup")return runReviewedDirectMuxCleanup({env,reelId:postId,createClient});
  if(["direct-upload","direct-resume","direct-moderation"].includes(mode)){
   if(env.HOOPREELS_DIRECT_MUX_BUDGET_APPROVED!=="true"||
    env.HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID!==postId)return "held";

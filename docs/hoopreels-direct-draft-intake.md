@@ -233,3 +233,28 @@ the project or bucket configuration.
    Auth identities are removed by the authorized isolated fixture owner.
 
 No live test is evidenced by this operator script or its local tests.
+
+### Isolated withdrawal fence (not enabled)
+
+The additional withdrawal schema is installed in the replacement isolated
+project with processing/publication still off, after a rollback rehearsal
+confirmed operator-only permissions and no jobs or receipts. A direct Mux
+allocation must first bind its immutable worker fence to the exact
+case-sensitive HoopCheck Test environment ID returned by authenticated
+`whoami`. Processing and moderation recheck that binding, eligibility and
+withdrawal. The separately authorized `direct-cleanup` operator uses the
+same protected workflow mutex; cleanup itself remains disabled unless
+explicitly approved. It does not create assets or jobs and does not need to
+keep processing enabled. Its SQL lease requires both worker switches and
+publication off, and a withdrawn draft with exact known provider IDs.
+
+For a real rehearsal, first verify isolated GitHub environment access,
+Storage exact-version operations, the one-subject test authorization and
+credential environment/permissions. The pre-merge candidate is not eligible
+for the existing main-only protected workflow without an independently
+authorized trusted runner. Do not use a PR job with secrets or a fallback
+production credential. Terminal Mux Robots receipts may remain under the
+provider's retention policy; success requires zero active jobs and exact
+asset absence. A lost provider acknowledgement is a reconciliation state,
+not permission to allocate again or to assert deletion. This verifies no
+live playback or provider cleanup and does not activate any production mode.
