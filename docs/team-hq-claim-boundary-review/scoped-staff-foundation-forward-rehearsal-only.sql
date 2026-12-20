@@ -314,12 +314,25 @@ CREATE FUNCTION private.team_hq_scoped_reply_submit(p_directory text,p_club uuid
  IF p_directory='men' THEN
   PERFORM 1 FROM public.reviews WHERE id=p_review AND team_id=p_club AND status='approved' AND private.hoopfeed_share_sender_unblocked(author_id) IS TRUE FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
-  INSERT INTO private.team_hq_scoped_review_replies(claim_id,responder_id,men_review_id,body) VALUES(c,a,p_review,btrim(p_body)) RETURNING id INTO r;
+  INSERT INTO private.team_hq_scoped_review_replies(claim_id,responder_id,men_review_id,body) VALUES(c,a,p_review,btrim(p_body)) ON CONFLICT (men_review_id) DO NOTHING RETURNING id INTO r;
+  IF r IS NULL THEN
+   SELECT rr.id INTO r FROM private.team_hq_scoped_review_replies rr
+    WHERE rr.men_review_id=p_review AND rr.claim_id=c AND rr.responder_id=a
+    AND rr.body=btrim(p_body) AND rr.state='pending' FOR SHARE;
+  END IF;
  ELSE
   PERFORM 1 FROM public.womens_team_reviews WHERE id=p_review AND womens_team_id=p_club AND status='approved' AND private.hoopfeed_share_sender_unblocked(author_id) IS TRUE FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable' USING ERRCODE='42501'; END IF;
-  INSERT INTO private.team_hq_scoped_review_replies(claim_id,responder_id,women_review_id,body) VALUES(c,a,p_review,btrim(p_body)) RETURNING id INTO r;
+  INSERT INTO private.team_hq_scoped_review_replies(claim_id,responder_id,women_review_id,body) VALUES(c,a,p_review,btrim(p_body)) ON CONFLICT (women_review_id) DO NOTHING RETURNING id INTO r;
+  IF r IS NULL THEN
+   SELECT rr.id INTO r FROM private.team_hq_scoped_review_replies rr
+    WHERE rr.women_review_id=p_review AND rr.claim_id=c AND rr.responder_id=a
+    AND rr.body=btrim(p_body) AND rr.state='pending' FOR SHARE;
+  END IF;
  END IF;
+ -- Lost confirmations may recover only the exact pending submission under
+ -- the still-authorized claim and actor. Never overwrite an existing reply.
+ IF r IS NULL THEN RAISE EXCEPTION 'Reply already exists' USING ERRCODE='23505'; END IF;
  RETURN jsonb_build_object('id',r,'directory',p_directory,'clubId',p_club,'reviewId',p_review,'state','pending');
  END $fn$;
 

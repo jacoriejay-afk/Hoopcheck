@@ -322,7 +322,14 @@
       "integrate/open-close-choreography": false,
       "docs/hoopchat-perfection-contracts": false,
       "review/hoopchat-request-expiry": false,
-      "integrate/hoopchat-request-review": false
+      "integrate/hoopchat-request-review": false,
+      "draft/first-party-interaction-event-dictionary": false,
+      "draft/club-reply-seat-views-review": false,
+      "integrate/independent-review-drafts": false,
+      "draft/player-market-private-scout-board": false,
+      "draft/club-roster-confirmation-policy": false,
+      "draft/profile-story-highlights-privacy": false,
+      "fix/private-ios-push-acceptance": false
     }
   }
 }
