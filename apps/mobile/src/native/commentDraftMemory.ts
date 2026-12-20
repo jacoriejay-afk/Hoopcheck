@@ -3,6 +3,10 @@ export const COMMENT_DRAFT_LIMIT=12;
 export const COMMENT_DRAFT_WARNING_MS=3*24*60*60*1000;
 type Entry={text:string;expiresAt:number};
 export type CommentDrafts={owner:string;entries:ReadonlyMap<string,Entry>};
+// Native timers use signed 32-bit millisecond delays; a 30-day TTL exceeds that range.
+export function commentDraftExpiryDelay(expiry:number, now:number):number {
+  return Math.max(1,Math.min(24*60*60*1000,expiry-now));
+}
 export function isExpiredCommentDraft(entry: Entry, now = Date.now()): boolean {
   return entry.expiresAt <= now;
 }

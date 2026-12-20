@@ -103,7 +103,7 @@ import { useActiveScreen } from "../src/native/useActiveScreen";
 import {useFeedPolicyFocus} from "../src/native/useFeedPolicyFocus";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useNativeDraft } from "../src/native/drafts";
-import { changeCommentDraft, clearConfirmedCommentDraft, COMMENT_DRAFT_LIMIT, COMMENT_DRAFT_WARNING_MS, isExpiredCommentDraft, pruneCommentDrafts } from "../src/native/commentDraftMemory";
+import { changeCommentDraft, clearConfirmedCommentDraft, COMMENT_DRAFT_LIMIT, COMMENT_DRAFT_WARNING_MS, commentDraftExpiryDelay, isExpiredCommentDraft, pruneCommentDrafts } from "../src/native/commentDraftMemory";
 import {useCommentDrafts} from "../src/native/useCommentDrafts";
 import { useNetwork, requireOnline } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
@@ -301,7 +301,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   useEffect(()=>{
     if(!commentDraftOwner||drafts.owner!==commentDraftOwner||!drafts.entries.size)return;
     const expiry=Math.min(...Array.from(drafts.entries.values(),entry=>entry.expiresAt));
-    const timer=setTimeout(()=>setDrafts(current=>current.owner===commentDraftOwner?pruneCommentDrafts(current,commentDraftOwner,Date.now()):current),Math.max(1,expiry-Date.now()));
+    let timer:ReturnType<typeof setTimeout>;
+    const schedule=()=>{
+      timer=setTimeout(()=>{
+        const timestamp=Date.now();
+        if(timestamp<expiry){schedule();return;}
+        setDrafts(current=>current.owner===commentDraftOwner?pruneCommentDrafts(current,commentDraftOwner,timestamp):current);
+      },commentDraftExpiryDelay(expiry,Date.now()));
+    };
+    schedule();
     return ()=>clearTimeout(timer);
   },[commentDraftOwner,drafts,setDrafts]);
   const [comments, setComments] = useState<{ owner: string; values: Record<string, CommentPage> }>({ owner: "", values: {} });
@@ -980,7 +988,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
             {canWrite&&(draftStorageStatus==="read-error"||draftStorageStatus==="write-error")?<View accessibilityLiveRegion="polite"><Text style={textStyle}>{ft("Draft could not be saved on this device. Try again.")}</Text><Button secondary onPress={retryDraftStorage}>{ft("Retry")}</Button></View>:null}
             {draftLimitReached&&canWrite?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("You have 12 comment drafts. Finish or discard one before starting another.")}</Text>:null}
-            {draftEntry&&canWrite?<View><Button secondary onPress={()=>editDraft(post.id,Date.now(),()=>"")}>{ft("Discard draft")}</Button>{draftEntry.expiresAt-Date.now()<=COMMENT_DRAFT_WARNING_MS?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("This draft expires in 3 days or less.")}</Text>:null}</View>:null}
+            {draftEntry&&canWrite?<View><Button secondary onPress={()=>editDraft(post.id,Date.now(),()=>"")}>{ft("Discard draft")}</Button>{draftEntry.expiresAt-now<=COMMENT_DRAFT_WARNING_MS?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("This draft expires in 3 days or less.")}</Text>:null}</View>:null}
             <View accessibilityLabel="Quick emoji replies" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
               {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!commentDraftWritable||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(post.id,Date.now(),current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
             </View>

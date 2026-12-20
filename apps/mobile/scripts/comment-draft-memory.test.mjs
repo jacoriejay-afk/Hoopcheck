@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changeCommentDraft, clearConfirmedCommentDraft, emptyCommentDrafts, pruneCommentDrafts, COMMENT_DRAFT_TTL_MS } from "../src/native/commentDraftMemory.ts";
+import { changeCommentDraft, clearConfirmedCommentDraft, emptyCommentDrafts, pruneCommentDrafts, commentDraftExpiryDelay, COMMENT_DRAFT_TTL_MS } from "../src/native/commentDraftMemory.ts";
 test("comment drafts are isolated by owner and thread; stale writes cannot switch owner",()=>{
  const a=changeCommentDraft(emptyCommentDrafts("a"),"a","first",0,()=>"only for first");
  assert.equal(a.entries.get("first")?.text,"only for first");
@@ -28,4 +28,12 @@ test("draft retention expires, bounds storage and rejects oversized edits",()=>{
  assert.equal(state.entries.get("12"),undefined);
  assert.equal(changeCommentDraft(state,"a","11",14,()=>"x".repeat(1001)),state);
  assert.equal(pruneCommentDrafts(state,"a",COMMENT_DRAFT_TTL_MS+13).entries.size,0);
+});
+
+test("long draft TTL never overflows native timers and uses the exact final deadline",()=>{
+ const day=24*60*60*1000;
+ assert.equal(commentDraftExpiryDelay(COMMENT_DRAFT_TTL_MS,0),day);
+ assert.equal(commentDraftExpiryDelay(COMMENT_DRAFT_TTL_MS,COMMENT_DRAFT_TTL_MS-250),250);
+ assert.equal(commentDraftExpiryDelay(COMMENT_DRAFT_TTL_MS,COMMENT_DRAFT_TTL_MS),1);
+ assert.equal(commentDraftExpiryDelay(COMMENT_DRAFT_TTL_MS,COMMENT_DRAFT_TTL_MS+1),1);
 });
