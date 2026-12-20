@@ -260,3 +260,20 @@ provider's retention policy; success requires zero active jobs and exact
 asset absence. A lost provider acknowledgement is a reconciliation state,
 not permission to allocate again or to assert deletion. This verifies no
 live playback or provider cleanup and does not activate any production mode.
+
+### Ambiguous provider acknowledgements
+
+Do not dispatch the paid Test path solely on a clean happy-path fixture. A lost
+provider acknowledgement in `creating`, `transferring`, `transferred` or
+`moderation_creating` is not authorization to repeat a POST, submit a second
+moderation job or treat an empty inventory as proof.
+
+The read-only reconciliation candidate uses a service-only exact SQL snapshot
+after withdrawal, stopped processing/publication and a 15-minute in-flight
+quarantine. The private binding, durable work fence, source version and digest
+must agree. The planner requires a fresh matching snapshot before and after
+each exact provider read, a complete bounded inventory and positive ownership
+proof. Its outputs are evidence only, not mutating cleanup leases. It cannot
+authorize provider deletion or release activation. The exact partial-state
+cleanup action/terminal proof must be reviewed and verified before any approved
+live pilot.

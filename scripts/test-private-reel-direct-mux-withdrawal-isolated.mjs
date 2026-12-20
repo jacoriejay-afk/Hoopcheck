@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const worker=readFileSync(new URL("../supabase/candidates/hoopreels_direct_worker_review_only.sql",import.meta.url),"utf8");
 const withdrawal=readFileSync(new URL("../supabase/candidates/hoopreels_direct_mux_withdrawal_review_only.sql",import.meta.url),"utf8");
+const snapshot=readFileSync(new URL("../supabase/candidates/hoopreels_direct_mux_partial_snapshot_review_only.sql",import.meta.url),"utf8");
 const subjects=readFileSync(new URL("../supabase/candidates/hoopreels_direct_subject_registry_review_only.sql",import.meta.url),"utf8");
 const candidate=readFileSync(new URL("../supabase/candidates/hoopreels_private_draft_intake_review_only.sql",import.meta.url),"utf8");
 const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@electric-sql/pglite");
 const OWNER="0f7beccd-4498-4ab8-830a-37ad1e4a2ad5", OTHER="aa7beccd-4498-4ab8-830a-37ad1e4a2ad5";
 const DRAFT="1f7beccd-4498-4ab8-830a-37ad1e4a2ad5", SECOND="2f7beccd-4498-4ab8-830a-37ad1e4a2ad5", THIRD="3f7beccd-4498-4ab8-830a-37ad1e4a2ad5";
 const OBJECT="4f7beccd-4498-4ab8-830a-37ad1e4a2ad5", BUCKET="hoopreels-private-drafts";
-for(const stage of ["issued","moderated"]) test("direct withdrawal at "+stage+" uses exact service-only leases and durable terminal proofs",async()=>{
+for(const stage of ["issued","moderated","creating","transferring","transferred","moderation_creating"]) test("direct withdrawal at "+stage+" uses exact service-only leases and durable terminal proofs",async()=>{
  const db=new PGlite();
  try{
  await db.exec(`
@@ -47,6 +48,7 @@ for(const stage of ["issued","moderated"]) test("direct withdrawal at "+stage+" 
  await db.exec(worker);
  await db.exec("alter table hoopcheck_reel_submission_private.config add column publication_enabled boolean not null default false");
  await db.exec(withdrawal);
+ await db.exec(snapshot);
  const set=(k,v)=>db.query("select set_config($1,$2,false)",["fixture."+k,v]);
  const as=async(id,role="authenticated")=>{await db.exec("reset role");await set("uid",id);await set("claims",JSON.stringify({role}));await set("active","yes");await set("mfa","yes");await set("entitled","yes");await db.exec(role==="anon"?"set role anon":role==="service_role"?"set role service_role":"set role authenticated");};
  const count=async()=>{await db.exec("reset role");return (await db.query("select accepted_count from hoopcheck_reel_submission_private.owner_pilot_intake")).rows[0].accepted_count;};
@@ -115,13 +117,16 @@ for(const stage of ["issued","moderated"]) test("direct withdrawal at "+stage+" 
  assert.equal(await bind(lease.fence,"isolated-b"),false);
  assert.equal(await take(),null);
  assert.equal(await advance(lease.fence,"claimed","creating",hash),true);
- if(stage==="moderated"){
+ if(["transferring","transferred","moderation_creating","moderated"].includes(stage)){
    assert.equal(await advance(lease.fence,"creating","issued","testUpload123"),true);
    assert.equal(await advance(lease.fence,"issued","transferring"),true);
-   assert.equal(await advance(lease.fence,"transferring","transferred"),true);
-   assert.equal(await advance(lease.fence,"transferred","moderation_creating","testAsset123","testPlayback123"),true);
-   assert.equal(await advance(lease.fence,"moderation_creating","moderation_submitted","rjob_test123"),true);
  }
+ if(["transferred","moderation_creating","moderated"].includes(stage))
+   assert.equal(await advance(lease.fence,"transferring","transferred"),true);
+ if(["moderation_creating","moderated"].includes(stage))
+   assert.equal(await advance(lease.fence,"transferred","moderation_creating","testAsset123","testPlayback123"),true);
+ if(stage==="moderated")
+   assert.equal(await advance(lease.fence,"moderation_creating","moderation_submitted","rjob_test123"),true);
  await as(OTHER); await assert.rejects(take(),deny); await assert.rejects(verifyBinding(),deny);
  assert.equal((await db.query("select public.withdraw_my_direct_reel_draft($1) r",[DRAFT])).rows[0].r,false);
  await as(OWNER); await assert.rejects(check({}),deny); await assert.rejects(finish({},{}),deny);
@@ -129,6 +134,28 @@ for(const stage of ["issued","moderated"]) test("direct withdrawal at "+stage+" 
  await as(OWNER,"service_role"); assert.equal(await verifyBinding(),false,"owner withdrawal revokes provider boundary"); assert.equal(await take(),null);
  await db.exec("reset role; update hoopcheck_reel_submission_private.config set worker_enabled=false,direct_worker_enabled=false");
  await as(OWNER,"service_role");
+ const partial=(project="Isolated-A")=>db.query("select public.inspect_direct_reel_mux_partial($1,$2) r",[id,project]).then(r=>r.rows[0].r);
+ assert.equal(await partial(),null,"requiring in-flight quiescence");
+ await db.exec("reset role; update hoopcheck_reel_submission_private.direct_drafts set withdrawn_at=clock_timestamp()-interval '16 minutes'");
+ await as(OWNER);await assert.rejects(partial(),deny);
+ await as(OWNER,"service_role");
+ assert.equal(await partial("Isolated-B"),null,"exact provider scope required");
+ const recovered=await partial();
+ if(!["issued","moderated"].includes(stage)){
+   assert.equal(recovered.state,stage);assert.equal(recovered.operator_quiescent,true);
+   assert.equal(recovered.upload_id,stage==="creating"?null:"testUpload123");
+   assert.equal(recovered.asset_id,stage==="moderation_creating"?"testAsset123":null);
+   assert.equal(recovered.moderation_id,null);
+   assert.equal(await take(),null,"partial observation is not a mutating cleanup lease");
+   assert.deepEqual(await partial(),recovered,"read-only snapshot repeats immutably");
+   return;
+ }
+ if(stage==="issued"){
+   assert.equal(recovered.state,"creating");assert.equal(recovered.upload_id,null);
+   assert.equal(recovered.reel_id,id);assert.equal(recovered.fence,lease.fence);assert.equal(recovered.operator_quiescent,true);
+   assert.deepEqual(await partial(),recovered,"read-only cannot allocate or change the lease");
+   assert.equal(await take(),null,"observation alone does not authorize a delete");
+ }else assert.equal(recovered,null,"terminal work uses the existing cleanup lease");
  if(stage==="issued"){
    assert.equal(await take(),null,"creating ambiguity cannot be cleaned");
    assert.equal(await advance(lease.fence,"creating","issued","testUpload123"),true,"acknowledge exact issued identity despite withdrawal");
