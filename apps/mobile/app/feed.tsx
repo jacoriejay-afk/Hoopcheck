@@ -134,7 +134,7 @@ function FeedCommentPanel({open,title,closeLabel,onClose,children}:{open:boolean
 }
 type FeedBlockState = {owner:string;ids:string[];ready:boolean;failed:boolean;version:number};
 const unverifiedBlocks:FeedBlockState = {owner:"",ids:[],ready:false,failed:false,version:-1};
-type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string };
+type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string; retryOffset?:number };
 export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
   const theme = useEntryTheme();
   const haptic = useHaptics();
@@ -317,7 +317,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [commentPanel, setCommentPanel] = useState<{scope:string;postId:string}|null>(null);
 
   const commentEpoch = useRef(0);
-  const commentRequests = useRef(new Map<string, symbol>());
+  const commentRequests = useRef(new Map<string, {offset:number}>());
   useLayoutEffect(() => {
     commentEpoch.current++; commentRequests.current.clear();
     setOutboundComments({});
@@ -627,10 +627,10 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     const owner = uid;
 
     const epoch = commentEpoch.current;
-    const requestId = Symbol(postId);
+    const requestId = {offset};
     commentRequests.current.set(postId, requestId);
     const isCurrent = () => commentEpoch.current === epoch && commentRequests.current.get(postId) === requestId && viewer.current.uid === owner && viewer.current.scope === scope && viewer.current.canRead;
-    setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner && offset ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: true, error: "" } } }));
+    setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: previous.owner === owner ? previous.values[postId]?.more ?? false : false, offset: previous.owner === owner ? previous.values[postId]?.offset ?? 0 : 0, loading: true, error: "" } } }));
     try {
       const page = await readFeedComments(supabase, postId, offset, owner);
       if(!offset&&postId===linkedId&&sharedComment){
@@ -641,7 +641,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       }
       if (!isCurrent()) return;
       setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: offset && previous.owner === owner ? [...new Map([...(previous.values[postId]?.rows ?? []), ...page.comments].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) : page.comments, more: page.more, offset, loading: false, error: "" } } }));
-    } catch { if (isCurrent()) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: false, offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
+    } catch { if (isCurrent()) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: previous.owner === owner ? previous.values[postId]?.more ?? false : false, offset: previous.owner === owner ? previous.values[postId]?.offset ?? 0 : 0, retryOffset:offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
     finally { if(commentRequests.current.get(postId) === requestId) commentRequests.current.delete(postId); }
   }, [uid, canRead, focused, scope, linkedId, sharedComment]);
   useEffect(() => {
@@ -942,17 +942,30 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     void action(`comment:${post.id}`, async () => {
       const epoch=commentEpoch.current;
       try {
-        const published=await moderateFeedText(origin,await token(),"comment",commentDraft,post.id,firstPartyTextFormFetch,replyTarget?.id);
-        if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||!viewer.current.canRead)return;
+        const authorization=await token();
+        // Session lookup may yield while the thread closes, the owner changes,
+        // or a reply target stops being visible. Do not start a write then.
+        if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||
+          !viewer.current.canRead||!viewer.current.focused||replyContext.current.owner!==uid||
+          replyContext.current.scope!==scope||replyContext.current.postId!==post.id||!replyContext.current.canWrite||
+          (replyTarget&&!allowReplyIntent(replyContext.current,viewer.current,{owner:uid,scope,postId:post.id,id:replyTarget.id})))return;
+        const published=await moderateFeedText(origin,authorization,"comment",commentDraft,post.id,firstPartyTextFormFetch,replyTarget?.id);
         if(!published||published.author_id!==uid)throw new Error("Comment couldn’t be confirmed. Reopen Comments before retrying.");
+        // The draft store's exact entry and owner check protects newer edits.
+        // Retire a confirmed submission even if its old thread was closed.
         setDrafts(previous=>clearConfirmedCommentDraft(previous,uid,post.id,draftEntry));
+        if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||!viewer.current.canRead)return;
+        const interruptedRead=commentRequests.current.get(post.id);
         commentRequests.current.delete(post.id);
         setComments(previous=>{
           const current=previous.owner===uid?previous.values[post.id]:undefined;
           const rows=[...new Map([...(current?.rows??[]),{...published,profiles:{display_name:account?.user.displayName??""}}].map(row=>[row.id,row])).values()].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
           return {owner:uid,values:{...(previous.owner===uid?previous.values:{}),[post.id]:{rows,more:current?.more??false,offset:current?.offset??0,loading:false,error:""}}};
         });
-        setReply(current=>current&&current.owner===uid&&current.id===replyTarget?.id?null:current);
+        setReply(current=>current&&current.owner===uid&&current.postId===post.id&&current.id===replyTarget?.id?null:current);
+        // A pending page is invalidated above, so replay that exact read
+        // after confirmation rather than silently advancing/skipping it.
+        if(interruptedRead&&viewer.current.focused)void loadComments(post.id,interruptedRead.offset);
       } finally {
         if(commentEpoch.current===epoch)setOutboundComments(previous=>{
           if(previous[post.id]?.id!==id)return previous;
@@ -967,7 +980,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       {post ? <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
             {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
-            {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.rows.length?page.offset:0)}>{ft("Try again")}</Button></View> : null}
+            {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.retryOffset??0)}>{ft("Try again")}</Button></View> : null}
             {page && !page.loading && !page.error && !page.rows.length ? <Text style={{ color: theme.muted }}>{feedCopy("commentsEmpty")}</Text> : checkRows.map(comment => <View key={comment.id} style={{ marginStart: comment.depth * 8, paddingStart: comment.depth ? 8 : 0, borderStartWidth: comment.depth ? 2 : 0, borderColor: theme.border,backgroundColor:sharedComment===comment.id?theme.chip:undefined }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name||"HoopCheck member"}`} disabled={!canWrite} delayLongPress={420} onPress={()=>selectCommentReply(comment)} onLongPress={()=>selectCommentReply(comment)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/></Pressable><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text>{findReplyGif(comment.body)?<ReplyGif body={comment.body}/>:<Text style={textStyle}>{socialText(comment.body)}</Text>}</View></View>{commentMedia.visible.includes(comment.id)&&<Pressable accessibilityRole="button" style={touch} onPress={()=>commentMedia.opened?.id===comment.id?commentMedia.close():commentMedia.open(comment.id)}>
               <Text style={linkStyle}>{commentMedia.opened?.id===comment.id?"Close attachment":"View attachment"}</Text></Pressable>}
             {commentMedia.opened?.id===comment.id&&(commentMedia.opened.uri?
@@ -979,7 +992,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               {commentChecks.failure===comment.id&&<Text accessibilityLiveRegion="polite" style={textStyle}>Check not confirmed.</Text>}
             </View>}<Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} disabled={!canWrite} onPress={()=>selectCommentReply(comment)} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
             {page?.loading && page.rows.length ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{feedCopy("commentsLoading")}</Text>:null}
-            {page?.more ? <Button secondary disabled={page.loading} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
+            {page?.more ? <Button secondary disabled={page.loading||Boolean(page.error)} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
             {canWrite&&(draftStorageStatus==="read-error"||draftStorageStatus==="write-error")?<View accessibilityLiveRegion="polite"><Text style={textStyle}>{ft("Draft could not be saved on this device. Try again.")}</Text><Button secondary onPress={retryDraftStorage}>{ft("Retry")}</Button></View>:null}
             {draftLimitReached&&canWrite?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("You have 12 comment drafts. Finish or discard one before starting another.")}</Text>:null}
