@@ -2,15 +2,9 @@
 export const FOREGROUND_RETURN_EVENT = "hoopcheck:foreground-return";
 export const SHORT_FOREGROUND_ABSENCE_MS = 5 * 60 * 1000;
 export const LONG_FOREGROUND_ABSENCE_MS = 4 * 60 * 60 * 1000;
-const primaryRoutes = new Set(["/dashboard","/feed","/search","/messages","/account","/reels","/hoopgroups"]);
 const authRoutes = /^\/(?:sign-in|sign-up|forgot-password|reset-password|choose-username|auth)(?:\/|$)/;
 export type ForegroundScope = { owner: string | null; pathname: string; routeVersion: number; blocked?: boolean };
 export type ForegroundReturn = { owner: string; window: "short" | "medium" | "long"; leftAt: number; returnedAt: number; newDay: boolean };
-export const isRestorablePrimaryRoute = (route: string | null): route is string => Boolean(route && primaryRoutes.has(route));
-export function primaryRouteAfterColdStart(saved: string | null) {
-  return isRestorablePrimaryRoute(saved) ? saved : "/dashboard";
-}
-
 export function classifyForegroundAbsence(leftAt: number, returnedAt: number): Pick<ForegroundReturn, "window" | "newDay"> | null {
   if (!Number.isFinite(leftAt) || !Number.isFinite(returnedAt) || leftAt < 0 || returnedAt < leftAt) return null;
   const left = new Date(leftAt), returned = new Date(returnedAt);
