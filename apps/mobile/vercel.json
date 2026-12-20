@@ -275,7 +275,8 @@
       "draft/profile-story-highlights-privacy": false,
       "fix/private-ios-push-acceptance": false,
       "draft/creator-studio-office-phase-one": false,
-      "draft/follower-alert-backend": false
+      "draft/follower-alert-backend": false,
+      "fix/isolated-acceptance-worker-bindings": false
     }
   }
 }

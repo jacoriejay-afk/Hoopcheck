@@ -3,7 +3,7 @@
 // Not proof of deployed isolation; does not authorize privileged/write journeys.
 function validate(env) {
   const failures=[];
-  const expected="https://vcprqpjkyubzzcjatdpx.supabase.co";
+  const expected="https://oibsppyngtbfaitlxlvl.supabase.co";
   const has=k=>typeof env[k]==="string"&&env[k].length>0;
   if(env.HOOPCHECK_ACCEPTANCE_MODE!=="isolated-local") failures.push("HOOPCHECK_ACCEPTANCE_MODE must be isolated-local");
   if(env.NEXT_PUBLIC_SUPABASE_URL!==expected) failures.push("NEXT_PUBLIC_SUPABASE_URL must be the exact isolated project origin");
@@ -24,10 +24,10 @@ function validate(env) {
   return failures;
 }
 function selfTest() {
- const sample={HOOPCHECK_ACCEPTANCE_MODE:"isolated-local",NEXT_PUBLIC_SUPABASE_URL:"https://vcprqpjkyubzzcjatdpx.supabase.co",HOOPCHECK_ACCEPTANCE_EXPECTED_PUBLISHABLE_KEY:"sb_publishable_fixture",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture",NEXT_PUBLIC_SITE_URL:"http://localhost:3000",STRIPE_CHECKOUT_ENABLED:"false",STRIPE_CHECKOUT_MODE:"test"};
+ const sample={HOOPCHECK_ACCEPTANCE_MODE:"isolated-local",NEXT_PUBLIC_SUPABASE_URL:"https://oibsppyngtbfaitlxlvl.supabase.co",HOOPCHECK_ACCEPTANCE_EXPECTED_PUBLISHABLE_KEY:"sb_publishable_fixture",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture",NEXT_PUBLIC_SITE_URL:"http://localhost:3000",STRIPE_CHECKOUT_ENABLED:"false",STRIPE_CHECKOUT_MODE:"test"};
  if(validate(sample).length) throw Error("valid fixture rejected");
  const cases=[
- {HOOPCHECK_ACCEPTANCE_MODE:""}, {NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"}, {NEXT_PUBLIC_SUPABASE_URL:"https://vcprqpjkyubzzcjatdpx.supabase.co/path"}, {SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"}, {NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_wrong"}, {HOOPCHECK_ACCEPTANCE_EXPECTED_PUBLISHABLE_KEY:"sb_secret_fixture"}, {NEXT_PUBLIC_SITE_URL:"https://hoopcheck.online"}, {STRIPE_CHECKOUT_ENABLED:"true"}, {STRIPE_CHECKOUT_MODE:"live"}, {SUPABASE_SERVICE_ROLE_KEY:"fixture"}, {MUX_TOKEN_SECRET:"fixture"}, {STRIPE_SECRET_KEY:"fixture"}, {APPLE_PRIVATE_KEY:"fixture"}, {DATABASE_URL:"fixture"}, {NEXT_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED:"true"}, {VERCEL_ENV:"preview"}, {NODE_ENV:"production"}, {EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_wrong"}];
+ {HOOPCHECK_ACCEPTANCE_MODE:""}, {NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"}, {NEXT_PUBLIC_SUPABASE_URL:"https://oibsppyngtbfaitlxlvl.supabase.co/path"}, {NEXT_PUBLIC_SUPABASE_URL:"https://vcprqpjkyubzzcjatdpx.supabase.co"}, {SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"}, {NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_wrong"}, {HOOPCHECK_ACCEPTANCE_EXPECTED_PUBLISHABLE_KEY:"sb_secret_fixture"}, {NEXT_PUBLIC_SITE_URL:"https://hoopcheck.online"}, {STRIPE_CHECKOUT_ENABLED:"true"}, {STRIPE_CHECKOUT_MODE:"live"}, {SUPABASE_SERVICE_ROLE_KEY:"fixture"}, {MUX_TOKEN_SECRET:"fixture"}, {STRIPE_SECRET_KEY:"fixture"}, {APPLE_PRIVATE_KEY:"fixture"}, {DATABASE_URL:"fixture"}, {NEXT_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED:"true"}, {VERCEL_ENV:"preview"}, {NODE_ENV:"production"}, {EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_wrong"}];
  for(const patch of cases) {const issues=validate({...sample,...patch});if(!issues.length||issues.some(s=>s.includes("sb_publishable_wrong")||s.includes("sb_secret_fixture"))) throw Error("negative case failed: "+Object.keys(patch).join(","));}
  return cases.length+1;
 }

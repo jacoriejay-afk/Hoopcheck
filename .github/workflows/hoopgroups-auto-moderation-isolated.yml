@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   scan-synthetic-text:
-    if: github.ref == 'refs/heads/main' && github.sha == inputs.approved_source && vars.HOOPGROUPS_ISOLATED_AUTO_MODERATION_RUN_ALLOWED == 'true'
+    if: github.ref == 'refs/heads/main' && github.sha == inputs.approved_source && vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' && vars.HOOPGROUPS_ISOLATED_AUTO_MODERATION_RUN_ALLOWED == 'true'
     environment: hoopcheck-groups-isolated
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -34,8 +34,9 @@ jobs:
       - name: Run one restricted scan
         env:
           HOOPGROUPS_ISOLATED_AUTO_MODERATION_ENABLED: 'true'
-          HOOPGROUPS_AUTO_MODERATION_EXPECTED_PROJECT_REF: vcprqpjkyubzzcjatdpx
-          SUPABASE_URL: https://vcprqpjkyubzzcjatdpx.supabase.co
+          HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF: ${{ vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF }}
+          HOOPGROUPS_AUTO_MODERATION_EXPECTED_PROJECT_REF: oibsppyngtbfaitlxlvl
+          SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.HOOPGROUPS_ISOLATED_SUPABASE_SERVICE_ROLE_KEY }}
           OPENAI_API_KEY: ${{ secrets.HOOPGROUPS_ISOLATED_OPENAI_MODERATION_KEY }}
         run: node scripts/run-hoopgroups-auto-moderation.mjs

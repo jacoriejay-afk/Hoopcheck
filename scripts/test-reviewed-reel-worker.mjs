@@ -186,3 +186,14 @@ test("isolated provider waits for the exact ready generated track, not embedded 
   assert.equal(Boolean(await p.asset(postId,"upload_fixture",{requireGeneratedCaptions:true})),ready);
  }
 });
+
+
+test("replaced isolated project rejects stale or mismatched worker credentials before any database or provider call",async()=>{
+ const ref="oibsppyngtbfaitlxlvl",origin="https://"+ref+".supabase.co",retired="vcprqpjkyubzzcjatdpx",production="ucbdceaieyenljcwlhnj";
+ const key=(target,role="service_role")=>"e30."+Buffer.from(JSON.stringify({ref:target,role})).toString("base64url")+".fixture";
+ const env={HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:origin,HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL:origin,SUPABASE_SERVICE_ROLE_KEY:key(ref),HOOPREELS_ISOLATED_AUTO_PUBLISH:"true"};
+ let calls=0;const forbidden=()=>{calls++;throw Error("unexpected network dependency");};
+ for (const patch of [{HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF:""},{SUPABASE_SERVICE_ROLE_KEY:key(retired)},{SUPABASE_SERVICE_ROLE_KEY:key(production)},{SUPABASE_SERVICE_ROLE_KEY:key(ref,"authenticated")},{NEXT_PUBLIC_SUPABASE_URL:"https://"+retired+".supabase.co",HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL:"https://"+retired+".supabase.co"},{NEXT_PUBLIC_SUPABASE_URL:"https://"+production+".supabase.co",HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL:"https://"+production+".supabase.co"}]) await assert.rejects(run({env:{...env,...patch},mode:"upload",postId,createClient:forbidden,providerFactory:forbidden}));
+ assert.equal(calls,0);
+ const held=await run({env:{...env,HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"false"},mode:"upload",postId,createClient:forbidden,providerFactory:forbidden});assert.equal(held,"held");assert.equal(calls,0);
+});
