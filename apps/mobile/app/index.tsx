@@ -1,4 +1,5 @@
 import { useContext, useState } from "react";
+import { takeDestination } from "../src/native/pendingDestination";
 import { StartupWelcomeContext } from "../src/native/startupWelcome";
 import { StartupHomeSkeleton } from "../components/StartupHomeSkeleton";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
@@ -23,6 +24,12 @@ export default function WelcomeScreen() {
   const [search, setSearch] = useState("");
   const stack = fontScale > 1.25;
   const searchDirectory = () => router.push({ pathname: "/search", params: { q: search.trim() } });
+  const openSignIn = () => {
+    // An explicit Sign In from Welcome starts a normal Home-bound session.
+    // Keep pending deep links when the auth guard is the actual entry point.
+    takeDestination();
+    router.replace("/sign-in");
+  };
   if (Platform.OS !== "web" && !showGuestWelcome) return <StartupHomeSkeleton />;
   return <SafeAreaView edges={["left","right","bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <SafeAreaView edges={["top"]} style={{backgroundColor:theme.background,paddingHorizontal:12}}>
@@ -32,7 +39,7 @@ export default function WelcomeScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="Appearance" testID="welcome-appearance" onPress={() => router.push("/appearance")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="contrast-outline" size={22} color={theme.foreground} />
           </Pressable>
-          <Pressable accessibilityRole="link" accessibilityLabel="Sign in" onPress={() => router.push("/sign-in")} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+          <Pressable accessibilityRole="link" accessibilityLabel="Sign in" onPress={openSignIn} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="person-circle-outline" size={24} color={theme.foreground} />
           </Pressable>
           </View>
@@ -47,7 +54,7 @@ export default function WelcomeScreen() {
           <ReferenceCategories grid publicOnly />
           <View style={{ flexDirection: stack ? "column" : "row", gap: 8 }}>
             <Button onPress={() => router.push("/sign-up")} style={stack ? undefined : { flex: 3 }}>Create an account</Button>
-            <Button secondary onPress={() => router.push("/sign-in")} style={stack ? undefined : { flex: 2 }}>Sign in</Button>
+            <Button secondary onPress={openSignIn} style={stack ? undefined : { flex: 2 }}>Sign in</Button>
           </View>
         <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>
           {([
