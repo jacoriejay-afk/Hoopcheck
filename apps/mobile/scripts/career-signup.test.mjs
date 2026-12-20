@@ -26,8 +26,8 @@ test("current-team signup is player-only and subsequent sign-in uses the same ve
  const signup=read("app/sign-up.tsx"),signin=read("app/sign-in.tsx");
  assert.match(signup,/if \(accountType === "player"\) await rememberCareerSignup\(AsyncStorage, data\.user\.id\)/);
  assert.doesNotMatch(signup,/nativeCareerClaimsEnabled/);
- assert.match(signin,/const careerNext=profile\.data\.account_type==="player"/);
- assert.match(signin,/consumeCareerSignup\(AsyncStorage, data\.user\.id\)/);
+ assert.match(signin,/const careerNext=profile\?\.data\?\.account_type === "player"/);
+ assert.match(signin,/consumeCareerSignup\(hintStore,owner\)/);
  assert.match(signin,/destination \? destination as "\/dashboard" : \{pathname:"\/account\/career-history",params:\{setup:"1"\}\}/);
  assert.match(read("app/sign-in.tsx"),/profile\?\.data\?\.account_type === "player"/);
  assert.match(read("app/sign-in.tsx"),/session\?\.user\.id !== data\.user\.id/);
