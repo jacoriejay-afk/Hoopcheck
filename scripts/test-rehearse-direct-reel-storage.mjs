@@ -13,13 +13,13 @@ const env={NEXT_PUBLIC_SUPABASE_URL:isolatedProjectOrigin,HOOPCHECK_ISOLATED_ACC
  HOOPREELS_ISOLATED_STORAGE_TEST_DRAFT:draft,HOOPREELS_ISOLATED_STORAGE_TEST_OWNER_TOKEN:"one.two.owner",
  HOOPREELS_ISOLATED_STORAGE_TEST_OUTSIDER_TOKEN:"one.two.outsider"};
 const bucket="hoopreels-private-drafts",name=owner+"/"+draft+".mp4",version="version-1",timestamp="2026-12-20T12:30:15.123456Z";
-function fixture({rejectUpload=false}={}){
+function fixture({rejectUpload=false,bucketVersion="ENABLED"}={}){
  let clip,object=false,locked=false,retainedPlan=false;
  const calls=[];
  const fetcher=async(url,opt)=>{
   assert.equal(url.origin,isolatedProjectOrigin);
   const last=url.pathname;
-  if(last===`/storage/v1/bucket/${bucket}`)return Response.json({id:bucket,public:false,versioningStatus:"DISABLED"});
+  if(last===`/storage/v1/bucket/${bucket}`)return Response.json({id:bucket,public:false,versioningStatus:bucketVersion});
   if(last.includes("/object/list-v2/")){
    assert.deepEqual(JSON.parse(opt.body),{prefix:name,exactMatch:true,noncurrentVersions:"include",deleteMarkers:"include",limit:2,with_delimiter:false});
    return Response.json({hasNext:false,folders:[],objects:object?[{key:name,id,version,archived_at:null,is_delete_marker:false,updated_at:timestamp}]:[]});
@@ -59,6 +59,13 @@ function fixture({rejectUpload=false}={}){
     assert.equal(object,true);return {data:true};
    }
    assert.equal(secret,key);
+   if(method==="record_inspected_direct_reel_subject"){
+    assert.equal(object,true);assert.equal(locked,false);
+    assert.equal(args.p_draft,draft);assert.equal(args.p_owner,owner);assert.equal(args.p_storage,id);
+    assert.equal(args.p_version,version);assert.equal(args.p_updated,timestamp);
+    assert.equal(args.p_audio,false);assert.match(args.p_sha,/^[0-9a-f]{64}$/);
+    return {data:fence};
+   }
    if(method==="plan_direct_reel_raw_cleanup"){
     retainedPlan=true;
     return {data:{owner,draft,path:name,storage_id:id,version,updated_at:timestamp,fence}};
@@ -75,6 +82,9 @@ test("isolated-only preflight, signed storage and consent, withdrawal and pinned
  const go=mode=>rehearseDirectReelStorage({...f.options,mode});
  assert.equal(await go("preflight"),"private_bucket_exact_listing_ready");
  assert.equal(await go("stage"),"exact_private_upload_and_consent_verified");
+ assert.equal(await go("attest"),"exact_synthetic_subject_attested");
+ await assert.rejects(rehearseDirectReelStorage({...f.options,mode:"attest",makeClip:async()=>Buffer.of(1,2,3)}));
+ assert.equal(f.calls.filter(v=>v==="record_inspected_direct_reel_subject").length,1);
  await assert.rejects(go("stage"));
  assert.equal(f.calls.filter(v=>v==="upload_once").length,1);
  assert.equal(await go("withdraw"),"withdrawn_wait_for_storage_quarantine");
@@ -92,4 +102,13 @@ test("wrong hosted target or absent signed approval contacts nothing",async()=>{
  const make=overrides=>rehearseDirectReelStorage({mode:"preflight",env:{...env,...overrides},fetcher:()=>assert.fail("Invalid target must remain offline")});
  await assert.rejects(make({NEXT_PUBLIC_SUPABASE_URL:"https://example.org"}));
  await assert.rejects(make({HOOPREELS_ISOLATED_STORAGE_REHEARSAL_APPROVED:"false"}));
+});
+
+test("no upload while bucket object versioning is disabled or suspended",async()=>{
+ for(const bucketVersion of ["DISABLED","SUSPENDED"]){
+  const f=fixture({bucketVersion});
+  await assert.rejects(rehearseDirectReelStorage({...f.options,mode:"stage"}));
+  await assert.rejects(rehearseDirectReelStorage({...f.options,mode:"preflight"}));
+  assert.deepEqual(f.calls,[]);
+ }
 });

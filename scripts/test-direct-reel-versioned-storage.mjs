@@ -10,7 +10,7 @@ const expected={path,bucket,objectId,version,updatedAt,size,mime:"video/mp4"};
 function mock(){
  const calls=[],state={version,updatedAt,removed:false,more:false,size,chunks:[Uint8Array.of(1,2,3)]};
  const storage={
-  async getBucket(n){assert.equal(n,bucket);return {data:{id:bucket,public:false,versioning_status:"DISABLED"}};},
+  async getBucket(n){assert.equal(n,bucket);return {data:{id:bucket,public:false,versioning_status:"ENABLED"}};},
   from(n){assert.equal(n,bucket);return {
    async info(p,v){calls.push("info");assert.equal(p,path);assert.deepEqual(v,{versionId:version});
     return {data:{id:objectId,bucketId:bucket,name:draft+".mp4",version:state.version,lastModified:state.updatedAt,
@@ -69,7 +69,7 @@ test("pinned HTTP requests use the isolated origin and the documented versioned 
    assert.equal(u.origin,isolatedProjectOrigin);
    assert.equal(o.redirect,"error");assert.equal(o.cache,"no-store");
    const p=u.pathname;calls.push([o.method,p,u.searchParams.get("versionId")]);
-   if(p.includes("/bucket/"))return j({id:bucket,public:false,versioning_status:"DISABLED"});
+   if(p.includes("/bucket/"))return j({id:bucket,public:false,versioning_status:"ENABLED"});
    if(p.includes("/object/info/"))return j({bucket_id:bucket,id:objectId,name:draft+".mp4",
     version,last_modified:updatedAt,size,content_type:"video/mp4",is_delete_marker:false});
    if(p.includes("/object/list-v2/"))return j({hasNext:false,folders:[],objects:[{key:path,id:objectId,

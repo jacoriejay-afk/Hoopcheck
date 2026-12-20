@@ -14,8 +14,13 @@ on:
           - direct-resume
           - direct-moderation
           - direct-cleanup
+          - storage-preflight
+          - storage-stage
+          - storage-attest
+          - storage-withdraw
+          - storage-cleanup
       post_id:
-        description: Independently approved isolated synthetic post or direct Reel subject UUID
+        description: Independently approved isolated post, direct Reel subject or Storage draft UUID
         type: string
         required: true
 permissions:
@@ -44,6 +49,7 @@ jobs:
       - name: Install locked runtime dependencies
         run: npm ci --ignore-scripts --omit=dev
       - name: Verify isolated worker prerequisites
+        if: ${{ !startsWith(inputs.operation, 'storage-') }}
         env:
           POST_ID: ${{ inputs.post_id }}
           OPERATION: ${{ inputs.operation }}
@@ -69,6 +75,7 @@ jobs:
               test "$POST_ID" = "$APPROVED_DIRECT_REEL_ID"
               test "$DIRECT_STORAGE_VERSION_ACCEPTED" = true
               test "$DIRECT_MUX_BUDGET_APPROVED" = true
+              test "$DIRECT_CLEANUP_APPROVED" = true
               ;;
             *)
               test -n "$APPROVED_POST_ID"
@@ -85,7 +92,31 @@ jobs:
           fi
           command -v ffmpeg >/dev/null || { echo '::error::ffmpeg is unavailable; no Reel operation attempted.'; exit 1; }
           command -v ffprobe >/dev/null || { echo '::error::ffprobe is unavailable; no Reel operation attempted.'; exit 1; }
+      - name: Rehearse exact private Storage without issuing Mux credentials
+        if: ${{ startsWith(inputs.operation, 'storage-') }}
+        env:
+          OPERATION: ${{ inputs.operation }}
+          REQUESTED_FIXTURE: ${{ inputs.post_id }}
+          NEXT_PUBLIC_SUPABASE_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
+          HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF: ${{ vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.REEL_ISOLATED_SERVICE_ROLE_KEY }}
+          HOOPCHECK_ISOLATED_PUBLISHABLE_KEY: ${{ vars.HOOPCHECK_ISOLATED_PUBLISHABLE_KEY }}
+          HOOPREELS_ISOLATED_STORAGE_REHEARSAL_APPROVED: ${{ vars.HOOPREELS_ISOLATED_STORAGE_REHEARSAL_APPROVED }}
+          HOOPREELS_ISOLATED_STORAGE_TEST_DRAFT: ${{ vars.HOOPREELS_ISOLATED_STORAGE_TEST_DRAFT }}
+          HOOPREELS_ISOLATED_STORAGE_TEST_OWNER: ${{ vars.HOOPREELS_ISOLATED_STORAGE_TEST_OWNER }}
+          HOOPREELS_ISOLATED_STORAGE_TEST_OUTSIDER: ${{ vars.HOOPREELS_ISOLATED_STORAGE_TEST_OUTSIDER }}
+          HOOPREELS_ISOLATED_STORAGE_TEST_OWNER_TOKEN: ${{ secrets.REEL_ISOLATED_STORAGE_TEST_OWNER_TOKEN }}
+          HOOPREELS_ISOLATED_STORAGE_TEST_OUTSIDER_TOKEN: ${{ secrets.REEL_ISOLATED_STORAGE_TEST_OUTSIDER_TOKEN }}
+        run: |
+          set -eu
+          test -n "$REQUESTED_FIXTURE" && test "$REQUESTED_FIXTURE" = "$HOOPREELS_ISOLATED_STORAGE_TEST_DRAFT"
+          case "$OPERATION" in
+            storage-preflight|storage-stage|storage-attest|storage-withdraw|storage-cleanup) ;;
+            *) exit 2 ;;
+          esac
+          node scripts/rehearse-direct-reel-storage.mjs "${OPERATION#storage-}"
       - name: Execute one fenced isolated Reel operation
+        if: ${{ !startsWith(inputs.operation, 'storage-') }}
         env:
           OPERATION: ${{ inputs.operation }}
           POST_ID: ${{ inputs.post_id }}

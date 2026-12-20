@@ -190,7 +190,7 @@ it requires one exact approved Reel ID, verified decoded duration of at most
 10 seconds, and the independent budget approval. It sends and checks Mux's
 `test: true` (including the created asset). Mux's Video test asset price is
 zero and Mux automatically expires it after 24 hours. The separately billed
-Robots call has `max_samples: 3` and no transcript. At the public unit price
+Robots call has `max_samples: 3`; transcript checking does not add cost. The direct rehearsal worker rejects anything with an audio track before it can allocate an upload. At the public unit price
 of $0.001 per sample the incremental list-price maximum is $0.003, before
 any free units, for one job. The estimate does not assume free credits or a
 billing alert as a cap. Durable compare-and-set prevents retrying ambiguous
@@ -213,10 +213,10 @@ and draft IDs. Use short-lived, separately issued Auth sessions for the
 two disposable accounts; don't pass credentials on the command line or in
 chat. The operator checks Auth identity, live Storage ownership restrictions,
 exact bytes and explicit processing consent. It does not turn on any gates,
-record the worker's inspection attestation, dispatch processing, or change
+dispatch processing, or change
 the project or bucket configuration.
 
-1. `preflight` requires exact complete version listing of that empty key.
+1. `preflight` requires exact complete version listing of that empty key and an explicitly version-enabled bucket.
    Reconcile the disposable pilot settings and approve this exact fixture
    before staging. Lock down the service credential and prove the version API
    is supported before any live upload.
@@ -224,7 +224,9 @@ the project or bucket configuration.
    attempts a bounded, signed upload. Unauthorized writes and private reads
    must be refused; exact owner confirmation, server readback and consent
    must succeed. On ambiguous failure the operator withdraws instead of
-   replaying the upload.
+   replaying the upload. `attest` independently recreates the synthetic MP4 and
+   checks that its bytes, decoded facts and recorded Storage version match before
+   requesting the service-only attestation. It never accepts a member clip.
 3. `withdraw`, wait for the existing 15-minute in-flight upload window, then
    `cleanup`. Require a version-only removal and complete absence; no
    current-version or path-only fallback. An unsupported or ambiguous

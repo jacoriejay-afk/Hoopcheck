@@ -136,7 +136,7 @@ test("Mux receipt reconciliation binds direct upload and asset to the distinct d
  assert.deepEqual(await direct.asset(reelId,uploadId),{assetId,playbackId});
  assert.equal(await direct.moderate(assetId),modId);
  assert.equal(lastBody.parameters.max_samples,3);
- assert.equal(lastBody.parameters.include_transcript,false);
+ assert.equal(lastBody.parameters.include_transcript,true);
  assetPassthrough="hc-reel:"+reelId;
  await assert.rejects(direct.moderate(assetId));
  assetPassthrough=expected;
@@ -167,6 +167,19 @@ test("decoded videos over ten seconds cannot reserve a provider call",async()=>{
  try{
   const p=join(dir,"source.mp4");
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-f","lavfi","-i","color=black:s=64x64:r=24","-t","10.5","-c:v","libx264","-threads","1","-pix_fmt","yuv420p",p],{timeout:12000});
+  const d=fixture(await readFile(p));
+  await assert.rejects(runReviewedDirectReel(d.options));
+  assert.deepEqual(d.calls,["claim","read_exact"]);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("direct provider allocation refuses even short clips with an audio track",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"hc-direct-reel-silence-"));
+ try{
+  const p=join(dir,"audio.mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-f","lavfi","-i","color=black:s=64x64:r=24",
+   "-f","lavfi","-i","anullsrc=channel_layout=mono:sample_rate=44100","-t","0.5",
+   "-c:v","libx264","-threads","1","-pix_fmt","yuv420p","-c:a","aac",p],{timeout:12000});
   const d=fixture(await readFile(p));
   await assert.rejects(runReviewedDirectReel(d.options));
   assert.deepEqual(d.calls,["claim","read_exact"]);

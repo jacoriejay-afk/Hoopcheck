@@ -45,7 +45,7 @@ export async function rehearseDirectReelStorage({mode,env=process.env,fetcher=fe
  if(origin!==isolatedProjectOrigin||!isolatedWorkerBindingMatches(origin,project,key)||
   env.HOOPREELS_ISOLATED_STORAGE_REHEARSAL_APPROVED!=="true"||
   ![owner,outsider,draft].every(x=>uuid.test(x??""))||new Set([owner,outsider,draft]).size!==3||
-  !["preflight","stage","withdraw","cleanup"].includes(mode))throw invalid();
+  !["preflight","stage","attest","withdraw","cleanup"].includes(mode))throw invalid();
 
  const transport=createIsolatedReelStorageTransport({origin,approvedRef:project,key,fetcher});
  const storage=await createExactPrivateReelStorage({origin,storage:transport,approved:true});
@@ -84,12 +84,35 @@ export async function rehearseDirectReelStorage({mode,env=process.env,fetcher=fe
   if(await withdraw()!==true)throw invalid();
   return "withdrawn_wait_for_storage_quarantine";
  }
+ if(mode==="attest"){
+  const confirmed=await rpc(own.cli,"my_direct_reel_draft",{p_action:"confirm",p_draft:draft,p_bytes:null,p_ms:null,p_rights:false});
+  if(confirmed?.id!==draft||confirmed.state!=="staged_private")throw invalid();
+  const seen=await storage.inspectExactPath(target);
+  if(seen.state!=="present")throw invalid();
+  // Recreate the known synthetic bytes here. Any unrelated private upload,
+  // changed encoder output, version or metadata holds the test.
+  const expected=await makeClip();
+  if(!Buffer.isBuffer(expected)||expected.length<1||expected.length>1_048_576)throw invalid();
+  const {bytes}=await storage.readExact({...target,objectId:seen.id,version:seen.version,
+   updatedAt:seen.updated_at,size:expected.length,mime:"video/mp4"});
+  if(!bytes.equals(expected))throw invalid();
+  const facts=await inspectVideoBytes(bytes,"video/mp4");
+  if(facts.state!=="verified"||facts.audio!==false||!Number.isSafeInteger(facts.duration_ms)||
+   facts.duration_ms<1||facts.duration_ms>10000)throw invalid();
+  const service=factory(origin,key,options);
+  const reel=await rpc(service,"record_inspected_direct_reel_subject",{
+   p_owner:owner,p_draft:draft,p_storage:seen.id,p_version:seen.version,p_updated:seen.updated_at,
+   p_bytes:bytes.length,p_sha:facts.sha256,p_ms:facts.duration_ms,p_width:facts.width,p_height:facts.height,p_audio:false,
+  });
+  if(typeof reel!=="string"||!uuid.test(reel))throw invalid();
+  return "exact_synthetic_subject_attested";
+ }
  const other=await user(outsider,env.HOOPREELS_ISOLATED_STORAGE_TEST_OUTSIDER_TOKEN);
  if((await storage.inspectExactPath(target)).state!=="absent_confirmed")throw invalid();
  const bytes=await makeClip();
  if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>1_048_576)throw invalid();
  const media=await inspectVideoBytes(bytes,"video/mp4");
- if(media.state!=="verified"||!Number.isSafeInteger(media.duration_ms)||media.duration_ms<1||media.duration_ms>10000)throw invalid();
+ if(media.state!=="verified"||media.audio!==false||!Number.isSafeInteger(media.duration_ms)||media.duration_ms<1||media.duration_ms>10000)throw invalid();
  const reserve={p_action:"reserve",p_draft:draft,p_bytes:bytes.length,p_ms:media.duration_ms,p_rights:true};
  const confirm={p_action:"confirm",p_draft:draft,p_bytes:null,p_ms:null,p_rights:false};
  const probe=async(url,method,bearer,body)=>{
