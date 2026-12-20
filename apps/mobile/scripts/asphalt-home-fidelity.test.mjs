@@ -15,16 +15,16 @@ test("Asphalt keeps the blacktop visible behind Home panels in every appearance"
   assert.equal(asphaltInitials(""), "");
   assert.notEqual(asphaltHomeSurface("light").frame, asphaltHomeSurface("asphalt").frame);
 });
-test("Home places searchable directory, identity, followed teams and fixtures in reference order without synthetic data", () => {
+test("Home places searchable directory, identity, fixtures, feed and followed teams in reference order without synthetic data", () => {
   const dashboard = read("app/dashboard.tsx"), court = read("components/HomeCourtside.tsx");
   assert.ok(dashboard.indexOf('accessibilityLabel="Search basketball directory"') < dashboard.indexOf("<HomeWelcomeBanner member="));
   assert.doesNotMatch(dashboard, /<AsphaltBackdrop/);
-  assert.ok(court.indexOf('title={copy("My Teams")}') < court.indexOf('title={copy("Game center")}'));
-  assert.ok(court.indexOf('title={copy("Game center")}') < court.indexOf('title="From HoopFeed"'));
+  assert.ok(court.indexOf('title="From HoopFeed"') < court.indexOf('title={copy("My Teams")}'));
+  assert.ok(court.indexOf('title="The Brief"') < court.indexOf('title="From HoopFeed"'));
   assert.match(court, /fixtureScheduleState\(game,clockMs\)\.upcoming/);
   assert.match(court, /get_public_follow_list/);
   assert.match(court, /followTeams.slice\(0,4\)/);
-  assert.ok(court.indexOf('title={copy("Game center")}') < court.indexOf("{afterFixtures}"));
+  assert.ok(court.indexOf('title="The Brief"') < court.indexOf("{afterFixtures}"));
   assert.doesNotMatch(dashboard + court, /Pro Hooper|Blacktop Kings|Top Rated Teams|score override/);
 });
 test("Large decimal typography reuses the authorized team review and real five-point scale", () => {
