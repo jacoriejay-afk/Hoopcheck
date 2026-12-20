@@ -301,6 +301,7 @@
       "feature/hoopgroups-photo-evidence-review": false,
       "fix/hoopreels-pilot-read-preflight": false,
       "fix/hoopfeed-web-photo-budget": false,
+      "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false
     }
   }

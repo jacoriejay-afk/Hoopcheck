@@ -4,7 +4,6 @@ import { LanguagePicker } from "../components/LanguagePicker";
 import { nativeText,nativeDirection,type NativeLanguageKey } from "../src/native/languageCopy";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import AppleSignIn from "../components/AppleSignIn";
-import { nativeCareerClaimsEnabled } from "../src/native/careerClaims";
 import { consumeSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { consumeCareerSignup } from "../src/native/careerSignup";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -64,17 +63,18 @@ export default function SignInScreen() {
       const profile = data.user ? await supabase.from("profiles").select("username,account_type").eq("id", data.user.id).maybeSingle() : null;
       recordFreshSignIn(data.user.id);
       if (!profile?.error && profile?.data?.username?.trim() && await consumeSignupMembership(AsyncStorage, data.user.id)) {
-        const careerNext=nativeCareerClaimsEnabled&&profile.data.account_type==="player";
+        const careerNext=profile.data.account_type==="player";
         if(careerNext)await consumeCareerSignup(AsyncStorage,data.user.id);
         const {data:{session}}=await supabase.auth.getSession();
         if(session?.user.id!==data.user.id)return;
         const destination=takeDestination();
         if(destination)router.replace(destination as "/dashboard");
         else router.replace(signupMembershipRoute(careerNext));
-      } else if (nativeCareerClaimsEnabled && profile?.data?.account_type === "player" && profile.data.username?.trim() && await consumeCareerSignup(AsyncStorage, data.user.id)) {
+      } else if (!profile?.error && profile?.data?.account_type === "player" && profile.data.username?.trim() && await consumeCareerSignup(AsyncStorage, data.user.id)) {
         const {data:{session}} = await supabase.auth.getSession();
         if (session?.user.id !== data.user.id) return;
-        router.replace((takeDestination() ?? "/account/career-history") as "/account/career-history");
+        const destination=takeDestination();
+        router.replace(destination ? destination as "/dashboard" : {pathname:"/account/career-history",params:{setup:"1"}});
       } else {
         router.replace((profile?.data && !profile.data.username?.trim() ? "/choose-username" : takeDestination() ?? "/dashboard") as "/dashboard");
       }
