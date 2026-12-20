@@ -190,14 +190,30 @@ test("native startup never mounts the guest welcome while the signed-in route is
   assert.doesNotMatch(source("app/_layout.tsx"), /exiting=\{/);
 });
 
-test("themed welcome buttons navigate explicitly to sign-in and sign-up", () => {
-  const f = screen("app/index.tsx");
-  const buttons = f.nodes.filter(n => n.type === "Button" && ["Sign in", "Create an account"].includes(n.props.children));
-  assert.equal(buttons.length, 2);
-  buttons.find(b => b.props.children === "Sign in").props.onPress();
-  buttons.find(b => b.props.children === "Create an account").props.onPress();
-  assert.deepEqual(f.calls.push, ["/sign-in", "/sign-up"]);
-  assert.ok(f.nodes.some(n => n.props.accessibilityRole === "header"));
+test("explicit Welcome sign-in replaces the guest route and consumes stale pending navigation", () => {
+  for (const entry of ["button", "header"]) {
+    let pending = "/teams/fixture";
+    let consumed = 0;
+    const f = screen("app/index.tsx", { pendingDestination: () => {
+      const previous = pending;
+      pending = null;
+      consumed++;
+      return previous;
+    } });
+    const buttons = f.nodes.filter(n => n.type === "Button" && ["Sign in", "Create an account"].includes(n.props.children));
+    assert.equal(buttons.length, 2);
+    const signIn = entry === "button" ? buttons.find(b => b.props.children === "Sign in")
+      : f.nodes.find(n => n.type === "Pressable" && n.props.accessibilityLabel === "Sign in");
+    assert.ok(signIn);
+    signIn.props.onPress();
+    assert.equal(pending, null);
+    assert.equal(consumed, 1);
+    assert.deepEqual(f.calls.replace, ["/sign-in"]);
+    assert.deepEqual(f.calls.push, []);
+    buttons.find(b => b.props.children === "Create an account").props.onPress();
+    assert.deepEqual(f.calls.push, ["/sign-up"]);
+    assert.ok(f.nodes.some(n => n.props.accessibilityRole === "header"));
+  }
 });
 
 test("welcome keeps usable search and account actions on small screens and at large text sizes", () => {

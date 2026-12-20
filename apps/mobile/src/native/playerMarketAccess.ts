@@ -3,7 +3,8 @@ import { hasActiveMarketPremium, marketRole } from "../../../../lib/player-marke
 import { awaitAbortable } from "./awaitAbortable.ts";
 
 export type MarketAccess =
- | { kind: "loading" | "signed-out" | "ineligible" | "premium-required" | "error" }
+ | { kind: "loading" | "signed-out" | "ineligible" | "error" }
+ | { kind: "premium-required"; verifiedOwnerId: string }
  | { kind: "eligible"; account: { id: string; role: "player" | "recruiter" } };
 
 export async function readMarketAccess(client: SupabaseClient, signal: AbortSignal, timeoutMs = 8000): Promise<MarketAccess> {
@@ -32,7 +33,13 @@ export async function readMarketAccess(client: SupabaseClient, signal: AbortSign
   if(after.error||after.data.session?.user.id!==id||after.data.session.access_token!==token||controller.signal.aborted)return {kind:"error"};
   if(!role)return {kind:"ineligible"};
   if(!membership||membership.error)return {kind:"error"};
-  return hasActiveMarketPremium(membership.data) ? {kind:"eligible",account:{id,role}} : {kind:"premium-required"};
+  return hasActiveMarketPremium(membership.data) ? {kind:"eligible",account:{id,role}} : {kind:"premium-required",verifiedOwnerId:id};
  } catch { return {kind:"error"}; }
  finally { clearTimeout(timer);signal.removeEventListener("abort",cancel); }
+}
+
+/** A display entitlement (e.g. staff) can differ from the signed Market entitlement.
+ * Never let it grant access or urge a same-account Premium user to buy again. */
+export function marketMembershipNeedsReview(access: MarketAccess, displayed: { user: { id: string }; tier: string } | null | undefined): boolean {
+ return access.kind==="premium-required" && displayed?.user.id===access.verifiedOwnerId && displayed.tier==="premium";
 }

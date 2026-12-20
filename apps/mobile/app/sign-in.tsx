@@ -164,7 +164,7 @@ export default function SignInScreen() {
               <Link href="/sign-up" style={styles.link}>{t("create")}</Link>
             </Text>
           </View>
-          <Link href="/" asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.backLink}>{t("backWelcome")}</Text></Pressable></Link>
+          <Link href="/" replace asChild><Pressable accessibilityRole="link" style={({pressed})=>[styles.linkTarget,pressed&&styles.buttonDim]}><Text style={styles.backLink}>{t("backWelcome")}</Text></Pressable></Link>
         </ScrollView>
       </KeyboardAvoidingView>
       {captcha.challenge}
