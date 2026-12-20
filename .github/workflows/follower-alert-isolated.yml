@@ -1,0 +1,25 @@
+name: Follower alert privacy fixture
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/follower-alert-isolated.yml'
+      - 'supabase/candidates/hoopcheck_follower_alert_review_only.sql'
+      - 'supabase/candidates/tests/follower.test.mjs'
+permissions:
+  contents: read
+jobs:
+  disposable-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run the disposable PostgreSQL fixture
+        run: |
+          npm install --prefix "$RUNNER_TEMP/follower-alert" --ignore-scripts --no-audit --no-fund --no-package-lock @electric-sql/pglite@0.3.14
+          FOLLOW_ALERT_PGLITE="file://$RUNNER_TEMP/follower-alert/node_modules/@electric-sql/pglite/dist/index.js" node --test supabase/candidates/tests/follower.test.mjs
