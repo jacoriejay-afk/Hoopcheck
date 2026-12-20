@@ -289,7 +289,9 @@ moderation response requires a positive matching job and validated settings.
 The disposable database rehearses a one-shot permit per exact cancel/delete
 action, frozen to the original owner, draft, bytes version, digest and Test
 environment. A positive known terminal upload or a validated delete receipt
-plus structured absence can close the case. A failed or lost DELETE reply
-remains held, never automatically replayed and never reported as absence.
+plus structured absence can close the case. A lost DELETE reply is never
+replayed. After the dispatch window expires, the durable pre-delete witness
+permits read-only reconciliation with two exact provider absence reads and a
+complete terminal job inventory; incomplete or conflicting evidence stays held.
 The checked transport emits no upload URL, credential or signed playback token.
 No live provider operation or installation is authorized by this candidate.

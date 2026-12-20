@@ -34,15 +34,26 @@ DECLARE target text;
 DECLARE phase text;
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Reel recovery denied' USING ERRCODE='42501'; END IF;
- IF p_operation IS NULL OR p_operation NOT IN ('reserve','verify','finish') OR
+ IF p_operation IS NULL OR p_operation NOT IN ('reserve','verify','finish','witness','reconcile_absence') OR
     p_action IS NULL OR p_action NOT IN ('cancel_upload','cancel_job','delete_asset','finish_upload') OR
-    p_reel IS NULL OR p_snapshot IS NULL OR jsonb_typeof(p_plan) IS DISTINCT FROM 'object' THEN RETURN NULL; END IF;
+    p_reel IS NULL OR p_snapshot IS NULL OR
+    (p_operation<>'witness' AND jsonb_typeof(p_plan) IS DISTINCT FROM 'object') THEN RETURN NULL; END IF;
  PERFORM FROM hoopcheck_reel_submission_private.config WHERE singleton FOR UPDATE;
  PERFORM FROM hoopcheck_reel_submission_private.direct_work WHERE reel_id=p_reel FOR UPDATE;
  PERFORM FROM hoopcheck_reel_submission_private.direct_drafts d
    JOIN hoopcheck_reel_submission_private.direct_work w USING (owner_id,draft_id)
    WHERE w.reel_id=p_reel FOR UPDATE OF d;
  IF public.inspect_direct_reel_mux_partial(p_reel,p_project) IS DISTINCT FROM p_snapshot THEN RETURN NULL; END IF;
+ -- A witness only reveals the precise previously verified delete plan. It can
+ -- never issue a new permit, return the old permit, or itself acknowledge absence.
+ IF p_operation='witness' THEN
+  IF p_action<>'delete_asset' OR p_permit IS NOT NULL OR p_plan IS NOT NULL THEN RETURN NULL; END IF;
+  SELECT * INTO x FROM hoopcheck_reel_submission_private.direct_mux_partial_actions
+   WHERE reel_id=p_reel AND action='delete_asset' AND snapshot=p_snapshot AND confirmed_at IS NULL
+     AND reserved_at<=clock_timestamp()-interval '90 seconds';
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  RETURN x.plan;
+ END IF;
  phase:=p_snapshot->>'state';
  IF coalesce(p_plan->>'uploadId','') !~ '^[A-Za-z0-9_-]{8,120}$' OR
     (phase<>'creating' AND p_plan->>'uploadId' IS DISTINCT FROM p_snapshot->>'upload_id') OR
@@ -90,6 +101,12 @@ BEGIN
   RETURN to_jsonb(FOUND);
  END IF;
  SELECT * INTO x FROM hoopcheck_reel_submission_private.direct_mux_partial_actions WHERE reel_id=p_reel AND action=p_action;
+ IF p_operation='reconcile_absence' THEN
+  IF NOT FOUND OR p_action<>'delete_asset' OR p_permit IS NOT NULL OR p_plan IS DISTINCT FROM x.plan OR
+      x.reserved_at>clock_timestamp()-interval '90 seconds' THEN RETURN NULL; END IF;
+  UPDATE hoopcheck_reel_submission_private.direct_mux_partial_actions SET confirmed_at=clock_timestamp() WHERE permit=x.permit;
+  RETURN 'true'::jsonb;
+ END IF;
  IF NOT FOUND OR p_permit IS DISTINCT FROM x.permit OR p_plan IS DISTINCT FROM x.plan OR
    x.reserved_at < clock_timestamp()-interval '90 seconds' THEN RETURN NULL; END IF;
  IF p_operation='verify' THEN RETURN 'true'::jsonb; END IF;

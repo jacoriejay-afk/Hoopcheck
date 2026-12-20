@@ -56,3 +56,30 @@ test("unrelated asset and stale DB permit never delete",async()=>{
   const x=sample();poison(x);a.deepEqual(await run(x.input),held);a.deepEqual(x.count(),[0,0]);
  }
 });
+test("lost DELETE reply closes by durable witness and two readbacks without a second delete",async()=>{
+ const x=sample();
+ let witness=null;
+ const reserve=x.db.reserve,del=x.mux.deleteAsset;
+ x.db.reserve=async(...args)=>{const p=await reserve(...args);if(p)witness=args[2];return p;};
+ x.mux.deleteAsset=async id=>{await del(id);throw Error("response lost after acceptance");};
+ a.deepEqual(await run(x.input),held);
+ x.db.witness=async()=>witness;
+ x.db.confirmPriorAbsence=async(_,plan)=>{a.deepEqual(plan,witness);return true;};
+ x.mux.observePriorAssetAbsence=x.mux.getAsset;
+ a.deepEqual(await run(x.input),done);a.deepEqual(x.count(),[1,0]);
+});
+test("prior DELETE with generic or false absence, changed upload, or another job is held",async()=>{
+ for(const change of [x=>x.mux.observePriorAssetAbsence=async()=>null,
+  x=>x.upload.asset_id="asset99999",x=>x.db.witness=async()=>null,
+  x=>x.mux.listAllAssetJobs=async()=>({asset_id:asset,complete:true,jobs:[{id:"rjob_0009",workflow:"moderate",status:"pending"}]})]){
+  const x=sample(),reserve=x.db.reserve,del=x.mux.deleteAsset;
+  let seen=null;
+  x.db.reserve=async(...args)=>{const p=await reserve(...args);if(p)seen=args[2];return p;};
+  x.mux.deleteAsset=async id=>{await del(id);throw Error("lost");};
+  a.deepEqual(await run(x.input),held);
+  x.db.witness=async()=>seen;
+  x.db.confirmPriorAbsence=async()=>{a.fail("can't confirm false absence");};
+  x.mux.observePriorAssetAbsence=x.mux.getAsset;
+  change(x);a.deepEqual(await run(x.input),held);a.deepEqual(x.count(),[1,0]);
+ }
+});

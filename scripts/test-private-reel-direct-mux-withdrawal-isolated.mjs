@@ -172,6 +172,16 @@ for(const stage of ["issued","moderated","creating","transferring","transferred"
     const final={state:"verify_no_linked_asset",uploadId,status:"cancelled"};
     assert.equal(await operation("finish","finish_upload",{...final,uploadId:"otherUpload1"}),null);
     assert.equal(await operation("finish","finish_upload",final),true);
+   }else if(stage==="transferring"){
+    assert.equal(await operation("witness",action,null),null,"cannot reconcile during dispatch window");
+    assert.equal(await operation("reconcile_absence"),null);
+    await db.exec("reset role; update hoopcheck_reel_submission_private.direct_mux_partial_actions set reserved_at=clock_timestamp()-interval '2 minutes'");
+    await as(OWNER,"service_role");
+    assert.deepEqual(await operation("witness",action,null),plan,"only the exact prior target survives; no reusable permit");
+    assert.equal(await operation("verify",action,plan,permit.id),null,"permit must have expired");
+    assert.equal(await operation("reconcile_absence",action,{...plan,assetId:"otherAsset1"}),null);
+    assert.equal(await operation("reconcile_absence"),true);
+    assert.equal(await operation("witness",action,null),null,"closed case cannot be re-reconciled");
    }else assert.equal(await operation("finish",action,plan,permit.id),true);
    assert.equal(await operation("reserve"),null,"durably closed");
    return;
