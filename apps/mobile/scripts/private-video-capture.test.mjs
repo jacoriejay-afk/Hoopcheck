@@ -25,8 +25,8 @@ test("private camera keeps existing capture bounds and never publishes or shares
  assert.match(screen,/if\(purpose!=="highlight"\|\|lock.current\|\|\(open!==null&&cameraEpoch===undefined\)\|\|\(cameraEpoch!==undefined&&!captureEpoch.current.matches\(cameraEpoch\)\)\|\|!current\(epoch\)\)return;/);
  assert.match(screen,/hoopCamPreviewLifetime\.discard\(previous,\(\)=>discardCameraFile\(previous\)\)/);
  assert.match(screen,/onAuthStateChange/);
- assert.match(screen,/if\(state==="background"\)interrupt\(false\)/);
- assert.match(screen,/generation\.current\+\+;uploadAbort\.current\?\.abort\(\);\s*if\(closeCamera\)\{captureEpoch\.current\.invalidate\(\);setOpen\(null\)/);
+ assert.match(screen,/if\(state==="background"\|\|\(state!=="active"&&entryAbort\.current\)\)interrupt\(false\)/);
+ assert.match(screen,/generation\.current\+\+;entryAbort\.current\?\.abort\(\);uploadAbort\.current\?\.abort\(\);\s*if\(closeCamera\)\{captureEpoch\.current\.invalidate\(\);setOpen\(null\)/);
  assert.doesNotMatch(screen,/\.rpc\(|fetch\(|shareAsync|uploadAsync|uploadToSignedUrl|verificationVideoSubmission|\.getPublicUrl\(/);
  assert.match(camera,/verification\|\|videoOnly\?"video":photoOnly\?"picture":null/);
  assert.match(camera,/mode,setMode\] = useState<CameraMode>\(fixedMode\?\?"picture"\)/);
@@ -47,7 +47,7 @@ test("private camera binds its mounted instance to a capture epoch and invalidat
  assert.match(screen,/key=\{open\}/);
  assert.match(screen,/if\(captureEpoch.current.matches\(open\)\)/);
  assert.match(screen,/onCapture=\{capture=>accept\(open,capture\)\}/);
- assert.match(screen,/generation.current\+\+;uploadAbort.current\?\.abort\(\);captureEpoch.current.invalidate\(\);discard\(\)/);
+ assert.match(screen,/generation.current\+\+;entryAbort.current\?\.abort\(\);uploadAbort.current\?\.abort\(\);captureEpoch.current.invalidate\(\);discard\(\)/);
  const camera=read("../components/HoopCheckCamera.native.tsx");
  assert.match(camera,/if\(raw&&!accepted\)discardCameraFile\(raw\)/);
 });
