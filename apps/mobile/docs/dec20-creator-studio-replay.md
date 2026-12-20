@@ -16,3 +16,11 @@ Baseline when this work started: main `1da8ed1880a478767b0cb1b94fa96f3041eb5b1d`
 | 12 | One inbox title. Requests tab only appears where the existing feature is already eligible. | Not deployed; DM flags unchanged | Pending |
 
 Replay on a physical iPhone in Warm, Asphalt Standard and Asphalt Light, using the exact installed SHA. Use only real account/receipt values. Check offline Studio after verified use, video capture to exact draft to Post gate, the three playback gestures on independently approved playable media, self-search and one conversation status, and empty/real Feed cards and dock clearance. No physical acceptance or speed numbers come from CI.
+
+### Existing approved source and direct draft are distinct
+
+This candidate preserves submission of a specific, eligible existing HoopFeed video from its details view. It needs separate Reel consent and exactly the server-returned source; local-only drafts cannot dispatch that mutation. This does not upload Studio drafts to HoopFeed or turn the draft's Post button on.
+
+Before opening direct Studio submission, use a separate owner-private source whose request and provider job do not depend on a Feed post. Prove same-owner access, repeat-safe receipt, moderation/rights denial, catalog gating, revocation/erasure and signed playback of an explicitly accepted clip in isolation. The existing reviewed worker and publication records are tied to a Feed source; changing the client alone cannot prove any of those. Retain the private draft on every held or unconfirmed outcome.
+
+Video stability: the composer and cover picker share the existing single native-player lifetime. Recheck rapid cover open/close and replacement, going Back while loading, and background/foreground on the iPhone. Passing the source tests is not that acceptance.

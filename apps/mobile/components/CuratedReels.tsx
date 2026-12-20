@@ -239,10 +239,10 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
       await shareAuthorizedReel(reel,state,hiddenIds,excludedAuthors);
     } catch { setShareError(true); }
   }
-  const checkSelected=useCallback(()=>{
+  function checkSelected(){
     if(!reel||!canWrite||!canUseSelectedReel(true,activeSignal,AppState.currentState,deadline,reel.source.expiresAt,Date.now())||!activeSignal)return;
     setCheckIntent(old=>({reel:reel.id,grant:activeSignal,sequence:(old?.sequence??0)+1}));
-  },[reel,canWrite,activeSignal,deadline]);
+  }
   const actionAllowed=()=>Boolean(reel&&activeSignal&&canUseSelectedReel(true,activeSignal,AppState.currentState,deadline,reel.source.expiresAt,Date.now()));
   const content=reel&&activeSignal&&!activeSignal.aborted?<View testID="hoopreels-curated-viewer" style={{flex:1,backgroundColor:"#090909"}}>
       {playerWindow.map((item,offset) => {

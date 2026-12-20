@@ -23,7 +23,7 @@ import {supabase} from "../../src/lib/supabase";
 import {takeReelCover,clearReelCover} from "../../src/native/reelCoverHandoff";
 import {nativeReelCoversEnabled,nativeReelSubmissionsEnabled,requestReelSubmissions,type ReelSubmission,type ReelSubmissionAction} from "../../src/native/reelSubmissions";
 import {savePrivateReelDraft,updatePrivateReelDraft,loadPrivateReelDraft,deletePrivateReelDraft,type PrivateReelDraft} from "../../src/native/privateReelDraft";
-import {reelSourceHint,approvedHighlightCollection} from "../../src/native/reelSubmissionReceipts";
+import {reelSourceHint,approvedHighlightCollection,canSubmitReelSource} from "../../src/native/reelSubmissionReceipts";
 import {ReelDraftPublishGate} from "../../components/ReelDraftPublishGate";
 import {studioQueueReply,studioOrange} from "../../src/native/creatorStudioPhaseOne";
 export default function LegacyReelSubmissions(){
@@ -75,7 +75,7 @@ function Panel({owner,selected,canRead,canCreate,pilot,managementOnly,legacyDraf
   finally{draftLock.current=false;if(current())setDraftBusy(false);}
  }
  const run=useCallback(async (op:ReelSubmissionAction)=>{
-  if(legacyDraftOnly||!canRead||!alive.current||pending.current||op.action==="submit"&&(!consent||!canCreate||(managementOnly&&(!selected||selected!==op.postId||target!==selected))))return;
+  if(legacyDraftOnly||!canRead||!alive.current||pending.current||(op.action==="submit"&&!canSubmitReelSource({legacyDraftOnly,managementOnly,consent,canCreate,postId:op.postId,selected,target})))return;
   const c=new AbortController();pending.current=c;setBusy(true);setMessage("");
   const timer=setTimeout(()=>c.abort(),15000);
   try{

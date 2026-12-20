@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "fix/creator-studio-dec20-recording": false,
+      "fix/build31-creator-preview-lifetime": false,
       "draft/build-31-device-fixes-integration": false,
       "fix/final-device-feedback-dec19": false,
       "fix/native-appwide-loading-critical-path": false,
