@@ -20,7 +20,7 @@ test("creator studio opens from the website and survives sign-in without query d
 });
 
 test("the native screen uses the existing first-party Expo transport for reads and saves",()=>{
-  const source=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
+  const source=readFileSync(new URL("../app/account/creator-showcase.tsx",import.meta.url),"utf8");
   assert.match(source,/import \{firstPartyJsonFetch\} from "\.\.\/\.\.\/src\/native\/firstPartyJsonFetch";/);
   assert.match(source,/readCreatorStudio\(origin,token,owner,controller\.signal,firstPartyJsonFetch\)/);
   assert.match(source,/saveCreatorStudio\(origin,token,owner,draft,controller\.signal,firstPartyJsonFetch\)/);
@@ -94,25 +94,23 @@ test("saves send the trimmed contract body and require an explicit ok confirmati
 
 test("studio starts with entitled content tools and lazy loads only enabled Reel management",()=>{
   const source=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
-  assert.match(source,/canPost=Boolean\(account\.features\.canReadHoopFeed&&account\.features\.canWriteHoopFeed\)/);
-  assert.match(source,/pathname:"\/feed",params:\{compose:"1"\}/);
   assert.match(source,/privateCaptureAllowed\("highlight",account\.user\.accountType,Platform\.OS,nativeCameraEnabled,undefined,account\.hasPaidMembership===true\)&&highlightRendererAvailable\(\)/);
-  assert.match(source,/nativeReelSubmissionsEnabled&&\(player\|\|\(active&&!offline&&creatorReelOwner===account\.user\.id\)\)/);
   assert.match(source,/lazy\(async.*import\("\.\/reel-submissions"\)/);
   assert.match(source,/rpc\("my_creator_reel_workspace_enabled"\).*setHeader\("Authorization","Bearer "\+session\.access_token\)/);
   assert.match(source,/result\.data===true[^;]*latest\.data\.session\.access_token===session\.access_token[^;]*setPilotReelOwner\(owner\);else setCreatorReelOwner\(owner\)/);
   assert.match(source,/rpc\("my_reel_pilot_enabled"\).*setHeader\("Authorization","Bearer "\+session\.access_token\)/);
-  assert.match(source,/active&&!offline&&player&&pilotReelOwner===account\.user\.id/);
-  assert.match(source,/canPost&&canUseCamera&&photoStoriesEnabled[\s\S]*?params:\{capture:"1",story:"1"\}/);
+  assert.match(source,/params:\{capture:"1",reelDraft:"1"\}/);
+  assert.match(source,/owner&&active&&!offline&&player&&pilotReelOwner===owner/);
+  assert.doesNotMatch(source,/Reels workspace|Create a photo Story|Edit showcase|HoopFeed video/);
   const web=readFileSync(new URL("../../../app/creator-studio/page.tsx",import.meta.url),"utf8");
   assert.match(web,/if\(!legacyPlayer&&reelFlag\)[\s\S]*?rpc\("my_creator_reel_workspace_enabled"\)/);
   assert.match(web,/latest\.data\.session\?\.access_token!==session\.access_token/);
   assert.doesNotMatch(source,/import\s*\{ReelSubmissions\}\s*from/);
-  assert.match(source,/class StudioRenderBoundary extends Component/);
+  assert.match(source,/class StudioSectionBoundary extends Component/);
 });
 
 test("the Studio creator tag reflects confirmed publication, not an unsaved switch",()=>{
-  const source=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
+  const source=readFileSync(new URL("../app/account/creator-showcase.tsx",import.meta.url),"utf8");
   assert.match(source,/setPubliclyVisible\(state\.creator\?\.isPublished===true&&state\.moderationStatus==="normal"\)/);
   assert.match(source,/setPubliclyVisible\(published&&result\.publiclyVisible===true\)/);
   assert.match(source,/active&&ready&&publiclyVisible/);

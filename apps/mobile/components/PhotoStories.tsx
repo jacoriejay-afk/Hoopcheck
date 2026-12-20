@@ -3,7 +3,7 @@ import { useHaptics } from "../src/native/haptics";
 import { HoopStoryRing } from "./HoopStoryRing";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
-import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from "react";
+import { useCallback,useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore } from "react";
 import { Alert,AppState,FlatList,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -39,7 +39,8 @@ const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopche
 type Props={uid:string;initialStoryId?:string;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
 export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onBlock}:Props){
  const t=useEntryTheme(),router=useRouter(),screenInsets=useSafeAreaInsets();
- const initialEntry=useRef(initialStoryId);
+ const initialEntry=useRef(initialStoryId),verifiedBlocks=useRef(blockedIds);
+ useLayoutEffect(()=>{verifiedBlocks.current=blockedIds;},[blockedIds]);
  const [replyDrafts]=useState(createStoryReplyDraftCache);
  useEffect(()=>()=>replyDrafts.dropOwner(uid),[uid,replyDrafts]);
  const reduced = useMotionSetting();
@@ -85,9 +86,13 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
    setRows(previous=>cursor?[...new Map([...previous,...stories].map(row=>[row.id,row])).values()]:stories);
    setNext(page.next);setNow(Date.now());
    if(id){
-    initialEntry.current=undefined;
-    if(stories.some(row=>row.id===id&&storyVisible(row)))setSelected(id);
+    if(Platform.OS==="web")initialEntry.current=undefined;
+    // A direct link may be retried, but it must never open another author's Story.
+    if(stories.some(row=>row.id===id&&storyVisible(row)&&!verifiedBlocks.current.includes(row.author_id)))setSelected(id);
     else setMessage("This Story is no longer available.");
+   }else if(Platform.OS!=="web"&&!cursor){
+    const first=storyPlaybackOrder(stories.filter(row=>storyVisible(row)&&!verifiedBlocks.current.includes(row.author_id)))[0]?.[0];
+    if(first)setSelected(first.id);
    }
   }catch(error){if(alive.current){setRows([]);setSelected(null);setNext(null);setMessage(error instanceof Error?error.message:"Stories unavailable.");}}
   finally{clearTimeout(deadline);locked.current=false;if(alive.current){if(!cursor)setRailLoaded(true);setBusy(false);}}
@@ -231,8 +236,16 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const nextId=currentId?adjacentStoryId(ordered,currentId,1,now):null;
  const previousAuthorId=groups[authorIndex-1]?.[0]?.id??null;
  const nextAuthorId=groups[authorIndex+1]?.[0]?.id??null;
- const returnToRail=useCallback(()=>setSelected(null),[]);
- const move=(direction:-1|1)=>{haptic("tab");setSelected(direction===1?nextId:previousId);};
+ const returnToRail=useCallback(()=>{
+  if(Platform.OS!=="web"){close();return;}
+  setSelected(null);
+ },[close]);
+ const move=(direction:-1|1)=>{
+  haptic("tab");
+  const target=direction===1?nextId:previousId;
+  if(!target&&Platform.OS!=="web"){close();return;}
+  setSelected(target);
+ };
  const moveAccount=(direction:-1|1)=>{
   const target=direction===1?nextAuthorId:previousAuthorId;
   if(!target)return false;
@@ -261,9 +274,27 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
         backgroundColor:t.errorSurface,borderRadius:t.radius.control,opacity:pressed?.7:1})}>
       <Ionicons accessible={false} name="trash-outline" size={19} color={t.error}/><Text style={{color:t.error,fontWeight:"700"}}>Remove Story</Text>
     </Pressable>
-   </View>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{setSelected(null);void onBlock(current.author_id);}}>Block account</Button></>}
+   </View>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{if(Platform.OS==="web")setSelected(null);else close();void onBlock(current.author_id);}}>Block account</Button></>}
   </HoopStoryViewer>:null}
  </SafeAreaProvider></Modal>;
+ // Native Stories use the Feed ring as their index and HoopCam as their composer.
+ // This fallback is only for loading, genuine unavailability or an explicit retry.
+ if(Platform.OS!=="web")return <Modal visible presentationStyle="fullScreen" animationType="none" onRequestClose={close}>
+  <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+   <SafeAreaView testID="story-native-entry-state" style={{flex:1,backgroundColor:t.background,padding:14}}>
+    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}>
+     <Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text>
+     <Button secondary onPress={close}>Close</Button>
+    </View>
+    <View style={{flex:1,justifyContent:"center",gap:12}}>
+     {!railLoaded?<ContentLoadingPlaceholder variant="feed" label="Opening Story"/>:<>
+      <Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message||"No Stories available right now."}</Text>
+      {message?<Button secondary disabled={busy} onPress={()=>void refresh()}>Try again</Button>:null}
+     </>}
+    </View>
+   </SafeAreaView>
+  </SafeAreaProvider>
+ </Modal>;
  return <Modal visible presentationStyle="fullScreen" animationType={reduced?"none":"slide"} onRequestClose={close}><SafeAreaProvider initialMetrics={initialWindowMetrics}><SafeAreaView style={{flex:1,backgroundColor:t.background}}>
   <View style={{padding:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}><Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text><Button secondary onPress={close}>Close</Button></View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:12}}>

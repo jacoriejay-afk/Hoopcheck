@@ -34,7 +34,9 @@ test("a closed, reopened, settled, or different account picker rejects an older 
 });
 test("settings invalidate picker requests and verify both switch actions before and after push cleanup",()=>{
  const s=readFileSync(new URL("../app/settings.tsx",import.meta.url),"utf8");
- assert.match(s,/function closeSwitchPicker\(\)\{pickerRequest\.current\+\+;setSwitchPicker\(null\);\}/);
+ assert.match(s,/function closeSwitchPicker\(\)\{invalidateSwitchPicker\(\);setSwitchPicker\(null\);\}/);
+ assert.match(s,/<SettingsRow icon="person-circle-outline" title=\{nativeText\(language,"switchAccount"\)\}[\s\S]*?open=\{openSwitchPicker\}/);
+ assert.match(s,/useLayoutEffect\(\(\)=>\{\s*invalidateSwitchPicker\(\);\s*setSwitchPicker\(null\);\s*return invalidateSwitchPicker;/);
  assert.match(s,/if\(pickerRequest\.current===request\)setSwitchPicker\(current=>settleSwitchPicker\(current,owner,request,emails\)\)/);
  assert.match(s,/await verifySwitchOwner\(\);\s*resumePush=await revokeNativeChatPushBeforeSignOut\(\);\s*await verifySwitchOwner\(\);\s*rememberSwitchEmail\(nextEmail\)/);
  assert.match(s,/signOut\(email,switchOwner\)/);

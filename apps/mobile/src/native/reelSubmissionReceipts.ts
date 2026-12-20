@@ -39,6 +39,16 @@ export function confirmReelSubmissionReceipt(value:unknown,postId:string,state:"
  const row=value as Record<string,unknown>;
  return Object.keys(row).length===2&&row.post_id===postId&&row.state===state;
 }
+/** Local-only drafts must not dispatch a Feed source mutation. An exact
+ * details route may only submit the specific source it opened; the RPC still
+ * performs owner, consent, and source eligibility verification. */
+export function canSubmitReelSource(input:{
+ legacyDraftOnly:boolean; managementOnly:boolean; consent:boolean; canCreate:boolean;
+ postId:string; selected:string|null; target:string|null;
+}):boolean{
+ return !input.legacyDraftOnly&&input.consent&&input.canCreate&&reelSubmissionId(input.postId)&&
+  (!input.managementOnly||(input.selected===input.postId&&input.target===input.selected));
+}
 /** Navigation selects a public post ID only; the caller-bound RPC decides eligibility. */
 export const reelSourceHint=(value:unknown):string|null=>reelSubmissionId(value)?value.toLowerCase():null;
 export function canLinkReelSource(enabled:boolean,canWrite:boolean,role:unknown,owner:unknown,post:{id:unknown;author_id:unknown;expires_at?:unknown;shared_post_id?:unknown;post_kind?:unknown;video_url?:unknown}):boolean{
