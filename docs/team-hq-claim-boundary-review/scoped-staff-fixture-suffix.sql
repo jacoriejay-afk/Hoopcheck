@@ -31,8 +31,10 @@ BEGIN
  IF private.team_hq_scoped_roster_close('men',club,mr)->>'status'<>'closed' THEN RAISE EXCEPTION 'Close not confirmed'; END IF;
  receipt:=public.team_hq_scoped_reply('men',club,'dddddddd-dddd-4ddd-8ddd-dddddddddddd','Thank you for your review.');
  IF receipt->>'state' IS DISTINCT FROM 'pending' OR receipt->>'directory' IS DISTINCT FROM 'men' THEN RAISE EXCEPTION 'Invalid men reply receipt'; END IF;
+ IF public.team_hq_scoped_reply('men',club,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',' Thank you for your review. ') IS DISTINCT FROM receipt THEN RAISE EXCEPTION 'Exact men retry did not recover the same receipt'; END IF;
  receipt:=public.team_hq_scoped_reply('women',club,'dddddddd-dddd-4ddd-8ddd-dddddddddddd','Thank you for your feedback.');
  IF receipt->>'state' IS DISTINCT FROM 'pending' OR receipt->>'directory' IS DISTINCT FROM 'women' THEN RAISE EXCEPTION 'Invalid women reply receipt'; END IF;
+ IF public.team_hq_scoped_reply('women',club,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',' Thank you for your feedback. ') IS DISTINCT FROM receipt THEN RAISE EXCEPTION 'Exact women retry did not recover the same receipt'; END IF;
  IF (SELECT count(*) FROM private.team_hq_scoped_review_replies WHERE state='pending')<>2 THEN RAISE EXCEPTION 'Same-ID reply scope collision'; END IF;
  BEGIN PERFORM private.team_hq_scoped_reply_submit('men',club,'dddddddd-dddd-4ddd-8ddd-dddddddddddd','Duplicate'); RAISE EXCEPTION 'Duplicate reply allowed'; EXCEPTION WHEN unique_violation THEN NULL; END;
  BEGIN PERFORM private.team_hq_scoped_reply_submit('men',club,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','Pending review'); RAISE EXCEPTION 'Unapproved review reply allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -55,6 +57,7 @@ BEGIN
  BEGIN PERFORM private.team_hq_scoped_roster_create('men',club,'x',NULL,NULL); RAISE EXCEPTION 'Invalid title accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM set_config('fixture.actor','11111111-1111-4111-8111-111111111111',true);
  IF private.team_hq_scoped_lock_grant('men',club) IS DISTINCT FROM men THEN RAISE EXCEPTION 'Owner grant failed'; END IF;
+ BEGIN PERFORM public.team_hq_scoped_reply('men',club,'dddddddd-dddd-4ddd-8ddd-dddddddddddd','Thank you for your review.'); RAISE EXCEPTION 'Owner replayed a staff receipt'; EXCEPTION WHEN unique_violation THEN NULL; END;
  BEGIN PERFORM private.team_hq_scoped_lock_grant('women',club); RAISE EXCEPTION 'Other directory owner grant allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  IF private.team_hq_scoped_revoke('men',club,staff) IS NOT TRUE THEN RAISE EXCEPTION 'Revoke failed'; END IF;
  IF NOT EXISTS(SELECT FROM private.team_hq_scoped_grants WHERE claim_id=men AND user_id=staff AND revoked_at IS NOT NULL) OR NOT EXISTS(SELECT FROM private.team_hq_scoped_grants WHERE claim_id=women AND user_id=staff AND revoked_at IS NULL) THEN RAISE EXCEPTION 'Cross-directory revocation'; END IF;
