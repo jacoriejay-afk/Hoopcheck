@@ -34,11 +34,16 @@ new Function("exports", "require", "React", compile("../components/AppOpening.na
 }, React);
 const Opening = exports.AppOpening;
 
-test("native opening retains the system splash background, respects icon accents and clears immediately when ready", async () => {
+test("legacy opening respects icon accents and clears immediately when ready; native launch uses the separate static curtain", async () => {
   const splash = JSON.parse(read("../app.json")).expo.plugins.find(x => Array.isArray(x) && x[0] === "expo-splash-screen")[1];
   const pickerNames = [...read("../components/AlternateIcons.tsx").matchAll(/name: "([A-Za-z]+)", label:/g)].map(m => m[1]);
   assert.deepEqual(Object.keys(palettes.openingPalettes), pickerNames);
-  assert.equal(palettes.openingPalettes.Classic.background, splash.backgroundColor);
+  // The compatibility component keeps the icon palette; native launch now uses StartupHomeSkeleton.
+  assert.equal(palettes.openingPalettes.Classic.background, "#040404");
+  const asphalt = read("../src/native/asphaltPalette.ts").match(/background: "(#[0-9A-F]{6})"/i)?.[1];
+  assert.equal(splash.backgroundColor, asphalt);
+  assert.doesNotMatch(read("../app/_layout.tsx"), /<AppOpening\b/);
+  assert.doesNotMatch(read("../components/AppLock.tsx"), /<AppOpening\b/);
   let tree;
   await act(async () => { tree = create(React.createElement(Opening, { ready: false })); });
   for (const name of pickerNames) {

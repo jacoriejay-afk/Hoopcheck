@@ -1,4 +1,3 @@
-import { suspendForegroundHomeReset } from "../src/native/foregroundHomeReset";
 import { fetch as attachmentFetch } from "expo/fetch";
 import { sameAuthSessionToken } from "../../../lib/auth/mfa-core";
 import { commentAttachmentUrl } from "../../../lib/social/comment-attachment";
@@ -103,7 +102,8 @@ import { useActiveScreen } from "../src/native/useActiveScreen";
 import {useFeedPolicyFocus} from "../src/native/useFeedPolicyFocus";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useNativeDraft } from "../src/native/drafts";
-import { changeCommentDraft, clearConfirmedCommentDraft, emptyCommentDrafts, isExpiredCommentDraft, pruneCommentDrafts } from "../src/native/commentDraftMemory";
+import { changeCommentDraft, clearConfirmedCommentDraft, COMMENT_DRAFT_LIMIT, COMMENT_DRAFT_WARNING_MS, commentDraftExpiryDelay, isExpiredCommentDraft, pruneCommentDrafts } from "../src/native/commentDraftMemory";
+import {useCommentDrafts} from "../src/native/useCommentDrafts";
 import { useNetwork, requireOnline } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { awaitAbortable } from "../src/native/awaitAbortable";
@@ -295,25 +295,26 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setComposerExpanded(true);
   }, [params.compose, focused, accountLoading, uid, canRead, canWrite, router]);
   const [outboundComments,setOutboundComments]=useState<Record<string,{id:symbol;scope:string;body:string}>>({});
-  // Keep unfinished comment text only in memory. Offline access changes do not
-  // erase it, but switching account or losing the confirmed entitlement does.
   const commentDraftOwner=uid&&account?.features.canReadHoopFeed&&account.features.canWriteHoopFeed?uid:"";
-  const [drafts, setDrafts] = useState(emptyCommentDrafts);
-  useLayoutEffect(()=>{setDrafts(current=>current.owner===commentDraftOwner?current:emptyCommentDrafts(commentDraftOwner));},[commentDraftOwner]);
+  const {drafts,update:setDrafts,retry:retryDraftStorage,status:draftStorageStatus}=useCommentDrafts(commentDraftOwner);
   useEffect(()=>{
     if(!commentDraftOwner||drafts.owner!==commentDraftOwner||!drafts.entries.size)return;
     const expiry=Math.min(...Array.from(drafts.entries.values(),entry=>entry.expiresAt));
-    const timer=setTimeout(()=>setDrafts(current=>current.owner===commentDraftOwner?pruneCommentDrafts(current,commentDraftOwner,Date.now()):current),Math.max(1,expiry-Date.now()));
+    let timer:ReturnType<typeof setTimeout>;
+    const schedule=()=>{
+      timer=setTimeout(()=>{
+        const timestamp=Date.now();
+        if(timestamp<expiry){schedule();return;}
+        setDrafts(current=>current.owner===commentDraftOwner?pruneCommentDrafts(current,commentDraftOwner,timestamp):current);
+      },commentDraftExpiryDelay(expiry,Date.now()));
+    };
+    schedule();
     return ()=>clearTimeout(timer);
-  },[commentDraftOwner,drafts]);
+  },[commentDraftOwner,drafts,setDrafts]);
   const [comments, setComments] = useState<{ owner: string; values: Record<string, CommentPage> }>({ owner: "", values: {} });
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
   const [autoOpened, setAutoOpened] = useState<string | undefined>(undefined);
   const [commentPanel, setCommentPanel] = useState<{scope:string;postId:string}|null>(null);
-  useLayoutEffect(() => {
-    if (!focused || !(composerExpanded || mediaMode || commentPanel || drafts.entries.size || deleteIntent || sharePanel)) return;
-    return suspendForegroundHomeReset();
-  }, [focused,composerExpanded,mediaMode,commentPanel,drafts.entries.size,deleteIntent,sharePanel]);
 
   const commentEpoch = useRef(0);
   const commentRequests = useRef(new Map<string, symbol>());
@@ -850,6 +851,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         setReply(previous=>previous?.owner===uid&&previous.id===commentId?null:previous);
         void loadComments(postId,0);
       } else {
+        setDrafts(previous=>changeCommentDraft(previous,uid,postId,Date.now(),()=>""));
         setRows(previous=>previous.scope===scope?{scope,posts:previous.posts.filter(item=>item.id!==postId)}:previous);
       }
       setMessage(contentDeletionText(language,"deleted"));
@@ -925,10 +927,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     const replyTarget=post&&reply&&reply.owner===uid&&reply.postId===post.id&&checkRows.some(comment=>comment.id===reply.id)?reply:null;
     const draftEntry=post&&canWrite&&drafts.owner===uid?drafts.entries.get(post.id):undefined;
     const commentDraft=draftEntry?.text??"";
+    const draftLimitReached=!draftEntry&&drafts.entries.size>=COMMENT_DRAFT_LIMIT;
+    const commentDraftWritable=canWrite&&!draftLimitReached&&(draftStorageStatus==="ready"||draftStorageStatus==="write-error");
   const editDraft=useCallback((postId:string,time:number,change:(text:string)=>string)=>{
-    if(!uid||!canWrite||!viewer.current.focused||!viewer.current.canRead||viewer.current.uid!==uid||viewer.current.scope!==scope)return;
+    if(!uid||!commentDraftWritable||!viewer.current.focused||!viewer.current.canRead||viewer.current.uid!==uid||viewer.current.scope!==scope)return;
     setDrafts(previous=>changeCommentDraft(previous,uid,postId,time,change));
-  },[uid,canWrite,scope]);
+  },[uid,commentDraftWritable,scope,setDrafts]);
   function sendTextComment() {
     if(!post||!uid||!canWrite||!draftEntry||isExpiredCommentDraft(draftEntry)||!commentDraft.trim()||isLegacyGifOnlyReply(commentDraft)||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||requests.current.has(`${uid}:comment:${post.id}`))return;
     const id=Symbol(post.id);
@@ -977,20 +981,23 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             {page?.loading && page.rows.length ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{feedCopy("commentsLoading")}</Text>:null}
             {page?.more ? <Button secondary disabled={page.loading} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
+            {canWrite&&(draftStorageStatus==="read-error"||draftStorageStatus==="write-error")?<View accessibilityLiveRegion="polite"><Text style={textStyle}>{ft("Draft could not be saved on this device. Try again.")}</Text><Button secondary onPress={retryDraftStorage}>{ft("Retry")}</Button></View>:null}
+            {draftLimitReached&&canWrite?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("You have 12 comment drafts. Finish or discard one before starting another.")}</Text>:null}
+            {draftEntry&&canWrite?<View><Button secondary onPress={()=>editDraft(post.id,Date.now(),()=>"")}>{ft("Discard draft")}</Button>{draftEntry.expiresAt-now<=COMMENT_DRAFT_WARNING_MS?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("This draft expires in 3 days or less.")}</Text>:null}</View>:null}
             <View accessibilityLabel="Quick emoji replies" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-              {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(post.id,Date.now(),current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
+              {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!commentDraftWritable||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(post.id,Date.now(),current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
             </View>
-            <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && canWrite}
+            <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && commentDraftWritable}
               origin={origin} owner={uid??""} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
               token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid}
-              disabled={!canWrite||Boolean(pending[`comment:${post.id}`])} foreground={theme.foreground} muted={theme.muted} accent={theme.accent}
+              disabled={!commentDraftWritable||Boolean(pending[`comment:${post.id}`])} foreground={theme.foreground} muted={theme.muted} accent={theme.accent}
               onText={value=>editDraft(post.id,Date.now(),()=>value)} onRecovered={()=>void loadComments(post.id)} onCommitted={(_text,parentId)=>{
                 if(!uid||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||viewer.current.uid!==uid)return;
                 if(draftEntry)setDrafts(current=>clearConfirmedCommentDraft(current,uid,post.id,draftEntry));
                 setReply(current=>current?.owner===uid&&current.postId===post.id&&current.id===parentId?null:current);
                 void loadComments(post.id);
               }}>
-            <CommentTextInput editable={canWrite} accessibilityLabel={feedCopy("commentPrompt")} placeholder={feedCopy("commentPrompt")} placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value=>editDraft(post.id,Date.now(),()=>value)} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
+            <CommentTextInput editable={commentDraftWritable} accessibilityLabel={feedCopy("commentPrompt")} placeholder={feedCopy("commentPrompt")} placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value=>editDraft(post.id,Date.now(),()=>value)} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
             {outboundComments[post.id]?.scope===scope?<View accessibilityLiveRegion="polite" style={{gap:3}}><Text style={textStyle}>{socialText(outboundComments[post.id].body)}</Text><Text style={{color:theme.muted}}>{ft("Checking safety…")}</Text></View>:null}
             <Button secondary disabled={!canWrite || !commentDraft.trim() || isLegacyGifOnlyReply(commentDraft) || Boolean(pending[`comment:${post.id}`])} onPress={sendTextComment}>{pending[`comment:${post.id}`] ? "Checking safety…" : "Comment"}</Button>
             </FeedCommentAttachmentComposer>
