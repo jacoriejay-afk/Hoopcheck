@@ -22,9 +22,10 @@ import { AdminSafetyCenter } from "../components/AdminSafetyCenter";
 import { GlassAppearancePicker } from "../components/glass-appearance-picker";
 import { BottomBarSetting } from "../components/bottom-bar-setting";
 import { AlternateIcons } from "../components/AlternateIcons";
-import { useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { accountPickerKey, parseRememberedEmails } from "../../../lib/auth/remembered-accounts";
+import { accountPickerKey } from "../../../lib/auth/remembered-accounts";
+import { loadSwitchEmails, settleSwitchPicker, type SwitchPicker } from "../src/native/accountSwitchPicker";
 import { rememberSwitchEmail } from "../src/native/recoveryEmail";
 import { clearPublicCache } from "../src/native/cache";
 import { readWithDeadline } from "../src/native/readDeadline";
@@ -36,6 +37,20 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useDevicePreferences } from "../src/native/preferences";
 import { useEntryTheme } from "../src/theme";
+
+type Glyph=keyof typeof Ionicons.glyphMap;
+function SettingsRow({icon,title,open,detail,theme,type,haptic,chevron}:{
+  icon:Glyph;title:string;open:()=>void;detail?:string;
+  theme:ReturnType<typeof useEntryTheme>;type:ReturnType<typeof useEditorialType>;
+  haptic:ReturnType<typeof useHaptics>;chevron:Glyph;
+}) {
+    return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={()=>{haptic("tab");open();}}
+      style={({pressed})=>({minHeight:49,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,paddingVertical:6,paddingHorizontal:8,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
+      <Ionicons accessible={false} name={icon} size={19} color={theme.accentText}/>
+      <View style={{minWidth:0,flex:1,gap:2}}><Text style={{...type("action",title),color:theme.foreground}}>{title}</Text>{detail?<Text style={{...type("label",detail),color:theme.muted}}>{detail}</Text>:null}</View>
+      <Ionicons accessible={false} name={chevron} size={15} color={theme.muted}/>
+    </Pressable>;
+  }
 
 export default function Settings() {
   const theme = useEntryTheme();
@@ -53,33 +68,40 @@ export default function Settings() {
   const signOutLock=useRef(false);
   const [signingOut,setSigningOut]=useState(false);
   const [showBenefits,setShowBenefits]=useState(false);
-  const [switchPicker,setSwitchPicker]=useState<{owner:string;emails:string[]|null}|null>(null);
+  const [switchPicker,setSwitchPicker]=useState<SwitchPicker|null>(null);
+  const pickerRequest=useRef(0);
   const switchOwner=account?.user.id??null;
   const switchOpen=Boolean(switchOwner&&switchPicker?.owner===switchOwner);
+  const invalidateSwitchPicker=useCallback(()=>{pickerRequest.current++;},[]);
+  function closeSwitchPicker(){invalidateSwitchPicker();setSwitchPicker(null);}
+  useLayoutEffect(()=>{
+    invalidateSwitchPicker();
+    setSwitchPicker(null);
+    return invalidateSwitchPicker;
+  },[switchOwner,invalidateSwitchPicker]);
   async function openSwitchPicker(){
-    if(!switchOwner||signingOut)return;
-    if(switchOpen){setSwitchPicker(null);return;}
-    const owner=switchOwner;
-    setSwitchPicker({owner,emails:null});
-    const [saved,session]=await Promise.all([
-      readWithDeadline(()=>AsyncStorage.getItem(accountPickerKey),2000).catch(()=>null),
-      readWithDeadline(()=>supabase.auth.getSession(),2000).catch(()=>null),
-    ]);
-    const currentEmail=session?.data.session?.user.id===owner?session.data.session.user.email?.toLowerCase():undefined;
-    setSwitchPicker(current=>current?.owner===owner&&current.emails===null
-      ?{owner,emails:parseRememberedEmails(saved).filter(email=>email.toLowerCase()!==currentEmail)}
-      :current);
+    if(!switchOwner||signOutLock.current)return;
+    if(switchOpen){closeSwitchPicker();return;}
+    const owner=switchOwner,request=++pickerRequest.current;
+    setSwitchPicker({owner,request,emails:null});
+    const emails=await loadSwitchEmails(owner,
+      ()=>readWithDeadline(()=>AsyncStorage.getItem(accountPickerKey),2000),
+      ()=>readWithDeadline(()=>supabase.auth.getSession(),2000));
+    if(pickerRequest.current===request)setSwitchPicker(current=>settleSwitchPicker(current,owner,request,emails));
   }
-  async function signOut(nextEmail=""){
+  async function signOut(nextEmail="",expectedOwner?:string){
     if(signOutLock.current)return;
     signOutLock.current=true;setSigningOut(true);setError("");
     let resumePush:(()=>void)|undefined;
     try {
-      resumePush=await revokeNativeChatPushBeforeSignOut();
-      if(nextEmail){
+      const verifySwitchOwner=async()=>{
+        if(!expectedOwner)return;
         const session=await readWithDeadline(()=>supabase.auth.getSession(),2000);
-        if(session.error||session.data.session?.user.id!==switchOwner)throw Error("Your account changed");
-      }
+        if(session.error||session.data.session?.user.id!==expectedOwner)throw Error("Your account changed");
+      };
+      await verifySwitchOwner();
+      resumePush=await revokeNativeChatPushBeforeSignOut();
+      await verifySwitchOwner();
       rememberSwitchEmail(nextEmail);
       const result=await supabase.auth.signOut({scope:"local"});
       if(result.error)throw result.error;
@@ -121,14 +143,8 @@ export default function Settings() {
     } catch { setError("appLockSaveError"); }
     finally { setBusy(false); }
   }
-  type Glyph=keyof typeof Ionicons.glyphMap;
   function row(icon:Glyph,title:string,open:()=>void,detail?:string) {
-    return <Pressable key={title} accessibilityRole="button" accessibilityLabel={title} onPress={()=>{haptic("tab");open();}}
-      style={({pressed})=>({minHeight:49,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border,paddingVertical:6,paddingHorizontal:8,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
-      <Ionicons accessible={false} name={icon} size={19} color={theme.accentText}/>
-      <View style={{minWidth:0,flex:1,gap:2}}><Text style={{...type("action",title),color:theme.foreground}}>{title}</Text>{detail?<Text style={{...type("label",detail),color:theme.muted}}>{detail}</Text>:null}</View>
-      <Ionicons accessible={false} name={chevron} size={15} color={theme.muted}/>
-    </Pressable>;
+    return <SettingsRow key={title} {...{icon,title,detail,open,theme,type,haptic,chevron}}/>;
   }
   function group(title:string,children:ReactNode){
     return <View style={{gap:4}}><BrandHeading accessibilityRole="header" size="page" style={{paddingBottom:4}}>{title}</BrandHeading>
@@ -140,16 +156,17 @@ export default function Settings() {
     {group(settingsSectionTitle(language,"account"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}
       {row("create-outline",nav("Edit profile"),()=>router.push("/account/edit"))}
-      {switchOwner?row("person-circle-outline",nativeText(language,"switchAccount"),()=>void openSwitchPicker(),nativeText(language,"chooseAccount")):null}
+      {switchOwner?<SettingsRow icon="person-circle-outline" title={nativeText(language,"switchAccount")}
+        detail={nativeText(language,"chooseAccount")} open={openSwitchPicker} {...{theme,type,haptic,chevron}}/>:null}
       {switchOpen?<View style={{padding:12,gap:10}}>
         <Text style={{color:theme.muted}}>{nativeText(language,"switchConfirm")}</Text>
         {switchPicker?.emails===null?<Text accessibilityRole="progressbar" style={{color:theme.muted}}>{ft("Loading…")}</Text>:null}
         {switchPicker?.emails?.map(email=><Pressable key={email} accessibilityRole="button" disabled={signingOut}
-          onPress={()=>void signOut(email)} style={({pressed})=>({minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:pressed?theme.accentSurface:theme.surface})}>
+          onPress={()=>{if(switchOwner)void signOut(email,switchOwner);}} style={({pressed})=>({minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:pressed?theme.accentSurface:theme.surface})}>
           <Text style={{color:theme.foreground,fontWeight:"700"}}>{email}</Text>
         </Pressable>)}
-        <Pressable accessibilityRole="button" accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>void signOut()} style={{minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{signingOut?ft("Loading…"):nativeText(language,"anotherAccount")}</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={signingOut} onPress={()=>setSwitchPicker(null)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{disabled:signingOut,busy:signingOut}} disabled={signingOut} onPress={()=>{if(switchOwner)void signOut("",switchOwner);}} style={{minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.control,backgroundColor:theme.accentSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{signingOut?ft("Loading…"):nativeText(language,"anotherAccount")}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={signingOut} onPress={closeSwitchPicker} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:theme.foreground}}>{nativeText(language,"switchCancel")}</Text></Pressable>
       </View>:null}
       {row("card-outline",ft("Manage membership"),()=>router.push("/membership"),account?`${tier} membership`:undefined)}
       {row("list-outline",showBenefits?"Hide membership benefits":"See membership benefits",()=>setShowBenefits(value=>!value))}

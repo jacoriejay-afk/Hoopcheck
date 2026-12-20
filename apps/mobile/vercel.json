@@ -3,6 +3,9 @@
   "git": {
     "deploymentEnabled": {
       "draft/reel-private-intake-boundary": false,
+      "fix/isolated-push-credential-v2": false,
+      "fix/mobile-touch-avatar-f163": false,
+      "fix/build31-account-switch-picker-race": false,
       "fix/build32-feed-story-stabilization": false,
       "fix/creator-studio-dec20-recording": false,
       "fix/build31-creator-preview-lifetime": false,
@@ -22,6 +25,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/build32-camera-frame-consolidation": false,
       "fix/build32-story-notification-consolidation": false,
       "fix/build32-native-loading-consolidation": false,
       "fix/analytics-minimize-existing-web-page-view": false,
