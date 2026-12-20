@@ -17,6 +17,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/fan-group-private-community-feed": false,
       "fix/native-profile-picker-settings-organization": false,
       "fix/directory-division-fact-parity": false,
       "fix/native-feed-retap-touch-feedback": false,
