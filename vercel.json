@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "fix/clear-cold-start-and-keep-warm-route": false,
+      "fix/isolated-push-credential-v2": false,
       "fix/mobile-touch-avatar-f163": false,
       "fix/build31-account-switch-picker-race": false,
       "fix/build32-feed-story-stabilization": false,
