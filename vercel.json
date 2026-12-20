@@ -332,7 +332,8 @@
       "fix/private-ios-push-acceptance": false,
       "draft/creator-studio-office-phase-one": false,
       "draft/follower-alert-backend": false,
-      "fix/isolated-acceptance-worker-bindings": false
+      "fix/isolated-acceptance-worker-bindings": false,
+      "fix/isolated-push-credential-v2": false
     }
   }
 }
