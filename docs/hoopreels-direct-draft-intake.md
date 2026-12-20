@@ -97,3 +97,38 @@ internal reference, not a current viewing grant or publish decision. No active
 worker claims this type of receipt yet. Erasure must reconcile the receipt
 before deleting the owner-linked draft, and a future worker must recheck
 withdrawal and media/version validity at every step.
+
+## Hosted isolated baseline, December 20
+
+The replacement acceptance project is healthy and has Auth/MFA, profile and
+account-freeze safeguards, but is not a restore of the application's Feed or
+billing schema. The private HoopFeed image and video buckets were installed in
+the isolated environment from the exact existing
+`20261111080000_create_private_hoopfeed_buckets.sql` statements after verifying
+an empty Storage baseline and enabled RLS. Readback confirmed both private,
+zero objects and zero object policies. No direct Reel intake, provider
+credentials, worker permissions, test media, or production changes were made.
+This is storage provisioning, not an upload test.
+
+Before attempting hosted acceptance:
+
+1. Reconcile a production-derived **schema-only** baseline in isolation. No
+   account, subscription, media or password/token data may be copied. Verify
+   real Feed posts/archives, the actual subscription and StoreKit entitlement
+   view dependencies, ownership, restrictive RLS, role grants and MFA/session
+   behavior. The old feature migrations span unrelated tables and profile
+   triggers; running them wholesale over the replacement is not an accepted
+   restore. Do not synthesize functions that return true or replace the
+   membership authorization view with a fixture table on a hosted project.
+2. Rehearse the legacy candidates in this dependency order: user submission,
+   reviewed-media worker, durable publication, provider cleanup, and the owner
+   pilot intake fence, then the direct-draft staging and subject candidates.
+   Check default-disabled gates, zero pilot/worker counters, and exact role
+   access. No provider calls or public catalog enablement in this step.
+3. Use named disposable synthetic owner and non-owner Auth sessions. Verify
+   session/MFA and real entitlement responses, then run real Storage upload,
+   exact receipt, denied cross-account reads/overwrite, withdrawal and
+   version-bound cleanup. Do not treat existing Auth accounts as test grants.
+   Separate this proof from Mux acceptance; processing and signed playback
+   also need the direct worker connection and independently verified provider
+   prerequisites. Do not release a build on offline fixture success alone.
