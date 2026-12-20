@@ -3,6 +3,9 @@
   "git": {
     "deploymentEnabled": {
       "draft/reel-private-intake-boundary": false,
+      "fix/build32-feed-story-stabilization": false,
+      "fix/creator-studio-dec20-recording": false,
+      "fix/build31-creator-preview-lifetime": false,
       "draft/build-31-device-fixes-integration": false,
       "fix/final-device-feedback-dec19": false,
       "fix/native-appwide-loading-critical-path": false,
@@ -19,6 +22,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/build32-native-loading-consolidation": false,
       "fix/analytics-minimize-existing-web-page-view": false,
       "fix/flat-and-scoped-hoopfeed-comment-replies": false,
       "fix/native-reels-current-playback-grant": false,
@@ -279,6 +283,9 @@
       "draft/follower-alert-backend": false,
       "fix/isolated-acceptance-worker-bindings": false,
       "fix/reels-eligible-members": false,
+      "fix/build31-feed-confirmed-delete-fence": false,
+      "fix/build31-comment-sync": false,
+      "fix/build31-text-publication-recovery": false,
       "fix/hoopcam-preview-foreground-resume": false,
       "draft/build31-recovery-password-retry": false,
       "fix/story-direct-open-parallel-reads": false,

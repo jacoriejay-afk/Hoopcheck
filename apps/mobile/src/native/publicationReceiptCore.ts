@@ -84,3 +84,16 @@ export function createPublicationRecoveryGate(){
   attemptedOwner=owner;return true;
  };
 }
+
+export type TextPublicationDraft={
+ owner:string|undefined;text:string;location:string;pollEnabled:boolean;pollOptions:readonly string[];mediaMode:boolean;
+};
+export type ReservedTextDraft=TextPublicationDraft&{id:string};
+// Only clear a locally known text/poll draft when the server verifies that
+// exact submission. Never infer a match from text or a generic recovered post.
+export function matchesRecoveredTextDraft(reserved:ReservedTextDraft,current:TextPublicationDraft,receipt:PublicationDetails&{publicationId:string}):boolean{
+ return (receipt.state==="published"||receipt.state==="removed")&&receipt.publicationId===reserved.id&&
+  Boolean(reserved.owner)&&reserved.owner===current.owner&&!current.mediaMode&&!reserved.mediaMode&&
+  reserved.text===current.text&&reserved.location===current.location&&reserved.pollEnabled===current.pollEnabled&&
+  (!reserved.pollEnabled||(reserved.pollOptions.length===current.pollOptions.length&&reserved.pollOptions.every((value,i)=>value===current.pollOptions[i])));
+}

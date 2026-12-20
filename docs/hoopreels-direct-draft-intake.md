@@ -132,3 +132,30 @@ Before attempting hosted acceptance:
    Separate this proof from Mux acceptance; processing and signed playback
    also need the direct worker connection and independently verified provider
    prerequisites. Do not release a build on offline fixture success alone.
+
+
+## Isolated entitlement checkpoint, December 20
+
+The acceptance project now has the production-derived membership projection
+for manual/Stripe, Apple and Google Play records, and the exact Feed
+eligibility function. Both store billing flags remain off. Role access is
+limited to the necessary read columns and the isolated self-profile
+projection; no broader profile visibility is granted.
+A rollback-only SQL role fixture proved the Pro positive path and denied
+free membership, cross-account profile reads, a mismatched session and invalid
+assurance. This did not create any persisted user, subscription or admin row,
+and does not prove signed HTTP, Storage upload or playback.
+After that readback, the required empty directory and Feed relations were
+restored with matching structural foreign keys and all app access revoked.
+This is a locked foundation; production Feed author/reshare/Story visibility
+and comment-media cleanup triggers are still absent. No real directory or
+Feed data was copied.
+
+The ordered legacy Reel, owner-pilot fence, and direct intake/subject
+candidates were rehearsed in a rollback transaction, then installed on the
+replacement isolated project only, with all switches disabled and zero
+counters. A second rollback-only synthetic SQL matrix proved denial while
+held, exact owner reservation and replay, missing-object rejection,
+cross-account denial and withdrawal. There was no real Storage upload,
+worker processing, moderation, Mux call, catalog grant, provider cleanup or
+signed playback. No data, grants or flags changed in production.

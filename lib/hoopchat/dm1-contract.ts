@@ -2,6 +2,17 @@ export const DIRECT_MESSAGE_MAX=2000;
 export const DIRECT_MESSAGE_PAGE=40;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const dmId=(v:unknown):v is string=>typeof v==="string"&&uuid.test(v);
+/** Defensive peer identity boundary, independent of the feature switches. */
+export function dmIsSelf(owner:string,peer:unknown):boolean {
+ return dmId(owner)&&dmId(peer)&&owner.toLowerCase()===peer.toLowerCase();
+}
+export function dmConversationStatus({self,online,offline,readOnly,error,notice,requestNotice}:{
+ self:boolean;online:boolean;offline:boolean;readOnly:boolean;error:string;notice:string;requestNotice:string;
+}):string{
+ if(self)return "You can’t message yourself.";
+ if(!online)return offline?"You’re offline. Reconnect to use messages.":"Checking your account…";
+ return error||notice||requestNotice||(readOnly?"You can no longer send messages in this conversation.":"");
+}
 const record=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const date=(v:unknown):v is string=>typeof v==="string"&&v.length<80&&Number.isFinite(Date.parse(v));
 const text=(v:unknown,max:number):v is string=>typeof v==="string"&&v.length<=max;

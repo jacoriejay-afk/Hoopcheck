@@ -36,7 +36,6 @@ import {nativeTeamFixtureIntakeEnabled,teamFixtureIntakeRole} from "../src/nativ
 import { nativeArenaClubEnabled } from "../src/native/arenaClubSetup";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/player-market/player-market-release";
-import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import { photoStoriesEnabled } from "../src/native/photoStories";
@@ -318,7 +317,6 @@ export default function AccountScreen() {
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
-          {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="Creator Studio · Reels" onPress={()=>router.push({pathname:"/account/creator-studio",params:{section:"reels"}})}/> : null}
         </AccountSection>
         {<AccountSection title="Basketball tools">
           <AccountRow icon="globe-outline" title="HoopWorld" onPress={()=>router.push("/account/hoopworld")}/>

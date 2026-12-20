@@ -232,7 +232,8 @@ test("only rendered authorized exact Story media can create a private viewed rec
  assert.match(proof,/sameAuthSessionToken\(grant.token,latest.data.session.access_token\)/);
  assert.match(proof,/grant.expiresAt<=Date.now\(\)\|\|AppState.currentState!=="active"/);
  assert.match(proof,/onStoryDisplayed\(postId\)/);
- assert.match(proof,/displayReceipt.current="recorded"/);
+ assert.match(proof,/if\(displayReceipt.current===attempt\)displayReceipt.current=\{\.\.\.attempt,status:"recorded"\}/);
+ assert.match(proof,/if\(displayReceipt.current===attempt\)displayReceipt.current=null/);
  assert.doesNotMatch(media,/AsyncStorage|localStorage/);
  assert.match(viewer,/message\?<Text accessibilityLiveRegion="polite"/);
 });
