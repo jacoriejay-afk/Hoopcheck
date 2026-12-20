@@ -45,9 +45,10 @@ export function GlassAppearancePicker() {
     <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ padding: 12, borderRadius: theme.radius.card, backgroundColor: theme.elevatedSurface }}>
       <View style={{flexDirection:"row",gap:6}}>
-        <GlassSurface navigation branded fixedBackdrop clearChrome style={{flex:4,paddingHorizontal:4,minHeight:48,borderRadius:25,
-          flexDirection:"row",alignItems:"center",direction:nativeDirection(language)}}>
-          {mainDockDestinations.filter(item=>item.id!=="profile"||Platform.OS==="android").map(item=>{
+        <GlassSurface navigation translucentContent branded court style={{flex:4,paddingHorizontal:4,minHeight:48,borderRadius:25,
+          flexDirection:"row",alignItems:"center",direction: nativeDirection(language)}}>
+          {mainDockDestinations.map(item=>{
+            if(item.id==="profile"&&Platform.OS!=="android")return null;
             const home=item.id==="home",camera=item.id==="camera";
             return <View key={item.id} style={{flex:1,minWidth:0,alignItems:"center",justifyContent:"center"}}>
               <View style={{width:32,height:32,borderRadius:16,alignItems:"center",justifyContent:"center",
@@ -58,7 +59,7 @@ export function GlassAppearancePicker() {
             </View>;
           })}
         </GlassSurface>
-        {Platform.OS!=="android"?<GlassSurface navigation branded fixedBackdrop clearChrome style={{flex:1,minHeight:48,borderRadius:25,alignItems:"center",justifyContent:"center"}}>
+        {Platform.OS!=="android"?<GlassSurface navigation translucentContent branded court style={{flex:1,minHeight:48,borderRadius:25,alignItems:"center",justifyContent:"center"}}>
           <Ionicons accessible={false} name="person-outline" color={theme.foreground} size={21}/>
         </GlassSurface>:null}
       </View>
