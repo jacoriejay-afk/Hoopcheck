@@ -6,6 +6,7 @@ on:
       - 'supabase/candidates/dm_requests_across_roles_review_only.sql'
       - 'supabase/candidates/dm_request_expiry_cleanup_review_only.sql'
       - 'supabase/candidates/tests/dm_requests_across_roles_isolated.mjs'
+      - 'supabase/candidates/tests/dm-request-expiry-pg17.sh'
       - 'supabase/candidates/tests/dm1_basic_direct_messages_isolated.mjs'
       - 'supabase/migrations/20261219090000_dm1_basic_direct_messages.sql'
 permissions:
@@ -25,3 +26,26 @@ jobs:
         run: |
           npm install --prefix /tmp/hoop-dm-test --ignore-scripts --no-audit --no-fund --no-package-lock @electric-sql/pglite@0.3.14
           DM_PGLITE=/tmp/hoop-dm-test/node_modules/@electric-sql/pglite/dist/index.js node supabase/candidates/tests/dm_requests_across_roles_isolated.mjs
+  expiry-concurrency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic_fixture_only
+          POSTGRES_DB: hoopcheck_dm_expiry_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hoopcheck_dm_expiry_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Rehearse concurrent bounded request expiry in disposable PostgreSQL 17
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash supabase/candidates/tests/dm-request-expiry-pg17.sh

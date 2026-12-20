@@ -27,5 +27,5 @@ export function signupMembershipRoute(careerNext:boolean){
   return {pathname:"/membership" as const,params:{offer:"signup",next:careerNext?"career":"home"}};
 }
 export function signupMembershipNext(next:unknown,careerAllowed:boolean){
-  return next==="career"&&careerAllowed?"/account/career-history":"/dashboard";
+  return next==="career"&&careerAllowed?{pathname:"/account/career-history" as const,params:{setup:"1"}}:"/dashboard" as const;
 }
