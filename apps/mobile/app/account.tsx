@@ -310,9 +310,13 @@ export default function AccountScreen() {
           {account.user.accountType==="player"?<CourtCardPress accessibilityRole="link" accessibilityLabel="HoopJourney · Career Passport" onPress={()=>router.push("/account/career-history")} style={{flexGrow:1,flexBasis:stackProfileActions?"100%":"33.333%",minWidth:0,minHeight:52,paddingHorizontal:6,paddingVertical:4,alignItems:"center",justifyContent:"center",gap:3}}><Ionicons name="document-text-outline" size={22} color={theme.foreground}/><Text style={{color:theme.muted,fontSize:12}}>Career</Text></CourtCardPress>:null}
         </View>
         {!offline&&account.features.canReadHoopFeed&&openPostsFor===account.user.id?<View style={{gap:6}}><NativeProfilePosts key={JSON.stringify([account.user.id,appearanceRevision])} viewerId={account.user.id} profileId={account.user.id} active={activeScreen}/><AccountRow icon="basketball-outline" title="View my posts in HoopFeed" onPress={()=>router.push({pathname:"/feed",params:{collection:"mine"}})}/></View>:null}
+        <Pressable testID="profile-creator-studio-entrance" accessibilityRole="link" accessibilityLabel="Open Creator Studio" onPress={()=>router.push("/account/creator-studio")} style={({pressed})=>({minHeight:76,borderRadius:theme.radius.card,borderWidth:1,borderColor:theme.border,borderStartWidth:3,borderStartColor:"#FF5A1F",backgroundColor:theme.surface,flexDirection:"row",alignItems:"center",gap:12,padding:14,opacity:pressed?.78:1})}>
+          <Ionicons accessible={false} name="videocam-outline" size={25} color={theme.accentText}/>
+          <View style={{flex:1,minWidth:0}}><BrandHeading size="section">Creator Studio</BrandHeading><Text style={{...theme.type.caption,color:theme.muted}}>Your HoopCam drafts, Reel status, and published work.</Text></View>
+          <Ionicons accessible={false} name="chevron-forward" size={18} color={theme.foreground}/>
+        </Pressable>
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
-          <AccountRow icon="videocam-outline" title="Creator Studio" onPress={()=>router.push("/account/creator-studio")}/>
           {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
           {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="Creator Studio · Reels" onPress={()=>router.push({pathname:"/account/creator-studio",params:{section:"reels"}})}/> : null}
         </AccountSection>

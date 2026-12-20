@@ -69,7 +69,7 @@ import {verifyHoopCamEntry} from "../src/native/hoopCamEntryAccess";
 import {savePrivatePhotoDraft,restorePrivatePhotoDraft,deletePrivatePhotoDraft} from "../src/native/privateHoopCamPhotoDraft";
 import {savePrivateHoopCamDraft,restorePrivateHoopCamDraft,deletePrivateHoopCamDraft} from "../src/native/privateHoopCamDraft";
 
-export function PrivateVideoCapture({purpose,direct=false,fromFeed=false,storyEntry=false}:{purpose:PrivateCapturePurpose;direct?:boolean;fromFeed?:boolean;storyEntry?:boolean}){
+export function PrivateVideoCapture({purpose,direct=false,fromFeed=false,storyEntry=false,resumeSavedDraft=false,selectedDraftId}:{purpose:PrivateCapturePurpose;direct?:boolean;fromFeed?:boolean;storyEntry?:boolean;resumeSavedDraft?:boolean;selectedDraftId?:string}){
  const t=useEntryTheme(),router=useRouter(),{account,loading,retry}=useNativeAccount();
  const {offline}=useNetwork();
  const {language}=useNativeLanguage(),security=useMfaSession();
@@ -86,14 +86,14 @@ export function PrivateVideoCapture({purpose,direct=false,fromFeed=false,storyEn
   else if(!mayPreserve||lastGrant?.user.id!==security.owner)setLastGrant(null);
  },[grant,lastGrant,mayPreserve,security.owner]);
  const preserved=grant??(mayPreserve&&lastGrant?.user.id===security.owner?lastGrant:null);
- if(preserved)return <CaptureContent key={preserved.user.id+":"+purpose} owner={preserved.user.id} role={preserved.user.accountType} paidMembership={preserved.hasPaidMembership===true} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={preserved.features.canWriteHoopFeed===true} accessVerified={grant!==null} validating={checking} retryAccess={retry} fromFeed={fromFeed} storyEntry={storyEntry}/>;
+ if(preserved)return <CaptureContent key={preserved.user.id+":"+purpose} owner={preserved.user.id} role={preserved.user.accountType} paidMembership={preserved.hasPaidMembership===true} purpose={purpose} direct={direct&&purpose==="highlight"} canWriteFeed={preserved.features.canWriteHoopFeed===true} accessVerified={grant!==null} validating={checking} retryAccess={retry} fromFeed={fromFeed} storyEntry={storyEntry} resumeSavedDraft={resumeSavedDraft&&purpose==="highlight"} selectedDraftId={resumeSavedDraft&&purpose==="highlight"?selectedDraftId:undefined}/>;
  const offerUpgrade=purpose==="highlight"&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&highlightRendererAvailable();
  if(!account||checking||offline)return <View style={{flex:1,padding:20,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{offline?"Reconnect to check HoopCam access.":checking?"Checking HoopCam access…":"Couldn’t verify HoopCam access. Try again."}</Text><Button secondary disabled={checking||offline} onPress={retry}>Retry account access</Button><Button secondary onPress={()=>router.canGoBack()?router.back():router.replace("/account")}>Go back</Button></View>;
  if(!account||!privateCaptureAllowed(purpose,account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true))return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg}}><GlassCard style={{gap:t.spacing.md}}><Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Private video capture is unavailable for this account or release.</Text><Text style={{...t.type.body,color:t.muted}}>Recording and uploads remain unavailable until access is verified.</Text>{offerUpgrade?<Button onPress={()=>router.push("/membership")}>{nativeNavigationText(language,"Membership")}</Button>:null}<Button secondary onPress={()=>router.replace("/account")}>Back to account</Button></GlassCard></ScrollView>;
  if(purpose==="highlight"&&!highlightRendererAvailable())return <View style={{flex:1,padding:t.spacing.lg,gap:t.spacing.md,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>Branded highlight export is unavailable on this device. No original video will be recorded for export.</Text><Button secondary onPress={()=>router.replace("/settings")}>Back to settings</Button></View>;
  return null;
 }
-function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,accessVerified,validating,retryAccess,fromFeed,storyEntry}:{owner:string;role:string;paidMembership:boolean;purpose:PrivateCapturePurpose;direct:boolean;canWriteFeed:boolean;accessVerified:boolean;validating:boolean;retryAccess:()=>void;fromFeed:boolean;storyEntry:boolean}){
+function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,accessVerified,validating,retryAccess,fromFeed,storyEntry,resumeSavedDraft,selectedDraftId}:{owner:string;role:string;paidMembership:boolean;purpose:PrivateCapturePurpose;direct:boolean;canWriteFeed:boolean;accessVerified:boolean;validating:boolean;retryAccess:()=>void;fromFeed:boolean;storyEntry:boolean;resumeSavedDraft:boolean;selectedDraftId?:string}){
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
@@ -181,20 +181,26 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   try{
    if(action==="save"&&local){
     const edit=validateHoopCamEdit({preset,caption,filter,trim:parseHoopCamTrim(trimStart,trimEnd),speed,sticker,drawing,floatingText,spotlight});
-    await savePrivateHoopCamDraft(owner,local,edit,valid);
+    await savePrivateHoopCamDraft(owner,local,edit,valid,Math.round(playhead.durationSeconds*1000));
     if(valid())setMessage(ct("draftSaved"));
    }else if(action==="restore"){
-    const restored=await restorePrivateHoopCamDraft(owner,valid);
+    const restored=await restorePrivateHoopCamDraft(owner,valid,selectedDraftId);
     if(!restored){if(valid())setMessage(ct("noSavedDraft"));return;}
     if(!valid()||draft.current){discardCameraFile(restored.uri);return;}
     captureEpoch.current.invalidate();setOpen(null);
     const edit=restored.edit;draft.current=restored.uri;setUri(restored.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setPreset(edit.preset);setCaption(edit.caption);setFilter(edit.filter??"original");setSpeed(edit.speed??100);setSticker(edit.sticker);setDrawing(edit.drawing??[]);setFloatingText(edit.floatingText);setSpotlight(edit.spotlight);setTrimStart(edit.trim?String(edit.trim.startMs/1000):"");setTrimEnd(edit.trim?String(edit.trim.endMs/1000):"");clearEditHistory();setConsent(false);setMessage("");
    }else if(action==="delete"){
-    await deletePrivateHoopCamDraft(owner,valid);if(valid())setMessage(ct("draftDeleted"));
+    await deletePrivateHoopCamDraft(owner,valid,selectedDraftId);if(valid())setMessage(ct("draftDeleted"));
    }
-  }catch{if(valid())setMessage(ct("draftFailed"));}
+  }catch(error){if(valid())setMessage(error instanceof Error?error.message:ct("draftFailed"));}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
+ const attemptedDraftResume=useRef(false);
+ useEffect(()=>{
+  if(!resumeSavedDraft||attemptedDraftResume.current||!routeFocused||!foreground||busy||!current(generation.current))return;
+  attemptedDraftResume.current=true;
+  void draftAction("restore");
+ },[resumeSavedDraft,routeFocused,foreground,busy,accessVerified,current,draftAction]);
  async function photoDraftAction(action:"restore"|"delete"){const epoch=generation.current;if(purpose!=="highlight"||lock.current||!current(epoch)||draft.current||privatePhoto.current)return;lock.current=true;setBusy(true);setMessage("");try{const valid=()=>current(epoch);if(action==="delete"){await deletePrivatePhotoDraft(owner,valid);if(valid())setMessage(ct("draftDeleted"));}else{const restored=await restorePrivatePhotoDraft(owner,valid);if(!restored){if(valid())setMessage(ct("noSavedDraft"));return;}if(!valid()){discardCameraFile(restored.photo.uri);return;}captureEpoch.current.invalidate();setOpen(null);privatePhoto.current=restored.photo;setPhoto(restored.photo);setPhotoCaption(restored.caption);}}catch(e){if(current(epoch))setMessage(e instanceof Error?e.message:"Photo draft unavailable.");}finally{lock.current=false;if(mounted.current)setBusy(false);}}
  function confirmDeleteDraft(){Alert.alert(ct("deleteSavedDraft"),ct("deleteDraftConfirm"),[{text:ct("closeCamera"),style:"cancel"},{text:ct("deleteSavedDraft"),style:"destructive",onPress:()=>void draftAction("delete")}]);}
  function confirmDeletePhotoDraft(){Alert.alert(hoopCamStudioText(language,"deletePhotoDraft"),ct("deleteDraftConfirm"),[{text:ft("Cancel"),style:"cancel"},{text:ft("Delete"),style:"destructive",onPress:()=>void photoDraftAction("delete")}]);}
