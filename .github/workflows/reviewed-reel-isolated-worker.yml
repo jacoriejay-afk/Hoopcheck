@@ -3,115 +3,82 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: One reviewed worker operation (no automatic retries)
+        description: Select moderation for compatibility; this branch is GET-only preflight
         type: choice
         required: true
-        options:
-          - upload
-          - resume
-          - moderation
+        options: [moderation]
       post_id:
-        description: Independently approved isolated synthetic post UUID
+        description: Exact reviewed preflight commit SHA; never supply a real post ID
         type: string
         required: true
-permissions:
-  contents: read
+permissions: {}
 concurrency:
   group: hoopcheck-reel-isolated-worker
   cancel-in-progress: false
 jobs:
-  process:
+  read-only-preflight:
     if: >-
-      github.ref == 'refs/heads/main' &&
-      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
-      vars.HOOPCHECK_REEL_ISOLATED_RUN_ENABLED == 'true'
+      github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.ref == 'refs/heads/verify/build32-reels-readonly' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.sha == inputs.post_id &&
+      inputs.operation == 'moderation'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 2
     environment: hoopcheck-reels-isolated
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install locked runtime dependencies
-        run: npm ci --ignore-scripts --omit=dev
-      - name: Verify isolated worker prerequisites
+      - name: Verify isolated credential bindings without uploading, processing or changing data
         env:
-          POST_ID: ${{ inputs.post_id }}
-          APPROVED_POST_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_POST_ID }}
-          ISOLATED_ACCEPTED: ${{ vars.HOOPREELS_ISOLATED_SCHEMA_ACCEPTED }}
-          PROVIDER_APPROVED: ${{ vars.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED }}
+          ISOLATED_DB: ${{ secrets.REEL_ISOLATED_SERVICE_ROLE_KEY }}
+          TEST_MUX_ID: ${{ secrets.REEL_ISOLATED_MUX_TOKEN_ID }}
+          TEST_MUX_SECRET: ${{ secrets.REEL_ISOLATED_MUX_TOKEN_SECRET }}
         run: |
-          set -eu
-          test "$ISOLATED_ACCEPTED" = true
-          test "$PROVIDER_APPROVED" = true
-          test -n "$APPROVED_POST_ID"
-          test "$POST_ID" = "$APPROVED_POST_ID"
-          printf '%s' "$POST_ID" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-      - name: Ensure video inspection tools are installed
-        run: |
-          set -eu
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update -q
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-          command -v ffmpeg >/dev/null || { echo '::error::ffmpeg is unavailable; no Reel operation attempted.'; exit 1; }
-          command -v ffprobe >/dev/null || { echo '::error::ffprobe is unavailable; no Reel operation attempted.'; exit 1; }
-      - name: Execute one fenced isolated Reel operation
-        env:
-          OPERATION: ${{ inputs.operation }}
-          POST_ID: ${{ inputs.post_id }}
-          HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED: 'true'
-          HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF: ${{ vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF }}
-          HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED: ${{ vars.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED }}
-          HOOPREELS_ISOLATED_AUTO_PUBLISH: ${{ vars.HOOPREELS_ISOLATED_AUTO_PUBLISH }}
-          NEXT_PUBLIC_SUPABASE_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
-          HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.REEL_ISOLATED_SERVICE_ROLE_KEY }}
-          MUX_TOKEN_ID: ${{ secrets.REEL_ISOLATED_MUX_TOKEN_ID }}
-          MUX_TOKEN_SECRET: ${{ secrets.REEL_ISOLATED_MUX_TOKEN_SECRET }}
-          HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS: ${{ vars.HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS }}
-        run: |
-          set -eu
-          test -n "$SUPABASE_SERVICE_ROLE_KEY"
-          test -n "$MUX_TOKEN_ID"
-          test -n "$MUX_TOKEN_SECRET"
-          test -n "$HOOPREELS_MUX_REVIEWED_UPLOAD_HOSTS"
-          node --input-type=module <<'MUX_IDENTITY'
-          import { boundedJson } from './lib/hoopreels/mux-ingest.mjs';
-          import { isolatedWorkerBindingMatches } from './lib/server/isolated-worker-project.mjs';
-          if (!isolatedWorkerBindingMatches(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF, process.env.SUPABASE_SERVICE_ROLE_KEY)) {
-            console.error('Isolated database credential or target is not accepted; no provider operation attempted.');
-            process.exit(2);
+          node --input-type=module <<'JS'
+          const ref = "oibsppyngtbfaitlxlvl";
+          const db = process.env.ISOLATED_DB;
+          async function get(url, headers) {
+            const expected = new URL(url);
+            if (!["https://api.mux.com", "https://" + ref + ".supabase.co"].includes(expected.origin)) throw new Error();
+            const r = await fetch(url, {method:"GET", headers, redirect:"error", cache:"no-store", signal:AbortSignal.timeout(7000)});
+            if (!r.ok || r.redirected || r.url !== url) throw new Error();
+            const reader = r.body?.getReader();
+            const chunks = []; let size = 0;
+            if (!reader) throw new Error();
+            try {
+              while (true) {
+                const {value,done} = await reader.read();
+                if (done) break;
+                size += value.byteLength;
+                if (size > 64000) throw new Error();
+                chunks.push(value);
+              }
+            } finally { await reader.cancel().catch(() => {}); }
+            return JSON.parse(Buffer.concat(chunks).toString("utf8"));
           }
+          let providerOK = false, dbOK = false;
           try {
-            const auth = Buffer.from(process.env.MUX_TOKEN_ID + ':' + process.env.MUX_TOKEN_SECRET).toString('base64');
-            const response = await fetch('https://api.mux.com/system/v1/whoami', {
-              headers: { Authorization: 'Basic ' + auth, Accept: 'application/json' },
-              redirect: 'error',
-              signal: AbortSignal.timeout(10000),
-            });
-            if (!response.ok) throw new Error();
-            const { data } = await boundedJson(response);
-            if (data?.organization_name !== 'HoopCheck' || data.environment_name !== 'HoopCheck Test' || data.environment_type !== 'development') throw new Error();
-          } catch {
-            console.error('Mux credentials did not verify as HoopCheck Test; no Reel operation attempted.');
-            process.exitCode = 1;
-          }
-          MUX_IDENTITY
-          receipt="$(node scripts/run-reviewed-reel-worker.mjs "$OPERATION" "$POST_ID")"
-          if [ "$receipt" = 'reel_worker: machine_approved' ]; then
-            test "$HOOPREELS_ISOLATED_AUTO_PUBLISH" = true
-            test "$OPERATION" = moderation
-          fi
-          case "$receipt" in
-            'reel_worker: transferred'|'reel_worker: processing'|'reel_worker: moderation_submitted'|'reel_worker: human_review'|'reel_worker: flagged'|'reel_worker: machine_approved')
-              printf '%s\n' "$receipt" ;;
-            *)
-              echo '::error::No accepted isolated Reel worker receipt; reconcile before retrying.'
-              exit 1 ;;
-          esac
+            const id = process.env.TEST_MUX_ID, secret = process.env.TEST_MUX_SECRET;
+            if (!id || !secret || id.length > 512 || secret.length > 512 || /[:\s]/.test(id) || /\s/.test(secret)) throw new Error();
+            const headers = {Authorization:"Basic "+Buffer.from(id+":"+secret).toString("base64"), Accept:"application/json"};
+            const {data} = await get("https://api.mux.com/system/v1/whoami",headers);
+            if (data?.organization_name !== "HoopCheck" || data.environment_name !== "HoopCheck Test" ||
+                data.environment_type !== "development" || !/^[A-Za-z0-9_-]{3,128}$/.test(data.environment_id??"") ||
+                !["video:read","video:write"].every(scope=>data.permissions?.includes(scope))) throw new Error();
+            const check = await get("https://api.mux.com/robots/v1/jobs?limit=1",headers);
+            if (!Array.isArray(check?.data)) throw new Error();
+            console.log("Mux Test identity and Robots read verified.");
+            providerOK = true;
+          } catch { console.log("Mux Test identity or Robots read not verified."); }
+          try {
+            const parts = db?.split(".");
+            if (db?.length > 8192 || parts?.length !== 3 || !parts.every(x=>/^[A-Za-z0-9_-]+$/.test(x))) throw new Error();
+            const claims = JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));
+            if (claims.ref !== ref || claims.role !== "service_role") throw new Error();
+            const b = await get("https://"+ref+".supabase.co/storage/v1/bucket/hoopreels-private-drafts",{apikey:db,Authorization:"Bearer "+db});
+            if (b.id !== "hoopreels-private-drafts" || b.public !== false ||
+                (b.versioning_status ?? b.versioningStatus) !== "ENABLED") throw new Error();
+            console.log("Isolated private version-enabled bucket read verified.");
+            dbOK = true;
+          } catch { console.log("Isolated Storage credential or bucket not verified."); }
+          if (!providerOK || !dbOK) process.exitCode = 2;
+          JS
