@@ -5,6 +5,8 @@ on:
       - '.github/workflows/contact-request-alert-isolated.yml'
       - 'supabase/candidates/hoopcheck_contact_request_alert_review_only.sql'
       - 'supabase/candidates/tests/contact-request-alert*'
+      - 'components/PlayerContactButton.tsx'
+      - 'scripts/test-player-contact-owner-scope.mjs'
 permissions:
   contents: read
 jobs:
@@ -21,5 +23,6 @@ jobs:
           node-version: '22'
       - name: Run disposable PostgreSQL request privacy fixture
         run: |
-          npm install --prefix "$RUNNER_TEMP/contact-alert" --ignore-scripts --no-audit --no-fund --no-package-lock @electric-sql/pglite@0.3.14
+          npm install --prefix "$RUNNER_TEMP/contact-alert" --ignore-scripts --no-audit --no-fund --no-package-lock @electric-sql/pglite@0.3.14 typescript@5.9.3
           CONTACT_REQUEST_PGLITE="file://$RUNNER_TEMP/contact-alert/node_modules/@electric-sql/pglite/dist/index.js" node --test supabase/candidates/tests/contact-request-alert.test.mjs
+          CONTACT_SCOPE_TYPESCRIPT="file://$RUNNER_TEMP/contact-alert/node_modules/typescript/lib/typescript.js" node --test scripts/test-player-contact-owner-scope.mjs

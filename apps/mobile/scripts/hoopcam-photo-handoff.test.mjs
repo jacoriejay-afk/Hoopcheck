@@ -86,7 +86,7 @@ test("local photo review keeps the same editor mounted and checks access before 
 test("a confirmed HoopCam Story renders an owner-scoped receipt after clearing the draft",()=>{
   const composer=read("components/MediaPostComposer.tsx");
   const upload=composer.slice(composer.indexOf("async function publishCameraStory"),composer.indexOf("async function publish()"));
-  assert.match(upload,/await publishPhotoStory\([\s\S]*?if\(sameOwner\(\)\)\{setPhotos\(\[\]\);setPreviousCameraPhoto\(null\);setStoryPublished\(\{owner:userId,audience\}\);\}/);
+  assert.match(upload,/await publishPhotoStory\([\s\S]*?if\(sameOwner\(\)\)\{setPhotos\(\[\]\);setPreviousCameraPhoto\(null\);setCameraDestinationSheet\(null\);setStoryPublished\(\{owner:userId,audience\}\);\}/);
   assert.match(upload,/working\.current\|\|unconfirmed\|\|storyUnconfirmed\|\|storyPublished/);
   const receiptAt=composer.indexOf("if(cameraPhoto&&storyPublished?.owner===userId)");
   const reviewAt=composer.indexOf("if(cameraPhoto&&photos[0])");
