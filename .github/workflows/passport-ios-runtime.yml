@@ -1,4 +1,5 @@
 name: Passport iOS Runtime Verification
+# Build 31 source consolidation: retain exact-head pull request runtime evidence after main reconciliation.
 # Separate runtime acceptance. Run on related feature PRs and explicitly on the frozen release SHA.
 # The long-lived integration PR has cumulative changes; its full runtime gate is manual, not repeated on every update.
 on:

@@ -249,7 +249,8 @@
       "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false,
       "fix/native-30s-home-resume": false,
-      "fix/hoopfeed-web-photo-budget": false
+      "fix/hoopfeed-web-photo-budget": false,
+      "draft/build-31-device-fixes-integration": false
     }
   }
 }
