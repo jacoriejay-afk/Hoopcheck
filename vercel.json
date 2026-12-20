@@ -3,6 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "draft/privacy-completion-retirement-inventory": false,
+      "fix/isolated-push-credential-v2": false,
+      "fix/mobile-touch-avatar-f163": false,
       "fix/build31-account-switch-picker-race": false,
       "fix/build32-feed-story-stabilization": false,
       "fix/creator-studio-dec20-recording": false,

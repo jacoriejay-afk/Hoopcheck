@@ -54,7 +54,7 @@ jobs:
         env:
           HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF: ${{ inputs.target == 'isolated' && 'oibsppyngtbfaitlxlvl' || 'ucbdceaieyenljcwlhnj' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PUSH_PRIVATE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets[inputs.target == 'isolated' && 'PUSH_ISOLATED_SERVICE_ROLE_KEY_V2' || 'PUSH_PRIVATE_SERVICE_ROLE_KEY'] }}
           HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PUSH_EXPO_ACCESS_TOKEN }}
         run: node scripts/run-private-chat-push.mjs preflight
       - name: Reconcile receipts then send bounded batch
@@ -64,7 +64,7 @@ jobs:
           HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS: '5'
           HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF: ${{ inputs.target == 'isolated' && 'oibsppyngtbfaitlxlvl' || 'ucbdceaieyenljcwlhnj' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PUSH_PRIVATE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets[inputs.target == 'isolated' && 'PUSH_ISOLATED_SERVICE_ROLE_KEY_V2' || 'PUSH_PRIVATE_SERVICE_ROLE_KEY'] }}
           HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PUSH_EXPO_ACCESS_TOKEN }}
         run: |
           set -eu
