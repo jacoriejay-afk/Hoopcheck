@@ -16,12 +16,11 @@ test("the web contact button requires a real pending insert and exact recipient 
  const source=readFileSync(new URL("../../../components/PlayerContactButton.tsx",import.meta.url),"utf8");
  const send=source.slice(source.indexOf("async function sendRequest()"),source.indexOf("async function respond("));
  const respond=source.slice(source.indexOf("async function respond("),source.indexOf("async function sendMessage()"));
- assert.match(send,/\.insert\([\s\S]*?\.select\("id,requester_id,player_id,message,status,created_at"\)\.single\(\)/);
- assert.match(send,/!row\?\.id\|\|row\.requester_id!==userId\|\|row\.player_id!==playerId\|\|row\.status!=="pending"/);
- assert.match(respond,/\.eq\("id",request.id\)\.eq\("player_id",userId\)\.eq\("status","pending"\)/);
- assert.match(respond,/row\?\.id!==request.id\|\|row\?\.requester_id!==request.requester_id\|\|row\?\.player_id!==userId\|\|row\?\.status!==status/);
- for(const fn of [send,respond]){
-  assert.match(fn,/supabase\.auth\.getUser\(\)/);
-  assert.match(fn,/finally\{requestMutation.current=false;setBusy\(false\);\}/);
- }
+ assert.match(send,/\.insert\([\s\S]*?\.select\("id,requester_id,player_id,message,status,created_at"\)\.setHeader\("Authorization",bearer\)\.single\(\)/);
+ assert.match(send,/!row\?\.id\|\|row\.requester_id!==scope.owner\|\|row\.player_id!==scope.playerId\|\|row\.status!=="pending"/);
+ assert.match(respond,/\.eq\("id",id\)\.eq\("player_id",scope.owner\)\.eq\("status","pending"\)/);
+ assert.match(respond,/row\?\.id!==id\|\|row\?\.requester_id!==requester\|\|row\?\.player_id!==scope.owner\|\|row\?\.status!==status/);
+ for(const fn of [send,respond])assert.match(fn,/await mutate\(scope,async bearer=>/);
+ assert.match(source,/supabase\.auth\.getUser\(token\)/);
+ assert.match(source,/const commit=await run\("Bearer "\+token\);\s*await currentToken\(scope\);\s*if\(owns\(scope\)\)commit\(\)/);
 });

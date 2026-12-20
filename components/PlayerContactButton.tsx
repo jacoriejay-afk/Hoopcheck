@@ -182,7 +182,7 @@ export default function PlayerContactButton({ playerId, compact = false }: { pla
     });
   }
 
-  if(!displayScope||!owns(displayScope)){
+  if(!displayScope||displayScope.playerId!==playerId){
     return compact?<Link href="/login" className="btn">Sign in to Add</Link>:null;
   }
 
