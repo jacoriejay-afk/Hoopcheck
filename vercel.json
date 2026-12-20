@@ -32,6 +32,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "test/v5-ephemeral-supabase-acceptance": false,
       "fix/build32-camera-frame-consolidation": false,
       "fix/build32-story-notification-consolidation": false,
       "fix/build32-native-loading-consolidation": false,
