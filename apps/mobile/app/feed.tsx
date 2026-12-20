@@ -16,6 +16,7 @@ import {allowReplyIntent,orderCommentThreads} from "../src/native/commentThreads
 import {isLegacyGifOnlyReply} from "../src/native/replyGifs";
 import { DestructiveActionSheet } from "../components/DestructiveActionSheet";
 import { contentDeletionText } from "../../../lib/mobile-copy/content-deletion-copy";
+import { rememberConfirmedFeedDeletion, withoutConfirmedFeedDeletions, type ConfirmedFeedDeletions } from "../src/native/feedDeletionFence";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {isOfficialHoopCheckAuthor,officialHoopCheckIdentity} from "../../../lib/hoopfeed/official-identity";
 import { useNativeChromeHidden } from "../src/native/nativeChromeVisibility";
@@ -245,7 +246,14 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [storyRailRevision,setStoryRailRevision]=useState(0);
   const storyEntry=useRef<string|null>(null);
   useFocusEffect(refreshOnFocus);
-  const [rows, setRows] = useState<{ scope: string; posts: FeedPost[] }>({ scope: "", posts: [] });
+  const [rawRows, setRows] = useState<{ scope: string; posts: FeedPost[] }>({ scope: "", posts: [] });
+  const [confirmedDeletions,setConfirmedDeletions]=useState<ConfirmedFeedDeletions>(()=>new Map());
+  // Every presentation path consumes the filtered snapshot, even if a
+  // pre-deletion page, saved lookup or camera receipt finishes afterward.
+  const rows=useMemo(()=>{
+    const posts=withoutConfirmedFeedDeletions(rawRows.posts,confirmedDeletions,uid);
+    return posts===rawRows.posts?rawRows:{scope:rawRows.scope,posts};
+  },[rawRows,confirmedDeletions,uid]);
   const arrivalSelection=useRef<{scope:string;known:Set<string>}|null>(null);
   const arrivalMotion=useRef<ReturnType<typeof createFeedEntryBudget>|null>(null);
   const [arrivalMotionRows,setArrivalMotionRows]=useState<{scope:string;ids:readonly string[]}|null>(null);
@@ -673,8 +681,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     )),
   ) : [];
   const arrivalBaseline=useMemo(()=>arrivalHead?.scope===scope && arrivalHead.linkedId===linkedId
-    ? arrivalHead.posts.filter(post=>post.post_kind!=="story"&&!blockedCreators.ids.includes(post.author_id)) : undefined,
-  [arrivalHead,scope,linkedId,blockedCreators.ids]);
+    ? withoutConfirmedFeedDeletions(arrivalHead.posts,confirmedDeletions,uid).filter(post=>post.post_kind!=="story"&&!blockedCreators.ids.includes(post.author_id)) : undefined,
+  [arrivalHead,scope,linkedId,blockedCreators.ids,confirmedDeletions,uid]);
   const newPosts=useFeedArrival(uid,scope,canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!following&&!linkedId,arrivalBaseline,blockedCreators.ids);
   const feedList=useRef<import("@shopify/flash-list").FlashListRef<FeedPost>>(null);
   const [retap]=useState(createFeedTabRetap);
@@ -840,7 +848,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       await token();
       if(!current())return;
       if(commentId) await deleteOwnedFeedComment(supabase,uid,postId,commentId);
-      else await deleteOwnedFeedPost(supabase,uid,postId);
+      else {
+        await deleteOwnedFeedPost(supabase,uid,postId);
+        // Record only an exact server-confirmed post deletion. A successful
+        // response can arrive after changing tabs or losing focus; the fence
+        // is scoped to the initiating owner, not that old screen scope.
+        setConfirmedDeletions(previous=>rememberConfirmedFeedDeletion(previous,uid,postId));
+      }
       if(!current())return;
       if(commentId){
         commentRequests.current.delete(postId);
