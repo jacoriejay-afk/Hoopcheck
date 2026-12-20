@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { AppState } from "react-native";
+import { AppState, DeviceEventEmitter, Platform } from "react-native";
+import { FOREGROUND_RETURN_EVENT, shouldRefreshOnForeground, type ForegroundReturn } from "./foregroundReturn";
 import { supabase } from "../lib/supabase";
 import { subscribeChatPushRefresh } from "./nativeChatPush";
 import { readUnreadNotificationCount, verifiedAlertSession, withAlertDeadline } from "./notifications";
@@ -48,12 +49,20 @@ export function NativeAlertsBadgeProvider({owner,visible,children}:{owner:string
     });
     const push=subscribeChatPushRefresh(id=>apply(id));
     listeners.add(apply);
-    const onActive=AppState.addEventListener("change",state=>{if(state==="active")void refresh();});
+    let activeSince = 0;
+    const onActive=AppState.addEventListener("change",state=>{
+      if(state!=="active")return;
+      activeSince=Date.now();
+      if(Platform.OS==="web")void refresh();
+    });
+    const foreground=DeviceEventEmitter.addListener(FOREGROUND_RETURN_EVENT,(event:ForegroundReturn)=>{
+      if(shouldRefreshOnForeground(event,owner))void refresh();
+    });
     // Fetch on return from Alerts, including when a read receipt outlives that screen.
     // The bounded foreground poll also covers new alerts with device push turned off.
     void refresh();
-    const periodic=visible?setInterval(()=>void refresh(),30_000):null;
-    return ()=>{active=false;if(periodic!==null)clearInterval(periodic);onActive.remove();data.subscription.unsubscribe();push();listeners.delete(apply);};
+    const periodic=visible?setInterval(()=>{if(Date.now()-activeSince>=30_000)void refresh();},30_000):null;
+    return ()=>{active=false;if(periodic!==null)clearInterval(periodic);onActive.remove();foreground.remove();data.subscription.unsubscribe();push();listeners.delete(apply);};
   },[owner,offline,visible]);
   return <Badge.Provider value={result?.owner===owner&&!offline?result.count:0}>{children}</Badge.Provider>;
 }

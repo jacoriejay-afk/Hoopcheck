@@ -1,65 +1,72 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createForegroundHomeReset,primaryRouteAfterColdStart,sameForegroundHomeScope,suspendForegroundHomeReset,foregroundHomeResetSuspended} from "../src/native/foregroundHomeReset.ts";
+import {classifyForegroundAbsence,createForegroundReturn,primaryRouteAfterColdStart,sameForegroundScope,shouldRefreshOnForeground} from "../src/native/foregroundReturn.ts";
+
 const context={owner:"fixture-owner",pathname:"/feed",routeVersion:1};
-test("a short true background trip and inactive-only interruptions never reset",()=>{
- const next=createForegroundHomeReset();
- assert.equal(next("inactive",0,context),false);assert.equal(next("active",55000,context),false);
- assert.equal(next("background",60000,context),false);assert.equal(next("active",89999,context),false);
-});
-test("an actual 30-second trip resets once even with duplicate native events",()=>{
- const next=createForegroundHomeReset();
- next("background",1000,context);next("background",20000,context);next("inactive",20500,context);
- assert.equal(next("active",31000,context),true);assert.equal(next("active",50000,context),false);
-});
-test("auth routes, guest sessions, different owners and intentional route changes are preserved",()=>{
- for(const change of [{owner:null},{owner:"another-owner"},{pathname:"/reset-password",routeVersion:2},{routeVersion:2},{pathname:"/dashboard"}]){
-  const next=createForegroundHomeReset(),initial=change.pathname==="/dashboard"?{...context,...change}:context;
-  next("background",1000,initial);assert.equal(next("active",40000,{...context,...change}),false);
- }
- for(const pathname of ["/auth/callback","/reset-password","/forgot-password","/choose-username","/sign-in","/","/messages","/hoopcam","/account/edit","/membership","/account/security","/teams/a/review"]){
-  const next=createForegroundHomeReset(),current={...context,pathname};
-  next("background",1000,current);assert.equal(next("active",40000,current),false);
- }
-});
-test("native warm reset is separate from cold handoff and retains the authentication lock",()=>{
- const layout=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
- const lock=readFileSync(new URL("../components/AppLock.tsx",import.meta.url),"utf8");
- assert.match(layout,/navigation\.resetRoot\(\{ index:0, routes:\[\{name:"dashboard"\}\] \}\)/);
- assert.match(layout,/Linking\.addEventListener\("url"/);
- assert.match(layout,/afterStartupFrame\(requestAnimationFrame,cancelAnimationFrame/);
- assert.match(layout,/useRef.*owner: null/);
- assert.match(layout,/blocked:hasPendingDestination\(\)\|\|foregroundHomeResetSuspended/);
- assert.match(layout,/destination \?\? primaryRouteAfterColdStart/);
- assert.match(lock,/lockScreenRequired\([^\n]+\) \|\| securityPending/);
- assert.match(lock,/warmSecurityCheck && !brandAuthSkeleton \? <ActivityIndicator/);
- assert.match(lock,/security.phase === "challenge"[^\n]*<MfaChallenge/);
-});
-test("cold resume after 30 seconds opens Home, but unknown timestamps do not discard a safe resume",()=>{
- const away=String(Date.UTC(2026,11,19));
- assert.equal(primaryRouteAfterColdStart("/feed",away,Number(away)+29_999),"/feed");
- assert.equal(primaryRouteAfterColdStart("/feed",away,Number(away)+30_000),"/dashboard");
- assert.equal(primaryRouteAfterColdStart("/feed",null,Number(away)+30_000),"/feed");
- assert.equal(primaryRouteAfterColdStart("/feed","invalid",Number(away)+30_000),"/feed");
- assert.equal(primaryRouteAfterColdStart("/hoopgroups/players",away,Number(away)+20_000),"/dashboard");
- for(const route of ["/search","/messages","/account","/reels","/hoopgroups"])assert.equal(primaryRouteAfterColdStart(route,away,Number(away)+29_999),route);
- for(const route of ["/messages?thread=secret","/account/security","/reset-password"])assert.equal(primaryRouteAfterColdStart(route,away,Number(away)+300_000),"/dashboard");
+const noon=new Date(2026,11,19,12).getTime();
+
+test("short includes all of minute five; medium includes exactly four hours",()=>{
+ assert.deepEqual(classifyForegroundAbsence(noon,noon+5*60_000),{window:"short",newDay:false});
+ assert.deepEqual(classifyForegroundAbsence(noon,noon+5*60_000+1),{window:"medium",newDay:false});
+ assert.deepEqual(classifyForegroundAbsence(noon,noon+4*60*60_000),{window:"medium",newDay:false});
+ assert.deepEqual(classifyForegroundAbsence(noon,noon+4*60*60_000+1),{window:"long",newDay:false});
+ const before=new Date(2026,11,19,23,59).getTime(), after=new Date(2026,11,20,0,0).getTime();
+ assert.deepEqual(classifyForegroundAbsence(before,after),{window:"long",newDay:true});
 });
 
-test("late handoffs, nested editor routes and in-flight compose snapshots stay put",()=>{
- assert.equal(sameForegroundHomeScope(context,{...context,blocked:true}),false);
- assert.equal(sameForegroundHomeScope(context,{...context,routeVersion:2}),false);
- assert.equal(sameForegroundHomeScope(context,{...context,owner:"other"}),false);
- const first=suspendForegroundHomeReset(),second=suspendForegroundHomeReset();
- assert.equal(foregroundHomeResetSuspended(),true);
- first();assert.equal(foregroundHomeResetSuspended(),true);
- second();assert.equal(foregroundHomeResetSuspended(),false);
- for(const [start,finish] of [[1000,999],[NaN,40000],[1000,Infinity]]){
-  const next=createForegroundHomeReset();
-  next("background",start,context);assert.equal(next("active",finish,context),false);
+test("count the actual absence once, from lost foreground; ignore inactive-only interruptions",()=>{
+ const next=createForegroundReturn();
+ assert.equal(next("inactive",noon,context),null);
+ assert.equal(next("active",noon+5*60_000,context),null);
+ assert.equal(next("inactive",noon+10*60_000,context),null);
+ assert.equal(next("background",noon+10*60_000+1000,context),null);
+ assert.equal(next("background",noon+11*60_000,context),null);
+ const event=next("active",noon+15*60_000+1,context);
+ assert.deepEqual(event,{owner:context.owner,window:"medium",leftAt:noon+10*60_000,returnedAt:noon+15*60_000+1,newDay:false});
+ assert.equal(next("active",noon+20*60_000,context),null);
+});
+
+test("late intents and changed navigation, account or clock do not act on stale scope",()=>{
+ for(const scope of [{owner:null},{owner:"different"},{pathname:"/search"},{routeVersion:2},{blocked:true}]){
+  const next=createForegroundReturn();
+  next("background",noon,context);
+  assert.equal(next("active",noon+20*60_000,{...context,...scope}),null);
  }
- const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
- assert.match(feed,/composerExpanded \|\| mediaMode \|\| commentPanel/);
- assert.match(feed,/return suspendForegroundHomeReset\(\)/);
+ for(const pathname of ["/","/sign-in","/auth/callback","/reset-password","/choose-username"]){
+  assert.equal(sameForegroundScope({...context,pathname},{...context,pathname}),false);
+ }
+ for(const [leftAt,returnedAt] of [[noon,noon-1],[NaN,noon],[noon,Infinity],[noon,9e20]]){
+  assert.equal(classifyForegroundAbsence(leftAt,returnedAt),null);
+ }
+});
+
+test("cold primary-route fallback neither infers a warm episode nor retains private destination hints",()=>{
+ for(const route of ["/dashboard","/feed","/search","/messages","/account","/reels","/hoopgroups"])assert.equal(primaryRouteAfterColdStart(route),route);
+ for(const route of [null,"/messages?thread=private","/reset-password","/account/security"])assert.equal(primaryRouteAfterColdStart(route),"/dashboard");
+});
+
+test("only the affected owner receives a medium/long refresh; short returns preserve the UI",()=>{
+ for(const [ms,refresh] of [[2*60_000,false],[20*60_000,true],[6*60*60_000,true]]){
+  const next=createForegroundReturn();next("background",noon,context);
+  const event=next("active",noon+ms,context);
+  assert.equal(shouldRefreshOnForeground(event,context.owner),refresh);
+  assert.equal(shouldRefreshOnForeground(event,"different"),false);
+  assert.equal(shouldRefreshOnForeground(event,null),false);
+ }
+});
+
+test("native entry point only publishes after the old navigation survives; auth lock remains",()=>{
+ const layout=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
+ const lock=readFileSync(new URL("../components/AppLock.tsx",import.meta.url),"utf8");
+ const badges=readFileSync(new URL("../src/native/NativeAlertsBadge.tsx",import.meta.url),"utf8");
+ const unread=readFileSync(new URL("../src/native/useHoopChatUnread.ts",import.meta.url),"utf8");
+ assert.doesNotMatch(layout,/navigation\.resetRoot\(|backgroundTimestampKey/);
+ assert.match(layout,/Linking\.addEventListener\("url"[\s\S]*?cancelRefresh\?/);
+ assert.match(layout,/afterStartupFrame\(requestAnimationFrame, cancelAnimationFrame,[\s\S]*?sameForegroundScope\(current, snapshot\(\)\)[\s\S]*?DeviceEventEmitter\.emit\(FOREGROUND_RETURN_EVENT, event\)/);
+ assert.match(layout,/destination \?\? primaryRouteAfterColdStart\(saved\)/);
+ assert.match(lock,/lockScreenRequired\([^\n]+\) \|\| securityPending/);
+ assert.match(lock,/security.phase === "challenge"[^\n]*<MfaChallenge/);
+ assert.match(badges,/shouldRefreshOnForeground\(event,owner\)/);
+ assert.match(unread,/shouldRefreshOnForeground\(event,owner\)/);
 });
