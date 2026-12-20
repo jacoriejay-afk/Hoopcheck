@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { AppText as Text } from "./AppText";
 import { NativePageHeader } from "./NativePageHeader";
 import { useEntryTheme } from "../src/theme";
+import { countryFlag } from "../src/countryFlag";
 
 export type ProfileOption = { value: string; label: string };
 
@@ -32,7 +33,7 @@ export function ProfileOptionPicker({ label, value, options, disabled, onSelect 
         <NativePageHeader title={label} onBack={close} />
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1 }}>
-          {options.length > 0 ? <TextInput accessibilityLabel={`Search ${label.toLocaleLowerCase()}`} autoCorrect={false} value={query} onChangeText={setQuery} maxLength={120} returnKeyType="search" placeholder="Search" placeholderTextColor={theme.muted} style={{ margin: 12, paddingHorizontal: 12, minHeight: 48, backgroundColor: theme.input, color: theme.foreground, borderRadius: theme.radius.control }} /> : null}
+          {options.length > 0 ? <TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={`Search ${label.toLocaleLowerCase()}`} autoCorrect={false} value={query} onChangeText={setQuery} maxLength={120} returnKeyType="search" placeholder="Search" placeholderTextColor={theme.muted} style={{ margin: 12, paddingHorizontal: 12, minHeight: 48, backgroundColor: theme.input, color: theme.foreground, borderRadius: theme.radius.control }} /> : null}
           {value ? <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${label.toLocaleLowerCase()}`} onPress={() => { onSelect(""); close(); }} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 12 }}>
             <Text style={{ color: theme.accentText }}>Clear selection</Text>
           </Pressable> : null}
@@ -40,7 +41,7 @@ export function ProfileOptionPicker({ label, value, options, disabled, onSelect 
             {matches.map(item => {
               const checked = item.value === (selected?.value ?? value);
               return <Pressable key={item.value} accessibilityRole="radio" accessibilityState={{ checked }} onPress={() => { onSelect(item.value); close(); }} style={{ minHeight: 48, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: theme.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <Text style={{ flex: 1, color: checked ? theme.accentText : theme.foreground }}>{item.label}</Text>
+                <Text style={{ flex: 1, color: checked ? theme.accentText : theme.foreground }}>{/country|nationality/i.test(label) && countryFlag(item.value) ? countryFlag(item.value)+"  " : ""}{item.label}</Text>
                 {checked ? <Ionicons name="checkmark" size={19} color={theme.accentText} /> : null}
               </Pressable>;
             })}

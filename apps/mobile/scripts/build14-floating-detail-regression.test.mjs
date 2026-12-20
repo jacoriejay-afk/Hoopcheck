@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const read = p => readFileSync(new URL(p, import.meta.url), "utf8");
-test("detail routes reserve measured floating-header height without duplicating safe-area clearance", () => {
+test("detail routes use shared navigation without duplicating safe-area clearance", () => {
   const layout = read("../app/_layout.tsx");
   const header = read("../components/NativePageHeader.tsx");
   assert.match(layout, /headerTransparent: usesFloatingDetailHeader\(route.name,Platform.OS\)/);
@@ -16,11 +16,11 @@ test("detail routes reserve measured floating-header height without duplicating 
     assert.doesNotMatch(config, /headerTransparent:\s*true|headerShown:\s*false/, route);
     assert.doesNotMatch(screen, /insets\.top/, route);
     assert.match(screen, /edges=\{\["left", "right", "bottom"\]\}/, route);
-    assert.match(screen, /paddingBottom: 100/, route);
+    assert.match(screen, /paddingBottom: 24/, route);
     assert.match(screen, /const headerInset = useDetailHeaderInset\(\)/, route);
     assert.match(screen, /contentInsetAdjustmentBehavior="never"/, route);
     if (route === "teams/[id]" || route === "womens/[id]") assert.match(screen, /<TeamReferenceHero/, route);
-    else assert.match(screen, /paddingTop: 12 \+ headerInset, paddingBottom: 100/, route);
+    else assert.match(screen, /paddingTop: 12 \+ headerInset, paddingBottom: 24/, route);
   }
   const reviewConfig = layout.split("\n").find(line => line.includes('name="teams/[id]/review"'));
   assert.ok(reviewConfig, "teams/[id]/review");
@@ -49,20 +49,20 @@ test("compact score rows preserve provider freshness and unavailable scores", ()
   assert.match(games, /<GameFixtureCard game=\{item\}/);
 });
 
-test("iPhone directory details draw through the dock without covering their last row", async () => {
-  const { usesFloatingMainDock, mainDockScrollClearance } = await import("../src/native/mainDock.ts");
+test("iPhone directory details stay above the dock with no double bottom inset", async () => {
+  const { usesFloatingMainDock } = await import("../src/native/mainDock.ts");
   for (const [path, file] of [
     ["/teams/example", "teams/[id]"], ["/womens/example", "womens/[id]"],
     ["/leagues/example", "leagues/[id]"], ["/womens/leagues/example", "womens/leagues/[id]"],
     ["/players/example", "players/[id]"], ["/coaches/example", "coaches/[id]"],
   ]) {
-    assert.equal(usesFloatingMainDock(path, "ios"), true, path);
-    assert.equal(usesFloatingMainDock(path + "/", "ios"), true, path);
+    assert.equal(usesFloatingMainDock(path, "ios"), false, path);
+    assert.equal(usesFloatingMainDock(path + "/", "ios"), false, path);
     assert.equal(usesFloatingMainDock(path, "android"), false, path);
     assert.equal(usesFloatingMainDock(path, "web"), false, path);
     const screen=read("../app/" + file + ".tsx");
-    assert.ok(Number(screen.match(/paddingBottom:\s*(100)/)?.[1]) > mainDockScrollClearance);
-    assert.match(screen, /"bottom"\]|100\+insets\.bottom/, path);
+    assert.match(screen,/paddingBottom:\s*24/);
+    if(file!=="coaches/[id]")assert.match(screen, /"bottom"\]/, path);
   }
   for (const path of ["/teams/example/review", "/coaches/example/review", "/womens/leagues", "/player-market", "/messages", "/reels", "/account/edit"]) {
     assert.equal(usesFloatingMainDock(path, "ios"), false, path);

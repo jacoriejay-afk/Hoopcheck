@@ -44,22 +44,24 @@ export function GlassAppearancePicker() {
     <Text style={{ ...theme.type.body, color: theme.muted }}>{copy.instruction}</Text>
     <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ padding: 12, borderRadius: theme.radius.card, backgroundColor: theme.elevatedSurface }}>
-      <GlassSurface navigation translucentContent branded court style={{ paddingHorizontal: 6, minHeight: 48,
-        flexDirection: "row", alignItems: "center", direction: nativeDirection(language) }}>
-        {mainDockDestinations.map(item => {
-          const home = item.id === "home";
-          const camera = item.id === "camera";
-          return <View key={item.id} style={{ flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" }}>
-            <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center",
-              backgroundColor: camera ? theme.button : home ? theme.chrome.selected : "transparent" }}>
-              <Ionicons accessible={false} name={home ? item.active : item.icon}
-                color={camera ? theme.onButton : home ? theme.chrome.ink : theme.chrome.quiet} size={21} />
-            </View>
-            {home ? <View style={{ position: "absolute", bottom: -4, width: 14, height: 2,
-              borderRadius: 2, backgroundColor: theme.button }} /> : null}
-          </View>;
-        })}
-      </GlassSurface>
+      <View style={{flexDirection:"row",gap:6}}>
+        <GlassSurface navigation branded fixedBackdrop clearChrome style={{flex:4,paddingHorizontal:4,minHeight:48,borderRadius:25,
+          flexDirection:"row",alignItems:"center",direction:nativeDirection(language)}}>
+          {mainDockDestinations.filter(item=>item.id!=="profile"||Platform.OS==="android").map(item=>{
+            const home=item.id==="home",camera=item.id==="camera";
+            return <View key={item.id} style={{flex:1,minWidth:0,alignItems:"center",justifyContent:"center"}}>
+              <View style={{width:32,height:32,borderRadius:16,alignItems:"center",justifyContent:"center",
+                backgroundColor:camera?theme.button:home?theme.chrome.selected:"transparent"}}>
+                <Ionicons accessible={false} name={home?item.active:item.icon}
+                  color={camera?theme.onButton:home?theme.accentText:theme.foreground} size={21}/>
+              </View>
+            </View>;
+          })}
+        </GlassSurface>
+        {Platform.OS!=="android"?<GlassSurface navigation branded fixedBackdrop clearChrome style={{flex:1,minHeight:48,borderRadius:25,alignItems:"center",justifyContent:"center"}}>
+          <Ionicons accessible={false} name="person-outline" color={theme.foreground} size={21}/>
+        </GlassSurface>:null}
+      </View>
     </View>
     <View accessibilityRole="radiogroup" accessibilityLabel={labels.title}
       style={{ flexDirection: compact ? "column" : "row", flexWrap: compact ? "nowrap" : "wrap", gap: 8 }}>

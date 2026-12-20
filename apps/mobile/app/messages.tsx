@@ -932,3 +932,5 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "../components/RouteErrorBoundary";
