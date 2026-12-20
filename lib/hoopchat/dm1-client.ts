@@ -1,6 +1,6 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {sameAuthSessionToken} from "../auth/mfa-core";
-import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmMessage,dmMessageBody,dmPeer,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor} from "./dm1-contract";
+import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmIsSelf,dmMessage,dmMessageBody,dmPeer,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor} from "./dm1-contract";
 
 // A denied unread request should not become an endless background retry.
 export class DirectMessageAccessUnavailable extends Error {
@@ -29,9 +29,14 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
   }finally{if(timer)clearTimeout(timer);controller.abort();outer?.removeEventListener("abort",cancel);}
  }
  const needId=(id:string)=>{if(!dmId(id))throw Error("Conversation unavailable.");return id;};
+ const needPeer=(peer:string)=>{
+  const id=needId(peer);
+  if(dmIsSelf(owner,id))throw Error("You can’t message yourself.");
+  return id;
+ };
  return {
   async inbox(signal?:AbortSignal,before?:{last_message_at:string|null;id:string}){
-   return dmRows(await rpc("hoop_dm_inbox",{p_limit:30,...(before?.last_message_at?{p_before_at:before.last_message_at,p_before_id:needId(before.id)}:{})},signal),dmThread,30);
+   return dmRows(await rpc("hoop_dm_inbox",{p_limit:30,...(before?.last_message_at?{p_before_at:before.last_message_at,p_before_id:needId(before.id)}:{})},signal),dmThread,30).filter(row=>!dmIsSelf(owner,row.peer.id));
   },
   async archiveInbox(signal?:AbortSignal,before?:{last_message_at:string;id:string}){
    return dmRows(await rpc("hoop_dm_archive_inbox",{p_before_at:before?.last_message_at??null,p_before_id:before?needId(before.id):null},signal),dmArchiveThread,30);
@@ -44,10 +49,10 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
    if(typeof value!=="number"||!Number.isSafeInteger(value)||value<0)throw Error("Unread count unavailable.");
    return value;
   },
-  async search(query:string,signal?:AbortSignal){const cleaned=query.trim().replace(/^@/,"");if(cleaned.length<2||cleaned.length>64)return [];return dmRows(await rpc("hoop_dm_search",{p_query:cleaned},signal),dmPeer,20);},
-  async begin(peer:string,signal?:AbortSignal){return dmEntry(await rpc("hoop_dm_open",{p_member_id:needId(peer)},signal));},
-  async request(peer:string,send:boolean,signal?:AbortSignal){return dmRequestEntry(await rpc("hoop_dm_request_open",{p_member_id:needId(peer),p_send:send},signal));},
-  async requests(signal?:AbortSignal){return dmRows(await rpc("hoop_dm_requests",{},signal),dmRequestRow,50);},
+  async search(query:string,signal?:AbortSignal){const cleaned=query.trim().replace(/^@/,"");if(cleaned.length<2||cleaned.length>64)return [];return dmRows(await rpc("hoop_dm_search",{p_query:cleaned},signal),dmPeer,20).filter(row=>!dmIsSelf(owner,row.id));},
+  async begin(peer:string,signal?:AbortSignal){return dmEntry(await rpc("hoop_dm_open",{p_member_id:needPeer(peer)},signal));},
+  async request(peer:string,send:boolean,signal?:AbortSignal){return dmRequestEntry(await rpc("hoop_dm_request_open",{p_member_id:needPeer(peer),p_send:send},signal));},
+  async requests(signal?:AbortSignal){return dmRows(await rpc("hoop_dm_requests",{},signal),dmRequestRow,50).filter(row=>!dmIsSelf(owner,row.member));},
   async respond(request:string,action:"accept"|"decline"|"block",signal?:AbortSignal){
    return dmRequestEntry(await rpc("hoop_dm_request_respond",{p_request_id:needId(request),p_action:action},signal));
   },

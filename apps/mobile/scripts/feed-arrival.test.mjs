@@ -57,9 +57,10 @@ test("arrival read reuses viewer bearer, metadata projection, approved and archi
   await assert.rejects(()=>readFeedArrival(db,author_id),/Sign in again/);
   assert.equal(calls.length,2);
 });
-test("visible overlay is outside list content and scrolling is explicitly user-triggered",()=>{
+test("visible notice is in its own layout rail and scrolling is explicitly user-triggered",()=>{
   const screen=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
-  assert.match(screen,/\{newPosts && !composerExpanded \? <Animated\.View[^\n]*position:"absolute"/);
+  assert.match(screen,/newPosts&&canShowFeedNotices\?<Animated\.View[^\n]*paddingBottom:noticeDockClearance/);
+  assert.doesNotMatch(screen,/newPosts&&canShowFeedNotices\?<Animated\.View[^\n]*position:"absolute"/);
   assert.match(screen,/onPress=\{\(\)=>\{arrivalSelection\.current=\{scope,known:new Set\(displayPosts\.map\(post=>post\.id\)\)\};feedList.current\?\.scrollToOffset\(\{offset:0,animated:false\}\);void refreshFeed\(\);\}\}/);
   assert.match(screen,/useFeedArrival\(uid,scope,canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!following&&!linkedId/);
   for(const locale of Object.keys(feedInteractionCopy).filter(key=>key!=="en")) assert.notEqual(feedArrivalLabel(locale),"New posts");

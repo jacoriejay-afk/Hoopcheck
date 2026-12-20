@@ -34,8 +34,8 @@ test("account and settings flows label their controls",()=>{
   assert.match(picker,/accessibilityState=\{\{\s*checked:/);
 });
 
-test("creator studio editor is operable by assistive technology",()=>{
-  const studio=read("../app/account/creator-studio.tsx");
+test("creator showcase editor is operable by assistive technology",()=>{
+  const studio=read("../app/account/creator-showcase.tsx");
   assert.match(studio,/accessibilityRole="radiogroup" accessibilityLabel="Creator category"/);
   assert.match(studio,/accessibilityRole="radio"/);
   assert.match(studio,/accessibilityLabel="Public creator name"/);

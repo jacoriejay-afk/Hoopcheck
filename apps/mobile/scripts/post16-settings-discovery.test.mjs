@@ -53,11 +53,12 @@ test("Profile surfaces existing destinations without granting access to held too
   assert.match(account,/agentWorkspace \? <><AccountRow[^\n]*"\/account\/agents-hq"/);
   assert.match(account,/canManageClub \? <AccountRow[^\n]*"\/account\/team-hq-staff"/);
   assert.match(account,/canSetUpArena \? <AccountRow[^\n]*"\/account\/arena-club-setup"/);
-  assert.match(account,/accountType === "player" && nativeReelSubmissionsEnabled \? <AccountRow[^\n]*"\/account\/creator-studio"[^ \n]*,params:\{section:"reels"\}/);
+  assert.match(account,/testID="profile-creator-studio-entrance"/);
+  assert.doesNotMatch(account,/title="Creator Studio · Reels"/);
 });
 
 
-test("production enables the existing Premium Market and eligible community photo Story entry points without opening other release channels",()=>{
+test("production enables the existing Premium Market, Reels and eligible community photo Story entry points without opening other release channels",()=>{
   const eas=JSON.parse(readFileSync(new URL("../eas.json",import.meta.url),"utf8"));
   const transport=readFileSync(new URL("../src/native/playerMarketTransport.ts",import.meta.url),"utf8");
   const access=readFileSync(new URL("../src/native/playerMarketAccess.ts",import.meta.url),"utf8");
@@ -65,7 +66,10 @@ test("production enables the existing Premium Market and eligible community phot
   assert.equal(eas.build.production.env.EXPO_PUBLIC_HOOPCHECK_PHOTO_STORIES_ENABLED,"true");
   assert.equal(eas.build.production.env.EXPO_PUBLIC_HOOPCHECK_COMMUNITY_PHOTO_STORIES_ENABLED,"true");
   for(const key of ["EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED","EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED"]){
-    assert.notEqual(eas.build.production.env[key],"true");
+    assert.equal(eas.build.production.env[key],"true");
+    for(const profile of ["development","preview","build25-private-ios","build25-private-android"]){
+      assert.notEqual(eas.build[profile].env?.[key],"true");
+    }
   }
   for(const profile of ["development","preview","build25-private-ios","build25-private-android"]){
     assert.notEqual(eas.build[profile].env?.EXPO_PUBLIC_HOOPCHECK_PLAYER_MARKET_ENABLED,"true");

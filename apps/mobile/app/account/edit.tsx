@@ -197,6 +197,7 @@ export default function ProfileEditorScreen() {
         </View> : null}
         {message && canShow ? <View style={{paddingHorizontal:theme.spacing.lg,paddingVertical:theme.spacing.sm}}><Text accessibilityRole={failed.length?"alert":undefined} accessibilityLiveRegion="polite" style={{color:theme.foreground}}>{message}</Text></View> : null}
         <ScrollView accessibilityElementsHidden={Boolean(leaving)} importantForAccessibility={leaving?"no-hide-descendants":"auto"} scrollEnabled={!leaving} pointerEvents={leaving?"none":"auto"} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.md,maxWidth:640,width:"100%",alignSelf:"center"}}>
+          {canShow&&!careerEntry?<Button secondary disabled={pending||mediaBusy||Boolean(leaving)} onPress={()=>router.push("/account/creator-showcase")}>Edit creator showcase</Button>:null}
           {canShow&&careerEntry?<View style={{gap:10}}><Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Current team</Text>{currentTeamControls}</View>:null}
         {isLoading ? <HoopCheckLoading compact label="Loading your profile…" /> : !canShow || !uid || !profile || !values ? <>
           <Text accessibilityRole="alert" style={{color:theme.muted}}>{message || accountError || "Your profile could not be loaded."}</Text>
