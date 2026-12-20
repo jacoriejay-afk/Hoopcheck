@@ -303,7 +303,8 @@
       "fix/hoopfeed-web-photo-budget": false,
       "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false,
-      "fix/native-home-profile-front-page": false
+      "fix/native-home-profile-front-page": false,
+      "fix/native-home-local-team-continuity": false
     }
   }
 }
