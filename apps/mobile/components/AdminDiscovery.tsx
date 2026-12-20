@@ -19,20 +19,22 @@ const staffLinks=[
 ] as const;
 type ToolPath="/admin"|typeof staffLinks[number][1];
 
-async function verifyStaff(uid:string, signal:AbortSignal){
+async function verifyStaff(uid:string, signal:AbortSignal, adminOnly=false){
   const before=await readWithDeadline(()=>readStableMfaSession(supabase,uid));
   if(signal.aborted||before.assurance.level!=="aal2"||before.assurance.required)return null;
   const header="Bearer "+before.token;
-  const [identity,staff,active,owner]=await Promise.all([
+  const [identity,staff,active,owner,admin]=await Promise.all([
     readWithDeadline(()=>supabase.auth.getUser(before.token)),
     supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization",header).abortSignal(signal),
     supabase.rpc("confirm_active_account_session").setHeader("Authorization",header).abortSignal(signal),
     supabase.rpc("is_approved_claim_owner").setHeader("Authorization",header).abortSignal(signal),
+    adminOnly?supabase.rpc("get_current_user_admin_role").setHeader("Authorization",header).abortSignal(signal):null,
   ]);
   const latest=await readWithDeadline(()=>supabase.auth.getSession());
   if(signal.aborted||before.assurance.expiresAt<=Date.now()||identity.error||identity.data.user?.id!==uid||
     !identity.data.user.email_confirmed_at||staff.error||staff.data!==true||active.error||active.data!==true||
     latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==before.token)return null;
+  if(adminOnly&&(admin?.error||admin?.data!=="admin"))return null;
   return {uid,owner:!owner.error&&owner.data===true};
 }
 
@@ -41,7 +43,7 @@ function useStaffOwner(){
   const uid=account?.user.id;
   return focused&&!offline&&!loading&&uid&&security.owner===uid&&security.phase==="ready"&&security.state?.level==="aal2"?uid:null;
 }
-function useStaffAccess(){
+function useStaffAccess(adminOnly=false){
   const uid=useStaffOwner(),[checked,setChecked]=useState<{uid:string;staff:Awaited<ReturnType<typeof verifyStaff>>}|null>(null);
   const [revision,setRevision]=useState(0);
   useEffect(()=>{
@@ -49,17 +51,17 @@ function useStaffAccess(){
     if(!uid)return;
     const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
     let live=true;
-    void verifyStaff(uid,controller.signal).catch(()=>null).then(staff=>{
+    void verifyStaff(uid,controller.signal,adminOnly).catch(()=>null).then(staff=>{
       if(live)setChecked({uid,staff:controller.signal.aborted?null:staff});
     }).finally(()=>clearTimeout(deadline));
     return()=>{live=false;clearTimeout(deadline);controller.abort();};
-  },[uid,revision]);
+  },[uid,revision,adminOnly]);
   const current=uid&&checked?.uid===uid?checked:null;
   return {uid,staff:current?.staff??null,checking:Boolean(uid&&!current),retry:()=>setRevision(v=>v+1)};
 }
 
 export function AdminDiscoveryEntry(){
-  const router=useRouter(),{staff}=useStaffAccess();
+  const router=useRouter(),{staff}=useStaffAccess(true);
   return staff?<Button testID="account-admin-entry" secondary onPress={()=>router.push("/account/admin")}>Admin Control Center</Button>:null;
 }
 
