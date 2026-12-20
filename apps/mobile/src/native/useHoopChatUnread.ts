@@ -1,6 +1,7 @@
 import {directMessagesClient} from "../../../../lib/hoopchat/dm1-client";
 import { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, DeviceEventEmitter, Platform } from "react-native";
+import { FOREGROUND_RETURN_EVENT, shouldRefreshOnForeground, type ForegroundReturn } from "./foregroundReturn";
 import { supabase } from "../lib/supabase";
 import { readAllUnread } from "./hoopChatServerInbox";
 import { withHoopChatDeadline } from "./hoopChatLoad";
@@ -10,6 +11,20 @@ const enabled=process.env.EXPO_PUBLIC_HOOPCHECK_SERVER_INBOX_ENABLED==="true";
 const invalidations=new Set<(owner:string)=>void>();
 export function invalidateHoopChatUnread(owner:string){
   for(const listener of invalidations)listener(owner);
+}
+
+function watchUnreadResume(owner:string,refresh:()=>void){
+  let activeSince = 0;
+  const lifecycle=AppState.addEventListener("change",state=>{
+    if(state!=="active")return;
+    activeSince=Date.now();
+    if(Platform.OS==="web")refresh();
+  });
+  const foreground=DeviceEventEmitter.addListener(FOREGROUND_RETURN_EVENT,(event:ForegroundReturn)=>{
+    if(shouldRefreshOnForeground(event,owner))refresh();
+  });
+  const timer=setInterval(()=>{if(Date.now()-activeSince>=30_000)refresh();},30_000);
+  return ()=>{clearInterval(timer);lifecycle.remove();foreground.remove();};
 }
 
 /** An exact server account total or no badge. Never estimate from the first inbox page. */
@@ -39,13 +54,12 @@ export function useHoopChatUnread(owner:string|null,offline:boolean){
     }
     const invalidate=(id:string)=>{if(id===owner)void refresh();};
     invalidations.add(invalidate);
-    const foreground=AppState.addEventListener("change",state=>{if(state==="active")void refresh();});
+    const stopWatching=watchUnreadResume(owner,()=>void refresh());
     const auth=supabase.auth.onAuthStateChange((event,session)=>{
       if(event==="SIGNED_OUT"||session?.user.id!==owner)setResult(null);
     });
-    const timer=setInterval(()=>void refresh(),30_000);
     void refresh();
-    return ()=>{alive=false;ticket.abort();clearInterval(timer);foreground.remove();auth.data.subscription.unsubscribe();invalidations.delete(invalidate);};
+    return ()=>{alive=false;ticket.abort();stopWatching();auth.data.subscription.unsubscribe();invalidations.delete(invalidate);};
   },[owner,offline]);
   const [direct,setDirect]=useState<{owner:string;count:number}|null>(null);
   useEffect(()=>{
@@ -62,13 +76,12 @@ export function useHoopChatUnread(owner:string|null,offline:boolean){
       }catch{if(!controller.signal.aborted)setDirect(null);}
       finally{busy=false;if(again){again=false;void reload();}}
     }
-    const listener=AppState.addEventListener("change",state=>{if(state==="active")void reload();});
+    const stopWatching=watchUnreadResume(owner,()=>void reload());
     const channel=supabase.channel("hoop-dm1-badge:"+owner).on("postgres_changes",
       {event:"*",schema:"public",table:"hoop_dm_signals",filter:"member_id=eq."+owner},()=>void reload())
       .subscribe(status=>{if(status==="SUBSCRIBED")void reload();});
-    const timer=setInterval(()=>void reload(),30000);
     void reload();
-    return()=>{controller.abort();clearInterval(timer);listener.remove();void supabase.removeChannel(channel);};
+    return()=>{controller.abort();stopWatching();void supabase.removeChannel(channel);};
   },[offline,owner]);
   const legacy=enabled&&!offline&&result?.owner===owner?result?.count??0:0;
   return legacy+(dmEnabled&&!offline&&direct?.owner===owner?direct?.count??0:0);
