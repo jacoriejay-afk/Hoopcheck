@@ -105,12 +105,20 @@ export default function Notifications() {
   useEffect(() => {
     if (tab === "chat" || tab === "requests" || tab === "activity") setSection(tab);
   }, [tab]);
-  const refreshUnread=useCallback(async (uid:string, rev:number)=>{
+  const refreshUnread=useCallback(async (uid:string, rev:number, afterConfirmedRead=false)=>{
     const request=++unreadRevision.current;
-    const count=await withAlertDeadline(async signal=>
-      readUnreadNotificationCount(supabase,await verifiedAlertSession(supabase,signal,uid))
-    ).catch(()=>null);
-    if(rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current){setTotalUnread(count);if(count!==null)publishAlertsBadge(uid,count);}
+    const count=await withAlertDeadline(async signal=>{
+      const scope=await verifiedAlertSession(supabase,signal,uid);
+      const next=await readUnreadNotificationCount(supabase,scope);
+      const after=await supabase.auth.getSession();
+      if(signal.aborted||after.error||after.data.session?.user.id!==uid||"Bearer "+after.data.session.access_token!==scope.bearer)throw Error("Account changed.");
+      return next;
+    }).catch(()=>null);
+    const current=rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current;
+    if(current){setTotalUnread(count);if(count!==null)publishAlertsBadge(uid,count);}
+    // A confirmed read still invalidates the owner badge if its follow-up
+    // count failed or the screen left before the exact count arrived.
+    if(afterConfirmedRead&&(!current||count===null))publishAlertsBadge(uid);
   },[]);
   const load = useCallback(async (keepVisible = false) => {
     if (reading.current === generation.current || marking.current || paging.current || pushLock.current !== null) return;
@@ -179,8 +187,11 @@ export default function Notifications() {
   useEffect(() => { if (!loading && !refreshing) flushPushRefresh(); }, [loading, refreshing, flushPushRefresh]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
+    let previousAppState=AppState.currentState;
     const foreground = AppState.addEventListener("change", state => {
-      if (state !== "active" || !owner.current) return;
+      const resumed=state==="active"&&previousAppState!=="active";
+      previousAppState=state;
+      if (!resumed || !owner.current) return;
       queuedPushRefresh.current = owner.current;
       flushPushRefresh();
     });
@@ -242,7 +253,9 @@ export default function Notifications() {
         const updated=new Set(result.ids);
         setRows(previous => previous.map(item => updated.has(item.id) ? { ...item, read_at: item.read_at || result.readAt } : item));
         setTotalUnread(null);
-        void refreshUnread(userId,current);
+        void refreshUnread(userId,current,true);
+      } else {
+        publishAlertsBadge(userId);
       }
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "Alerts could not be marked as read."); }
     finally { if(current===generation.current){marking.current = false; setBusy(false); flushPushRefresh();} }
@@ -261,10 +274,14 @@ export default function Notifications() {
         return item.read_at||(navigate&&item.target_type==="private_group_event")?null:markNotificationsRead(supabase,userId,new Date(),item.id,scope);
       });
       if (result) {
-        if (current !== generation.current || owner.current !== userId) return;
+        if (current !== generation.current || owner.current !== userId) { publishAlertsBadge(userId); return; }
         setRows(previous => previous.map(row => result.ids.includes(row.id) ? { ...row, read_at: result.readAt } : row));
         setTotalUnread(null);
-        void refreshUnread(userId,current);
+        // The destination may blur this screen immediately. Ask the persistent
+        // owner-scoped badge for an exact count instead of starting a screen
+        // refresh that would be discarded on navigation.
+        if(navigate&&path)publishAlertsBadge(userId);
+        else void refreshUnread(userId,current,true);
       }
       if (navigate && path && current === generation.current && owner.current === userId) {
         haptic("tab"); router.push(nativeDestination(path) as "/dashboard"); navigated=true;
