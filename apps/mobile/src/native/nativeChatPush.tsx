@@ -109,7 +109,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
       const sync = createChatPushRefreshQueue(prompt => bounded(async signal => {
-          if (signal.aborted || !isForeground()) return;
+          if (signal.aborted || !isForeground() || !await firstValueGate.hasFirstValue() || signal.aborted || !isForeground()) return;
           await reconcileChatPush({
             preference: s => readChatPushPreference(supabase, ownerId, null, s),
             async permission() {
@@ -174,9 +174,12 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
           const allowed = () => !signal.aborted && !scope.aborted && AppState.currentState === "active";
           const verified = await verifiedAlertSession(supabase, signal, ownerId);
           const permission = await notifications.getPermissionsAsync();
-          if (!allowed() || permission.granted || !permission.canAskAgain) return;
+          if (!allowed()) return;
+          const preferred = await readChatPushPreference(supabase, ownerId, null, signal);
           const current = await verifiedAlertSession(supabase, signal, ownerId);
           if (current.bearer !== verified.bearer || !await firstValueGate.reserveOffer(allowed) || !allowed()) return;
+          if (permission.granted && preferred) { sync(); return; }
+          if (!permission.granted && !permission.canAskAgain) return; // Explicit device Settings is the only recovery.
           Alert.alert("HoopChat notifications", "Get a quiet alert when there’s new HoopChat activity. Message text stays in the app.", [
             { text: "Not now", style: "cancel" },
             { text: "Allow alerts", onPress: () => {

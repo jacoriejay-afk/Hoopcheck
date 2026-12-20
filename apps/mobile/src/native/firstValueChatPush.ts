@@ -21,6 +21,10 @@ export function createFirstValuePushGate(store: ConsentStore) {
     return result;
   }
   return {
+    async hasFirstValue() {
+      const stage = await store.read();
+      return stage === "offered" || stage === "requested";
+    },
     reserveOffer: (allowed: () => boolean) => transition("offered", allowed),
     reserveRequest: (allowed: () => boolean) => transition("requested", allowed),
   };

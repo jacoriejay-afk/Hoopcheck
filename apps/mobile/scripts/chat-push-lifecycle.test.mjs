@@ -156,12 +156,14 @@ test("first-value push offer and system request are independent one-time device 
  const store={read:async()=>stage,write:async value=>{writes.push(value);stage=value;}};
  const gate=createFirstValuePushGate(store);
  const allowed=()=>true;
+ assert.equal(await gate.hasFirstValue(),false,"Cached OS permission does not establish first value");
  assert.equal(await gate.reserveRequest(allowed),false,"Settings opt-in alone must not trigger on launch");
  assert.deepEqual(await Promise.all([gate.reserveOffer(allowed),gate.reserveOffer(allowed)]),[true,false]);
  assert.equal(await createFirstValuePushGate(store).reserveOffer(allowed),false,"No re-offer after relaunch or owner change");
  assert.equal(await gate.reserveRequest(()=>false),false,"An inactive or stale owner cannot ask");
  assert.deepEqual(await Promise.all([gate.reserveRequest(allowed),gate.reserveRequest(allowed)]),[true,false]);
  assert.deepEqual(writes,["offered","requested"]);
+ assert.equal(await gate.hasFirstValue(),true);
 });
 
 test("push offer is available only after confirmed native value actions", () => {
@@ -173,6 +175,7 @@ test("push offer is available only after confirmed native value actions", () => 
  assert.match(push,/actionOwner !== ownerId \|\| scope\.aborted \|\| AppState\.currentState !== "active"/);
  assert.match(push,/reserveOffer\(allowed\)[\s\S]*Alert\.alert\("HoopChat notifications"/);
  assert.match(push,/reserveRequest\(allowed\)[\s\S]*requestPermissionsAsync/);
+ assert.match(push,/firstValueGate\.hasFirstValue\(\)[\s\S]*await reconcileChatPush/);
  assert.match(follow,/if\(verified&&!existing\)offerChatPushAfterFirstValue\(viewer\.id\)/);
  assert.match(legacy,/await sendConversationMessage[\s\S]*pendingMessages\.current\.delete\(selected\.id\);\s*offerChatPushAfterFirstValue\(userId\)/);
  assert.match(dm,/if\(await dm\.send\(retry\)\)offerChatPushAfterFirstValue\(owner\)/);
