@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { acknowledgePhotoStory } from "../../../../lib/hoopfeed/photo-story-ack";
 import { canPinPermanentProfilePost } from "../../../../lib/hoopfeed/profile-pins";
 import {isLegacyGifOnlyReply} from "../../../../apps/mobile/src/native/replyGifs";
 import { createClient } from "@supabase/supabase-js";
@@ -660,9 +661,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ allowed:false,message:"We couldn't publish your post. Please try again." },{status:400});
     }
     const activityDate = new Date().toISOString().slice(0, 10);
-    const { error: activityError } = await db.from("feed_posting_activity").upsert({ user_id: user.id, activity_date: activityDate }, { onConflict: "user_id,activity_date", ignoreDuplicates: true });
-    if (activityError) console.error("HoopFeed posting streak activity could not be recorded:", activityError.message);
-    return NextResponse.json(isStory ? { allowed:true, story_expires_at:storyExpiresAt } : { allowed:true,...publishedReceipt });
+    const recordActivity = async () => {
+      const { error: activityError } = await db.from("feed_posting_activity").upsert({ user_id: user.id, activity_date: activityDate }, { onConflict: "user_id,activity_date", ignoreDuplicates: true });
+      if (activityError) console.error("HoopFeed posting streak activity could not be recorded:", activityError.message);
+    };
+    if (storyExpiresAt) {
+      const receipt = acknowledgePhotoStory(storyExpiresAt, task => after(task), recordActivity,
+        () => console.error("HoopFeed post-response Story activity could not be recorded"));
+      return NextResponse.json(receipt);
+    }
+    await recordActivity();
+    return NextResponse.json({ allowed:true,...publishedReceipt });
   } catch (error: any) {
     console.error("HoopFeed moderation request failed:", error);
     return NextResponse.json({ allowed:false,message:"Safety moderation failed. Your content was not published." },{status:500});
