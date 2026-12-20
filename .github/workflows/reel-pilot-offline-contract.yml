@@ -18,6 +18,8 @@ on:
       - 'scripts/test-rehearse-direct-reel-storage.mjs'
       - 'scripts/test-direct-reel-mux-withdrawal.mjs'
       - 'scripts/test-direct-reel-mux-cleanup-http.mjs'
+      - 'lib/hoopreels/direct-reel-test-playback.mjs'
+      - 'scripts/test-direct-reel-test-playback.mjs'
       - 'scripts/test-private-reel-direct-mux-withdrawal-isolated.mjs'
       - 'scripts/test-private-reel-subject-registry-isolated.mjs'
       - 'scripts/test-private-reel-direct-worker-isolated.mjs'
@@ -55,7 +57,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
-          node --test scripts/test-direct-reel-draft-inspection.mjs scripts/test-direct-reviewed-reel-worker.mjs scripts/test-reviewed-reel-worker.mjs scripts/test-rehearse-direct-reel-storage.mjs scripts/test-direct-reel-mux-withdrawal.mjs scripts/test-direct-reel-mux-cleanup-http.mjs
+          node --test scripts/test-direct-reel-draft-inspection.mjs scripts/test-direct-reviewed-reel-worker.mjs scripts/test-reviewed-reel-worker.mjs scripts/test-rehearse-direct-reel-storage.mjs scripts/test-direct-reel-mux-withdrawal.mjs scripts/test-direct-reel-mux-cleanup-http.mjs scripts/test-direct-reel-test-playback.mjs
       - name: Exercise isolated native upload receipt contract
         working-directory: apps/mobile
         run: node --experimental-strip-types --test scripts/direct-reel-draft-staging.test.mjs
