@@ -249,7 +249,10 @@
       "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false,
       "fix/native-30s-home-resume": false,
-      "fix/hoopfeed-web-photo-budget": false
+      "fix/hoopfeed-web-photo-budget": false,
+      "draft/first-party-interaction-event-dictionary": false,
+      "draft/club-reply-seat-views-review": false,
+      "integrate/independent-review-drafts": false
     }
   }
 }
