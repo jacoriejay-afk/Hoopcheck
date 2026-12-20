@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "draft/hoopcam-photo-share-sheet": false,
+      "fix/isolated-push-credential-v2": false,
       "fix/mobile-touch-avatar-f163": false,
       "fix/build31-account-switch-picker-race": false,
       "fix/build32-feed-story-stabilization": false,
