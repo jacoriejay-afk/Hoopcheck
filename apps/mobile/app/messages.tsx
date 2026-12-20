@@ -1,4 +1,5 @@
 import {NativeDirectMessages,nativeBasicDmEnabled} from "../components/NativeDirectMessages";
+import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {ConversationList,type ConversationListHandle} from "../components/chat/ConversationList";
@@ -708,6 +709,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       });
       if(actionGeneration===generation.current && focused.current){
         pendingMessages.current.delete(selected.id);
+        offerChatPushAfterFirstValue(userId);
         bottomOnLayout.current=true;
         setDraft(current=>current===submittedDraft?"":current);
         setReplyTarget(current=>current?.scope===threadScope&&current.id===replyId?null:current);

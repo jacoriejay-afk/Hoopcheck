@@ -169,6 +169,7 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
    setDrafts(value=>({...value,[id]:value[id]?.trim()===body?"":value[id]}));
    if(selectedLive.current===id){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]);setRows(rowsLive.current);}
    void refresh();
+   return true;
   }catch{
    const failed={...current,status:"failed" as const};pendingRef.current.set(id,failed);setPending(value=>({...value,[id]:failed}));
    setError("Message not confirmed. Retry will send the same message, not a duplicate.");

@@ -8,6 +8,7 @@ import {useEntryTheme} from "../src/theme";
 import {useHaptics} from "../src/native/haptics";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
+import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
 
 /** Native entry to the existing web follow relationship, never a new follow store. */
 export function NativePlayerFollow({viewer,profileId,onChange}:{viewer:PlayerViewer;profileId:string;onChange:()=>void}) {
@@ -58,6 +59,7 @@ export function NativePlayerFollow({viewer,profileId,onChange}:{viewer:PlayerVie
       if(generation.current!==current||controller.signal.aborted||await session()!==token)return;
       setFollowing(verified);onChange();
       if(verified===existing)setFailed(true);
+      if(verified&&!existing)offerChatPushAfterFirstValue(viewer.id);
     }catch{if(generation.current===current)setFailed(true);}
     finally{clearTimeout(timer);lock.current=false;setBusy(false);}
   }
