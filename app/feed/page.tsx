@@ -1,4 +1,5 @@
 "use client";
+import { encodeFeedPhoto, FEED_PHOTO_MAX_COUNT } from "../../lib/hoopfeed/web-photo-budget";
 import { useCommentAttachments } from "../../lib/social/use-comment-attachments";
 import { COMMENT_ATTACHMENT_PATH } from "../../lib/social/comment-attachment";
 import { HoopFeedCommentAttachmentComposer } from "../../components/HoopFeedCommentAttachmentComposer";
@@ -497,19 +498,46 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
   const photoSlotsRef=useRef(0);
   const photoGenerationRef=useRef(0);
   async function choosePhoto(f:File){
-    if(photoSlotsRef.current>=4){setMsg("Up to 4 photos per post.");return;}
+    if(photoSlotsRef.current>=FEED_PHOTO_MAX_COUNT){setMsg("Up to 4 photos per post.");return;}
     if(!["image/jpeg","image/png","image/webp","image/heic","image/heif"].includes(f.type)&&!( !f.type&&/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name))){setMsg("Choose a JPG, PNG, WebP, or supported iPhone photo.");return;}
-    if(f.size>30*1024*1024){setMsg("Choose a photo smaller than 30 MB. HoopCheck compresses photos to meet the 8 MB upload limit.");return;}
+    if(f.size>30*1024*1024){setMsg("Choose a photo smaller than 30 MB. HoopCheck compresses photos before posting.");return;}
     photoSlotsRef.current+=1;
     const generation=photoGenerationRef.current;
     try{
       const compressed=await new Promise<File>((resolve,reject)=>{
         const img=new Image(); const url=URL.createObjectURL(f);
-        img.onload=()=>{URL.revokeObjectURL(url);try{const max=1600;const scale=Math.min(1,max/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext("2d");if(!ctx){reject(new Error("Photo processing failed."));return;}ctx.drawImage(img,0,0,canvas.width,canvas.height);canvas.toBlob(blob=>{if(!blob){reject(new Error("Photo processing failed."));return;}resolve(new File([blob],"hoopfeed.jpg",{type:"image/jpeg"}));},"image/jpeg",0.82);}catch{reject(new Error("This photo could not be processed. Try another photo or a JPG from your library."));}};
+        img.onload=()=>{
+          void (async()=>{
+            let fit:number;
+            let canvas:HTMLCanvasElement;
+            let ctx:CanvasRenderingContext2D;
+            try{
+              URL.revokeObjectURL(url);
+              fit=Math.min(1,1600/Math.max(img.width,img.height));
+              canvas=document.createElement("canvas");
+              const context=canvas.getContext("2d");
+              if(!context)throw new Error("Canvas context unavailable.");
+              ctx=context;
+            }catch{
+              console.warn("HoopFeed photo canvas setup failed.");
+              throw new Error("This photo could not be processed. Choose another photo.");
+            }
+            let drawnScale=0;
+            const blob=await encodeFeedPhoto((quality,scale)=>new Promise<Blob|null>(done=>{
+              if(scale!==drawnScale){
+                canvas.width=Math.max(1,Math.round(img.width*fit*scale));
+                canvas.height=Math.max(1,Math.round(img.height*fit*scale));
+                ctx.drawImage(img,0,0,canvas.width,canvas.height);
+                drawnScale=scale;
+              }
+              canvas.toBlob(done,"image/jpeg",quality);
+            }));
+            return new File([blob],"hoopfeed.jpg",{type:"image/jpeg"});
+          })().then(resolve,reject);
+        };
         img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("This photo could not be opened. Try taking a new photo or choosing a JPG from your library."));}; img.src=url;
       });
       if(generation!==photoGenerationRef.current)return;
-      if(compressed.size>8*1024*1024){photoSlotsRef.current=Math.max(0,photoSlotsRef.current-1);setMsg("This photo is still larger than 8 MB after processing. Choose a smaller image.");return;}
       setVideo(null);if(videoPreview)URL.revokeObjectURL(videoPreview);setVideoPreview("");setPhotos(x=>[...x,compressed]);const previewUrl=URL.createObjectURL(compressed);setPreviews(x=>[...x,previewUrl]);setMsg("");
     }catch(e:any){if(generation===photoGenerationRef.current){photoSlotsRef.current=Math.max(0,photoSlotsRef.current-1);setMsg(e?.message||"Photo processing failed.");}}
   }

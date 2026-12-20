@@ -244,6 +244,7 @@
       "fix/hoopgroups-role-posting": false,
       "feature/hoopgroups-photo-evidence-review": false,
       "fix/hoopreels-pilot-read-preflight": false,
+      "fix/hoopfeed-web-photo-budget": false,
       "fix/web-onboarding-player-current-team": false
     }
   }
