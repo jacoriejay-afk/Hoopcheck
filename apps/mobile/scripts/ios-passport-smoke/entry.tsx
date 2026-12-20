@@ -9,6 +9,8 @@ import { File, Paths } from "expo-file-system";
 import { sharePlayerPassport } from "../../src/native/passportSharing";
 const owner = "11111111-1111-4111-8111-111111111111";
 const experiment = process.env.EXPO_PUBLIC_HOOPCHECK_PASSPORT_MARKUP_EXPERIMENT === "1";
+// UIKit does not honor CSS @page margins for this formatter; use native points.
+const markupOptions = { useMarkupFormatter: true, margins: { top: 24, right: 24, bottom: 24, left: 24 } };
 const standard = { name: "CI Synthetic Player", team: "CI Test Club", position: "PG", years: 3, verified: false };
 const longSynthetic = {
   name: "CI Synthetic Player Café & <COURT> " + "界".repeat(56) + " END-NAME",
@@ -47,14 +49,14 @@ function PassportSmoke() {
           const started = Date.now();
           try {
             const options = { html, width: 612, height: 792 };
-            const result = await Print.printToFileAsync(experiment ? { ...options, useMarkupFormatter:true } : options);
+            const result = await Print.printToFileAsync(experiment ? { ...options, ...markupOptions } : options);
             const file = new File(result.uri);
             try {
               const bytes = await file.bytes();
               if (String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-" || result.numberOfPages < 1 || file.size < 200) throw Error("Invalid native PDF");
               if (experiment) {
                 copyForInspection(file,"passport");
-                const extra = await Print.printToFileAsync({...options,html:paginated(html),useMarkupFormatter:true});
+                const extra = await Print.printToFileAsync({...options,...markupOptions,html:paginated(html)});
                 const continuation = new File(extra.uri);
                 try {
                   if (extra.numberOfPages < 2 || continuation.size < 200) throw Error("No native continuation");
