@@ -32,6 +32,14 @@
 -- (HoopChat Perfection Script section 6).
 BEGIN;
 
+-- Production DM-1's independently installed request gate already provides
+-- these columns. Fresh migration replay must provide the same shape without
+-- changing any existing gate value or acceptance timestamp.
+ALTER TABLE hoop_dm_private.config
+  ADD COLUMN IF NOT EXISTS requests_enabled boolean NOT NULL DEFAULT false;
+ALTER TABLE hoop_dm_private.conversations
+  ADD COLUMN IF NOT EXISTS request_accepted_at timestamptz;
+
 -- 1. Role policy singleton -------------------------------------------------
 CREATE TABLE hoop_dm_private.role_policy (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
