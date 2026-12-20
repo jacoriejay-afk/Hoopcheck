@@ -1,6 +1,9 @@
 import { courtsideFeatures } from "../src/native/courtsideFeatures";
 import { summarizeCareer, careerCountryStamps } from "../src/native/careerSummary";
 import { countryFlag } from "../src/countryFlag";
+import { careerSpotlightCopy, careerSpotlightCountry } from "../../../lib/career/spotlight";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { Button, SectionHeader } from "../src/primitives";
@@ -14,7 +17,7 @@ import { useActiveScreen } from "../src/native/useActiveScreen";
 import { passportStateLabels } from "../src/native/passportEntries.ts";
 /** Existing website career contract and RLS; peer players also need an accepted connection. */
 export function PlayerCareer({ playerId, viewer, passportOnly = false }: { playerId: string; viewer: PlayerViewer; passportOnly?: boolean }) {
-  const t = useEntryTheme();
+  const t = useEntryTheme(),router=useRouter(),{language}=useNativeLanguage();
   const [revision, setRevision] = useState(0);
   const { account, loading:accountLoading, retry } = useNativeAccount();
   const foreground = useActiveScreen();
@@ -48,6 +51,9 @@ export function PlayerCareer({ playerId, viewer, passportOnly = false }: { playe
   const state = snapshot?.scope === scope ? snapshot : { rows: [], loading: true, error: "", limited: false };
   const summary = summarizeCareer(state.rows);
   const stamps = careerCountryStamps(state.rows);
+  const suggestion=!passportOnly&&!state.loading&&!state.error&&playerId===uid&&role==="player"&&account?.features.canWriteHoopFeed===true
+    ?careerSpotlightCountry(state.rows,countryFlag):null;
+  const spotlight=suggestion?careerSpotlightCopy(language,suggestion):null;
   const stampInk = t.dark ? "#FFF1E7" : "#542A20";
   const stampBorder = t.dark ? "#FF995B" : "#B86743";
   const stampPaper = t.dark ? "#262539" : "#FFF9EE";
@@ -78,6 +84,11 @@ export function PlayerCareer({ playerId, viewer, passportOnly = false }: { playe
           </View>;
         })}
       </View>
+    </View> : null}
+    {spotlight ? <View style={{gap:t.spacing.sm,padding:t.spacing.md,borderRadius:t.radius.card,backgroundColor:t.surface}}>
+      <SectionHeader>{spotlight.title}</SectionHeader>
+      <Text style={{color:t.muted,...t.type.body}}>{spotlight.prompt}</Text>
+      <Button secondary onPress={()=>router.push({pathname:"/feed",params:{compose:"1"}})}>{spotlight.action}</Button>
     </View> : null}
     {passportOnly && !state.loading && !state.error && stamps.length === 0 ? <><SectionHeader>Career Passport · Countries</SectionHeader><Text style={{ color: t.muted }}>No recorded country stamps are available yet.</Text></> : null}
     {!passportOnly || state.loading || state.error ? <SectionHeader>{passportOnly ? "Career Passport · Countries" : "Career journey"}</SectionHeader> : null}

@@ -125,6 +125,7 @@ export default function ProfileEditorScreen() {
     const owner = uid, scope = actionScope.current;
     const current = () => scope === actionScope.current;
     saving.current = true; setPending(true); setMessage(""); setFailed([]);
+    Keyboard.dismiss();
     const writes: Parameters<typeof saveProfileEditParts>[0] = [];
     if (detailsDirty) writes.push({part:"details",write:async()=>{
       const saved = await saveOwnProfile(supabase, owner, values);
@@ -158,7 +159,8 @@ export default function ProfileEditorScreen() {
   const careerEntry=requestedSection==="career"&&profile?.account_type==="player";
   function chooseCurrentTeam(name: string) {
     if (!values || saving.current) return;
-    setDraft(JSON.stringify({ ...values, current_team: name, free_agent: false }));
+    setDraft(JSON.stringify({ ...values, current_team: name, free_agent: name ? false : values.free_agent }));
+    if (!name) { setMessage("Team cleared. Tap Save to update your Career Passport."); return; }
     setMessage(values.current_team===name&&!values.free_agent ? "Current team is already selected." : "Team selected. Tap Save to update your Career Passport.");
   }
   const currentTeamControls=<>
