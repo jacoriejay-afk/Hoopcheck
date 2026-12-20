@@ -53,6 +53,7 @@ export default function PlayerProfilePage() {
   const [ownCompletionProfile, setOwnCompletionProfile] = useState<PlayerProfileCompletionRecord | null>(null);
   const [countryPublic, setCountryPublic] = useState(false);
   const [canManageJourney, setCanManageJourney] = useState(false);
+  const [careerShareOwner,setCareerShareOwner]=useState<string|null>(null);
   const [viewerType, setViewerType] = useState("");
   const [connectionAccepted, setConnectionAccepted] = useState(false);
   const [showPosts,setShowPosts]=useState(false);
@@ -63,6 +64,7 @@ export default function PlayerProfilePage() {
   },[params.id]);
 
   useEffect(() => {
+    setCareerShareOwner(null);
     async function load() {
       const {data:{session}}=await supabase.auth.getSession();
       const user=session?.user;
@@ -115,13 +117,14 @@ export default function PlayerProfilePage() {
       if(user){
         setIsOwnProfile(user.id===params.id);
         if (user.id === params.id) {
-          const [{ data: ownProfile }, { data: ownSubscription }] = await Promise.all([
+          const [{ data: ownProfile }, { data: ownSubscription, error: membershipError }] = await Promise.all([
             readOwnProfile<PlayerProfileCompletionRecord>(user.id, "id,account_type,avatar_url,position,current_team,free_agent,current_country,favorite_leagues,height,bio,hometown,profile_visibility"),
             getEffectiveMembership(user.id),
           ]);
           setOwnCompletionProfile(ownProfile as PlayerProfileCompletionRecord | null);
           const entitlements = getHoopCheckEntitlements({ accountType: ownProfile?.account_type, subscription: ownSubscription });
           setCanManageJourney(entitlements.canUseProPassport);
+          if(!membershipError&&ownProfile?.id===user.id&&ownProfile.account_type==="player"&&entitlements.canWriteHoopFeed)setCareerShareOwner(user.id);
         }
         if(user.id!==params.id && currentViewerType==="player"){
           const {data:r}=await supabase.from("player_contact_requests").select("id").eq("player_id",params.id).eq("requester_id",user.id).eq("status","accepted").maybeSingle();
@@ -202,7 +205,7 @@ export default function PlayerProfilePage() {
             </Surface>}
             {process.env.NEXT_PUBLIC_HOOPCHECK_REELS_ENABLED==="true" && player.id===params.id && <PlayerPublishedHighlights playerId={player.id} />}
             {process.env.NEXT_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENTS_ENABLED==="true" && player.id===params.id && <PlayerAchievements player={player.id} ownerView={isOwnProfile}/>}
-            <PlayerJourney playerId={player.id} playerName={player.display_name || "HoopCheck Player"} verifiedPlayer={player.player_verified === true} isOwnProfile={isOwnProfile} canManage={isOwnProfile && canManageJourney} />
+            <PlayerJourney playerId={player.id} playerName={player.display_name || "HoopCheck Player"} verifiedPlayer={player.player_verified === true} isOwnProfile={isOwnProfile} canManage={isOwnProfile && canManageJourney} canShareCareer={isOwnProfile&&careerShareOwner===player.id} />
           </>
         )}
         </div>}

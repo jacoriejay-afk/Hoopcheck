@@ -1,8 +1,7 @@
 import { Volume01Shortcut,useNativeVolume01Display } from "../components/Volume01Rewards";
-import { AdminDiscoveryEntry } from "../components/AdminDiscovery";
 import { displayLabel,styleColor } from "../../../lib/rewards/volume01";
 import { NativeProfilePosts } from "../components/NativeProfilePosts";
-import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
+import { frontPageBottomPadding } from "../src/native/mainDock";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { CourtCardPress } from "../components/CourtCardPress";
 import { useEditorialType } from "../src/editorialType";
@@ -15,10 +14,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { nativeNavigationText } from "../src/native/navigationCopy";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { PremiumBadgeCase } from "../components/PremiumProfileBadges";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
@@ -87,9 +86,10 @@ function AccountSection({title,children}: {title:string;children:ReactNode}) {
 }
 export default function AccountScreen() {
   const type=useEditorialType();
+  const insets=useSafeAreaInsets();
   const {width,fontScale}=useWindowDimensions();
   const stackProfileActions=width<340||fontScale>=1.45;
-  const statBasis=fontScale >= 1.5 ? "50%" : fontScale > 1.2 ? "33.333%" : "20%";
+  const statBasis=fontScale >= 1.45 || width<340 ? "50%" : "25%";
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
@@ -221,20 +221,13 @@ export default function AccountScreen() {
   const brief=account && privateBrief?.id===account.user.id && privateBrief.account_type===account.user.accountType?privateBrief:null;
   const name=account?.user.displayName?.trim()||"HoopCheck member";
   const socialLinks=ownAppearance?profileSocialFields.filter(field=>Boolean(ownAppearance.links[field.key])&&validProfileSocialUrl(ownAppearance.links[field.key],field.key)):[];
-  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:theme.background}}>
-    <OrangeIdentityHeader includeTopInset />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xl+(usesFloatingMainDock("/account",Platform.OS)?mainDockScrollClearance:0),gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
-      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:44,gap:8}}>
-        <Text style={{...type("action",ft("Profile")),color:theme.muted,flex:1,minWidth:0}}>{ft("Profile")}</Text>
-        <View style={{flexDirection:"row",alignItems:"center",gap:5,flexShrink:0}}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Refresh account" onPress={()=>{retry();setAppearanceRevision(value=>value+1);}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
-            <Ionicons name="refresh-outline" size={20} color={theme.muted}/>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Settings")} testID="account-open-settings" onPress={()=>router.push("/settings")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
-            <Ionicons name="settings-outline" size={21} color={theme.foreground}/>
-          </Pressable>
-        </View>
-      </View>
+  return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
+    <OrangeIdentityHeader includeTopInset>
+      <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Settings")} testID="account-open-settings" onPress={()=>router.push("/settings")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
+        <Ionicons name="settings-outline" size={21} color={theme.chrome.ink}/>
+      </Pressable>
+    </OrangeIdentityHeader>
+    <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={loading&&appearanceRevision>0} onRefresh={()=>{retry();setAppearanceRevision(value=>value+1);}} tintColor={theme.foreground} colors={[theme.accent]}/>} contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom),gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
         <View style={{gap:theme.spacing.md,backgroundColor:theme.background}}>
           <View style={{gap:8}}>
@@ -270,7 +263,6 @@ export default function AccountScreen() {
                 </View>
                 {seasonalLabel&&<Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>VOL. 01 · {seasonalLabel}</Text>}
                 <Volume01Shortcut owner={account.user.id} active={activeScreen&&!offline}/>
-                <AdminDiscoveryEntry />
                 <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<View style={{gap:4,marginTop:6,paddingTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}}>
@@ -295,7 +287,20 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </CourtCardPress> : null}
             </View>
-            {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?<View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>{([{label:"Posts",value:stats.posts},{label:"Followers",value:stats.followers},{label:"Following",value:stats.people},{label:"Teams followed",value:stats.teams},{label:"Reviews",value:stats.reviews}]).filter(item=>item.value!==null).map(item=><View key={item.label} style={{flexGrow:1,flexBasis:statBasis,minWidth:0,alignItems:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border}}><Text style={{...type("numbers",String(item.value)),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value}</Text><Text style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></View>)}</View>:<View accessibilityLabel="Account activity unavailable" style={{minHeight:76,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Text style={{color:theme.muted,...theme.type.metadata}}>—</Text></View>}
+            {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?
+              <View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
+                {([
+                  {label:"Posts",value:stats.posts,open:account.features.canReadHoopFeed?()=>setOpenPostsFor(account.user.id):undefined},
+                  {label:"Followers",value:stats.followers,open:()=>router.push({pathname:"/connections",params:{view:"followers"}})},
+                  {label:"Following",value:stats.people,open:()=>router.push("/connections")},
+                  {label:"Reviews",value:stats.reviews},
+                ]).map(item=>{
+                  const content=<><Text style={{...type("numbers",String(item.value??"—")),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value??"—"}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.6} style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></>;
+                  const style={flexGrow:1,flexBasis:statBasis as "50%"|"25%",minWidth:0,alignItems:"center" as const,gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border};
+                  return item.open&&item.value!==null?<CourtCardPress key={item.label} accessibilityRole="link" accessibilityLabel={item.label} onPress={item.open} style={style}>{content}</CourtCardPress>:<View key={item.label} style={style}>{content}</View>;
+                })}
+              </View>:<View accessibilityLabel="Account activity unavailable" style={{minHeight:76,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Text style={{color:theme.muted,...theme.type.metadata}}>—</Text></View>}
+            {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.teams!==null?<AccountRow icon="basketball-outline" title="Teams followed" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>:null}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>

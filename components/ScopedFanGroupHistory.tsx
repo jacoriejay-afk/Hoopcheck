@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {scopedFanCommentArgs,scopedFanCommentTarget,scopedFanCommentUrl} from "../lib/social/scoped-fan-comment-link";
 import {readExactScopedFanComment,useCommentChecks} from "../apps/mobile/src/native/commentActions";
 import ScopedFanGroupVideoView from "./ScopedFanGroupVideoView";
@@ -13,16 +13,21 @@ import {requestScopedHistory,type GroupHistoryCursor,type GroupHistoryRow} from 
 const historyEnabled=process.env.NEXT_PUBLIC_FAN_GROUP_SCOPED_MEMBERSHIP_ACCEPTED==="true"&&process.env.NEXT_PUBLIC_FAN_GROUP_SCOPED_HISTORY_ACCEPTED==="true";
 const checksEnabled=historyEnabled&&process.env.NEXT_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED==="true";
 export default function ScopedFanGroupHistory({membership}:{membership:GroupMembership}){
+ if(!historyEnabled||!membership.member)return null;
+ return <ScopedFanGroupFeed key={[membership.directory,membership.clubId,membership.groupId,membership.userId].join(":")} membership={membership}/>;
+}
+function ScopedFanGroupFeed({membership}:{membership:GroupMembership}){
  const {directory,clubId,userId}=membership;
  const [postId,setPostId]=useState<string|undefined>();
  const [rows,setRows]=useState<GroupHistoryRow[]>([]);
  const [cursor,setCursor]=useState<GroupHistoryCursor|null>(null);
  const [loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const pending=useRef<AbortController|null>(null);
+ const autoLoaded=useRef(false);
  const actionScope=checksEnabled?scopedFanCommentArgs(membership):null;
  const checks=useCommentChecks(supabase,"scoped_fan_group",userId,postId,postId?rows.map(row=>row.id):[],Boolean(actionScope&&postId),false,actionScope??undefined);
  const [shareNote,setShareNote]=useState("");
- useEffect(()=>()=>{pending.current?.abort();pending.current=null;},[]);
+ useEffect(()=>()=>{pending.current?.abort();pending.current=null;autoLoaded.current=false;},[]);
  const [incoming,setIncoming]=useState<{group:string|null;post:string|null;comment:string|null}|null>(null);
  useEffect(()=>{
   const q=new URLSearchParams(window.location.search);
@@ -42,7 +47,7 @@ export default function ScopedFanGroupHistory({membership}:{membership:GroupMemb
   }).finally(()=>{if(pending.current===c){pending.current=null;setBusy(false);}});
   return ()=>{c.abort();if(pending.current===c)pending.current=null;};
  },[clubId,directory,membership.groupId,membership.member,userId,requestedGroup,requestedPost,requestedComment]);
- async function load(parent:string|undefined,next:GroupHistoryCursor|null){
+ const load=useCallback(async (parent:string|undefined,next:GroupHistoryCursor|null)=>{
   pending.current?.abort();const c=new AbortController();pending.current=c;
   setPostId(parent);setRows([]);setCursor(null);setLoaded(false);setError(false);setBusy(true);setShareNote("");
   try{
@@ -50,12 +55,16 @@ export default function ScopedFanGroupHistory({membership}:{membership:GroupMemb
    if(pending.current===c&&!c.signal.aborted){setRows(page.rows);setCursor(page.nextCursor);setLoaded(true);}
   }catch{if(pending.current===c&&!c.signal.aborted)setError(true);}
   finally{if(pending.current===c){pending.current=null;setBusy(false);}}
- }
- if(!historyEnabled||!membership.member)return null;
+ },[directory,clubId,userId,membership]);
+ useEffect(()=>{
+  if(autoLoaded.current||incoming===null||requestedGroup||requestedPost||requestedComment)return;
+  autoLoaded.current=true;
+  void load(undefined,null);
+ },[load,incoming,requestedGroup,requestedPost,requestedComment]);
 
- return <section aria-label="Fan group conversation history"><h3>{postId?"Comments":"Group conversation"}</h3>
+ return <section aria-label="Fan group conversation history"><h3>{postId?"Comments":"Fan Group feed"}</h3>
  <div className="hc-fan-group-actions"><button type="button" className="btn" disabled={busy} onClick={()=>void load(postId,null)}>{loaded?"Refresh":postId?"Load comments":"Load posts"}</button>{postId&&<button type="button" className="btn" onClick={()=>void load(undefined,null)}>Back to posts</button>}</div>
- <p role="status">{busy?"Loading…":error?"History could not be confirmed. Retry.":loaded&&rows.length===0?"No text messages on this page.":""}</p>
+ <p role="status">{busy?"Loading…":error?"History could not be confirmed. Retry.":loaded&&rows.length===0?(postId?"No comments yet.":"No approved group posts on this page."):""}</p>
  {loaded&&!postId&&<ScopedFanGroupPin key={membership.groupId+":"+membership.userId+":"+(cursor?.id??"first")} membership={membership} onComments={id=>void load(id,null)}/>}
  {loaded&&<ScopedFanGroupComposer key={postId??"posts"} membership={membership} postId={postId}/>}
  {shareNote?<p role="status">{shareNote}</p>:null}

@@ -1,3 +1,5 @@
+import { directoryLeagueFacts, directoryWebsite } from "../../../../../lib/directory/profile-facts";
+import { openDirectoryWebsite } from "../../../src/native/openDirectoryWebsite";
 import { useDetailHeaderInset } from "../../../src/native/use-detail-header-inset";
 import { useNativeLanguage } from "../../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../../src/native/languageCopy";
@@ -21,7 +23,7 @@ import { supabase } from "../../../src/lib/supabase";
 import { useCachedRead, useNetwork } from "../../../src/native/network";
 import { useEntryTheme } from "../../../src/theme";
 
-type League = { id: string; name: string; country: string | null; level: string | null; logo_url?: string | null };
+type League = { id: string; name: string; country: string | null; level: string | null; logo_url?: string | null; season?: string | null; website?: string | null };
 export default function WomensLeagueScreen() {
   const headerInset = useDetailHeaderInset();
   const theme = useEntryTheme();
@@ -50,8 +52,9 @@ export default function WomensLeagueScreen() {
     const load = async () => {
       try {
         if (!id) throw new Error("Missing league");
+        const columns=process.env.EXPO_PUBLIC_HOOPCHECK_DIRECTORY_PARITY_COLUMNS_ENABLED==="true"?"id,name,country,level,logo_url,season,website":"id,name,country,level,logo_url";
         const [details, rows] = await Promise.all([
-          read(`womens-leagues:profile:${id}`, () => supabase.from("womens_leagues").select("id,name,country,level,logo_url").eq("id", id).eq("active", true).maybeSingle()),
+          read(`womens-leagues:profile:${id}`, () => supabase.from("womens_leagues").select(columns).eq("id", id).eq("active", true).maybeSingle()),
           read(womensLeagueClubPageKey(id, 0), () => womensLeagueClubPage(supabase, id, 0)),
         ]);
         if (current !== generation.current) return;
@@ -84,6 +87,7 @@ export default function WomensLeagueScreen() {
     }
   }
   const visible = visibleDirectoryDetail(id, league);
+  const website=directoryWebsite(visible?.website);
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
     <FlatList contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12 + headerInset, paddingBottom: 100, gap: 8 }}
       refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}
@@ -91,9 +95,11 @@ export default function WomensLeagueScreen() {
         <OfflineBanner savedAt={savedAt} />
         {visible ? <>
           <Reveal key={visible.id}><EntityHero name={visible.name} country={visible.country} logoUrl={visible.logo_url} kind="leagues" label="WOMEN’S LEAGUE PROFILE" path={`/womens/leagues/${visible.id}`} women /></Reveal>
-          <DetailFacts label="League details" facts={[{label:"Competition level",value:visible.level},{label:"Country",value:visible.country}]} />
+          <DetailFacts label="League details" facts={directoryLeagueFacts(visible)} />
+          {website ? <Button secondary onPress={()=>void openDirectoryWebsite(website)}>Open website</Button> : null}
           <EntitySchedule scope={{ kind: "league", name: visible.name, country: visible.country }} side="womens" refresh={refresh} />
-          <LeagueStandings key={visible.id} id={visible.id} side="womens" />
+          <LeagueStandings key={visible.id} id={visible.id} season={visible.season} side="womens" />
+          <View style={{gap:6}}><BrandHeading accessibilityRole="header">Before you sign</BrandHeading><Text style={{color:theme.muted}}>Competition details and seasons can change. Confirm league registration, team participation and contract terms through independently verified contacts.</Text></View>
           <BrandHeading accessibilityRole="header">Teams</BrandHeading>
         </> : loading ? <Skeleton profile /> : <Text style={{ color: theme.foreground }}>League unavailable.</Text>}
       </View>}
