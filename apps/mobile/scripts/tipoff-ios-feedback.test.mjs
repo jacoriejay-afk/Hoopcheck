@@ -38,7 +38,7 @@ test("native edge gestures stay separate from tab switches, and only pull gestur
  const layout=read("../app/_layout.tsx"),feed=read("../app/feed.tsx"),sheet=read("../components/Sheet.tsx");
  assert.match(layout,/reduced \|\| peerRoutes\.has\(route\.name\) \? "none"/);
  assert.match(layout,/Platform\.OS === "ios" \? "default" : "slide_from_right"/);
- assert.match(layout,/gestureEnabled: !peerRoutes\.has\(route\.name\) && !entryRoutes\.has\(route\.name\)/);
+ assert.match(layout,/gestureEnabled:\s*!entryRoutes\.has\(route\.name\) && route\.name !== "index" &&\s*\(Platform\.OS === "ios" \|\| !peerRoutes\.has\(route\.name\)\)/);
  assert.match(layout,/fullScreenGestureEnabled: false/);
  assert.match(feed,/if \(refreshRequest\.current !== null\) return;\s*if \(fromPull\) haptic\("refresh"\)/);
  assert.match(feed,/onRefresh=\{\(\)=>void refreshFeed\(true\)\}/);

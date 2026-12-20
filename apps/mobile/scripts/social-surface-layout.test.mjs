@@ -58,7 +58,8 @@ test("short HoopCam capture uses a horizontal rail without changing the permissi
  assert.match(camera,/shutterSize=shortViewport\?68:84/);
  assert.match(camera,/flexDirection:shortViewport\?"row":"column"/);
  assert.match(camera,/!permission\?\.granted \? <SafeAreaView style=\{\{flex:1\}\}><ScrollView/);
- assert.match(camera,/if\(recordingLease.current\)\{stop\(\);return;\}[^\n]+if\(mode==="picture"\)photo\(\);else void startVideo\(\);/);
+ assert.match(camera,/if\(recordingLease.current\)\{stop\(\);return;\}[^\n]+if\(combined\|\|mode==="picture"\)photo\(\);else void startVideo\(\);/);
+ assert.match(camera,/onLongPress=\{!photoOnly\?[\s\S]*if\(combined\)startCombinedVideo\(\);else if\(mode==="video"\)void startVideo\(true\)/);
 });
 
 test("Reel player budgets against actual viewport and Android uses a composited texture",()=>{
