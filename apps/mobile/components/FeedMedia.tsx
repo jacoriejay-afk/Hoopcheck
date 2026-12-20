@@ -2,6 +2,7 @@ import {Image} from "expo-image";
 import {sameAuthSessionToken} from "../../../lib/auth/mfa-core";
 import {readFeedPhotoInMemory} from "../src/native/feedPhotoMemory";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
+import { awaitAbortable } from "../src/native/awaitAbortable";
 import { memo,useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Modal, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -34,9 +35,13 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
   const expiryRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const fail = useCallback(() => { storyGrant.current=null; clearTimeout(expiryRef.current); setError(true); setSource(null); }, []);
   const recordDisplay=useCallback(async()=>{
-    if(!story||!enabled||!onStoryDisplayed||Platform.OS==="web"||AppState.currentState!=="active"||displayReceipt.current)return;
+    if(!story||!enabled)return;
     const grant=storyGrant.current;
     if(!grant||grant.identity!==mediaIdentity||grant.expiresAt<=Date.now())return;
+    // A real display callback also completes the photo loading state if the
+    // native loader omitted its earlier onLoad callback.
+    if(!video&&source?.identity===mediaIdentity)setLoadedUri(source.uri);
+    if(!onStoryDisplayed||Platform.OS==="web"||AppState.currentState!=="active"||displayReceipt.current)return;
     displayReceipt.current="pending";
     try {
       const latest=await supabase.auth.getSession();
@@ -45,7 +50,7 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
       displayReceipt.current="recorded";
     } catch { /* Never infer a receipt when session recheck fails. */ }
     finally { if(displayReceipt.current==="pending")displayReceipt.current=null; }
-  },[story,enabled,onStoryDisplayed,mediaIdentity,userId,postId]);
+  },[story,enabled,onStoryDisplayed,mediaIdentity,userId,postId,video,source]);
   useEffect(() => {
     let active = true;
     storyGrant.current=null;
@@ -54,16 +59,17 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
     let objectUrl:string|undefined;
     setError(false);setSource(null);setLoadedUri(null);
     if (!shouldAuthorize) { setSource(null); return () => { active = false; }; }
-    const deadline = setTimeout(() => controller.abort(), 15000);
+    const deadline = setTimeout(() => controller.abort(), story ? 12000 : 15000);
     const load = async () => {
       try {
-        const { data, error: sessionError } = await supabase.auth.getSession();
+        const { data, error: sessionError } = await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,"Media authorization timed out");
         if (sessionError || !data.session || data.session.user.id !== userId) throw new Error("Missing session");
         const token=data.session.access_token;
         const {uri,expiresAt}=await authorizedFeedMediaGrant(origin,project,token,postId,reference,controller.signal,firstPartyJsonFetch);
-        const image=Platform.OS==="web"&&!video?await readFeedPhotoInMemory(uri,controller.signal):null;
-        const latest=await supabase.auth.getSession();
-        if(!active||controller.signal.aborted)return;
+        const image=Platform.OS==="web"&&!video?await awaitAbortable(()=>readFeedPhotoInMemory(uri,controller.signal),controller.signal,"Photo loading timed out"):null;
+        const latest=await awaitAbortable(()=>supabase.auth.getSession(),controller.signal,"Media session check timed out");
+        if(!active)return;
+        if(controller.signal.aborted)throw Error("Media authorization timed out");
         if(latest.error||latest.data.session?.user.id!==userId||!sameAuthSessionToken(token,latest.data.session.access_token)||!expiresAt||expiresAt<=Date.now())throw Error("Account or access changed");
         objectUrl=image?URL.createObjectURL(image):undefined;
         if(story)storyGrant.current={identity:mediaIdentity,token,expiresAt};
@@ -78,13 +84,21 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
           },Math.max(1,video ? remaining : Math.min(50000,remaining)));
           expiryRef.current=expiry;
         }
-      } catch { if (active) { setError(true); setSource(null); } }
+      } catch { if (active) { storyGrant.current=null; setError(true); setSource(null); } }
       finally { clearTimeout(deadline); }
     };
     void load();
     return () => { active = false; storyGrant.current=null; controller.abort(); clearTimeout(deadline); clearTimeout(expiry); if(objectUrl)URL.revokeObjectURL(objectUrl); };
   }, [shouldAuthorize, userId, postId, reference, revision, video, mediaIdentity, story, inlineTimeline]);
   const uri=shouldAuthorize&&source?.identity===mediaIdentity?source.uri:null;
+  // Native image decoding has no guaranteed callback. Never leave the Story on
+  // an infinite spinner, and reauthorize on an explicit retry rather than
+  // reusing a failed signed URL. Clean up on owner/Story change or unmount.
+  useEffect(()=>{
+    if(!story||video||!enabled||!uri||loadedUri===uri||error)return;
+    const deadline=setTimeout(fail,8000);
+    return ()=>clearTimeout(deadline);
+  },[story,video,enabled,uri,loadedUri,error,fail]);
   const viewerOpen=immersive&&!video&&enabled&&viewerIdentity===mediaIdentity;
   useEffect(()=>{ if (viewerIdentity!==null && (!enabled || !immersive || video || viewerIdentity!==mediaIdentity)) setViewerIdentity(null); },[enabled,immersive,video,mediaIdentity,viewerIdentity]);
   const closeViewer=()=>setViewerIdentity(null);
@@ -93,7 +107,7 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
   // Reserve the same box before authorization, while decoding, and on failure.
   // Fit the full photo inside rather than resizing a recycled row after onLoad.
   return <View style={{ ...(video||story?{height}:immersive?{width:"100%",aspectRatio:4/5,maxHeight:600,minHeight:120}:{width:"100%",aspectRatio:4/3,maxHeight:260,minHeight:120}), backgroundColor: story?"#090909":theme.elevatedSurface, borderRadius: immersive||story?0:16, overflow: "hidden", justifyContent: "center" }}>
-    {!shouldAuthorize ? <Text style={{ color: theme.muted, padding: 16 }}>Media loads when visible.</Text> : error ? <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={{ minHeight: 48, padding: 16 }}><Text style={{ color: theme.accent }}>Media unavailable. Tap to retry.</Text></Pressable> : !uri ? <ActivityIndicator accessibilityLabel="Authorizing media" color={theme.accent} /> : video ? story&&storyVideoControls?<StoryVideo key={uri} uri={uri} height={height} controls={storyVideoControls} onDisplay={recordDisplay} onFailure={fail}/>:<FeedVideo height={height} uri={uri} enabled={enabled} loop={loop} autoplay={inlineAutoplay} hoopFeedPlayer={inlineTimeline} onFailure={fail} /> : <><Image key={uri} accessibilityLabel="HoopFeed photo" accessible source={{ uri }} autoplay={!reduced&&!viewerOpen} cachePolicy="none" recyclingKey={mediaIdentity} style={{ width: "100%", height:"100%" }} contentFit={immersive&&!story?"cover":"contain"} transition={immersive&&!reduced?160:0} onLoad={()=>setLoadedUri(uri)} onDisplay={story?recordDisplay:undefined} onError={fail} />{loadedUri !== uri ? <ActivityIndicator accessibilityLabel="Loading photo" color={theme.accent} style={{ position: "absolute", alignSelf: "center" }} /> : null}</>}
+    {!shouldAuthorize ? <Text style={{ color: theme.muted, padding: 16 }}>Media loads when visible.</Text> : error ? <Pressable accessibilityRole="button" testID={story?"story-media-retry":undefined} onPress={() => setRevision(value => value + 1)} style={{ minHeight: 48, padding: 16,alignItems:story?"center":undefined }}><Text style={{ color: story?"#fff":theme.accent }}>{story?"Story couldn’t load. Tap to retry.":"Media unavailable. Tap to retry."}</Text></Pressable> : !uri ? story?<View style={{alignItems:"center",gap:10}}><ActivityIndicator accessibilityLabel="Authorizing media" color="#fff"/><Text style={{color:"#fff"}}>Loading Story…</Text></View>:<ActivityIndicator accessibilityLabel="Authorizing media" color={theme.accent} /> : video ? story&&storyVideoControls?<StoryVideo key={uri} uri={uri} height={height} controls={storyVideoControls} onDisplay={recordDisplay} onFailure={fail}/>:<FeedVideo height={height} uri={uri} enabled={enabled} loop={loop} autoplay={inlineAutoplay} hoopFeedPlayer={inlineTimeline} onFailure={fail} /> : <><Image key={uri} accessibilityLabel="HoopFeed photo" accessible source={{ uri }} autoplay={!reduced&&!viewerOpen} cachePolicy="none" recyclingKey={mediaIdentity} style={{ width: "100%", height:"100%" }} contentFit={immersive&&!story?"cover":"contain"} transition={immersive&&!reduced?160:0} onLoad={()=>setLoadedUri(uri)} onDisplay={story?recordDisplay:undefined} onError={fail} />{loadedUri !== uri ? story?<View pointerEvents="none" style={{position:"absolute",alignSelf:"center",alignItems:"center",gap:10}}><ActivityIndicator accessibilityLabel="Loading photo" color="#fff"/><Text style={{color:"#fff"}}>Loading Story…</Text></View>:<ActivityIndicator accessibilityLabel="Loading photo" color={theme.accent} style={{position:"absolute",alignSelf:"center"}} /> : null}</>}
     {enabled && uri && !error && (video || loadedUri === uri) ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{ position: "absolute", top: story?122:8, right: 8, flexDirection: "row", gap: 4, alignItems: "center", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3, backgroundColor: "rgba(8,8,8,.78)" }}><BrandMark size={18} ink="#F4F4F4" /><Text style={{ color: "#F4F4F4", fontSize: 11, fontWeight: "700" }}>HoopCheck</Text></View> : null}
     {immersive && !video && enabled && uri && loadedUri===uri && !error ? <Pressable testID="feed-open-photo" accessibilityRole="button" accessibilityLabel={label("Open photo full screen")}
       onPress={()=>setViewerIdentity(mediaIdentity)} style={{position:"absolute",top:0,right:0,bottom:0,left:0,alignItems:"flex-end",justifyContent:"flex-end",padding:12}}>
