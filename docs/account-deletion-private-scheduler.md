@@ -10,3 +10,5 @@ Before an operator registers the function:
 4. Only under a separate release decision, set `ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED`, `ACCOUNT_DELETION_WORKER_ENABLED`, and `ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED` to `true` in that private runtime. Start with the default one-job bound; use a controlled aggregate status monitor and do not log account IDs, error bodies, receipts, or credentials. Leave public request intake and Android/iOS release switches subject to separate authorization.
 
 While the worker runs, a flag or target/key/policy change prevents subsequent database requests. It does not cancel an external operation already sent. Existing durable leases, proof checkpoints, and reviewed idempotency govern recovery. The scheduler registration is not a claim that data export or account deletion has been fulfilled.
+
+**Replacement isolated project:** see [isolated worker project reconciliation](./isolated-worker-project-reconciliation.md). The retired test project is no longer a valid worker target. The existing feature approval gates remain independent.

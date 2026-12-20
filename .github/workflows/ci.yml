@@ -122,6 +122,11 @@ jobs:
       - name: Verify isolated video Story cleanup fencing and absence
         run: node --test scripts/test-story-video-cleanup.mjs
 
+      - name: Verify replaced isolated worker project bindings offline
+        run: |
+          node --test scripts/test-isolated-worker-bindings.mjs scripts/test-hoopgroups-auto-moderation.mjs
+          node scripts/check-isolated-acceptance-env.mjs --self-test
+
       - name: Verify Build 9 signed HTTP guard offline (no network or tokens)
         run: node scripts/build9-signed-http-acceptance.mjs --self-test
 
