@@ -56,11 +56,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entry("/delete-account", 0.3), entry("/child-safety", 0.3),
   ];
 
-  const [teams, womensTeams, coaches, leagues, players] = await Promise.all([
+  const [teams, womensTeams, coaches, leagues, womensLeagues, players] = await Promise.all([
     getRows("teams", "id"),
     getRows("womens_teams", "id"),
     getRows("coaches", "id"),
     getRows("leagues", "id"),
+    getRows("womens_leagues", "id", query => query.eq("active", true)),
     // Only list public, normally moderated player profiles; private profiles must not be exposed by the sitemap.
     getRows("profiles", "id,profile_visibility,moderation_status", query =>
       query.eq("account_type", "player").eq("profile_visibility", "public").eq("moderation_status", "normal")
@@ -72,6 +73,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...womensTeams.filter(row => row.id).map(row => entry(`/womens/${encodeURIComponent(row.id!)}`, 0.7)),
     ...coaches.filter(row => row.id).map(row => entry(`/coaches/${encodeURIComponent(row.id!)}`, 0.7)),
     ...leagues.filter(row => row.id).map(row => entry(`/leagues/${encodeURIComponent(row.id!)}`, 0.7)),
+    ...womensLeagues.filter(row => row.id).map(row => entry(`/womens/leagues/${encodeURIComponent(row.id!)}`, 0.7)),
     ...players.filter(row => row.id && row.profile_visibility === "public" && row.moderation_status === "normal").map(row => entry(`/players/${encodeURIComponent(row.id!)}`, 0.7)),
   ];
 
