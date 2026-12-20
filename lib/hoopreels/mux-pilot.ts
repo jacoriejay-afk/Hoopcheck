@@ -12,11 +12,14 @@ const validEntry = (v: unknown): v is Entry => {
   const e = v as Record<string, unknown>;
   return isReelId(e.postId) && validId(e.assetId) && validId(e.playbackId) && validId(e.moderationJobId) && e.reviewed === true && (e.coverMs===undefined||typeof e.coverMs==="number"&&Number.isSafeInteger(e.coverMs)&&e.coverMs>=0&&e.coverMs<60000);
 };
-export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fetcher: typeof fetch = fetch, now = Date.now()) {
+export async function muxPilotCatalog(env: NodeJS.ProcessEnv, viewer: string, fetcher: typeof fetch = fetch, now = Date.now(), verifiedReader?: string) {
   if (env.HOOPREELS_STREAMING_PROVIDER !== "mux" || env.HOOPREELS_PILOT_ENABLED !== "true") return disabled();
   try {
     const allow = (env.HOOPREELS_PILOT_VIEWERS || "").split(",").map(x => x.trim());
-    if (!isReelId(viewer) || !allow.every(isReelId) || allow.length > 50 || !allow.includes(viewer)) return disabled();
+    // Only the authenticated catalog route supplies a fresh, entitlement-checked reader.
+    const member = verifiedReader === viewer && env.HOOPREELS_CATALOG_ACCEPTED === "true"
+      && env.HOOPREELS_DURABLE_PUBLICATION_ENABLED === "true";
+    if (!isReelId(viewer) || (!member && (!allow.every(isReelId) || allow.length > 50 || !allow.includes(viewer)))) return disabled();
     const raw = env.HOOPREELS_MUX_PILOT_ASSETS || "";
     if (raw.length > 30000) return disabled();
     const entries: unknown = JSON.parse(raw);
