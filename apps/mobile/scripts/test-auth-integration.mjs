@@ -88,6 +88,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/BrandLockup")) return { BrandLockup: "BrandLockup" };
     if (name.endsWith("/OrangeIdentityHeader")) return { OrangeIdentityHeader: "OrangeIdentityHeader", orangeIdentity: { header: "#F54B0B", lightBackground: "#FCF6EF", headerInk: "#FFFFFF", subnav: "#AD3106", controlBackground: "#862408" } };
     if (name === "react-native-svg") return { __esModule:true, default:"Svg", Path:"Path" };
+    if (name.endsWith("/native/mainDock")) return compile("src/native/mainDock.ts", require);
     if (name.endsWith("/native/courtChrome")) return compile("src/native/courtChrome.ts", dependency => { throw new Error("Unexpected court chrome dependency " + dependency); });
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
     if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };

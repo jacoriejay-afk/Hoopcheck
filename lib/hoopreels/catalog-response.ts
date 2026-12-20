@@ -2,7 +2,8 @@ import { isReelId, resolveVideoSource, type ReelVideoSource } from "./video-sour
 
 const maxRows = 10;
 type Row = Record<string, unknown>;
-export type CuratedNativeReel = { id: string; authorId: string; caption: string | null; createdAt: string; creator?:{name:string;username:string|null;player:boolean}; teamIds?:string[]; source: ReelVideoSource };
+type ReelDirectoryTag={id:string;kind:"team"|"league";women:boolean;name:string};
+export type CuratedNativeReel = { id: string; authorId: string; caption: string | null; createdAt: string; creator?:{name:string;username:string|null;player:boolean}; teamIds?:string[]; tag?:ReelDirectoryTag; source: ReelVideoSource };
 export type NativeReelCatalog = { configured: boolean; posts: CuratedNativeReel[] };
 const object = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 const invalid = () => new Error("Reels catalog unavailable.");
@@ -25,7 +26,11 @@ export function parseNativeReelCatalog(input: unknown, now = Date.now(), request
     const profile=object(row.profiles)?row.profiles:null;
     const creator=profile&&typeof profile.display_name==="string"&&profile.display_name.trim()&&profile.display_name.length<=120?{name:profile.display_name,username:typeof profile.username==="string"&&/^[a-z0-9_]{3,20}$/i.test(profile.username)?profile.username:null,player:profile.account_type==="player"}:undefined;
     const teamIds=[row.club_id,row.womens_club_id].filter(isReelId);
-    posts.push({ ...(creator?{creator}:{}), ...(teamIds.length?{teamIds}:{}), id: row.id, authorId: row.author_id, caption: row.body as string | null, createdAt: row.created_at, source });
+    const team=object(row.reel_team)?row.reel_team:null;
+    const teamTag:ReelDirectoryTag|undefined=team&&isReelId(team.id)&&typeof team.name==="string"&&team.name.trim()&&team.name.length<=120&&typeof team.women==="boolean"&&team.id===(team.women?row.womens_club_id:row.club_id)?
+      {id:team.id,kind:"team",women:team.women,name:team.name.trim()}:undefined;
+    const tag:ReelDirectoryTag|undefined=teamTag??(isReelId(row.league_id)?{id:row.league_id,kind:"league",women:false,name:"League"}:isReelId(row.womens_league_id)?{id:row.womens_league_id,kind:"league",women:true,name:"League"}:undefined);
+    posts.push({ ...(creator?{creator}:{}), ...(tag?{tag}:{}), ...(teamIds.length?{teamIds}:{}), id: row.id, authorId: row.author_id, caption: row.body as string | null, createdAt: row.created_at, source });
   }
   return { configured: input.configured, posts };
 }

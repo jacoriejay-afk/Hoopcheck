@@ -106,6 +106,7 @@ import { changeCommentDraft, clearConfirmedCommentDraft, COMMENT_DRAFT_LIMIT, CO
 import {useCommentDrafts} from "../src/native/useCommentDrafts";
 import { useNetwork, requireOnline } from "../src/native/network";
 import { readWithDeadline } from "../src/native/readDeadline";
+import { observeFeedEnd, mayShowFeedEnd } from "../src/native/feedEndNotice";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { MentionSuggestions } from "../components/MentionSuggestions";
 import { IdentityTagPanel } from "../components/IdentityTagPanel";
@@ -614,7 +615,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     closePostTarget();
     if(destination==="feed"){openFeedComposer(request.media);return;}
     if(destination==="story"){setInitialStoryId(undefined);setStoryOwner(uid);return;}
-    router.push({pathname:"/account/creator-studio",params:{section:"reels"}});
+    router.push("/account/creator-studio");
   }
 
   async function shareComment(post:string,id:string){
@@ -699,6 +700,22 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   },[focused,retap,scope,uid]);
 
   const displayPosts = focusedPost ? posts.filter(post=>post.id===linkedId) : exploring ? posts.filter(post => (exploreTarget !== "mine" || post.author_id === uid) && matchesFeedExplore(post, exploreFilter, exploreSearch, exploreTarget)) : posts;
+
+  // Use the exact authorized tail instead of treating an empty list as read.
+  const tailId=displayPosts[displayPosts.length-1]?.id;
+  const canShowFeedNotices=focused&&canRead&&blocksVerified&&!reels&&!exploring&&!savedOnly&&!linkedId&&!composerExpanded&&postTarget?.scope!==scope&&params.compose!=="1";
+  const feedEndEligible=canShowFeedNotices&&!newPosts&&!next&&!loading&&!refreshing&&!loadError&&rows.scope===scope;
+  const [observedEnd,setObservedEnd]=useState<{scope:string;postId:string}|null>(null);
+  useLayoutEffect(()=>{
+    if(!focused||!canRead||!blocksVerified){
+      setObservedEnd(previous=>previous===null?previous:null);
+      return;
+    }
+    if(feedEndEligible)setObservedEnd(previous=>observeFeedEnd(previous,scope,tailId,visible));
+  },[focused,canRead,blocksVerified,feedEndEligible,scope,tailId,visible]);
+  const caughtUp=mayShowFeedEnd(observedEnd,scope,tailId,feedEndEligible);
+  const menuPost=uid&&focused&&canRead&&blocksVerified&&!reels&&postMenu?.scope===scope?displayPosts.find(item=>item.id===postMenu.id):undefined;
+  const noticeDockClearance=!edgeToEdge&&usesFloatingMainDock("/feed",Platform.OS)?mainDockScrollClearance+16:8;
   const visibleTimelineRows = preserveCoveredTimeline ? rows.posts.filter(post=>post.post_kind!=="story"&&(!post.expires_at||Date.parse(post.expires_at)>now)&&!blockedCreators.ids.includes(post.author_id)) : displayPosts;
   useEffect(()=>{
     if(!uid||!canRead||!blocksVerified||loading||rows.scope!==scope||reels||savedOnly||exploring||linkedId)return;
@@ -1097,7 +1114,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void refreshFeed(true)} tintColor={savedOnly||exploring?theme.accent:refreshMarkTint} colors={[savedOnly||exploring?theme.accent:refreshMarkTint??theme.accent]} progressBackgroundColor={savedOnly||exploring?theme.surface:refreshMarkTint??theme.surface} />}
       ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
         {emptyState==="empty"?<BrandMoment kind="empty" size={42}/>: <View style={{width:42,height:42,borderRadius:21,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={emptyState==="search"?"search-outline":emptyState==="saved"?"bookmark-outline":emptyState==="safety"?"shield-checkmark-outline":"chatbubbles-outline"} size={23} color={theme.accentText}/></View>}
-        <BrandHeading accessibilityRole="header">{ft(emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":emptyState==="following"?"No following posts yet":"You’re caught up")}</BrandHeading>
+        <BrandHeading accessibilityRole="header">{ft(emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":emptyState==="following"?"No following posts yet":"No posts yet")}</BrandHeading>
         <Text style={{color:theme.muted}}>{emptyState==="error"?"Try again to load your feed.":emptyState==="safety"?"Your feed stays hidden until your blocked accounts can be verified.":emptyState==="older"?"There are no visible posts on this page. You can check older posts below.":emptyState==="linked"?"This post isn’t visible to your account.":emptyState==="saved"?"Saved posts that you can still access will appear here.":emptyState==="search"?"Try a different name, topic, or filter.":emptyState==="following"?"Posts from players and fans you follow, along with your own, will appear here.":"There are no eligible posts to show right now. Search for a player, topic, or discussion in Explore."}</Text>
         {emptyState==="error"||emptyState==="safety"?<Button secondary onPress={()=>void refreshFeed()}>{ft("Try again")}</Button>:emptyState==="empty"||emptyState==="saved"||emptyState==="linked"||emptyState==="following"?<Button secondary onPress={showExplore}>Explore posts</Button>:null}
       </View>}
@@ -1125,21 +1142,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Pressable accessibilityRole={authorDestination?"link":"button"} accessibilityLabel={authorDestination?"View "+(post.profiles?.display_name||"HoopCheck member")+" profile":"Post options"} accessibilityHint={authorDestination?"Hold for post actions":"Tap or hold for actions"} disabled={!cell||!uid} delayLongPress={420} onPress={authorDestination?openAuthor:openPostTools} onLongPress={openPostTools} style={({pressed})=>({padding:2,borderRadius:24,minWidth:44,minHeight:44,opacity:pressed?.68:1})}><ProfileAvatar url={cell&&post.profiles?.avatar_moderation_status === "approved" ? post.profiles.avatar_url : null} name={post.profiles?.display_name || "HoopCheck member"} size={40} /></Pressable>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>{official?<Pressable accessibilityRole="link" accessibilityLabel="Official HoopCheck brand account" onPress={()=>router.push("/about")} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",officialHoopCheckIdentity.name),fontWeight:"800"}}>{officialHoopCheckIdentity.name}</Text><Text style={{color:theme.accentText,fontWeight:"700"}}>✓ Official · {officialHoopCheckIdentity.handle}</Text></Pressable>:authorDestination?<Pressable accessibilityRole="link" disabled={!cell} accessibilityLabel={"View "+(post.profiles?.display_name||"HoopCheck member")+" profile"} onPress={openAuthor} style={{minHeight:44,justifyContent:"center"}}><Text style={{...textStyle,...type("name",post.profiles?.display_name||"HoopCheck member")}}>{post.profiles?.display_name||"HoopCheck member"}</Text></Pressable>:<Text style={{ ...textStyle, ...type("name",post.profiles?.display_name || "HoopCheck member") }}>{post.profiles?.display_name || "HoopCheck member"}</Text>}<Text testID={`feed-post-age-${post.id}`} accessibilityLabel={[age,exactAge].filter(Boolean).join(", ")} style={{ color: theme.muted, ...type("label",age) }}>{age}</Text></View>
-            {uid ? <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} onPress={()=>{setSharePanel(null);setPostMenu(current=>current?.scope===scope&&current.id===post.id?null:{scope,id:post.id});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="ellipsis-horizontal" size={23} color={theme.muted}/></Pressable>:null}
+            {uid ? <Pressable accessibilityRole="button" accessibilityLabel="Post options" accessibilityState={{expanded:postMenu?.scope===scope&&postMenu.id===post.id}} disabled={!cell||!focused||!blocksVerified} onPress={openPostTools} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="ellipsis-horizontal" size={23} color={theme.muted}/></Pressable>:null}
           </View>
-          {postMenu?.scope===scope&&postMenu.id===post.id?<Animated.View entering={reduced||!cell?undefined:FadeInDown.duration(140)} style={{flexDirection:"row",flexWrap:"wrap",gap:8,padding:8,borderRadius:12,borderWidth:1,borderColor:theme.border,backgroundColor:theme.elevatedSurface}}><Pressable accessibilityRole="button" onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:post.id});}} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setPostMenu(null);if(reels){router.push({pathname:"/feed",params:{post:post.id,comments:"1"}});return;}openCommentThread(post.id,cell);}} style={touch}><Text style={linkStyle}>{feedCopy("comments")}</Text></Pressable>{post.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={feedLabel("deletePost")} disabled={deleting} onPress={()=>{setPostMenu(null);confirmDelete(post);}} style={{...touch,flexDirection:"row",alignItems:"center",gap:5}}><Ionicons name="trash-outline" size={17} color={theme.error}/><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}<Pressable accessibilityRole="button" accessibilityLabel={ft("Close")} onPress={()=>setPostMenu(null)} style={touch}><Ionicons name="close" size={18} color={theme.muted}/></Pressable></Animated.View>:null}
-          {!focusedPost && postMenu?.scope===scope && postMenu.id===post.id ? <Pressable accessibilityRole="button" style={touch} onPress={()=>{setPostMenu(null);router.push({pathname:"/feed",params:{post:post.id,focus:"1"}});}}><Text style={linkStyle}>{ft("Open post")}</Text></Pressable> : null}
-          {courtsideFeatures.playerHighlightCollection && canWrite && account.user.accountType === "player" && post.author_id === uid && post.expires_at === null && typeof post.is_pinned === "boolean" && postMenu?.scope === scope && postMenu.id === post.id ?
-            <Button secondary disabled={Boolean(pending[`pin:${post.id}`])} onPress={() => void action(`pin:${post.id}`, async () => {
-              await feedAction(origin, await token(), "pin", post.id, !post.is_pinned, firstPartyTextFormFetch);
-              if (viewer.current.scope === scope && viewer.current.canRead) {
-                setPostMenu(null);
-                await load();
-              }
-            })}>{post.is_pinned ? "Remove profile highlight" : "Highlight on profile"}</Button> : null}
-
-          {identityTagsEnabled && mentionLookupEnabled && canWrite && !reels && post.author_id===uid && !post.expires_at && postMenu?.scope===scope && postMenu.id===post.id?<Button secondary onPress={()=>{setPostMenu(null);setTagPanel({scope,postId:post.id});}}>Tag accounts</Button>:null}
-          {uid&&post.author_id!==uid&&postMenu?.scope===scope&&postMenu.id===post.id?<FeedReport key={`${scope}:${post.id}`} uid={uid} postId={post.id} authorId={post.author_id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/>:null}
           {post.shared_post_id && isFeedId(post.shared_post_id) ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/feed", params: { post: post.shared_post_id! } })} style={touch}>
             <Text style={linkStyle}>Reposted · View original post</Text>
           </Pressable> : null}
@@ -1152,8 +1156,6 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               Platform.OS !== "web" && photos.length > 1 ? <FeedPhotoCarousel key={JSON.stringify([scope, post.id, photos])} userId={uid!} postId={post.id} photos={photos} enabled={photoVisible} /> :
               photos.map(reference => <FeedMedia userId={uid!} key={reference} postId={post.id} reference={reference} enabled={photoVisible} immersive />)}
           </View> : null}
-          {collaborationEnabled && identityTagsEnabled && mentionLookupEnabled && !post.shared_post_id && post.expires_at===null && <Pressable accessibilityRole="button" style={touch}
-            onPress={() => setTagPanel({scope,postId:post.id})}><Text style={linkStyle}>Co-authors</Text></Pressable>}
 
           {post.post_kind === "poll" && options.length ? <FeedPoll userId={uid!} postId={post.id} options={options} enabled={canWrite && inView} /> : null}
           <View testID="feed-social-actions" style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:4,borderRadius:theme.radius.control,paddingHorizontal:6,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
@@ -1163,12 +1165,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             {reels && <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("reportReel")} onPress={() => router.push({pathname:"/account/support",params:{reportReel:post.id}})} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{ft("Report")}</Text></Pressable>}
             {reels && <Pressable accessibilityRole="button" accessibilityLabel="Hide this Reel from your device" onPress={() => void hideReel(post.id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{reelViewerText(language,"hide")}</Text></Pressable>}
             {reels && post.author_id !== uid && <Pressable accessibilityRole="button" accessibilityLabel="Hide this creator's Reels on this device" onPress={() => void hideCreator(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{reelViewerText(language,"hideCreator")}</Text></Pressable>}
-            {post.author_id !== uid && (reels || (postMenu?.scope===scope && postMenu.id===post.id)) && <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("blockAccount")} disabled={Boolean(pending[`block:${post.author_id}`])} onPress={() => void blockAccount(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{chatSafetyText(language,"block")}</Text></Pressable>}
+            {post.author_id !== uid && reels && <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("blockAccount")} disabled={Boolean(pending[`block:${post.author_id}`])} onPress={() => void blockAccount(post.author_id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{chatSafetyText(language,"block")}</Text></Pressable>}
             <FeedSaveAction accessibilityRole="button" accessibilityLabel={saved[post.id] === undefined ? "Saved status unavailable" : saved[post.id] ? "Remove saved post" : "Save post"} accessibilityState={{selected:saved[post.id]===true}} disabled={!canWrite || saved[post.id] === undefined || Boolean(pending[`save:${post.id}`])} onPress={() => void action(`save:${post.id}`, async () => { const value = !saved[post.id]; if (viewer.current.scope === scope && viewer.current.canRead) setSaved(previous => ({ ...previous, [post.id]: value })); try { await feedAction(origin, await token(), "bookmark", post.id, value, firstPartyTextFormFetch); } catch (failure) { if (viewer.current.scope === scope && viewer.current.canRead) setSaved(previous => ({ ...previous, [post.id]: !value })); throw failure; } })} style={touch}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name={saved[post.id] ? "bookmark" : "bookmark-outline"} size={18} color={saved[post.id]?theme.accent:theme.muted}/><Text style={{ ...linkStyle, fontSize: 12 }}>{saved[post.id] === undefined ? "Saved status unavailable" : saved[post.id] ? "Saved" : "Save"}</Text></View></FeedSaveAction>
-            {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && saved[post.id] === true && !reels &&
-              <Pressable accessibilityRole="button" style={touch} onPress={() => setCollections({scope,postId:post.id})}>
-                <Text style={linkStyle}>Add to collection</Text>
-              </Pressable>}
+
           </View>
 
         </View></FeedEntryMotion>;
@@ -1176,10 +1175,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       ListFooterComponent={!focusedPost && blocksVerified && next ? <View style={{padding:16,gap:8}}>
         {loadError && displayPosts.length ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{social("olderError")}</Text>:null}
         <Button secondary disabled={loading} onPress={() => void load(next)}>{loading?ft("Loading…"):loadError?ft("Try again"):ft("Load more")}</Button>
+      </View> : caughtUp ? <View testID="feed-caught-up" style={{alignSelf:"center",marginTop:12,marginBottom:8,borderRadius:24,paddingHorizontal:16,paddingVertical:9,backgroundColor:theme.surface}}>
+        <Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>{ft("You’re caught up")}</Text>
       </View> : null}
     /></View>
       {preserveCoveredTimeline&&focused?<View style={StyleSheet.absoluteFill} pointerEvents="none"><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View>:null}
-      {newPosts && !composerExpanded ? <Animated.View entering={reduced?undefined:FadeInDown.duration(160)} pointerEvents="box-none" style={{position:"absolute",top:8,left:0,right:0,alignItems:"center"}}>
+      {newPosts&&canShowFeedNotices?<Animated.View entering={reduced?undefined:FadeInDown.duration(160)} pointerEvents="box-none" style={{flexShrink:0,alignItems:"center",paddingTop:8,paddingBottom:noticeDockClearance,backgroundColor:theme.background}}>
         <Pressable testID="feed-new-posts" accessibilityRole="button" accessibilityState={{disabled:refreshing,busy:refreshing}} disabled={refreshing}
           onPress={()=>{arrivalSelection.current={scope,known:new Set(displayPosts.map(post=>post.id))};feedList.current?.scrollToOffset({offset:0,animated:false});void refreshFeed();}}
           style={{minHeight:44,borderRadius:22,borderWidth:1,borderColor:theme.accent,paddingHorizontal:16,backgroundColor:theme.surface,justifyContent:"center",alignItems:"center"}}>
@@ -1208,6 +1209,24 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>:null}
+    <FeedCommentPanel open={Boolean(menuPost)} title={ft("Post options")} closeLabel={ft("Close")} onClose={()=>setPostMenu(null)}>
+      {uid&&menuPost?<View style={{gap:8}}>
+        <Button secondary onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:menuPost.id});}}>{ft("Share")}</Button>
+        <Button secondary onPress={()=>{setPostMenu(null);openCommentThread(menuPost.id,true);}}>{feedCopy("comments")}</Button>
+        {!focusedPost?<Button secondary onPress={()=>{setPostMenu(null);router.push({pathname:"/feed",params:{post:menuPost.id,focus:"1"}});}}>{ft("Open post")}</Button>:null}
+        {courtsideFeatures.playerHighlightCollection&&canWrite&&account.user.accountType==="player"&&menuPost.author_id===uid&&menuPost.expires_at===null&&typeof menuPost.is_pinned==="boolean"?<Button secondary disabled={Boolean(pending[`pin:${menuPost.id}`])} onPress={()=>void action(`pin:${menuPost.id}`,async()=>{
+          await feedAction(origin,await token(),"pin",menuPost.id,!menuPost.is_pinned,firstPartyTextFormFetch);
+          if(viewer.current.scope===scope&&viewer.current.canRead){setPostMenu(null);await load();}
+        })}>{menuPost.is_pinned?"Remove profile highlight":"Highlight on profile"}</Button>:null}
+        {identityTagsEnabled&&mentionLookupEnabled&&canWrite&&menuPost.author_id===uid&&!menuPost.expires_at?<Button secondary onPress={()=>{setPostMenu(null);setTagPanel({scope,postId:menuPost.id});}}>Tag accounts</Button>:null}
+        {collaborationEnabled&&identityTagsEnabled&&mentionLookupEnabled&&!menuPost.shared_post_id&&menuPost.expires_at===null?<Button secondary onPress={()=>{setPostMenu(null);setTagPanel({scope,postId:menuPost.id});}}>Co-authors</Button>:null}
+        {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED==="true"&&saved[menuPost.id]===true?<Button secondary onPress={()=>{setPostMenu(null);setCollections({scope,postId:menuPost.id});}}>Add to collection</Button>:null}
+        {menuPost.author_id===uid?<Button secondary accessibilityLabel={feedLabel("deletePost")} disabled={deleting} onPress={()=>{setPostMenu(null);confirmDelete(menuPost);}}>{ft("Delete")}</Button>:<>
+          <FeedReport key={`${scope}:${menuPost.id}`} uid={uid} postId={menuPost.id} authorId={menuPost.author_id} active={()=>viewer.current.scope===scope&&viewer.current.canRead&&viewer.current.focused}/>
+          <Button secondary accessibilityLabel={feedLabel("blockAccount")} disabled={Boolean(pending[`block:${menuPost.author_id}`])} onPress={()=>{setPostMenu(null);void blockAccount(menuPost.author_id);}}>{chatSafetyText(language,"block")}</Button>
+        </>}
+      </View>:null}
+    </FeedCommentPanel>
     {commentThread}
     <FeedCommentPanel open={postTarget?.scope===scope&&focused&&canWrite&&canRead} title={ft("Create a post")} closeLabel={ft("Cancel")} onClose={closePostTarget}>
       <PostDestinationList access={destinationAccess} choose={choosePostTarget} text={ft} direction={nativeDirection(language)}/>
