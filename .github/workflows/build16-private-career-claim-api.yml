@@ -1,3 +1,4 @@
+# Build 31 source consolidation: retain this isolated PR fixture in the full acceptance gate.
 name: Build 16 private career claim API
 on:
   pull_request:
