@@ -34,6 +34,12 @@ test("an in-budget result can be downscaled without stretching the photo", async
   assert.deepEqual(attempts, [[0.82, 1], [0.68, 1], [0.52, 1], [0.68, 0.75]]);
 });
 
+test("a synchronous browser encoder error becomes a normal retryable processing failure", async () => {
+  await assert.rejects(encodeFeedPhoto(() => { throw new Error("canvas unavailable"); }), {
+    message: "This photo could not be processed. Choose another photo.",
+  });
+});
+
 test("invalid or persistently oversized encoder output fails without publishing", async () => {
   let calls = 0;
   await assert.rejects(encodeFeedPhoto(async () => { calls++; return jpeg(FEED_PHOTO_MAX_BYTES + 1); }), /still too large/);

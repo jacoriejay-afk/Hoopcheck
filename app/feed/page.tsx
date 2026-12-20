@@ -507,21 +507,33 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       const compressed=await new Promise<File>((resolve,reject)=>{
         const img=new Image(); const url=URL.createObjectURL(f);
         img.onload=()=>{
-          URL.revokeObjectURL(url);
-          const fit=Math.min(1,1600/Math.max(img.width,img.height));
-          const canvas=document.createElement("canvas");
-          const ctx=canvas.getContext("2d");
-          if(!ctx){reject(new Error("Photo processing failed."));return;}
-          let drawnScale=0;
-          void encodeFeedPhoto((quality,scale)=>new Promise<Blob|null>(done=>{
-            if(scale!==drawnScale){
-              canvas.width=Math.max(1,Math.round(img.width*fit*scale));
-              canvas.height=Math.max(1,Math.round(img.height*fit*scale));
-              ctx.drawImage(img,0,0,canvas.width,canvas.height);
-              drawnScale=scale;
+          void (async()=>{
+            let fit:number;
+            let canvas:HTMLCanvasElement;
+            let ctx:CanvasRenderingContext2D;
+            try{
+              URL.revokeObjectURL(url);
+              fit=Math.min(1,1600/Math.max(img.width,img.height));
+              canvas=document.createElement("canvas");
+              const context=canvas.getContext("2d");
+              if(!context)throw new Error("Canvas context unavailable.");
+              ctx=context;
+            }catch{
+              console.warn("HoopFeed photo canvas setup failed.");
+              throw new Error("This photo could not be processed. Choose another photo.");
             }
-            canvas.toBlob(done,"image/jpeg",quality);
-          })).then(blob=>resolve(new File([blob],"hoopfeed.jpg",{type:"image/jpeg"}))).catch(reject);
+            let drawnScale=0;
+            const blob=await encodeFeedPhoto((quality,scale)=>new Promise<Blob|null>(done=>{
+              if(scale!==drawnScale){
+                canvas.width=Math.max(1,Math.round(img.width*fit*scale));
+                canvas.height=Math.max(1,Math.round(img.height*fit*scale));
+                ctx.drawImage(img,0,0,canvas.width,canvas.height);
+                drawnScale=scale;
+              }
+              canvas.toBlob(done,"image/jpeg",quality);
+            }));
+            return new File([blob],"hoopfeed.jpg",{type:"image/jpeg"});
+          })().then(resolve,reject);
         };
         img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("This photo could not be opened. Try taking a new photo or choosing a JPG from your library."));}; img.src=url;
       });

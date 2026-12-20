@@ -6,7 +6,12 @@ export async function encodeFeedPhoto(
   encode: (quality: number, scale: number) => Promise<Blob | null>,
 ): Promise<Blob> {
   for (const [quality, scale] of [[0.82, 1], [0.68, 1], [0.52, 1], [0.68, 0.75], [0.52, 0.56]]) {
-    const result = await encode(quality, scale);
+    let result: Blob | null;
+    try { result = await encode(quality, scale); }
+    catch {
+      console.warn("HoopFeed photo encoder failed.");
+      throw new Error("This photo could not be processed. Choose another photo.");
+    }
     if (!result || result.type !== "image/jpeg" || result.size < 1) {
       throw new Error("This photo could not be processed. Choose another photo.");
     }
