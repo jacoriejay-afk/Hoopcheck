@@ -15,6 +15,8 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import {useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo,useReducer} from "react";
 import {ActivityIndicator,Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File,Paths} from "expo-file-system";
+import {copyAsync} from "expo-file-system/legacy";
+import {copyGalleryVideoForReview} from "../src/native/galleryVideoCopy";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {randomUUID} from "expo-crypto";
 import {hoopCamAdvancedOverlayAvailable,hoopCamUnicodeAvailable,highlightRendererAvailable,hoopCamEditorAvailable,hoopCamFiltersAvailable,hoopCamTrimAvailable,hoopCamSpeedAvailable,hoopCamStickersAvailable,hoopCamDrawingAvailable,hoopCamTextAvailable,hoopCamSpotlightAvailable,renderPrivateHighlight,sharePrivateHighlight,privateHighlightPublicationVideo,discardPrivateHighlight} from "../src/native/highlightExport";
@@ -338,10 +340,11 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     if(!source.exists||source.size!==video.size)throw Error("Clip changed");
     temporary=new File(Paths.cache,"hoopcam-import-"+randomUUID()+(video.type==="video/mp4"?".mp4":".mov"));
     if(temporary.exists){temporary=null;throw Error("Working copy already exists");}
-    source.copy(temporary);
-    if(!temporary.exists||temporary.size!==video.size)throw Error("Clip copy changed");
-    await readCurrentOwnerToken();
-    if(!active())return;
+    // The picker may have backgrounded the route; bind the actual import to
+    // the newly verified foreground generation, not the prior picker epoch.
+    const copyEpoch=generation.current;
+    const copyActive=()=>active()&&current(copyEpoch);
+    if(!await copyGalleryVideoForReview(source,temporary,video.size,copyAsync,copyActive,readCurrentOwnerToken)||!copyActive())return;
     if(!retainVideo(temporary.uri))throw Error("Clip unavailable");
     retained=true;
    }

@@ -81,6 +81,6 @@ test("picker results stay tied to their original capture and require review",()=
  assert.match(photo,/choosePhoto\(\)[\s\S]*?waitForPhotoForeground\(active\)[\s\S]*?readCurrentOwnerToken\(\)[\s\S]*?retainPhoto\(selected\)/);
  assert.match(photo,/selected&&!retained&&selected.uri!==privatePhoto.current\?\.uri/);
  const video=source.slice(source.indexOf("async function anyFromGallery("),source.indexOf("function accept("));
- assert.match(video,/chooseHoopCamAsset\(\)[\s\S]*?source.copy\(temporary\)[\s\S]*?readCurrentOwnerToken\(\)[\s\S]*?retainVideo\(temporary.uri\)/);
+ assert.match(video,/chooseHoopCamAsset\(\)[\s\S]*?copyGalleryVideoForReview\(source,temporary,video\.size,copyAsync,copyActive,readCurrentOwnerToken\)\|\|!copyActive\(\)\)return;[\s\S]*?retainVideo\(temporary\.uri\)/);
  assert.doesNotMatch(photo+video,/publish|upload|share/i);
 });
