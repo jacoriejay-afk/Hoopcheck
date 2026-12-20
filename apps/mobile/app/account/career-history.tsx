@@ -2,7 +2,10 @@ import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useCallback,useEffect,useRef,useState} from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
-import {Stack,useFocusEffect,useRouter} from "expo-router";
+import {Stack,useFocusEffect,useLocalSearchParams,useRouter} from "expo-router";
+import {CurrentTeamPicker} from "../../components/CurrentTeamPicker";
+import {useNetwork} from "../../src/native/network";
+import {saveOwnSignupCurrentTeam} from "../../src/native/signupCurrentTeam";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {Button,GlassCard} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
@@ -17,14 +20,19 @@ import {readOwnProfile,type OwnProfile} from "../../src/native/profileEditor";
 import {countryFlag} from "../../src/countryFlag";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 export default function CareerClaimsScreen(){
- const t=useEntryTheme(),{account,loading}=useNativeAccount();
+ const t=useEntryTheme(),{account,loading}=useNativeAccount(),router=useRouter();
+ const setup=useLocalSearchParams<{setup?:string}>().setup==="1";
+ const [teamSaving,setTeamSaving]=useState(false);
+ const finishSetup=setup?()=>router.replace("/dashboard"):undefined;
  return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,backgroundColor:t.background}}>
   <Stack.Screen options={{title:"Career Passport"}}/>
-  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career Passport is available to signed-in players.</Text>:nativeCareerClaimsEnabled?<Intake key={account.user.id} userId={account.user.id}/>:<ScrollView contentContainerStyle={{padding:16,paddingBottom:100,gap:12}}><CurrentCareerPassport key={account.user.id} owner={account.user.id}/>{nativeVerifiedRosterEnabled?<VerifiedClubRoster/>:null}<Text style={{color:t.muted}}>Past-team claims are unavailable in this build.</Text></ScrollView>}
+  {loading&&!account?<Text style={{color:t.muted,padding:16}}>Checking account…</Text>:account?.user.accountType!=="player"?<Text style={{color:t.muted,padding:16}}>Career Passport is available to signed-in players.</Text>:nativeCareerClaimsEnabled?<Intake key={account.user.id} userId={account.user.id} finishSetup={finishSetup} teamSaving={teamSaving} setTeamSaving={setTeamSaving}/>:<ScrollView contentContainerStyle={{padding:16,paddingBottom:100,gap:12}}><CurrentCareerPassport key={account.user.id} owner={account.user.id} setup={setup} onSaving={setTeamSaving}/>{nativeVerifiedRosterEnabled?<VerifiedClubRoster/>:null}<Text style={{color:t.muted}}>Past-team claims are unavailable in this build. You can add them later when available.</Text>{finishSetup?<Button secondary disabled={teamSaving} onPress={finishSetup}>Continue to HoopCheck</Button>:null}</ScrollView>}
  </SafeAreaView>;
 }
-function CurrentCareerPassport({owner}:{owner:string}){
- const t=useEntryTheme(),router=useRouter();
+function CurrentCareerPassport({owner,setup=false,onSaving}:{owner:string;setup?:boolean;onSaving?:(value:boolean)=>void}){
+ const t=useEntryTheme(),router=useRouter(),{offline}=useNetwork();
+ const saveRequest=useRef<AbortController|null>(null);
+ const [savingTeam,setSavingTeam]=useState(false),[saveStatus,setSaveStatus]=useState("");
  const [profile,setProfile]=useState<OwnProfile|null>(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  useFocusEffect(useCallback(()=>{
   let current=true;
@@ -34,8 +42,24 @@ function CurrentCareerPassport({owner}:{owner:string}){
    if(value.id!==owner||value.account_type!=="player")throw Error("Player profile unavailable.");
    setProfile(value);
   }).catch(()=>{if(current){setProfile(null);setFailed(true);}});
-  return()=>{current=false;};
- },[owner,attempt]));
+  return()=>{current=false;saveRequest.current?.abort();saveRequest.current=null;setSavingTeam(false);onSaving?.(false);};
+ },[owner,attempt,onSaving]));
+ async function chooseInitialTeam(team:string){
+  if(!setup||!profile||profile.current_team||profile.free_agent||saveRequest.current||offline)return;
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+  saveRequest.current=controller;setSavingTeam(true);onSaving?.(true);setSaveStatus("");
+  try{
+   const saved=await awaitAbortable(()=>saveOwnSignupCurrentTeam(supabase,owner,team,controller.signal,readOwnProfile),controller.signal,"Current team could not be confirmed.");
+   if(saveRequest.current===controller){
+    setProfile(saved);setSaveStatus("Current team saved as self-reported. This doesn’t add you to the club’s official roster or unlock reviews.");
+   }
+  }catch{
+   if(saveRequest.current===controller)setSaveStatus("Current team could not be confirmed. Reopen career history to check what was saved before trying again.");
+  }finally{
+   clearTimeout(timeout);
+   if(saveRequest.current===controller){saveRequest.current=null;setSavingTeam(false);onSaving?.(false);}
+  }
+ }
  const nationality=profile?.nationality;
  return <GlassCard style={{gap:10}}>
   <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>My Career Passport</Text>
@@ -46,12 +70,17 @@ function CurrentCareerPassport({owner}:{owner:string}){
    {profile.position?<Text style={{color:t.muted}}>Position · {profile.position}</Text>:null}
   </> : <Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{failed?"Your career details couldn’t load.":"Loading career details…"}</Text>}
   {failed?<Button secondary onPress={()=>setAttempt(value=>value+1)}>Retry career details</Button>:null}
-  <Button onPress={()=>router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
+  {setup&&profile&&!profile.current_team&&!profile.free_agent?<View style={{gap:8}}>
+   <Text style={{color:t.muted}}>Pick your current team to save it on your HoopCheck profile. You can skip this if you aren’t on a team.</Text>
+   <CurrentTeamPicker disabled={savingTeam} offline={offline} currentTeam="" onSelect={name=>void chooseInitialTeam(name)}/>
+  </View>:null}
+  {saveStatus?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{saveStatus}</Text>:null}
+  <Button disabled={savingTeam} onPress={()=>router.push({pathname:"/account/edit",params:{section:"career"}})}>Choose or edit current team</Button>
   <Button secondary onPress={()=>router.push({pathname:"/players/[id]",params:{id:owner,section:"passport"}})}>View my Passport</Button>
   <Button secondary onPress={()=>router.push("/account/verification")}>Verification Center</Button>
  </GlassCard>;
 }
-function Intake({userId}:{userId:string}){
+function Intake({userId,finishSetup,teamSaving,setTeamSaving}:{userId:string;finishSetup?:()=>void;teamSaving:boolean;setTeamSaving:(value:boolean)=>void}){
  const t=useEntryTheme(),router=useRouter();
  const [name,setName]=useState(""),[season,setSeason]=useState(""),[category,setCategory]=useState<"mens"|"womens">("mens");
  const [country,setCountry]=useState(""),[city,setCity]=useState(""),[league,setLeague]=useState(""),[division,setDivision]=useState("");
@@ -101,8 +130,9 @@ function Intake({userId}:{userId:string}){
  const passport=history?verifiedCareerPassport(history.claims,history.hasMore||historyOffset>0):null;
  const reviewClubs=history?verifiedClubReviewLinks(history.claims):[];
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:t.spacing.lg,paddingBottom:110,gap:t.spacing.lg,maxWidth:680,width:"100%",alignSelf:"center"}}>
-  <CurrentCareerPassport owner={userId}/>
-  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>Your playing history</Text>
+  <CurrentCareerPassport owner={userId} setup={Boolean(finishSetup)} onSaving={setTeamSaving}/>
+  <Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>{finishSetup?"Past teams (optional)":"Your playing history"}</Text>
+  {finishSetup?<><Text style={{color:t.muted}}>Add the club and the season you actually played. HoopCheck requires independent verification and checks existing review eligibility separately.</Text><Button secondary disabled={busy||teamSaving} onPress={finishSetup}>Continue to HoopCheck</Button></>:null}
   <VerifiedClubRoster/>
   {reviewClubs.length ? <View style={{gap:8,padding:t.spacing.md,backgroundColor:t.accentSurface,borderRadius:t.radius.card}}>
     <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Review a club you played for</Text>

@@ -20,9 +20,9 @@ test("unavailable results are omitted",()=>{
 
 test("profile highlights accept only approved, pinned, nonexpiring posts for the exact profile",()=>{
  const profile="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222";
- const row={id,author_id:profile,status:"approved",is_pinned:true,expires_at:null,body:"Highlight"};
+ const row={id,author_id:profile,status:"approved",is_pinned:true,expires_at:null,post_kind:"discussion",body:"Highlight"};
  assert.deepEqual(verifiedProfileHighlights([row],profile),[{id,body:"Highlight"}]);
- for(const patch of [{author_id:id},{status:"pending"},{is_pinned:false},{expires_at:"2026-12-12"},{body:42},{id:"invalid"}])
+ for(const patch of [{author_id:id},{status:"pending"},{is_pinned:false},{expires_at:"2026-12-12"},{post_kind:"story"},{post_kind:null},{body:42},{id:"invalid"}])
   assert.deepEqual(verifiedProfileHighlights([{...row,...patch}],profile),[]);
  assert.deepEqual(verifiedProfileHighlights([row,row],profile),[]);
  assert.deepEqual(verifiedProfileHighlights(null,profile),[]);
