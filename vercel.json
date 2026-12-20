@@ -2,6 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/creator-studio-dec20-recording": false,
       "draft/build-31-device-fixes-integration": false,
       "fix/final-device-feedback-dec19": false,
       "fix/native-appwide-loading-critical-path": false,
@@ -20,7 +21,6 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
-      "fix/creator-studio-dec20-recording": false,
       "fix/analytics-minimize-existing-web-page-view": false,
       "fix/flat-and-scoped-hoopfeed-comment-replies": false,
       "fix/native-reels-current-playback-grant": false,
@@ -334,6 +334,7 @@
       "draft/creator-studio-office-phase-one": false,
       "draft/follower-alert-backend": false,
       "fix/isolated-acceptance-worker-bindings": false,
+      "fix/reels-eligible-members": false,
       "fix/hoopcam-preview-foreground-resume": false,
       "draft/build31-recovery-password-retry": false,
       "fix/story-direct-open-parallel-reads": false,
@@ -341,6 +342,7 @@
       "fix/reel-upload-entry-caption": false,
       "draft/hoopcam-single-shutter": false,
       "fix/build31-native-back-and-home-login": false,
+      "fix/enable-reviewed-reels-mobile": false,
       "fix/home-courtside-presentable": false,
       "integrate/build31-interaction-corrections": false
     }

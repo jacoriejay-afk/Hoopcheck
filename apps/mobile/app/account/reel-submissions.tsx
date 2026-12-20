@@ -75,7 +75,7 @@ function Panel({owner,selected,canRead,canCreate,pilot,managementOnly,legacyDraf
   finally{draftLock.current=false;if(current())setDraftBusy(false);}
  }
  const run=useCallback(async (op:ReelSubmissionAction)=>{
-  if(legacyDraftOnly||!canRead||!alive.current||pending.current||op.action==="submit"&&(managementOnly||!consent||!canCreate))return;
+  if(legacyDraftOnly||!canRead||!alive.current||pending.current||op.action==="submit"&&(!consent||!canCreate||(managementOnly&&(!selected||selected!==op.postId||target!==selected))))return;
   const c=new AbortController();pending.current=c;setBusy(true);setMessage("");
   const timer=setTimeout(()=>c.abort(),15000);
   try{
@@ -83,7 +83,7 @@ function Panel({owner,selected,canRead,canCreate,pilot,managementOnly,legacyDraf
    if(alive.current&&pending.current===c&&!c.signal.aborted){setRows(data);if(op.action!=="list"&&op.action!=="get")setConsent(false);setMessage(op.action==="submit"?reelEditorText(language,"progress_submittedReview"):op.action==="withdraw"?reelEditorText(language,"progress_withdrawn"):"");}
   }catch{if(alive.current&&pending.current===c){setConsent(false);setMessage(reelEditorText(language,"progress_requestUnconfirmed"));}}
   finally{clearTimeout(timer);if(pending.current===c){pending.current=null;if(alive.current)setBusy(false);}}
- },[canRead,canCreate,consent,language,owner,pilot,managementOnly,legacyDraftOnly]);
+ },[canRead,canCreate,consent,language,owner,pilot,managementOnly,legacyDraftOnly,selected,target]);
  useEffect(()=>{
   if(!canRead){pending.current?.abort();pending.current=null;setRows(null);setBusy(false);setConsent(false);opened.current=false;return;}
   if(opened.current)return;
@@ -126,7 +126,8 @@ function Panel({owner,selected,canRead,canCreate,pilot,managementOnly,legacyDraf
  <Text style={{...t.type.ui,...t.type.section,color:t.foreground}}>{r.caption||"Video post"}</Text><Text style={{color:t.muted}}>{formatNativeDate(language,r.created_at)}</Text>
  <View style={{borderStartWidth:2,borderStartColor:studioOrange,paddingStart:8,gap:4}}><Text style={{...t.type.ui,color:t.foreground,fontWeight:"800"}}>{status.label}</Text>{status.reason?<Text style={{...t.type.ui,color:t.muted}}>{status.reason}</Text>:null}</View>
  {!managementOnly&&r.state==="eligible"&&coverPreference?.postId===r.post_id?<View style={{gap:6}}><Text style={{color:t.muted}}>{nativeReelCoversEnabled?"Selected cover: "+(coverPreference.ms/1000).toFixed(2)+"s":"Custom published covers are unavailable. The provider will choose the thumbnail."}</Text><Button secondary disabled={busy} onPress={()=>setCoverPreference(null)}>Use default cover</Button></View>:null}
- {!managementOnly&&r.state==="eligible"?<Button disabled={busy||!consent||!canCreate||Boolean(tagReview&&tagReview.postId===r.post_id)} onPress={()=>void run({action:"submit",postId:r.post_id,consent:true,...(nativeReelCoversEnabled&&coverPreference?.postId===r.post_id?{coverMs:coverPreference.ms}:{}),...(target?{targeted:true as const}:{})})}>{ft("Submit for review")}</Button>:r.state==="pending_review"?<Button secondary disabled={busy} onPress={()=>void run({action:"withdraw",postId:r.post_id,...(target?{targeted:true as const}:{})})}>{ft("Withdraw Reel submission")}</Button>:null}
+ {managementOnly&&!legacyDraftOnly&&r.state==="eligible"&&selected===r.post_id&&target===selected?<Button secondary disabled={busy||!canCreate} accessibilityRole="checkbox" accessibilityState={{checked:consent}} onPress={()=>setConsent(v=>!v)}>{(consent?"✓ ":"☐ ")+"I own this video or have permission to post it and consent to processing and moderation."}</Button>:null}
+ {(!managementOnly||(!legacyDraftOnly&&selected===r.post_id&&target===selected))&&r.state==="eligible"?<Button disabled={busy||!consent||!canCreate||Boolean(tagReview&&tagReview.postId===r.post_id)} onPress={()=>void run({action:"submit",postId:r.post_id,consent:true,...(nativeReelCoversEnabled&&coverPreference?.postId===r.post_id?{coverMs:coverPreference.ms}:{}),...(target?{targeted:true as const}:{})})}>{ft("Submit for review")}</Button>:r.state==="pending_review"?<Button secondary disabled={busy} onPress={()=>void run({action:"withdraw",postId:r.post_id,...(target?{targeted:true as const}:{})})}>{ft("Withdraw Reel submission")}</Button>:null}
  </View>;})}
  </ScrollView>;
 }

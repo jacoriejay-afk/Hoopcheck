@@ -266,7 +266,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
             const tag=reel.tag;
             if(tag.kind==="league")router.push({pathname:tag.women?"/womens/leagues/[id]":"/leagues/[id]",params:{id:tag.id}});
             else router.push({pathname:tag.women?"/womens/[id]":"/teams/[id]",params:{id:tag.id}});
-          }}><Text style={{backgroundColor:"#FFFFFF",color:"#151515",fontWeight:"700",paddingHorizontal:10,paddingVertical:6,borderRadius:12}} numberOfLines={1}>{reel.tag.name}</Text></Pressable>:null}
+          }}><Text style={{backgroundColor:theme.surface,color:theme.foreground,fontWeight:"700",paddingHorizontal:10,paddingVertical:6,borderRadius:12}} numberOfLines={1}>{reel.tag.name}</Text></Pressable>:null}
           {shareError?<Text accessibilityRole="alert" style={{color:"#FFFFFF"}}>{ct("shareUnavailable")}</Text>:null}
         </View>
         <CuratedReelEngagement key={JSON.stringify([owner,reel.id,deadline,canWrite])} origin={origin} owner={owner} postId={reel.id} authorId={reel.authorId}
@@ -292,6 +292,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
       {state.kind==="loading"?reelViewerText(language,"loading"):state.kind==="unavailable"?reelViewerText(language,"unavailable"):state.kind==="error"||(state.kind==="ready"&&(state.deadline<=now||state.signal.aborted))?ct("verifyPlayback"):reelViewerText(language,requestedReel?"unavailable":"empty")}
     </Text>
     {state.kind==="error"?<Button secondary onPress={refresh}>{ct("refreshReels")}</Button>:null}
+    <Button onPress={()=>router.push({pathname:"/account/creator-studio",params:{section:"reels"}})}>Open Creator Studio</Button>
     <Button secondary onPress={onBack}>{reelViewerText(language,"openFeed")}</Button>
   </View>;
 }

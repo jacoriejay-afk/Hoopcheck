@@ -16,5 +16,5 @@ test("required caption is editable beside the source action and consent remains 
  assert.ok(field>composer.lastIndexOf("<ReelCoverPicker")&&field<composer.lastIndexOf("{primaryAction}"));
  assert.ok(composer.includes("reelSourceOnly&&!localReelDraftOnly&&video&&!caption.trim()"));
  assert.ok(composer.includes("Boolean(video) && !caption.trim()"));
- assert.ok(panel.includes('op.action==="submit"&&(managementOnly||!consent||!canCreate)'));
+ assert.ok(panel.includes('op.action==="submit"&&(!consent||!canCreate||(managementOnly&&(!selected||selected!==op.postId||target!==selected)))'));
 });

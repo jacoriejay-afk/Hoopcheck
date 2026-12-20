@@ -78,7 +78,7 @@ export default function CreatorStudioScreen(){
 
  const pilot=Boolean(owner&&active&&!offline&&player&&pilotReelOwner===owner);
  const canManageReels=Boolean(owner&&active&&!offline&&((nativeReelSubmissionsEnabled&&(player||creatorReelOwner===owner))||pilot));
- const closeDetail=()=>{setSelection(null);setEarlier(false);if(linkedReel)router.replace("/account/creator-studio");};
+ const closeDetail=()=>{setRetry(v=>v+1);setSelection(null);setEarlier(false);if(linkedReel)router.replace("/account/creator-studio");};
  return <View style={{flex:1,backgroundColor:t.background}}>
   <ScrollView contentContainerStyle={{padding:t.spacing.lg,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom),gap:t.spacing.xl,maxWidth:680,width:"100%",alignSelf:"center"}}>
    <Button accessibilityLabel="Create a Reel draft in HoopCam" disabled={!canCreate} onPress={()=>{
@@ -95,9 +95,10 @@ export default function CreatorStudioScreen(){
   {(selection||earlier)&&canManageReels?<Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={closeDetail}>
    <SafeAreaView style={{flex:1,backgroundColor:t.background}}>
     <View style={{paddingHorizontal:t.spacing.lg}}><Button secondary onPress={closeDetail}>Done</Button></View>
+    <StudioSectionBoundary key={"detail:"+owner+":"+selection+":"+retry} fallback={<Button secondary onPress={()=>setRetry(v=>v+1)}>Retry Reel details</Button>}>
     <Suspense fallback={<Text style={{padding:t.spacing.lg,color:t.foreground}}>Checking this Reel…</Text>}>
      <ReelSubmissions legacyDraftOnly={earlier} selectedPost={selection??undefined} creatorOwner={creatorReelOwner} pilotOwner={pilotReelOwner}/>
-    </Suspense>
+    </Suspense></StudioSectionBoundary>
    </SafeAreaView>
   </Modal>:null}
  </View>;

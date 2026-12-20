@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useLayoutEffect,useEffect,useRef,useState} from "react";
 import {Platform,Pressable,View} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {Image} from "expo-image";
@@ -19,7 +19,7 @@ import {studioCachedRows,studioReceipt,studioStatusLimit,type StudioReceipt} fro
 
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type Tile=StudioReceipt&{caption?:string|null;poster?:string;posterExpiresAt?:number;checks?:number|null};
-type Shelf={owner:string;rows:Tile[]};
+type Shelf={owner:string;rows:Tile[];sources?:{id:string;caption:string}[]};
 const statusKey=(owner:string)=>"creator_studio_status_1."+owner;
 
 export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pilot,onDetails}:{
@@ -29,7 +29,18 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
  const [cache,setCache]=useState<Shelf|null>(null),[shelf,setShelf]=useState<Shelf|null>(null);
  const [notice,setNotice]=useState(""),[refresh,setRefresh]=useState(0);
  const pending=useRef<AbortController|null>(null);
- const latestOwner=useRef(owner);latestOwner.current=owner;
+ const latestOwner=useRef(owner);useLayoutEffect(()=>{latestOwner.current=owner;},[owner]);
+ const [now,setNow]=useState(()=>Date.now());
+ const nextExpiry=Math.min(...(shelf?.rows??[]).map(r=>r.posterExpiresAt??0).filter(v=>v>now));
+ useEffect(()=>{
+  if(!active||offline||!shelf)return;
+  const stamp=Date.now();
+  setNow(stamp);
+  const next=Math.min(...shelf.rows.map(row=>row.posterExpiresAt??0).filter(expiry=>expiry>stamp));
+  if(!Number.isFinite(next))return;
+  const timer=setTimeout(()=>setNow(Date.now()),Math.max(1,next-stamp+1));
+  return()=>clearTimeout(timer);
+ },[active,offline,shelf,nextExpiry]);
  const allowed=active&&!offline&&canEnterNativeReels(canRead);
  useEffect(()=>{
   setCache(null);setShelf(null);setNotice("");
@@ -77,7 +88,7 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
     const posters=new Map(catalog?.posts.filter(r=>r.authorId===owner).map(r=>[r.id,r.source]));
     const published:Tile[]=catalog?studioPublishedReels(catalog,owner,checks).map(r=>({id:r.id,status:"Published",caption:r.caption,poster:posters.get(r.id)?.posterUrl,posterExpiresAt:posters.get(r.id)?.expiresAt,checks:r.checks})):[];
     if(catalogRead.status==="rejected"||receiptRead.status==="rejected")setNotice("Some Reel statuses couldn’t refresh.");
-    if(published.length||receiptRead.status==="fulfilled")setShelf({owner,rows:[...published,...receiptRows.filter(r=>!posters.has(r.id))]});
+    if(published.length||receiptRead.status==="fulfilled")setShelf({owner,sources:receiptRead.status==="fulfilled"?receiptRead.value.filter(r=>r.state==="eligible"&&!posters.has(r.post_id)).map(r=>({id:r.post_id,caption:r.caption||"Video"})):[],rows:[...published,...receiptRows.filter(r=>!posters.has(r.id))]});
     if(Platform.OS!=="web"&&reelSubmissionId(owner)&&catalogRead.status==="fulfilled"&&receiptRead.status==="fulfilled"){
      const rows=[...published,...receiptRows.filter(r=>!posters.has(r.id))].slice(0,studioStatusLimit).map(({id,status})=>({id,status}));
      try{await SecureStore.setItemAsync(statusKey(owner),JSON.stringify({owner,time:Date.now(),rows}),{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY});}
@@ -93,6 +104,7 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
  return <View style={{gap:t.spacing.sm}}>
   <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Your Reels</Text>
   {notice&&!offline&&(allowed||canManage)?<View style={{gap:t.spacing.xs}}><Text accessibilityRole="alert" style={{color:t.muted}}>{notice}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>Retry</Button></View>:null}
+  {active&&fresh&&canManage&&shelf.sources?.map(source=><Button key={source.id} secondary onPress={()=>onDetails(source.id)}>{"Submit to Reels · "+source.caption}</Button>)}
   {visible.length===0?<Text style={{color:t.muted}}>{offline?"No saved Reel statuses.":"No Reels to show yet."}</Text>:null}
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>
    {visible.map(row=>{
@@ -101,7 +113,7 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
     const open=()=>{if(playback)router.push({pathname:"/reels",params:{post:row.id}});else if(inspect)onDetails(row.id);};
     return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.caption||"Reel, "+row.status} disabled={!playback&&!inspect} onPress={open}
       style={{width:"30%",flexGrow:0,aspectRatio:0.73,overflow:"hidden",justifyContent:"flex-end",backgroundColor:t.elevatedSurface,borderRadius:t.radius.card}}>
-      {row.poster&&!offline&&(row.posterExpiresAt??0)>Date.now()?<Image source={{uri:row.poster}} contentFit="cover" cachePolicy="none" style={{position:"absolute",width:"100%",height:"100%"}}/>:
+      {row.poster&&!offline&&(row.posterExpiresAt??0)>now?<Image source={{uri:row.poster}} contentFit="cover" cachePolicy="none" style={{position:"absolute",width:"100%",height:"100%"}}/>:
        <View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="film-outline" size={26} color={t.muted}/></View>}
       <View style={{backgroundColor:t.surface,padding:t.spacing.sm}}><Text style={{color:t.foreground,...t.type.caption,fontWeight:"700"}}>{row.status}</Text>
        {typeof row.checks==="number"?<Text style={{color:t.muted,...t.type.caption}}>{row.checks} {row.checks===1?"Check":"Checks"}</Text>:null}</View>
