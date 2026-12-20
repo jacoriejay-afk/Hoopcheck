@@ -1,7 +1,6 @@
 import { Volume01Shortcut } from "../components/Volume01Rewards";
-import { Volume01HomePreview } from "../components/Volume01HomePreview";
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
-import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
+import { frontPageBottomPadding } from "../src/native/mainDock";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { CourtPress } from "../components/CourtPress";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -12,7 +11,7 @@ import { BrandHeading } from "../components/BrandHeading";
 import { HomeBrandLockup, HomeWelcomeBanner } from "../components/HomeWelcomeBanner";
 import {PublicAnnouncement} from "../components/PublicAnnouncement";
 import { ExploreDirectoryLink, ReferenceCategories } from "../components/ReferenceCourt";
-import { HomeCourtside, HomeSocialShortcuts } from "../components/HomeCourtside";
+import { HomeCourtside } from "../components/HomeCourtside";
 import { RoleHub } from "../components/RoleHub";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { AlertBell } from "../components/AlertBell";
@@ -163,7 +162,7 @@ export default function DashboardScreen() {
               style={[styles.scrollEdge,{backgroundColor:theme.glassBorder},edgeScrollStyle]}/>:null}
           </GlassSurface>
       </SafeAreaView>
-      <DashboardScroll contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} onScroll={useScrollChrome?handleHomeScroll:undefined} scrollEventThrottle={useScrollChrome?16:undefined} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:8,paddingBottom:24+(usesFloatingMainDock("/dashboard",Platform.OS)?mainDockScrollClearance+insets.bottom:0)}]}>
+      <DashboardScroll contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} onScroll={useScrollChrome?handleHomeScroll:undefined} scrollEventThrottle={useScrollChrome?16:undefined} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:8,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom)}]}>
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 18, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
@@ -172,11 +171,6 @@ export default function DashboardScreen() {
 
           </View>
           <View style={styles.members}>
-          {/* Show navigation immediately; only account-dependent content waits for verification. */}
-          <View style={{gap:8}}>
-            <HomeSocialShortcuts />
-          </View>
-          {currentAccount&&!searchOpen?<Volume01HomePreview/>:null}
           {showFanWorkspace ? <RoleHub /> : null}
           <HomeCourtside refreshVersion={refreshVersion} onRefreshFinished={finishRefresh}/>
           <View style={{gap:8}}>
