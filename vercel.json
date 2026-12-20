@@ -19,7 +19,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
-      "fix/native-home-profile-front-page": false,
+      "fix/fan-group-private-community-feed": false,
       "fix/native-profile-picker-settings-organization": false,
       "fix/directory-division-fact-parity": false,
       "fix/native-feed-retap-touch-feedback": false,
@@ -299,7 +299,8 @@
       "perf/flagship-speed-foundation": false,
       "fix/hoopgroups-role-posting": false,
       "feature/hoopgroups-photo-evidence-review": false,
-      "fix/hoopreels-pilot-read-preflight": false
+      "fix/hoopreels-pilot-read-preflight": false,
+      "fix/native-home-profile-front-page": false
     }
   }
 }
