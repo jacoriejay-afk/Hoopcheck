@@ -96,7 +96,7 @@ test("Build 11 shows stored approved team logos on Home and Live game scores wit
   const scoreboard=read("../components/Scoreboard.tsx");
   const artwork=read("../components/EntityArtwork.tsx");
   assert.match(home,/select\("id,logo_url,logo_bg"\)/);
-  assert.match(home,/logoUrl=\{data\.logos\[team\.target_id\]\?\.url\}/);
+  assert.match(home,/logoUrl=\{data\?\.logos\[team\.target_id\]\?\.url\}/);
   assert.match(games,/select\("id,name,logo_url,logo_bg"\)/);
   assert.match(scoreboard,/logoUrl=\{team\.logo\}/);
   assert.match(artwork,/DirectoryCrest/);
