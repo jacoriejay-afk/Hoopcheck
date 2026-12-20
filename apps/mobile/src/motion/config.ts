@@ -4,7 +4,7 @@ import { Easing, ReduceMotion } from "react-native-reanimated";
 export const motion = {
   screenTransition: 240,
   entryTransition: 240,
-  pressFeedback: 90,
+  pressFeedback: 55,
   tabSettle: 200,
   tabGlyphSettle: 130,
   tabIconPress: 0.97,
