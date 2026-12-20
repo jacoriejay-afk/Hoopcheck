@@ -283,6 +283,7 @@
       "draft/build31-market-membership-recheck": false,
       "draft/hoopcam-single-shutter": false,
       "fix/build31-native-back-and-home-login": false,
+      "fix/enable-reviewed-reels-mobile": false,
       "fix/home-courtside-presentable": false,
       "integrate/build31-interaction-corrections": false
     }

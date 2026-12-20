@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { linkedReelOrder, reelSharePath } from "../../../lib/hoopreels/share-link";
 import {reelVideoHeight,socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {nativeDirection} from "../src/native/languageCopy";
@@ -126,6 +127,7 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, videoHeight,
 
 /** Mount only inside a foreground, verified, entitled owner scope in FeedScreen. */
 export function CuratedReels({ owner, origin, canWrite = false, requestedReel = null, hiddenIds, excludedAuthors, onHide, onHideCreator, onBlock, onReport, onBack }: Props) {
+  const router = useRouter();
   const {language}=useNativeLanguage();const ct=(key:ReelEditorKey)=>reelEditorText(language,key);
   const {width,height,fontScale}=useWindowDimensions();
   const {stackActions}=socialSurfaceLayout(width,height,fontScale);
@@ -256,6 +258,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
       {state.kind === "loading" ? reelViewerText(language,"loading") : state.kind === "unavailable" ? reelViewerText(language,"unavailable") : state.kind === "error" || (state.kind === "ready" && state.deadline <= now) ? ct("verifyPlayback") : reelViewerText(language,requestedReel?"unavailable":"empty")}
     </Text>}
     {shareError?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{ct("shareUnavailable")}</Text>:null}
+    <Button onPress={()=>router.push({pathname:"/account/creator-studio",params:{section:"reels"}})}>Open Creator Studio</Button>
     <Button secondary onPress={refresh} disabled={state.kind === "loading"}>{ct("refreshReels")}</Button>
     <Button secondary onPress={onBack}>{reelViewerText(language,"openFeed")}</Button>
   </ScrollView>;
