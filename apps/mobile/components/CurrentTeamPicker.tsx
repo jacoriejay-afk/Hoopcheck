@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText as Text } from "./AppText";
@@ -44,9 +44,9 @@ export function CurrentTeamPicker({ disabled, offline, currentTeam, onSelect }: 
     }, 250);
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [canSearch, input, filter, retry]);
-  const close = () => { setOpen(false); setQuery(""); setResult(null); };
+  const close = () => { Keyboard.dismiss(); setOpen(false); setQuery(""); setResult(null); };
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel="Choose from team directory" accessibilityState={{ expanded: open, disabled: disabled || offline }} disabled={disabled || offline}
+    <Pressable accessibilityRole="button" accessibilityLabel="Choose from team directory" accessibilityState={{ expanded: open, disabled: disabled || (offline && !currentTeam.trim()) }} disabled={disabled || (offline && !currentTeam.trim())}
       onPress={() => { setFilter("all"); setQuery(currentTeam.trim().slice(0, 100)); setOpen(true); }} style={{ minHeight: 48, paddingHorizontal: 12, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "space-between", backgroundColor: theme.elevatedSurface, borderRadius: theme.radius.control }}>
       <Text style={{ color: theme.foreground, flex: 1, fontWeight: "700" }}>Choose from team directory</Text>
       <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden={true}>
@@ -56,6 +56,7 @@ export function CurrentTeamPicker({ disabled, offline, currentTeam, onSelect }: 
     {open && !disabled ? <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={close}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}><View style={{ flex: 1, backgroundColor: theme.background }}>
         <NativePageHeader title="Choose current team" onBack={close} />
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1 }}>
           <View style={{ gap: 8, padding: 12 }}>
             <TextInput accessibilityLabel="Search current team" value={query} editable={!offline} placeholder="Team name, city or league" placeholderTextColor={theme.muted}
@@ -65,7 +66,10 @@ export function CurrentTeamPicker({ disabled, offline, currentTeam, onSelect }: 
               {([ ["all", "All teams"], ["teams", "Men’s"], ["women", "Women’s"] ] as const).map(([key, label]) => <Button key={key} secondary={filter !== key} accessibilityState={{ selected: filter === key }} onPress={() => { if (filter !== key) { setResult(null); setFilter(key); } }}>{label}</Button>)}
             </View>
           </View>
-          <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 20 }}>
+          {currentTeam.trim() ? <Pressable accessibilityRole="button" accessibilityLabel="Clear current team" onPress={() => { onSelect(""); close(); }} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 12 }}>
+            <Text style={{ color: theme.accentText }}>Clear current team</Text>
+          </Pressable> : null}
+          <ScrollView keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 20 }}>
             {offline ? <Text style={{ color: theme.muted }}>Reconnect to search the team directory.</Text> : !canSearch ? <Text style={{ color: theme.muted }}>Enter at least two characters to find a team.</Text> : !current ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted }}>Searching teams…</Text> : <>
               {current.failed ? <><Text style={{ color: theme.muted }}>Some directory results couldn’t load.</Text><Button secondary onPress={() => { setResult(null); setRetry(value => value + 1); }}>Retry</Button></> : null}
               {!current.failed && !current.rows.length ? <Text style={{ color: theme.muted }}>No matches. Try another name or enter the team on your profile.</Text> : null}
@@ -79,6 +83,7 @@ export function CurrentTeamPicker({ disabled, offline, currentTeam, onSelect }: 
             </>}
           </ScrollView>
         </SafeAreaView>
+        </KeyboardAvoidingView>
       </View></SafeAreaProvider>
     </Modal> : null}
   </>;

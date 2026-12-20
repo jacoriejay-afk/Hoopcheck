@@ -12,6 +12,7 @@ import {nativeFeatureText} from "../src/native/featureCopy";
 import {ContentLoadingPlaceholder} from "./ContentLoadingPlaceholder";
 import {BrandHeading} from "./BrandHeading";
 import {Button} from "../src/primitives";
+import {withProfilePinsFirst} from "../../../lib/hoopfeed/profile-pins";
 
 export function NativeProfilePosts({viewerId,profileId,active=true}:{viewerId:string;profileId:string;active?:boolean}) {
   const theme=useEntryTheme(),router=useRouter(),haptic=useHaptics();
@@ -27,13 +28,14 @@ export function NativeProfilePosts({viewerId,profileId,active=true}:{viewerId:st
     {feed.loading?<ContentLoadingPlaceholder variant="feed" label={ft("Loading posts…")}/>:feed.failed?<Button secondary onPress={feed.retry}>{ft("Retry posts")}</Button>:<>
       {!feed.posts.length?<Text style={{color:theme.muted}}>{ft("No visible posts on this page.")}</Text>:null}
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-      {feed.posts.map(post=>{
+      {withProfilePinsFirst(feed.posts).map(post=>{
         const photo=post.image_urls?.[0]||post.image_url;
         const caption=post.body?.trim()|| (photo?"Photo":post.video_url?"Video":"HoopFeed post");
         return <View key={post.id} style={{flexBasis:grid?"48%":"100%",flexGrow:1,maxWidth:grid?"50%":"100%",minWidth:0,borderRadius:theme.radius.card,borderCurve:"continuous",overflow:"hidden",backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
           {photo?<FeedMedia userId={viewerId} postId={post.id} reference={photo} enabled={active}/>:null}
           <Pressable accessibilityRole="link" accessibilityLabel={"Open post: "+caption} onPress={()=>{haptic("tab");router.push({pathname:"/feed",params:{post:post.id,focus:"1"}});}} style={({pressed})=>({opacity:pressed?.72:1,padding:12,minHeight:photo?52:112,gap:8,justifyContent:"space-between"})}>
             {!photo?<Ionicons name={post.video_url?"play-circle-outline":"chatbubble-outline"} size={24} color={theme.accentText}/>:null}
+            {post.is_pinned===true?<Text style={{color:theme.accentText,fontSize:12,fontWeight:"700"}}>{ft("Pinned")}</Text>:null}
             <Text numberOfLines={3} style={{color:theme.foreground,fontWeight:"600"}}>{caption}</Text>
             <View style={{flexDirection:"row",alignItems:"center",gap:5}}><Text style={{color:theme.accentText,fontSize:12,fontWeight:"700",flexShrink:1}}>{ft("Open post")}</Text><Ionicons accessible={false} name="chevron-forward" color={theme.accentText} size={13}/></View>
           </Pressable>

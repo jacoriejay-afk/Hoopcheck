@@ -1,13 +1,13 @@
 "use client";
 
 import HoopLoading from "../../components/HoopLoading";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import Link from "next/link";
 import {supabase} from "../../lib/supabase";
 import TeamLeaguePicker from "../../components/TeamLeaguePicker";
 import { readOwnProfile } from "../../lib/read-own-profile";
-import { isOnboardingRole, safeOnboardingReturn, type OnboardingRole } from "../../lib/onboarding-boundary";
+import { canAddOnboardingCareer, initialOnboardingTeam, isOnboardingRole, safeOnboardingReturn, saveOnboardingTeam, type OnboardingRole, type OnboardingTeamProfile } from "../../lib/onboarding-boundary";
 
 type AccountType=OnboardingRole;
 
@@ -18,6 +18,10 @@ export default function OnboardingPage(){
  const [position,setPosition]=useState("PG"); const [yearsPro,setYearsPro]=useState("0");
  const [country,setCountry]=useState(""); const [favoriteTeamName,setFavoriteTeamName]=useState("");
  const [basketballType,setBasketballType]=useState<"mens"|"womens">("mens");
+ const [reportedTeam,setReportedTeam]=useState("");
+ const [offerTeam,setOfferTeam]=useState(false);
+ const saveLock=useRef(false);
+ const claimsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED==="true";
  const [loading,setLoading]=useState(true); const [saving,setSaving]=useState(false); const [message,setMessage]=useState(""); const [returnTo,setReturnTo]=useState("");
  const [owner,setOwner]=useState<string|null>(null); const [loadFailed,setLoadFailed]=useState(false);
 
@@ -36,13 +40,19 @@ export default function OnboardingPage(){
    setDisplayName(p.display_name||""); setBio(p.bio||"");
    setPosition(p.position||"PG"); setYearsPro(String(p.years_pro??0)); setCountry(p.country||""); setBasketballType(p.basketball_type==="womens"?"womens":"mens");
    setFavoriteTeamName(String(p.favorite_teams||"").split(",")[0].trim());
+   // A failed optional read must not prevent any role from finishing setup.
+   if(p.account_type==="player"){
+    void readOwnProfile<OnboardingTeamProfile>(user.id,"id,account_type,current_team,free_agent").then(team=>{
+     if(active&&!team.error&&team.data?.id===user.id)setOfferTeam(initialOnboardingTeam(team.data)==="blank");
+    });
+   }
   }catch{if(active)setLoadFailed(true);}finally{if(active)setLoading(false);}})();
   return()=>{active=false;};
  },[router]);
 
- async function save(){
-  if(saving||!owner||loadFailed)return;
-  setSaving(true);setMessage("");
+ async function save(addPastTeams=false){
+  if(saveLock.current||!owner||loadFailed)return;
+  saveLock.current=true;setSaving(true);setMessage("");
   try{
    const {data:{user},error:authError}=await supabase.auth.getUser();
    if(authError||!user||user.id!==owner)throw new Error("Account changed");
@@ -59,11 +69,31 @@ export default function OnboardingPage(){
    if(accountType==="player"){updates.position=position;updates.years_pro=Number(yearsPro);updates.country=country||null;}
    const {data,error}=await supabase.from("profiles").update(updates).eq("id",owner).setHeader("Authorization",`Bearer ${token}`).select("id").maybeSingle();
    if(error||data?.id!==owner)throw new Error("Save not confirmed");
+   if(reportedTeam&&accountType==="player"){
+    const hasSession=async()=>{
+     const check=await supabase.auth.getSession();
+     return !check.error&&check.data.session?.user.id===owner&&check.data.session.access_token===token;
+    };
+    const teamProfile=await readOwnProfile<OnboardingTeamProfile>(owner,"id,account_type,current_team,free_agent");
+    if(teamProfile.error||teamProfile.data?.id!==owner||teamProfile.data.account_type!=="player")throw new Error("Team save not confirmed");
+    await saveOnboardingTeam(owner,teamProfile.data,reportedTeam,{
+     hasSession,
+     writeIfEmpty:async(team,expected)=>{
+      // Keep official rosters, career claims, and review eligibility out of onboarding.
+      const write=supabase.from("profiles").update({current_team:team}).eq("id",owner)
+       .eq("account_type","player").or("free_agent.is.null,free_agent.eq.false")
+       .setHeader("Authorization", `Bearer ${token}`);
+      return await (expected===null?write.is("current_team",null):write.eq("current_team",expected))
+       .select("id,account_type,current_team,free_agent").maybeSingle();
+     },
+     read:()=>readOwnProfile<OnboardingTeamProfile>(owner,"id,account_type,current_team,free_agent"),
+    });
+   }
    const after=await supabase.auth.getSession();
    if(after.error||after.data.session?.user.id!==owner||after.data.session.access_token!==token)throw new Error("Session changed");
-   router.replace(returnTo||"/dashboard");
+   router.replace(addPastTeams&&canAddOnboardingCareer(accountType,claimsEnabled)?"/career-history":returnTo||"/dashboard");
   }catch{setMessage("Your profile could not be saved. Check your connection or sign in again and retry.");}
-  finally{setSaving(false);}
+  finally{saveLock.current=false;setSaving(false);}
  }
 
  if(loading)return <main className="page-shell hc-entry-setup"><HoopLoading label="Loading HoopCheck…" /></main>;
@@ -85,10 +115,17 @@ export default function OnboardingPage(){
    <optgroup label="Oceania">{["Australia","Fiji","Kiribati","Marshall Islands","Micronesia","Nauru","New Zealand","Palau","Papua New Guinea","Samoa","Solomon Islands","Tonga","Tuvalu","Vanuatu"].map(x=><option key={x}>{x}</option>)}</optgroup>
    </select></label></>}
    <TeamLeaguePicker mode="team" label="Team to follow" value={favoriteTeamName} returnValue="name" onChange={setFavoriteTeamName} basketballType={basketballType} placeholder="Search teams by name, city or country" />
-   {accountType==="player"&&<div><label>Basketball</label><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:6}}><button type="button" className={basketballType==="mens"?"btn":"btn dark"} onClick={()=>{setBasketballType("mens");setFavoriteTeamName("");}}>Men’s</button><button type="button" className={basketballType==="womens"?"btn":"btn dark"} onClick={()=>{setBasketballType("womens");setFavoriteTeamName("");}}>Women’s</button></div></div>}
+   {accountType==="player"&&<div><label>Basketball</label><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:6}}><button type="button" className={basketballType==="mens"?"btn":"btn dark"} onClick={()=>{setBasketballType("mens");setFavoriteTeamName("");setReportedTeam("");}}>Men’s</button><button type="button" className={basketballType==="womens"?"btn":"btn dark"} onClick={()=>{setBasketballType("womens");setFavoriteTeamName("");setReportedTeam("");}}>Women’s</button></div></div>}
+   {accountType==="player"&&offerTeam&&<div>
+    <TeamLeaguePicker mode="team" label="Current team this season (optional)" value={reportedTeam} returnValue="name"
+      onChange={setReportedTeam} basketballType={basketballType} disabled={saving} placeholder="Search the team directory" />
+    <p className="muted">This adds a self-reported team to your profile. It does not join the official club roster or unlock reviews.</p>
+   </div>}
+   {canAddOnboardingCareer(accountType,claimsEnabled)&&<p className="muted">Played for other teams? You can add them privately. Reviews still require a verified playing history.</p>}
    <label>Bio<textarea value={bio} onChange={e=>setBio(e.target.value)} rows={5} maxLength={500} placeholder="Tell the basketball community about yourself." /></label>
    {message&&<p className="muted" role="alert">{message}</p>}
-   <button className="btn" onClick={save} disabled={saving}>{saving?"Saving...":"Save & Go to Dashboard"}</button>
+   <button className="btn" onClick={()=>void save()} disabled={saving}>{saving?"Saving...":"Save & Go to Dashboard"}</button>
+   {canAddOnboardingCareer(accountType,claimsEnabled)&&<button className="btn dark" onClick={()=>void save(true)} disabled={saving}>Save and add past teams</button>}
   </section>
  </div></main>;
 }
