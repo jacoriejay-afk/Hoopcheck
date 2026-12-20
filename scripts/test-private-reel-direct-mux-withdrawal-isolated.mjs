@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 const worker=readFileSync(new URL("../supabase/candidates/hoopreels_direct_worker_review_only.sql",import.meta.url),"utf8");
 const withdrawal=readFileSync(new URL("../supabase/candidates/hoopreels_direct_mux_withdrawal_review_only.sql",import.meta.url),"utf8");
 const snapshot=readFileSync(new URL("../supabase/candidates/hoopreels_direct_mux_partial_snapshot_review_only.sql",import.meta.url),"utf8");
+const partialCleanup=readFileSync(new URL("../supabase/candidates/hoopreels_direct_mux_partial_cleanup_review_only.sql",import.meta.url),"utf8");
 const subjects=readFileSync(new URL("../supabase/candidates/hoopreels_direct_subject_registry_review_only.sql",import.meta.url),"utf8");
 const candidate=readFileSync(new URL("../supabase/candidates/hoopreels_private_draft_intake_review_only.sql",import.meta.url),"utf8");
 const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@electric-sql/pglite");
@@ -49,6 +50,7 @@ for(const stage of ["issued","moderated","creating","transferring","transferred"
  await db.exec("alter table hoopcheck_reel_submission_private.config add column publication_enabled boolean not null default false");
  await db.exec(withdrawal);
  await db.exec(snapshot);
+ await db.exec(partialCleanup);
  const set=(k,v)=>db.query("select set_config($1,$2,false)",["fixture."+k,v]);
  const as=async(id,role="authenticated")=>{await db.exec("reset role");await set("uid",id);await set("claims",JSON.stringify({role}));await set("active","yes");await set("mfa","yes");await set("entitled","yes");await db.exec(role==="anon"?"set role anon":role==="service_role"?"set role service_role":"set role authenticated");};
  const count=async()=>{await db.exec("reset role");return (await db.query("select accepted_count from hoopcheck_reel_submission_private.owner_pilot_intake")).rows[0].accepted_count;};
@@ -148,6 +150,30 @@ for(const stage of ["issued","moderated","creating","transferring","transferred"
    assert.equal(recovered.moderation_id,null);
    assert.equal(await take(),null,"partial observation is not a mutating cleanup lease");
    assert.deepEqual(await partial(),recovered,"read-only snapshot repeats immutably");
+   const creating=stage==="creating",jobs=stage==="moderation_creating";
+   const uploadId="testUpload123",assetId="testAsset123",jobId="rjob_test123";
+   const plan=creating?{state:"cancel_exact_upload_then_recheck",uploadId,status:"waiting"}:
+     {state:"delete_exact_asset_after_recheck",uploadId,assetId,jobId:jobs?jobId:null,...jobs&&{jobStatus:"completed"}};
+   const action=creating?"cancel_upload":"delete_asset";
+   const operation=(op,which=action,p=plan,permit=null,s=recovered,scope="Isolated-A")=>db.query(
+    "select public.direct_reel_mux_partial_action($1,$2,$3,$4,$5,$6,$7) r",[op,id,scope,s,which,p,permit]).then(r=>r.rows[0].r);
+   await as(OWNER);
+   await assert.rejects(operation("reserve"),deny);
+   await as(OWNER,"service_role");
+   assert.equal(await operation("reserve",action,plan,null,recovered,"Isolated-B"),null);
+   assert.equal(await operation("reserve",action,plan,null,{...recovered,source_sha256:"wrong"}),null);
+   assert.equal(await operation("verify"),null);
+   const permit=await operation("reserve");
+   assert.equal(permit.action,action);assert.equal(permit.target,creating?uploadId:assetId);
+   assert.equal(await operation("reserve"),null,"ambiguous response never allocates another permit");
+   assert.equal(await operation("verify",action,plan,permit.id),true);
+   assert.equal(await operation("verify",action,{...plan,uploadId:"otherUpload1"},permit.id),null);
+   if(creating){
+    const final={state:"verify_no_linked_asset",uploadId,status:"cancelled"};
+    assert.equal(await operation("finish","finish_upload",{...final,uploadId:"otherUpload1"}),null);
+    assert.equal(await operation("finish","finish_upload",final),true);
+   }else assert.equal(await operation("finish",action,plan,permit.id),true);
+   assert.equal(await operation("reserve"),null,"durably closed");
    return;
  }
  if(stage==="issued"){

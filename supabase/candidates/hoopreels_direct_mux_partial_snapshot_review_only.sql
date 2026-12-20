@@ -11,6 +11,8 @@ BEGIN
  SELECT jsonb_build_object('reel_id',w.reel_id,'owner_id',w.owner_id,
   'draft_id',w.draft_id,'fence',w.fence,'source_kind','direct_draft','state',w.state,
   'project_binding',b.project_binding,'test_asset',b.test_asset,
+  'source_id',w.source_id,'source_version',w.source_version,'source_updated_at',w.source_updated_at,
+  'source_sha256',w.approved_sha256,'source_bytes',w.source_bytes,'withdrawn_at',d.withdrawn_at,
   'upload_id',w.upload_id,'asset_id',w.asset_id,'playback_id',w.playback_id,'moderation_id',w.moderation_id,
   'withdrawn',true,'no_new_work',true,'excluded_from_catalog',true,'operator_quiescent',true)
  INTO snapshot

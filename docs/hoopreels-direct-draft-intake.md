@@ -277,3 +277,19 @@ proof. Its outputs are evidence only, not mutating cleanup leases. It cannot
 authorize provider deletion or release activation. The exact partial-state
 cleanup action/terminal proof must be reviewed and verified before any approved
 live pilot.
+
+### Partial provider write recovery (review and fault injection only)
+
+Use a stopped, withdrawn, quarantined, exactly bound Test draft; never replay a
+create, byte transfer, or moderation submission after a lost reply. Two
+consistent, complete readbacks identify a lost upload request by its exact
+Test passthrough. An asset can be deleted only with exact upload-to-asset and
+reverse linkage, signed-only policy and a fully checked job inventory. A lost
+moderation response requires a positive matching job and validated settings.
+The disposable database rehearses a one-shot permit per exact cancel/delete
+action, frozen to the original owner, draft, bytes version, digest and Test
+environment. A positive known terminal upload or a validated delete receipt
+plus structured absence can close the case. A failed or lost DELETE reply
+remains held, never automatically replayed and never reported as absence.
+The checked transport emits no upload URL, credential or signed playback token.
+No live provider operation or installation is authorized by this candidate.
