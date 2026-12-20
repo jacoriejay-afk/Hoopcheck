@@ -42,9 +42,24 @@ jobs:
             if(!oidc.ok)throw Error();
             const {value}=await oidc.json();
             if(typeof value!=="string"||value.length>8192||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(value))throw Error();
+            const claim=JSON.parse(Buffer.from(value.split(".")[1],"base64url").toString("utf8"));
+            const now=Math.floor(Date.now()/1000), repo="jacoriejay-afk/Hoopcheck", ref="refs/heads/verify/build32-reels-readonly";
+            const env="hoopcheck-reel-storage-acceptance";
+            const checks={
+              issuer:claim.iss==="https://token.actions.githubusercontent.com",
+              audience:claim.aud==="urn:hoopcheck:build32:storage-preflight",
+              subject:claim.sub==="repo:"+repo+":environment:"+env,
+              repository:claim.repository===repo, repository_id:claim.repository_id==="1398296057",
+              ref:claim.ref===ref, workflow:claim.workflow_ref===repo+"/.github/workflows/reviewed-reel-isolated-worker.yml@"+ref,
+              ref_type:claim.ref_type==="branch",event:claim.event_name==="workflow_dispatch",hosted:claim.runner_environment==="github-hosted",
+              environment:claim.environment===env,sha:claim.sha===process.env.GITHUB_SHA,workflow_sha:claim.workflow_sha===process.env.GITHUB_SHA,
+              times:Number.isSafeInteger(claim.iat)&&claim.iat<=now+5&&claim.iat>=now-120&&Number.isSafeInteger(claim.exp)&&claim.exp>now&&claim.exp-claim.iat<=600,
+            };
+            console.log("OIDC claim checks: "+(Object.keys(checks).filter(k=>!checks[k]).join(",")||"all matched"));
             const response=await fetch("https://oibsppyngtbfaitlxlvl.supabase.co/functions/v1/reel-storage-oidc-preflight",{
               method:"GET",headers:{Authorization:"Bearer "+value},redirect:"error",cache:"no-store",
               signal:AbortSignal.timeout(15000)});
+            console.log("Isolated capability HTTP status: "+response.status);
             const body=await response.text();
             if(!response.ok||body!=="private_versioned_storage_exact_key_empty")throw Error();
             console.log("Verified OIDC-bound isolated private Storage and complete exact-key empty listing.");
