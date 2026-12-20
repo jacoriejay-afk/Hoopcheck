@@ -1,6 +1,4 @@
 import { reviewBackDestination } from "../src/native/reviewBack";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { readWithDeadline } from "../src/native/readDeadline";
 import { HomeCourtCacheProvider } from "../src/native/HomeCourtCache";
 import { NativeAlertsBadgeProvider } from "../src/native/NativeAlertsBadge";
 import "react-native-gesture-handler";
@@ -36,11 +34,12 @@ import { NativePageHeader } from "../components/NativePageHeader";
 import { feedDetailStackMotion } from "../src/native/feedDetailNavigation";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
+import { mainDockRoutes } from "../src/native/mainDock";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createForegroundReturn, FOREGROUND_RETURN_EVENT, isRestorablePrimaryRoute, primaryRouteAfterColdStart, sameForegroundScope } from "../src/native/foregroundReturn";
+import { createForegroundReturn, FOREGROUND_RETURN_EVENT, sameForegroundScope } from "../src/native/foregroundReturn";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -83,12 +82,16 @@ function RootLayout() {
   const [rootLaidOut, setRootLaidOut] = useState(false);
   const [framePassed, setFramePassed] = useState(false);
   const onRootLayout = useCallback(() => {
-    hideNativeSplash();
     if (Platform.OS !== "web") setRootLaidOut(true);
   }, []);
   useEffect(() => {
     if (!rootLaidOut || Platform.OS === "web") return;
-    return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => setFramePassed(true));
+    return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
+      // Give the React curtain a frame opportunity before hiding the native mark.
+      // The bounded native watchdog remains available if no frame is delivered.
+      hideNativeSplash();
+      setFramePassed(true);
+    });
   }, [rootLaidOut]);
   const pushOwner = (Platform.OS === "web" || framePassed) && sessionReady && !session.error && !session.pendingSocialSignup
     ? session.userId : null;
@@ -148,28 +151,10 @@ function RootLayout() {
 
   useEffect(() => {
     if (!sessionReady || session.error || session.pendingSocialSignup || !session.userId || pathname !== "/") return;
-    const target = takeDestination();
-    if (target || Platform.OS === "web") {
-      router.replace((target ?? "/dashboard") as "/dashboard");
-      return;
-    }
-
-    // Resume a primary surface only. Never retain a post ID, a search, or a draft.
-    let current = true;
-    const key = "hoopcheck:last-primary-route:" + session.userId;
-    void readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null).then(saved => {
-      if (!current) return;
-      const destination = takeDestination();
-      router.replace((destination ?? primaryRouteAfterColdStart(saved)) as "/dashboard");
-    });
-    return () => { current = false; };
+    // A verified pending destination takes priority over the cold Home entry.
+    const destination = takeDestination();
+    router.replace((destination ?? "/dashboard") as "/dashboard");
   }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
-
-  useEffect(() => {
-    if (Platform.OS === "web" || !sessionReady || session.error || session.pendingSocialSignup || !session.userId) return;
-    if (!isRestorablePrimaryRoute(pathname)) return;
-    void AsyncStorage.setItem("hoopcheck:last-primary-route:" + session.userId, pathname).catch(() => {});
-  }, [pathname, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -223,7 +208,7 @@ function RootLayout() {
     }
   }, [sessionReady, signedIn, session.pendingSocialSignup, segments, router, pathname, routeParams.post, routeParams.comments, routeParams.focus, routeParams.comment, routeParams.parent, routeParams.fanGroup, routeParams.fanPost, routeParams.fanComment, routeParams.request, routeParams.groupNotice, routeParams.q, routeParams.gameId, routeParams.side, routeParams.section, routeParams.group, routeParams.conversation, routeParams.thread, routeParams.invitation, routeParams.channel, routeParams.tab, routeParams.topic, routeParams.social, routeParams.kind, routeParams.reportReel]);
 
-  // Mount the navigator and hand off from the native splash at first layout.
+  // Mount the navigator, then hand off after the React curtain has a frame opportunity.
   // Font loading and secure session restoration run independently.
   return (
     <GestureHandlerRootView onLayout={onRootLayout} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
@@ -234,7 +219,10 @@ function RootLayout() {
       <Stack
         screenOptions={({ route }) => ({
           animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : Platform.OS === "ios" ? "default" : "slide_from_right",
-          gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
+          // Native stack already suppresses back gestures at the root. Pushed
+          // peer screens such as Alerts and HoopChat should be dismissible too.
+          gestureEnabled: !entryRoutes.has(route.name) && route.name !== "index" &&
+            (Platform.OS === "ios" || !peerRoutes.has(route.name)),
           // Keep the UIKit edge pop; a full-screen gesture would compete with the
           // horizontal gestures used by HoopFeed and the directory.
           fullScreenGestureEnabled: false,
@@ -286,6 +274,8 @@ function RootLayout() {
         <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />
         <Stack.Screen name="account/career-following" options={{ title: "Career following" }} />
+        <Stack.Screen name="account/creator-studio" options={{ title: "Creator Studio", animation: "none", contentStyle: { backgroundColor: theme.background } }} />
+        <Stack.Screen name="account/creator-showcase" options={{ title: "Creator showcase", contentStyle: { backgroundColor: theme.background } }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "Creator Studio · Reels" }} />
         <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam", animation: "none" }} />
         <Stack.Screen name="account/admin" options={{ title: "Admin Control Center" }} />
@@ -322,7 +312,7 @@ function RootLayout() {
       </Stack>
       </StartupWelcomeContext.Provider>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
-      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" && pathname.replace(/\/+$/, "") !== mainDockRoutes.camera ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
       {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ?
         <View collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>

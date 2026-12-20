@@ -36,7 +36,6 @@ import {nativeTeamFixtureIntakeEnabled,teamFixtureIntakeRole} from "../src/nativ
 import { nativeArenaClubEnabled } from "../src/native/arenaClubSetup";
 import { nativeMarketAvailability } from "../src/native/playerMarketTransport";
 import { marketRole, PLAYER_MARKET_NAVIGATION_ACCEPTED } from "../../../lib/player-market/player-market-release";
-import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
 import { photoStoriesEnabled } from "../src/native/photoStories";
@@ -139,7 +138,7 @@ export default function AccountScreen() {
     if (!activeScreen) return;
     let active = true;
     // A newly focused profile must not present an old verification badge as current.
-    setIdentity(previous=>previous?.owner===uid?{...previous,verified:false,available:false}:null);
+    setIdentity(null);
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 12000);
     async function loadIdentity() {
@@ -161,7 +160,7 @@ export default function AccountScreen() {
       } catch { /* A failed appearance read does not block access to account tools. */ }
       finally {
         clearTimeout(deadline);
-        if(active&&uid)setIdentity(previous=>previous?.owner===uid&&previous.available?previous:{owner:uid,avatarUrl:null,username:previous?.owner===uid?previous.username:null,verified:false,available:false});
+        if(active&&uid)setIdentity(previous=>previous?.owner===uid?previous:{owner:uid,avatarUrl:null,username:null,verified:false,available:false});
       }
     }
     void loadIdentity();
@@ -175,9 +174,9 @@ export default function AccountScreen() {
     const uid=account?.user.id,role=account?.user.accountType,canRead=account?.features.canReadHoopFeed;
     if(!uid||!role){setStats(null);return;}
     if(!activeScreen)return;
-    // Keep same-owner counts while the refresh is in flight; never retain them
-    // when the refresh fails or the owner/role changes.
-    setStats(previous=>previous?.owner===uid&&previous.role===role&&previous.canRead===Boolean(canRead)?previous:null);
+    // Reconcile counts from their authoritative sources on each focus; a failed
+    // request leaves counts unknown instead of displaying old values as current.
+    setStats(null);
     let live=true;
     const controller = new AbortController();
     let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -185,7 +184,7 @@ export default function AccountScreen() {
       deadline = setTimeout(() => controller.abort(), 12000);
       try{
         const session=await readWithDeadline(()=>supabase.auth.getSession());
-        if(session.error||!session.data.session||session.data.session.user.id!==uid) {if(live)setStats(null);return;}
+        if(session.error||!session.data.session||session.data.session.user.id!==uid) return;
         const [connections,posts,reviews,followers]=await Promise.allSettled([
           supabase.rpc("get_public_follow_list",{p_mode:"following",p_target_type:null,p_target_id:null,p_user_id:uid}).setHeader("Authorization",`Bearer ${session.data.session.access_token}`).abortSignal(controller.signal),
           canRead?supabase.from("feed_posts").select("id",{count:"exact",head:true}).eq("author_id",uid!).eq("status","approved").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).setHeader("Authorization",`Bearer ${session.data.session.access_token}`).abortSignal(controller.signal):Promise.resolve(null),
@@ -193,8 +192,7 @@ export default function AccountScreen() {
           role==="player"?supabase.rpc("get_follow_count",{p_target_type:"player",p_target_id:uid!}).setHeader("Authorization",`Bearer ${session.data.session.access_token}`).abortSignal(controller.signal):Promise.resolve(null),
         ]);
         const after=await readWithDeadline(()=>supabase.auth.getSession());
-        if(!live)return;
-        if(controller.signal.aborted||after.error||!after.data.session||after.data.session.user.id!==uid||after.data.session.access_token!==session.data.session.access_token){setStats(null);return;}
+        if(!live||controller.signal.aborted||after.error||!after.data.session||after.data.session.user.id!==uid||after.data.session.access_token!==session.data.session.access_token)return;
         let people:number|null=null,teams:number|null=null;
         if(connections.status==="fulfilled"&&!connections.value.error){try{({people,teams}=connectionCounts(connections.value.data,role!));}catch{/* Unavailable is not zero. */}}
         const count=(result:typeof posts)=>result.status==="fulfilled"&&result.value&&!result.value.error&&typeof result.value.count==="number"&&Number.isSafeInteger(result.value.count)&&result.value.count>=0?result.value.count:null;
@@ -202,7 +200,7 @@ export default function AccountScreen() {
         const reviewCount=reviewData&&reviewData.owner_id===uid&&typeof reviewData.count==="number"&&Number.isSafeInteger(reviewData.count)&&reviewData.count>=0?reviewData.count:null;
         const followerCount=followers.status==="fulfilled"&&followers.value&&!followers.value.error?verifiedSocialCount(followers.value.data):null;
         setStats({owner:uid!,role:role!,canRead:Boolean(canRead),people,teams,posts:count(posts),reviews:reviewCount,followers:followerCount});
-      }catch{if(live)setStats(null);}finally{clearTimeout(deadline);}
+      }catch{/* Hide unverified counts. */}finally{clearTimeout(deadline);}
     }
     // Counts do not compete with the visible identity and account tools.
     const start = () => { void load(); };
@@ -319,7 +317,6 @@ export default function AccountScreen() {
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
           {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
-          {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="Creator Studio · Reels" onPress={()=>router.push({pathname:"/account/creator-studio",params:{section:"reels"}})}/> : null}
         </AccountSection>
         {<AccountSection title="Basketball tools">
           <AccountRow icon="globe-outline" title="HoopWorld" onPress={()=>router.push("/account/hoopworld")}/>
@@ -369,5 +366,3 @@ export default function AccountScreen() {
     </ScrollView>
   </SafeAreaView></AccountSections.Provider>;
 }
-
-export { RouteErrorBoundary as ErrorBoundary } from "../components/RouteErrorBoundary";

@@ -30,20 +30,23 @@ export default function CoachProfile(){
 function CoachDetails({id,headerInset=0}:{id:string;headerInset?:number}){
  const t=useEntryTheme(),router=useRouter(),{offline,revision}=useNetwork();
  const insets=useSafeAreaInsets();
+ const [teamLoading,setTeamLoading]=useState(false);
  const [refresh,setRefresh]=useState(0),[loading,setLoading]=useState(true),[coach,setCoach]=useState<Coach|null>(null),[team,setTeam]=useState<Team|null>(null),[error,setError]=useState(""),[teamError,setTeamError]=useState(false);
  useEffect(()=>{
   let active=true;const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
-  setLoading(true);setCoach(null);setTeam(null);setError("");setTeamError(false);
+  setTeamLoading(false);setLoading(true);setCoach(null);setTeam(null);setError("");setTeamError(false);
   async function load(){try{
    if(offline)throw Error("Reconnect to load this coach.");
    if(!safeId.test(id))throw Error("Invalid coach profile.");
    const result=await supabase.from("coaches").select("id,name,country,city,current_team_id").eq("id",id).eq("active",true).abortSignal(ctrl.signal).maybeSingle();
    if(result.error)throw Error("Coach profile could not load.");
    if(!result.data||result.data.id!==id)throw Error("This coach is not currently listed.");
-   if(!active)return;const value=result.data as Coach;setCoach(value);
+   if(!active)return;const value=result.data as Coach;setCoach(value);setLoading(false);
    if(value.current_team_id&&safeId.test(value.current_team_id)){
+    setTeamLoading(true);
     try{const result=await supabase.from("teams").select("id,name,basketball_type,league_name").eq("id",value.current_team_id).eq("active",true).abortSignal(ctrl.signal).maybeSingle();if(active){if(result.error)setTeamError(true);else if(result.data?.id===value.current_team_id)setTeam(result.data as Team);}}
     catch{if(active)setTeamError(true);}
+    finally{if(active)setTeamLoading(false);}
    }
   }catch(e){if(active)setError(e instanceof Error?e.message:"Coach profile unavailable.");}
   finally{clearTimeout(timer);if(active)setLoading(false);}}
@@ -86,7 +89,7 @@ function CoachDetails({id,headerInset=0}:{id:string;headerInset?:number}){
    }catch{if(live&&current===generation.current)setReviewError(true);}finally{clearTimeout(timeout);}})();
    return ()=>{live=false;clearTimeout(timeout);ctrl.abort();};
  },[coach,id,offline,refresh,revision,authRevision]);
- return <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingTop:t.spacing.lg+headerInset,gap:t.spacing.lg,paddingBottom: 24,maxWidth:720,width:"100%",alignSelf:"center"}} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>setRefresh(v=>v+1)}/>}>
+ return <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingTop:t.spacing.lg+headerInset,gap:t.spacing.lg,paddingBottom:100+insets.bottom,maxWidth:720,width:"100%",alignSelf:"center"}} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>setRefresh(v=>v+1)}/>}>
   {loading?<Skeleton profile/>:error||!coach?<><Text accessibilityRole="alert" style={{color:t.foreground}}>{error||"Coach unavailable."}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>Try again</Button></>:<>
    <View testID="coach-sideline-hero" style={{backgroundColor:t.surface,borderRadius:t.radius.card,borderStartWidth:4,borderStartColor:t.accent,overflow:"hidden",minHeight:136,padding:14,gap:9,justifyContent:"center"}}>
     <View accessible={false} pointerEvents="none" style={{position:"absolute",end:-18,top:-26,width:126,height:126,borderRadius:63,borderWidth:1,borderColor:t.border}}/>
@@ -98,7 +101,7 @@ function CoachDetails({id,headerInset=0}:{id:string;headerInset?:number}){
    {reviewAccess?.canWrite?<Button onPress={()=>router.push({pathname:"/coaches/[id]/review",params:{id:coach.id,coachName:coach.name}})}>Write a coach review</Button>:null}
    <GlassCard style={{gap:t.spacing.md}}><Text style={{...t.type.section,color:t.foreground}}>Current team</Text>
    {team?<><Text style={{color:t.foreground}}>{team.name}</Text>{team.league_name?<Text style={{color:t.muted}}>{team.league_name}</Text>:null}
-   {team.basketball_type==="mens"?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.id}})}>View team</Button>:null}</>:<Text style={{color:t.muted}}>{teamError?"Team details unavailable. Refresh to try again.":coach.current_team_id?"Current team details not listed.":"Current team not listed."}</Text>}
+   {team.basketball_type==="mens"?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:team.id}})}>View team</Button>:null}</>:<Text style={{color:t.muted}}>{teamLoading?"Loading team…":teamError?"Team details unavailable. Refresh to try again.":coach.current_team_id?"Current team details not listed.":"Current team not listed."}</Text>}
    </GlassCard>
    <View style={{gap:t.spacing.sm,borderTopWidth:2,borderTopColor:t.accent,paddingVertical:9}}><BrandHeading accessibilityRole="header">Career history</BrandHeading>
    {offline?<Text style={{color:t.muted}}>Reconnect to load coaching history.</Text>:historyError?<Text accessibilityRole="alert" style={{color:t.muted}}>Career history unavailable. Pull to retry.</Text>:history===null?<Skeleton review/>:history.length?history.map(row=><View key={row.id} style={{gap:4,paddingVertical:8,borderBottomWidth:1,borderBottomColor:t.border,paddingStart:6}}><Text style={{color:t.foreground,fontWeight:"700"}}>{row.teamName||"Team not listed"}</Text><Text style={{color:t.muted}}>{[row.season,row.role].filter(Boolean).join(" · ")||"Season and role not listed"}</Text>{row.start_date||row.end_date?<Text style={{color:t.muted}}>{row.start_date||"Not listed"} — {row.end_date||"Not listed"}</Text>:null}{row.teamName&&safeId.test(row.team_id)?<Button secondary onPress={()=>router.push({pathname:"/teams/[id]",params:{id:row.team_id}})}>View team</Button>:null}</View>):<Text style={{color:t.muted}}>No historical assignments listed.</Text>}

@@ -105,10 +105,10 @@ export function PlayerPassport({ player, inline = false }: { player: PlayerProfi
       </Animated.View> : null}
       <Text accessibilityRole="header" style={{ color: t.foreground, fontWeight: "700" }}>Choose what to share</Text>
       {([{ key: "position", label: "Playing position" }, { key: "team", label: "Current team" }, { key: "years", label: "Professional experience" }] as const).map(item =>
-        <Button key={item.key} secondary disabled={busy} accessibilityRole="checkbox" style={{marginTop:6,borderColor:disclosure[item.key]?t.accentText:t.border,backgroundColor:disclosure[item.key]?t.accentSurface:t.surface}}
+        <Button key={item.key} secondary disabled={busy} accessibilityRole="checkbox"
           accessibilityState={{ checked: disclosure[item.key], disabled: busy }}
           onPress={() => { if (!locked.current) setDisclosure(previous => ({ ...previous, [item.key]: !previous[item.key] })); }}>
-          {disclosure[item.key] ? "✓ Include" : "Not included"}: {item.label}
+          {disclosure[item.key] ? "Include" : "Exclude"}: {item.label}
         </Button>
       )}
       <Text style={{ color: t.muted, ...t.type.caption }}>The PDF includes your name, professional verification status and only the optional details selected above. It excludes your location, contact information and private career stops. Share only with people you choose.</Text>

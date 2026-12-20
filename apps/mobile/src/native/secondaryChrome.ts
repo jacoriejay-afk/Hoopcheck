@@ -43,7 +43,7 @@ export function nativeStatusBarStyle(_pathname:string,darkTheme:boolean):"light"
 }
 export const chromeMaximumWidth=638;
 
-/** Native detail headers stay in flow so the passport and directory actions remain visible. */
-export function usesFloatingDetailHeader(_route: string, _platform: string) {
-  return false;
+/** Only routes that reserve the measured header height in their scroll content. */
+export function usesFloatingDetailHeader(route: string, platform: string) {
+  return platform === "ios" && /^(teams|players|coaches|leagues|womens(?:\/leagues)?)\/\[id\]$/.test(route);
 }

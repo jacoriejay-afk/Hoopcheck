@@ -89,7 +89,7 @@ export default function WomensLeagueScreen() {
   const visible = visibleDirectoryDetail(id, league);
   const website=directoryWebsite(visible?.website);
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
-    <FlatList contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12 + headerInset, paddingBottom: 24, gap: 8 }}
+    <FlatList contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} data={visible ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12 + headerInset, paddingBottom: 100, gap: 8 }}
       refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}
       ListHeaderComponent={<View style={{ gap: 8, marginBottom: 8 }}>
         <OfflineBanner savedAt={savedAt} />

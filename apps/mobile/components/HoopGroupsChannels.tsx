@@ -14,11 +14,10 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { formatNativeDate,formatNativeNumber } from "../src/native/languageFormat";
 import { blockNativeAccount } from "../src/native/accountBlocking";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { appendGroupPostAccent, appendGroupPostMarker, groupPostAccents, groupPostMarkers } from "../src/native/groupPostAccents.mjs";
 import { useFocusEffect, useRouter } from "expo-router";
-import { HeaderHeightContext } from "@react-navigation/elements";
 import { BrandHeading } from "./BrandHeading";
 import { GlassSurface } from "./GlassSurface";
 import { Button, GlassCard } from "../src/primitives";
@@ -116,7 +115,6 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const ct=(key:CommunityDialogKey)=>communityDialogText(language,key);
   const direction=nativeDirection(language);
   const theme=useEntryTheme(),router=useRouter();
-  const headerHeight=useContext(HeaderHeightContext)??0;
   const {width,height,fontScale}=useWindowDimensions();
   const {wrapTabs}=socialSurfaceLayout(width,height,fontScale);
   const [spaces,setSpaces]=useState<Space[]>([]);
@@ -819,7 +817,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             </Pressable>
           </View>:null}
         </View>;  }
-  return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} keyboardVerticalOffset={Platform.OS==="ios"?headerHeight:0} behavior={Platform.OS==="ios"?"padding":undefined}><ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
+  return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}><ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
     rowKey={row=>row.kind==="space"?"space:"+row.space.id:"post:"+row.post.id} itemType={row=>row.kind}
     renderRow={row=>row.kind==="space"?renderSpace(row.space):renderPost(row.post)}
     style={{flex:1}} spacing={showDirectory?8:2} keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}
@@ -1018,7 +1016,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Pressable>
         </View>
         {repliesEnabled&&replyId?<View style={{flexDirection:"row",alignItems:"center",gap:8}}><View style={{flex:1,minWidth:0,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}><Text numberOfLines={1} style={{color:theme.accentText,fontWeight:"700"}}>{replyParent?"Replying to "+discussionAuthor(replyParent):"Original message unavailable"}</Text>{replyParent?<Text numberOfLines={2} style={{color:theme.muted}}>{discussionExcerpt(replyParent)}</Text>:null}</View><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setReply("")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Clear reply</Text></Pressable></View>:null}
-        <TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200} autoFocus
+        <TextInput accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200} autoFocus
           editable={canCompose} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
             padding:9,minHeight:48,maxHeight:84,textAlignVertical:"top",borderRadius:14}} />

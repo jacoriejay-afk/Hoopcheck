@@ -156,3 +156,18 @@ export async function deletePrivateHoopCamDraft(owner:string,current:()=>boolean
   }else row.dir.delete();
  });
 }
+
+/** Run a local-only thumbnail read for the exact owner and draft. No URI leaks into list state. */
+export async function withPrivateHoopCamDraftClip<T>(
+ owner:string,id:string,current:()=>boolean,read:(uri:string)=>Promise<T>,
+){
+ const token=await verify(owner,current);
+ if(!isPrivateHoopCamDraftId(id))throw unavailable();
+ const entry=draftFolders(owner).find(row=>row.id===id);
+ if(!entry)throw unavailable();
+ const {source}=await readFolder(entry,owner);
+ await sameSession(owner,token,current);
+ const result=await read(source.uri);
+ await sameSession(owner,token,current);
+ return result;
+}

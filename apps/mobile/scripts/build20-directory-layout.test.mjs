@@ -13,11 +13,11 @@ for(const path of ['../components/TeamDirectoryScreen.tsx','../components/League
  assert.doesNotMatch(src,/<ScrollView\b|estimatedItemSize/);
  assert.match(src,/keyExtractor=\{item => item.id\}/);
 });
-test('directory and native main lists retain in-flow navigation; web keeps the floating dock',()=>{
+test('directory lists retain in-flow navigation while the four inset-safe main routes float',()=>{
  const src=read('../components/TabBar.tsx');
  assert.match(src,/const floating=usesFloatingMainDock\(path,Platform.OS\)/); assert.match(src,/floating\?\{position:"absolute",bottom:0/);
  const dock=read("../src/native/mainDock.ts");
- assert.match(dock,/platform === "web" && \["\/dashboard","\/search","\/feed","\/account"\]\.includes\(path\)/);
+ assert.match(dock,/path === "\/dashboard" \|\| path === "\/search" \|\| path === "\/feed" \|\| path === "\/account"/);
  assert.match(src,/paddingBottom: insets.bottom/);
 });
 

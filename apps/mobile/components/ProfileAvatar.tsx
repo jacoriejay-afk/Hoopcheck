@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useMotionSetting } from "../src/motion/Provider";
@@ -9,11 +9,11 @@ import { safeAvatar } from "../src/native/playerProfiles";
 type Props = { url?: string | null; name: string; size?: number; identityPending?: boolean; deferFallback?: boolean };
 const AVATAR_LOAD_TIMEOUT_MS = 8000;
 
-export function ProfileAvatar({ url, name, size = 48, identityPending = false, deferFallback = false }: Props) {
-  const source = safeAvatar(url);
+export const ProfileAvatar = memo(function ProfileAvatar({ url, name, size = 48, identityPending = false, deferFallback = false }: Props) {
   if (identityPending) return <AvatarPending size={size}/>;
+  const source = safeAvatar(url);
   return source ? <RemoteAvatar key={source} source={source} name={name} size={size} deferFallback={deferFallback} /> : <AvatarFallback name={name} size={size} />;
-}
+});
 
 function AvatarFallback({ name, size }: { name: string; size: number }) {
   const theme = useEntryTheme();

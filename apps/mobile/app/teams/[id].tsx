@@ -95,13 +95,15 @@ export default function TeamDetailScreen() {
         if(sessionError||!session.session||session.session.user.id!==owner||!current())throw Error("Account changed");
         const token=session.session.access_token;
         // RLS remains the source of truth; never cache protected review text.
-        const {data,error:queryError}=await supabase.from("reviews")
+        const [{data,error:queryError}, writer] = await Promise.all([
+          supabase.from("reviews")
           .select("id,overall_rating,title,body,created_at,player_season,is_anonymous")
           .eq("team_id",id).eq("status","approved")
           .order("created_at",{ascending:false}).limit(3)
-          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
-        const writer = tab === "Reviews" && account?.user.accountType === "player" && id
-          ? await readReviewAccess(reviewOrigin,token,id,controller.signal,firstPartyJsonFetch,"team").catch(()=>null) : null;
+          .setHeader("Authorization","Bearer "+token).abortSignal(controller.signal),
+          tab === "Reviews" && account?.user.accountType === "player" && id
+          ? readReviewAccess(reviewOrigin,token,id,controller.signal,firstPartyJsonFetch,"team").catch(()=>null) : null,
+        ]);
         const after=await readWithDeadline(()=>supabase.auth.getSession());
         if(queryError||after.error||!after.data.session||after.data.session.user.id!==owner||after.data.session.access_token!==token||!current())throw Error("Review access unavailable");
         setReceipt({scope:reviewScope,rows:(data??[]) as ReviewSummary[],failed:false,canWrite:writer?.canWrite,eligibility:writer?.teamReviewEligibility});
@@ -116,7 +118,7 @@ export default function TeamDetailScreen() {
   const leagueId=directoryLeagueId(currentTeam?.league_id), website=directoryWebsite(currentTeam?.website);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
-      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: headerInset, paddingBottom: 24 }]}>
+      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: headerInset, paddingBottom: 100 }]}>
         <OfflineBanner savedAt={null} /><DirectoryLastUpdated savedAt={savedAt}/>
         {currentTeam ? <Reveal key={currentTeam.id}><TeamReferenceHero team={currentTeam} /></Reveal> : null}
         {loading&&!currentTeam ? <Skeleton profile /> : !currentTeam&&offline ? <DirectoryOfflineState retry={()=>setRefreshId(value=>value+1)}/> : !currentTeam ? (

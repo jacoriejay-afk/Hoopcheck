@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {StyleSheet,View,AppState,Platform} from "react-native";
 import {createVideoPlayer,VideoView,type VideoPlayer} from "expo-video";
-import {hoopCamPreviewLifetime} from "../src/native/hoopCamPreviewLifetime";
+import {hoopCamPreviewLifetime,waitForHoopCamForeground} from "../src/native/hoopCamPreviewLifetime";
 
 export type HoopCamPlayback={durationSeconds:number;currentSeconds:number};
 export type HoopCamPreviewHandle={seek:(seconds:number)=>void;pause:()=>void};
@@ -15,16 +15,26 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
  useEffect(()=>{callbacks.current={onFailure,onPlayback,onHandle};},[onFailure,onPlayback,onHandle]);
  useEffect(()=>{
   let active=true,pause:(()=>void)|undefined;
+  const owner=new AbortController();
+  const waitForForeground=()=>waitForHoopCamForeground(
+   ()=>AppState.currentState==="active",
+   notify=>{const state=AppState.addEventListener("change",notify);return ()=>state.remove();},
+   owner.signal,
+  );
   const lease=hoopCamPreviewLifetime.run(uri,async detached=>{
-   if(!active||AppState.currentState!=="active")return;
+   while(active&&AppState.currentState!=="active"){if(!await waitForForeground())return;}
+   if(!active)return;
    const player=createVideoPlayer(null);
    const bound=()=>active&&AppState.currentState==="active";
    const report=()=>{
     if(!bound())return;
-    callbacks.current.onPlayback({
-     durationSeconds:Number.isFinite(player.duration)?Math.max(0,player.duration):0,
-     currentSeconds:Number.isFinite(player.currentTime)?Math.max(0,player.currentTime):0,
-    });
+    try{
+     const duration=player.duration,current=player.currentTime;
+     callbacks.current.onPlayback({
+      durationSeconds:Number.isFinite(duration)?Math.max(0,duration):0,
+      currentSeconds:Number.isFinite(current)?Math.max(0,current):0,
+     });
+    }catch{if(bound())callbacks.current.onFailure();}
    };
    const remove:(()=>void)[]=[];
    let handedToView=false;
@@ -44,6 +54,7 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
     // iOS asset loading is asynchronous. Keep the native lease until
     // replaceAsync is settled even when the user navigates away immediately.
     await player.replaceAsync(uri);
+    while(active&&AppState.currentState!=="active"){if(!await waitForForeground())return;}
     if(bound()){
      // From this point a VideoView may attach, even before this callback returns.
      handedToView=true;
@@ -51,8 +62,8 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
      setOwned({uri,player});
      report();
      callbacks.current.onHandle({pause:()=>{if(bound())pause?.();},seek:seconds=>{
-      if(!bound()||!Number.isFinite(seconds)||!Number.isFinite(player.duration)||player.duration<=0)return;
-      try{pause?.();player.currentTime=Math.max(0,Math.min(seconds,player.duration));report();}catch{if(bound())callbacks.current.onFailure();}
+      if(!bound()||!Number.isFinite(seconds))return;
+      try{const duration=player.duration;if(!Number.isFinite(duration)||duration<=0)return;pause?.();player.currentTime=Math.max(0,Math.min(seconds,duration));report();}catch{if(bound())callbacks.current.onFailure();}
      }});
     }
    }catch{if(bound())callbacks.current.onFailure();}
@@ -67,8 +78,8 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
    }
   });
   void lease.result.catch(()=>{if(active)callbacks.current.onFailure();});
-  return ()=>{active=false;activePlayer.current=null;callbacks.current.onHandle(null);pause?.();lease.detach();};
+  return ()=>{active=false;owner.abort();activePlayer.current=null;callbacks.current.onHandle(null);pause?.();lease.detach();};
  },[uri]);
  const player=owned?.uri===uri?owned.player:null;
- return <View style={{flex:1,backgroundColor:"#111"}}>{player?<VideoView accessibilityLabel="HoopCam video preview" player={player} style={StyleSheet.absoluteFill} contentFit={fill?"cover":"contain"} nativeControls={!hideControls} surfaceType={Platform.OS==="android"&&editing?"textureView":"surfaceView"} allowsFullscreen={!editing} allowsPictureInPicture={false}/>:null}</View>;
+ return <View style={{flex:1,backgroundColor:"#111"}}>{player?<VideoView accessibilityLabel="HoopCam video" player={player} style={StyleSheet.absoluteFill} contentFit={fill?"cover":"contain"} nativeControls={!hideControls} surfaceType={Platform.OS==="android"&&editing?"textureView":"surfaceView"} allowsFullscreen={!editing} allowsPictureInPicture={false}/>:null}</View>;
 }

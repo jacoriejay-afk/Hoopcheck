@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import {supabase} from "../../lib/supabase";
+import {verifiedAlertSession} from "../../apps/mobile/src/native/notifications";
 import HoopLoading from "../../components/HoopLoading";
 import {VerifiedBadge} from "../../components/HoopCheckUI";
 type FollowRow={id:string|null;target_type:string;target_id:string;display_name:string|null;avatar_url:string|null;account_type:string|null;player_verified:boolean};
@@ -10,9 +11,25 @@ export default function ConnectionsPage(){
  const [userId,setUserId]=useState("");const [accountType,setAccountType]=useState("");const [loading,setLoading]=useState(true);const [listMode,setListMode]=useState("");const [listTitle,setListTitle]=useState("");const [rows,setRows]=useState<FollowRow[]>([]);const [listError,setListError]=useState("");
  const [query,setQuery]=useState("");const [people,setPeople]=useState<UserResult[]>([]);
  const [searching,setSearching]=useState(false);const [searchError,setSearchError]=useState("");
- useEffect(()=>{let live=true;(async()=>{
+ useEffect(()=>{let live=true;const controller=new AbortController();(async()=>{
   const params=new URLSearchParams(window.location.search);
   const mode=params.get("mode")==="following"?"following":params.get("mode")==="followers"?"followers":"";
+  if(params.has("self")){
+   setListMode("followers");setListTitle("Followers");
+   try{
+    if(mode!=="followers"||params.getAll("self").length!==1||params.get("self")!=="1"||params.has("id")||params.has("type"))throw Error("Invalid followers destination.");
+    const scope=await verifiedAlertSession(supabase,controller.signal);
+    const profile=await supabase.from("profiles").select("account_type").eq("id",scope.uid).setHeader("Authorization",scope.bearer).abortSignal(scope.signal).maybeSingle();
+    const role=profile.data?.account_type;
+    if(profile.error||(role!=="player"&&role!=="fan"))throw Error("Followers are unavailable for this account.");
+    const result=await supabase.rpc("get_public_follow_list",{p_mode:"followers",p_target_type:role,p_target_id:scope.uid,p_user_id:null}).setHeader("Authorization",scope.bearer).abortSignal(scope.signal);
+    const latest=await verifiedAlertSession(supabase,controller.signal,scope.uid);
+    if(result.error||latest.bearer!==scope.bearer)throw Error("Could not verify the followers list.");
+    if(live){setUserId(scope.uid);setAccountType(role);setRows(((result.data||[]) as FollowRow[]).filter(row=>role!=="fan"||["fan","team"].includes(row.target_type)));}
+   }catch{if(live){setRows([]);setListError("Unable to load your followers. Sign in again or retry.");}}
+   finally{if(live)setLoading(false);}
+   return;
+  }
   const {data:{session}}=await supabase.auth.getSession();
   const currentUser=session?.user;
   if(!mode&&!currentUser){window.location.replace("/login?next=/connections");return;}
@@ -32,7 +49,7 @@ export default function ConnectionsPage(){
    }
    setLoading(false);
   }
- })();return()=>{live=false};},[]);
+ })();return()=>{live=false;controller.abort()};},[]);
  useEffect(()=>{
   if(loading||listMode)return;
   let active=true;

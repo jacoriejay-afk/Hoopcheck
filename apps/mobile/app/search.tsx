@@ -223,11 +223,6 @@ export default function SearchScreen() {
     </CourtCardPress>;
   }
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
-    <View style={{width:"100%",maxWidth:700,alignSelf:"center",paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xs,backgroundColor:theme.background}}>
-      <ReferenceSearchField value={term} onChange={setTerm} onSubmit={()=>remember(term)}
-        inputLabel={copy("Search basketball directory")} placeholder={copy("Team, country, league, coach or @username")}
-        clearLabel={copy("Clear search")} onClear={()=>{setTerm("");setKind("all");setCountry("");setVerifiedOnly(false);setFiltersOpen(false);setCountryTerm("");}}/>
-    </View>
     <FlashList
       style={{flex:1, maxWidth:700, width:"100%", alignSelf:"center"}}
       data={listRows}
@@ -236,7 +231,7 @@ export default function SearchScreen() {
       renderItem={renderSearchRow}
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: usesFloatingMainDock("/search",Platform.OS)?mainDockScrollClearance+16:theme.spacing.lg }}
+      contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: Math.max(100, usesFloatingMainDock("/search",Platform.OS)?mainDockScrollClearance:0) }}
       ListHeaderComponent={<View style={{gap:12}}>
       {!term.trim() ? <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,paddingTop:8,paddingBottom:6}}>
         <View style={{flex:1,minWidth:0,gap:6}}>
@@ -246,7 +241,9 @@ export default function SearchScreen() {
         </View>
         <Ionicons accessible={false} name="basketball-outline" size={33} color={theme.accentText}/>
       </View> : null}
-
+      <ReferenceSearchField value={term} onChange={setTerm} onSubmit={()=>remember(term)}
+        inputLabel={copy("Search basketball directory")} placeholder={copy("Team, country, league, coach or @username")}
+        clearLabel={copy("Clear search")} onClear={()=>{setTerm("");setKind("all");setCountry("");setVerifiedOnly(false);setFiltersOpen(false);setCountryTerm("");}}/>
       {query.length >= 2 ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
         {(["all", ...Object.keys(labels).filter(value => value !== "players" || includePlayers)] as (SearchKind | "all")[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: selectedKind === value }} aria-pressed={selectedKind===value} onPress={() => setKind(value)} style={({ pressed }) => ({ minHeight: theme.courtside.navigation.touchTarget, paddingHorizontal: 12, maxWidth: "100%", justifyContent: "center", borderBottomWidth:2,borderColor:selectedKind===value?theme.accent:theme.border, backgroundColor: selectedKind === value ? theme.accentSurface : "transparent", opacity: pressed ? .7 : 1 })}><Text style={{ color: selectedKind === value ? theme.accentText : theme.onChip, ...theme.type.caption }}>{value === "all" ? state("all") : copy(labels[value])}</Text></Pressable>)}
       </View> : null}
@@ -275,5 +272,3 @@ export default function SearchScreen() {
 }
 
 
-
-export { RouteErrorBoundary as ErrorBoundary } from "../components/RouteErrorBoundary";

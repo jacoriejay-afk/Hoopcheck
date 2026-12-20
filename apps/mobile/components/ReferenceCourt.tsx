@@ -56,12 +56,12 @@ export function ReferenceCategories({ grid = false, publicOnly = false, director
             <Ionicons accessible={false} name={item.icon} size={30} color={accent}/>
             <Ionicons accessible={false} name={direction==="rtl"?"arrow-back":"arrow-forward"} size={16} color={accent}/>
           </View>
-          <BrandHeading size="section" tone={theme.foreground}>{copy(item.title)}</BrandHeading>
+          <BrandHeading size="section" tone="#FFFFFF">{copy(item.title)}</BrandHeading>
           <Text style={{color:theme.muted,fontSize:12,lineHeight:17}}>{copy(item.detail)}</Text>
         </CourtCardPress>;
       })}
     </View> : null}
-    {lineup.map(item => {
+    {lineup.map((item,index) => {
       const color = item.accent==="ink" ? theme.muted : theme.accent;
       const title = grid && item.title === "Teams" ? "Men’s teams" : item.title;
       return <CourtCardPress key={item.title} accessibilityRole="link" accessibilityLabel={copy(title)} accessibilityHint={copy(item.detail)}
@@ -74,6 +74,7 @@ export function ReferenceCategories({ grid = false, publicOnly = false, director
           alignItems: "center", flexDirection: "row",
         }, directory ? {minHeight:61,borderWidth:0,borderStartWidth:0,borderBottomWidth:StyleSheet.hairlineWidth,
           borderColor:theme.border,borderRadius:0,backgroundColor:pressed ? theme.accentSurface : "transparent",paddingHorizontal:3,paddingVertical:8,gap:10} : null]}>
+        {directory ? <Text accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:20,color:theme.muted,fontSize:11,letterSpacing:.3,...theme.type.numbers}}>{String(index+1).padStart(2,"0")}</Text> : null}
 
         <DirectoryIndexGlyph icon={item.icon} color={color} compact={grid} />
         <View style={{flex:1,minWidth:0,gap:3}}>
@@ -118,7 +119,7 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFoc
   const showAction=!clearable||value.length>0;
   return <View testID="court-search-field" style={[styles.search,{direction,borderBottomColor:focused?theme.accentText:theme.border},asphalt?{paddingStart:10,paddingEnd:3,borderWidth:1,borderColor:focused?theme.accentText:material.line,borderRadius:10,backgroundColor:material.panel}:null]}>
     <Ionicons accessible={false} name="search-outline" size={18} color={focused?theme.accentText:theme.muted}/>
-    <TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={label} value={value} onChangeText={onChange}
+    <TextInput accessibilityLabel={label} value={value} onChangeText={onChange}
       onFocus={()=>{setFocused(true);onFocus?.();}} onBlur={()=>{setFocused(false);onBlur?.();}}
       placeholder={hint} placeholderTextColor={theme.muted} selectionColor={theme.accent}
       returnKeyType="search" onSubmitEditing={onSubmit} autoCapitalize="none" autoCorrect={false} maxLength={100}

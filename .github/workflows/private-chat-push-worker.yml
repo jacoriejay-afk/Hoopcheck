@@ -27,6 +27,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.operation == 'preflight' && (inputs.target == 'isolated' || inputs.target == 'production')) ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'deliver' && inputs.target == 'isolated' &&
+        vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
         vars.HOOPCHECK_PUSH_ISOLATED_RUN_ENABLED == 'true') ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'deliver' && inputs.target == 'production' &&
         vars.HOOPCHECK_PUSH_PRODUCTION_RUN_ENABLED == 'true') ||
@@ -51,9 +52,9 @@ jobs:
       - name: Validate configuration without database or provider traffic
         if: github.event_name == 'workflow_dispatch' && inputs.operation == 'preflight' && (inputs.target == 'isolated' || inputs.target == 'production')
         env:
-          HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF: ${{ inputs.target == 'isolated' && 'vcprqpjkyubzzcjatdpx' || 'ucbdceaieyenljcwlhnj' }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://vcprqpjkyubzzcjatdpx.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PUSH_PRIVATE_SERVICE_ROLE_KEY }}
+          HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF: ${{ inputs.target == 'isolated' && 'oibsppyngtbfaitlxlvl' || 'ucbdceaieyenljcwlhnj' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets[inputs.target == 'isolated' && 'PUSH_ISOLATED_SERVICE_ROLE_KEY_V2' || 'PUSH_PRIVATE_SERVICE_ROLE_KEY'] }}
           HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PUSH_EXPO_ACCESS_TOKEN }}
         run: node scripts/run-private-chat-push.mjs preflight
       - name: Reconcile receipts then send bounded batch
@@ -61,9 +62,9 @@ jobs:
         env:
           HOOPCHECK_PRIVATE_CHAT_PUSH_WORKER_ENABLED: 'true'
           HOOPCHECK_PRIVATE_CHAT_PUSH_MAX_JOBS: '5'
-          HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF: ${{ inputs.target == 'isolated' && 'vcprqpjkyubzzcjatdpx' || 'ucbdceaieyenljcwlhnj' }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://vcprqpjkyubzzcjatdpx.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PUSH_PRIVATE_SERVICE_ROLE_KEY }}
+          HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF: ${{ inputs.target == 'isolated' && 'oibsppyngtbfaitlxlvl' || 'ucbdceaieyenljcwlhnj' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets[inputs.target == 'isolated' && 'PUSH_ISOLATED_SERVICE_ROLE_KEY_V2' || 'PUSH_PRIVATE_SERVICE_ROLE_KEY'] }}
           HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN: ${{ secrets.PUSH_EXPO_ACCESS_TOKEN }}
         run: |
           set -eu

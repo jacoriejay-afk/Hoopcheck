@@ -64,17 +64,14 @@ export async function saveOwnProfile(client: SupabaseClient, userId: string, dra
   if (session.error || session.data.session?.user.id !== userId) throw new Error("Your account changed. Verify it before saving.");
   const token = session.data.session.access_token;
   const { data, error } = await deadline(signal => client.from("profiles").update(values).eq("id", userId).select("id").setHeader("Authorization", `Bearer ${token}`).abortSignal(signal).maybeSingle());
-  if (error?.code === "P0001" && /Player position and years pro are locked/i.test(error.message))
-    throw new Error("The server is still locking playing position. Your draft is retained; try again after the profile correction.");
   if (error || data?.id !== userId) throw new Error("Profile save could not be confirmed. Your draft is unchanged.");
   if (profile.account_type === "player" &&
-      (profile.free_agent !== values.free_agent || (profile.current_team || null) !== values.current_team || (profile.position || null) !== values.position)) {
+      (profile.free_agent !== values.free_agent || (profile.current_team || null) !== values.current_team)) {
     const persisted = await readOwnProfile(client, userId);
     if (persisted.account_type !== "player" || persisted.free_agent !== values.free_agent ||
         (persisted.current_team || null) !== values.current_team) {
       throw new Error("Your current team could not be confirmed. Your draft is unchanged.");
     }
-    if ((persisted.position || null) !== values.position) throw new Error("Your playing position could not be confirmed. Your draft is unchanged.");
     return persisted;
   }
   // Use the accepted values, not raw text or hidden role fields, as the next editor baseline.

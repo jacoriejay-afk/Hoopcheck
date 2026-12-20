@@ -105,7 +105,7 @@ export default function LeagueDetailScreen() {
   const website=directoryWebsite(currentLeague?.website);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
-      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12 + headerInset, paddingBottom: 24 }]}>
+      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12 + headerInset, paddingBottom: 100 }]}>
         <OfflineBanner savedAt={savedAt} />
         {currentLeague ? <Reveal key={currentLeague.id}><EntityHero name={currentLeague.name} country={currentLeague.country} kind="leagues" label="LEAGUE PROFILE" path={`/leagues/${currentLeague.id}`} logoUrl={currentLeague.logo_url}
               logoHint={currentLeague.logo_url?"League logo URL on record":"League badge placeholder"} /></Reveal> : null}

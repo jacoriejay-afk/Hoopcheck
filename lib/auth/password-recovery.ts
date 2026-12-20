@@ -45,6 +45,13 @@ export async function requestRecoveryEmail(send: () => Promise<unknown>) {
   return true;
 }
 
+export function recoveryPasswordRetryMessage(error: unknown): string | null {
+  const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+  if (code === "same_password") return "Choose a password that differs from your current password.";
+  if (code === "weak_password") return "Choose a stronger password and try again.";
+  return null;
+}
+
 export function isRecoveryPage(path: string) {
   return path === "/reset-password" || path === appRecoveryPath;
 }

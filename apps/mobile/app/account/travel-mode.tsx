@@ -64,8 +64,8 @@ function TravelContent({owner,hint}:{owner:string;hint:string|null}){
       {matches.length===0?<><Text style={{...t.type.body,color:t.muted}}>No matching directory country. Enter a two-letter country code if needed.</Text><Input accessibilityLabel="Other country code" autoCapitalize="characters" maxLength={2} autoCorrect={false} value={country} editable={!busy} onChangeText={value=>setCountry(value.toUpperCase())}/></>:null}
     </>:null}
    </>:<Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Saving while disabled clears your saved country.</Text>}
-   <Button disabled={busy||(enabled&&!/^[A-Za-z]{2}$/.test(country.trim()))||(enabled===saved.enabled&&(!enabled||country.trim().toUpperCase()===(saved.countryCode??"")))} onPress={()=>void save()}>{busy?"Saving…":"Save travel preference"}</Button>
-   <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>{enabled?"This is a private preference. Browse basketball directories after saving your country.":"Travel Mode is off. Your current location is not shared."}</Text>
+   <Button disabled={busy||(enabled&&!/^[A-Za-z]{2}$/.test(country.trim()))} onPress={()=>void save()}>{busy?"Saving…":"Save travel preference"}</Button>
+   <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>This is a private preference. You can browse basketball directories for the saved country below.</Text>
   </GlassCard>:<Button secondary disabled={!active||busy} onPress={()=>setRevision(v=>v+1)}>Reload preferences</Button>}
   {active&&saved?.enabled&&saved.countryCode&&!busy&&enabled&&country.trim().toUpperCase()===saved.countryCode?<TravelDiscovery key={owner+":"+saved.countryCode} countryCode={saved.countryCode}/>:null}
   {message?<Text accessibilityLiveRegion="polite" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{message}</Text>:null}

@@ -41,17 +41,18 @@ export function hideMainDock(path:string){
 export const mainDockShellHeight = 62;
 export const mainDockBottomGap = 7;
 export const mainDockScrollClearance = mainDockShellHeight + mainDockBottomGap + 4;
-// The floating web bar uses a 62pt shell (including both 4pt row
+// The floating iOS/web bar uses a 62pt shell (including both 4pt row
 // paddings), 4pt top padding, and a 7pt bottom gap above the home indicator.
 export const frontPageDockBreathingRoom = 16;
 export function frontPageBottomPadding(platform: string, bottomSafeArea: number) {
-  return platform === "web"
+  return platform === "ios" || platform === "web"
     ? mainDockShellHeight + 4 + mainDockBottomGap + frontPageDockBreathingRoom + bottomSafeArea
     : frontPageDockBreathingRoom;
 }
 export function usesFloatingMainDock(path: string, platform: string) {
-  // Native chrome is in flow so no controls or list rows sit beneath it.
-  // Preserve the existing desktop/mobile web floating treatment.
-  return platform === "web" && ["/dashboard","/search","/feed","/account"].includes(path);
+  if ((platform === "ios" || platform === "web")
+      && (path === "/dashboard" || path === "/search" || path === "/feed" || path === "/account")) return true;
+  return platform === "ios" && /^\/(?:teams|players|coaches|leagues|womens(?:\/leagues)?)\/[^/]+\/?$/.test(path)
+    && !/^\/womens\/leagues\/?$/.test(path);
 
 }

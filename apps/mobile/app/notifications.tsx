@@ -105,12 +105,20 @@ export default function Notifications() {
   useEffect(() => {
     if (tab === "chat" || tab === "requests" || tab === "activity") setSection(tab);
   }, [tab]);
-  const refreshUnread=useCallback(async (uid:string, rev:number)=>{
+  const refreshUnread=useCallback(async (uid:string, rev:number, afterConfirmedRead=false)=>{
     const request=++unreadRevision.current;
-    const count=await withAlertDeadline(async signal=>
-      readUnreadNotificationCount(supabase,await verifiedAlertSession(supabase,signal,uid))
-    ).catch(()=>null);
-    if(rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current){setTotalUnread(count);if(count!==null)publishAlertsBadge(uid,count);}
+    const count=await withAlertDeadline(async signal=>{
+      const scope=await verifiedAlertSession(supabase,signal,uid);
+      const next=await readUnreadNotificationCount(supabase,scope);
+      const after=await supabase.auth.getSession();
+      if(signal.aborted||after.error||after.data.session?.user.id!==uid||"Bearer "+after.data.session.access_token!==scope.bearer)throw Error("Account changed.");
+      return next;
+    }).catch(()=>null);
+    const current=rev===generation.current&&focused.current&&owner.current===uid&&request===unreadRevision.current;
+    if(current){setTotalUnread(count);if(count!==null)publishAlertsBadge(uid,count);}
+    // A confirmed read still invalidates the owner badge if its follow-up
+    // count failed or the screen left before the exact count arrived.
+    if(afterConfirmedRead&&(!current||count===null))publishAlertsBadge(uid);
   },[]);
   const load = useCallback(async (keepVisible = false) => {
     if (reading.current === generation.current || marking.current || paging.current || pushLock.current !== null) return;
@@ -179,8 +187,11 @@ export default function Notifications() {
   useEffect(() => { if (!loading && !refreshing) flushPushRefresh(); }, [loading, refreshing, flushPushRefresh]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
+    let previousAppState=AppState.currentState;
     const foreground = AppState.addEventListener("change", state => {
-      if (state !== "active" || !owner.current) return;
+      const resumed=state==="active"&&previousAppState!=="active";
+      previousAppState=state;
+      if (!resumed || !owner.current) return;
       queuedPushRefresh.current = owner.current;
       flushPushRefresh();
     });
@@ -242,7 +253,9 @@ export default function Notifications() {
         const updated=new Set(result.ids);
         setRows(previous => previous.map(item => updated.has(item.id) ? { ...item, read_at: item.read_at || result.readAt } : item));
         setTotalUnread(null);
-        void refreshUnread(userId,current);
+        void refreshUnread(userId,current,true);
+      } else {
+        publishAlertsBadge(userId);
       }
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "Alerts could not be marked as read."); }
     finally { if(current===generation.current){marking.current = false; setBusy(false); flushPushRefresh();} }
@@ -261,10 +274,14 @@ export default function Notifications() {
         return item.read_at||(navigate&&item.target_type==="private_group_event")?null:markNotificationsRead(supabase,userId,new Date(),item.id,scope);
       });
       if (result) {
-        if (current !== generation.current || owner.current !== userId) return;
+        if (current !== generation.current || owner.current !== userId) { publishAlertsBadge(userId); return; }
         setRows(previous => previous.map(row => result.ids.includes(row.id) ? { ...row, read_at: result.readAt } : row));
         setTotalUnread(null);
-        void refreshUnread(userId,current);
+        // The destination may blur this screen immediately. Ask the persistent
+        // owner-scoped badge for an exact count instead of starting a screen
+        // refresh that would be discarded on navigation.
+        if(navigate&&path)publishAlertsBadge(userId);
+        else void refreshUnread(userId,current,true);
       }
       if (navigate && path && current === generation.current && owner.current === userId) {
         haptic("tab"); router.push(nativeDestination(path) as "/dashboard"); navigated=true;
@@ -341,10 +358,10 @@ export default function Notifications() {
       </View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
       {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Pressable accessibilityRole="button" accessibilityState={{expanded:pushSettingsOpen}} onPress={()=>setPushSettingsOpen(v=>!v)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,fontWeight:"700",flex:1}}>Private HoopChat push preference</Text><Ionicons name={pushSettingsOpen?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{pushSettingsOpen?<><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary onPress={()=>void Linking.openSettings().catch(()=>setPushMessage("Couldn’t open device settings. Open Settings and select HoopCheck."))}>Open device notification settings</Button>:null}{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</>:null}</View>:null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12, textAlign: "center" }}>{copy[value]}</Text></Pressable>)}</View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12 }}>{copy[value]}</Text></Pressable>)}</View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,borderBottomWidth:1,borderBottomColor:theme.border,paddingHorizontal:10}}>
         <Ionicons name="search-outline" size={18} color={theme.muted}/>
-        <TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={ft("Search loaded alerts")} placeholder={ft("Search loaded alerts")} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minWidth:0,minHeight:44,color:theme.foreground,fontSize:14,textAlign:direction==="rtl"?"right":"left"}}/>
+        <TextInput accessibilityLabel={ft("Search loaded alerts")} placeholder={ft("Search loaded alerts")} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" maxLength={160} returnKeyType="search" style={{flex:1,minWidth:0,minHeight:44,color:theme.foreground,fontSize:14,textAlign:direction==="rtl"?"right":"left"}}/>
         {query.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={ft("Clear")} onPress={()=>setQuery("")} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close-circle-outline" size={19} color={theme.muted}/></Pressable> : null}
       </View>
       {query.trim() ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{loadedAlertLabel(language)}: {count(visibleItems.length)}{hasMore ? ` · ${copy.searchOlder}` : ""}</Text> : null}

@@ -37,8 +37,9 @@ test("HoopCam and HoopReels keep large text readable without changing media auth
  assert.match(camera,/automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"/);
  assert.match(camera,/flexDirection:stackActions\?"column":"row"/);
  assert.match(camera,/privateCaptureAllowed\(purpose,account\.user\.accountType,Platform\.OS,nativeCameraEnabled,undefined,account\.hasPaidMembership===true\)/);
- assert.match(reels,/direction:nativeDirection\(language\)/);
- assert.equal((reels.match(/flexDirection:stackActions\?"column":"row"/g)||[]).length,2);
+ assert.match(reels,/writingDirection:nativeDirection\(language\)/);
+ assert.match(reels,/bottom:Math\.max\(16,insets\.bottom\+8\)/);
+ assert.match(reels,/numberOfLines=\{3\}/);
  assert.match(reels,/useCaching: false/);
  assert.match(reels,/canUseSelectedReel\(selected,\s*signal,\s*AppState\.currentState,\s*authorizationDeadline,\s*reel\.source\.expiresAt,\s*now\)/);
 });
@@ -58,17 +59,18 @@ test("short HoopCam capture uses a horizontal rail without changing the permissi
  assert.match(camera,/shutterSize=shortViewport\?68:84/);
  assert.match(camera,/flexDirection:shortViewport\?"row":"column"/);
  assert.match(camera,/!permission\?\.granted \? <SafeAreaView style=\{\{flex:1\}\}><ScrollView/);
- assert.match(camera,/if\(recordingLease.current\)\{stop\(\);return;\}[^\n]+if\(mode==="picture"\)photo\(\);else void startVideo\(\);/);
+ assert.match(camera,/if\(recordingLease.current\)\{stop\(\);return;\}[^\n]+if\(combined\|\|mode==="picture"\)photo\(\);else void startVideo\(\);/);
+ assert.match(camera,/onLongPress=\{!photoOnly\?[\s\S]*if\(combined\)startCombinedVideo\(\);else if\(mode==="video"\)void startVideo\(true\)/);
 });
 
-test("Reel player budgets against actual viewport and Android uses a composited texture",()=>{
+test("Reel player fills the viewport and Android uses a composited texture",()=>{
  const source=read("../components/CuratedReels.tsx");
  assert.equal(reelVideoHeight(640,1),486);
  assert.equal(reelVideoHeight(250,1.8),120);
  assert.equal(reelVideoHeight(160,2),80);
  assert.equal(reelVideoHeight(1500,1),720);
  assert.ok(Number.isFinite(reelVideoHeight(NaN,NaN)));
- assert.match(source,/onLayout=\{event=>\{const h=event.nativeEvent.layout.height/);
+ assert.match(source,/style=\{StyleSheet\.absoluteFill\} contentFit="cover"/);
  assert.match(source,/surfaceType=\{Platform.OS==="android"\?"textureView":undefined\}/);
 });
 test("scrollable Feed access and Reel fallback retain their recovery controls in short viewports",()=>{

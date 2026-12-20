@@ -58,12 +58,12 @@ function MotionTracer({clock,edge,radius,dark}: {clock:ChromeClock;edge:TipOffEd
   useEffect(()=>measurable ? setSubscriber() : undefined,[measurable,setSubscriber]);
   const motion=useAnimatedStyle(()=>{
     const sample=tipOffEdgeSample(phase.get(),width,height,radiusPx,edge);
-    return {opacity:sample.opacity*(dark ? .86 : .72),transform:[{translateX:sample.x-strip/2},{translateY:sample.y-1.25},{rotateZ:sample.angle+"deg"},{scaleX:sample.scale}]};
+    return {opacity:sample.opacity*(dark ? .86 : .72),transform:[{translateX:sample.x-strip/2},{translateY:sample.y-1},{rotateZ:sample.angle+"deg"},{scaleX:sample.scale}]};
   });
   return <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
     testID={`tip-off-${edge}-live-tracer`} onLayout={measure}
     style={[StyleSheet.absoluteFillObject,{borderRadius:radius,borderCurve:"continuous",overflow:"hidden"}]}>
-    {measurable ? <Animated.View style={[{position:"absolute",left:0,top:0,width:strip,height:2.5},motion]}>
+    {measurable ? <Animated.View style={[{position:"absolute",left:0,top:0,width:strip,height:2},motion]}>
       <LinearGradient colors={["transparent",tipOffOrange,"#FFDBCA",tipOffOrange,"transparent"]}
         locations={[0,.34,.5,.67,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
     </Animated.View> : null}
