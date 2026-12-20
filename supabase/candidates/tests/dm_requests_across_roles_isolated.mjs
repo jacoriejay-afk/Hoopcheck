@@ -18,6 +18,7 @@ try{
  await q(setup);
  await q(await file('../../migrations/20261219090000_dm1_basic_direct_messages.sql'));
  await q(await file('../dm_requests_across_roles_review_only.sql'));
+ await q(await file('../dm_request_expiry_cleanup_review_only.sql'));
  await q('update hoop_dm_private.config set enabled=true');
  await actor(E);
  await denied(req(B,true));
@@ -81,5 +82,24 @@ try{
  await q('reset role;set role anon');await denied(list());
  await q("reset role;select set_config('dm.session','yes',false);update hoop_dm_private.config set new_starts_hour=1;");
  await actor(E);await denied(req(C,true),'54000');
+ // The cleanup function is not callable by API roles and returns only a count.
+ await denied(value('select hoop_dm_private.purge_expired_requests()'));
+ await q('reset role; set role service_role');
+ await denied(value('select hoop_dm_private.purge_expired_requests()'));
+ await q('reset role; set role anon');
+ await denied(value('select hoop_dm_private.purge_expired_requests()'));
+ await q('reset role');
+ // Age a previously accepted request and non-accepted request; keep a fresh decline.
+ await db.query("update hoop_dm_private.requests set created_at=now()-interval '31 days' where id in ($1,$2)",[outgoing.request_id,blocked.request_id]);
+ await actor(C);
+ assert.deepEqual(await list(),[]);
+ await denied(respond(blocked.request_id,'accept'));
+ await q('reset role');
+ assert.equal(await value('select hoop_dm_private.purge_expired_requests()'),2);
+ assert.equal(await value('select hoop_dm_private.purge_expired_requests()'),0);
+ assert.equal(Number(await value('select count(*) from hoop_dm_private.requests')),1);
+ await actor(B);
+ assert.equal((await req(E)).conversation_id,empty);
+ assert.equal((await req(A,true)).kind,'unavailable');
  console.log('PASS: recruiter/player request, role-neutral access, pending privacy, replies only after consent, old-client fence, legacy, decline, block, caps and session rules');
 } finally {await db.close();}
