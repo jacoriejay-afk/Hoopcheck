@@ -43,6 +43,10 @@ test("photo destination opens accepted private threads and never auto-sends",()=
  assert.match(chat,/!cameraTicket\|\|row\.status==="accepted"/);
  assert.match(prepare,/selected\.status!=="accepted"/);
  assert.match(prepare,/verifyChatPeer[\s\S]*pendingMedia\.current=/);
+ assert.match(prepare,/cameraAttachmentScope\.current\.threadScope===threadScope/);
+ assert.match(prepare,/cameraAttachmentScope\.current\.cameraTicket===cameraTicket/);
+ assert.match(prepare,/if\(!active\(\)\)\{reportExpiry\(\);return;\}/);
+ assert.match(prepare,/This photo is no longer available/);
  assert.doesNotMatch(prepare,/sendAttachmentMessage|\.upload\(/);
  assert.match(composer,/Send in HoopChat/);
  assert.match(composer,/Share outside HoopCheck/);

@@ -42,7 +42,7 @@ import {chatControls} from "../../../lib/mobile-copy/chat-controls-copy";
 import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
 import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { AppState, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { Ionicons } from "@expo/vector-icons";
@@ -357,6 +357,8 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   const selectedRequestId = selected?.id;
   const selectedPeer=selected?peerId(selected):null;
   const threadScope = userId && opened && selected?.status==="accepted" && !offline ? JSON.stringify([userId,selected.id,mode]) : "";
+  const cameraAttachmentScope=useRef({threadScope,cameraTicket});
+  useLayoutEffect(()=>{cameraAttachmentScope.current={threadScope,cameraTicket};},[threadScope,cameraTicket]);
   const currentPage=!loading && threadScope && threadPage?.scope===threadScope ? threadPage : null;
   const currentThreadError=threadScope && threadError?.scope===threadScope ? threadError.message : "";
   const verifiedThreadRows = currentPage?.rows ?? EMPTY_THREAD_MESSAGES;
@@ -655,14 +657,21 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     if(!hoopChatAttachmentsEnabled||!cameraPhoto||!cameraTicket||!selected||selected.status!=="accepted"
       ||!opened||!currentPage||offline||sending||mutationLocked.current||pendingMedia.current)return;
     const revision=generation.current,thread=selected.id,peer=peerId(selected);
-    const active=()=>revision===generation.current&&authIdentity.current===userId&&focused.current
-      &&AppState.currentState==="active"&&cameraChatPhotoHandoff.read(cameraTicket,userId)===cameraPhoto;
-    if(!active())return;
+    const sameScope=()=>revision===generation.current&&authIdentity.current===userId&&focused.current
+      &&AppState.currentState==="active"&&cameraAttachmentScope.current.threadScope===threadScope
+      &&cameraAttachmentScope.current.cameraTicket===cameraTicket;
+    const active=()=>sameScope()&&cameraChatPhotoHandoff.read(cameraTicket,userId)===cameraPhoto;
+    const reportExpiry=()=>{
+      if(sameScope()&&!cameraChatPhotoHandoff.read(cameraTicket,userId)){
+        clearCameraTicket();setError(ft("This photo is no longer available. Open HoopCam to select it again."));
+      }
+    };
+    if(!active()){reportExpiry();return;}
     mutationLocked.current=true;setSending(true);setError("");
     let preview:ReturnType<typeof storyPhotoFile>|undefined;
     try{
       await withHoopChatDeadline(signal=>verifyChatPeer(userId,peer,signal));
-      if(!active())return;
+      if(!active()){reportExpiry();return;}
       const row=prepareAttachmentMessage({requestId:thread,senderId:userId,caption:draft.trim()?draft:undefined,
         descriptor:{mime:"image/jpeg",sizeBytes:cameraPhoto.byteLength},createId:randomUUID});
       preview=storyPhotoFile(cameraPhoto);
@@ -672,7 +681,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       setToolsScope(threadScope);
       clearCameraTicket();
     }catch{
-      if(revision===generation.current&&focused.current)setError(ft("Couldn’t attach the photo. Check the conversation and try again."));
+      if(sameScope())setError(ft("Couldn’t attach the photo. Check the conversation and try again."));
     }finally{preview?.dispose();mutationLocked.current=false;setSending(false);}
   }
   async function sendVoice(descriptor:{kind:"image"|"file"|"voice";mime:string;sizeBytes:number;durationMs?:number},uri:string){
