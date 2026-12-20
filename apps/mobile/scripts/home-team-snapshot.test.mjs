@@ -38,6 +38,6 @@ test("render fallback is owner/session-bound, cleared on sign-out, and never ren
  assert.match(provider,/owner&&identity\?\.owner===owner&&record&&sameHomeSnapshotIdentity\(identity,record\.identity\)/);
  assert.match(home,/if\(!account&&safeTeams!==null\)return [^\n]+teamsRail/);
  assert.match(home,/result\.window!=="medium"&&result\.window!=="long"/);
- assert.match(home,/key==="teams"&&value===null&&base\[key\]!=null/);
+ assert.match(home,/teams:teams===null&&base\.teams!=null\?base\.teams:teams/);
  assert.equal(home.match(/testID="home-offline-indicator"/g).length,1);
 });
