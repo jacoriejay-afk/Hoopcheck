@@ -39,19 +39,20 @@ export function waitForHoopCamForeground(isActive:()=>boolean,subscribe:(notify:
  if(signal.aborted)return Promise.resolve(false);
  if(isActive())return Promise.resolve(true);
  return new Promise<boolean>(resolve=>{
-  let stop:(()=>void)|undefined,settled=false;
+  const subscription:{stop?: ()=>void}={};
+  let settled=false;
   const finish=(value:boolean)=>{
    if(settled)return;
    settled=true;
    signal.removeEventListener("abort",cancel);
-   stop?.();
+   subscription.stop?.();
    resolve(value);
   };
   const cancel=()=>finish(false);
   const sync=()=>{if(signal.aborted)cancel();else if(isActive())finish(true);};
   signal.addEventListener("abort",cancel,{once:true});
-  stop=subscribe(sync);
-  if(settled)stop();
+  subscription.stop=subscribe(sync);
+  if(settled)subscription.stop();
   else sync();
  });
 }

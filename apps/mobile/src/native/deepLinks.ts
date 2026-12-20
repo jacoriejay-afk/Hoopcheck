@@ -147,7 +147,10 @@ export function nativeDestination(path: string): string {
       const tab = url.searchParams.get("tab");
       return "/notifications" + (tab === "chat" || tab === "requests" || tab === "activity" ? "?tab=" + tab : "");
     }
-    if (url.pathname === "/connections") return "/connections";
+    if (url.pathname === "/connections") {
+      const views=url.searchParams.getAll("view");
+      return views.length===1&&views[0]==="followers"?"/connections?view=followers":"/connections";
+    }
     if (url.pathname === "/reels") {
       const selection=reelRouteSelection(url.searchParams.getAll("post"));
       return selection.kind==="invalid"?"/feed":selection.kind==="post"?reelSharePath(selection.id)!:"/reels";

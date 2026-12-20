@@ -87,7 +87,9 @@ for(const scenario of ["queued inactive","load resolves inactive","leave while w
    assert.equal(views(),0,"never attach while suspended");
    if(scenario==="leave while waiting"){
     life.discard("same-clip",()=>events.push("discarded"));
-    await act(async()=>{screen.unmount();screen=undefined;change("active");});
+    await act(async()=>{screen.unmount();screen=undefined;});
+    // Resume only after React has committed the unmount and run its cleanup.
+    await act(async()=>{change("active");});
     assert.deepEqual(events,["discarded"],"cancelled wait must release the file without creating a player");
    }else{
     await act(async()=>{change("active");});
