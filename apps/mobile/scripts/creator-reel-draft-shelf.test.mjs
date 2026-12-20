@@ -44,7 +44,7 @@ const mock=()=>{
   fileMap.set(dir.path+"/clip.mp4",{size:12});
  };
  fileMap.set("source.mp4",{size:12});
- return {...api,seed,queue,switchTo:id=>{owner=id;token="session-b";},reads:()=>reads,copies:()=>copies};
+ return {...api,seed,queue,seedResumeCollision:()=>{const path="cache/hoopcam-resume-10000000-0000-4000-8000-"+String(seq+1).padStart(12,"0")+".mp4";fileMap.set(path,{size:31});return ()=>fileMap.get(path)?.size;},switchTo:id=>{owner=id;token="session-b";},reads:()=>reads,copies:()=>copies};
 };
 test("real shelf read exposes only measured source duration and actual save time, including after a second mount",async()=>{
  const f=mock();f.seed(A,{savedAtMs:now-4000,durationMs:5520});
@@ -113,4 +113,14 @@ test("Creator Studio routes exact draft selection to the editor; deletion needs 
  assert.match(shelf,/Alert.alert\("Delete this video draft\?"/);
  assert.match(shelf,/deletePrivateHoopCamDraft\(owner,current,id\)/);
  assert.doesNotMatch(shelf,/\.uri|publish\(/);
+});
+
+test("restore collision never deletes a pre-existing working clip or changes the saved draft",async()=>{
+ const f=mock();f.seed(A);
+ const existing=f.seedResumeCollision();
+ await assert.rejects(f.restore(A,()=>true,"legacy"),/unavailable/);
+ assert.equal(existing(),31);
+ assert.equal(f.copies(),0);
+ assert.equal((await f.list(A,()=>true))[0].id,"legacy");
+ assert.equal((await f.restore(A,()=>true,"legacy")).edit.caption,"private draft caption");
 });

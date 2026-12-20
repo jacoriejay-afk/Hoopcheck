@@ -126,8 +126,10 @@ export async function restorePrivateHoopCamDraft(owner:string,current:()=>boolea
   const {source,metadata}=row;
   if(!source||!metadata)throw unavailable();
   const target=new File(Paths.cache,"hoopcam-resume-"+randomUUID()+"."+metadata.extension);
+  // Never discard a pre-existing working file if a generated path collides.
+  // Only the path confirmed absent before this restore is eligible for cleanup.
+  if(target.exists)throw unavailable();
   try{
-   if(target.exists)throw unavailable();
    source.copy(target);
    const video=prepareCameraVideo(target.uri);
    if(video.size!==metadata.size)throw unavailable();

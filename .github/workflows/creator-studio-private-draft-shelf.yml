@@ -1,0 +1,33 @@
+name: Creator Studio private draft shelf fixture
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/creator-studio-private-draft-shelf.yml'
+      - 'apps/mobile/src/native/privateHoopCamDraft.ts'
+      - 'apps/mobile/src/native/creatorStudioPhaseOne.ts'
+      - 'apps/mobile/src/native/studioPublishedReels.ts'
+      - 'apps/mobile/scripts/creator-reel-draft-shelf.test.mjs'
+      - 'apps/mobile/scripts/creator-studio-phase-one.test.mjs'
+      - 'apps/mobile/scripts/studio-published-reels.test.mjs'
+      - 'apps/mobile/app/account.tsx'
+      - 'apps/mobile/app/account/creator-studio.tsx'
+      - 'apps/mobile/app/account/highlight-camera.tsx'
+      - 'apps/mobile/components/PrivateVideoCapture.tsx'
+      - 'apps/mobile/components/CreatorReelDraftShelf.tsx'
+      - 'apps/mobile/components/CreatorPublishedReels.tsx'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify owner-scoped drafts, collision safety and truthful publishing states
+        run: node --experimental-strip-types --test apps/mobile/scripts/creator-reel-draft-shelf.test.mjs apps/mobile/scripts/creator-studio-phase-one.test.mjs apps/mobile/scripts/studio-published-reels.test.mjs
