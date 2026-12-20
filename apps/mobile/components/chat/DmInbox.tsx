@@ -1,7 +1,6 @@
-import {useRef} from "react";
 import {Pressable,View} from "react-native";
 import {FlashList} from "@shopify/flash-list";
-import {ReanimatedSwipeable} from "react-native-gesture-handler";
+import {Swipeable} from "react-native-gesture-handler";
 import Animated,{useAnimatedStyle,useSharedValue,withSpring} from "react-native-reanimated";
 import {Ionicons} from "@expo/vector-icons";
 import type {DirectThread} from "../../../../lib/hoopchat/dm1-contract";
@@ -43,7 +42,6 @@ export function DmInbox({threads,owner,theme,requestCount,onOpenThread,onOpenReq
  onOpenThread:(id:string)=>void;onOpenRequests:()=>void;
  onThreadState:(id:string,patch:{pinned?:boolean;muted?:boolean;archived?:boolean;hidden?:boolean})=>void;footer?:React.ReactNode;
 }){
- const openSwipe=useRef<string|null>(null);
  const line={color:theme.foreground},mutedStyle={color:theme.muted};
  const header=requestCount>0?(
   <Pressable accessibilityRole="button" accessibilityLabel={"Message requests, "+requestCount+" waiting"} onPress={onOpenRequests} style={{flexDirection:"row",alignItems:"center",gap:10,minHeight:56,borderBottomColor:theme.border,borderBottomWidth:1}}>
@@ -56,15 +54,13 @@ export function DmInbox({threads,owner,theme,requestCount,onOpenThread,onOpenReq
   data={threads}
   keyExtractor={row=>row.id}
   ListHeaderComponent={header}
-  ListFooterComponent={footer??undefined}
+  ListFooterComponent={footer==null?undefined:<>{footer}</>}
   ListEmptyComponent={<Text style={{...mutedStyle,padding:14}}>No direct messages yet. Find a member to start a conversation.</Text>}
   renderItem={({item:row})=>{
    const delivery=row.last_message_sender_id===owner?deliveryState(row.last_message_at?{id:row.id,conversation_id:row.id,sender_id:owner,body:"",created_at:row.last_message_at,reply_to_id:null,check_count:0,checked_by_me:false}:null,null,{confirmed:true,receiptsAllowed:false}):null;
    const ticks=delivery==="read"?"✓✓":delivery==="delivered"?"✓✓":delivery==="sent"?"✓":null;
-   return <ReanimatedSwipeable
+   return <Swipeable
     friction={2} rightThreshold={40} overshootRight={false}
-    onSwipeableOpen={direction=>{if(direction==="right"&&openSwipe.current===row.id)onThreadState(row.id,{archived:true});}}
-    onSwipeableWillOpen={()=>{openSwipe.current=row.id;}}
     renderRightActions={()=><SwipeActions theme={theme} pinned={row.pinned} muted={row.muted}
      onPin={()=>onThreadState(row.id,{pinned:!row.pinned})} onMute={()=>onThreadState(row.id,{muted:!row.muted})}
      onArchive={()=>onThreadState(row.id,{archived:true})} onHide={()=>onThreadState(row.id,{hidden:true})}/>}>
@@ -82,6 +78,6 @@ export function DmInbox({threads,owner,theme,requestCount,onOpenThread,onOpenReq
      {ticks?<Text style={{color:delivery==="read"?theme.accentText:theme.muted,fontSize:12}}>{ticks}</Text>:null}
      {row.unread_count?<View style={{backgroundColor:theme.accentSurface,borderRadius:999,minWidth:22,alignItems:"center",paddingHorizontal:6,paddingVertical:2}}><Text style={{color:theme.foreground,fontWeight:"800",fontSize:12}}>{row.unread_count}</Text></View>:null}
     </Pressable>
-   </ReanimatedSwipeable>;
+   </Swipeable>;
   }}/>;
 }

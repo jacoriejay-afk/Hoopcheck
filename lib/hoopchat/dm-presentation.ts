@@ -88,3 +88,8 @@ export function mergeInboxStable(previous:DirectThread[],next:DirectThread[]):Di
 }
 /** Mount/remount shows plain server order. */
 export function applyOnNextVisit(rows:DirectThread[]):DirectThread[]{return [...rows];}
+
+/** FlashList v2 renders chronologically, starting at the bottom. Positive distance = earlier history. */
+export function readingEarlierMessages(contentHeight:number,viewportHeight:number,offsetY:number):boolean{
+ return Math.max(0,contentHeight-viewportHeight-offsetY)>240;
+}

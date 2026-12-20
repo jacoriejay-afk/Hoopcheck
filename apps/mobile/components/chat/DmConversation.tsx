@@ -1,12 +1,12 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {KeyboardAvoidingView,Linking,Platform,Pressable,TextInput,View} from "react-native";
-import {FlashList} from "@shopify/flash-list";
+import {FlashList,type FlashListRef} from "@shopify/flash-list";
 import {Swipeable} from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import {Ionicons} from "@expo/vector-icons";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {dmLinkParts,type DirectMessage} from "../../../../lib/hoopchat/dm1-contract";
-import {deliveryState,groupMessages,type DmBlock} from "../../../../lib/hoopchat/dm-presentation";
+import {deliveryState,groupMessages,readingEarlierMessages,type DmBlock} from "../../../../lib/hoopchat/dm-presentation";
 import type {useDirectMessages} from "../../../../lib/hoopchat/use-direct-messages";
 import type {EntryTheme} from "../../src/theme";
 import {Button,Input} from "../../src/primitives";
@@ -26,7 +26,7 @@ export function DmConversation({dm,owner,theme,client}:{
  dm:Dm;owner:string;theme:EntryTheme;client:SupabaseClient;
 }){
  const thread=dm.thread!;
- const listRef=useRef<{scrollToIndex:(args:{index:number;animated?:boolean})=>void;scrollToOffset:(args:{offset:number;animated?:boolean})=>void}|null>(null);
+ const listRef=useRef<FlashListRef<FlatItem>>(null);
  const [actionMessage,setActionMessage]=useState<DirectMessage|null>(null);
  const [reportStep,setReportStep]=useState(false),[reason,setReason]=useState("");
  const [showTextOnly,setShowTextOnly]=useState(false);
@@ -64,12 +64,11 @@ export function DmConversation({dm,owner,theme,client}:{
   }
   return items;
  },[blocks,dm.leaveOffIndex,dm.rows]);
- const invertedData=useMemo(()=>[...flat].reverse(),[flat]);
  const indexByMessageId=useMemo(()=>{
   const map=new Map<string,number>();
-  invertedData.forEach((item,index)=>{if(item.kind==="group")for(const message of item.block.messages)map.set(message.id,index);});
+  flat.forEach((item,index)=>{if(item.kind==="group")for(const message of item.block.messages)map.set(message.id,index);});
   return map;
- },[invertedData]);
+ },[flat]);
 
  useEffect(()=>{
   if(dm.rows.length>lastCount.current&&scrolledUp)setNewBelow(count=>count+(dm.rows.length-lastCount.current));
@@ -120,18 +119,18 @@ export function DmConversation({dm,owner,theme,client}:{
 
  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
   <View style={{flex:1}}>
-   <FlashList ref={listRef as never} inverted data={invertedData} keyExtractor={item=>item.key}
-    maintainVisibleContentPosition={{startRenderingFromBottom:true}}
-    onScroll={event=>{const up=event.nativeEvent.contentOffset.y>240;setScrolledUp(up);if(!up)setNewBelow(0);}}
+   <FlashList ref={listRef} data={flat} keyExtractor={item=>item.key}
+    maintainVisibleContentPosition={{startRenderingFromBottom:true,autoscrollToBottomThreshold:0.1}}
+    onScroll={event=>{const {contentSize,layoutMeasurement,contentOffset}=event.nativeEvent;const up=readingEarlierMessages(contentSize.height,layoutMeasurement.height,contentOffset.y);setScrolledUp(up);if(!up)setNewBelow(0);}}
     scrollEventThrottle={100}
-    ListFooterComponent={dm.hasEarlier?<View style={{alignItems:"center",marginVertical:8}}><Button secondary disabled={dm.older} onPress={()=>void dm.loadEarlier()}>Load earlier messages</Button></View>:null}
-    ListHeaderComponent={typingVisible?<View style={{alignSelf:"flex-start",backgroundColor:theme.surface,borderRadius:16,padding:12,marginBottom:8}}><TypingDots theme={theme}/></View>:null}
+    ListHeaderComponent={dm.hasEarlier?<View style={{alignItems:"center",marginVertical:8}}><Button secondary disabled={dm.older} onPress={()=>void dm.loadEarlier()}>Load earlier messages</Button></View>:null}
+    ListFooterComponent={typingVisible?<View style={{alignSelf:"flex-start",backgroundColor:theme.surface,borderRadius:16,padding:12,marginBottom:8}}><TypingDots theme={theme}/></View>:null}
     renderItem={({item})=>{
      if(item.kind==="day")return <View style={{alignItems:"center",marginVertical:8}}><Text style={{...muted,fontSize:12}}>{item.label}</Text></View>;
      if(item.kind==="unread")return <View style={{alignItems:"center",marginVertical:8,borderTopWidth:1,borderTopColor:theme.accentText,paddingTop:6}}><Text style={{color:theme.accentText,fontSize:12,fontWeight:"700"}}>New messages</Text></View>;
      return renderGroup(item.block);
     }}/>
-   {scrolledUp?<Pressable accessibilityRole="button" accessibilityLabel="Scroll to latest messages" onPress={()=>{listRef.current?.scrollToOffset({offset:0,animated:true});setNewBelow(0);}} style={{position:"absolute",right:14,bottom:10,backgroundColor:theme.accentSurface,borderRadius:999,paddingHorizontal:12,paddingVertical:8,flexDirection:"row",gap:6,alignItems:"center"}}>
+   {scrolledUp?<Pressable accessibilityRole="button" accessibilityLabel="Scroll to latest messages" onPress={()=>{void listRef.current?.scrollToEnd({animated:true});setNewBelow(0);}} style={{position:"absolute",right:14,bottom:10,backgroundColor:theme.accentSurface,borderRadius:999,paddingHorizontal:12,paddingVertical:8,flexDirection:"row",gap:6,alignItems:"center"}}>
      <Ionicons name="arrow-down" size={14} color={theme.foreground}/>
      {newBelow>0?<Text style={{...line,fontSize:12,fontWeight:"700"}}>{newBelow} new</Text>:null}
     </Pressable>:null}

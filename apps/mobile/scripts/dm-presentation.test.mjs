@@ -64,3 +64,12 @@ test("inbox merge never reshuffles existing rows and appends new rows at section
  assert.equal(merged[2].last_message_preview,"updated");
  assert.deepEqual(presentation.applyOnNextVisit([t3,t1]).map(row=>row.id),[t3.id,t1.id]);
 });
+
+
+test("chronological conversation: latest is the bottom, not offset zero",()=>{
+ assert.equal(presentation.readingEarlierMessages(1000,400,600),false);
+ assert.equal(presentation.readingEarlierMessages(1000,400,0),true);
+ assert.equal(presentation.readingEarlierMessages(1000,400,359),true);
+ assert.equal(presentation.readingEarlierMessages(1000,400,360),false);
+ assert.equal(presentation.readingEarlierMessages(300,400,0),false);
+});

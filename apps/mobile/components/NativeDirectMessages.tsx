@@ -88,7 +88,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
    {notice?<Text accessibilityLiveRegion="polite" style={line}>{notice}</Text>:null}
    {dm.requestNotice?<Text accessibilityLiveRegion="polite" style={line}>{dm.requestNotice}</Text>:null}
   </View>
-  {inThread&&online?<DmConversation key={dm.thread!.id} dm={dm} owner={owner} theme={theme} client={supabase}/>:null}
+  {inThread&&online&&active?<DmConversation key={dm.thread!.id} dm={dm} owner={owner} theme={theme} client={supabase}/>:null}
   {inThread&&!online?<View style={{padding:14}}><Text style={muted}>This conversation will reload when you reconnect.</Text></View>:null}
   {online&&active&&!inThread&&view==="requests"?<DmRequests requests={dm.requestsV2} theme={theme} busy={dm.busy} onAccept={item=>void dm.acceptRequest(item)} onDecline={item=>void dm.declineRequest(item)} onBlock={item=>void dm.blockRequest(item)}/>:null}
   {online&&active&&!inThread&&view==="settings"?(dm.privacy?<DmPrivacyPanel privacy={dm.privacy} theme={theme} onSave={patch=>void dm.savePrivacy(patch)}/>:<View style={{padding:14}}><Text style={muted}>Loading message settings…</Text></View>):null}
@@ -116,7 +116,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
   {inThread?<View style={{paddingHorizontal:14,paddingBottom:10}}>
    {online?<Button secondary disabled={dm.busy} onPress={()=>setSafety("block")}>Block member</Button>:null}
   </View>:null}
-  <Sheet open={Boolean(safety)&&online} onClose={()=>setSafety(null)} title={safety==="block"?"Block this member?":"Report conversation"}>
+  <Sheet open={Boolean(safety)&&online&&active} onClose={()=>setSafety(null)} title={safety==="block"?"Block this member?":"Report conversation"}>
    <View style={{padding:14,gap:12}}>{safety==="report"?<>
      <Text style={muted}>Your reason is sent to HoopCheck's report queue. Your message history is not attached.</Text><Input accessibilityLabel="Reason for report" value={reason} onChangeText={setReason} maxLength={450} multiline/>
     </>:<Text style={muted}>Neither account can send into this conversation after the block.</Text>}
