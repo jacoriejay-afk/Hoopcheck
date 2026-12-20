@@ -43,6 +43,9 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $chec
         OR (target_kind='fan' AND receiver.account_type::text='fan'))
       -- Missing preference rows use the existing settings/database default (in-app only).
       AND COALESCE(pref.notifications_enabled,true) IS TRUE
+      -- Profile account settings also expose a separate new-follower opt-out.
+      -- Honor the schema/UI default when the key is absent; malformed values fail closed.
+      AND COALESCE(receiver.notification_preferences->'new_follower','true'::jsonb)='true'::jsonb
       AND NOT EXISTS (SELECT 1 FROM public.user_blocks b
         WHERE (b.blocker_id=actor AND b.blocked_id=recipient) OR (b.blocker_id=recipient AND b.blocked_id=actor))
       AND NOT EXISTS (SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id IN (actor, recipient))
