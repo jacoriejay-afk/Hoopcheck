@@ -34,7 +34,9 @@ test("comments keep their rows during paging and have one request per post",()=>
   assert.match(feed,/\{commentThread\}/);
   assert.match(feed,/\{post \? <View testID="feed-comment-thread"/);
   assert.match(feed,/const CommentTextInput = Platform\.OS === "web" \? TextInput : BottomSheetTextInput/);
-  assert.match(feed,/<CommentTextInput editable=\{canWrite\}/);
+  assert.match(feed,/const commentDraftWritable=canWrite&&!draftLimitReached&&\(draftStorageStatus==="ready"\|\|draftStorageStatus==="write-error"\);/);
+  assert.match(feed,/<CommentTextInput editable=\{commentDraftWritable\}/);
+  assert.match(feed,/if\(!uid\|\|!commentDraftWritable\|\|!viewer\.current\.focused\|\|!viewer\.current\.canRead\|\|viewer\.current\.uid!==uid\|\|viewer\.current\.scope!==scope\)return;/);
   assert.match(feed,/const commentPost=commentPanel\?\.scope===scope&&canRead&&blocksVerified&&!reels\?displayPosts\.find/);
   assert.match(feed,/const checkPost=commentPost\?\.id/);
   assert.match(feed,/useCommentChecks\(supabase,"hoopfeed",uid,checkPost,checkRows\.map/);
