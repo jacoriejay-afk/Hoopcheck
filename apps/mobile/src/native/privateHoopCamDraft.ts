@@ -33,67 +33,124 @@ function parseManifest(value:unknown,owner:string):Manifest{
  if(m.version!==1||m.owner!==owner||!["mp4","mov"].includes(m.extension)||!Number.isSafeInteger(m.size)||m.size<1||m.size>50*1024*1024)throw unavailable();
  return {version:1,owner,extension:m.extension,size:m.size,edit:validateHoopCamEdit(m.edit),savedAtMs:savedTime(m.savedAtMs)??undefined,durationMs:clipDuration(m.durationMs)??undefined};
 }
-/** Explicit local cache save. Never grants publication permission or saves consent.
- * An existing saved draft must be deleted explicitly before another is saved. */
+const MAX_DRAFTS=5;
+const LEGACY_DRAFT="legacy";
+export function isPrivateHoopCamDraftId(id:unknown):id is string{
+ return id===LEGACY_DRAFT||typeof id==="string"&&validOwner(id)&&id===id.toLowerCase();
+}
+type DraftFolder={id:string;dir:Directory};
+export type PrivateHoopCamDraftItem=PrivateHoopCamDraftSummary&{id:string;unavailable?:true};
+function draftFolders(owner:string):DraftFolder[]{
+ const root=folder(owner);
+ if(!root.exists)return [];
+ const entries:DraftFolder[]=[];
+ if(["draft.json","clip.mp4","clip.mov"].some(name=>new File(root,name).exists))entries.push({id:LEGACY_DRAFT,dir:root});
+ const collection=new Directory(root,"collection");
+ if(collection.exists){
+  for(const dir of collection.list()){
+   if(dir instanceof Directory&&dir.name!==LEGACY_DRAFT&&isPrivateHoopCamDraftId(dir.name))entries.push({id:dir.name,dir});
+  }
+ }
+ if(entries.length>MAX_DRAFTS)throw unavailable();
+ return entries;
+}
+async function readFolder(entry:DraftFolder,owner:string){
+ const manifest=new File(entry.dir,"draft.json");
+ if(!manifest.exists||manifest.size<1||manifest.size>65536)throw unavailable();
+ const metadata=parseManifest(JSON.parse(await readWithDeadline(()=>manifest.text())),owner);
+ const source=new File(entry.dir,"clip."+metadata.extension);
+ if(!source.exists||source.size!==metadata.size)throw unavailable();
+ const summary:PrivateHoopCamDraftItem={id:entry.id,savedAtMs:metadata.savedAtMs??savedTime(manifest.modificationTime),durationMs:metadata.durationMs??null};
+ return {entry,metadata,source,summary};
+}
+async function listFolders(owner:string){
+ const entries=await Promise.all(draftFolders(owner).map(async entry=>{
+  try{return await readFolder(entry,owner);}
+  catch{return {entry,metadata:null,source:null,summary:{id:entry.id,savedAtMs:null,durationMs:null,unavailable:true as const}};}
+ }));
+ return entries.sort((a,b)=>(b.summary.savedAtMs??0)-(a.summary.savedAtMs??0)||a.entry.id.localeCompare(b.entry.id));
+}
+async function sameSession(owner:string,token:string,current:()=>boolean){
+ if(!token||await verify(owner,current)!==token)throw unavailable();
+}
+/** Explicit cache-only save. Up to five independent, owner-scoped clips.
+ * No media paths or publication consent are returned to the shelf. */
 export async function savePrivateHoopCamDraft(owner:string,uri:string,edit:HoopCamEdit,current:()=>boolean,durationMs?:number){
  return exclusive(owner,async()=>{
-  await verify(owner,current);
-  const video=prepareCameraVideo(uri),dir=folder(owner);
+  const token=await verify(owner,current);
+  const video=prepareCameraVideo(uri);
+  if(draftFolders(owner).length>=MAX_DRAFTS)throw Error("Five HoopCam drafts are saved. Delete a selected draft before saving another.");
+  const id=randomUUID().toLowerCase();
+  if(!isPrivateHoopCamDraftId(id)||id===LEGACY_DRAFT)throw unavailable();
+  const dir=new Directory(folder(owner),"collection",id);
   const metadata=parseManifest({version:1,owner,extension:video.type==="video/mp4"?"mp4":"mov",size:video.size,edit,savedAtMs:Date.now(),durationMs},owner);
-  if(dir.exists)throw Error("A saved HoopCam draft already exists. Delete it before saving another.");
+  if(dir.exists)throw unavailable();
   let created=false;
   try{
+   await sameSession(owner,token,current);
    dir.create({intermediates:true});created=true;
    const target=new File(dir,"clip."+metadata.extension);
    new File(uri).copy(target);
    if(!target.exists||target.size!==video.size)throw unavailable();
-   await verify(owner,current);
+   await sameSession(owner,token,current);
    const manifest=new File(dir,"draft.json");manifest.create();manifest.write(JSON.stringify(metadata));
-   await verify(owner,current);
+   await sameSession(owner,token,current);
+   return id;
   }catch(error){if(created){try{dir.delete();}catch{/* Incomplete drafts cannot be resumed. */}}throw error;}
  });
 }
-/** Read metadata only; never expose a saved path, overlay text or a video handle. */
-export async function readPrivateHoopCamDraftSummary(owner:string,current:()=>boolean):Promise<PrivateHoopCamDraftSummary|null>{
+/** Metadata-only list. The legacy single draft remains readable as its own item. */
+export async function readPrivateHoopCamDraftSummaries(owner:string,current:()=>boolean):Promise<PrivateHoopCamDraftItem[]>{
  return exclusive(owner,async()=>{
   const token=await verify(owner,current);
-  if(!token)throw unavailable();
-  const dir=folder(owner);if(!dir.exists)return null;
-  const manifest=new File(dir,"draft.json");
-  if(!manifest.exists||manifest.size<1||manifest.size>65536)throw unavailable();
-  const metadata=parseManifest(JSON.parse(await readWithDeadline(()=>manifest.text())),owner);
-  const source=new File(dir,"clip."+metadata.extension);
-  if(!source.exists||source.size!==metadata.size)throw unavailable();
-  const savedAtMs=metadata.savedAtMs??savedTime(manifest.modificationTime);
-  if(await verify(owner,current)!==token)throw unavailable();
-  return {savedAtMs,durationMs:metadata.durationMs??null};
+  const entries=await listFolders(owner);
+  await sameSession(owner,token,current);
+  return entries.map(row=>row.summary);
  });
 }
-/** Restore an independent working copy. Leaving the editor cannot delete the saved clip. */
-export async function restorePrivateHoopCamDraft(owner:string,current:()=>boolean){
+/** Compatibility for callers expecting a single summary, with no generated ID. */
+export async function readPrivateHoopCamDraftSummary(owner:string,current:()=>boolean):Promise<PrivateHoopCamDraftSummary|null>{
+ const [draft]=await readPrivateHoopCamDraftSummaries(owner,current);
+ if(draft?.unavailable)throw unavailable();
+ return draft?{savedAtMs:draft.savedAtMs,durationMs:draft.durationMs}:null;
+}
+/** Restore an independent working copy. A selected ID never falls back to another clip. */
+export async function restorePrivateHoopCamDraft(owner:string,current:()=>boolean,id?:string){
  return exclusive(owner,async()=>{
-  await verify(owner,current);
-  const dir=folder(owner);if(!dir.exists)return null;
-  const manifest=new File(dir,"draft.json");
-  if(!manifest.exists||manifest.size<1||manifest.size>65536)throw unavailable();
-  const metadata=parseManifest(JSON.parse(await readWithDeadline(()=>manifest.text())),owner);
-  const source=new File(dir,"clip."+metadata.extension);
-  if(!source.exists||source.size!==metadata.size)throw unavailable();
-  await verify(owner,current);
+  const token=await verify(owner,current);
+  if(id!==undefined&&!isPrivateHoopCamDraftId(id))throw unavailable();
+  const entries=await listFolders(owner);
+  const row=id===undefined?entries.find(item=>item.metadata!==null):entries.find(item=>item.entry.id===id);
+  await sameSession(owner,token,current);
+  if(!row){if(id===undefined&&entries.length)throw unavailable();return null;}
+  const {source,metadata}=row;
+  if(!source||!metadata)throw unavailable();
   const target=new File(Paths.cache,"hoopcam-resume-"+randomUUID()+"."+metadata.extension);
   try{
    if(target.exists)throw unavailable();
    source.copy(target);
    const video=prepareCameraVideo(target.uri);
    if(video.size!==metadata.size)throw unavailable();
-   await verify(owner,current);
+   await sameSession(owner,token,current);
    return {uri:video.uri,edit:metadata.edit};
   }catch(error){discardCameraFile(target.uri);throw error;}
  });
 }
-export async function deletePrivateHoopCamDraft(owner:string,current:()=>boolean){
+/** A multi-draft deletion must name the exact item; no bulk/implicit deletion. */
+export async function deletePrivateHoopCamDraft(owner:string,current:()=>boolean,id?:string){
  return exclusive(owner,async()=>{
-  await verify(owner,current);
-  const dir=folder(owner);if(dir.exists)dir.delete();
+  const token=await verify(owner,current);
+  if(id!==undefined&&!isPrivateHoopCamDraftId(id))throw unavailable();
+  const entries=draftFolders(owner);
+  if(id===undefined&&entries.length>1)throw Error("Choose the draft to delete in Creator Studio.");
+  const row=id===undefined?entries[0]:entries.find(item=>item.id===id);
+  await sameSession(owner,token,current);
+  if(!row)return;
+  if(row.id===LEGACY_DRAFT){
+   // The legacy draft is at the owner root; never remove the new collection.
+   for(const name of ["clip.mp4","clip.mov","draft.json"]){
+    const file=new File(row.dir,name);if(file.exists)file.delete();
+   }
+  }else row.dir.delete();
  });
 }
