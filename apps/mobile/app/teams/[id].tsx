@@ -1,3 +1,5 @@
+import { directoryClubFacts, directoryLeagueId, directoryWebsite } from "../../../../lib/directory/profile-facts";
+import { openDirectoryWebsite } from "../../src/native/openDirectoryWebsite";
 import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { teamReviewEligibilityMessage, teamReviewEligibilityStep, type TeamReviewEligibility } from "../../../../lib/career/team-review-eligibility";
@@ -111,6 +113,7 @@ export default function TeamDetailScreen() {
     return () => { alive=false;controller.abort();clearTimeout(deadline); };
   },[id,owner,offline,focused,reviewScope,account?.user.accountType,account?.tier,tab]);
 
+  const leagueId=directoryLeagueId(currentTeam?.league_id), website=directoryWebsite(currentTeam?.website);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
       <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: headerInset, paddingBottom: 100 }]}>
@@ -128,8 +131,9 @@ export default function TeamDetailScreen() {
               <ClubPlayerReviews onOpen={()=>setPanel({id,value:"Reviews"})}/>
               <Button secondary onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"men",teamId:currentTeam.id}})}>Pre-Sign Check for this club</Button>
               <NativeClubClaim key={"claim:men:"+currentTeam.id} teamId={currentTeam.id} directory="men"/>
-            <DetailFacts label="Club details" facts={[{label:"League",value:currentTeam.league_name},
-              {label:"Location",value:[currentTeam.city,currentTeam.country].filter(Boolean).join(", ")}]}/>
+            <DetailFacts label="Club details" facts={directoryClubFacts(currentTeam)}/>
+            {leagueId ? <Button secondary onPress={()=>router.push({pathname:"/leagues/[id]",params:{id:leagueId}})}>Open league profile</Button> : null}
+            {website ? <Button secondary onPress={()=>void openDirectoryWebsite(website)}>Open website</Button> : null}
             {scopedFanMembershipEnabled ? <ScopedFanGroupMembership directory="men" clubId={currentTeam.id} /> : <Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: currentTeam.id } })}>Club fan group</Button>}
             <View style={styles.notice}><Text style={styles.noticeTitle}>Before you sign</Text><Text style={styles.body}>Directory details are informational and may change. Confirm the team's identity, contract terms, salary, housing, insurance and payment schedule directly using independently verified contacts.</Text></View>
             </> : null}

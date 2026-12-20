@@ -12,11 +12,11 @@ import { NativeAccountProvider } from "../src/native/useNativeAccount";
 import { useFonts } from "expo-font";
 import { Ionicons } from "@expo/vector-icons";
 import { supportTopic } from "../src/native/supportTopic";
-import { rememberDestination, takeDestination } from "../src/native/pendingDestination";
+import { hasPendingDestination, rememberDestination, takeDestination } from "../src/native/pendingDestination";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
-import { AppState, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { StartupWelcomeContext } from "../src/native/startupWelcome";
 import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
@@ -40,7 +40,7 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { backgroundTimestampKey, isRestorablePrimaryRoute, primaryRouteAfterColdStart } from "../src/native/foregroundHomeReset";
+import { backgroundTimestampKey, createForegroundHomeReset, foregroundHomeResetSuspended, isRestorablePrimaryRoute, primaryRouteAfterColdStart, sameForegroundHomeScope } from "../src/native/foregroundHomeReset";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -100,28 +100,49 @@ function RootLayout() {
   const resumeParamsKey = JSON.stringify(routeParams);
   useLayoutEffect(() => {
     const previous = resumeState.current;
+    const owner = sessionReady && !session.error && !session.pendingSocialSignup ? session.userId : null;
     resumeState.current = {
-      owner: sessionReady && !session.error && !session.pendingSocialSignup ? session.userId : null,
+      owner,
       pathname,
-      routeVersion: previous.routeVersion + (previous.pathname !== pathname || previous.paramsKey !== resumeParamsKey ? 1 : 0),
+      routeVersion: previous.routeVersion + (previous.owner !== owner || previous.pathname !== pathname || previous.paramsKey !== resumeParamsKey ? 1 : 0),
       paramsKey: resumeParamsKey,
     };
   }, [pathname, resumeParamsKey, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
   useEffect(() => {
     if (Platform.OS === "web") return;
     let backgroundOwner: string | null = null;
+    let cancelReset: (() => void) | undefined;
+    const resetEpisode=createForegroundHomeReset();
+    const snapshot=()=>({...resumeState.current, blocked:hasPendingDestination()||foregroundHomeResetSuspended()});
+    const inbound = Linking.addEventListener("url", () => {
+      // Expo Router owns the link. Cancel even if it targets the same pathname.
+      resumeState.current = {...resumeState.current, routeVersion:resumeState.current.routeVersion+1};
+      cancelReset?.();
+    });
     const subscription = AppState.addEventListener("change", state => {
-      const current = resumeState.current;
+      const current = snapshot();
       const now = Date.now();
-      if (state === "background" && current.owner && !backgroundOwner) {
-        backgroundOwner = current.owner;
-        void AsyncStorage.setItem(backgroundTimestampKey(backgroundOwner), String(now)).catch(() => {});
+      const shouldReset = resetEpisode(state, now, current);
+      if (state === "background" && !backgroundOwner) {
+        cancelReset?.();
+        if(current.owner && !current.blocked) {
+          backgroundOwner = current.owner;
+          void AsyncStorage.setItem(backgroundTimestampKey(backgroundOwner), String(now)).catch(() => {});
+        }
       } else if (state === "active" && backgroundOwner) {
         void AsyncStorage.removeItem(backgroundTimestampKey(backgroundOwner)).catch(() => {});
         backgroundOwner = null;
       }
+      if (shouldReset) {
+        // Let the normal link/navigation update commit first; don't replay startup.
+        cancelReset = afterStartupFrame(requestAnimationFrame,cancelAnimationFrame,() => {
+          if (AppState.currentState !== "active" || !sameForegroundHomeScope(current,snapshot()) ||
+              !navigation.isReady() || !navigation.getRootState()?.routeNames.includes("dashboard")) return;
+          navigation.resetRoot({ index:0, routes:[{name:"dashboard"}] });
+        });
+      }
     });
-    return () => subscription.remove();
+    return () => { cancelReset?.(); inbound.remove(); subscription.remove(); };
   }, [navigation]);
 
   useEffect(() => {

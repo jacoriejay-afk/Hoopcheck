@@ -31,7 +31,8 @@ export default function TeamProfileHero({
   level, seasonLabel, gender = "mens", claimed = false, className = "", onFollowerCountChange, onOpenFanGroup,
 }: TeamProfileHeroProps) {
   const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase();
-  const accent = gender === "womens" ? "#f472b6" : "#f97316";
+  // A directory division is not evidence of a club palette. Keep actions HoopCheck orange.
+  const accent = "#FF5A1F";
   return (
     <section
       className={`hc-team-look-hero ${className}`}
@@ -40,7 +41,7 @@ export default function TeamProfileHero({
       style={{
         position: "relative", overflow: "hidden", isolation: "isolate",
         borderRadius: 24, border: "1px solid rgba(255,255,255,.16)", padding: "clamp(16px, 3vw, 36px)",
-        color: "#fff", background: `linear-gradient(125deg, #111827, ${gender === "womens" ? "#4b1538" : "#54240e"} 65%, #10131a)`, backgroundColor: "#111827",
+        color: "#fff", background: "linear-gradient(125deg, #171717, #262626 65%, #101010)", backgroundColor: "#111827",
         minHeight: 220,
       }}
     >
@@ -64,7 +65,7 @@ export default function TeamProfileHero({
       <div className="hc-team-hero-actions" style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginTop:16}}>
         <DirectoryCorrectionLink kind={gender==="womens"?"womens":"teams"} id={teamId}/>
         <FollowButton targetType="team" targetId={teamId} variant="club" showCount={false} showNotifications={false} onCountChange={onFollowerCountChange} />
-        <a className="btn hc-team-hero-fan-link" href="#fan-hq" onClick={onOpenFanGroup} style={{display:"inline-flex",alignItems:"center",justifyContent:"center",minHeight:44,padding:"11px 18px",borderRadius:12,background:accent,color:"var(--hc-button-primary-fg)",fontWeight:800,textDecoration:"none"}} aria-label={"Open " + name + " official club fan group"}>Club Fan Group</a>
+        <a className="btn hc-team-hero-fan-link" href="#fan-hq" onClick={onOpenFanGroup} style={{display:"inline-flex",alignItems:"center",justifyContent:"center",minHeight:44,padding:"11px 18px",borderRadius:12,background:accent,color:"#17120F",fontWeight:800,textDecoration:"none"}} aria-label={"Open " + name + " official club fan group"}>Club Fan Group</a>
       </div>
     </section>
   );

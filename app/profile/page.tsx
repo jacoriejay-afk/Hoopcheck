@@ -55,6 +55,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [postingStreak, setPostingStreak] = useState(0);
   const [canManageJourney, setCanManageJourney] = useState(false);
+  const [careerShareOwner,setCareerShareOwner]=useState<string|null>(null);
   const [loadError, setLoadError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [section, setSection] = useState<ProfileSection>("about");
@@ -130,13 +131,13 @@ export default function ProfilePage() {
   // Use provider-aware effective entitlements for Stripe and Apple, not a Stripe-only subscription read.
   useEffect(() => {
     let active = true;
-    setCanManageJourney(false);
+    setCanManageJourney(false);setCareerShareOwner(null);
     if (p?.id && p.account_type === "player") {
       void getEffectiveMembership(p.id).then(({ data, error }) => {
-        if (active && !error) setCanManageJourney(getHoopCheckEntitlements({
-          accountType: p.account_type,
-          subscription: data,
-        }).canUseProPassport);
+        if (!active || error) return;
+        const entitlements=getHoopCheckEntitlements({accountType:p.account_type,subscription:data});
+        setCanManageJourney(entitlements.canUseProPassport);
+        if(entitlements.canWriteHoopFeed)setCareerShareOwner(p.id);
       }).catch(() => { if (active) setCanManageJourney(false); });
     }
     return () => { active = false; };
@@ -230,7 +231,7 @@ export default function ProfilePage() {
         <div className="hc-profile-tab-content" hidden={section !== "career"}>
 
         {p.account_type === "player" && <div className="hc-profile-passport-anchor">
-          <PlayerJourney playerId={p.id} isOwnProfile={true} canManage={canManageJourney}
+          <PlayerJourney playerId={p.id} isOwnProfile={true} canManage={canManageJourney} canShareCareer={careerShareOwner===p.id}
             playerName={name} verifiedPlayer={p.player_verified === true} />
         </div>}
         <div id={p.account_type === "player" ? "identity-passport" : "career-passport"} className="hc-profile-identity-passport">

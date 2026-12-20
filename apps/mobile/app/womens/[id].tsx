@@ -1,3 +1,5 @@
+import { directoryClubFacts, directoryLeagueId, directoryWebsite } from "../../../../lib/directory/profile-facts";
+import { openDirectoryWebsite } from "../../src/native/openDirectoryWebsite";
 import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { nativeCareerClaimsEnabled } from "../../src/native/careerClaims";
 import { teamReviewEligibilityMessage, teamReviewEligibilityStep } from "../../../../lib/career/team-review-eligibility";
@@ -82,6 +84,7 @@ export default function WomensTeamScreen() {
     return () => { active = false; controller.abort(); };
   }, [id, revision, refresh, offline, authRevision]);
   const permissions = access && access.id === id && !offline ? access.value : null;
+  const leagueId=directoryLeagueId(current?.league_id), website=directoryWebsite(current?.website);
   const text = { color: theme.foreground };
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
@@ -100,9 +103,10 @@ export default function WomensTeamScreen() {
           <NativeClubClaim key={"claim:women:"+current.id} teamId={current.id} directory="women"/>
           <WomensClaimHandoff key={current.id} teamId={current.id} />
           <ScopedFanGroupMembership directory="women" clubId={current.id}/>
-          <DetailFacts label="Club details" facts={[{label:"League",value:current.league_name},
-            {label:"Location",value:[current.city,current.country].filter(Boolean).join(", ")}]}/>
-          {current.league_id ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/womens/leagues/[id]", params: { id: current.league_id! } })} style={touch}><Text style={link}>Open league profile</Text></Pressable> : null}
+          <DetailFacts label="Club details" facts={directoryClubFacts(current)}/>
+          {leagueId ? <Button secondary onPress={()=>router.push({pathname:"/womens/leagues/[id]",params:{id:leagueId}})}>Open league profile</Button> : null}
+          {website ? <Button secondary onPress={()=>void openDirectoryWebsite(website)}>Open website</Button> : null}
+          <GlassCard style={{gap:6}}><Text accessibilityRole="header" style={{...theme.type.section,...text}}>Before you sign</Text><Text style={text}>Directory details can change. Confirm the team’s identity, contract terms and payment schedule through independently verified contacts.</Text></GlassCard>
         </> : null}
         {tab === "Stats" ? <>
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
