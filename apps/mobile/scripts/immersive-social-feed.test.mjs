@@ -44,7 +44,8 @@ test("comments keep their rows during paging and have one request per post",()=>
   const sheet=read("../components/Sheet.tsx");
   assert.match(sheet,/enablePanDownToClose=\{canDrag\}/);
   assert.match(sheet,/enableContentPanningGesture=\{false\}/);
-  assert.match(feed,/page\.rows\.length\?page\.offset:0/);
+  assert.match(feed,/loadComments\(post\.id,page\.retryOffset\?\?0\)/);
+  assert.match(feed,/loadComments\(post\.id, page\.offset \+ 50\)/);
 });
 test("HoopGroups timeline keeps reply and safety actions gated on approved posts",()=>{
   const groups=read("../components/HoopGroupsChannels.tsx");
