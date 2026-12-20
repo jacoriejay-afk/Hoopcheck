@@ -103,10 +103,10 @@ test("session rotation during write rolls back only the new clip; during delete 
 });
 test("Creator Studio routes exact draft selection to the editor; deletion needs a confirmation and named draft",async()=>{
  const [shelf,route,capture]=await Promise.all(["../components/CreatorReelDraftShelf.tsx","../app/account/highlight-camera.tsx","../components/PrivateVideoCapture.tsx"].map(path=>readFile(new URL(path,import.meta.url),"utf8")));
- assert.match(shelf,/pathname:"\/account\/highlight-camera",params:\{draft:"1",draftId:draft.id\}/);
+ assert.match(shelf,/pathname:"\/account\/highlight-camera",params:\{draft:"1",draftId:draft.id,reelDraft:"1"\}/);
  assert.match(route,/draft==="1" && story===undefined && fromFeed===undefined/);
  assert.match(route,/isPrivateHoopCamDraftId\(draftId\)\?draftId:"invalid"/);
- assert.match(route,/<PrivateVideoCapture purpose="highlight" direct fromFeed=/);
+ assert.match(route,/<PrivateVideoCapture purpose="highlight" direct reelDraft=.*fromFeed=/);
  assert.match(capture,/current\(generation.current\)\)return;\s*attemptedDraftResume.current=true;\s*void draftAction\("restore"\)/);
  assert.match(capture,/if\(!valid\(\)\|\|draft.current\)\{discardCameraFile\(restored.uri\);return;\}/);
  assert.match(capture,/restorePrivateHoopCamDraft\(owner,valid,selectedDraftId\)/);

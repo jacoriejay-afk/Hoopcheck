@@ -17,11 +17,13 @@ test("actual terminal states stay distinct without inventing a rejected reason",
  assert.equal(studioQueueReply({...row,state:"eligible"}).label,"Ready to submit");
 });
 
-test("studio keeps identity anchored and the private work is entered from the profile",()=>{
- const profile=readFileSync(new URL("../app/account.tsx",import.meta.url),"utf8");
- const studio=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
- assert.match(profile,/testID="profile-creator-studio-entrance"[^\n]*router.push\("\/account\/creator-studio"\)/);
- assert.ok(studio.indexOf("<CreatorStudioIdentity owner=")<studio.indexOf("<CreatorStudioContent owner="));
- assert.match(studio,/<CreatorReelDraftShelf key=\{owner\} owner=\{owner\}/);
- assert.match(studio,/<CreatorPublishedReels key=\{owner\} owner=\{owner\} active=\{active\} offline=\{offline\} canRead=\{canRead\}/);
+test("Studio keeps one Create path and both grids; showcase editing belongs to Profile",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ const profile=read("../app/account.tsx"),studio=read("../app/account/creator-studio.tsx"),edit=read("../app/account/edit.tsx");
+ assert.match(profile,/testID="profile-creator-studio-entrance"/);
+ assert.match(edit,/router.push\("\/account\/creator-showcase"\)/);
+ assert.doesNotMatch(studio,/CreatorStudioIdentity|Reopen Studio|Back to Studio|Create a post/);
+ assert.match(studio,/<CreatorReelDraftShelf key=\{localOwner\} owner=\{localOwner\}/);
+ assert.match(studio,/<CreatorPublishedReels owner=\{localOwner\} active=\{active\} offline=\{offline\}/);
+ assert.match(studio,/security.phase==="ready"\?security.owner:null/);
 });

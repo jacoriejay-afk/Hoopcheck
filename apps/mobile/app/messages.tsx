@@ -227,7 +227,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
           (async()=>serverInboxEnabled?await readServerInbox(supabase,user.id,header,signal,serverQuery.current,mode,cursorStack.current.at(-1)??null,blockedIds):{...(await readChatInbox(supabase,user.id,header,signal,inboxPages.current,blockedIds)),next:null})(),
           resolveLink&&threadHint?readLinkedChatThread(supabase,user.id,threadHint,blockedIds,header,signal):null,
         ]);
-        const rows=inbox.rows;
+        const rows=inbox.rows.filter(row=>row.requester_id.toLowerCase()!==row.player_id.toLowerCase());
         if(resolveLink){
           const index=rows.findIndex(row=>row.id===threadHint);
           if(index>=0)rows.splice(index,1);
@@ -786,7 +786,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
           <Pressable accessibilityRole="button" accessibilityLabel={words.back} disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}}
             style={({pressed})=>({width:44,height:44,borderRadius:22,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1})}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-forward":"chevron-back"} size={21} color={theme.accentText}/></Pressable>
           <ProfileAvatar name={name(selected)} url={publicAvatar(selected)} size={compactThread?30:39}/>
-          <View style={{flex:1,minWidth:0,gap:2}}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Text accessibilityRole="header" numberOfLines={2} style={{flexShrink:1,minWidth:0,color:theme.foreground,...type("name",name(selected))}}>{name(selected)}</Text>{contacts[peerId(selected)]?.player_verified===true?<Ionicons name="checkmark-circle" size={16} accessibilityLabel={ft("Verified player")} color={theme.accentText}/>:null}</View><Text numberOfLines={1} style={{color:theme.muted,...type("label",words.privateChat)}}>{selected.status==="accepted"?words.privateChat:ft("Contact requests")}</Text></View>
+          <View style={{flex:1,minWidth:0,gap:2}}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Text accessibilityRole="header" numberOfLines={2} style={{flexShrink:1,minWidth:0,color:theme.foreground,...type("name",name(selected))}}>{name(selected)}</Text>{contacts[peerId(selected)]?.player_verified===true?<Ionicons name="checkmark-circle" size={16} accessibilityLabel={ft("Verified player")} color={theme.accentText}/>:null}</View></View>
           {threadScope?<Pressable accessibilityRole="button" accessibilityLabel={copy.customize} accessibilityState={{expanded:lookOpen}}
             onPress={()=>{Keyboard.dismiss();setSettingsScope("");setToolsScope("");setAppearancePanel(lookOpen?null:threadScope);haptic("tab");}} style={({pressed})=>({width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:lookOpen||pressed?theme.accentSurface:"transparent"})}>
             <Ionicons accessible={false} name="color-palette-outline" size={21} color={theme.accentText}/>
@@ -844,10 +844,10 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       footer={<View style={{gap:8}}>
 
         {forwardSelection?.scope===threadScope&&currentPage?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Choose forward recipient</Text><Text style={{color:theme.muted}}>Only your own plain text is copied into a draft. Review it before sending.</Text><Button secondary disabled={sending} onPress={()=>setForwardSelection(null)}>Cancel</Button>{forwardDestinations(visibleThreads,userId,selected.id).map(row=><Button secondary key={row.id} disabled={sending||offline} onPress={()=>void forwardTo(row.id)}>{name(row)}</Button>)}</View>:null}
-        {selected.status==="pending"&&selected.player_id===userId?<View style={{gap:8}}><Text style={{color:theme.muted}}>Approve this request to unlock messaging.</Text><Button disabled={sending||offline} onPress={()=>void respond("accepted")}>{copy.accept}</Button><Button secondary disabled={sending||offline} onPress={()=>void respond("rejected")}>{groupAccessText(language,"Decline")}</Button></View>:null}
+        {selected.status==="pending"&&selected.player_id===userId?<View style={{gap:8}}><Button disabled={sending||offline} onPress={()=>void respond("accepted")}>{copy.accept}</Button><Button secondary disabled={sending||offline} onPress={()=>void respond("rejected")}>{groupAccessText(language,"Decline")}</Button></View>:null}
         {selected.status==="accepted"?<View style={{gap:8}}>
           {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_REFERENCES_ENABLED==="true"&&userId?<PlayerReferencePanel key={userId+":"+selected.id} userId={userId} connectionId={selected.id} offline={offline}/>:null}
-        </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>Messaging opens once the player accepts.</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
+        </View>:selected.status==="pending"?<Text style={{color:theme.muted}}>{selected.player_id===userId?"Accept the request to start messaging.":"Waiting for them to accept your request."}</Text>:<Text style={{color:theme.muted}}>This request is no longer active.</Text>}
 </View>}/>
     :privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId&&privateGroupsOpen?
       <PrivateGroupChat key={privateNotice??"group-inbox"} owner={userId} contacts={privateContacts} noticeEvent={privateNotice}
@@ -856,7 +856,6 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       refreshControl={refreshControl} style={{flex:1}} contentStyle={{direction,padding:embedded?12:16,paddingBottom:embedded?120:Platform.OS==="ios"?100:35}}
       header={<View style={{gap:embedded?8:12}}>      {!opened ? <View testID="hoopchat-inbox-heading" style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
         <View style={{flex:1,minWidth:0,gap:4}}>
-          <Text style={{...type("label",words.privateChat),color:theme.accentText}}>{words.privateChat}</Text>
           <BrandHeading accessibilityRole="header" size={embedded?"page":"hero"}>{embedded?ft(mode==="requests"?"Contact requests":"Conversations"):"HoopChat"}</BrandHeading>
         </View>
         {!embedded?<Pressable accessibilityRole="button" accessibilityLabel={words.find} onPress={()=>{haptic("tab");router.push("/players");}}
@@ -868,8 +867,8 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       </View>:null}
       {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId?<Button secondary onPress={()=>{if(privateGroupsOpen&&params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(value=>!value);}}>{privateGroupsOpen?"Back to HoopChat":"Open private group chats"}</Button>:null}
       {!opened&&mode==="all"&&userId?<View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-        {(["all",...(hasUnread?["unread" as const]:[]),"requests",...(mailbox.mailbox.archived.length||effectiveFilter==="archived"?["archived" as const]:[]),...(hoopChatGroupLinksEnabled?["groups" as const]:[])] as const).map(key=><Pressable key={key} accessibilityRole="tab" accessibilityLabel={key==="all"?ft("All"):words[key]} accessibilityState={{selected:effectiveFilter===key}}
-          onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1,borderRadius:22,backgroundColor:effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:effectiveFilter===key?theme.accent:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("All"):words[key])}}>{key==="all"?ft("All"):words[key]}</Text></Pressable>)}
+        {(["all",...(hasUnread?["unread" as const]:[]),"requests",...(mailbox.mailbox.archived.length||effectiveFilter==="archived"?["archived" as const]:[]),...(hoopChatGroupLinksEnabled?["groups" as const]:[])] as const).map(key=><Pressable key={key} accessibilityRole="tab" accessibilityLabel={key==="all"?ft("Inbox"):words[key]} accessibilityState={{selected:effectiveFilter===key}}
+          onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1,borderRadius:22,backgroundColor:effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:effectiveFilter===key?theme.accent:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("Inbox"):words[key])}}>{key==="all"?ft("Inbox"):words[key]}</Text></Pressable>)}
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{error}</Text>:null}
       {!opened&&storyPhoto?<View style={{padding:12,gap:5,backgroundColor:theme.accentSurface,borderRadius:theme.radius.control}}>

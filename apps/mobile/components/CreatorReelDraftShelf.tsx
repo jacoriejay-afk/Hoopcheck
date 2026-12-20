@@ -1,33 +1,60 @@
 import {useCallback,useRef,useState} from "react";
-import {Alert,View} from "react-native";
+import {Alert,Platform,Pressable,View} from "react-native";
 import {useFocusEffect,useRouter} from "expo-router";
 import {AppText as Text} from "./AppText";
-import {Button,GlassCard} from "../src/primitives";
+import {Button} from "../src/primitives";
+import {Image} from "expo-image";
+import {createVideoPlayer,type VideoThumbnail} from "expo-video";
+import {Ionicons} from "@expo/vector-icons";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
+import {loadPrivateReelDraft} from "../src/native/privateReelDraft";
 import {useMfaSession} from "../src/native/mfa";
-import {deletePrivateHoopCamDraft,readPrivateHoopCamDraftSummaries,type PrivateHoopCamDraftItem} from "../src/native/privateHoopCamDraft";
+import {deletePrivateHoopCamDraft,readPrivateHoopCamDraftSummaries,withPrivateHoopCamDraftClip,type PrivateHoopCamDraftItem} from "../src/native/privateHoopCamDraft";
 
 type Shelf={owner:string;drafts:PrivateHoopCamDraftItem[];unavailable:boolean};
 type Scope={owner:string;active:boolean;busy:boolean};
-export function CreatorReelDraftShelf({owner}:{owner:string}){
+export function CreatorReelDraftShelf({owner,openEarlierDraft}:{owner:string;openEarlierDraft?:()=>void}){
  const t=useEntryTheme(),router=useRouter(),security=useMfaSession();
  const ready=security.phase==="ready"&&security.owner===owner;
  const [shelf,setShelf]=useState<Shelf|null>(null);
+ const [earlier,setEarlier]=useState(false);
+ const [covers,setCovers]=useState<Record<string,VideoThumbnail>>({});
  const [busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[error,setError]=useState("");
  const currentScope=useRef<Scope|null>(null);
  useFocusEffect(useCallback(()=>{
-  setShelf(null);setBusy(false);setError("");
+  setShelf(null);setCovers({});setEarlier(false);setBusy(false);setError("");
   if(!ready)return;
   const scope:Scope={owner,active:true,busy:false};currentScope.current=scope;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==owner){scope.active=false;setShelf(null);}
+   if(session?.user.id!==owner){scope.active=false;setShelf(null);setCovers({});setEarlier(false);}
   });
   const current=()=>scope.active&&currentScope.current===scope;
   void readPrivateHoopCamDraftSummaries(owner,current).then(
-   drafts=>{if(current())setShelf({owner,drafts,unavailable:false});},
+   async drafts=>{
+    if(!current())return;
+    setShelf({owner,drafts,unavailable:false});
+    if(Platform.OS==="web")return;
+    for(const draft of drafts){
+     if(!current())break;
+     if(draft.unavailable)continue;
+     let player:ReturnType<typeof createVideoPlayer>|null=null;
+     try{
+      const thumbnail=await withPrivateHoopCamDraftClip(owner,draft.id,current,async uri=>{
+       const localPlayer=createVideoPlayer(null);player=localPlayer;
+       await localPlayer.replaceAsync(uri);
+       if(!current())return null;
+       const [first]=await localPlayer.generateThumbnailsAsync(0,{maxWidth:220,maxHeight:300});
+       return first??null;
+      });
+      if(current()&&thumbnail)setCovers(previous=>({...previous,[draft.id]:thumbnail}));
+     }catch{if(current())console.warn("A saved HoopCam draft cover was unavailable.");}
+     finally{(player as ReturnType<typeof createVideoPlayer>|null)?.release();}
+    }
+   },
    ()=>{if(current())setShelf({owner,drafts:[],unavailable:true});}
   );
+  if(Platform.OS!=="web")void loadPrivateReelDraft(owner,current).then(draft=>{if(current())setEarlier(Boolean(draft));},()=>{if(current())console.warn("An earlier Reel draft could not be checked.");});
   return()=>{scope.active=false;if(currentScope.current===scope)currentScope.current=null;subscription.unsubscribe();};
  },[owner,ready,refresh]));
  function confirmDelete(id:string){
@@ -47,20 +74,26 @@ export function CreatorReelDraftShelf({owner}:{owner:string}){
  }
  if(!ready)return null;
  const local=shelf?.owner===owner?shelf:null;
- return <GlassCard style={{gap:t.spacing.sm}}>
-  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>HoopCam drafts</Text>
-  <Text style={{...t.type.body,color:t.muted}}>Saved on this device, not published. Keep up to five drafts; device storage may clear them.</Text>
-  {local?.drafts.map(draft=>{
-   const seconds=draft.durationMs?Math.ceil(draft.durationMs/1000):null;
-   return <View key={draft.id} style={{gap:t.spacing.sm,borderBottomWidth:1,borderBottomColor:t.border,paddingBottom:t.spacing.sm}}>
-    <Text style={{...t.type.body,color:t.foreground}}>{draft.unavailable?"Incomplete video draft":"HoopCam video draft"}</Text>
-    <Text style={{...t.type.body,color:t.muted}}>{draft.unavailable?"This draft could not be read. Delete it to free space.":"No cover saved · "}{draft.unavailable?"":seconds===null?"Duration unavailable":`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")} source length`}</Text>
-    {draft.savedAtMs!==null?<Text style={{...t.type.body,color:t.muted}}>Saved {new Date(draft.savedAtMs).toLocaleString()}</Text>:null}
-    {!draft.unavailable?<Button secondary disabled={busy} onPress={()=>router.push({pathname:"/account/highlight-camera",params:{draft:"1",draftId:draft.id}})}>Continue editing</Button>:null}
-    <Button secondary disabled={busy} onPress={()=>confirmDelete(draft.id)}>Delete this draft</Button>
-   </View>;
-  })}
-  {!local?.drafts.length?<Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.muted}}>{!local?"Checking this device for saved drafts…":local.unavailable?"Saved drafts couldn’t be read.":"No saved video drafts on this device."}</Text>:null}
+ return <View style={{gap:t.spacing.sm}}>
+  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Drafts</Text>
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>
+   {earlier?<View style={{width:"30%"}}><Button secondary disabled={!openEarlierDraft} onPress={openEarlierDraft}>Earlier draft</Button></View>:null}
+   {local?.drafts.map(draft=>{
+     const seconds=draft.durationMs?Math.ceil(draft.durationMs/1000):null;
+     const label=draft.unavailable?"Unavailable":"Draft";
+     const duration=seconds===null?"":`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`;
+     return <View key={draft.id} style={{width:"30%",gap:t.spacing.xs}}>
+      <Pressable accessibilityRole="button" accessibilityLabel={draft.unavailable?"Unavailable video draft":`Open draft ${duration}`}
+       disabled={busy||draft.unavailable===true} onPress={()=>router.push({pathname:"/account/highlight-camera",params:{draft:"1",draftId:draft.id,reelDraft:"1"}})}
+       style={{aspectRatio:0.73,padding:t.spacing.sm,justifyContent:"flex-end",backgroundColor:t.elevatedSurface,borderRadius:t.radius.card,overflow:"hidden"}}>
+       {covers[draft.id]?<Image source={covers[draft.id]} contentFit="cover" cachePolicy="none" style={{position:"absolute",top:0,left:0,width:"100%",height:"100%"}}/>:<View style={{flex:1,justifyContent:"center",alignItems:"center"}}><Ionicons name="film-outline" size={26} color={t.muted}/></View>}
+       <View style={{backgroundColor:t.surface,padding:t.spacing.xs,borderRadius:t.radius.control}}><Text numberOfLines={1} style={{color:t.foreground,...t.type.caption,fontWeight:"700"}}>{label}</Text>{duration?<Text style={{color:t.muted,...t.type.caption}}>{duration}</Text>:null}</View>
+      </Pressable>
+      <Button secondary disabled={busy} accessibilityLabel="Delete this draft" onPress={()=>confirmDelete(draft.id)}>Delete</Button>
+     </View>;
+   })}
+  </View>
+  {!earlier&&!local?.drafts.length?<Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.muted}}>{!local?"Opening saved drafts…":local.unavailable?"Saved drafts couldn’t be read.":"No drafts yet."}</Text>:null}
   {error?<Text accessibilityRole="alert" style={{...t.type.body,color:t.foreground}}>{error}</Text>:null}
- </GlassCard>;
+ </View>;
 }

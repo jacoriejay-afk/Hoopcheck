@@ -8,6 +8,8 @@ import { releaseNoticeKey, releaseNoticeDismissLabel } from "../src/native/relea
 import { useFocusEffect } from "expo-router";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
+import { createAnnouncementRefreshGate } from "../src/native/announcementRefreshGate";
+import { awaitAbortable } from "../src/native/awaitAbortable";
 import { ANNOUNCEMENT_REFRESH_MS, publicAnnouncement, type Announcement } from "../../../lib/admin-ops/announcement";
 import { RUNTIME_FIELDS, parseRuntimeControls } from "../../../lib/admin-ops/runtime";
 
@@ -36,31 +38,33 @@ export function PublicAnnouncement() {
     void AsyncStorage.setItem(noticeKey, "1").catch(() => {});
   }
   useFocusEffect(useCallback(() => {
-    let live = true, generation = 0;
-    let pending: AbortController | undefined;
+    const gate = createAnnouncementRefreshGate(AppState.currentState);
+    function clearAnnouncement() { setValue(null); setPaused(false); setFanPaused(false); }
     async function refresh() {
-      const current = ++generation;
-      pending?.abort();
-      const controller = new AbortController(); pending = controller;
-      if (AppState.currentState !== "active") { setValue(null); setPaused(false); setFanPaused(false); return; }
+      const controller = gate.begin();
+      if (!controller) return;
       const deadline = setTimeout(() => controller.abort(), 10000);
       try {
-        const [announcement, runtime] = await Promise.allSettled([
+        const [announcement, runtime] = await awaitAbortable(() => Promise.allSettled([
           supabase.from("hc_public_announcement").select("enabled,title,body,revision").eq("id", 1).eq("enabled", true).abortSignal(controller.signal).maybeSingle(),
           supabase.from("hc_runtime_controls").select(RUNTIME_FIELDS).eq("id",1).abortSignal(controller.signal).maybeSingle(),
-        ]);
-        if (live && current === generation) {
+        ]), controller.signal, "Announcement refresh cancelled");
+        if (gate.current(controller)) {
           setPaused(!controller.signal.aborted && runtime.status === "fulfilled" && !runtime.value.error && parseRuntimeControls(runtime.value.data)?.feed_publication_paused === true);
           setFanPaused(!controller.signal.aborted && runtime.status === "fulfilled" && !runtime.value.error && parseRuntimeControls(runtime.value.data)?.fan_feed_publication_paused === true);
           setValue(announcement.status === "fulfilled" && !announcement.value.error && !controller.signal.aborted ? publicAnnouncement(announcement.value.data) : null);
         }
-      } catch { if (live && current === generation) { setValue(null); setPaused(false); setFanPaused(false); } }
-      finally { clearTimeout(deadline); }
+      } catch { if (gate.current(controller)) clearAnnouncement(); }
+      finally { clearTimeout(deadline); gate.finish(controller); }
     }
     const timer = setInterval(() => { if (AppState.currentState === "active") void refresh(); }, ANNOUNCEMENT_REFRESH_MS);
-    const listener = AppState.addEventListener("change", () => void refresh());
+    const listener = AppState.addEventListener("change", state => {
+      const transition = gate.transition(state);
+      if (transition === "suspend") clearAnnouncement();
+      if (transition === "resume") void refresh();
+    });
     void refresh();
-    return () => { live = false; generation++; pending?.abort(); clearInterval(timer); listener.remove(); setValue(null); setPaused(false); setFanPaused(false); };
+    return () => { gate.close(); clearInterval(timer); listener.remove(); clearAnnouncement(); };
   }, []));
   return <>{paused && <View accessibilityLiveRegion="polite" style={{borderWidth:1,borderColor:t.border,borderRadius:12,padding:12,gap:4}}><Text style={{color:t.foreground,fontWeight:"700"}}>HoopFeed maintenance</Text><Text style={{color:t.foreground}}>Creation of new posts is temporarily paused. Existing content remains available.</Text></View>}{fanPaused && <View accessibilityLiveRegion="polite" style={{padding:12,borderWidth:1,borderColor:t.border,borderRadius:12}}><Text style={{color:t.foreground,fontWeight:"700"}}>FanFeed maintenance</Text><Text style={{color:t.foreground}}>New FanFeed publications are temporarily paused.</Text></View>}{value && (!noticeKey || (loadedKey === noticeKey && dismissed !== noticeKey)) ? <View style={{direction,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12,gap:4}}>
     <View style={{flexDirection:"row",alignItems:"center"}}>
