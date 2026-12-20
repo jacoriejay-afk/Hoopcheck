@@ -11,7 +11,7 @@ type Props = Omit<PressableProps, "children" | "onPressIn" | "onPressOut" | "onP
   scale?: number;
   /** Optional opacity floor while pressed (1 = no dip). */
   pressedOpacity?: number;
-  /** Haptic fired on touch-down, through the shared preference-gated helper. Omit for visual-only feedback. */
+  /** Haptic fired on press, through the shared preference-gated helper. Omit for visual-only feedback. */
   hapticKind?: Feedback;
   wrapperStyle?: ViewStyle;
   onPressIn?: PressableProps["onPressIn"];
@@ -51,7 +51,6 @@ export function InstantPressable({
       if (!disabled) {
         if (!reduced && scale !== 1) pressScale.set(withTiming(scale, { duration: motion.pressFeedback, easing: motion.easeOut }));
         if (pressedOpacity !== 1) pressOpacity.set(reduced ? pressedOpacity : withTiming(pressedOpacity, { duration: motion.pressFeedback, easing: motion.easeOut }));
-        if (onPress && hapticKind) haptic(hapticKind);
       }
       onPressIn?.(event);
     }}
@@ -64,6 +63,7 @@ export function InstantPressable({
     }}
     onPress={onPress ? event => {
       if (disabled) return;
+      if (hapticKind) haptic(hapticKind);
       onPress(event);
     } : undefined}
   >

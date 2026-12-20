@@ -150,7 +150,7 @@ export const TabBar=memo(function TabBar(){
             onPress={()=>{
               if(item.id==="camera"&&cameraUpgrade){haptic("tab");router.push("/membership");return;}
               if(path===mainDockRoutes[item.id]){
-                if(item.id==="feed"&&Platform.OS!=="web"&&!loading&&account?.features.canReadHoopFeed===true&&security.phase==="ready"&&security.owner===account.user.id)feedDockRetap.emit(account.user.id);
+                if(item.id==="feed"&&Platform.OS!=="web"&&!loading&&account?.features.canReadHoopFeed===true&&security.phase==="ready"&&security.owner===account.user.id&&feedDockRetap.emit(account.user.id))haptic("tab");
                 return;
               }
               haptic("tab");
