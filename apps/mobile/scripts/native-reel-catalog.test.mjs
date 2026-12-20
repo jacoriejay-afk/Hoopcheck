@@ -58,3 +58,11 @@ test("exact Reel reads pin the canonical ID and reject unrelated responses",asyn
  await assert.rejects(read(author));
  assert.deepEqual(parseNativeReelCatalog({configured:true,posts:[]},now,post),{configured:true,posts:[]});
 });
+
+test("browse chip accepts only real typed directory IDs from the signed catalog row",()=>{
+ const parse=overrides=>parseNativeReelCatalog({configured:true,posts:[row(overrides)]},now).posts[0].tag;
+ assert.deepEqual(parse({womens_club_id:owner,reel_team:{id:owner,women:true,name:"Verified club"}}),{kind:"team",id:owner,women:true,name:"Verified club"});
+ assert.equal(parse({club_id:owner,reel_team:{id:author,women:false,name:"Not this club"}}),undefined);
+ assert.deepEqual(parse({womens_league_id:owner}),{kind:"league",id:owner,women:true,name:"League"});
+ assert.equal(parse({league_id:"https://invalid.example"}),undefined);
+});

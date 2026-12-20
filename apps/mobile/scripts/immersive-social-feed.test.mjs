@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 test("focused posts use one exact protected query and hide navigation in immersive, focused and iOS Reels modes",()=>{
   const feed=read("../app/feed.tsx");
-  assert.match(feed,/params:\{post:post.id,focus:"1"\}/);
+  assert.match(feed,/params:\{post:menuPost.id,focus:"1"\}/);
   assert.match(feed,/useNativeChromeHidden\(timelineFullScreen \|\| focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
   assert.match(feed,/focusedPost \? posts\.filter\(post=>post\.id===linkedId\)/);
   assert.match(feed,/focusedPost \? Promise\.resolve\(\{posts:\[\] as FeedPost\[\],next:null\}\)/);
@@ -44,7 +44,8 @@ test("comments keep their rows during paging and have one request per post",()=>
   const sheet=read("../components/Sheet.tsx");
   assert.match(sheet,/enablePanDownToClose=\{canDrag\}/);
   assert.match(sheet,/enableContentPanningGesture=\{false\}/);
-  assert.match(feed,/page\.rows\.length\?page\.offset:0/);
+  assert.match(feed,/loadComments\(post\.id,page\.retryOffset\?\?0\)/);
+  assert.match(feed,/loadComments\(post\.id, page\.offset \+ 50\)/);
 });
 test("HoopGroups timeline keeps reply and safety actions gated on approved posts",()=>{
   const groups=read("../components/HoopGroupsChannels.tsx");

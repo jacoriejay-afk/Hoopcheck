@@ -93,3 +93,30 @@ test("requests use exact recipient actions and lose access when the account chan
  await assert.rejects(api.requests(),/Sign in/);
  assert.equal(f.observed.length,2);
 });
+
+test("self is absent from signed people, inbox and request data, and never dispatches an open",async()=>{
+ const f=fixture(),api=exports.directMessagesClient(f.client,owner);
+ await assert.rejects(api.begin(owner),/can’t message yourself/);
+ await assert.rejects(api.request(owner,true),/can’t message yourself/);
+ assert.equal(f.observed.length,0);
+ const profile=member_id=>({member_id,display_name:"Pro Hooper",avatar_url:null});
+ f.setResponse([profile(owner),profile(peer)]);
+ assert.deepEqual((await api.search("Pro")).map(row=>row.id),[peer]);
+ const inbox=(member,id)=>({...profile(member),conversation_id:id,last_message_preview:null,last_message_at:null,unread_count:0,can_send:false});
+ f.setResponse([inbox(owner,message),inbox(peer,thread)]);
+ assert.deepEqual((await api.inbox()).map(row=>row.peer.id),[peer]);
+ assert.equal(contract.dmIsSelf("00000000-0000-4000-8000-00000000abcd","00000000-0000-4000-8000-00000000ABCD"),true);
+});
+
+test("status derives one honest label and does not infer a block",()=>{
+ const status=contract.dmConversationStatus, normal={self:false,online:true,offline:false,readOnly:false,error:"",notice:"",requestNotice:""};
+ assert.equal(status(normal),"");
+ assert.equal(status({...normal,readOnly:true}),"You can no longer send messages in this conversation.");
+ assert.equal(status({...normal,error:"This conversation is not available for your account.",notice:"Report submitted.",readOnly:true}),"This conversation is not available for your account.");
+ assert.equal(status({...normal,requestNotice:"Waiting for them to accept your request."}),"Waiting for them to accept your request.");
+ assert.equal(status({...normal,self:true,online:false,offline:true}),"You can’t message yourself.");
+ const native=readFileSync(new URL("../components/NativeDirectMessages.tsx",import.meta.url),"utf8");
+ assert.equal(native.match(/testID="hoopchat-direct-status"/g)?.length,1);
+ assert.match(native,/!dm.thread&&nativeDmRequestsEnabled\?<View accessibilityRole="tablist"/);
+ assert.doesNotMatch(native,/>Message Requests<|This conversation is read-only\./);
+});
