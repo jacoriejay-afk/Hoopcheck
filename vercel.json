@@ -19,6 +19,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "fix/deletion-finalization-live-proof": false,
       "fix/fan-group-private-community-feed": false,
       "fix/native-profile-picker-settings-organization": false,
       "fix/directory-division-fact-parity": false,

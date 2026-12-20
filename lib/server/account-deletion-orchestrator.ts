@@ -217,8 +217,10 @@ export async function revokeDeletionAppleAuthorizations(client:Rpc,lease:Deletio
 type CompletionUser={id:string;email?:string;email_confirmed_at?:string};
 type CompletionConfig={key:Buffer;apiKey:string;from:string};
 export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise<CompletionUser>,config:CompletionConfig,request:typeof fetch=fetch,assertAuthorized:(lease:DeletionLease)=>Promise<void>=async()=>{}){
- const subject="Your HoopCheck account deletion is complete";
- const body="Your HoopCheck account deletion has been completed. Any independently managed subscription must still be managed with its billing provider. If you have questions, contact HoopCheck support.";
+ // The delivery and contact scrub precede the final database transition.
+ const subject="An update on your HoopCheck account deletion";
+ const previousSubject="Your HoopCheck account deletion is complete";
+ const body="Your HoopCheck account is closed. We are finishing the deletion process. Any independently managed subscription must still be managed with its billing provider. If you have questions, contact HoopCheck support.";
  const emailPattern=/^[^\s@<>(),;:\x00-\x1f\x7f]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/;
  if(config.key.length!==32||!config.apiKey||!emailPattern.test(config.from)||!config.from.toLowerCase().endsWith("@hoopcheck.online"))throw Error("Completion delivery not configured.");
  const aad=(l:DeletionLease)=>Buffer.from(JSON.stringify(["hoopcheck-deletion-contact-v1",l.requestId,l.ownerId,l.policyVersion]));
@@ -280,7 +282,7 @@ export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise
    const id=state.provider_id;
    if(typeof id!=="string"||!uuid.test(id))throw Error("Completion provider ID invalid.");
    const delivery=await mail(l,"GET","/emails/"+id);
-   if(delivery.id!==id||!Array.isArray(delivery.to)||delivery.to.length!==1||delivery.to[0]!==email||delivery.subject!==subject||delivery.last_event!=="delivered")throw Error("Completion delivery not confirmed.");
+   if(delivery.id!==id||!Array.isArray(delivery.to)||delivery.to.length!==1||delivery.to[0]!==email||(delivery.subject!==subject&&delivery.subject!==previousSubject)||delivery.last_event!=="delivered")throw Error("Completion delivery not confirmed.");
    if((await action(l,"delivered",{p_provider:id})).delivered!==true)throw Error("Completion delivery not recorded.");
    return {confirmed:true as const,receipt:"completion_email_delivered"};
   },
