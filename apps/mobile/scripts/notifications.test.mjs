@@ -213,7 +213,10 @@ test("the fullscreen HoopFeed header keeps the same accessible bell as Home", ()
   assert.match(dashboard,/<AlertBell\b/);
   assert.match(bell,/pathname:"\/notifications",params:{tab:"activity"}/);
   assert.match(bell,/count>0\?<View testID="header-unread-alert-count"/);
-  assert.match(badge,/void refresh\(\);\s*const periodic=visible\?setInterval\(\(\)=>void refresh\(\),30_000\):null/);
+  assert.match(badge,/void refresh\(\);\s*const periodic=visible\?setInterval\(\(\)=>\{if\(Date\.now\(\)-activeSince>=30_000\)void refresh\(\);\},30_000\):null/);
+  assert.match(badge,/if\(shouldRefreshOnForeground\(event,owner\)\)void refresh\(\);/);
+  assert.match(badge,/if\(!active\|\|!visible\|\|\(AppState\.currentState!=="active"&&AppState\.currentState!==null\)\)return;/);
+  assert.match(badge,/foreground\.remove\(\)/);
   assert.match(badge,/result\?\.owner===owner&&!offline\?result.count:0/);
 });
 

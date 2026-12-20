@@ -1,3 +1,4 @@
+# Build 31 source consolidation: retain this isolated PR fixture in the full acceptance gate.
 name: HoopFeed publication receipt synthetic fixture
 on:
   pull_request:

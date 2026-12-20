@@ -10,7 +10,7 @@ const ts=require("typescript");
 const repo=path.resolve(import.meta.dirname,"..");
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 function native(options={}){
- let listener,permissionReads=0,version=0,recordingCalls=0,photos=0,stopped=0,settle,closed=0,captures=0;
+ let listener,permissionReads=0,microphoneReads=0,version=0,recordingCalls=0,photos=0,stopped=0,settle,closed=0,captures=0;
  const fileRead=rel=>readFileSync(path.join(repo,rel),"utf8");
  const exportsCache=new Map();
  const app={currentState:"active",addEventListener(_name,handler){listener=handler;return {remove:()=>{listener=undefined;}};}};
@@ -20,7 +20,9 @@ function native(options={}){
   React.useEffect(()=>{version++;},[]);
   return React.createElement("NativeCamera",props);
  });
- const getPermission=async()=>{permissionReads++;return {granted:true};};
+ const grant={granted:true,status:"granted",canAskAgain:true};
+ const getPermission=async()=>{permissionReads++;return grant;};
+ const getMicrophone=async()=>{microphoneReads++;return grant;};
  const rn={AppState:app,View:"View",Text:"Text",Pressable:"Pressable",Modal:"Modal",ScrollView:"ScrollView",StyleSheet:{absoluteFill:{}},Platform:{OS:"ios"},AccessibilityInfo:{isReduceMotionEnabled:async()=>true},useWindowDimensions:()=>({height:760})};
  const component=(name)=>function MockNativeComponent(props){return React.createElement(name,props);};
  function local(rel){
@@ -30,7 +32,7 @@ function native(options={}){
   function mocked(key){
    if(key==="react"||key==="react/jsx-runtime")return require(key);
    if(key==="react-native")return rn;
-   if(key==="expo-camera")return {CameraView:Camera,useCameraPermissions:()=>[{granted:true},getPermission,getPermission],useMicrophonePermissions:()=>[{granted:true},getPermission]};
+   if(key==="expo-camera")return {CameraView:Camera,useCameraPermissions:()=>[grant,getPermission,getPermission],useMicrophonePermissions:()=>[grant,getMicrophone,getMicrophone]};
    if(key==="expo-router")return {useFocusEffect:fn=>React.useEffect(fn,[fn])};
    if(key==="react-native-safe-area-context")return {SafeAreaProvider:"ModalSafeArea",SafeAreaView:"SafeArea"};
    if(key==="expo-file-system")return {Paths:{cache:{uri:"file:///cache/"}},File:class{size=1024;exists=false;}};
@@ -39,7 +41,7 @@ function native(options={}){
    if(key==="expo-linear-gradient")return {LinearGradient:"LinearGradient"};
    if(key==="expo-status-bar")return {StatusBar:"StatusBar"};
    if(key==="@expo/vector-icons")return {Ionicons:"Ionicons"};
-   if(key.endsWith("/cameraCapture")||key.endsWith("/cameraRecordingLease")||key.endsWith("/hoopCamGestures"))return local("src/native/"+key.split("/").at(-1)+".ts");
+   if(key.endsWith("/cameraCapture")||key.endsWith("/cameraRecordingLease")||key.endsWith("/hoopCamGestures")||key.endsWith("/capturePermissionAction"))return local("src/native/"+key.split("/").at(-1)+".ts");
    if(key.endsWith("/mediaSelection"))return {preparePhoto:async p=>p};
    if(key.endsWith("/motion/config"))return {motion:{fade:140,easeOut:()=>0}};
    if(key.endsWith("/Provider"))return {useMotionSetting:()=>true};
@@ -63,7 +65,7 @@ function native(options={}){
  const find=(label)=>tree.root.findAllByType("Pressable").find(x=>x.props.accessibilityLabel===label||x.findAllByType("Text").some(t=>t.props.children===label));
  const camera=()=>tree.root.findAllByType("NativeCamera")[0];
  return {camera,hasLocalSafeArea:()=>tree.root.findAllByType("Modal")[0].findAllByType("ModalSafeArea").length===1,button:find,press:label=>act(()=>{const p=find(label);assert.ok(p,label);assert.equal(p.props.disabled,false,label);p.props.onPress();}),
-  change:state=>act(()=>{app.currentState=state;listener?.(state);}), counts:()=>({version,stopped,closed,captures,permissionReads,recordingCalls,photos}),settle:async()=>await act(async()=>{settle({uri:"file:///cache/private.mov"});}),
+  change:state=>act(()=>{app.currentState=state;listener?.(state);}), counts:()=>({version,stopped,closed,captures,permissionReads,microphoneReads,recordingCalls,photos}),settle:async()=>await act(async()=>{settle({uri:"file:///cache/private.mov"});}),
   unmount:()=>act(()=>tree.unmount())};
 }
 
@@ -77,7 +79,7 @@ test("native entry stays in camera when idle backgrounded; rear lights bind only
   const stale=f.camera().props.onCameraReady;
   f.change("inactive");assert.equal(f.camera(),undefined);f.change("background");
   assert.equal(f.counts().closed,0);
-  f.change("active");assert.equal(f.counts().version,2);assert.equal(f.counts().permissionReads,1);
+  f.change("active");assert.equal(f.counts().version,2);assert.equal(f.counts().permissionReads,1);assert.equal(f.counts().microphoneReads,1);
   assert.equal(f.camera().props.enableTorch,false);
   act(()=>stale());assert.equal(f.button("takePhoto").props.disabled,true);
   act(()=>f.camera().props.onCameraReady());

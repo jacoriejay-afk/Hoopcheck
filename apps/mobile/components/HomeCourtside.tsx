@@ -1,11 +1,14 @@
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import {fixtureScheduleState} from "../../../lib/game-schedule";
 import { CourtCardPress } from "./CourtCardPress";
-import { useHomeCourtCache } from "../src/native/HomeCourtCache";
+import { canRenderSavedHomeTeams } from "../src/native/homeTeamSnapshot";
+import { useMfaSession } from "../src/native/mfa";
+import { useNetwork } from "../src/native/network";
+import { useHomeCourtCache, useSavedHomeTeams } from "../src/native/HomeCourtCache";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { DeviceEventEmitter, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -53,17 +56,6 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
   const { account, loading, error, retry }=useNativeAccount();
   const [revision,setRevision]=useState(0);
   const active = useActiveScreen();
-  const [lifecycle, setLifecycle] = useState(() => ({ backgrounded: AppState.currentState === "background", resumes: 0 }));
-  useEffect(() => {
-    const listener = AppState.addEventListener("change", state => {
-      if (state === "background") {
-        setLifecycle(current => current.backgrounded ? current : { ...current, backgrounded: true });
-      } else if (state === "active") {
-        setLifecycle(current => current.backgrounded ? { backgrounded: false, resumes: current.resumes + 1 } : current);
-      }
-    });
-    return () => listener.remove();
-  }, []);
   const [clockMs, setClockMs] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
@@ -72,6 +64,9 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
     return () => clearInterval(ticker);
   }, [active]);
   const cache=useHomeCourtCache();
+  const {teams:savedTeams,remember:rememberTeams}=useSavedHomeTeams();
+  const {offline}=useNetwork();
+  const {phase}=useMfaSession();
   // A manual refresh invalidates the cache once, not for every subsequent focus.
   const completedRefresh=useRef({revision:0,refreshVersion:0});
   const [snapshot,setSnapshot]=useState<HomeData|null>(null);
@@ -82,8 +77,17 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
   const feedAccess=account?.features.canReadHoopFeed===true;
   const fullGames=account?.features.canUseLiveGameHub===true;
   const scope=`${uid}:${role}:${gameAccess}:${feedAccess}:${fullGames}`;
+  useEffect(()=>{
+    const listener=DeviceEventEmitter.addListener("hoopcheck:foreground-return",(result:{owner:string;window:string;returnedAt:number})=>{
+      if(!uid||result.owner!==uid||(result.window!=="medium"&&result.window!=="long"))return;
+      setClockMs(result.returnedAt);
+      setRevision(v=>v+1);
+    });
+    return ()=>listener.remove();
+  },[uid]);
+  const safeTeams=canRenderSavedHomeTeams(phase,offline,!!account,error)?savedTeams:null;
   useFocusEffect(useCallback(() => {
-    if (lifecycle.backgrounded) return;
+    if (offline) { onRefreshFinished?.(); return; }
     let active = true; const controller = new AbortController();
     let refreshFinished=false;
     function finishRefresh(){if(active&&!refreshFinished){refreshFinished=true;onRefreshFinished?.();}}
@@ -92,9 +96,13 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
     // The scope check below prevents old account or membership data from leaking.
     async function load() {
       if (!uid || !role) { clearTimeout(timeout); finishRefresh(); return; }
+      const verifiedOwner=uid;
       try {
         const before = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
-        if (before.error || before.data.session?.user.id !== uid) throw Error("Session changed");
+        if (before.error || before.data.session?.user.id !== uid) {
+          if(active)setSnapshot(null);
+          return;
+        }
         const token = before.data.session.access_token;
         if(!active||controller.signal.aborted)return;
         const refreshRequested=completedRefresh.current.revision!==revision||completedRefresh.current.refreshVersion!==refreshVersion;
@@ -105,25 +113,28 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         setSnapshot(current => current?.scope === scope ? current : empty);
         async function loadSection<K extends "teams" | "games" | "posts">(key: K, job: Promise<HomeData[K]>): Promise<HomeData[K]> {
           let value: HomeData[K];
-          try { value = await job; } catch { value = null; }
+          try { value = await job; }
+          catch { console.warn("[home] Section refresh unavailable",key); value = null; }
           if (!active) return null;
           if (controller.signal.aborted) throw Error("Home request timed out");
           const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
           if (!active) return null;
           if (controller.signal.aborted) throw Error("Home request timed out");
           if (after.error || after.data.session?.user.id !== uid || after.data.session?.access_token !== token) {
+            setSnapshot(null);
             controller.abort();
             throw Error("Home could not be verified");
           }
+          if(key==="teams"&&Array.isArray(value))rememberTeams(verifiedOwner,token,value);
           setSnapshot(current => {
             const base = current?.scope === scope ? current : empty;
-            return {...base,[key]:value};
+            return key==="teams"&&value===null&&base[key]!=null?base:{...base,[key]:value};
           });
           return value;
         }
         // Each verified section becomes visible independently; artwork never blocks content.
         const [teams,gameData,postData] = await Promise.all([
-          loadSection("teams", withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
+          loadSection("teams", withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).setHeader("Authorization",`Bearer ${token}`).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
           loadSection("games", gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token },undefined,undefined,undefined,true)), 9000) : Promise.resolve(null)),
           loadSection("posts", feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null)),
         ]);
@@ -138,10 +149,12 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         if (ids.length) {
           try {
             const [men, women] = await Promise.all([
-              supabase.from("teams").select("id,logo_url,logo_bg").in("id", ids).abortSignal(controller.signal),
-              supabase.from("womens_teams").select("id,logo_url,logo_bg").in("id", ids).abortSignal(controller.signal),
+              supabase.from("teams").select("id,logo_url,logo_bg").in("id", ids).setHeader("Authorization",`Bearer ${token}`).abortSignal(controller.signal),
+              supabase.from("womens_teams").select("id,logo_url,logo_bg").in("id", ids).setHeader("Authorization",`Bearer ${token}`).abortSignal(controller.signal),
             ]);
             if (!active || controller.signal.aborted) return;
+            const artworkSession=await withHoopChatDeadline(()=>supabase.auth.getSession(),5000);
+            if(!active||controller.signal.aborted||artworkSession.error||artworkSession.data.session?.user.id!==uid||artworkSession.data.session?.access_token!==token)return;
             const logos: HomeData["logos"] = {};
             for (const response of [men, women]) if (!response.error) {
               for (const team of response.data ?? []) if (ids.includes(team.id)) {
@@ -149,15 +162,18 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
               }
             }
             if(verified)cache.write(uid,scope,token,{scope,teams,games:gameData,posts:postData,logos},Date.now());
-            setSnapshot(current => current?.scope === scope ? { ...current, logos } : current);
-          } catch { /* Optional logo lookup never downgrades verified Home. */ }
+            setSnapshot(current => current?.scope === scope ? { ...current, logos:{...current.logos,...logos} } : current);
+          } catch { console.warn("[home] Optional artwork refresh unavailable"); }
         }
-      } catch { if (active) setSnapshot({ scope, teams: null, logos: {}, games: null, posts: null }); }
+      } catch {
+        if(active&&!controller.signal.aborted)console.warn("[home] Refresh unavailable");
+        if(active)setSnapshot(current=>current?.scope===scope?{...current,teams:current.teams??null,games:null,posts:null}:null);
+      }
       finally { clearTimeout(timeout); finishRefresh(); }
     }
     void load();
     return () => { active = false; controller.abort(); clearTimeout(timeout); };
-  }, [uid, role, scope, revision, refreshVersion, onRefreshFinished, gameAccess, feedAccess, fullGames, cache, lifecycle]));
+  }, [uid, role, scope, revision, refreshVersion, onRefreshFinished, gameAccess, feedAccess, fullGames, cache, offline, rememberTeams]));
   const data=account&&snapshot?.scope===scope?snapshot:null;
   const games = data?.games?.games;
   const teams = data?.teams;
@@ -167,15 +183,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
       (followed.has(game.team_id)||(game.opponent_team_id!==null&&followed.has(game.opponent_team_id)))&&
       fixtureScheduleState(game,clockMs).upcoming), clockMs);
   }, [games, teams, clockMs]);
-  if(loading&&!account)return <View testID="home-court-placeholder" style={{gap:8}}>
-    <Text style={{...t.type.section,color:t.foreground}}>My Court</Text>
-    <Skeleton compact rows={1} label={copy("Loading your court…")} />
-  </View>;
-  if(!account)return <View style={{gap:t.spacing.sm}}>
-    <Text accessibilityRole="alert" style={{color:t.muted}}>{error||"Verify your account to personalize Home."}</Text>
-    <Button secondary onPress={retry}>Retry account verification</Button>
-  </View>;
-  const followTeams=data?.teams??[];
+  const followTeams=data?.teams??safeTeams??[];
   const teamCards=followTeams.slice(0,4).map(team=>{
     const next=selectHomePreviewGames((games??[]).filter(game=>
       (game.team_id===team.target_id||game.opponent_team_id===team.target_id)&&
@@ -193,7 +201,33 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
       <Ionicons name={direction==="rtl"?"chevron-back":"chevron-forward"} color={t.accentText} size={16}/>
     </CourtCardPress>;
   });
+  const teamsLoading=data?.teams===undefined&&safeTeams===null;
+  const teamsRail=<View style={{gap:8}} testID="home-my-teams">
+    <ArenaHeading title={copy("My Teams")}/>
+    {teamsLoading?<Skeleton compact rows={1} label="Loading your teams" />:data?.teams===null&&safeTeams===null?<Text accessibilityRole="alert"
+      style={{color:t.muted}}>Your teams could not load. Pull down to refresh.</Text>:followTeams.length===0?
+      <CourtCardPress feedbackRadius={16} accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
+        borderWidth:1,borderRadius:t.radius.card,borderColor:material.line,backgroundColor:material.panel,
+        padding:12,justifyContent:"center"}}>
+        <Text style={{color:t.muted}}>Follow teams to see them here. Find teams →</Text>
+      </CourtCardPress>:
+      followTeams.length===1?teamCards:
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{direction}} decelerationRate="fast"
+        snapToInterval={cardWidth+t.spacing.sm} contentContainerStyle={{gap:t.spacing.sm}} testID="home-my-teams-rail">{teamCards}</ScrollView>}
+    </View>;
+  const offlineNote=offline?<Text accessibilityRole="text" testID="home-offline-indicator" style={{color:t.muted,...t.type.caption}}>{copy("Offline")}</Text>:null;
+  if(!account&&safeTeams!==null)return <View style={{gap:12}}>{offlineNote}{teamsRail}</View>;
+  if(offline&&!account)return <View style={{gap:12}}>{offlineNote}</View>;
+  if(loading&&!account)return <View testID="home-court-placeholder" style={{gap:8}}>
+    <Text style={{...t.type.section,color:t.foreground}}>My Court</Text>
+    <Skeleton compact rows={1} label={copy("Loading your court…")} />
+  </View>;
+  if(!account)return <View style={{gap:t.spacing.sm}}>
+    <Text accessibilityRole="alert" style={{color:t.muted}}>{error||"Verify your account to personalize Home."}</Text>
+    <Button secondary onPress={retry}>Retry account verification</Button>
+  </View>;
   return <View style={{gap:12,marginBottom:8}}>
+    {offlineNote}
     {gameSchedulePublished&&<View style={{gap:8,paddingVertical:4}}>
       <ArenaHeading title="The Brief"/>
       {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
@@ -217,19 +251,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         </CourtCardPress>)}
       {data?.teams===null || (gameAccess && data?.games===null) || (feedAccess && data?.posts===null) ? <Button secondary onPress={()=>setRevision(v=>v+1)}>Retry unavailable content</Button> : null}
     </>
-    <View style={{gap:8}} testID="home-my-teams">
-    <ArenaHeading title={copy("My Teams")}/>
-    {!data||data.teams===undefined?<Skeleton compact rows={1} label="Loading your teams" />:data.teams===null?<Text accessibilityRole="alert"
-      style={{color:t.muted}}>Your teams could not load. Pull down to refresh.</Text>:followTeams.length===0?
-      <CourtCardPress feedbackRadius={16} accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
-        borderWidth:1,borderRadius:t.radius.card,borderColor:material.line,backgroundColor:material.panel,
-        padding:12,justifyContent:"center"}}>
-        <Text style={{color:t.muted}}>Follow teams to see them here. Find teams →</Text>
-      </CourtCardPress>:
-      followTeams.length===1?teamCards:
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{direction}} decelerationRate="fast"
-        snapToInterval={cardWidth+t.spacing.sm} contentContainerStyle={{gap:t.spacing.sm}} testID="home-my-teams-rail">{teamCards}</ScrollView>}
-    </View>
+    {teamsRail}
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     {role==="player"&&reviewPromptVisible?<View style={{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border}}>
       <Pressable accessibilityRole="link" onPress={()=>router.push("/teams")} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:10}}><Ionicons name="clipboard-outline" color={t.accentText} size={22}/><View style={{flex:1,gap:3}}><Text style={{color:t.foreground,fontSize:13,fontWeight:"600"}}>Share a team review</Text><Text style={{color:t.muted,fontSize:12}}>Help the next player</Text></View></Pressable>
