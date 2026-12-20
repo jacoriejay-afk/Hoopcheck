@@ -60,3 +60,15 @@ test("schedule links preserve the intended Past tab without retaining unrelated 
  assert.equal(nativeDestination("/fan-live?section=private"),"/fan-live");
  assert.equal(nativeDestination("/fan-live?gameId="+id+"&section=past"),"/fan-live?gameId="+id);
 });
+
+
+test("follower alert opens only the verified current member's followers list",()=>{
+ const follower={target_type:"follow_event",notification_type:"new_follower",target_id:id,read_at:null};
+ assert.equal(notificationPath(follower),"\/connections?view=followers");
+ assert.equal(notificationPath(follower,"web"),"\/connections?mode=followers&self=1");
+ assert.equal(notificationPath({...follower,target_id:"not-a-uuid"}),null);
+ assert.equal(nativeDestination(notificationPath(follower)),"\/connections?view=followers");
+ assert.equal(nativeDestination("/connections?view=followers&view=following"),"/connections");
+ assert.equal(nativeDestination("/connections?view=followers&id="+foreign),"\/connections?view=followers");
+ assert.equal(noticeMatches(follower,"clubs"),false);
+});

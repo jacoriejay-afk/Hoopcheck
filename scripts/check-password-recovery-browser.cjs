@@ -27,6 +27,8 @@ async function run(browser) {
       if (url.hostname !== "ci.invalid") return route.abort();
       const json = (body, status = 200) => route.fulfill({ status, json: body, headers: {
         "access-control-allow-origin": base.origin, "access-control-allow-headers": "*", "access-control-allow-methods": "GET,PUT,POST,OPTIONS",
+        // Auth-js only reads the modern `code` field when this response version is visible through CORS.
+        "x-supabase-api-version": "2024-01-01", "access-control-expose-headers": "x-supabase-api-version",
       } });
       if (req.method() === "OPTIONS") return json({});
       if (url.pathname === "/auth/v1/recover") {
