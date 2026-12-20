@@ -1,0 +1,40 @@
+name: Account deletion completion retention PG17 fixture
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/account-deletion-completion-retention-fixture.yml'
+      - 'supabase/candidates/account_deletion_completion_receipt_retention_review_only.sql'
+      - 'supabase/candidates/tests/account-deletion-completion-retention-pg17.sh'
+      - 'supabase/candidates/tests/account-deletion-interruption-chain.test.mjs'
+      - 'lib/server/account-deletion-orchestrator.ts'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic_fixture_only
+          POSTGRES_DB: hoopcheck_completion_retention_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hoopcheck_completion_retention_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Rehearse concurrent bounded receipt purges in disposable PostgreSQL 17
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash supabase/candidates/tests/account-deletion-completion-retention-pg17.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rehearse synthetic interruption and incomplete finalization
+        run: node --test supabase/candidates/tests/account-deletion-interruption-chain.test.mjs

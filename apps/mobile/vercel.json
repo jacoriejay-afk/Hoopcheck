@@ -249,7 +249,14 @@
       "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false,
       "fix/native-30s-home-resume": false,
-      "fix/hoopfeed-web-photo-budget": false
+      "fix/hoopfeed-web-photo-budget": false,
+      "fix/native-first-value-chat-push": false,
+      "draft/build-31-device-fixes-integration": false,
+      "fix/deletion-finalization-live-proof": false,
+      "verify/hoopchat-private-group-signed-permissions": false,
+      "qa/story-video-audio-rejection-fixture": false,
+      "docs/account-deletion-retention-acceptance": false,
+      "integrate/verified-launch-safeguards": false
     }
   }
 }

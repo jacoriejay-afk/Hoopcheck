@@ -123,6 +123,15 @@ UPDATE hoopcheck_story_inspection.reviews SET revoked_at=now();
 SET ROLE authenticated;
 DO $$BEGIN IF public.publish_reviewed_story_video('22222222-2222-4222-8222-222222222222')->>'state' IS DISTINCT FROM 'unavailable' THEN RAISE EXCEPTION 'Revoked publication accepted';END IF;END$$;
 RESET ROLE;
+-- Hold the visual approval and exact asset fixed; reject only the audio.
+UPDATE hoopcheck_story_inspection.reviews SET revoked_at=NULL,audio_decision='rejected' WHERE job_id='22222222-2222-4222-8222-222222222222';
+SET ROLE authenticated;
+DO $audio$BEGIN
+ IF public.publish_reviewed_story_video('22222222-2222-4222-8222-222222222222')->>'state' IS DISTINCT FROM 'unavailable'
+    OR EXISTS(SELECT FROM public.feed_posts) THEN RAISE EXCEPTION 'Rejected audio passed publication';END IF;
+END $audio$;
+RESET ROLE;
+UPDATE hoopcheck_story_inspection.reviews SET audio_decision='approved' WHERE job_id='22222222-2222-4222-8222-222222222222';
 UPDATE hoopcheck_story_inspection.reviews SET revoked_at=NULL;
 SET ROLE authenticated;
 DO $f$ DECLARE x jsonb;y jsonb; BEGIN
