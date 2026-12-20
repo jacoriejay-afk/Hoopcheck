@@ -331,7 +331,9 @@
       "draft/profile-story-highlights-privacy": false,
       "fix/private-ios-push-acceptance": false,
       "draft/creator-studio-office-phase-one": false,
-      "feature/scoped-post-collaboration": false
+      "feature/scoped-post-collaboration": false,
+      "feat/hoopchat-perfection-mobile": false,
+      "feat/hoopchat-perfection-backend": false
     }
   }
 }
