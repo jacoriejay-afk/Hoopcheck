@@ -58,7 +58,7 @@ test("deadline and route interruption prevent late verification from progressing
 });
 test("HoopCam gates entry on the same mounted owner and keeps publication checks separate",()=>{
  const source=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
- assert.match(source,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\)\);\s*if\(!current\(epoch\)\)return "interrupted";[\s\S]*?setOpen\(captureEpoch.current.begin\(\)\)/);
+ assert.match(source,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\),undefined,controller\.signal\);\s*if\(!current\(epoch\)\)return "interrupted";[\s\S]*?setOpen\(captureEpoch.current.begin\(\)\)/);
  assert.match(source,/accessVerified&&open!==null\?<HoopCheckCamera/);
  assert.match(source,/if\(!accessVerified\)\{[\s\S]*?if\(direct&&open!==null\)setDirectReady\(false\);\s*interrupt\(\);/);
  assert.match(source,/async function authorizeFeed[\s\S]*brandToken.current/);
@@ -83,4 +83,38 @@ test("picker results stay tied to their original capture and require review",()=
  const video=source.slice(source.indexOf("async function anyFromGallery("),source.indexOf("function accept("));
  assert.match(video,/chooseHoopCamAsset\(\)[\s\S]*?source.copy\(temporary\)[\s\S]*?readCurrentOwnerToken\(\)[\s\S]*?retainVideo\(temporary.uri\)/);
  assert.doesNotMatch(photo+video,/publish|upload|share/i);
+});
+
+test("aborting a pending camera entry releases the wait before the remote read completes",async()=>{
+ const controller=new AbortController(),a=token(1);
+ let release;
+ const first=fixture([session(a),session(a)],{getUser:()=>new Promise(resolve=>release=resolve)});
+ const pending=verifyHoopCamEntry(first.client,owner,first.isCurrent,8000,controller.signal);
+ while(!release)await Promise.resolve();
+ controller.abort();
+ // This must reject without waiting on the unresolved getUser call.
+ await assert.rejects(pending,/interrupted/);
+ const next=fixture([session(a),session(a)]);
+ await verifyHoopCamEntry(next.client,owner,next.isCurrent);
+ release({data:{user:{id:owner}}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(first.calls,["session",a]);
+ assert.deepEqual(next.calls,["session",a,"session"]);
+});
+test("an already aborted camera entry does not read credentials",async()=>{
+ const controller=new AbortController(),a=token(1),f=fixture([session(a)]);
+ controller.abort();
+ await assert.rejects(verifyHoopCamEntry(f.client,owner,f.isCurrent,8000,controller.signal),/interrupted/);
+ assert.deepEqual(f.calls,[]);
+});
+test("direct capture keeps its close control on the actual opening screen",()=>{
+ const source=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
+ assert.doesNotMatch(source,/if\(accessVerified&&!directReady&&open===null/);
+ const direct=source.slice(source.indexOf('if(direct)return <View'),source.indexOf("return <ScrollView automaticallyAdjustKeyboardInsets",source.indexOf('if(direct)return <View')));
+ assert.match(direct,/backgroundColor:"#090909"/);
+ assert.match(direct,/onPress=\{leaveCapture\}[\s\S]*?busy\|\|!directReady\?<View/);
+ assert.match(source,/const leaveCapture=\(\)=>\{focused\.current=false;setRouteFocused\(false\);interrupt\(\);/);
+ assert.match(source,/function start\(\)[\s\S]*?entryAbort\.current=controller[\s\S]*?entryAbort\.current===controller\)entryAbort\.current=null/);
+ assert.match(source,/generation\.current\+\+;entryAbort\.current\?\.abort\(\);uploadAbort\.current\?\.abort\(\)/);
+ assert.match(source,/state==="background"\|\|\(state!=="active"&&entryAbort\.current\)/);
 });

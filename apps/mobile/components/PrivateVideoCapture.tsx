@@ -139,14 +139,15 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const storyUploads=useRef(new WeakMap<HighlightRenderReceipt,{id:string;confirmed:boolean}>());
  const [confirmedStoryReceipt,setConfirmedStoryReceipt]=useState<HighlightRenderReceipt|null>(null);
  const uploadAbort=useRef<AbortController|null>(null);
+ const entryAbort=useRef<AbortController|null>(null);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);
  const discard=useCallback(()=>{const previous=draft.current;draft.current=null;if(previous)hoopCamPreviewLifetime.discard(previous,()=>discardCameraFile(previous));},[]);
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)hoopCamPreviewLifetime.discard(previous.uri,()=>discardPrivateHighlight(previous));},[]);
- const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConfirmedStoryReceipt(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);clearEditHistory();},[discard,discardBranded,discardPhoto,clearEditHistory,setPreset,setCaption,setFilter,setSpeed,setSticker,setDrawing,setFloatingText,setSpotlight,setTrimStart,setTrimEnd]);
+ const clear=useCallback(()=>{galleryRevision.current++;generation.current++;entryAbort.current?.abort();uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConfirmedStoryReceipt(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);clearEditHistory();},[discard,discardBranded,discardPhoto,clearEditHistory,setPreset,setCaption,setFilter,setSpeed,setSticker,setDrawing,setFloatingText,setSpotlight,setTrimStart,setTrimEnd]);
  const returnToCapture=()=>{clear();if(direct)setDirectReady(false);};
- const leaveCapture=()=>{if(router.canGoBack())router.back();else router.replace(fromFeed?"/feed":"/dashboard");};
+ const leaveCapture=()=>{focused.current=false;setRouteFocused(false);interrupt();if(router.canGoBack())router.back();else router.replace(fromFeed?"/feed":"/dashboard");};
  const interrupt=useCallback((closeCamera=true)=>{
-    generation.current++;uploadAbort.current?.abort();
+    generation.current++;entryAbort.current?.abort();uploadAbort.current?.abort();
     if(closeCamera){captureEpoch.current.invalidate();setOpen(null);}
   },[]);
   useLayoutEffect(()=>{
@@ -167,10 +168,10 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   const app=AppState.addEventListener("change",state=>{
    setForeground(state==="active");
    // Let the camera's recording lease stop the physical camera on interruption.
-   if(state==="background")interrupt(false);
+   if(state==="background"||(state!=="active"&&entryAbort.current))interrupt(false);
   });
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user.id!==owner){invalidated.current=true;clear();setInvalid(true);}});
-  return()=>{mounted.current=false;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();app.remove();subscription.unsubscribe();};
+  return()=>{mounted.current=false;generation.current++;entryAbort.current?.abort();uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();app.remove();subscription.unsubscribe();};
  },[owner,clear,discard,discardBranded,discardPhoto,interrupt]);
  const current=useCallback((epoch:number)=>mounted.current&&focused.current&&captureAccess.current&&!invalidated.current&&AppState.currentState==="active"&&generation.current===epoch,[]);
  async function draftAction(action:"save"|"restore"|"delete"){
@@ -226,8 +227,9 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   const epoch=generation.current;
   if(lock.current||!current(epoch))return "interrupted";
   lock.current=true;setBusy(true);setMessage("");
+  const controller=new AbortController();entryAbort.current=controller;
   try{
-   await verifyHoopCamEntry(supabase,owner,()=>current(epoch));
+   await verifyHoopCamEntry(supabase,owner,()=>current(epoch),undefined,controller.signal);
    if(!current(epoch))return "interrupted";
    // Keep an existing highlight until the replacement has been accepted.
    setOpen(captureEpoch.current.begin());
@@ -237,14 +239,15 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    setMessage("Couldn’t open HoopCam. Tap Open HoopCam to try again.");
    return "failed";
   }
-  finally{lock.current=false;if(mounted.current)setBusy(false);}
+  finally{if(entryAbort.current===controller)entryAbort.current=null;lock.current=false;if(mounted.current)setBusy(false);}
  },[owner,current]);
  // Do not consume automatic opening until an authorized attempt finishes.
  // A focus or foreground interruption resumes it without a second tap.
  useEffect(()=>{
   if(!direct||directReady||!accessVerified||!routeFocused||!foreground||busy||open!==null||invalid)return;
-  void start().then(outcome=>{if(mounted.current&&outcome!=="interrupted")setDirectReady(true);});
- },[accessVerified,busy,direct,directReady,foreground,invalid,open,routeFocused,start]);
+  const epoch=generation.current;
+  void start().then(outcome=>{if(current(epoch)&&outcome!=="interrupted")setDirectReady(true);});
+ },[accessVerified,busy,current,direct,directReady,foreground,invalid,open,routeFocused,start]);
  async function highlightAction(action:"render"|"share",approvedRender=false){
   const epoch=generation.current,local=draft.current,receipt=brandedRef.current;
   if(purpose!=="highlight"||!highlightRendererAvailable()||!(action==="render"?approvedRender:consent)||!local||lock.current||!current(epoch))return;
@@ -412,7 +415,6 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   }
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
   const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
- if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><ActivityIndicator color={t.accent} accessibilityLabel={ft("Loading…")}/></View>;
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[
   {id:"looks",label:ct("looks"),icon:"color-palette-outline",available:hoopCamFiltersAvailable()},
@@ -547,7 +549,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   }
   if(direct)return <View style={{flex:1,backgroundColor:"#090909",paddingTop:insets.top+8,paddingHorizontal:12}}>
    <Pressable accessibilityRole="button" accessibilityLabel={ft("Go back")} onPress={leaveCapture} style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={24} color="#fff"/></Pressable>
-   {open===null?(message?<View style={{flex:1,justifyContent:"center",gap:12}}><Text accessibilityRole="alert" style={{color:"#fff",textAlign:"center"}}>{message}</Text><Button disabled={busy} onPress={()=>void start()}>Open HoopCam</Button></View>:<View style={{flex:1,justifyContent:"center"}}><ActivityIndicator color="#fff" accessibilityLabel={ft("Loading…")}/></View>):null}
+   {open===null?(message?<View style={{flex:1,justifyContent:"center",gap:12}}><Text accessibilityRole="alert" style={{color:"#fff",textAlign:"center"}}>{message}</Text><Button disabled={busy||!foreground||!routeFocused} onPress={()=>void start()}>Open HoopCam</Button></View>:busy||!directReady?<View style={{flex:1,justifyContent:"center",alignItems:"center",gap:8}}><ActivityIndicator color="#fff" accessibilityLabel={ft("Loading…")}/><Text style={{color:"#fff"}}>{ft("Loading…")}</Text></View>:<View style={{flex:1,justifyContent:"center"}}><Button disabled={!foreground||!routeFocused} onPress={()=>void start()}>Open HoopCam</Button></View>):null}
    {cameraModal}
   </View>;
   return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingTop:immersiveEditor?insets.top+t.spacing.lg:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
