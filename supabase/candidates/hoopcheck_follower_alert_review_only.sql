@@ -36,12 +36,13 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $chec
   SELECT actor IS NOT NULL AND recipient IS NOT NULL AND actor<>recipient AND EXISTS (
     SELECT 1 FROM public.profiles sender
       JOIN public.profiles receiver ON receiver.id=recipient
-      JOIN public.user_preferences pref ON pref.user_id=receiver.id
+      LEFT JOIN public.user_preferences pref ON pref.user_id=receiver.id
     WHERE sender.id=actor AND sender.profile_visibility='public' AND receiver.profile_visibility='public'
       AND sender.moderation_status='normal' AND receiver.moderation_status='normal'
       AND ((target_kind='player' AND receiver.account_type::text='player')
         OR (target_kind='fan' AND receiver.account_type::text='fan'))
-      AND pref.notifications_enabled IS TRUE
+      -- Missing preference rows use the existing settings/database default (in-app only).
+      AND COALESCE(pref.notifications_enabled,true) IS TRUE
       AND NOT EXISTS (SELECT 1 FROM public.user_blocks b
         WHERE (b.blocker_id=actor AND b.blocked_id=recipient) OR (b.blocker_id=recipient AND b.blocked_id=actor))
       AND NOT EXISTS (SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id IN (actor, recipient))
@@ -66,6 +67,22 @@ CREATE POLICY hoopcheck_follow_alert_recipient_only ON public.notifications
  AS RESTRICTIVE FOR ALL TO authenticated
  USING (target_type<>'follow_event' OR hoopcheck_follow_alert_private.follow_alert_visible(user_id,target_id))
  WITH CHECK (target_type<>'follow_event' OR hoopcheck_follow_alert_private.follow_alert_visible(user_id,target_id));
+
+-- Existing notifications may only change read_at, not become another follow event.
+CREATE FUNCTION hoopcheck_follow_alert_private.guard_follow_alert_update()
+RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $guard$
+BEGIN
+  IF (OLD.target_type='follow_event' OR NEW.target_type='follow_event')
+     AND (to_jsonb(OLD)-'read_at') IS DISTINCT FROM (to_jsonb(NEW)-'read_at')
+  THEN RAISE EXCEPTION 'Follower alert identity is immutable' USING ERRCODE='42501';
+  END IF;
+  RETURN NEW;
+END
+$guard$;
+REVOKE ALL ON FUNCTION hoopcheck_follow_alert_private.guard_follow_alert_update()
+ FROM PUBLIC, anon, authenticated, service_role;
+CREATE TRIGGER hoopcheck_follow_alert_immutable BEFORE UPDATE ON public.notifications
+ FOR EACH ROW EXECUTE FUNCTION hoopcheck_follow_alert_private.guard_follow_alert_update();
 
 CREATE FUNCTION hoopcheck_follow_alert_private.create_follow_alert()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $notify$

@@ -19,14 +19,14 @@ test("only eligible recipients see one notice per new follow; opt-out, visibilit
  CREATE TABLE public.user_preferences(user_id uuid PRIMARY KEY, notifications_enabled boolean);
  CREATE TABLE public.user_blocks(blocker_id uuid, blocked_id uuid);
  CREATE TABLE public.follow_relationships(id uuid PRIMARY KEY,follower_id uuid,target_type text,target_id uuid,UNIQUE(follower_id,target_type,target_id));
- CREATE TABLE public.notifications(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid,target_type text,target_id uuid,notification_type text,title text,body text,
+ CREATE TABLE public.notifications(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid,target_type text,target_id uuid,notification_type text,title text,body text,created_at timestamptz DEFAULT now(),read_at timestamptz,
   CONSTRAINT notifications_target_type_check CHECK(target_type IN ('team','conversation','private_group_event')),
   CONSTRAINT notifications_notification_type_check CHECK(notification_type IN ('review','chat_message','private_group_message')));
  ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
  CREATE POLICY owned ON public.notifications FOR ALL TO authenticated USING (user_id=auth.uid()) WITH CHECK(user_id=auth.uid());
- GRANT SELECT ON public.notifications TO authenticated;
+ GRANT SELECT, UPDATE ON public.notifications TO authenticated;
  GRANT INSERT ON public.follow_relationships TO authenticated;
- INSERT INTO public.profiles VALUES ('${id(1)}','public','normal','player'),('${id(2)}','public','normal','player'),('${id(3)}','public','normal','fan'),('${id(4)}','private','normal','player');
+ INSERT INTO public.profiles VALUES ('${id(1)}','public','normal','player'),('${id(2)}','public','normal','player'),('${id(3)}','public','normal','fan'),('${id(4)}','private','normal','player'),('${id(5)}','public','normal','player');
  INSERT INTO public.user_preferences VALUES ('${id(1)}',true),('${id(2)}',true),('${id(3)}',false),('${id(4)}',true);
  `);
  await db.exec(sql);
@@ -35,12 +35,16 @@ test("only eligible recipients see one notice per new follow; opt-out, visibilit
  const count=async()=> Number((await db.query("SELECT count(*) AS n FROM public.notifications")).rows[0].n);
  await actor(1);await follow(10,1,2);await actor(2);assert.equal(await count(),0,"default off and no backfill");
  await db.exec("RESET ROLE; DELETE FROM public.follow_relationships; UPDATE hoopcheck_follow_alert_private.config SET enabled=true");
- await actor(1);await follow(10,1,2);await follow(11,1,2);await follow(12,1,3,"fan");await follow(13,1,4);
+ await actor(1);await follow(10,1,2);await follow(11,1,2);await follow(12,1,3,"fan");await follow(13,1,4);await follow(14,1,5);
  assert.equal(await count(),0,"sender cannot read recipient alert");
  await actor(3);assert.equal(await count(),0,"outsider and opt-out receive nothing");
  await actor(4);assert.equal(await count(),0,"private profile receives no notice via this path");
+ await actor(5);assert.equal(await count(),1,"missing preference row uses in-app defaults");
  await actor(2);
  assert.deepEqual((await db.query("SELECT target_id,notification_type,title,body FROM public.notifications")).rows,[{target_id:id(10),notification_type:"new_follower",title:"New follower",body:"You have a new follower on HoopCheck."}]);
+ await db.exec("UPDATE public.notifications SET read_at=now() WHERE target_type='follow_event'");
+ assert.equal(Number((await db.query("SELECT count(*) AS n FROM public.notifications WHERE read_at IS NOT NULL")).rows[0].n),1);
+ await assert.rejects(db.exec("UPDATE public.notifications SET target_id='11111111-1111-4111-8111-000000000005' WHERE target_type='follow_event'"),/immutable/i);
  await assert.rejects(db.exec(`INSERT INTO public.notifications(user_id,target_type,target_id,notification_type,title,body) VALUES ('${id(2)}','follow_event','${id(20)}','new_follower','New follower','You have a new follower on HoopCheck.')`),/permission denied/i);
  await db.exec(`RESET ROLE; INSERT INTO public.user_blocks VALUES ('${id(2)}','${id(1)}')`);
  await actor(2);assert.equal(await count(),0,"existing alert disappears on bilateral block");
