@@ -613,7 +613,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       !viewer.current.focused||postDestinationState(destination,destinationAccess)!=="ready")return;
     closePostTarget();
     if(destination==="feed"){openFeedComposer(request.media);return;}
-    if(destination==="story"){setInitialStoryId(undefined);setStoryOwner(uid);return;}
+    if(destination==="story"){
+      cameraReturn.current=true;
+      router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1",story:"1"}});
+      return;
+    }
     router.push({pathname:"/account/creator-studio",params:{section:"reels"}});
   }
 
