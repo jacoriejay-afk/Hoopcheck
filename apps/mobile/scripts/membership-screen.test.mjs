@@ -197,8 +197,9 @@ test('all supported billing locales have native checkout and restore notices, wh
 });
 
 test("signup membership can be skipped without checkout and takes only an eligible career route",async()=>{
- for(const [role,next,destination] of [["player","career","/account/career-history"],["coach","career","/dashboard"],["player","https://other.test","/dashboard"]]){
-  const f=fixture({role,routeParams:{offer:"signup",next},careerEnabled:true}),tree=await render(f);
+ const playerSetup={pathname:"/account/career-history",params:{setup:"1"}};
+ for(const [role,next,careerEnabled,destination] of [["player","career",false,playerSetup],["player","career",true,playerSetup],["coach","career",true,"/dashboard"],["player","https://other.test",true,"/dashboard"]]){
+  const f=fixture({role,routeParams:{offer:"signup",next},careerEnabled}),tree=await render(f);
   assert.match(words(tree),/Choose a membership/);
   await click(tree,"Continue without subscribing");
   assert.deepEqual(f.calls.filter(c=>c[0]==="replace"),[["replace",destination]]);

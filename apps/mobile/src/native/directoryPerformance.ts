@@ -81,11 +81,12 @@ export async function readViewedDirectory<T>(query:Query<T>,offline:boolean,prev
     }
   }catch{return failure;}
 }
-export function teamDetailsQuery(women:boolean,id:string):Query<{id:string;name:string;country:string|null;city:string|null;league_id?:string|null;league_name:string|null;logo_url:string|null;logo_bg:string|null}>{
+export function teamDetailsQuery(women:boolean,id:string):Query<{id:string;name:string;country:string|null;city:string|null;league_id?:string|null;league_name:string|null;logo_url:string|null;logo_bg:string|null;website?:string|null}>{
   return {key:"detail:"+(women?"women:":"men:")+id,subject:"team:"+(women?"women:":"men:")+id,request:async signal=>{
     if(!idPattern.test(id))return {data:null,error:Error("Invalid team")};
     const table=supabase.from(women?"womens_teams":"teams");
-    const columns=women?"id,name,country,city,league_id,league_name,logo_url,logo_bg":"id,name,country,city,league_name,logo_url,logo_bg";
+    const hasWebsite=!women||process.env.EXPO_PUBLIC_HOOPCHECK_DIRECTORY_PARITY_COLUMNS_ENABLED==="true";
+    const columns="id,name,country,city,league_id,league_name,logo_url,logo_bg"+(hasWebsite?",website":"");
     let query=table.select(columns).eq("id",id).eq("active",true);
     if(!women)query=query.eq("basketball_type","mens");
     return await query.abortSignal(signal).maybeSingle();

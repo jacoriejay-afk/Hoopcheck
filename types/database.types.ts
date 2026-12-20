@@ -2647,6 +2647,8 @@ export type Database = {
       }
       womens_leagues: {
         Row: {
+          season: string | null
+          website: string | null
           active: boolean
           country: string | null
           created_at: string
@@ -2656,6 +2658,8 @@ export type Database = {
           name: string
         }
         Insert: {
+          season?: string | null
+          website?: string | null
           active?: boolean
           country?: string | null
           created_at?: string
@@ -2665,6 +2669,8 @@ export type Database = {
           name: string
         }
         Update: {
+          season?: string | null
+          website?: string | null
           active?: boolean
           country?: string | null
           created_at?: string
@@ -2740,6 +2746,7 @@ export type Database = {
       }
       womens_teams: {
         Row: {
+          website: string | null
           active: boolean
           city: string | null
           country: string | null
@@ -2752,6 +2759,7 @@ export type Database = {
           name: string
         }
         Insert: {
+          website?: string | null
           active?: boolean
           city?: string | null
           country?: string | null
@@ -2764,6 +2772,7 @@ export type Database = {
           name: string
         }
         Update: {
+          website?: string | null
           active?: boolean
           city?: string | null
           country?: string | null

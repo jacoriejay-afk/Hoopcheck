@@ -23,7 +23,7 @@ test("expired and invalid signup hints fail closed, and a skip cannot route to a
   assert.equal(await consumeSignupMembership(store,one,at+8*86400000),false);
   assert.equal(await consumeSignupMembership(store,"not-an-owner",at),false);
   assert.deepEqual(signupMembershipRoute(true),{pathname:"/membership",params:{offer:"signup",next:"career"}});
-  assert.equal(signupMembershipNext("career",true),"/account/career-history");
+  assert.deepEqual(signupMembershipNext("career",true),{pathname:"/account/career-history",params:{setup:"1"}});
   assert.equal(signupMembershipNext("career",false),"/dashboard");
   assert.equal(signupMembershipNext("https://other.test",true),"/dashboard");
 });
