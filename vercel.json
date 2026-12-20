@@ -300,7 +300,8 @@
       "fix/hoopgroups-role-posting": false,
       "feature/hoopgroups-photo-evidence-review": false,
       "fix/hoopreels-pilot-read-preflight": false,
-      "fix/hoopfeed-web-photo-budget": false
+      "fix/hoopfeed-web-photo-budget": false,
+      "fix/player-signup-current-team": false
     }
   }
 }
