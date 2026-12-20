@@ -7,6 +7,9 @@ on:
       - 'supabase/candidates/tests/account-deletion-completion-retention-pg17.sh'
       - 'supabase/candidates/tests/account-deletion-interruption-chain.test.mjs'
       - 'lib/server/account-deletion-orchestrator.ts'
+      - 'supabase/candidates/account_deletion_retirement_inventory_review_only.sql'
+      - 'supabase/tests/account_deletion_retirement_inventory_isolated.sql'
+      - 'scripts/test-account-deletion-retirement-inventory.mjs'
 permissions:
   contents: read
 jobs:
@@ -33,6 +36,16 @@ jobs:
         env:
           FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
         run: bash supabase/candidates/tests/account-deletion-completion-retention-pg17.sh
+      - name: Check exact retirement inventory in fresh disposable PostgreSQL 17
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$FIXTURE_CONTAINER" mkdir -p /tmp/retirement/candidates /tmp/retirement/tests
+          docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_retirement_inventory_fixture
+          docker cp supabase/candidates/account_deletion_retirement_inventory_review_only.sql "$FIXTURE_CONTAINER:/tmp/retirement/candidates/"
+          docker cp supabase/tests/account_deletion_retirement_inventory_isolated.sql "$FIXTURE_CONTAINER:/tmp/retirement/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_retirement_inventory_fixture -f /tmp/retirement/tests/account_deletion_retirement_inventory_isolated.sql
       - uses: actions/setup-node@v4
         with:
           node-version: 22
