@@ -274,7 +274,8 @@
       "draft/club-roster-confirmation-policy": false,
       "draft/profile-story-highlights-privacy": false,
       "fix/private-ios-push-acceptance": false,
-      "draft/creator-studio-office-phase-one": false
+      "draft/creator-studio-office-phase-one": false,
+      "fix/hoopcam-preview-foreground-resume": false
     }
   }
 }

@@ -33,3 +33,25 @@ export function createHoopCamPreviewLifetime() {
  return {hold,discard,run};
 }
 export const hoopCamPreviewLifetime=createHoopCamPreviewLifetime();
+
+/** Wait for this clip's owner to regain foreground, without replacing its lease. */
+export function waitForHoopCamForeground(isActive:()=>boolean,subscribe:(notify:()=>void)=>()=>void,signal:AbortSignal){
+ if(signal.aborted)return Promise.resolve(false);
+ if(isActive())return Promise.resolve(true);
+ return new Promise<boolean>(resolve=>{
+  let stop:(()=>void)|undefined,settled=false;
+  const finish=(value:boolean)=>{
+   if(settled)return;
+   settled=true;
+   signal.removeEventListener("abort",cancel);
+   stop?.();
+   resolve(value);
+  };
+  const cancel=()=>finish(false);
+  const sync=()=>{if(signal.aborted)cancel();else if(isActive())finish(true);};
+  signal.addEventListener("abort",cancel,{once:true});
+  stop=subscribe(sync);
+  if(settled)stop();
+  else sync();
+ });
+}
