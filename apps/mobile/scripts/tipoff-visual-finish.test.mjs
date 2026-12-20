@@ -18,10 +18,14 @@ test("Tip-Off hero finishes keep regular and secondary text legible on native an
   }
 });
 test("New signature mastheads use one static opaque panel, with no additional live blur or repeating motion",()=>{
-  for(const path of ["../components/HomeWelcomeBanner.tsx","../components/EntityHero.tsx","../components/team-reference.tsx","../app/players/[id].tsx"]){
+  for(const path of ["../components/EntityHero.tsx","../components/team-reference.tsx","../app/players/[id].tsx"]){
     const src=read(path);
     assert.equal([...src.matchAll(/<TipOffPanel\b/g)].length,1,path);
   }
+  const home=read("../components/HomeWelcomeBanner.tsx");
+  assert.doesNotMatch(home,/<TipOffPanel\b|BlurView|GlassView|withRepeat|useSharedValue/);
+  assert.match(home,/minHeight:44,justifyContent:"center",borderBottomWidth:StyleSheet.hairlineWidth/);
+  assert.match(home,/accessibilityRole="header" accessibilityLabel=\{label\}/);
   const src=read("../components/TipOffPanel.tsx");
   assert.match(src,/pointerEvents="none" accessible=\{false\}/);
   assert.match(src,/borderCurve: "continuous"/);
