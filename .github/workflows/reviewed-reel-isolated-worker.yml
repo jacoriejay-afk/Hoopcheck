@@ -10,8 +10,11 @@ on:
           - upload
           - resume
           - moderation
+          - direct-upload
+          - direct-resume
+          - direct-moderation
       post_id:
-        description: Independently approved isolated synthetic post UUID
+        description: Independently approved isolated synthetic post or direct Reel subject UUID
         type: string
         required: true
 permissions:
@@ -42,6 +45,10 @@ jobs:
       - name: Verify isolated worker prerequisites
         env:
           POST_ID: ${{ inputs.post_id }}
+          OPERATION: ${{ inputs.operation }}
+          APPROVED_DIRECT_REEL_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID }}
+          DIRECT_STORAGE_VERSION_ACCEPTED: ${{ vars.HOOPREELS_DIRECT_STORAGE_VERSION_ACCEPTED }}
+          DIRECT_MUX_BUDGET_APPROVED: ${{ vars.HOOPREELS_DIRECT_MUX_BUDGET_APPROVED }}
           APPROVED_POST_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_POST_ID }}
           ISOLATED_ACCEPTED: ${{ vars.HOOPREELS_ISOLATED_SCHEMA_ACCEPTED }}
           PROVIDER_APPROVED: ${{ vars.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED }}
@@ -49,8 +56,18 @@ jobs:
           set -eu
           test "$ISOLATED_ACCEPTED" = true
           test "$PROVIDER_APPROVED" = true
-          test -n "$APPROVED_POST_ID"
-          test "$POST_ID" = "$APPROVED_POST_ID"
+          case "$OPERATION" in
+            direct-*)
+              test -n "$APPROVED_DIRECT_REEL_ID"
+              test "$POST_ID" = "$APPROVED_DIRECT_REEL_ID"
+              test "$DIRECT_STORAGE_VERSION_ACCEPTED" = true
+              test "$DIRECT_MUX_BUDGET_APPROVED" = true
+              ;;
+            *)
+              test -n "$APPROVED_POST_ID"
+              test "$POST_ID" = "$APPROVED_POST_ID"
+              ;;
+          esac
           printf '%s' "$POST_ID" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
       - name: Ensure video inspection tools are installed
         run: |
@@ -66,6 +83,10 @@ jobs:
           OPERATION: ${{ inputs.operation }}
           POST_ID: ${{ inputs.post_id }}
           HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED: 'true'
+          HOOPREELS_DIRECT_REVIEWED_WORKER_ENABLED: ${{ startsWith(inputs.operation, 'direct-') }}
+          HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID: ${{ vars.HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID }}
+          HOOPREELS_DIRECT_STORAGE_VERSION_ACCEPTED: ${{ vars.HOOPREELS_DIRECT_STORAGE_VERSION_ACCEPTED }}
+          HOOPREELS_DIRECT_MUX_BUDGET_APPROVED: ${{ vars.HOOPREELS_DIRECT_MUX_BUDGET_APPROVED }}
           HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF: ${{ vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF }}
           HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED: ${{ vars.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED }}
           HOOPREELS_ISOLATED_AUTO_PUBLISH: ${{ vars.HOOPREELS_ISOLATED_AUTO_PUBLISH }}
@@ -103,6 +124,9 @@ jobs:
             process.exitCode = 1;
           }
           MUX_IDENTITY
+          case "$OPERATION" in
+            direct-*) export HOOPREELS_ISOLATED_AUTO_PUBLISH=false ;;
+          esac
           receipt="$(node scripts/run-reviewed-reel-worker.mjs "$OPERATION" "$POST_ID")"
           if [ "$receipt" = 'reel_worker: machine_approved' ]; then
             test "$HOOPREELS_ISOLATED_AUTO_PUBLISH" = true

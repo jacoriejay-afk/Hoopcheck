@@ -1,8 +1,14 @@
 // Explicit one-operation host entry point; no scheduler or automatic retry.
 import {pathToFileURL} from "node:url";
+import {runReviewedDirectReel} from "../lib/hoopreels/direct-reviewed-worker.mjs";
 import {isolatedProjectOrigin,isolatedWorkerBindingMatches} from "../lib/server/isolated-worker-project.mjs";
 import {createReviewedReelProvider,downloadReviewedReel,runReviewedReelUpload,advanceReviewedReelModeration} from "../lib/hoopreels/reviewed-media-worker.mjs";
 export async function run({env=process.env,mode,postId,createClient,providerFactory=createReviewedReelProvider}={}){
+ if(["direct-upload","direct-resume","direct-moderation"].includes(mode)){
+  if(env.HOOPREELS_DIRECT_MUX_BUDGET_APPROVED!=="true"||
+   env.HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID!==postId)return "held";
+  return runReviewedDirectReel({env,mode:mode.slice("direct-".length),reelId:postId,createClient,providerFactory});
+ }
  if(env.HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED!=="true"||env.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED!=="true")return "held";
  if(!["upload","resume","moderation"].includes(mode)||typeof postId!=="string"||! /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(postId))throw Error("Invalid worker configuration");
  const origin=env.NEXT_PUBLIC_SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;

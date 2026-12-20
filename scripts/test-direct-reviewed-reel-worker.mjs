@@ -119,3 +119,11 @@ test("Mux receipt reconciliation binds direct upload and asset to the distinct d
  expected=assetPassthrough;
  await assert.rejects(direct.asset(reelId,uploadId));
 });
+test("protected direct worker dispatch requires the exact approved Reel and separate budget opt-in",async()=>{
+ const {run}=await import("./run-reviewed-reel-worker.mjs");
+ const base=environment();
+ const offlineOnly=()=>assert.fail("An unapproved dispatch must not construct a client");
+ assert.equal(await run({env:base,mode:"direct-upload",postId:reelId,createClient:offlineOnly}),"held");
+ assert.equal(await run({env:{...base,HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"true",HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID:draft},mode:"direct-upload",postId:reelId,createClient:offlineOnly}),"held");
+ assert.equal(await run({env:{...base,HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"true",HOOPREELS_ISOLATED_APPROVED_DIRECT_REEL_ID:reelId},mode:"direct-upload",postId:reelId,createClient:offlineOnly}),"held");
+});

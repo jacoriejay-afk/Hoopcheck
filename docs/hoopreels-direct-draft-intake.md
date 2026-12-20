@@ -171,8 +171,11 @@ ambiguous provider write. Both SQL and adapter default disabled.
 
 The combined fixture decodes actual synthetic MP4 bytes and drives an injected
 provider to its review state; it creates no external upload, scan or playback.
-No hosted worker job, direct catalog publisher or full provider deletion
-is installed by this branch. The version-pinned Storage adapter is now
+The existing protected workflow now has separate direct modes whose
+execution requires the exact approved Reel ID, accepted Storage version
+operation and an owner-approved Mux test budget. Nothing is scheduled or
+dispatched; there is no direct catalog publisher or full provider deletion
+yet. The version-pinned Storage adapter is now
 implemented and uses complete exact-key listing and version-only removal;
 it is validated against injected Storage responses, not the hosted API. Keep the direct
 worker off until those gates, secure isolated provider binding and signed
