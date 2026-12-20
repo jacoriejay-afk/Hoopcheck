@@ -11,7 +11,7 @@ test("Reel handoff keeps community consent separate from submission consent",()=
  assert.match(publisher,/reel&&!sourceConsent/);
  assert.match(publisher,/sendWithPublicationReceipt/);
  assert.doesNotMatch(publisher,/requestReelSubmissions\(/);
- assert.match(panel,/op.action==="submit"&&\(!consent\|\|!canCreate\)/);
+ assert.match(panel,/op.action==="submit"&&\(managementOnly\|\|!consent\|\|!canCreate\)/);
 });
 
 test("HoopCam recovery revalidates the current account without requiring the render token or local file",()=>{
@@ -60,7 +60,7 @@ test("HoopCam highlight publication stays player-only; Studio also accepts the v
  const studio=read("../components/PrivateVideoCapture.tsx"),panel=read("../app/account/reel-submissions.tsx");
  assert.match(studio,/canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled/);
  assert.match(studio,/canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible\(branded\)/);
- assert.match(studio,/\{canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
+ assert.match(studio,/\{!reelDraft&&canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
  assert.match(panel,/account&&active&&!offline&&\(pilot\|\|\(nativeReelSubmissionsEnabled&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)\)\)/);
  assert.match(panel,/account\.user\.id===pilotOwner/);
  assert.match(panel,/requestReelSubmissions\(supabase,owner,op,c\.signal,nativeReelSubmissionsEnabled\|\|pilot,pilot\)/);

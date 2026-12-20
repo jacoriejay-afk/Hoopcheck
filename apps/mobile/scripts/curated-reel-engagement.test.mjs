@@ -24,3 +24,15 @@ test("Reel Checks use exact reads and owner-bound writes with real grant and for
  assert.match(client,/cancel\?\.addEventListener\("abort",abort,\{once:true\}\)/);
  assert.match(actions,/Read, never compensate/);
 });
+
+test("double tap adds a Check without undoing an existing Check; bookmarks stay owner-bound",()=>{
+ const actions=read("../components/CuratedReelEngagement.tsx"),viewer=read("../components/CuratedReels.tsx");
+ assert.match(actions,/if\(!state\?\.verified\|\|\(onlyAdd&&state\.mine\)\)return/);
+ assert.match(actions,/submit\(postId,true\)/);
+ assert.match(actions,/session\.data\.session\?\.user\.id!==owner/);
+ assert.match(actions,/feedAction\(origin,session\.data\.session\.access_token,"bookmark",postId,!saved/);
+ assert.match(actions,/firstPartyTextFormFetch\(url,\{\.\.\.options,signal:controller\.signal\}\)/);
+ for(const icon of ["chatbubble-outline","arrow-redo-outline","bookmark-outline"])assert.ok(actions.includes(icon));
+ for(const callback of ["onReport(reel.id)","onHide(reel.id)","onBlock(reel.authorId)"])assert.ok(viewer.includes(callback));
+ assert.doesNotMatch(viewer,/upload access|processing (?:is|paused)|Reels workspace/i);
+});

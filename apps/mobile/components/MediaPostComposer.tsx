@@ -33,8 +33,8 @@ import {discardCameraFile} from "../src/native/cameraCapture";
 
 import {readFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
 import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
-type Props = { reelCaptionControl?:ReactNode; cameraPhotoSaveDraft?:(photo:Photo)=>Promise<void>;cameraPhoto?:Photo;cameraPhotoCaptionControl?:ReactNode;cameraPhotoCanPublish?:boolean;cameraPhotoSuspended?:boolean;cameraPhotoPreferStory?:boolean;cameraPhotoShare?:(photo:Photo)=>Promise<void>;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
-export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,cameraPhotoSaveDraft,cameraPhoto,cameraPhotoCaptionControl,cameraPhotoCanPublish=true,cameraPhotoSuspended=false,cameraPhotoPreferStory=false,cameraPhotoShare,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft,reelCaptionControl }: Props) {
+type Props = { localReelDraftOnly?:boolean; reelCaptionControl?:ReactNode; cameraPhotoSaveDraft?:(photo:Photo)=>Promise<void>;cameraPhoto?:Photo;cameraPhotoCaptionControl?:ReactNode;cameraPhotoCanPublish?:boolean;cameraPhotoSuspended?:boolean;cameraPhotoPreferStory?:boolean;cameraPhotoShare?:(photo:Photo)=>Promise<void>;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
+export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,localReelDraftOnly=false,cameraPhotoSaveDraft,cameraPhoto,cameraPhotoCaptionControl,cameraPhotoCanPublish=true,cameraPhotoSuspended=false,cameraPhotoPreferStory=false,cameraPhotoShare,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft,reelCaptionControl }: Props) {
   const {height:windowHeight}=useWindowDimensions();
   const insets=useSafeAreaInsets();
   const [previousCameraPhoto,setPreviousCameraPhoto]=useState<Photo|null>(null);
@@ -149,6 +149,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     finally{clearTimeout(deadline);if(epoch===generation.current){controller.current=null;working.current=false;setBusy(false);setUploading(false);}}
   }
   async function publish() {
+    if(localReelDraftOnly)return;
     if (!canPublish || working.current || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || storyPublished || segmentsOpen) return;
     if(originReviewRequired){setMessage("Review the AI-source metadata hint and add a disclosure before posting.");return;}
     if(reelSourceOnly&&(!publicationReceiptsEnabled||!video||photos.length||typeof video.durationMs!=="number"||!Number.isFinite(video.durationMs)||video.durationMs<=0||video.durationMs>60000)){setMessage("Choose a video of up to 60 seconds with a confirmed duration.");return;}
@@ -209,7 +210,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     }catch{if(current===generation.current)setMessage(ct("recoveryFailed"));}
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
-  const primaryAction=canPublish?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null;
+  const primaryAction=canPublish&&!localReelDraftOnly?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null;
   const publishFeedback=<>
     {uploading ? <View style={{ gap: 6 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer===null?rt("uploadPrepare"):transfer<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(transfer*100)/100,{style:"percent"})):ct("waitingSafety")}</Text>
@@ -331,7 +332,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {reelSourceOnly&&video?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={busy||!enabled||unconfirmed} onMute={!draftVideo&&!audioOriginal&&reelMuteAvailable()&&typeof video.durationMs==="number"&&/\.(mp4|mov)$/i.test(video.uri)?()=>void muteAudio():undefined} onRestore={audioOriginal&&!draftVideo&&!unconfirmed?()=>{discardCameraFile(video.uri);setVideo(audioOriginal);setAudioOriginal(null);setCoverMs(undefined);setPreviewVolume(1);}:undefined}/>:null}
     {reelSourceOnly&&video&&typeof video.durationMs==="number"?<ReelCoverPicker key={video.uri} uri={video.uri} durationMs={video.durationMs} value={coverMs} onChange={setCoverMs} disabled={busy||!enabled||unconfirmed}/>:null}
     {reelSourceOnly?reelCaptionControl:null}
-    {reelSourceOnly&&video&&!caption.trim()?<Text accessibilityLiveRegion="polite" style={{color:theme.foreground}}>Add a caption to post this video to HoopFeed. You can then submit it for Reel review.</Text>:null}
+    {reelSourceOnly&&!localReelDraftOnly&&video&&!caption.trim()?<Text accessibilityLiveRegion="polite" style={{color:theme.foreground}}>Add a caption to post this video to HoopFeed. You can then submit it for Reel review.</Text>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Text style={{color:theme.muted}}>{rt("backupBeforeUpload")}</Text>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Button secondary disabled={busy||!enabled||unconfirmed||segmentsOpen} onPress={()=>void saveDraft()}>{draftVideo?"Save draft changes":"Save private Reel draft"}</Button>:null}
     {primaryAction}

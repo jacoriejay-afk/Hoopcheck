@@ -78,5 +78,5 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
   return ()=>{active=false;owner.abort();activePlayer.current=null;callbacks.current.onHandle(null);pause?.();lease.detach();};
  },[uri]);
  const player=owned?.uri===uri?owned.player:null;
- return <View style={{flex:1,backgroundColor:"#111"}}>{player?<VideoView accessibilityLabel="HoopCam video preview" player={player} style={StyleSheet.absoluteFill} contentFit={fill?"cover":"contain"} nativeControls={!hideControls} surfaceType={Platform.OS==="android"&&editing?"textureView":"surfaceView"} allowsFullscreen={!editing} allowsPictureInPicture={false}/>:null}</View>;
+ return <View style={{flex:1,backgroundColor:"#111"}}>{player?<VideoView accessibilityLabel="HoopCam video" player={player} style={StyleSheet.absoluteFill} contentFit={fill?"cover":"contain"} nativeControls={!hideControls} surfaceType={Platform.OS==="android"&&editing?"textureView":"surfaceView"} allowsFullscreen={!editing} allowsPictureInPicture={false}/>:null}</View>;
 }

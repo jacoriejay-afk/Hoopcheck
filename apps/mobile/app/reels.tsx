@@ -30,7 +30,7 @@ function ReelsUnavailable(){
     contentContainerStyle={{flexGrow:1,justifyContent:"center",alignItems:"center",gap:16,padding:24,paddingBottom:112}}>
     {Platform.OS==="web"?<BrandHeading accessibilityRole="header">HoopReels</BrandHeading>:null}
     <Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>Playback is paused. Open Creator Studio to check upload access or manage your Reels.</Text>
-    <Button onPress={()=>router.push({pathname:"/account/creator-studio",params:{section:"reels"}})}>Open Creator Studio</Button>
+    <Button onPress={()=>router.push("/account/creator-studio")}>Open Creator Studio</Button>
     <Button secondary onPress={goBack}>{router.canGoBack()?"Back":reelViewerText(language,"openFeed")}</Button>
   </ScrollView></View>;
 }

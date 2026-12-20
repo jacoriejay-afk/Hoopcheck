@@ -1,80 +1,112 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Share,View} from "react-native";
+import {Platform,Pressable,View} from "react-native";
+import {Ionicons} from "@expo/vector-icons";
+import {Image} from "expo-image";
+import {useRouter} from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import {AppText as Text} from "./AppText";
 import {awaitAbortable} from "../src/native/awaitAbortable";
 import {useEntryTheme} from "../src/theme";
-import {Button,GlassCard} from "../src/primitives";
+import {Button} from "../src/primitives";
 import {supabase} from "../src/lib/supabase";
 import {firstPartyJsonFetch} from "../src/native/firstPartyJsonFetch";
 import {canEnterNativeReels,readNativeReelCatalog} from "../src/native/nativeReelCatalog";
+import {nativeReelSubmissionsEnabled,requestReelSubmissions} from "../src/native/reelSubmissions";
+import {reelSubmissionId} from "../src/native/reelSubmissionReceipts";
 import {readFeedChecks} from "../src/native/feedClient";
-import {studioPublishedReels,type StudioPublishedReel} from "../src/native/studioPublishedReels";
-import {reelSharePath} from "../../../lib/hoopreels/share-link";
+import {studioPublishedReels} from "../src/native/studioPublishedReels";
+import {studioCachedRows,studioReceipt,studioStatusLimit,type StudioReceipt} from "../src/native/studioGrid";
 
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
-type Shelf={owner:string;configured:boolean;rows:StudioPublishedReel[]};
+type Tile=StudioReceipt&{caption?:string|null;poster?:string;posterExpiresAt?:number;checks?:number|null};
+type Shelf={owner:string;rows:Tile[]};
+const statusKey=(owner:string)=>"creator_studio_status_1."+owner;
 
-/** Owner shelf for currently playable catalog entries, not an approval queue. */
-export function CreatorPublishedReels({owner,active,offline,canRead}:{owner:string;active:boolean;offline:boolean;canRead:boolean}){
- const t=useEntryTheme();
- const [shelf,setShelf]=useState<Shelf|null>(null),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
+export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pilot,onDetails}:{
+ owner:string|null;active:boolean;offline:boolean;canRead:boolean;canManage:boolean;pilot:boolean;onDetails:(id:string)=>void;
+}){
+ const t=useEntryTheme(),router=useRouter();
+ const [cache,setCache]=useState<Shelf|null>(null),[shelf,setShelf]=useState<Shelf|null>(null);
+ const [notice,setNotice]=useState(""),[refresh,setRefresh]=useState(0);
  const pending=useRef<AbortController|null>(null);
+ const latestOwner=useRef(owner);latestOwner.current=owner;
  const allowed=active&&!offline&&canEnterNativeReels(canRead);
  useEffect(()=>{
-  setShelf(null);setNotice("");setBusy(false);
-  const {data:{subscription}}=supabase.auth.onAuthStateChange(event=>{
+  setCache(null);setShelf(null);setNotice("");
+  if(!owner||!active)return;
+  let live=true;
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    if(event==="INITIAL_SESSION")return;
-   pending.current?.abort();pending.current=null;setShelf(null);setNotice("");setBusy(false);
+   if(session?.user.id!==owner||event==="USER_UPDATED"){
+    live=false;pending.current?.abort();setShelf(null);setCache(null);
+   }else if(event==="TOKEN_REFRESHED"){pending.current?.abort();setShelf(null);setRefresh(v=>v+1);}
   });
-  return ()=>{subscription.unsubscribe();pending.current?.abort();pending.current=null;};
- },[owner,allowed]);
- const action=useCallback(async(postId?:string)=>{
-  if(!allowed||pending.current)return;
-  const controller=new AbortController();
-  pending.current=controller;setBusy(true);setNotice("");
-  const current=()=>pending.current===controller&&!controller.signal.aborted;
-  const deadline=setTimeout(()=>controller.abort(),15000);
-  try{
-   const boundSession=()=>awaitAbortable(()=>supabase.auth.getSession(),controller.signal,"Published Reels unavailable.");
-   const initial=await boundSession();
-   const token=initial.data.session?.access_token;
-   if(initial.error||!current()||initial.data.session?.user.id!==owner||!token)throw Error("Session changed");
-   const catalog=await readNativeReelCatalog(supabase,origin,owner,controller.signal,current,firstPartyJsonFetch,undefined,postId??null);
-   const own=studioPublishedReels(catalog,owner);
-   if(postId){
-    const path=own.length===1&&own[0].id===postId?reelSharePath(postId):null;
-    if(!path)throw Error("Not available");
-    const latest=await boundSession();
-    if(!current()||latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token)return;
-    await Share.share({message:"https://hoopcheck.online"+path});
-    return;
-   }
-   const checks=own.length?await readFeedChecks(supabase,own.map(row=>row.id),owner,controller.signal).catch(()=>[]):[];
-   const latest=await boundSession();
-   if(latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token)throw Error("Session changed");
-   if(!current())return;
-   setShelf({owner,configured:catalog.configured,rows:studioPublishedReels(catalog,owner,checks)});
-  }catch{if(pending.current===controller){
-   setShelf(null);setNotice(postId?"This Reel is not available to share right now.":"Could not confirm your published Reels. Try again.");
-  }}finally{
-   clearTimeout(deadline);
-   if(pending.current===controller){pending.current=null;setBusy(false);}
+  if(Platform.OS!=="web"&&reelSubmissionId(owner)){
+   void SecureStore.getItemAsync(statusKey(owner)).then(raw=>{
+    if(live&&latestOwner.current===owner&&raw){
+     try{setCache({owner,rows:studioCachedRows(JSON.parse(raw),owner)});}
+     catch{console.warn("Creator Studio could not read saved Reel status.");}
+    }
+   },()=>{if(live)console.warn("Creator Studio could not open saved Reel status.");});
   }
- },[owner,allowed]);
- if(!allowed)return null;
- const visible=shelf?.owner===owner?shelf:null;
- return <GlassCard style={{gap:t.spacing.sm}}>
-  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Published Reels</Text>
-  <Text style={{color:t.muted}}>Your available Reels in the current catalog, newest first.</Text>
-  <Button secondary disabled={busy} onPress={()=>void action()}>{busy?"Checking…":visible?"Refresh published Reels":"Load published Reels"}</Button>
-  {notice?<Text accessibilityRole="alert" style={{color:t.foreground}}>{notice}</Text>:null}
-  {visible&&!visible.configured?<Text style={{color:t.muted}}>The Reel catalog is not available for this account right now.</Text>:null}
-  {visible?.configured&&!visible.rows.length?<Text style={{color:t.muted}}>No published Reels are available in the current catalog.</Text>:null}
-  {visible?.rows.map(row=><View key={row.id} style={{gap:t.spacing.xs}}>
-   <Text style={{color:t.foreground}}>{row.caption?.trim()||"Reel"}</Text>
-   {row.checks!==null?<Text style={{color:t.muted}}>{row.checks} {row.checks===1?"Check":"Checks"}</Text>:null}
-   <Button secondary disabled={busy} onPress={()=>void action(row.id)}>Share Reel</Button>
-  </View>)}
- </GlassCard>;
+  return()=>{live=false;subscription.unsubscribe();pending.current?.abort();pending.current=null;};
+ },[owner,active]);
+ useEffect(()=>{
+  if(!owner||!active||(!allowed&&!canManage))return;
+  const controller=new AbortController();
+  pending.current=controller;
+  setNotice("");
+  const current=()=>pending.current===controller&&!controller.signal.aborted&&latestOwner.current===owner;
+  const deadline=setTimeout(()=>controller.abort(),12000);
+  void (async()=>{
+   try{
+    const bound=()=>awaitAbortable(()=>supabase.auth.getSession(),controller.signal,"Reels unavailable.");
+    const initial=await bound();
+    const token=initial.data.session?.access_token;
+    if(initial.error||!current()||initial.data.session?.user.id!==owner||!token)throw Error("Session changed");
+    const [catalogRead,receiptRead]=await Promise.allSettled([
+     allowed?readNativeReelCatalog(supabase,origin,owner,controller.signal,current,firstPartyJsonFetch):Promise.resolve(null),
+     canManage?requestReelSubmissions(supabase,owner,{action:"list"},controller.signal,nativeReelSubmissionsEnabled||pilot,pilot):Promise.resolve([]),
+    ]);
+    const catalog=catalogRead.status==="fulfilled"?catalogRead.value:null;
+    const own=catalog?studioPublishedReels(catalog,owner):[];
+    const checks=own.length?await readFeedChecks(supabase,own.map(row=>row.id),owner,controller.signal).catch(()=>[]):[];
+    const latest=await bound();
+    if(latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token||!current())return;
+    const receiptRows:StudioReceipt[]=receiptRead.status==="fulfilled"?receiptRead.value.flatMap(r=>{const item=studioReceipt(r);return item?[item]:[]}):[];
+    const posters=new Map(catalog?.posts.filter(r=>r.authorId===owner).map(r=>[r.id,r.source]));
+    const published:Tile[]=catalog?studioPublishedReels(catalog,owner,checks).map(r=>({id:r.id,status:"Published",caption:r.caption,poster:posters.get(r.id)?.posterUrl,posterExpiresAt:posters.get(r.id)?.expiresAt,checks:r.checks})):[];
+    if(catalogRead.status==="rejected"||receiptRead.status==="rejected")setNotice("Some Reel statuses couldn’t refresh.");
+    if(published.length||receiptRead.status==="fulfilled")setShelf({owner,rows:[...published,...receiptRows.filter(r=>!posters.has(r.id))]});
+    if(Platform.OS!=="web"&&reelSubmissionId(owner)&&catalogRead.status==="fulfilled"&&receiptRead.status==="fulfilled"){
+     const rows=[...published,...receiptRows.filter(r=>!posters.has(r.id))].slice(0,studioStatusLimit).map(({id,status})=>({id,status}));
+     try{await SecureStore.setItemAsync(statusKey(owner),JSON.stringify({owner,time:Date.now(),rows}),{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY});}
+     catch{if(current())console.warn("Creator Studio could not save Reel status for offline use.");}
+    }
+   }catch{if(pending.current===controller)setNotice("Couldn’t refresh your Reels.");}
+   finally{clearTimeout(deadline);if(pending.current===controller)pending.current=null;}
+  })();
+  return()=>{controller.abort();clearTimeout(deadline);if(pending.current===controller)pending.current=null;};
+ },[owner,active,allowed,canManage,pilot,refresh]);
+ const fresh=shelf?.owner===owner&&!offline;
+ const visible=active&&owner?(fresh?shelf.rows:cache?.owner===owner?cache.rows:[]).filter(r=>offline||(r.status==="Published"?allowed:canManage)):[];
+ return <View style={{gap:t.spacing.sm}}>
+  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Your Reels</Text>
+  {notice&&!offline&&(allowed||canManage)?<View style={{gap:t.spacing.xs}}><Text accessibilityRole="alert" style={{color:t.muted}}>{notice}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>Retry</Button></View>:null}
+  {visible.length===0?<Text style={{color:t.muted}}>{offline?"No saved Reel statuses.":"No Reels to show yet."}</Text>:null}
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>
+   {visible.map(row=>{
+    const playback=fresh&&row.status==="Published"&&allowed;
+    const inspect=fresh&&row.status!=="Published"&&canManage;
+    const open=()=>{if(playback)router.push({pathname:"/reels",params:{post:row.id}});else if(inspect)onDetails(row.id);};
+    return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.caption||"Reel, "+row.status} disabled={!playback&&!inspect} onPress={open}
+      style={{width:"30%",flexGrow:0,aspectRatio:0.73,overflow:"hidden",justifyContent:"flex-end",backgroundColor:t.elevatedSurface,borderRadius:t.radius.card}}>
+      {row.poster&&!offline&&(row.posterExpiresAt??0)>Date.now()?<Image source={{uri:row.poster}} contentFit="cover" cachePolicy="none" style={{position:"absolute",width:"100%",height:"100%"}}/>:
+       <View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="film-outline" size={26} color={t.muted}/></View>}
+      <View style={{backgroundColor:t.surface,padding:t.spacing.sm}}><Text style={{color:t.foreground,...t.type.caption,fontWeight:"700"}}>{row.status}</Text>
+       {typeof row.checks==="number"?<Text style={{color:t.muted,...t.type.caption}}>{row.checks} {row.checks===1?"Check":"Checks"}</Text>:null}</View>
+    </Pressable>;
+   })}
+  </View>
+ </View>;
 }
-
