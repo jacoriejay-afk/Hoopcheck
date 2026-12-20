@@ -9,13 +9,18 @@ import { useEntryTheme } from "../src/theme";
 const brightMark = require("../assets/hoopcheck-mark.png");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const darkInkMark = require("../assets/hoopcheck-mark-light.png");
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const wordmark = require("../assets/launch-wordmark.png");
 
 /** Home geometry only. Never hydrates a name, a private cache, or any gates. */
 export function StartupHomeSkeleton({ decorative = false, branded = false }: { decorative?: boolean; branded?: boolean }) {
   const theme = useEntryTheme();
   const insets = useSafeAreaInsets();
+  if (branded) return <View testID="startup-static-curtain" pointerEvents="none"
+    accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.background, alignItems: "center", justifyContent: "center" }]}>
+    <StatusBar style={theme.dark ? "light" : "dark"} />
+    <Image accessible={false} source={theme.dark ? brightMark : darkInkMark} contentFit="contain" transition={0}
+      style={{width: 120, height: 120}} />
+  </View>;
   const surface = theme.surface;
   const line = theme.border;
   return <View testID="startup-home-skeleton" style={[StyleSheet.absoluteFillObject, {
@@ -28,12 +33,7 @@ export function StartupHomeSkeleton({ decorative = false, branded = false }: { d
     <StatusBar style={theme.dark ? "light" : "dark"} />
     <View style={{minHeight: 56, borderRadius: 28, paddingHorizontal: 14, flexDirection: "row",
       alignItems: "center", gap: 8, backgroundColor: surface}}>
-      {branded ? <View testID="startup-official-lockup" style={{flex: 1, minWidth: 0, alignItems: "center", flexDirection: "row", gap: 6}}>
-        <Image accessible={false} source={theme.dark ? brightMark : darkInkMark} contentFit="contain" cachePolicy="memory-disk" transition={0}
-          style={{width: 32, height: 32}} />
-        <Image accessible={false} source={wordmark} contentFit="contain" cachePolicy="memory-disk" transition={0}
-          style={{width: 112, maxWidth: "70%", height: 28, flexShrink: 1, tintColor: theme.foreground}} />
-      </View> : <View style={{flex: 1}}><View style={{width: "76%", maxWidth: 150, height: 16, borderRadius: 6, backgroundColor: line}} /></View>}
+      <View style={{flex: 1}}><View style={{width: "76%", maxWidth: 150, height: 16, borderRadius: 6, backgroundColor: line}} /></View>
       {[0, 1, 2].map(slot => <View key={slot} style={{width: 28, height: 28, borderRadius: 14, backgroundColor: line}} />)}
     </View>
     <View style={{marginHorizontal: 6, minHeight: 102, borderRadius: 16, backgroundColor: surface,
