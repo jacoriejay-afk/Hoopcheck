@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useHaptics } from "../src/native/haptics";
+import {feedDockRetap} from "../src/native/feedTabRetap";
 import { useMotionSetting } from "../src/motion/Provider";
 import { motion } from "../src/motion/config";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -148,7 +149,10 @@ export const TabBar=memo(function TabBar(){
             delayLongPress={330} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{if(pendingQuick.current)return;haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
             onPress={()=>{
               if(item.id==="camera"&&cameraUpgrade){haptic("tab");router.push("/membership");return;}
-              if(path===mainDockRoutes[item.id])return;
+              if(path===mainDockRoutes[item.id]){
+                if(item.id==="feed"&&Platform.OS!=="web"&&!loading&&account?.features.canReadHoopFeed===true&&security.phase==="ready"&&security.owner===account.user.id&&feedDockRetap.emit(account.user.id))haptic("tab");
+                return;
+              }
               haptic("tab");
               if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
               else router.navigate(mainDockRoutes[item.id]);
