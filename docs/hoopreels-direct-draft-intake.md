@@ -1,0 +1,29 @@
+# Direct HoopReels from a private Studio draft
+
+The existing reviewed Reel request refers to a permanent, approved HoopFeed post.
+A private Studio draft must not be written to HoopFeed to meet that precondition.
+
+This **review-only** candidate reserves an owner-private storage key, confirms the
+exact stored version and returns an idempotent staging receipt. It deliberately
+does not return “submitted,” claim a moderation job, or authorize a provider call.
+A dedicated gate is off by default. The existing owner pilot, adult-player,
+membership, active-session, MFA, and account freeze checks still apply. Exactly one
+staged receipt consumes a slot on the same ceiling as the legacy pilot. An
+unconfirmed upload does not consume a slot. Only the reserved owner can INSERT
+the reserved object; the same bucket forbids member list/read, overwrite, and
+deletion. Receipt confirmation uses stored metadata only as a preliminary check.
+
+Local regression: `HOOPCHECK_DISPOSABLE_PGLITE_MODULE=<installed PGlite module> node --test scripts/test-private-reel-draft-intake-isolated.mjs`.
+The fixture exercises calls as database roles. It does **not** validate the
+hosted Supabase Storage REST path or any provider.
+
+**Do not apply to production or turn on the Studio button.** First add expiry,
+verified cleanup and account deletion/export for this private bucket and relation.
+Prove exact binary ownership, no-overwrite and expiry via the real signed
+client/storage requests in isolation. Bind the direct source to a reviewed
+worker that verifies bounded decode, real bytes, version and digest. The current
+worker and catalog join Feed-specific records; they cannot treat this receipt
+as a Reel or disclose its media. The processing path needs exact consent,
+moderation/rights outcomes, revocation and author/audience checks at sign time.
+Finish signed playback and retry/withdrawal before a pilot. Source, live
+activation and iPhone acceptance must be reported separately.
