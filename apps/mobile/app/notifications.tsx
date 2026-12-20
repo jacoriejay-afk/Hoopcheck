@@ -86,7 +86,9 @@ export default function Notifications() {
   const [totalUnread,setTotalUnread]=useState<number|null>(null);
   const unreadRevision=useRef(0);
   const [tagAlert,setTagAlert]=useState<{owner:string;count:number}|null>(null);
-  const [pushPreference,setPushPreference]=useState<boolean|null>(null),[pushBusy,setPushBusy]=useState(false),[pushMessage,setPushMessage]=useState("");
+  const [pushPreference,setPushPreference]=useState<boolean|null>(null);
+  const [pushBusy,setPushBusy]=useState(false);
+  const [pushMessage,setPushMessage]=useState("");
   const pushLock=useRef<number|null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -157,7 +159,7 @@ export default function Notifications() {
       if (reading.current === current) reading.current = null;
       if (current === generation.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [offline,refreshUnread]);
+  }, [offline,refreshUnread,setPushMessage]);
   const flushPushRefresh=useCallback(()=>{
     const uid=queuedPushRefresh.current;
     if(!uid)return;
@@ -183,7 +185,7 @@ export default function Notifications() {
       flushPushRefresh();
     });
     return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
-  }, [flushPushRefresh, load, setFilter, setQuery]));
+  }, [flushPushRefresh, load, setFilter, setQuery, setPushMessage]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {

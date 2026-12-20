@@ -248,7 +248,9 @@
       "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false,
       "fix/native-home-profile-front-page": false,
-      "fix/native-first-value-chat-push": false
+      "fix/native-first-value-chat-push": false,
+      "release/build-31-integrated-source": false,
+      "draft/build-31-device-fixes-integration": false
     }
   }
 }
