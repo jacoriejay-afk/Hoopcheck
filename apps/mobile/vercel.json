@@ -247,7 +247,10 @@
       "fix/hoopfeed-web-photo-budget": false,
       "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false,
-      "fix/native-home-profile-front-page": false
+      "fix/native-home-profile-front-page": false,
+      "docs/hoopchat-perfection-contracts": false,
+      "release/build-31-integrated-source": false,
+      "draft/build-31-device-fixes-integration": false
     }
   }
 }

@@ -20,6 +20,11 @@ every claim is reported in three separate states:
   exists as source on draft PR branches (backend:
   `feat/hoopchat-perfection-backend`, including migration
   `20261220090000`). Source existing is not activation and is not acceptance.
+  The exact backend candidate `f7ef92c27a837a54a8db0ea4fa156a076c190d43`
+  passed the hosted disposable DM-2 routing and privacy fixture (run
+  50583932794), which now also checks default-off, RPC privileges, session/MFA
+  and third-account denials. The mobile draft remains independently gated by
+  its source CI and the combined signed-client acceptance below.
 - **Activation state** — **OFF, unchanged by this package.** The DM-1 server
   switch is **OFF in production**. `NEXT_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED`
   has not been set by us. Nothing in this package flips a switch, sets a
@@ -340,9 +345,13 @@ step runs only when the owner lifts the game-chat hold.
 
 - **Setup:** A and B in an accepted conversation, in the designated
   environment with production media gates as they stand.
-- **Actions:** Attempt to send a media type that is not enabled in
-  production; send a photo and a voice message normally; pause a voice
-  message mid-play, leave the conversation, and return.
+- **Current source limit:** DMs remain text-only; photo and voice transport
+  are not implemented or accepted. Run the explanatory disabled-media check
+  now; the positive photo, voice and resume checks stay pending until those
+  transports exist with their privacy, moderation and deletion gates.
+- **Actions (once implemented):** Attempt to send a media type that is not
+  enabled; send an authorized photo and voice message; pause voice playback,
+  leave the conversation, and return.
 - **Pass criteria:** The composer states the not-enabled gate plainly at
   the point of use and that send path is visibly disabled with the
   explanation — no silent failure, hang, or vanished message. Photos and
@@ -373,8 +382,12 @@ step runs only when the owner lifts the game-chat hold.
 reactions, no typing indicators, and no offline queue**. The Dec-20
 perfection script **supersedes** that record on those points: Check
 reactions, privacy-gated typing indicators, and an ordered offline outbox.
-These are implemented as source on the perfection branches. **Activation is
-still off** — superseding the design record changes no production state.
+The mobile draft has ordered in-memory sending and retry logic, not accepted
+secure persistence across app termination or account switching. Plaintext
+AsyncStorage message/cache writes were removed. Typing uses a private channel
+in source; membership-scoped Realtime authorization and signed two-account
+tests are still required. **Activation is still off** — superseding the
+design record changes no production state.
 
 **(b) Decline silence is server-side.** Declining a request writes only the
 recipient's own `participant_state` and sends **no realtime signal** to the
@@ -385,13 +398,15 @@ conversation returns to **`pending`**: either party must re-accept before
 sending resumes (script §6). Unblocking does not silently restore send
 access.
 
-**(d) Isolated backend test is not wired into CI.** The isolated backend
-test at `supabase/candidates/tests/dm2_hoopchat_requests_privacy_isolated.mjs`
-is **not** wired into CI, because workflow files cannot be added through
-the agent connector used for this work. The wiring, recorded here so it is
-not lost, is a **path-filtered workflow** that runs that file with
-`@electric-sql/pglite` available. Adding that workflow is an
-owner/maintainer step.
+**(d) Isolated backend test is now wired into CI.** The backend draft
+includes `.github/workflows/hoopchat-dm2-private-fixture.yml`, checking out
+the exact pull-request head and running
+`supabase/candidates/tests/dm2_hoopchat_requests_privacy_isolated.mjs`
+using pinned disposable PGlite with read-only repository permissions. The
+fixture passed on exact head `f7ef92c27a837a54a8db0ea4fa156a076c190d43`
+(workflow run 50583932794). This does not verify hosted production schema,
+Realtime broadcast membership, push delivery, the merged mobile/backend tree,
+or device acceptance. Remain draft and default-off.
 
 ---
 
