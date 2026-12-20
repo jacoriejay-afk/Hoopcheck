@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
+renderer=${HOOPCHECK_PASSPORT_SMOKE_RENDERER:-default}
+export HOOPCHECK_PASSPORT_SMOKE_RENDERER="$renderer"
+case "$renderer" in
+  default) export EXPO_PUBLIC_HOOPCHECK_PASSPORT_MARKUP_EXPERIMENT=0 ;;
+  markup)
+    [[ ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]] || exit 1
+    export EXPO_PUBLIC_HOOPCHECK_PASSPORT_MARKUP_EXPERIMENT=1 ;;
+  *) exit 1 ;;
+esac
 artifact_root=/tmp/hoopcheck-passport-simulator
 mkdir -p "$artifact_root"
 cp package.json "$artifact_root/package.original.json"
@@ -152,9 +161,21 @@ if not re.search(r'Executed 1 test, with 0 failures', Path(sys.argv[1]).read_tex
  raise RuntimeError('Expected one executed, passing native UI test; zero tests cannot establish acceptance')
 CHECK
   xcrun xcresulttool export attachments --path "$artifact_root/$theme.xcresult" --output-path "$artifact_root/$theme-screenshots"
+  if [[ "$renderer" == markup ]]; then
+    app_data=$(xcrun simctl get_app_container "$simulator_id" online.hoopcheck.app data)
+    [[ "$app_data" == /* && -d "$app_data/Library/Caches" ]]
+    for kind in passport continuation; do
+      exact="$app_data/Library/Caches/passport-markup-$theme-$kind.pdf"
+      [[ -f "$exact" && ! -L "$exact" ]]
+      cp "$exact" "$artifact_root/$theme-$kind.pdf"
+      rm -- "$exact"
+      [[ ! -e "$exact" ]]
+    done
+    xcrun swift scripts/ios-passport-smoke/inspect-markup-pdf.swift "$artifact_root/$theme-passport.pdf" "$artifact_root/$theme-continuation.pdf"
+  fi
 done
 python3 - <<'PY'
-import json,subprocess
+import json,os,subprocess
 from pathlib import Path
-Path('/tmp/hoopcheck-passport-simulator/result.json').write_text(json.dumps({'head':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'evidence':'iOS simulator runtime','identity':'synthetic fixture; no production auth or data','themes':['light','dark'],'checks':['real Expo Print PDF signature/pages/bytes','real Expo Sharing UIKit activity sheet','dismiss without recipient','original PDF removed'],'physical_device':False},indent=2)+'\n')
+Path('/tmp/hoopcheck-passport-simulator/result.json').write_text(json.dumps({'head':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'evidence':'iOS simulator runtime','identity':'synthetic fixture; no production auth or data','themes':['light','dark'],'checks':['real Expo Print PDF signature/pages/bytes','real Expo Sharing UIKit activity sheet','dismiss without recipient','original PDF removed'],'physical_device':False,'renderer_mode':os.environ['HOOPCHECK_PASSPORT_SMOKE_RENDERER'],'release_evidence':os.environ['HOOPCHECK_PASSPORT_SMOKE_RENDERER']=='default'},indent=2)+'\n')
 PY

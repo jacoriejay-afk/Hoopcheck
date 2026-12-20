@@ -9,6 +9,11 @@ on:
         description: "Exact reviewed release commit SHA"
         required: true
         type: string
+      passport_markup_experiment:
+        description: "Use the experimental formatter with synthetic fixtures only (not release evidence)"
+        type: boolean
+        required: false
+        default: false
   pull_request:
     branches: ["main", "integration/build17-development", "integration/appstore-compliance-candidate", "qa/hoopcheck-master-acceptance", "review/build24-social-experience-20261211"]
     paths:
@@ -35,6 +40,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   passport-runtime:
+    name: ${{ github.event_name == 'workflow_dispatch' && inputs.passport_markup_experiment && 'Passport markup experiment (not release evidence)' || 'passport-runtime' }}
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref != 'integration/build17-development'
     runs-on: macos-15
     # Allow the cold real UI-test runner to compile before genuine light/dark XCTests.
@@ -95,6 +101,8 @@ jobs:
             exit 1
           fi
       - name: Run real Passport PDF and share-sheet simulator tests (no EAS)
+        env:
+          HOOPCHECK_PASSPORT_SMOKE_RENDERER: ${{ github.event_name == 'workflow_dispatch' && inputs.passport_markup_experiment && 'markup' || 'default' }}
         run: bash scripts/ios-passport-smoke/run.sh
       - name: Upload simulator runtime evidence
         if: always()

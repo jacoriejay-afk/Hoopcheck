@@ -2,6 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "test/passport-markup-simulator-20261220": false,
       "fix/contact-request-alert-confirmation": false,
       "draft/privacy-completion-retirement-inventory": false,
       "fix/explicit-chat-push-settings": false,
