@@ -23,6 +23,10 @@
         {
           "image": "./assets/hoopcheck-mark.png",
           "imageWidth": 120,
+          "ios": {
+            "image": "./assets/hoopcheck-startup-lockup.png",
+            "imageWidth": 192
+          },
           "resizeMode": "contain",
           "backgroundColor": "#151515"
         }
