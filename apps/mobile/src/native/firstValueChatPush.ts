@@ -29,3 +29,24 @@ export function createFirstValuePushGate(store: ConsentStore) {
     reserveRequest: (allowed: () => boolean) => transition("requested", allowed),
   };
 }
+
+/** Only the caller's explicit settings/dialog choice may establish the device
+ * prompt stage without a completed first-value action. The signed preference
+ * is checked before marking the choice, including when OS permission exists. */
+export function devicePushPreference(
+ read:(signal:AbortSignal)=>Promise<boolean>,
+ gate:Pick<ReturnType<typeof createFirstValuePushGate>,"reserveOffer">,
+ explicit:boolean,
+ active:()=>boolean,
+){
+ let prepared=false;
+ return async(signal:AbortSignal)=>{
+  const enabled=await read(signal);
+  const allowed=()=>!signal.aborted&&active();
+  if(explicit&&enabled&&!prepared&&allowed()){
+   prepared=true;
+   await gate.reserveOffer(allowed);
+  }
+  return enabled;
+ };
+}
