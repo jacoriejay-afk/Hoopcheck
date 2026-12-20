@@ -8,6 +8,12 @@ function loadCache(storage) {
   const code = ts.transpileModule(readFileSync(new URL('../src/native/cache.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const exports = {};
   new Function('require', 'exports', code)(id => {
+    if(id==='./publicCacheWrites'){
+      const helperCode=ts.transpileModule(readFileSync(new URL('../src/native/publicCacheWrites.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
+      const helper={};
+      new Function('require','exports',helperCode)(name=>assert.fail('Unexpected cache writer dependency '+name),helper);
+      return helper;
+    }
     assert.equal(id, '@react-native-async-storage/async-storage');
     return { default: storage };
   }, exports);

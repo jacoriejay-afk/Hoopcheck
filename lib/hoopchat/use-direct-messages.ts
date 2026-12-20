@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {directMessagesClient} from "./dm1-client";
-import {dmId,dmMessageBody,mergeDirectMessages,type DirectCursor,type DirectDmRequest,type DirectEntry,type DirectMessage,type DirectPeer,type DirectRequest,type DirectThread,type DmPeerState,type DmPrivacy} from "./dm1-contract";
+import {dmId,dmIsSelf,dmMessageBody,mergeDirectMessages,type DirectCursor,type DirectDmRequest,type DirectEntry,type DirectMessage,type DirectPeer,type DirectRequest,type DirectThread,type DmPeerState,type DmPrivacy} from "./dm1-contract";
 import {createDmOutbox,createKvOutboxStorage,createMemoryOutboxStorage,type DmKvStore,type DmOutbox,type OutboxEntry} from "./dm-outbox";
 import {applyOnNextVisit,mergeInboxStable} from "./dm-presentation";
 type Pending=Pick<DirectMessage,"id"|"body"> & {status:"sending"|"failed";thread:string};
@@ -107,14 +107,15 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   return()=>clearInterval(t);
  },[active,online,requestsEnabled,reloadRequests]);
  const enter=useCallback((result:DirectEntry,label:DirectPeer)=>{
+   if(dmIsSelf(owner,result.member)||dmIsSelf(owner,label.id))return;
    if(result.kind==="legacy"){legacy(result.id);return;}
    const empty:DirectThread={id:result.id,peer:label,last_message_preview:null,last_message_at:null,last_message_sender_id:null,unread_count:0,can_send:true,status:result.status??"accepted",pinned:false,pin_rank:null,muted:false,archived:false};
    freshThreadRef.current=empty;setFreshThread(empty);
    pageCursor.current=[];setPageDepth(0);openThread(result.id);setQuery("");setPeers([]);setOffer(null);void refresh();
- },[legacy,openThread,refresh]);
+ },[legacy,openThread,owner,refresh]);
  const begin=useCallback(async(peer:string,label?:DirectPeer,send=false)=>{
   const signal=alive.current?.signal;
-  if(!dmId(peer)||!signal||signal.aborted||mutating.current)return;
+  if(!dmId(peer)||dmIsSelf(owner,peer)||!signal||signal.aborted||mutating.current)return;
   const member:DirectPeer=label?.id===peer?label:{id:peer,display_name:"HoopCheck member",avatar_url:null,account_type:null,role_class:"other",verified:false,team_label:null,is_club:false};
   mutating.current=true;setBusy(true);setError("");setOffer(null);setRequestNotice("");
   try{
@@ -124,16 +125,16 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
    switch(result.kind){
     case "direct":case "legacy":enter(result,member);break;
     case "available":setOffer(member);break;
-    case "incoming":setRequestNotice("They sent you a request. Open Message Requests to respond.");void reloadRequests();break;
-    case "sent":setRequestNotice("Request sent. You can message once they accept.");void reloadRequests();break;
+    case "incoming":setRequestNotice("They sent you a request. Open Requests to respond.");void reloadRequests();break;
+    case "sent":setRequestNotice("Waiting for them to accept your request.");void reloadRequests();break;
     default:setRequestNotice("A new request isn’t available for this member.");
    }
   }catch(failure){if(!signal.aborted)setError(note(failure));}
   finally{mutating.current=false;setBusy(false);}
- },[api,enter,reloadRequests,requestsEnabled,v2]);
+ },[api,enter,owner,reloadRequests,requestsEnabled,v2]);
  async function respond(request:DirectRequest,action:"accept"|"decline"|"block"){
   const signal=alive.current?.signal;
-  if(!requestsEnabled||!signal||signal.aborted||mutating.current||request.direction!=="incoming")return;
+  if(!requestsEnabled||!signal||signal.aborted||mutating.current||request.direction!=="incoming"||dmIsSelf(owner,request.member))return;
   mutating.current=true;setBusy(true);setRequestError("");setRequestNotice("");
   try {
    const result=await api.respond(request.id,action,signal);
@@ -164,7 +165,10 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   if(!pageCursor.current.length||reading.current)return;
   pageCursor.current=pageCursor.current.slice(0,-1);setPageDepth(pageCursor.current.length);setLoading(true);void refresh();
  }
- function choose(id:string){openThread(id);void refresh();}
+ function choose(id:string){
+  if(id&&!threadPages.current.some(row=>row.id===id&&!dmIsSelf(owner,row.peer.id)))return;
+  openThread(id);void refresh();
+ }
  function edit(body:string){if(selectedLive.current)setDrafts(d=>({...d,[selectedLive.current]:body.slice(0,2000)}));}
  async function send(retry=false){
   if(v2){

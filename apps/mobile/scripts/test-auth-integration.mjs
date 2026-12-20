@@ -63,6 +63,11 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
   Stack.Screen = "Screen";
   const imports = name => {
     if (name.endsWith("/native/readDeadline")) return { readWithDeadline: async read=>read() };
+    if (name.endsWith("/native/rememberedEmailWrites")) return compile("src/native/rememberedEmailWrites.ts", dependency=>{
+      if(dependency==="./readDeadline.ts")return {readWithDeadline:async read=>read()};
+      if(dependency.endsWith("/lib/auth/remembered-accounts.ts"))return compile("../../lib/auth/remembered-accounts.ts",child=>{throw Error("Unexpected remembered email dependency "+child);});
+      throw Error("Unexpected remembered email write dependency "+dependency);
+    });
     if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f, useContext: () => showGuestWelcome };
     if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: appState, DeviceEventEmitter: { emit: (name,event) => calls.foregroundReturns.push([name,event]) }, Linking: { addEventListener: (_event, listener) => { linkListeners.add(listener); return { remove: () => linkListeners.delete(listener) }; } }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useNavigationContainerRef: () => navigation, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
@@ -88,6 +93,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/BrandLockup")) return { BrandLockup: "BrandLockup" };
     if (name.endsWith("/OrangeIdentityHeader")) return { OrangeIdentityHeader: "OrangeIdentityHeader", orangeIdentity: { header: "#F54B0B", lightBackground: "#FCF6EF", headerInk: "#FFFFFF", subnav: "#AD3106", controlBackground: "#862408" } };
     if (name === "react-native-svg") return { __esModule:true, default:"Svg", Path:"Path" };
+    if (name.endsWith("/native/mainDock")) return compile("src/native/mainDock.ts", require);
     if (name.endsWith("/native/courtChrome")) return compile("src/native/courtChrome.ts", dependency => { throw new Error("Unexpected court chrome dependency " + dependency); });
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
     if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
@@ -190,14 +196,30 @@ test("native startup never mounts the guest welcome while the signed-in route is
   assert.doesNotMatch(source("app/_layout.tsx"), /exiting=\{/);
 });
 
-test("themed welcome buttons navigate explicitly to sign-in and sign-up", () => {
-  const f = screen("app/index.tsx");
-  const buttons = f.nodes.filter(n => n.type === "Button" && ["Sign in", "Create an account"].includes(n.props.children));
-  assert.equal(buttons.length, 2);
-  buttons.find(b => b.props.children === "Sign in").props.onPress();
-  buttons.find(b => b.props.children === "Create an account").props.onPress();
-  assert.deepEqual(f.calls.push, ["/sign-in", "/sign-up"]);
-  assert.ok(f.nodes.some(n => n.props.accessibilityRole === "header"));
+test("explicit Welcome sign-in replaces the guest route and consumes stale pending navigation", () => {
+  for (const entry of ["button", "header"]) {
+    let pending = "/teams/fixture";
+    let consumed = 0;
+    const f = screen("app/index.tsx", { pendingDestination: () => {
+      const previous = pending;
+      pending = null;
+      consumed++;
+      return previous;
+    } });
+    const buttons = f.nodes.filter(n => n.type === "Button" && ["Sign in", "Create an account"].includes(n.props.children));
+    assert.equal(buttons.length, 2);
+    const signIn = entry === "button" ? buttons.find(b => b.props.children === "Sign in")
+      : f.nodes.find(n => n.type === "Pressable" && n.props.accessibilityLabel === "Sign in");
+    assert.ok(signIn);
+    signIn.props.onPress();
+    assert.equal(pending, null);
+    assert.equal(consumed, 1);
+    assert.deepEqual(f.calls.replace, ["/sign-in"]);
+    assert.deepEqual(f.calls.push, []);
+    buttons.find(b => b.props.children === "Create an account").props.onPress();
+    assert.deepEqual(f.calls.push, ["/sign-up"]);
+    assert.ok(f.nodes.some(n => n.props.accessibilityRole === "header"));
+  }
 });
 
 test("welcome keeps usable search and account actions on small screens and at large text sizes", () => {
@@ -244,6 +266,7 @@ test("remembering an account is opt-in and stores only the normalized email afte
   const storage = new Map();
   const f = screen("app/sign-in.tsx",{state:[" Player@Example.com ","password",false,false,true],careerStorage:storage,supabase:{...profile("player"),auth:{signInWithPassword:async()=>({data:{user:{id:"user"}},error:null})}}});
   await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
+  await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(JSON.parse(storage.get("hoopcheck.remembered-emails.v1")),["player@example.com"]);
   const rejected = screen("app/sign-in.tsx",{state:["other@example.com","password",false,false,true],careerStorage:storage,supabase:{auth:{signInWithPassword:async()=>({error:new Error("Rejected")})}}});
   await rejected.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();

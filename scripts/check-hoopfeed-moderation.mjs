@@ -12,7 +12,7 @@ const loadRoute = compileFunction(ts.transpileModule(route, {
 
 // Use the actual bounded screening implementation, never permissive stubs.
 const screeningModules = new Map();
-for (const name of ['content-origin','post-screening','trust-screening','visual-review','video-source-review','profile-pins']) {
+for (const name of ['content-origin','post-screening','trust-screening','visual-review','video-source-review','profile-pins','photo-story-ack']) {
   const source = readFileSync(new URL('../lib/hoopfeed/' + name + '.ts', import.meta.url), 'utf8');
   const exports = {};
   const fn = compileFunction(ts.transpileModule(source, {
@@ -38,6 +38,8 @@ function fixture(secondResult, failure = null, options = {}) {
   const attemptedPaths = [];
   const removedPaths = [];
   let sessionChecks=0;
+  const afterTasks=[];
+  let activityWrites=0;
   const db = {
     auth: { getUser: async () => ({ data: { user: { id: 'fixture-player', email_confirmed_at:options.unverified?null:'2026-11-27T00:00:00Z' } } }) },
     rpc:async(name)=>{if(name==='confirm_community_photo_story_policy')return {data:!!options.policyReady,error:null};assert.equal(name,'confirm_active_account_session');sessionChecks++;return {data:!options.inactive&&!(options.revokeAfterModeration&&sessionChecks>1),error:options.sessionError?{message:'fixture'}:null};},
@@ -62,7 +64,7 @@ function fixture(secondResult, failure = null, options = {}) {
       return {
         select: () => ({ eq: () => table === 'admin_roles' ? { data: [] } : { maybeSingle: async () => ({ data: records[table] }) } }),
         insert: async (row) => { rows.push(row); events.push(['insert', table, row.image_urls.length]); return { error: failure === 'insert' ? { message: 'fixture insert failed' } : null }; },
-        upsert: async () => ({ error: null }),
+        upsert: async () => {activityWrites++;if(options.activityThrows)throw Error('fixture accounting failure');return {error:null};},
       };
     },
     storage: { from: () => ({
@@ -83,7 +85,7 @@ function fixture(secondResult, failure = null, options = {}) {
   const routeExports = {};
   loadRoute((id) => {
     if (screeningModules.has(id)) return screeningModules.get(id);
-    if (id === 'next/server') return { NextResponse };
+    if (id === 'next/server') return { NextResponse, after: task=>{assert.equal(typeof task,'function');if(options.schedulerThrows)throw Error('fixture scheduler failure');afterTasks.push(task);} };
     if (id === '@supabase/supabase-js') return { createClient: () => db };
     if (id.endsWith('/membership-tier')) return { getHoopCheckEntitlements: () => ({ canWriteHoopFeed: true }) };
     if (id.endsWith('/auth/mfa-core')) return {assuranceForVerifiedUser:()=>({required:!!options.mfa})};
@@ -105,7 +107,7 @@ function fixture(secondResult, failure = null, options = {}) {
   const request = new Request('http://localhost/api/hoopfeed/moderate', {
     method: 'POST', headers: { Authorization: 'Bearer fixture-session' }, body: form,
   });
-  return { submit: () => routeExports.POST(request), events, rows, attemptedPaths, removedPaths };
+  return { submit: () => routeExports.POST(request), events, rows, attemptedPaths, removedPaths, afterTasks, activityWrites:()=>activityWrites };
 }
 
 test('a rejected second photo prevents all uploads and publication', async () => {
@@ -182,9 +184,28 @@ test("approved photo Story is follower-only and expires exactly 24 hours after s
  assert.equal(Date.parse(row.expires_at)-Date.parse(row.created_at),86400000);
  assert.ok(Date.parse(row.created_at)>=start);assert.equal(body.story_expires_at,row.expires_at);
 });
+test("committed Story acknowledgement does not wait for streak accounting, including accounting and scheduler failures",async()=>{
+ for(const extra of [{},{activityThrows:true},{schedulerThrows:true}]){
+  const fixtureStory=fixture({flagged:false},null,{story:true,enabled:true,...extra});
+  const response=await fixtureStory.submit();
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{allowed:true,story_expires_at:fixtureStory.rows[0].expires_at});
+  assert.equal(fixtureStory.rows.length,1);
+  assert.equal(fixtureStory.activityWrites(),0);
+  assert.equal(fixtureStory.afterTasks.length,extra.schedulerThrows?0:1);
+  for(const task of fixtureStory.afterTasks)await task();
+  assert.equal(fixtureStory.activityWrites(),extra.schedulerThrows?0:1);
+ }
+ const disabled=fixture({flagged:false},null,{story:true,enabled:false});
+ assert.equal((await disabled.submit()).status,403);
+ assert.deepEqual(disabled.afterTasks,[]);
+ assert.equal(disabled.activityWrites(),0);
+});
+
 test("permanent posts remain permanent",async()=>{
- const {submit,rows}=fixture({flagged:false});assert.equal((await submit()).status,200);
+ const {submit,rows,afterTasks,activityWrites}=fixture({flagged:false});assert.equal((await submit()).status,200);
  assert.equal(rows[0].post_kind,"discussion");assert.equal(rows[0].expires_at,null);
+ assert.equal(activityWrites(),1);assert.deepEqual(afterTasks,[]);
 });
 
 test("Story publication fails closed before moderation for unverified, suspended, MFA or revoked accounts",async()=>{
@@ -243,7 +264,7 @@ test('quotes preserve source visibility and require moderated text and a live se
     const handler = {};
     loadRoute(id => {
       if (screeningModules.has(id)) return screeningModules.get(id);
-      if(id === 'next/server') return {NextResponse};
+      if(id === 'next/server') return {NextResponse, after:()=>assert.fail('quote must not schedule Story accounting')};
       if(id === '@supabase/supabase-js') return {createClient:(_,key)=>key === 'admin' ? admin : viewer};
       if(id.endsWith('/membership-tier')) return {getHoopCheckEntitlements:()=>({canWriteHoopFeed:true})};
       if(id.endsWith('/auth/mfa-core')) return {assuranceForVerifiedUser:()=>({required:false})};

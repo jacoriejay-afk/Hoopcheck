@@ -27,15 +27,16 @@ test("the native chooser starts the existing workflows without sending a request
  assert.match(choose,/postDestinationState\(destination,destinationAccess\)!=="ready"/);
  assert.match(choose,/closePostTarget\(\);/);
  assert.match(choose,/openFeedComposer\(request.media\)/);
- assert.match(choose,/setStoryOwner\(uid\)/);
- assert.match(choose,/pathname:"\/account\/creator-studio",params:\{section:"reels"\}/);
+ assert.match(choose,/if\(Platform\.OS==="web"\)\{setInitialStoryId\(undefined\);setStoryOwner\(uid\);return;\}/);
+ assert.match(choose,/highlight-camera[\s\S]*story:"1"/);
+ assert.match(choose,/router.push\("\/account\/creator-studio"\)/);
  assert.doesNotMatch(choose,/publish|upload|setDraft/);
 });
 
-test("only exact iOS post details use native interactive back and system transitions",()=>{
+test("iOS feed routes allow native edge-back; only exact details animate",()=>{
  const post="01234567-89ab-4cde-8fab-0123456789ab";
  for(const params of [undefined,{focus:"1"},{post},{post,focus:"0"},{post:["bogus"],focus:"1"}])
-  assert.deepEqual(feedDetailStackMotion(params,"ios",false),{gestureEnabled:false,animation:"none"});
+  assert.deepEqual(feedDetailStackMotion(params,"ios",false),{gestureEnabled:true,animation:"none"});
  assert.deepEqual(feedDetailStackMotion({post,focus:"1"},"ios",false),{gestureEnabled:true,animation:"default"});
  assert.deepEqual(feedDetailStackMotion({post,focus:"1"},"ios",true),{gestureEnabled:true,animation:"none"});
  assert.deepEqual(feedDetailStackMotion({post,focus:"1"},"android",false),{gestureEnabled:false,animation:"none"});

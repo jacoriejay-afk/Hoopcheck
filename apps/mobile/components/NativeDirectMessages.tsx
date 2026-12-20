@@ -4,7 +4,7 @@ import {SafeAreaView} from "react-native-safe-area-context";
 import {useRouter} from "expo-router";
 import {randomUUID} from "expo-crypto";
 import {Ionicons} from "@expo/vector-icons";
-import {dmId,dmLinkParts,type DirectMessage} from "../../../lib/hoopchat/dm1-contract";
+import {dmConversationStatus,dmId,dmIsSelf,dmLinkParts,type DirectMessage} from "../../../lib/hoopchat/dm1-contract";
 import {useDmArchive} from "../../../lib/hoopchat/use-dm-archive";
 import {useDirectMessages} from "../../../lib/hoopchat/use-direct-messages";
 import {supabase} from "../src/lib/supabase";
@@ -40,14 +40,17 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const send=async (retry=false)=>{if(await dm.send(retry))offerChatPushAfterFirstValue(owner);};
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const selectedFromProfile=useRef<string|null>(null);
+ const [tab,setTab]=useState<"inbox"|"requests">("inbox");
+ const selfPeer=dmIsSelf(owner,peer);
  const begin=dm.begin;
  useEffect(()=>{
-  if(!active||!online||!dmId(peer)||peer===owner||selectedFromProfile.current===peer)return;
+  if(!active||!online||!dmId(peer)||selfPeer||selectedFromProfile.current===peer)return;
   selectedFromProfile.current=peer;
   void begin(peer);
- },[peer,online,active,owner,begin]);
+ },[peer,online,active,selfPeer,begin]);
  useEffect(()=>{setSafety(null);setReason("");setNotice("");},[dm.selected]);
  const line={color:theme.foreground},muted={color:theme.muted};
+ const status=dmConversationStatus({self:!dm.thread&&selfPeer,online,offline,readOnly:dm.thread?.can_send===false,error:dm.error,notice,requestNotice:dm.requestNotice});
  function bubble(message:DirectMessage){const own=message.sender_id===owner;return <View key={message.id} style={{alignSelf:own?"flex-end":"flex-start",maxWidth:"90%",backgroundColor:own?theme.accentSurface:theme.surface,borderRadius:16,padding:12,gap:5}}>
   <Text style={line}>{dmLinkParts(message.body).map((part,i)=>part.url?<Text key={i} accessibilityRole="link" style={{color:theme.accentText,textDecorationLine:"underline"}} onPress={()=>{if(part.url)void Linking.openURL(part.url).catch(()=>{});}}>{part.text}</Text>:<Text key={i}>{part.text}</Text>)}</Text>
   <Text style={{...muted,fontSize:11}}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</Text>
@@ -65,9 +68,14 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
      <Text accessibilityRole="header" style={{...theme.type.section,...line,flex:1}} numberOfLines={2}>{online?dm.thread?.peer.display_name||"Direct Messages":"Direct Messages"}</Text>
      {dm.thread&&online?<Button secondary onPress={()=>setSafety("report")} accessibilityLabel="Report conversation">Report</Button>:null}
     </View>
-    {!online?<Text accessibilityRole="alert" style={muted}>{offline?"You’re offline. Reconnect before reading or sending messages.":"Checking your account before opening messages."}</Text>:null}
-    {dm.error?<View style={{gap:5}}><Text accessibilityRole="alert" style={{color:theme.error}}>{dm.error}</Text>{online?<Button secondary onPress={()=>{if(!dm.selected&&dmId(peer)&&peer!==owner){void dm.begin(peer);}else void dm.refresh();}}>Retry</Button>:null}</View>:null}
-    {notice?<Text accessibilityLiveRegion="polite" style={line}>{notice}</Text>:null}
+    {!dm.thread&&nativeDmRequestsEnabled?<View accessibilityRole="tablist" style={{flexDirection:"row",gap:8}}>
+     {(["inbox","requests"] as const).map(key=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:tab===key}} onPress={()=>setTab(key)}
+      style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:16,backgroundColor:tab===key?theme.accentSurface:theme.surface}}>
+      <Text style={tab===key?{color:theme.accentText}:line}>{key==="inbox"?"Inbox":"Requests"}</Text>
+     </Pressable>)}
+    </View>:null}
+    {status?<Text testID="hoopchat-direct-status" accessibilityLiveRegion="polite" style={dm.error&&online&&!selfPeer?{color:theme.error}:muted}>{status}</Text>:null}
+    {dm.error&&online&&!selfPeer?<Button secondary onPress={()=>{if(!dm.selected&&dmId(peer)){void dm.begin(peer);}else void dm.refresh();}}>Retry</Button>:null}
    </View>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:10}}>
     {!dm.thread?<>{online?<>
@@ -75,11 +83,9 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
      {dm.searching?<Text accessibilityLiveRegion="polite" style={muted}>Looking for members…</Text>:null}
      {dm.searchError?<Text accessibilityRole="alert" style={muted}>{dm.searchError}</Text>:null}
      {dm.peers.map(member=><Pressable key={member.id} accessibilityRole="button" accessibilityLabel={"Message "+member.display_name} disabled={dm.busy} onPress={()=>void dm.begin(member.id,member)} style={{minHeight:52,flexDirection:"row",alignItems:"center",gap:8,borderBottomColor:theme.border,borderBottomWidth:1}}><ProfileAvatar url={member.avatar_url} name={member.display_name} size={36}/><Text style={line}>{member.display_name}</Text></Pressable>)}
-     {nativeDmRequestsEnabled?<View style={{gap:8}}>
-      <Text accessibilityRole="header" style={{...theme.type.section,...line}}>Message Requests</Text>
-      {dm.offer?<View style={{gap:8}}><Text style={line}>Send a message request to {dm.offer.display_name}?</Text>
+     {nativeDmRequestsEnabled&&dm.offer?<View style={{gap:8}}><Text style={line}>Send a message request to {dm.offer.display_name}?</Text>
        <Button disabled={dm.busy} onPress={dm.sendRequest}>Send request</Button><Button secondary onPress={dm.cancelRequest}>Cancel</Button></View>:null}
-      {dm.requestNotice?<Text accessibilityLiveRegion="polite" style={line}>{dm.requestNotice}</Text>:null}
+     {nativeDmRequestsEnabled&&tab==="requests"?<View style={{gap:8}}>
       {dm.requestError?<View style={{gap:5}}><Text accessibilityRole="alert" style={{color:theme.error}}>{dm.requestError}</Text><Button secondary onPress={()=>void dm.reloadRequests()}>Retry requests</Button></View>:null}
       {dm.requests.map(request=><View key={request.id} style={{padding:12,gap:8,backgroundColor:theme.surface,borderRadius:12}}>
        <Text style={{...line,fontWeight:"700"}}>{request.displayName}</Text>
@@ -90,7 +96,8 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
        </View>}
       </View>)}
      </View>:null}
-     <Text accessibilityRole="header" style={{...theme.type.section,...line}}>Inbox {dm.unread?("· "+dm.unread+" unread"):""}</Text>
+     {tab==="inbox"?<>
+      {dm.unread?<Text style={muted}>{dm.unread} unread</Text>:null}
      {dm.loading?<Text accessibilityLiveRegion="polite" style={muted}>Loading inbox…</Text>:!dm.threads.length?<Text style={muted}>No direct messages yet. Find a member to start a conversation.</Text>:null}
      {dm.threads.map(row=><Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.peer.display_name+(row.unread_count?", "+row.unread_count+" unread":"")} onPress={()=>dm.choose(row.id)} style={{flexDirection:"row",alignItems:"center",gap:10,minHeight:62,borderBottomColor:theme.border,borderBottomWidth:1,paddingBottom:8}}>
       <ProfileAvatar name={row.peer.display_name} url={row.peer.avatar_url} size={42}/><View style={{flex:1,minWidth:0,gap:3}}><Text style={{...line,fontWeight:row.unread_count?"800":"600"}} numberOfLines={1}>{row.peer.display_name}</Text><Text numberOfLines={1} style={muted}>{row.last_message_preview||"No messages yet"}</Text></View>
@@ -99,15 +106,16 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
      {dm.olderInbox?<Button secondary disabled={dm.loading} onPress={dm.loadNewerInbox}>Newer conversations</Button>:null}
      {dm.moreInbox?<Button secondary disabled={dm.loading} onPress={()=>void dm.loadOlderInbox()}>Older conversations</Button>:null}
      {active?<NativeSentArchive key={owner} owner={owner}/>:null}
+     </>:null}
     </>:null}</>:<>
      {online&&dm.hasEarlier?<Button secondary disabled={dm.older} onPress={()=>void dm.loadEarlier()}>Load earlier messages</Button>:null}
      {dm.rows.map(bubble)}
-     {!dm.rows.length&&online?<Text style={muted}>Start the conversation.</Text>:null}
+     {!dm.rows.length&&online&&!status?<Text style={muted}>Start the conversation.</Text>:null}
      {online&&dm.pending&&!dm.rows.some(row=>row.id===dm.pending?.id)?<View style={{alignSelf:"flex-end",backgroundColor:theme.surface,borderRadius:16,padding:12,maxWidth:"90%"}}><Text style={line}>{dm.pending.body}</Text><Text style={muted}>{dm.pending.status==="sending"?"Sending…":"Not confirmed"}</Text></View>:null}
     </>}
    </ScrollView>
    {dm.thread?<View style={{padding:14,gap:8,borderTopWidth:1,borderColor:theme.border}}>
-    {!dm.thread.can_send?<Text style={muted}>This conversation is read-only.</Text>:dm.pending?.status==="failed"?<Button disabled={!online||dm.busy} onPress={()=>void send(true)}>Retry message</Button>:<>
+    {!dm.thread.can_send?null:dm.pending?.status==="failed"?<Button disabled={!online||dm.busy} onPress={()=>void send(true)}>Retry message</Button>:<>
      <TextInput accessibilityLabel="Write a direct message" placeholder="Write a message…" placeholderTextColor={theme.muted} style={{...line,backgroundColor:theme.surface,borderRadius:16,minHeight:48,padding:12}} multiline maxLength={2000} value={dm.draft} onChangeText={dm.edit} editable={!dm.busy}/>
      <Button disabled={!online||dm.busy||!dm.draft.trim()} onPress={()=>void send()}>Send</Button>
     </>}

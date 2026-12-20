@@ -36,6 +36,7 @@ import { NativePageHeader } from "../components/NativePageHeader";
 import { feedDetailStackMotion } from "../src/native/feedDetailNavigation";
 import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { TabBar } from "../components/TabBar";
+import { mainDockRoutes } from "../src/native/mainDock";
 import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
@@ -234,7 +235,10 @@ function RootLayout() {
       <Stack
         screenOptions={({ route }) => ({
           animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : Platform.OS === "ios" ? "default" : "slide_from_right",
-          gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
+          // Native stack already suppresses back gestures at the root. Pushed
+          // peer screens such as Alerts and HoopChat should be dismissible too.
+          gestureEnabled: !entryRoutes.has(route.name) && route.name !== "index" &&
+            (Platform.OS === "ios" || !peerRoutes.has(route.name)),
           // Keep the UIKit edge pop; a full-screen gesture would compete with the
           // horizontal gestures used by HoopFeed and the directory.
           fullScreenGestureEnabled: false,
@@ -286,6 +290,8 @@ function RootLayout() {
         <Stack.Screen name="account/team-hq-staff" options={{ title: "Club staff" }} />
         <Stack.Screen name="account/watchlist" options={{ title: "Watchlist" }} />
         <Stack.Screen name="account/career-following" options={{ title: "Career following" }} />
+        <Stack.Screen name="account/creator-studio" options={{ title: "Creator Studio", animation: "none", contentStyle: { backgroundColor: theme.background } }} />
+        <Stack.Screen name="account/creator-showcase" options={{ title: "Creator showcase", contentStyle: { backgroundColor: theme.background } }} />
         <Stack.Screen name="account/reel-submissions" options={{ title: "Creator Studio · Reels" }} />
         <Stack.Screen name="account/highlight-camera" options={{ title: "HoopCam", animation: "none" }} />
         <Stack.Screen name="account/admin" options={{ title: "Admin Control Center" }} />
@@ -322,7 +328,7 @@ function RootLayout() {
       </Stack>
       </StartupWelcomeContext.Provider>
       <PublicSystemNavigation ready={sessionReady && !session.error && !session.pendingSocialSignup} blocked={["auth","reset-password","forgot-password","sign-up","choose-username"].includes(segments[0] ?? "")} signedIn={signedIn} />
-      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
+      {signedIn && !session.pendingSocialSignup && pathname !== "/account/edit" && pathname.replace(/\/+$/, "") !== mainDockRoutes.camera ? <TabBar /> : null}<AppLock authReady={sessionReady} userId={session.userId} startupError={session.error} retryStartup={() => { void bootstrap.current?.retry(); }} protectedScreen={signedIn && !session.pendingSocialSignup && !["sign-in", "sign-up", "forgot-password", "reset-password", "auth"].includes(segments[0] ?? "")} allowOnboarding={!["forgot-password", "reset-password"].includes(segments[0] ?? "")} />
       {Platform.OS !== "web" && (!sessionReady || (signedIn && pathname === "/")) && !session.error ?
         <View collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>

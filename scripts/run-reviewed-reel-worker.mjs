@@ -1,5 +1,6 @@
 // Explicit one-operation host entry point; no scheduler or automatic retry.
 import {pathToFileURL} from "node:url";
+import {isolatedProjectOrigin,isolatedWorkerBindingMatches} from "../lib/server/isolated-worker-project.mjs";
 import {createReviewedReelProvider,downloadReviewedReel,runReviewedReelUpload,advanceReviewedReelModeration} from "../lib/hoopreels/reviewed-media-worker.mjs";
 export async function run({env=process.env,mode,postId,createClient,providerFactory=createReviewedReelProvider}={}){
  if(env.HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED!=="true"||env.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED!=="true")return "held";
@@ -8,11 +9,15 @@ export async function run({env=process.env,mode,postId,createClient,providerFact
  if(typeof origin!=="string"||origin!==env.HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL||! /^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(origin)||typeof key!=="string"||!key||/\s/.test(key))throw Error("Invalid worker configuration");
  const autoSetting=env.HOOPREELS_ISOLATED_AUTO_PUBLISH;
  const allowAutomation=autoSetting==="true";
- if(allowAutomation&&origin!=="https://vcprqpjkyubzzcjatdpx.supabase.co")throw Error("Automation is limited to the isolated project");
+ if(origin==="https://vcprqpjkyubzzcjatdpx.supabase.co"||origin==="https://vcprqpjkyubzzcjatdpx.supabase.co/")throw Error("Retired isolated project");
+ if(allowAutomation&&origin!==isolatedProjectOrigin)throw Error("Automation is limited to the isolated project");
+ const isolatedAck=env.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF;
+ if(origin===isolatedProjectOrigin && !isolatedWorkerBindingMatches(origin,isolatedAck,key))throw Error("Isolated worker binding not accepted");
+ if(origin===isolatedProjectOrigin+"/")throw Error("Invalid isolated worker origin");
  const assertCurrent=()=>{
   if(env.HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED!=="true"||env.HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED!=="true"||
      env.NEXT_PUBLIC_SUPABASE_URL!==origin||env.HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL!==origin||
-     env.SUPABASE_SERVICE_ROLE_KEY!==key||env.HOOPREELS_ISOLATED_AUTO_PUBLISH!==autoSetting)throw Error("Reel worker authorization no longer current");
+     env.SUPABASE_SERVICE_ROLE_KEY!==key||env.HOOPREELS_ISOLATED_AUTO_PUBLISH!==autoSetting||env.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF!==isolatedAck)throw Error("Reel worker authorization no longer current");
  };
  assertCurrent();
  const provider=providerFactory({env});

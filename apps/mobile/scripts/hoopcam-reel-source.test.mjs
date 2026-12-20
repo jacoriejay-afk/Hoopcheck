@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {hoopCamReelSourceEligible} from "../src/native/reelSubmissionReceipts.ts";
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {canSubmitReelSource,hoopCamReelSourceEligible} from "../src/native/reelSubmissionReceipts.ts";
 const valid={durationSeconds:60,sizeBytes:1024,contentType:"video/mp4",watermarkApplied:true,endCardApplied:true};
 test("HoopCam Reel preflight counts the final branded video duration",()=>{
  assert.equal(hoopCamReelSourceEligible(valid),true);
@@ -11,7 +11,15 @@ test("Reel handoff keeps community consent separate from submission consent",()=
  assert.match(publisher,/reel&&!sourceConsent/);
  assert.match(publisher,/sendWithPublicationReceipt/);
  assert.doesNotMatch(publisher,/requestReelSubmissions\(/);
- assert.match(panel,/op.action==="submit"&&\(!consent\|\|!canCreate\)/);
+ assert.match(panel,/op.action==="submit"&&!canSubmitReelSource/);
+ const postId="0f7beccd-4498-4ab8-830a-37ad1e4a2ad5";
+ const exact={legacyDraftOnly:false,managementOnly:true,consent:true,canCreate:true,postId,selected:postId,target:postId};
+ assert.equal(canSubmitReelSource(exact),true);
+ for(const change of [{legacyDraftOnly:true},{consent:false},{canCreate:false},{selected:null},{target:null},{postId:"local-draft"},{postId:"aa7beccd-4498-4ab8-830a-37ad1e4a2ad5"}]){
+  assert.equal(canSubmitReelSource({...exact,...change}),false);
+ }
+ assert.equal(canSubmitReelSource({...exact,managementOnly:false,target:null,selected:null}),true);
+ assert.equal(canSubmitReelSource({...exact,managementOnly:false,legacyDraftOnly:true}),false);
 });
 
 test("HoopCam recovery revalidates the current account without requiring the render token or local file",()=>{
@@ -60,7 +68,7 @@ test("HoopCam highlight publication stays player-only; Studio also accepts the v
  const studio=read("../components/PrivateVideoCapture.tsx"),panel=read("../app/account/reel-submissions.tsx");
  assert.match(studio,/canUseReelDestination=purpose==="highlight"&&role==="player"&&canWriteFeed&&publicationReceiptsEnabled&&nativeReelSubmissionsEnabled/);
  assert.match(studio,/canCreateReel=canUseReelDestination&&!!branded&&hoopCamReelSourceEligible\(branded\)/);
- assert.match(studio,/\{canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
+ assert.match(studio,/\{!reelDraft&&canUseReelDestination\?<Button disabled=\{busy\|\|!consent\|\|!canCreateReel\}/);
  assert.match(panel,/account&&active&&!offline&&\(pilot\|\|\(nativeReelSubmissionsEnabled&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)\)\)/);
  assert.match(panel,/account\.user\.id===pilotOwner/);
  assert.match(panel,/requestReelSubmissions\(supabase,owner,op,c\.signal,nativeReelSubmissionsEnabled\|\|pilot,pilot\)/);
