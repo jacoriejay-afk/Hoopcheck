@@ -9,6 +9,11 @@ on:
       - 'scripts/*reel*worker.mjs'
       - 'scripts/*reel*pilot*.mjs'
       - 'lib/hoopreels/**'
+      - 'supabase/candidates/hoopreels_private_draft_intake_review_only.sql'
+      - 'scripts/test-direct-reel-*.mjs'
+      - 'scripts/test-private-reel-draft-intake-isolated.mjs'
+      - 'apps/mobile/src/native/directReelDraftStaging.ts'
+      - 'apps/mobile/scripts/direct-reel-draft-staging.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -30,3 +35,18 @@ jobs:
           node verify-creators.mjs
       - name: Verify read-only production check dispatch without a network
         run: node --test scripts/test-reel-pilot-check-mode.mjs
+
+      - name: Verify private draft intake and cleanup without a provider
+        env:
+          HOOPCHECK_DISPOSABLE_PGLITE_MODULE: ${{ github.workspace }}/docs/hoopreels-pilot-intake-projection-review/node_modules/@electric-sql/pglite/dist/index.js
+        run: node --test scripts/test-private-reel-draft-intake-isolated.mjs scripts/test-direct-reel-raw-cleanup.mjs
+      - name: Decode locally generated private Reel clips without provider access
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          node --test scripts/test-direct-reel-draft-inspection.mjs
+      - name: Exercise isolated native upload receipt contract
+        working-directory: apps/mobile
+        run: node --experimental-strip-types --test scripts/direct-reel-draft-staging.test.mjs

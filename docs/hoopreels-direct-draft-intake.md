@@ -71,3 +71,17 @@ fallback. The authority checking provider removal must be restricted to this
 single bucket. Rehearse account erasure/export and define a final raw retention
 policy before enabling intake. No provider calls or hosted writes are exercised
 by this candidate or its tests.
+
+
+## Technical inspection, not moderation
+
+`direct-draft-inspection.mjs` reuses the existing bounded private video decoder.
+It requires the same owner, reservation, raw bucket, canonical key, object ID,
+version, update timestamp, byte length and MIME before opening bytes. A server
+adapter must read that specific storage version and return the independently
+observed binding; no unversioned fallback. The database scope must be current
+before read, after read and after decoding. The only result is a trusted,
+technical decoded-source receipt. It neither enqueues nor approves a Reel.
+The offline pilot workflow generates and decodes actual MP4s with and without
+audio. It also rejects damaged video and changed storage/auth scope without
+Mux, production credentials or member media.
