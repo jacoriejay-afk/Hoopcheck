@@ -36,3 +36,7 @@ The private retention scheduler entry point is `npm run worker:dm-retention`. Ke
 Eligible registered adults across roles can request a private basic DM, including players and recruiters both ways. The recipient accepts, declines, or blocks. The request itself carries no text, attachment or media. The composer opens only after acceptance; an already established DM or accepted professional thread stays available. A formerly allocated but empty direct thread cannot bypass the gate. No new role entitlement, paid connection, private player profile field, career permission, push, or public activity is exposed. Existing private/blocked accounts are not made discoverable. A reciprocal attempt shows the incoming request; it is never acceptance.
 
 The standalone review-only SQL installs its own switch **off** after the DM-1 core. Server and app switches must be coordinated with a compatible web/native release. Rate limits and the 30-day request window are enforced server-side. Requests contain minimal routing metadata, have profile-delete cascades, and use no public or shared cache. Before activation, confirm the purge schedule for expired request metadata, account data export and erasure inventory, and signed two-account web/iPhone acceptance. No activation, app build or deployment is authorized by this source change.
+
+## HoopChat Perfection (2026-12-20)
+
+HoopChat Perfection (2026-12-20): see docs/HOOPCHAT_PERFECTION.md — requests/permission model, privacy, push contract spec, acceptance checklist. DM-1 activation state unchanged (switch off).
