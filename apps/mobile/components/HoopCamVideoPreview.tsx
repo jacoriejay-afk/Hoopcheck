@@ -28,10 +28,13 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
    const bound=()=>active&&AppState.currentState==="active";
    const report=()=>{
     if(!bound())return;
-    callbacks.current.onPlayback({
-     durationSeconds:Number.isFinite(player.duration)?Math.max(0,player.duration):0,
-     currentSeconds:Number.isFinite(player.currentTime)?Math.max(0,player.currentTime):0,
-    });
+    try{
+     const duration=player.duration,current=player.currentTime;
+     callbacks.current.onPlayback({
+      durationSeconds:Number.isFinite(duration)?Math.max(0,duration):0,
+      currentSeconds:Number.isFinite(current)?Math.max(0,current):0,
+     });
+    }catch{if(bound())callbacks.current.onFailure();}
    };
    const remove:(()=>void)[]=[];
    let handedToView=false;
@@ -59,8 +62,8 @@ export function HoopCamVideoPreview({uri,editing,onFailure,onPlayback,onHandle,h
      setOwned({uri,player});
      report();
      callbacks.current.onHandle({pause:()=>{if(bound())pause?.();},seek:seconds=>{
-      if(!bound()||!Number.isFinite(seconds)||!Number.isFinite(player.duration)||player.duration<=0)return;
-      try{pause?.();player.currentTime=Math.max(0,Math.min(seconds,player.duration));report();}catch{if(bound())callbacks.current.onFailure();}
+      if(!bound()||!Number.isFinite(seconds))return;
+      try{const duration=player.duration;if(!Number.isFinite(duration)||duration<=0)return;pause?.();player.currentTime=Math.max(0,Math.min(seconds,duration));report();}catch{if(bound())callbacks.current.onFailure();}
      }});
     }
    }catch{if(bound())callbacks.current.onFailure();}
