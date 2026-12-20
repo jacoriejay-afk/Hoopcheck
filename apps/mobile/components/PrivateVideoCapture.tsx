@@ -514,7 +514,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
      {activeTool==="timing"&&hoopCamTrimAvailable()?<View style={{gap:8}}>
       <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{ft("Trim clip")}</Text>
       {playhead.durationSeconds>=.5?<HoopCamTrimTimeline durationSeconds={playhead.durationSeconds} currentSeconds={playhead.currentSeconds}
-       start={trimStart} end={trimEnd} busy={busy} onTrimChange={(start,end)=>{setTrimStart(start);setTrimEnd(end);}}
+       start={trimStart} end={trimEnd} busy={common.busy} onTrimChange={(start,end)=>{setTrimStart(start);setTrimEnd(end);}}
        onSeek={seconds=>playback.current?.seek(seconds)}/>:<><Text style={{color:t.muted}}>Use the video preview to find the desired start and end. Enter seconds (e.g. 2.5 to 12). Leave both blank for the entire recording.</Text>
       <View style={{flexDirection:stackActions?"column":"row",gap:10}}>
        <View style={{flex:stackActions?undefined:1,minWidth:0,gap:4}}><Text style={{color:t.foreground}}>{ct("trimStart")}</Text><TextInput accessibilityLabel={ct("trimStart")} keyboardType="decimal-pad" maxLength={6} editable={!busy} value={trimStart} onChangeText={setTrimStart} placeholder="0" placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:12}}/></View>
@@ -543,7 +543,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    if(branded)return renderStudio(null,null);
    // Keep the canvas in one React position while switching tools. The
    // selected tool contributes only its gesture layer and controls.
-   return <HoopCamDrawingEditor key={uri} {...common} strokes={drawing} onChange={setDrawing} renderStudio={(draw,drawTools)=><HoopCamTextEditor {...common} active={activeTool==="text"} value={floatingText} onChange={setFloatingText} renderStudio={(text,textTools)=><HoopCamSpotlightEditor {...common} duration={playhead.durationSeconds} seek={seconds=>playback.current?.seek(seconds)} value={spotlight} onChange={setSpotlight} renderStudio={(spot,spotTools)=>renderStudio(activeTool==="drawing"?draw:activeTool==="text"?text:activeTool==="spotlight"?spot:null,activeTool==="drawing"?drawTools:activeTool==="text"?textTools:activeTool==="spotlight"?spotTools:standardControls)}/>}/>}/>;
+   return <HoopCamDrawingEditor key={uri} {...common} enabled={activeTool==="drawing"&&!branded} strokes={drawing} onChange={setDrawing} renderStudio={(draw,drawTools)=><HoopCamTextEditor {...common} active={activeTool==="text"} value={floatingText} onChange={setFloatingText} renderStudio={(text,textTools)=><HoopCamSpotlightEditor {...common} duration={playhead.durationSeconds} seek={seconds=>playback.current?.seek(seconds)} value={spotlight} onChange={setSpotlight} renderStudio={(spot,spotTools)=>renderStudio(activeTool==="drawing"?draw:activeTool==="text"?text:activeTool==="spotlight"?spot:null,activeTool==="drawing"?drawTools:activeTool==="text"?textTools:activeTool==="spotlight"?spotTools:standardControls)}/>}/>}/>;
   }
   if(direct)return <View style={{flex:1,backgroundColor:"#090909",paddingTop:insets.top+8,paddingHorizontal:12}}>
    <Pressable accessibilityRole="button" accessibilityLabel={ft("Go back")} onPress={leaveCapture} style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={24} color="#fff"/></Pressable>
