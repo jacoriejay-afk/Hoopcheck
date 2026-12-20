@@ -409,7 +409,7 @@ export function alertCategory(language:string,type:string,target:string){
  if(type==="trust_score"||type==="pay_warning")return labels.trust;
  if(type==="review"||type==="rating")return labels.reviews;
  if(target==="conversation"||type==="chat_message")return labels.messages;
- if(target==="group_invite"||type==="group_invitation")return labels.requests;
+ if(target==="group_invite"||type==="group_invitation"||target==="contact_request"||type==="new_contact_request")return labels.requests;
  if(target==="group_discussion"||type==="group_channel_message"||target==="private_group_event"||type==="private_group_message")return labels.groups;
  if(target==="game"||type==="game_reminder")return labels.games;
  if(["team","womens-team","coach","league"].includes(target)||type==="roster_spot")return labels.clubs;

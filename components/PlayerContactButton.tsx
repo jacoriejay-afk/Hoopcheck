@@ -3,7 +3,7 @@ import { getEffectiveMembership } from "../lib/billing/client-membership";
 
 
 import Link from "next/link"; // Used by compact sign-in and upgrade actions.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCachedSession, supabase } from "../lib/supabase";
 import { getHoopCheckEntitlements } from "../lib/membership-tier";
 
@@ -18,6 +18,7 @@ export default function PlayerContactButton({ playerId, compact = false }: { pla
   const [message,setMessage]=useState("");
   const [draft,setDraft]=useState("");
   const [busy,setBusy]=useState(false);
+  const requestMutation=useRef(false);
   const [info,setInfo]=useState("");
   const [messages,setMessages]=useState<MessageRow[]>([]);
 
@@ -59,20 +60,38 @@ export default function PlayerContactButton({ playerId, compact = false }: { pla
 
   async function sendRequest(){
     if(!userId){location.href="/login";return;}
-    setBusy(true);setInfo("");
-    const {error}=await supabase.from("player_contact_requests").insert({requester_id:userId,player_id:playerId,message:message.trim()||null});
-    setInfo(error ? error.message : "Contact request sent. The player must accept before you can message them.");
-    if(!error){setRequest({id:"",requester_id:userId,player_id:playerId,message:message.trim()||null,status:"pending",created_at:new Date().toISOString()});}
-    setBusy(false);
+    if(requestMutation.current||!canAsk||request?.status==="pending"||request?.status==="accepted"||playerId===userId)return;
+    requestMutation.current=true;setBusy(true);setInfo("");
+    try{
+      const {data:verified,error:authError}=await supabase.auth.getUser();
+      if(authError||verified.user?.id!==userId)throw Error("Your session changed. Sign in again.");
+      const {data:row,error}=await supabase.from("player_contact_requests")
+        .insert({requester_id:userId,player_id:playerId,message:message.trim()||null})
+        .select("id,requester_id,player_id,message,status,created_at").single();
+      if(error||!row?.id||row.requester_id!==userId||row.player_id!==playerId||row.status!=="pending")
+        throw Error("The request could not be confirmed. Reload before trying again.");
+      setRequest(row as RequestRow);
+      setInfo("Contact request sent. The player must accept before you can message them.");
+    }catch(error){setInfo(error instanceof Error?error.message:"The request could not be confirmed.");}
+    finally{requestMutation.current=false;setBusy(false);}
   }
 
   async function respond(status:"accepted"|"rejected"){
-    if(!request?.id)return;
-    setBusy(true);setInfo("");
-    const {error}=await supabase.from("player_contact_requests").update({status,responded_at:new Date().toISOString()}).eq("id",request.id).eq("player_id",userId);
-    setInfo(error ? error.message : status==="accepted" ? "Request accepted. You can now message this contact." : "Request declined.");
-    if(!error){setRequest({...request,status});}
-    setBusy(false);
+    if(requestMutation.current||!request?.id||request.player_id!==userId||request.status!=="pending")return;
+    requestMutation.current=true;setBusy(true);setInfo("");
+    try{
+      const {data:verified,error:authError}=await supabase.auth.getUser();
+      if(authError||verified.user?.id!==userId)throw Error("Your session changed. Sign in again.");
+      const {data:row,error}=await supabase.from("player_contact_requests")
+        .update({status,responded_at:new Date().toISOString()})
+        .eq("id",request.id).eq("player_id",userId).eq("status","pending")
+        .select("id,requester_id,player_id,message,status,created_at").maybeSingle();
+      if(error||row?.id!==request.id||row?.requester_id!==request.requester_id||row?.player_id!==userId||row?.status!==status)
+        throw Error("The response could not be confirmed. Reload before trying again.");
+      setRequest(row as RequestRow);
+      setInfo(status==="accepted"?"Request accepted. You can now message this contact.":"Request declined.");
+    }catch(error){setInfo(error instanceof Error?error.message:"The response could not be confirmed.");}
+    finally{requestMutation.current=false;setBusy(false);}
   }
 
   async function sendMessage(){

@@ -97,6 +97,7 @@ export function notificationPath(notice: Pick<Notice, "target_type" | "target_id
       const id = parseChatThread(notice.target_id);
       return id ? (platform === "web" ? `/fan-live/room/${id}` : `/fan-live?gameId=${id}`) : null;
     }
+    case "contact_request": return parseChatThread(notice.target_id)?(platform==="web"?"/messages":"/notifications?tab=requests"):null;
     case "conversation": {const id=parseChatThread(notice.target_id);return id?`/messages?thread=${id}`:null;}
     case PRIVATE_GROUP_NOTICE: return privateGroupEnabled?privateGroupNoticeUrl(notice.target_id):null;
     case "group_invite": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?invitation=${id}`:null;}
