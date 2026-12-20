@@ -225,7 +225,10 @@ function RootLayout() {
       <Stack
         screenOptions={({ route }) => ({
           animation: reduced || peerRoutes.has(route.name) ? "none" : entryRoutes.has(route.name) ? "slide_from_bottom" : Platform.OS === "ios" ? "default" : "slide_from_right",
-          gestureEnabled: !peerRoutes.has(route.name) && !entryRoutes.has(route.name),
+          // Native stack already suppresses back gestures at the root. Pushed
+          // peer screens such as Alerts and HoopChat should be dismissible too.
+          gestureEnabled: !entryRoutes.has(route.name) && route.name !== "index" &&
+            (Platform.OS === "ios" || !peerRoutes.has(route.name)),
           // Keep the UIKit edge pop; a full-screen gesture would compete with the
           // horizontal gestures used by HoopFeed and the directory.
           fullScreenGestureEnabled: false,

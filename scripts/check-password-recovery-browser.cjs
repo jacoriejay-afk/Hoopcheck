@@ -27,6 +27,8 @@ async function run(browser) {
       if (url.hostname !== "ci.invalid") return route.abort();
       const json = (body, status = 200) => route.fulfill({ status, json: body, headers: {
         "access-control-allow-origin": base.origin, "access-control-allow-headers": "*", "access-control-allow-methods": "GET,PUT,POST,OPTIONS",
+        // Auth-js only reads the modern `code` field when this response version is visible through CORS.
+        "x-supabase-api-version": "2024-01-01", "access-control-expose-headers": "x-supabase-api-version",
       } });
       if (req.method() === "OPTIONS") return json({});
       if (url.pathname === "/auth/v1/recover") {
@@ -46,7 +48,10 @@ async function run(browser) {
       if (url.pathname === "/auth/v1/user" && req.method() === "PUT") {
         calls.push("update");
         assert.equal(req.headers().authorization, `Bearer ${session.access_token}`);
-        password = req.postDataJSON().password;
+        const candidate = req.postDataJSON().password;
+        if (candidate === password) return json({ code: "same_password", msg: "Synthetic duplicate password" }, 422);
+        if (candidate === "weak fixture password") return json({ code: "weak_password", msg: "Synthetic password policy" }, 422);
+        password = candidate;
         return json(user);
       }
       if (url.pathname === "/auth/v1/user") return json(user);
@@ -99,10 +104,21 @@ async function run(browser) {
     await page.getByLabel("Confirm new password").fill("different fixture password");
     await page.getByRole("button", { name: "Update Password" }).click();
     await page.getByText("Passwords do not match.").waitFor();
+    for (const [candidate, feedback] of [
+      ["original fixture password", "Choose a password that differs from your current password."],
+      ["weak fixture password", "Choose a stronger password and try again."],
+    ]) {
+      await newPassword.fill(candidate);
+      await page.getByLabel("Confirm new password").fill(candidate);
+      await page.getByRole("button", { name: "Update Password" }).click();
+      await page.getByText(feedback, { exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: "Request a new reset link" }).count(), 0);
+    }
+    await newPassword.fill("updated fixture password");
     await page.getByLabel("Confirm new password").fill("updated fixture password");
     await page.getByRole("button", { name: "Update Password" }).click();
     await page.getByText("Password updated. Sign in with your new password.").waitFor();
-    assert.deepEqual(calls, ["recover", "verify", "update", "logout"]);
+    assert.deepEqual(calls, ["recover", "verify", "update", "update", "update", "logout"]);
     assert.equal((await context.cookies()).some(cookie => /^sb-ci-auth-token(?:\.\d+)?$/.test(cookie.name)), false);
 
     // Seed a recovery verifier before an invalid alias code. The shared client
@@ -115,7 +131,7 @@ async function run(browser) {
       await page.getByText("This recovery link is invalid", { exact: false }).waitFor();
       await page.getByRole("link", { name: "Request a new reset link" }).waitFor();
     }
-    assert.deepEqual(calls.slice(4), ["verify", "verify"]);
+    assert.deepEqual(calls.slice(6), ["verify", "verify"]);
     assert.equal((await context.cookies()).some(cookie => /^sb-ci-auth-token(?:\.\d+)?$/.test(cookie.name)), false);
     assert.equal((await context.cookies()).find(cookie => cookie.name === verifierCookie.name)?.value, verifierCookie.value,
       "The wrong recovery route must preserve the pending legacy verifier");
@@ -130,7 +146,7 @@ async function run(browser) {
     } catch (cause) {
       throw new Error(`Legacy recovery did not open. Auth calls: ${calls.join(", ")}. Visible status: ${await page.locator(".hc-auth-card").innerText()}`, { cause });
     }
-    assert.deepEqual(calls.slice(4), ["verify", "verify", "legacy-code"]);
+    assert.deepEqual(calls.slice(6), ["verify", "verify", "legacy-code"]);
     assert.equal(new URL(page.url()).search, "");
     assert.equal((await context.cookies()).some(cookie => /^sb-ci-auth-token(?:-code-verifier|\.\d+)?$/.test(cookie.name)), false);
 

@@ -23,7 +23,7 @@ function native(options={}){
  const grant={granted:true,status:"granted",canAskAgain:true};
  const getPermission=async()=>{permissionReads++;return grant;};
  const getMicrophone=async()=>{microphoneReads++;return grant;};
- const rn={AppState:app,View:"View",Text:"Text",Pressable:"Pressable",Modal:"Modal",ScrollView:"ScrollView",StyleSheet:{absoluteFill:{}},Platform:{OS:"ios"},AccessibilityInfo:{isReduceMotionEnabled:async()=>true},useWindowDimensions:()=>({height:760})};
+ const rn={AppState:app,View:"View",Text:"Text",Pressable:"Pressable",Modal:"Modal",ScrollView:"ScrollView",StyleSheet:{absoluteFill:{}},Platform:{OS:options.platform??"ios"},AccessibilityInfo:{isReduceMotionEnabled:async()=>true},useWindowDimensions:()=>({height:760})};
  const component=(name)=>function MockNativeComponent(props){return React.createElement(name,props);};
  function local(rel){
   if(exportsCache.has(rel))return exportsCache.get(rel);
@@ -115,19 +115,18 @@ test("one shutter taps for photo only",async()=>{
  const f=native();
  try{
   act(()=>f.camera().props.onCameraReady());
+  assert.equal(f.camera().props.mode,"video","iOS keeps both native outputs warm");
+  assert.equal(f.button("photo"),undefined);assert.equal(f.button("video"),undefined);
   await act(async()=>{f.button("takePhoto").props.onPress();});
   assert.equal(f.counts().photos,1);assert.equal(f.counts().recordingCalls,0);assert.equal(f.counts().captures,1);
  }finally{f.unmount();}
 });
-test("hold waits for a fresh native video session and right lock survives release",async()=>{
+test("hold starts iOS recording without a remount and right lock survives release",async()=>{
  const f=native();
  try{
   act(()=>f.camera().props.onCameraReady());
-  const stale=f.camera().props.onCameraReady;
   beginHold(f);
-  assert.equal(f.camera().props.mode,"video");
-  act(()=>stale());assert.equal(f.counts().recordingCalls,0);
-  act(()=>f.camera().props.onCameraReady());
+  assert.equal(f.counts().version,1);
   assert.equal(f.counts().recordingCalls,1);
   act(()=>f.button("stopRecording").props.onTouchMove(right));
   act(()=>f.button("stopRecording").props.onPressOut());assert.equal(f.counts().stopped,0);
@@ -138,16 +137,22 @@ test("hold waits for a fresh native video session and right lock survives releas
   await f.settle();assert.equal(f.counts().captures,1);
  }finally{f.unmount();}
 });
-test("release before ready does not record; video stays ready for an explicit tap; photo-only has no recording access",async()=>{
- const f=native();
+test("Android requires its switched session and a released hold never becomes a tap-to-record mode",async()=>{
+ const f=native({platform:"android"});
  try{
-  act(()=>f.camera().props.onCameraReady());beginHold(f);
-  const pendingReady=f.camera().props.onCameraReady;
+  act(()=>f.camera().props.onCameraReady());
+  const stale=f.camera().props.onCameraReady;
+  beginHold(f);
+  assert.equal(f.camera().props.mode,"video");act(()=>stale());assert.equal(f.counts().recordingCalls,0);
+  const abandoned=f.camera().props.onCameraReady;
   act(()=>f.button("recordVideo").props.onPressOut());
-  assert.equal(f.camera().props.mode,"video");
-  act(()=>pendingReady());assert.equal(f.counts().recordingCalls,0);
-  act(()=>f.button("recordVideo").props.onPressIn(firstTouch));
-  act(()=>f.button("recordVideo").props.onPress());assert.equal(f.counts().recordingCalls,1);
+  assert.equal(f.camera().props.mode,"picture");
+  act(()=>abandoned());assert.equal(f.counts().recordingCalls,0);
+  act(()=>f.camera().props.onCameraReady());beginHold(f);
+  act(()=>f.camera().props.onCameraReady());assert.equal(f.counts().recordingCalls,1);
+  act(()=>f.button("stopRecording").props.onPressOut());
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,370));});
+  assert.equal(f.counts().stopped,1);
   await f.settle();
  }finally{f.unmount();}
  const photo=native({photoOnly:true});

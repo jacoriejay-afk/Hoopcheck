@@ -25,7 +25,7 @@ test("the dock animates its glyph, preserves immediate peer navigation, and resp
   assert.match(dock,/reduced\?\{\}:\{\s*transitionProperty:\["opacity","transform"\]/);
   assert.match(dock,/router\.navigate\(mainDockRoutes\[item.id\]\)/);
   assert.match(root,/reduced \|\| peerRoutes\.has\(route\.name\) \? "none"/);
-  assert.match(root,/gestureEnabled: !peerRoutes\.has\(route\.name\) && !entryRoutes\.has\(route\.name\)/);
+  assert.match(root,/gestureEnabled:\s*!entryRoutes\.has\(route\.name\) && route\.name !== "index" &&\s*\(Platform\.OS === "ios" \|\| !peerRoutes\.has\(route\.name\)\)/);
   assert.match(root,/contentStyle: \{ backgroundColor: theme\.background \}/);
 });
 
