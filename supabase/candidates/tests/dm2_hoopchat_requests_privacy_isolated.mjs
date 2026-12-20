@@ -57,8 +57,31 @@ await db.exec(`
 `);
 for (const f of ['20261219090000_dm1_basic_direct_messages.sql','20261219090100_dm1_account_privacy.sql','20261219090200_dm1_report_retention.sql','20261220090000_dm_hoopchat_requests_privacy.sql','20261220090100_dm_hoopchat_message_actions.sql'])
  await db.exec(await readFile(new URL('../../migrations/'+f,import.meta.url),'utf8'));
+// Verify the shipped switch and RPC grants before enabling the disposable fixture.
+assert.equal(await value('select enabled from hoop_dm_private.config'),false,'migration must remain disabled');
+for(const signature of [
+ 'public.hoop_dm_inbox_v2(integer,integer,integer,timestamptz,uuid)',
+ 'public.hoop_dm_peer_state(uuid)',
+ 'public.hoop_dm_send(uuid,uuid,text,uuid)',
+ 'public.hoop_dm_check(uuid,boolean)',
+ 'public.hoop_dm_hide_message(uuid)',
+ 'public.hoop_dm_report_message(uuid,text)'
+]){
+ assert.equal(await value("select has_function_privilege('anon',$1::text,'EXECUTE')",signature),false);
+ assert.equal(await value("select has_function_privilege('service_role',$1::text,'EXECUTE')",signature),false);
+ assert.equal(await value("select has_function_privilege('authenticated',$1::text,'EXECUTE')",signature),true);
+}
+await db.exec('set role authenticated');
+await actor(FAN); await denied(()=>open(PLAYER));
+await db.exec('reset role');
 await db.exec('update hoop_dm_private.config set enabled=true, send_burst=1000, send_hour=10000, starts_hour=1000, new_starts_hour=1000');
 await db.exec('set role authenticated');
+await actor(FAN);
+await query("select set_config('dm.mfa','no',false)");
+await denied(()=>open(PLAYER));
+await query("select set_config('dm.mfa','yes',false),set_config('dm.session','no',false)");
+await denied(()=>open(PLAYER));
+await query("select set_config('dm.session','yes',false)");
 
 // --- Routing: fan -> player is a request even when mutual -------------------
 await follow(FAN,'player',PLAYER); await follow(PLAYER,'fan',FAN);
@@ -67,6 +90,14 @@ const fpOpen=await open(PLAYER);
 assert.equal(fpOpen.status,'pending'); assert.equal(fpOpen.route,'request');
 const FP=fpOpen.conversation_id;
 const m1=mid(); await send(FP,m1,'First hello');
+// A third account cannot access the conversation or mutate its messages.
+await actor(PLAYER2);
+await denied(()=>history(FP));
+await denied(()=>value('select public.hoop_dm_peer_state($1)',FP));
+await denied(()=>value('select public.hoop_dm_check($1,true)',m1));
+await denied(()=>value('select public.hoop_dm_hide_message($1)',m1));
+await denied(()=>send(FP,mid(),'Cross-account attempt'));
+await actor(FAN);
 await actor(PLAYER);
 assert.ok(!(await inbox2()).some(r=>r.conversation_id===FP),'inbound pending excluded from inbox_v2');
 const reqs=await requests();
