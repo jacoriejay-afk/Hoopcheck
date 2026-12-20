@@ -319,7 +319,10 @@
       "verify/hoopchat-private-group-signed-permissions": false,
       "docs/account-deletion-retention-acceptance": false,
       "integrate/verified-launch-safeguards": false,
-      "integrate/open-close-choreography": false
+      "integrate/open-close-choreography": false,
+      "docs/hoopchat-perfection-contracts": false,
+      "review/hoopchat-request-expiry": false,
+      "integrate/hoopchat-request-review": false
     }
   }
 }
