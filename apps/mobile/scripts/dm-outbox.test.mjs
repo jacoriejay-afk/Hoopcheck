@@ -54,3 +54,24 @@ test("enqueue dedupes by id and persistence round-trips through a KV store",asyn
  assert.equal(entries[0].id,id(1));
  assert.equal(entries[0].state,"queued");
 });
+
+test("an empty flush does not permanently lock the outbox",async()=>{
+ const box=createDmOutbox(createMemoryOutboxStorage(),owner);
+ await box.flush(async()=>{throw Error("unexpected send");});
+ await box.enqueue({threadId:t1,id:id(1),body:"later",replyToId:null});
+ const sent=[];
+ await box.flush(async entry=>{sent.push(entry.id);});
+ assert.deepEqual(sent,[id(1)]);
+});
+
+test("a failed thread cannot leapfrog its failed entry on a later automatic flush",async()=>{
+ const box=createDmOutbox(createMemoryOutboxStorage(),owner);
+ await box.enqueue({threadId:t1,id:id(1),body:"first",replyToId:null});
+ await box.enqueue({threadId:t1,id:id(2),body:"second",replyToId:null});
+ await box.flush(async()=>{throw Error("delivery uncertain");});
+ const sent=[];
+ await box.flush(async entry=>{sent.push(entry.id);});
+ assert.deepEqual(sent,[]);
+ await box.retry(t1,async entry=>{sent.push(entry.id);});
+ assert.deepEqual(sent,[id(1),id(2)]);
+});

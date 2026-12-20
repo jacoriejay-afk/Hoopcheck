@@ -40,13 +40,13 @@ export function DmConversation({dm,owner,theme,client}:{
  // Typing: broadcast only when my privacy allows it; render only when the peer allows it.
  useEffect(()=>{
   if(!dm.peerState?.typing_allowed&&!dm.privacy?.typing_visible)return;
-  const channel=client.channel("hoop-dm-typing:"+thread.id)
+  const channel=client.channel("hoop-dm-typing:"+thread.id,{config:{private:true}})
    .on("broadcast",{event:"typing"},()=>setPeerTypingAt(Date.now()))
    .subscribe();
   channelRef.current=channel;
   return ()=>{channelRef.current=null;void client.removeChannel(channel);};
  },[client,thread.id,dm.peerState?.typing_allowed,dm.privacy?.typing_visible]);
- useEffect(()=>{if(peerTypingAt&&Date.now()-peerTypingAt>4000){const t=setTimeout(()=>setPeerTypingAt(0),4100);return ()=>clearTimeout(t);}},[peerTypingAt]);
+ useEffect(()=>{if(!peerTypingAt)return;const t=setTimeout(()=>setPeerTypingAt(0),Math.max(0,4000-(Date.now()-peerTypingAt)));return ()=>clearTimeout(t);},[peerTypingAt]);
  const sendTyping=useCallback(()=>{
   if(!dm.privacy?.typing_visible)return;
   const now=Date.now();if(now-lastTypingSent.current<2000)return;lastTypingSent.current=now;
@@ -116,7 +116,7 @@ export function DmConversation({dm,owner,theme,client}:{
  };
 
  const pendingEntries=dm.outboxEntries.filter(entry=>entry.threadId===thread.id);
- const typingVisible=Boolean(dm.peerState?.typing_allowed&&peerTypingAt&&Date.now()-peerTypingAt<4000);
+ const typingVisible=Boolean(dm.peerState?.typing_allowed&&peerTypingAt);
 
  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
   <View style={{flex:1}}>

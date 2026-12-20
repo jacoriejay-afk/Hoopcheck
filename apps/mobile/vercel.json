@@ -247,7 +247,18 @@
       "fix/hoopfeed-web-photo-budget": false,
       "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false,
-      "fix/native-home-profile-front-page": false
+      "fix/native-home-profile-front-page": false,
+      "draft/build-31-device-fixes-integration": false,
+      "release/build-31-integrated-source": false,
+      "fix/native-story-video-expiry-resume": false,
+      "qa/story-video-audio-rejection-fixture": false,
+      "fix/hoopfeed-fullscreen-playback": false,
+      "fix/open-choreography-mark-curtain": false,
+      "fix/hoopcam-contextual-permission-recovery": false,
+      "fix/native-home-local-team-continuity": false,
+      "fix/native-comment-draft-continuity": false,
+      "fix/native-warm-return-choreography": false,
+      "feat/hoopchat-perfection-mobile": false
     }
   }
 }

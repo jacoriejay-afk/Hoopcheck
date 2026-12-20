@@ -2,13 +2,13 @@ import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {directMessagesClient} from "./dm1-client";
 import {dmId,dmMessageBody,mergeDirectMessages,type DirectCursor,type DirectDmRequest,type DirectEntry,type DirectMessage,type DirectPeer,type DirectRequest,type DirectThread,type DmPeerState,type DmPrivacy} from "./dm1-contract";
-import {createDmOutbox,createKvOutboxStorage,createMemoryOutboxStorage,type DmKvStore,type DmOutbox,type OutboxEntry} from "./dm-outbox";
+import {createDmOutbox,createKvOutboxStorage,createMemoryOutboxStorage,type DmKvStore,type OutboxEntry} from "./dm-outbox";
 import {applyOnNextVisit,mergeInboxStable} from "./dm-presentation";
 type Pending=Pick<DirectMessage,"id"|"body"> & {status:"sending"|"failed";thread:string};
 type ControllerArgs={client:SupabaseClient;owner:string;online:boolean;active:boolean;requestsEnabled?:boolean;makeId:()=>string;legacy:(id:string)=>void;v2?:boolean;kv?:DmKvStore};
 const note=(error:unknown)=>error instanceof Error?error.message:"Direct messages could not be reached. Try again.";
 
-/** Caller must key this view to its authenticated account; nothing persists to disk. */
+/** Caller must key this view to its authenticated account. Native uses the memory-only adapter until secure durable storage is accepted. */
 export function useDirectMessages({client,owner,online,active,requestsEnabled=false,makeId,legacy,v2=false,kv}:ControllerArgs){
  const api=useMemo(()=>directMessagesClient(client,owner),[client,owner]);
  const [threads,setThreads]=useState<DirectThread[]>([]),[selected,setSelected]=useState("");
@@ -23,8 +23,8 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
  const [privacy,setPrivacy]=useState<DmPrivacy|null>(null),[peerState,setPeerState]=useState<DmPeerState|null>(null);
  const [replyTo,setReplyToState]=useState<DirectMessage|null>(null),[entryStatus,setEntryStatus]=useState<{thread:string;status:string;route?:string}|null>(null);
  const [outboxEntries,setOutboxEntries]=useState<OutboxEntry[]>([]),[leaveOffIndex,setLeaveOffIndex]=useState(-1);
- const outboxRef=useRef<DmOutbox|null>(null),inboxLoadedOnce=useRef(false),leaveOffThread=useRef(""),hydrated=useRef(false);
- if(v2&&!outboxRef.current)outboxRef.current=createDmOutbox(kv?createKvOutboxStorage(kv):createMemoryOutboxStorage(),owner);
+ const inboxLoadedOnce=useRef(false),leaveOffThread=useRef("");
+ const outbox=useMemo(()=>v2?createDmOutbox(kv?createKvOutboxStorage(kv):createMemoryOutboxStorage(),owner):null,[v2,kv,owner]);
  const [offer,setOffer]=useState<DirectPeer|null>(null),[requestNotice,setRequestNotice]=useState("");
  const [query,setQuery]=useState(""),[peers,setPeers]=useState<DirectPeer[]>([]),[searching,setSearching]=useState(false),[searchError,setSearchError]=useState("");
  const alive=useRef<AbortController|null>(null),rowsLive=useRef<DirectMessage[]>([]),selectedLive=useRef(""),reading=useRef(false),rerun=useRef(false),mutating=useRef(false),seen=useRef("");
@@ -172,7 +172,7 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
    if(retry){await retryOutbox(id);return;}
    if(!thread.can_send)return;
    let body:string;try{body=dmMessageBody(drafts[id]??"");}catch(failure){setError(note(failure));return;}
-   const box=outboxRef.current;if(!box)return;
+   const box=outbox;if(!box)return;
    await box.enqueue({threadId:id,id:makeId(),body,replyToId:replyTo?.id??null});
    syncOutbox();setReplyToState(null);
    setDrafts(value=>({...value,[id]:""}));setError("");
@@ -210,17 +210,18 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   }catch(failure){if(!signal.aborted)setError(note(failure));return false;}
   finally{mutating.current=false;setBusy(false);}
  }
- const syncOutbox=useCallback(()=>{if(outboxRef.current)setOutboxEntries(outboxRef.current.list());},[]);
+ const syncOutbox=useCallback(()=>{if(outbox)setOutboxEntries(outbox.list());},[outbox]);
  const flushOutbox=useCallback(async()=>{
-  const box=outboxRef.current;if(!v2||!box)return;
+  const box=outbox;const signal=alive.current?.signal;if(!v2||!box||!signal||signal.aborted)return;
   await box.flush(async entry=>{
-   const signal=alive.current?.signal;
+   if(signal.aborted)throw Error("Session ended.");
    const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);
+   if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");
    if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]);setRows(rowsLive.current);}
   });
   syncOutbox();
- },[api,v2,syncOutbox]);
- useEffect(()=>{if(!v2||!outboxRef.current)return;let live=true;void outboxRef.current.load().then(()=>{if(live){syncOutbox();}});return ()=>{live=false;};},[v2,owner,syncOutbox]);
+ },[api,v2,outbox,owner,syncOutbox]);
+ useEffect(()=>{if(!v2||!outbox)return;let live=true;void outbox.load().then(()=>{if(live){syncOutbox();}});return ()=>{live=false;};},[v2,outbox,syncOutbox]);
  useEffect(()=>{if(v2&&online&&active)void flushOutbox();},[v2,online,active,flushOutbox]);
  const reloadRequestsV2=useCallback(async()=>{
   const signal=alive.current?.signal;if(!v2||!signal||signal.aborted)return;
@@ -229,9 +230,6 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
  },[api,v2]);
  useEffect(()=>{if(!v2||!active||!online)return;void reloadRequestsV2();const t=setInterval(()=>void reloadRequestsV2(),20000);return ()=>clearInterval(t);},[v2,active,online,reloadRequestsV2]);
  useEffect(()=>{if(!v2||!active||!online)return;const signal=alive.current?.signal;if(!signal)return;void api.privacyGet(signal).then(value=>{if(!signal.aborted)setPrivacy(value);}).catch(()=>{});},[v2,active,online,api]);
- useEffect(()=>{if(!kv||hydrated.current)return;hydrated.current=true;void kv.getItem("hoop-dm-cache:"+owner+":threads").then(raw=>{if(!raw)return;try{const parsed:unknown=JSON.parse(raw);if(Array.isArray(parsed)&&!inboxLoadedOnce.current)setThreads(parsed as DirectThread[]);}catch{/* cache is best-effort */}}).catch(()=>{});},[kv,owner]);
- useEffect(()=>{if(!kv||!threads.length)return;void kv.setItem("hoop-dm-cache:"+owner+":threads",JSON.stringify(threads)).catch(()=>{});},[kv,owner,threads]);
- useEffect(()=>{if(!kv||!selected||!rows.length)return;void kv.setItem("hoop-dm-cache:"+owner+":thread:"+selected,JSON.stringify(rows)).catch(()=>{});},[kv,owner,selected,rows]);
  async function acceptRequest(item:DirectDmRequest){
   const signal=alive.current?.signal;if(!v2||!signal||signal.aborted||mutating.current)return;
   mutating.current=true;setBusy(true);setRequestError("");
@@ -290,7 +288,7 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   catch(failure){if(!signal.aborted)setError(note(failure));return false;}
  }
  function setReplyTo(message:DirectMessage|null){setReplyToState(message);}
- async function retryOutbox(threadId:string){const box=outboxRef.current;if(!box)return;await box.retry(threadId,async entry=>{const signal=alive.current?.signal;const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]);setRows(rowsLive.current);}});syncOutbox();}
+ async function retryOutbox(threadId:string){const box=outbox;const signal=alive.current?.signal;if(!box||!signal||signal.aborted)return;await box.retry(threadId,async entry=>{if(signal.aborted)throw Error("Session ended.");const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]);setRows(rowsLive.current);}});syncOutbox();}
  function search(value:string){setPeers([]);setSearching(false);setSearchError("");setQuery(value.slice(0,64));}
  return {requestsV2:active?requestsV2:[],requestCountV2:active?requestCountV2:0,privacy,peerState,replyTo,setReplyTo,entryStatus,outboxEntries,leaveOffIndex,acceptRequest,declineRequest,blockRequest,setThreadState,savePrivacy,toggleCheck,hideMessage,reportMessage,retryOutbox,reloadRequestsV2,flushOutbox,requests:active&&online?requests:[],offer:active&&online?offer:null,requestError,requestNotice,reloadRequests,respond,cancelRequest:()=>setOffer(null),sendRequest:()=>offer&&void begin(offer.id,offer,true),threads:online&&active?threads:[],thread,selected,rows:online&&active?rows:[],unread:online&&active?unread:0,moreInbox,olderInbox:pageDepth>0,loadOlderInbox,loadNewerInbox,pending:v2?(outboxEntries.find(entry=>entry.threadId===selected)?{id:outboxEntries.find(entry=>entry.threadId===selected)!.id,body:outboxEntries.find(entry=>entry.threadId===selected)!.body,status:(outboxEntries.find(entry=>entry.threadId===selected)!.state==="failed"?"failed":"sending") as "sending"|"failed",thread:selected}:null):pending[selected]??null,busy,error,loading,draft:drafts[selected]??"",older,hasEarlier,query,peers:online&&active?peers:[],searching,searchError,search,edit,choose,begin,loadEarlier,send,safety,refresh};
 }

@@ -3,12 +3,10 @@ import {Pressable,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {useRouter} from "expo-router";
 import {randomUUID} from "expo-crypto";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {Ionicons} from "@expo/vector-icons";
 import {dmId} from "../../../lib/hoopchat/dm1-contract";
 import {useDmArchive} from "../../../lib/hoopchat/use-dm-archive";
 import {useDirectMessages} from "../../../lib/hoopchat/use-direct-messages";
-import type {DmKvStore} from "../../../lib/hoopchat/dm-outbox";
 import {supabase} from "../src/lib/supabase";
 import {useMfaSession} from "../src/native/mfa";
 import {useNetwork} from "../src/native/network";
@@ -27,17 +25,12 @@ import {DmPrivacyPanel} from "./chat/DmPrivacyPanel";
 const nativeDmRequestsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_DM_REQUESTS_ENABLED==="true";
 export const nativeBasicDmEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true";
 
-const dmKv:DmKvStore={
- getItem:key=>AsyncStorage.getItem(key),
- setItem:(key,value)=>AsyncStorage.setItem(key,value),
- removeItem:key=>AsyncStorage.removeItem(key),
-};
-
 export function NativeDirectMessages({peer}:{peer?:string}){
  const security=useMfaSession(),{account}=useNativeAccount(),{offline}=useNetwork();
  const theme=useEntryTheme(),active=useActiveScreen(),owner=security.owner;
  if(!owner)return <View style={{padding:20}}><Text style={{color:theme.foreground}}>Sign in to use Direct Messages.</Text></View>;
- return <DirectView key={owner} owner={owner} online={!offline&&security.phase==="ready"&&account?.user.id===owner} active={active} offline={offline} peer={peer}/>;
+ if(security.phase!=="ready"||account?.user.id!==owner)return <View style={{padding:20}}><Text style={{color:theme.foreground}}>Checking your account before opening messages.</Text></View>;
+ return <DirectView key={owner} owner={owner} online={!offline} active={active} offline={offline} peer={peer}/>;
 }
 
 type SubView="inbox"|"requests"|"settings";
@@ -45,7 +38,7 @@ type SubView="inbox"|"requests"|"settings";
 function DirectView({owner,online,active,offline,peer}:{owner:string;online:boolean;active:boolean;offline:boolean;peer?:string}){
  const theme=useEntryTheme(),router=useRouter();
  const legacy=useCallback((id:string)=>router.replace({pathname:"/messages",params:{thread:id}}),[router]);
- const dm=useDirectMessages({client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy,v2:true,kv:dmKv});
+ const dm=useDirectMessages({client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy,v2:true});
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const [view,setView]=useState<SubView>("inbox");
  const selectedFromProfile=useRef<string|null>(null);
@@ -60,11 +53,17 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const line={color:theme.foreground},muted={color:theme.muted};
  const inThread=Boolean(dm.thread);
  const title=!online?"Direct Messages":inThread?dm.thread!.peer.display_name:view==="requests"?"Message requests":view==="settings"?"Message settings":"Direct Messages";
+ const [now,setNow]=useState(()=>Date.now());
+ useEffect(()=>{
+  if(!active||!online)return;
+  const timer=setInterval(()=>setNow(Date.now()),15000);
+  return ()=>clearInterval(timer);
+ },[active,online]);
  const presence=(()=>{
   const state=dm.peerState;
-  if(!inThread||!state?.presence_allowed||!state.peer_last_seen_at)return null;
+  if(!online||!active||!inThread||!state?.presence_allowed||!state.peer_last_seen_at)return null;
   const seen=Date.parse(state.peer_last_seen_at);
-  if(Date.now()-seen<5*60*1000)return "Active now";
+  if(Number.isFinite(seen)&&now>=seen&&now-seen<5*60*1000)return "Active now";
   return "Last seen "+new Date(state.peer_last_seen_at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
  })();
  const back=()=>{if(inThread)dm.choose("");else if(view!=="inbox")setView("inbox");else router.replace("/messages");};
@@ -84,15 +83,15 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
     {inThread&&online?<Button secondary onPress={()=>setSafety("report")} accessibilityLabel="Report conversation">Report</Button>:null}
     {!inThread&&view==="inbox"&&online?<Pressable accessibilityRole="button" accessibilityLabel="Message settings" onPress={()=>setView("settings")} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="settings-outline" size={22} color={theme.accentText}/></Pressable>:null}
    </View>
-   {!online?<Text accessibilityRole="alert" style={muted}>{offline?"You're offline. Reconnect before reading or sending messages. Queued messages will send when you reconnect.":"Checking your account before opening messages."}</Text>:null}
+   {!online?<Text accessibilityRole="alert" style={muted}>{offline?"You're offline. Reconnect before reading or sending messages. Unsent messages stay in memory while this view is open.":"Checking your account before opening messages."}</Text>:null}
    {dm.error?<View style={{gap:5}}><Text accessibilityRole="alert" style={{color:theme.error}}>{dm.error}</Text>{online?<Button secondary onPress={()=>{if(!dm.selected&&dmId(peer)&&peer!==owner){void dm.begin(peer);}else void dm.refresh();}}>Retry</Button>:null}</View>:null}
    {notice?<Text accessibilityLiveRegion="polite" style={line}>{notice}</Text>:null}
    {dm.requestNotice?<Text accessibilityLiveRegion="polite" style={line}>{dm.requestNotice}</Text>:null}
   </View>
-  {inThread&&online?<DmConversation dm={dm} owner={owner} theme={theme} client={supabase}/>:null}
+  {inThread&&online?<DmConversation key={dm.thread!.id} dm={dm} owner={owner} theme={theme} client={supabase}/>:null}
   {inThread&&!online?<View style={{padding:14}}><Text style={muted}>This conversation will reload when you reconnect.</Text></View>:null}
-  {!inThread&&view==="requests"?<DmRequests requests={dm.requestsV2} theme={theme} busy={dm.busy} onAccept={item=>void dm.acceptRequest(item)} onDecline={item=>void dm.declineRequest(item)} onBlock={item=>void dm.blockRequest(item)}/>:null}
-  {!inThread&&view==="settings"?(dm.privacy?<DmPrivacyPanel privacy={dm.privacy} theme={theme} onSave={patch=>void dm.savePrivacy(patch)}/>:<View style={{padding:14}}><Text style={muted}>Loading message settings…</Text></View>):null}
+  {online&&active&&!inThread&&view==="requests"?<DmRequests requests={dm.requestsV2} theme={theme} busy={dm.busy} onAccept={item=>void dm.acceptRequest(item)} onDecline={item=>void dm.declineRequest(item)} onBlock={item=>void dm.blockRequest(item)}/>:null}
+  {online&&active&&!inThread&&view==="settings"?(dm.privacy?<DmPrivacyPanel privacy={dm.privacy} theme={theme} onSave={patch=>void dm.savePrivacy(patch)}/>:<View style={{padding:14}}><Text style={muted}>Loading message settings…</Text></View>):null}
   {!inThread&&view==="inbox"?<View style={{flex:1}}>
    {online?<View style={{padding:14,gap:8,borderBottomWidth:1,borderColor:theme.border}}>
      <Input value={dm.query} onChangeText={dm.search} maxLength={64} accessibilityLabel="Find a member" placeholder="Find a member"/>

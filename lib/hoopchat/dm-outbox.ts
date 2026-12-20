@@ -36,7 +36,9 @@ export type OutboxSender=(entry:OutboxEntry)=>Promise<void>;
 export class DmOutbox{
  private entries:OutboxEntry[]=[];
  private flushing:Promise<void>|null=null;
- constructor(private readonly storage:OutboxStorage,private readonly owner:string){}
+ private readonly storage:OutboxStorage;
+ private readonly owner:string;
+ constructor(storage:OutboxStorage,owner:string){this.storage=storage;this.owner=owner;}
  async load():Promise<OutboxEntry[]>{
   this.entries=(await this.storage.load(this.owner)).map(entry=>({...entry,state:entry.state==="sending"?"queued":entry.state}));
   return this.list();
@@ -61,9 +63,9 @@ export class DmOutbox{
   */
  flush(sender:OutboxSender):Promise<void>{
   if(this.flushing)return this.flushing;
-  this.flushing=(async()=>{
+  this.flushing=Promise.resolve().then(async()=>{
    try{
-    const blocked=new Set<string>();
+    const blocked=new Set(this.entries.filter(entry=>entry.state==="failed").map(entry=>entry.threadId));
     for(;;){
      const next=this.entries.find(entry=>entry.state==="queued"&&!blocked.has(entry.threadId));
      if(!next)return;
@@ -78,7 +80,7 @@ export class DmOutbox{
      }
     }
    }finally{this.flushing=null;}
-  })();
+  });
   return this.flushing;
  }
  /** Resets failed entries for one thread back to queued, then flushes. IDs are reused unchanged. */
