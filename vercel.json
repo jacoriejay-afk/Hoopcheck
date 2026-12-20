@@ -331,7 +331,17 @@
       "draft/profile-story-highlights-privacy": false,
       "fix/private-ios-push-acceptance": false,
       "draft/creator-studio-office-phase-one": false,
-      "draft/follower-alert-backend": false
+      "draft/follower-alert-backend": false,
+      "fix/home-courtside-presentable": false,
+      "fix/build31-native-back-and-home-login": false,
+      "draft/hoopcam-single-shutter": false,
+      "draft/build31-market-membership-recheck": false,
+      "fix/story-direct-open-parallel-reads": false,
+      "draft/build31-recovery-password-retry": false,
+      "fix/hoopcam-preview-foreground-resume": false,
+      "fix/build31-iphone-recording-stability": false,
+      "integrate/build31-stabilization-20261220": false,
+      "fix/isolated-acceptance-worker-bindings": false
     }
   }
 }

@@ -31,7 +31,7 @@ export type SeoProfile = {
   leagueName?: string;
   leagueId?: string;
   rating: number | null;
-  reviewCount: number;
+  reviewCount: number | null;
   canonical: string;
   jsonLd?: Record<string, unknown>;
 };
@@ -50,51 +50,16 @@ export async function getProfileSeo(type: EntityType, id: string): Promise<SeoPr
   const row = data as EntityRow;
   const name = String(row.name || row.display_name || row.full_name || row.username || id);
   const location = [row.city, row.country].filter((value): value is string => typeof value === "string" && Boolean(value.trim())).join(", ");
-  let rating: number | null = null;
-  let reviewCount = 0;
-  try {
-    const { data: summary } = await client.rpc("get_public_review_summary", {
-      p_entity_type: cfg.summaryType,
-      p_entity_id: String(row.id || id),
-    });
-    const item = Array.isArray(summary) ? summary[0] : summary;
-    if (item) {
-      const rawRating = item.overall_rating ?? item.average_rating;
-      const rawCount = item.review_count ?? item.total_reviews;
-      rating = rawRating == null || !Number.isFinite(Number(rawRating)) ? null : Number(rawRating);
-      reviewCount = Number.isFinite(Number(rawCount)) ? Math.max(0, Number(rawCount)) : 0;
-    }
-  } catch {
-    // Keep metadata factual when the public summary is unavailable.
-  }
+  // This client is intentionally anonymous. Review summaries are paid/role-gated
+  // and must never be fetched or exposed through public metadata.
+  const rating: SeoProfile["rating"] = null;
+  const reviewCount: SeoProfile["reviewCount"] = null;
 
   const pathname = type === "womens_team" ? "/womens" : type === "team" ? "/teams" : type === "player" ? "/players" : `/${type === "agent" ? "agents" : type + "s"}`;
   const canonical = new URL(`${pathname}/${encodeURIComponent(type === "player" ? String(row.id || id) : String(row.id || id))}`, siteUrl).toString();
-  const facts = [
-    rating !== null ? `Average rating: ${rating.toFixed(1)}/5` : null,
-    `${reviewCount} ${reviewCount === 1 ? "review" : "reviews"}`,
-    location || null,
-  ].filter(Boolean);
-  const description = `${name} ${cfg.label.toLowerCase()} reviews on HoopCheck. ${facts.join(" · ")}. Read player experiences and research before making your next basketball decision.`;
-
-  const jsonLd = type === "team" && reviewCount > 0 && rating !== null ? {
-    "@context": "https://schema.org",
-    "@type": "SportsTeam",
-    name,
-    url: canonical,
-    ...(location ? { location: { "@type": "Place", name: location } } : {}),
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: Number(rating.toFixed(2)),
-      reviewCount,
-      bestRating: 5,
-      worstRating: 1,
-    },
-  } : undefined;
-
   const leagueName = isTeam && typeof row.league_name === "string" ? row.league_name.trim() : undefined;
   const leagueId = isTeam && typeof row.league_id === "string" ? row.league_id : undefined;
-  return { name, location, leagueName, leagueId, rating, reviewCount, canonical, jsonLd };
+  return { name, location, leagueName, leagueId, rating, reviewCount, canonical };
 }
 
 export function profileMetadata(profile: SeoProfile | null, fallbackPath: string): Metadata {
@@ -104,7 +69,7 @@ export function profileMetadata(profile: SeoProfile | null, fallbackPath: string
   const title = `${profile.name} Reviews`;
   return {
     title,
-    description: `${profile.name} reviews on HoopCheck. ${profile.rating !== null ? `Average rating ${profile.rating.toFixed(1)}/5. ` : ""}${profile.reviewCount} ${profile.reviewCount === 1 ? "review" : "reviews"}.${profile.location ? ` Location: ${profile.location}.` : ""} Check the team before you sign.`,
+    description: `${profile.name} reviews on HoopCheck. ${profile.rating !== null ? `Average rating ${profile.rating.toFixed(1)}/5. ` : ""}${profile.reviewCount === null ? "" : `${profile.reviewCount} ${profile.reviewCount === 1 ? "review" : "reviews"}. `}${profile.location ? `Location: ${profile.location}.` : ""} Check the team before you sign.`,
     alternates: { canonical: profile.canonical },
     openGraph: { type: "website", title: `${title} | HoopCheck`, url: profile.canonical, images: ["/hoopcheck-logo.svg"] },
     twitter: { card: "summary_large_image", title: `${title} | HoopCheck`, images: ["/hoopcheck-logo.svg"] },

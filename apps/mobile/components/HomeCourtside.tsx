@@ -6,7 +6,6 @@ import { useMfaSession } from "../src/native/mfa";
 import { useNetwork } from "../src/native/network";
 import { useHomeCourtCache, useSavedHomeTeams } from "../src/native/HomeCourtCache";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceEventEmitter, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -42,6 +41,24 @@ function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()
       justifyContent:"center",paddingHorizontal:5}}>
       <Text style={{color:theme.accentText,fontSize:13,fontWeight:"700"}}>{cta} →</Text>
     </Pressable>:null}
+  </View>;
+}
+function HomePanelMessage({icon,title,detail,alert=false}:{
+  icon:keyof typeof Ionicons.glyphMap;title:string;detail?:string;alert?:boolean;
+}) {
+  const theme=useEntryTheme();
+  return <View accessibilityRole={alert?"alert":undefined} style={{
+    flexDirection:"row",alignItems:"center",gap:theme.spacing.sm,minHeight:64,
+    padding:theme.spacing.sm,borderRadius:theme.radius.card,
+    borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,backgroundColor:theme.surface,
+  }}>
+    <View accessible={false} style={{width:32,height:32,borderRadius:16,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface}}>
+      <Ionicons accessible={false} name={icon} size={17} color={theme.accentText}/>
+    </View>
+    <View style={{minWidth:0,flex:1,gap:2}}>
+      <Text style={{...theme.type.body,fontWeight:"600",color:theme.foreground}}>{title}</Text>
+      {detail?<Text style={{...theme.type.caption,color:theme.muted}}>{detail}</Text>:null}
+    </View>
   </View>;
 }
 export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}: {refreshVersion?:number;onRefreshFinished?:()=>void;afterFixtures?:ReactNode}) {
@@ -112,32 +129,31 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         if (!active || controller.signal.aborted) return;
         setSnapshot(current => current?.scope === scope ? current : empty);
         async function loadSection<K extends "teams" | "games" | "posts">(key: K, job: Promise<HomeData[K]>): Promise<HomeData[K]> {
-          let value: HomeData[K];
-          try { value = await job; }
-          catch { console.warn("[home] Section refresh unavailable",key); value = null; }
-          if (!active) return null;
-          if (controller.signal.aborted) throw Error("Home request timed out");
-          const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
-          if (!active) return null;
-          if (controller.signal.aborted) throw Error("Home request timed out");
-          if (after.error || after.data.session?.user.id !== uid || after.data.session?.access_token !== token) {
-            setSnapshot(null);
-            controller.abort();
-            throw Error("Home could not be verified");
-          }
-          if(key==="teams"&&Array.isArray(value))rememberTeams(verifiedOwner,token,value);
-          setSnapshot(current => {
-            const base = current?.scope === scope ? current : empty;
-            return key==="teams"&&value===null&&base[key]!=null?base:{...base,[key]:value};
-          });
-          return value;
+          try { return await job; }
+          catch { console.warn("[home] Section refresh unavailable",key); return null; }
         }
-        // Each verified section becomes visible independently; artwork never blocks content.
+        // Start all reads together and present a single owner-verified content snapshot.
+        // Keep the last verified view during refresh; optional artwork never blocks content.
         const [teams,gameData,postData] = await Promise.all([
           loadSection("teams", withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).setHeader("Authorization",`Bearer ${token}`).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
           loadSection("games", gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token },undefined,undefined,undefined,true)), 9000) : Promise.resolve(null)),
           loadSection("posts", feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null)),
         ]);
+        if (!active) return;
+        if (controller.signal.aborted) throw Error("Home request timed out");
+        const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
+        if (!active) return;
+        if (controller.signal.aborted) throw Error("Home request timed out");
+        if (after.error || after.data.session?.user.id !== uid || after.data.session?.access_token !== token) {
+          setSnapshot(null);
+          controller.abort();
+          throw Error("Home could not be verified");
+        }
+        if(Array.isArray(teams))rememberTeams(verifiedOwner,token,teams);
+        setSnapshot(current => {
+          const base = current?.scope === scope ? current : empty;
+          return {...base,teams:teams===null&&base.teams!=null?base.teams:teams,games:gameData,posts:postData};
+        });
         const verified=active&&!controller.signal.aborted&&teams&&(gameData!==null||!gameAccess)&&(postData!==null||!feedAccess);
         if(verified){
           cache.write(uid,scope,token,{scope,teams,games:gameData,posts:postData,logos:{}},Date.now());
@@ -204,12 +220,10 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
   const teamsLoading=data?.teams===undefined&&safeTeams===null;
   const teamsRail=<View style={{gap:8}} testID="home-my-teams">
     <ArenaHeading title={copy("My Teams")}/>
-    {teamsLoading?<Skeleton compact rows={1} label="Loading your teams" />:data?.teams===null&&safeTeams===null?<Text accessibilityRole="alert"
-      style={{color:t.muted}}>Your teams could not load. Pull down to refresh.</Text>:followTeams.length===0?
-      <CourtCardPress feedbackRadius={16} accessibilityRole="link" onPress={()=>router.push("/teams")} style={{minHeight:55,
-        borderWidth:1,borderRadius:t.radius.card,borderColor:material.line,backgroundColor:material.panel,
-        padding:12,justifyContent:"center"}}>
-        <Text style={{color:t.muted}}>Follow teams to see them here. Find teams →</Text>
+    {teamsLoading?<Skeleton compact rows={1} label="Loading your teams" />:data?.teams===null&&safeTeams===null?<HomePanelMessage icon="shirt-outline" title="Your teams couldn’t load" detail="Pull down to refresh." alert/>:followTeams.length===0?
+      <CourtCardPress feedbackRadius={16} accessibilityRole="link" accessibilityLabel="Find teams" accessibilityHint="Follow teams to see them here." onPress={()=>router.push("/teams")}
+        style={({pressed})=>({borderRadius:t.radius.card,opacity:pressed?.78:1})}>
+        <HomePanelMessage icon="shirt-outline" title="Find teams" detail="Follow teams to see them here."/>
       </CourtCardPress>:
       followTeams.length===1?teamCards:
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{direction}} decelerationRate="fast"
@@ -230,27 +244,30 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
     {offlineNote}
     {gameSchedulePublished&&<View style={{gap:8,paddingVertical:4}}>
       <ArenaHeading title="The Brief"/>
-      {!gameAccess?<Text style={{color:t.muted,fontSize:12}}>Game Center requires an eligible membership.</Text>:
-        !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<Text accessibilityRole="alert" style={{color:t.muted}}>The game schedule could not load.</Text>:
-        !previewGames.length?<Text style={{color:t.muted}}>No upcoming fixtures from your followed teams.</Text>:
+      {!gameAccess?<HomePanelMessage icon="calendar-outline" title="Game schedule" detail="Requires an eligible membership."/>:
+        !data||data.games===undefined?<Skeleton compact rows={1} label="Loading games" />:data.games===null?<HomePanelMessage icon="calendar-outline" title="The game schedule couldn’t load" alert/>:
+        !previewGames.length?<HomePanelMessage icon="calendar-outline" title="No upcoming fixtures" detail="Games from teams you follow will show here."/>:
         previewGames.map((game, index)=><CourtCardPress accessibilityRole="button" key={game.id} style={({pressed})=>({minHeight:48,padding:2,borderWidth:1,borderRadius:t.radius.card,borderColor:material.line,backgroundColor:material.panel,opacity:pressed?.72:1})} onPress={()=>router.push({pathname:"/fan-live",params:{gameId:game.id}})}>
           <GameFixtureCard game={game} teams={data.games!.teams} nowMs={clockMs} featured={index === 0} active={active} asphalt/>
         </CourtCardPress>)}
     </View>}
 
     {afterFixtures}
-    <>
+    <View testID="home-feed-preview" style={{gap:t.spacing.sm}}>
       <ArenaHeading title="From HoopFeed" cta={feedAccess?"Open HoopFeed":undefined} onPress={()=>router.push("/feed")}/>
-      {!feedAccess?<Text style={{color:t.muted,fontSize:12}}>Community posts require an eligible membership.</Text>:
-        data?.posts===undefined?<Skeleton compact rows={1} label="Loading HoopFeed preview" />:data.posts===null?<Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed preview could not load.</Text>:
-        !data.posts.length?<Text style={{color:t.muted}}>No community posts yet.</Text>:
-        data.posts.map(post=><CourtCardPress feedbackRadius={16} accessibilityRole="button" key={post.id} style={({pressed})=>({minHeight:72,padding:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border,opacity:pressed?.72:1,gap:5})} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
+      {!feedAccess?<HomePanelMessage icon="chatbubble-outline" title="HoopFeed" detail="Community posts require an eligible membership."/>:
+        data?.posts===undefined?<Skeleton compact rows={1} label="Loading HoopFeed preview" />:data.posts===null?<HomePanelMessage icon="chatbubble-outline" title="HoopFeed preview couldn’t load" alert/>:
+        !data.posts.length?<HomePanelMessage icon="chatbubble-outline" title="No community posts yet" detail="New posts will show up here."/>:
+        data.posts.map(post=><CourtCardPress feedbackRadius={16} accessibilityRole="button" key={post.id} style={({pressed})=>({
+          minHeight:72,padding:t.spacing.sm,borderRadius:t.radius.card,borderWidth:StyleSheet.hairlineWidth,
+          borderColor:t.border,backgroundColor:t.surface,opacity:pressed?.78:1,gap:5,
+        })} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
 
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString(language)}</Text>
           <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
         </CourtCardPress>)}
       {data?.teams===null || (gameAccess && data?.games===null) || (feedAccess && data?.posts===null) ? <Button secondary onPress={()=>setRevision(v=>v+1)}>Retry unavailable content</Button> : null}
-    </>
+    </View>
     {teamsRail}
     <MyCourtActions key={`${uid}:${role}`} userId={uid!} role={role!} feedEnabled={feedAccess} />
     {role==="player"&&reviewPromptVisible?<View style={{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:t.border}}>

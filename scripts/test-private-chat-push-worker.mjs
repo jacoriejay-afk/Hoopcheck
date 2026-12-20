@@ -127,7 +127,7 @@ test("hosted worker diagnostics distinguish database initialization, sender gate
 });
 
 test("each project preflight is local even with delivery held and no registered devices", async () => {
- const isolatedRef="vcprqpjkyubzzcjatdpx", productionRef="ucbdceaieyenljcwlhnj";
+ const isolatedRef="oibsppyngtbfaitlxlvl", productionRef="ucbdceaieyenljcwlhnj";
  for (const [ref, otherRef] of [[isolatedRef, productionRef], [productionRef, isolatedRef]]) {
   const key=claims=>"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".fixture";
   const env={HOOPCHECK_PRIVATE_CHAT_PUSH_PROJECT_REF:ref,NEXT_PUBLIC_SUPABASE_URL:"https://"+ref+".supabase.co",

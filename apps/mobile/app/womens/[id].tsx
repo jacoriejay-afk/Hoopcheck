@@ -89,7 +89,7 @@ export default function WomensTeamScreen() {
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
-    <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingTop: headerInset, paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
+    <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingTop: headerInset, paddingBottom: 24 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
       <OfflineBanner savedAt={null} /><DirectoryLastUpdated savedAt={savedAt}/>
       {current ? <Reveal key={current.id}><TeamReferenceHero team={current} women /></Reveal> : null}
       {loading&&!current ? <Skeleton profile /> : !current&&offline ? <DirectoryOfflineState retry={()=>setRefresh(value=>value+1)}/> : !current ? <GlassCard style={{margin:13,gap:10}}><Text accessibilityRole="alert" style={text}>Team unavailable.</Text><Pressable accessibilityRole="button" onPress={()=>setRefresh(value=>value+1)} style={touch}><Text style={link}>Try again</Text></Pressable></GlassCard> : <>

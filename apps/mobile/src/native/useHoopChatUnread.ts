@@ -1,4 +1,4 @@
-import {directMessagesClient} from "../../../../lib/hoopchat/dm1-client";
+import {directMessagesClient,DirectMessageAccessUnavailable} from "../../../../lib/hoopchat/dm1-client";
 import { useEffect, useState } from "react";
 import { AppState, DeviceEventEmitter, Platform } from "react-native";
 import { FOREGROUND_RETURN_EVENT, shouldRefreshOnForeground, type ForegroundReturn } from "./foregroundReturn";
@@ -66,14 +66,19 @@ export function useHoopChatUnread(owner:string|null,offline:boolean){
     if(!dmEnabled||!owner||offline)return;
     const controller=new AbortController();
     const api=directMessagesClient(supabase,owner);
-    let busy=false,again=false;
+    let busy=false,again=false,deniedUntil=0;
     async function reload(){
-      if(controller.signal.aborted||AppState.currentState!=="active")return;
+      if(controller.signal.aborted||AppState.currentState!=="active"||Date.now()<deniedUntil)return;
       if(busy){again=true;return;}busy=true;
       try{
         const count=await api.unread(controller.signal);
         if(!controller.signal.aborted)setDirect({owner:owner!,count});
-      }catch{if(!controller.signal.aborted)setDirect(null);}
+      }catch(error){
+        if(!controller.signal.aborted){
+          if(error instanceof DirectMessageAccessUnavailable)deniedUntil=Date.now()+5*60_000;
+          setDirect(null);
+        }
+      }
       finally{busy=false;if(again){again=false;void reload();}}
     }
     const stopWatching=watchUnreadResume(owner,()=>void reload());

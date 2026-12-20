@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {countryFlag} from "../src/countryFlag.ts";
 import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("the own Career Passport surfaces its self-reported current club and opens targeted edit without activating private claims",()=>{
@@ -75,6 +76,7 @@ test("short option lists are searchable and selection can be cleared while filte
   "react-native-safe-area-context":{SafeAreaView:"SafeAreaView"},"@expo/vector-icons":{Ionicons:"Ionicons"},
   "./AppText":{AppText:"Text"},"./NativePageHeader":{NativePageHeader:"NativePageHeader"},
   "../src/theme":{useEntryTheme:()=>({radius:{control:8},type:{metadata:{}}})},
+  "../src/countryFlag":{countryFlag},
  };
  new Function("exports","require",ts.transpileModule(read("components/ProfileOptionPicker.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(exports,id=>stubs[id]||require(id));
  let tree;await act(async()=>{tree=create(React.createElement(exports.ProfileOptionPicker,{label:"Position",value:"PG",disabled:false,options:[{value:"PG",label:"Point guard"},{value:"C",label:"Center"}],onSelect:value=>selected.push(value)}));});

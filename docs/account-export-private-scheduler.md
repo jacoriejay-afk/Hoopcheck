@@ -16,3 +16,5 @@ Production scheduling, when explicitly enabled, runs once every six hours, with 
 Emergency stop: unset both repository run-enable variables, disable SQL export and media policies under the reviewed operator procedure, and cancel the affected workflow run. A previously dispatched operation may finish; reconcile the existing durable job receipt before retrying. This workflow does not register the deletion worker, send mail, change retention settings, enable public request intake, or authorize a release build.
 
 The 2026-12-14 isolated SQL worker exercise created a synthetic owner's v4 export, verified one owner profile, one attachment scope receipt, no unrelated-owner identity match and a seven-day expiry, and rolled the transaction back. This is not hosted scheduler or real delivery evidence.
+
+**Replacement isolated project:** see [isolated worker project reconciliation](./isolated-worker-project-reconciliation.md). The retired test project is no longer a valid worker target. The existing feature approval gates remain independent.

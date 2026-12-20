@@ -2,6 +2,10 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 import {sameAuthSessionToken} from "../auth/mfa-core";
 import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmMessage,dmMessageBody,dmPeer,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor} from "./dm1-contract";
 
+// A denied unread request should not become an endless background retry.
+export class DirectMessageAccessUnavailable extends Error {
+ constructor(){super("This conversation is not available for your account.");this.name="DirectMessageAccessUnavailable";}
+}
 export function directMessagesClient(client:SupabaseClient,owner:string){
  async function rpc(name:string,args:Record<string,unknown>,outer?:AbortSignal):Promise<unknown>{
   if(!dmId(owner)||outer?.aborted)throw Error("Your session changed.");
@@ -16,7 +20,7 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
     const result=await client.rpc(name,args).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
     const after=await client.auth.getSession();
     if(after.error||after.data.session?.user.id!==owner||!sameAuthSessionToken(token,after.data.session.access_token)||controller.signal.aborted)throw Error("Your session changed.");
-    if(result.error){if(result.error.code==="42501")throw Error("This conversation is not available for your account.");if(result.error.code==="54000")throw Error("Too many requests. Try again later.");if(result.error.code==="P0001")throw Error("Couldn’t complete that action. Try again shortly.");throw Error("Direct messages could not be reached. Try again.");}
+    if(result.error){if(result.error.code==="42501")throw new DirectMessageAccessUnavailable();if(result.error.code==="54000")throw Error("Too many requests. Try again later.");if(result.error.code==="P0001")throw Error("Couldn’t complete that action. Try again shortly.");throw Error("Direct messages could not be reached. Try again.");}
     return result.data;
    })(),new Promise<never>((_,reject)=>{
     timer=setTimeout(()=>controller.abort(),12000);

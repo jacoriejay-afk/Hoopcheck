@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readMarketAccess } from "../src/native/playerMarketAccess.ts";
+import { readFileSync } from "node:fs";
+import { marketMembershipNeedsReview, readMarketAccess } from "../src/native/playerMarketAccess.ts";
 import { liveScheduleView } from "../src/native/liveScheduleView.ts";
 
 const id = "11111111-1111-4111-8111-111111111111";
@@ -41,7 +42,7 @@ test("market separates signed-out and incompatible role from failed access check
  assert.deepEqual(await readMarketAccess(fixture(),signal),{kind:"eligible",account:{id,role:"player"}});
  assert.deepEqual(await readMarketAccess(fixture({profile:{id,account_type:"coach"}}),signal),{kind:"eligible",account:{id,role:"recruiter"}});
  for(const membership of [null,{plan:"pro",status:"active"},{plan:"premium",status:"canceled"},{plan:"premium",status:"active",current_period_end:"2020-01-01"}]){
-  assert.deepEqual(await readMarketAccess(fixture({membership}),signal),{kind:"premium-required"});
+  assert.deepEqual(await readMarketAccess(fixture({membership}),signal),{kind:"premium-required",verifiedOwnerId:id});
  }
  assert.deepEqual(await readMarketAccess(fixture({membershipError:Error()}),signal),{kind:"error"});
  for(const options of [{profileError:Error()},{profile:null},{authError:Error()},{unverifiable:true},{finalSession:{...activeSession,access_token:"another-token"}}]){
@@ -63,4 +64,20 @@ test("live schedule says empty only after a successful signed-in snapshot", () =
  assert.equal(liveScheduleView({...options,linkedRoom:true,hasSnapshot:true}),"missing-link");
  assert.equal(liveScheduleView({...options,linkedRoom:true,hasSnapshot:true,failed:true}),"error");
  assert.equal(liveScheduleView({...options,linkedRoom:true,hasSnapshot:true,hasLinkedGame:true,failed:true}),"stale");
+});
+
+test("a displayed Premium badge never overrides a denied Market receipt or upsells the same owner", async () => {
+ const denied=await readMarketAccess(fixture({membership:null}),signal);
+ assert.deepEqual(denied,{kind:"premium-required",verifiedOwnerId:id});
+ assert.equal(marketMembershipNeedsReview(denied,{user:{id},tier:"premium"}),true);
+ assert.equal(marketMembershipNeedsReview(denied,{user:{id},tier:"pro"}),false);
+ assert.equal(marketMembershipNeedsReview(denied,{user:{id:"other"},tier:"premium"}),false);
+ assert.equal(marketMembershipNeedsReview(await readMarketAccess(fixture(),signal),{user:{id},tier:"premium"}),false);
+});
+test("Market refreshes owner-bound access when Membership returns and keeps directory Back history", () => {
+ const screen=readFileSync(new URL("../app/player-market.tsx",import.meta.url),"utf8");
+ assert.match(screen,/useFocusEffect\(useCallback/);
+ assert.match(screen,/live=false;controller\?\.abort\(\)/);
+ assert.match(screen,/marketMembershipNeedsReview\(access,verifiedAccount\).*retry=/);
+ assert.match(screen,/router\.push\("\/players"\)/);
 });
