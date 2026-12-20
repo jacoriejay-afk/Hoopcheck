@@ -7,7 +7,7 @@ const implementation=composer.slice(composer.indexOf("  async function publishCa
 class PublicationUnconfirmed extends Error {}
 async function run({policy,chosen="community",fail,changeOwner=false,hide=false,canPublish=true,storyPublished=null}){
  const photo={uri:"file:/camera.jpg"},scope={enabled:true,userId:"owner",revision:1};
- const seen={requests:0,redirects:0,confirmations:[],messages:[],uncertain:[],cleared:0,posting:[]};
+ const seen={requests:0,redirects:0,confirmations:[],messages:[],uncertain:[],cleared:0,posting:[],destinations:[]};
  const execute=new Function("ctx", "with(ctx){"+implementation+";return publishCameraStory();}");
  await execute({
   photoStoriesEnabled:true,communityPhotoStoriesEnabled:policy,storyAudience:chosen,
@@ -18,7 +18,7 @@ async function run({policy,chosen="community",fail,changeOwner=false,hide=false,
   AbortController,setTimeout,clearTimeout,PublicationUnconfirmed,process:{env:{}},
   expoPhotoBody(){},firstPartyMediaFetch(){},token:async()=>"token",awaitAbortable:f=>f(),
   publishPhotoStory:async(...args)=>{seen.requests++;assert.equal(seen.posting.at(-1),"story","posting feedback must precede the request");seen.audience=args[8];seen.policy=args[9];if(changeOwner){scope.userId="switched";scope.revision++;}if(hide){scope.enabled=false;scope.revision++;}if(fail)throw fail;},
-  setPhotos(){seen.cleared++},setPreviousCameraPhoto(){},setStoryPublished(v){seen.confirmations.push(v)},
+  setPhotos(){seen.cleared++},setPreviousCameraPhoto(){},setCameraDestinationSheet(v){seen.destinations.push(v)},setStoryPublished(v){seen.confirmations.push(v)},
   setStoryUnconfirmed(v){seen.uncertain.push(v)},onPublished(){seen.redirects++},
  });
  return seen;
@@ -30,6 +30,7 @@ test("HoopCam publishes to followers only without community policy, and retains 
  assert.equal(seen.policy,false);
  assert.equal(seen.redirects,0);
  assert.equal(seen.cleared,1);
+ assert.deepEqual(seen.destinations,[null]);
  assert.deepEqual(seen.posting,["story",null]);
  assert.deepEqual(seen.confirmations,[{owner:"owner",audience:"followers"}]);
  assert.match(composer,/if\(cameraPhoto&&storyPublished\?\.owner===userId\)return cameraPhotoSuspended\|\|!enabled\?null/);
@@ -61,4 +62,19 @@ test("a confirmed draft cannot publish a second Story",async()=>{
  const seen=await run({policy:true,storyPublished:{owner:"owner",audience:"community"}});
  assert.equal(seen.requests,0);
  assert.deepEqual(seen.posting,[]);
+});
+
+test("photo review keeps story and share entry points separate from choosing and publishing",()=>{
+ const review=composer.slice(composer.indexOf('testID="hoopcam-photo-review"'),composer.indexOf('  </KeyboardAvoidingView>:null}</>;'));
+ const sheet=review.indexOf("<Sheet open=");
+ assert.ok(sheet>0);
+ const entry=review.slice(0,sheet),destinations=review.slice(sheet);
+ assert.match(entry,/setCameraDestinationSheet\("story"\)/);
+ assert.match(entry,/setCameraDestinationSheet\("all"\)/);
+ assert.doesNotMatch(entry,/publishCameraStory\(\)|sendCameraPhoto\(\)/);
+ assert.match(destinations,/dismissible=\{!busy\}/);
+ assert.match(destinations,/communityPhotoStoriesEnabled[\s\S]*setStoryAudience\(audience\)/);
+ assert.match(destinations,/void publishCameraStory\(\)/);
+ assert.match(destinations,/cameraPhotoSend\?[\s\S]*void sendCameraPhoto\(\)/);
+ assert.match(destinations,/Share outside HoopCheck/);
 });

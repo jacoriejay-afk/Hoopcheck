@@ -287,7 +287,8 @@
       "integrate/build31-interaction-corrections": false,
       "draft/hoopcam-photo-destinations": false,
       "fix/photo-story-publication-ack": false,
-      "fix/story-media-loading-deadline": false
+      "fix/story-media-loading-deadline": false,
+      "draft/hoopcam-photo-share-sheet": false
     }
   }
 }

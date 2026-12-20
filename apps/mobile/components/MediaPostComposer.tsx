@@ -13,6 +13,7 @@ import {useSafeAreaInsets} from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {HoopCamPhotoCanvas} from "./HoopCamPhotoCanvas";
 import { GlassSurface } from "./GlassSurface";
+import {Sheet} from "./Sheet";
 import { nativeDirection } from "../src/native/languageCopy";
 import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
@@ -40,7 +41,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const [previousCameraPhoto,setPreviousCameraPhoto]=useState<Photo|null>(null);
   const [editorSource,setEditorSource]=useState<Photo|null>(null);
   const [cameraPhotoReview,setCameraPhotoReview]=useState(false),[cameraEditingBusy,setCameraEditingBusy]=useState(false);
-  const [cameraPhotoMore,setCameraPhotoMore]=useState(false);
+  const [cameraDestinationSheet,setCameraDestinationSheet]=useState<"story"|"all"|null>(null);
   const [cameraPosting,setCameraPosting]=useState<"feed"|"story"|null>(null);
   const canPublish=!cameraPhoto||cameraPhotoCanPublish;
   const journalState=useNativePublicationJournal(userId,enabled&&canPublish);
@@ -151,7 +152,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       if(!current()||abort.signal.aborted)return;
       await publishPhotoStory(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",userId,authorization,caption,photo,abort.signal,expoPhotoBody,firstPartyMediaFetch,audience,communityPhotoStoriesEnabled);
       // Keep the receipt or retry lock if this same owner temporarily loses foreground access.
-      if(sameOwner()){setPhotos([]);setPreviousCameraPhoto(null);setStoryPublished({owner:userId,audience});}
+      if(sameOwner()){setPhotos([]);setPreviousCameraPhoto(null);setCameraDestinationSheet(null);setStoryPublished({owner:userId,audience});}
     }catch(error){if(sameOwner()){
       const uncertain=error instanceof PublicationUnconfirmed;
       setStoryUnconfirmed(uncertain);
@@ -179,7 +180,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       const postId=await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, uploadClip, abort.signal, { photoBody: expoPhotoBody, request: firstPartyMediaFetch, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
         if (current === generation.current && captureScope.current.enabled && !signal.aborted) setTransfer(fraction);
       }) }, location,publicationId,directoryTag),id=>{pendingMedia.current={owner:userId,id,coverMs,backedUp};});
-      if (current === generation.current && captureScope.current.enabled) { pendingMedia.current=null; setPhotos([]); setVideo(null); setMessage(rt("publishedSafety")); try{await onPublished(postId,reelSourceOnly?coverMs:undefined,backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));} }
+      if (current === generation.current && captureScope.current.enabled) { pendingMedia.current=null; if(cameraPhoto)setCameraDestinationSheet(null); setPhotos([]); setVideo(null); setMessage(rt("publishedSafety")); try{await onPublished(postId,reelSourceOnly?coverMs:undefined,backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));} }
     } catch (error) { if (current === generation.current) { const pending=error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted;setMessage(pending?ct("publishFailed"):error instanceof Error?error.message:ct("captureRetry"));setUnconfirmed(pending); } }
     finally { clearTimeout(deadline); if (current === generation.current) { controller.current = null; working.current = false; setBusy(false); setUploading(false); setCameraPosting(null); setTransfer(null); } }
   }
@@ -290,28 +291,34 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
         {cameraPhotoCaptionControl}
       </ScrollView>
         {originReviewRequired?<Text accessibilityRole="alert" style={{color:theme.foreground}}>An original photo contains an unverified AI-source metadata hint. Review the source and add an AI disclosure in the caption.</Text>:null}
-    {cameraPhoto&&canPublish&&photoStoriesEnabled&&photos.length===1&&(cameraPhotoPreferStory||cameraPhotoMore)?<View style={{gap:6}}>
-      {communityPhotoStoriesEnabled?<View accessibilityRole="radiogroup" accessibilityLabel="Story audience" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+      {!cameraDestinationSheet?publishFeedback:null}
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"flex-end",gap:8}}>
+        {canPublish&&photoStoriesEnabled&&photos.length===1?<Button secondary accessibilityState={{expanded:cameraDestinationSheet==="story"}}
+          disabled={busy||!enabled} onPress={()=>setCameraDestinationSheet("story")}>{nativeFeatureText(language,"Your Story")}</Button>:null}
+        <Button accessibilityLabel={nativeFeatureText(language,"Share photo")} accessibilityState={{expanded:cameraDestinationSheet==="all"}}
+          disabled={busy||!enabled} onPress={()=>setCameraDestinationSheet("all")}>{nativeFeatureText(language,"Share")}</Button>
+      </View>
+    </GlassSurface></View>
+    <Sheet open={Boolean(cameraDestinationSheet)&&enabled} onClose={()=>setCameraDestinationSheet(null)}
+      title={nativeFeatureText(language,cameraDestinationSheet==="story"?"Share to Your Story":"Share photo")}
+      dismissible={!busy} closeLabel={nativeFeatureText(language,"Close")}>
+        {canPublish&&photoStoriesEnabled&&photos.length===1?<View style={{gap:6}}>
+      {communityPhotoStoriesEnabled?<View accessibilityRole="radiogroup" accessibilityLabel="Story audience" style={{gap:6}}>
         {(["followers","community"] as const).map(audience=><Button key={audience} secondary accessibilityRole="radio" accessibilityState={{checked:storyAudience===audience}} disabled={busy||!enabled||publicationBlocked||unconfirmed||storyUnconfirmed} onPress={()=>setStoryAudience(audience)}>
           {storyAudience===audience?"✓ ":""}{audience==="followers"?"Followers":"Eligible HoopCheck community"}
         </Button>)}
       </View>:null}
       <Button secondary disabled={busy||!enabled||publicationBlocked||unconfirmed||storyUnconfirmed||originReviewRequired} onPress={()=>void publishCameraStory()}>{cameraPosting==="story"?nativeFeatureText(language,"Posting…"):"Post to HoopStories · 24h"}</Button>
     </View>:null}
-      {publishFeedback}
-      <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-      {cameraPhotoPreferStory?null:primaryAction}
-      {cameraPhotoSend?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed||photos.length!==1} onPress={()=>void sendCameraPhoto()}>{nativeFeatureText(language,"Send in HoopChat")}</Button>:null}
-      <Button secondary accessibilityState={{expanded:cameraPhotoMore}} disabled={busy||!enabled} onPress={()=>setCameraPhotoMore(v=>!v)}>
-        {nativeFeatureText(language,cameraPhotoMore?"Fewer options":"More options")}
-      </Button>
-      </View>
-      {!cameraPhotoMore?null:<View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+      {cameraDestinationSheet==="all"&&!cameraPhotoPreferStory?primaryAction:null}
+      {cameraPhotoSend?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed||photos.length!==1}
+        onPress={()=>{setCameraDestinationSheet(null);void sendCameraPhoto();}}>{nativeFeatureText(language,"Send in HoopChat")}</Button>:null}
       {cameraPhoto&&cameraPhotoShare?<Button secondary disabled={busy||!enabled||photos.length!==1} onPress={()=>void shareCameraPhoto()}>{nativeFeatureText(language,"Share outside HoopCheck")}</Button>:null}
-      {Platform.OS!=="web"?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{if(editorSource)setPhotos([editorSource]);setCameraPhotoReview(false);}}>{hoopCamStudioText(language,"editPhoto")}</Button>:null}
+      {Platform.OS!=="web"?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{setCameraDestinationSheet(null);if(editorSource)setPhotos([editorSource]);setCameraPhotoReview(false);}}>{hoopCamStudioText(language,"editPhoto")}</Button>:null}
       {cameraPhotoSaveDraft?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{if(working.current||!photos[0])return;const scope=captureScope.current.revision,current= generation.current;working.current=true;setBusy(true);setMessage("");void token().then(()=>{if(current!==generation.current||captureScope.current.revision!==scope||!captureScope.current.enabled)throw Error("Account changed.");return cameraPhotoSaveDraft(photos[0]);}).then(()=>{if(current===generation.current)setMessage(ct("draftSaved"));}).catch(e=>{if(current===generation.current)setMessage(e instanceof Error?e.message:"Photo draft unavailable.");}).finally(()=>{if(current===generation.current){working.current=false;setBusy(false);}});}}>{ct("saveDraft")}</Button>:null}
-      </View>}
-    </GlassSurface></View>
+
+      {publishFeedback}
+    </Sheet>
   </KeyboardAvoidingView>:null}</>;
   return <View style={{ gap: 12 }}>
     {reelSourceOnly&&!draftVideo&&reelSegmentRendererAvailable()&&!segmentsOpen?<Button secondary disabled={busy||!enabled||unconfirmed||Boolean(video)} onPress={()=>setSegmentsOpen(true)}>Create from multiple clips</Button>:null}
