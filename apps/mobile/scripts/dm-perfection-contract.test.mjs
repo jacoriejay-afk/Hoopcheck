@@ -111,6 +111,17 @@ test("inboxV2 first page sends an all-null cursor; privacy set sends only the pa
 });
 
 
+
+test("DM-1 consent requests and DM-2 pending conversations use distinct RPCs",async()=>{
+ const f=fixture(),api=exports.directMessagesClient(f.client,owner);
+ f.setResponse([]);assert.deepEqual(await api.requests(),[]);
+ assert.deepEqual(await api.requestsV2(null),[]);
+ assert.deepEqual(f.observed,[
+  ["hoop_dm_requests",{}],
+  ["hoop_dm_pending_conversations",{p_limit:30,p_before_at:null,p_before_id:null}],
+ ]);
+});
+
 test("native DM v2 and typing remain held by default while legacy messaging is preserved",()=>{
  const native=readFileSync(new URL("../components/NativeDirectMessages.tsx",import.meta.url),"utf8");
  const conversation=readFileSync(new URL("../components/chat/DmConversation.tsx",import.meta.url),"utf8");

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/hoopchat-dm2-private-fixture.yml'
+      - 'supabase/candidates/dm_requests_across_roles_review_only.sql'
       - 'supabase/candidates/tests/dm2_hoopchat_requests_privacy_isolated.mjs'
       - 'supabase/migrations/20261219090000_dm1_basic_direct_messages.sql'
       - 'supabase/migrations/20261219090100_dm1_account_privacy.sql'

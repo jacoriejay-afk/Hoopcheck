@@ -14,7 +14,7 @@
 -- pin ordering and request separation; v1 callers keep the original
 -- time-ordered stream (pinned conversations included, in time order).
 --
--- DECISION (requests identity fields): hoop_dm_requests does NOT apply the
+-- DECISION (requests identity fields): hoop_dm_pending_conversations does NOT apply the
 -- v1 profile_visibility gate to display_name/avatar_url. The requester chose
 -- to write to the recipient, and the identity card is the point of the
 -- requests surface. display_name still falls back to 'HoopCheck member' when
@@ -290,7 +290,10 @@ BEGIN
 END $f$;
 
 -- 9. Requests surface --------------------------------------------------------
-CREATE FUNCTION public.hoop_dm_requests(p_limit integer DEFAULT 30,
+-- Use a distinct RPC for DM-2 conversation rows. DM-1 already exposes
+-- hoop_dm_requests() for raw request metadata; an all-defaulted overload
+-- makes its existing empty PostgREST request ambiguous.
+CREATE FUNCTION public.hoop_dm_pending_conversations(p_limit integer DEFAULT 30,
  p_before_at timestamptz DEFAULT null, p_before_id uuid DEFAULT null)
 RETURNS TABLE(conversation_id uuid, member_id uuid, display_name text, avatar_url text,
  account_type text, role_class text, verified boolean, team_label text, is_club boolean,
@@ -554,7 +557,7 @@ BEGIN
   'public.hoop_dm_open(uuid)'::regprocedure,
   'public.hoop_dm_search(text)'::regprocedure,
   'public.hoop_dm_inbox_v2(integer,integer,integer,timestamptz,uuid)'::regprocedure,
-  'public.hoop_dm_requests(integer,timestamptz,uuid)'::regprocedure,
+  'public.hoop_dm_pending_conversations(integer,timestamptz,uuid)'::regprocedure,
   'public.hoop_dm_request_count()'::regprocedure,
   'public.hoop_dm_accept(uuid)'::regprocedure,
   'public.hoop_dm_decline(uuid)'::regprocedure,

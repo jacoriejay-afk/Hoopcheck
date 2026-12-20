@@ -20,7 +20,8 @@ const denied = (fn,code='42501')=>assert.rejects(fn,{code});
 const open = id=>value('select public.hoop_dm_open($1)',id);
 const send = (cid,m,b,r=null)=>value('select public.hoop_dm_send($1,$2,$3,$4)',cid,m,b,r);
 const inbox2 = (limit=30,sec=null,rank=null,at=null,id=null)=>query('select * from public.hoop_dm_inbox_v2($1,$2,$3,$4,$5)',limit,sec,rank,at,id);
-const requests = ()=>query('select * from public.hoop_dm_requests()');
+const requests = ()=>query('select * from public.hoop_dm_pending_conversations()');
+const legacyRequests = ()=>query('select * from public.hoop_dm_requests()');
 const history = cid=>query('select * from public.hoop_dm_history($1)',cid);
 const follow = (a,t,b)=>query('insert into public.follow_relationships values ($1,$2,$3)',a,t,b);
 try {
@@ -55,14 +56,24 @@ await db.exec(`
  ('${COACH}','coach','Coach Carter','coachc','coach.png',false,true,'not_started',null,null);
  select set_config('dm.session','yes',false),set_config('dm.mfa','yes',false);
 `);
-for (const f of ['20261219090000_dm1_basic_direct_messages.sql','20261219090100_dm1_account_privacy.sql','20261219090200_dm1_report_retention.sql','20261220090000_dm_hoopchat_requests_privacy.sql','20261220090100_dm_hoopchat_message_actions.sql'])
+for (const f of ['20261219090000_dm1_basic_direct_messages.sql','20261219090100_dm1_account_privacy.sql','20261219090200_dm1_report_retention.sql'])
  await db.exec(await readFile(new URL('../../migrations/'+f,import.meta.url),'utf8'));
+// Production has the standalone DM-1 requests RPC; model coexistence, not only
+// a fresh install where PostgREST’s two defaulted signatures would go unnoticed.
+await db.exec(await readFile(new URL('../dm_requests_across_roles_review_only.sql',import.meta.url),'utf8'));
+for (const f of ['20261220090000_dm_hoopchat_requests_privacy.sql','20261220090100_dm_hoopchat_message_actions.sql'])
+ await db.exec(await readFile(new URL('../../migrations/'+f,import.meta.url),'utf8'));
+for (const name of ['hoop_dm_requests','hoop_dm_pending_conversations'])
+ assert.equal(Number(await value(`select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='public' and p.proname=$1 and p.pronargs-p.pronargdefaults=0`,name)),1,'one callable empty payload per RPC');
 // Verify the shipped switch and RPC grants before enabling the disposable fixture.
 assert.equal(await value('select enabled from hoop_dm_private.config'),false,'migration must remain disabled');
 assert.equal(await value('select requests_enabled from hoop_dm_private.config'),false,'requests gate must remain disabled');
 for(const signature of [
  'public.hoop_dm_inbox_v2(integer,integer,integer,timestamptz,uuid)',
  'public.hoop_dm_peer_state(uuid)',
+ 'public.hoop_dm_requests()',
+ 'public.hoop_dm_pending_conversations(integer,timestamptz,uuid)',
  'public.hoop_dm_send(uuid,uuid,text,uuid)',
  'public.hoop_dm_check(uuid,boolean)',
  'public.hoop_dm_hide_message(uuid)',
@@ -108,6 +119,7 @@ await denied(()=>send(FP,mid(),'Cross-account attempt'));
 await actor(FAN);
 await actor(PLAYER);
 assert.ok(!(await inbox2()).some(r=>r.conversation_id===FP),'inbound pending excluded from inbox_v2');
+assert.deepEqual(await legacyRequests(),[],'DM-2 pending conversations must not appear as DM-1 request metadata');
 const reqs=await requests();
 assert.equal(reqs.length,1); assert.equal(reqs[0].conversation_id,FP);
 assert.equal(reqs[0].member_id,FAN); assert.equal(reqs[0].display_name,'Club Insider');

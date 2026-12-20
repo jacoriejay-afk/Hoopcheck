@@ -68,7 +68,7 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
    return dmRows(await rpc("hoop_dm_inbox_v2",{p_limit:30,p_before_section:cursor?.section??null,p_before_pin_rank:cursor?.pin_rank??null,p_before_at:cursor?.last_message_at??null,p_before_id:cursor?needId(cursor.id):null},signal),dmThread,30);
   },
   async requestsV2(cursor?:{last_message_at:string;id:string}|null,signal?:AbortSignal){
-   return dmRows(await rpc("hoop_dm_requests",{p_limit:30,p_before_at:cursor?.last_message_at??null,p_before_id:cursor?needId(cursor.id):null},signal),dmRequest,30) as DirectDmRequest[];
+   return dmRows(await rpc("hoop_dm_pending_conversations",{p_limit:30,p_before_at:cursor?.last_message_at??null,p_before_id:cursor?needId(cursor.id):null},signal),dmRequest,30) as DirectDmRequest[];
   },
   async requestCount(signal?:AbortSignal){
    const value=await rpc("hoop_dm_request_count",{},signal);
