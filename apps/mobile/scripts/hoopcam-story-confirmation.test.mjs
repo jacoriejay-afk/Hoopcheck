@@ -75,6 +75,7 @@ test("photo review keeps story and share entry points separate from choosing and
  assert.match(destinations,/dismissible=\{!busy\}/);
  assert.match(destinations,/communityPhotoStoriesEnabled[\s\S]*setStoryAudience\(audience\)/);
  assert.match(destinations,/void publishCameraStory\(\)/);
- assert.match(destinations,/cameraPhotoSend\?[\s\S]*void sendCameraPhoto\(\)/);
+ assert.doesNotMatch(destinations,/sendCameraPhoto\(|Send in HoopChat/);
+ assert.match(destinations,/cameraDestinationSheet==="all"&&cameraPhoto&&cameraPhotoShare\?/);
  assert.match(destinations,/Share outside HoopCheck/);
 });

@@ -73,7 +73,8 @@ test("secondary social feedback is complete across the supported locales without
  assert.match(share,/preview\|\|"HoopFeed post"/);
  assert.match(share,/visibleConnections\(result\.data,role\)/);
  assert.doesNotMatch(camera,/uploadToSignedUrl|verificationVideoSubmission/);
- assert.match(camera,/socialFeedbackText\(language,"previewError"\)/);
+ assert.doesNotMatch(camera,/editor build|normal editor|Save preview|Preview saved for this session/);
+ assert.match(camera,/Couldn’t open HoopCam/);
 });
 
 import {feedAccessibilityCopy,feedAccessibilityText} from "../../../lib/mobile-copy/feed-accessibility-copy.ts";

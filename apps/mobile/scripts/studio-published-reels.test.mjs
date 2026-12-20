@@ -13,9 +13,11 @@ test("catalog shelf shows only owner and newest first, preserving genuine zero b
 test("publication proof and sharing stay on existing gates, same account and exact Reel",()=>{
  const source=readFileSync(new URL("../components/CreatorPublishedReels.tsx",import.meta.url),"utf8");
  assert.match(source,/active&&!offline&&canEnterNativeReels\(canRead\)/);
- assert.match(source,/readNativeReelCatalog\(supabase,origin,owner,[^\n]+postId\?\?null\)/);
- assert.match(source,/own\.length===1&&own\[0\]\.id===postId\?reelSharePath\(postId\)/);
- assert.match(source,/Share\.share\(\{message:"https:\/\/hoopcheck\.online"\+path\}\)/);
+ assert.match(source,/readNativeReelCatalog\(supabase,origin,owner,controller.signal,current,firstPartyJsonFetch\)/);
+ assert.match(source,/fresh&&row.status==="Published"&&allowed/);
+ assert.match(source,/router.push\(\{pathname:"\/reels",params:\{post:row.id\}\}\)/);
+ assert.match(source,/setItemAsync[\s\S]*?JSON.stringify\(\{owner,time:Date.now\(\),rows\}\)/);
+ assert.match(source,/\.map\(\(\{id,status\}\)=>\(\{id,status\}\)\)/);
  assert.match(source,/readFeedChecks\(supabase,own\.map/);
  assert.doesNotMatch(source,/\.rpc\(|\.from\(|playbackUrl|publiclyVisible|approvedHighlightCollection/);
 });

@@ -101,7 +101,7 @@ export async function GET(request: Request) {
     }
     const allowed = ids.length ? await readVisiblePosts() : [];
     const visibleIds = new Set(allowed.map(post => post.id));
-    const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(selected.filter(entry=>visibleIds.has(entry.postId)))}, account.user.id);
+    const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(selected.filter(entry=>visibleIds.has(entry.postId)))}, account.user.id, undefined, undefined, user.id);
     if (player) {
       if (!catalog.configured || !allowed.length) return reply({configured:catalog.configured,highlights:[]});
       const playable=new Set(catalog.assets.map(source=>source.postId));

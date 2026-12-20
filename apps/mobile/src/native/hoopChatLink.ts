@@ -18,7 +18,7 @@ export async function readLinkedConversation(
     .setHeader("Authorization", bearer).abortSignal(signal).maybeSingle();
   const row = result.data as { id: string; requester_id: string; player_id: string; status: string; created_at: string } | null;
   if (signal.aborted || result.error || !row || row.id !== id || row.status !== "accepted" ||
-    !conversationLinkId(row.requester_id) || !conversationLinkId(row.player_id) ||
+    !conversationLinkId(row.requester_id) || !conversationLinkId(row.player_id) || row.requester_id.toLowerCase()===row.player_id.toLowerCase() ||
     ![row.requester_id, row.player_id].includes(owner) || !Number.isFinite(Date.parse(row.created_at))) return null;
   return { ...row, message: null };
 }

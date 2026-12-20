@@ -22,6 +22,7 @@ import { communityPhotoStoriesEnabled,photoStoriesEnabled,publishPhotoStory,type
 import { PublicationUnconfirmed, publishMediaPost } from "../src/native/mediaClient";
 import { awaitAbortable } from "../src/native/awaitAbortable";
 import { FeedVideo } from "./FeedVideo";
+import {HoopCamVideoPreview} from "./HoopCamVideoPreview";
 import { CommunityWordmark } from "./BrandLockup";
 import { HoopCheckCamera } from "./HoopCheckCamera";
 import { nativeCameraEnabled } from "../src/native/cameraCapture";
@@ -34,8 +35,10 @@ import {discardCameraFile} from "../src/native/cameraCapture";
 
 import {readFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
 import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
-type Props = { cameraPhotoSaveDraft?:(photo:Photo)=>Promise<void>;cameraPhoto?:Photo;cameraPhotoCaptionControl?:ReactNode;cameraPhotoCanPublish?:boolean;cameraPhotoSuspended?:boolean;cameraPhotoPreferStory?:boolean;cameraPhotoShare?:(photo:Photo)=>Promise<void>;cameraPhotoSend?:(photo:Photo,current:()=>boolean)=>Promise<void>;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
-export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,cameraPhotoSaveDraft,cameraPhoto,cameraPhotoCaptionControl,cameraPhotoCanPublish=true,cameraPhotoSuspended=false,cameraPhotoPreferStory=false,cameraPhotoShare,cameraPhotoSend,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft }: Props) {
+type Props = { localReelDraftOnly?:boolean; reelCaptionControl?:ReactNode; cameraPhotoSaveDraft?:(photo:Photo)=>Promise<void>;cameraPhoto?:Photo;cameraPhotoCaptionControl?:ReactNode;cameraPhotoCanPublish?:boolean;cameraPhotoSuspended?:boolean;cameraPhotoPreferStory?:boolean;cameraPhotoShare?:(photo:Photo)=>Promise<void>;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
+const ignorePreviewPlayback=()=>{};
+const ignorePreviewHandle=()=>{};
+export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,localReelDraftOnly=false,cameraPhotoSaveDraft,cameraPhoto,cameraPhotoCaptionControl,cameraPhotoCanPublish=true,cameraPhotoSuspended=false,cameraPhotoPreferStory=false,cameraPhotoShare,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft,reelCaptionControl }: Props) {
   const {height:windowHeight}=useWindowDimensions();
   const insets=useSafeAreaInsets();
   const [previousCameraPhoto,setPreviousCameraPhoto]=useState<Photo|null>(null);
@@ -43,6 +46,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const [cameraPhotoReview,setCameraPhotoReview]=useState(false),[cameraEditingBusy,setCameraEditingBusy]=useState(false);
   const [cameraDestinationSheet,setCameraDestinationSheet]=useState<"story"|"all"|null>(null);
   const [cameraPosting,setCameraPosting]=useState<"feed"|"story"|null>(null);
+  useEffect(()=>{if(!enabled||cameraPhotoSuspended)setCameraDestinationSheet(null);},[enabled,cameraPhotoSuspended]);
   const canPublish=!cameraPhoto||cameraPhotoCanPublish;
   const journalState=useNativePublicationJournal(userId,enabled&&canPublish);
   const publicationBlocked=journalState!=="ready";
@@ -50,6 +54,9 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const theme = useEntryTheme(); const [photos, setPhotos] = useState<Photo[]>(()=>cameraPhoto&&!reelSourceOnly?[cameraPhoto]:[]); const [video, setVideo] = useState<Video | null>(draftVideo??null);
   const [previewVolume,setPreviewVolume]=useState(1),[audioOriginal,setAudioOriginal]=useState<Video|null>(null);
   const [coverMs,setCoverMs]=useState<number|undefined>(draftCoverMs);
+  const [coverOpenUri,setCoverOpenUri]=useState<string|null>(null);
+  const choosingCover=Boolean(video&&coverOpenUri===video.uri);
+  useEffect(()=>{setCoverOpenUri(null);},[video?.uri]);
   const [storyUnconfirmed,setStoryUnconfirmed]=useState(false);
   const [storyAudience,setStoryAudience]=useState<StoryAudience>("followers");
   const [storyPublished,setStoryPublished]=useState<{owner:string;audience:StoryAudience}|null>(null);
@@ -128,15 +135,6 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     catch(error){if(epoch===generation.current)setMessage(error instanceof Error?error.message:ct("captureRetry"));}
     finally{if(epoch===generation.current){working.current=false;setBusy(false);}}
   }
-  async function sendCameraPhoto(){
-    const activePhoto=photos[0],epoch=generation.current,scope=captureScope.current.revision;
-    if(!cameraPhoto||!cameraPhotoSend||!activePhoto||photos.length!==1||working.current||!enabled||unconfirmed||storyUnconfirmed)return;
-    const current=()=>epoch===generation.current&&captureScope.current.enabled&&captureScope.current.revision===scope&&captureScope.current.userId===userId;
-    working.current=true;setBusy(true);setMessage("");
-    try{await cameraPhotoSend(activePhoto,current);}
-    catch(error){if(current())setMessage(error instanceof Error?error.message:ct("captureRetry"));}
-    finally{if(epoch===generation.current){working.current=false;setBusy(false);}}
-  }
   const originReviewRequired=photos.some(photo=>Boolean(photo.originHint))&&!readFeedDisclosure(caption);
   async function publishCameraStory(){
     const photo=photos[0];
@@ -161,6 +159,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     finally{clearTimeout(deadline);if(epoch===generation.current){controller.current=null;working.current=false;setBusy(false);setUploading(false);setCameraPosting(null);}}
   }
   async function publish() {
+    if(localReelDraftOnly)return;
     if (!canPublish || working.current || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || storyPublished || segmentsOpen) return;
     if(originReviewRequired){setMessage("Review the AI-source metadata hint and add a disclosure before posting.");return;}
     if(reelSourceOnly&&(!publicationReceiptsEnabled||!video||photos.length||typeof video.durationMs!=="number"||!Number.isFinite(video.durationMs)||video.durationMs<=0||video.durationMs>60000)){setMessage("Choose a video of up to 60 seconds with a confirmed duration.");return;}
@@ -221,7 +220,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     }catch{if(current===generation.current)setMessage(ct("recoveryFailed"));}
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
-  const primaryAction=canPublish?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{cameraPosting==="feed"?nativeFeatureText(language,"Posting…"):busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null;
+  const primaryAction=canPublish&&!localReelDraftOnly?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{cameraPosting==="feed"?nativeFeatureText(language,"Posting…"):busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null;
   const publishFeedback=<>
     {uploading ? <View style={{ gap: 6 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer===null?rt("uploadPrepare"):transfer<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(transfer*100)/100,{style:"percent"})):ct("waitingSafety")}</Text>
@@ -311,11 +310,9 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       <Button secondary disabled={busy||!enabled||publicationBlocked||unconfirmed||storyUnconfirmed||originReviewRequired} onPress={()=>void publishCameraStory()}>{cameraPosting==="story"?nativeFeatureText(language,"Posting…"):"Post to HoopStories · 24h"}</Button>
     </View>:null}
       {cameraDestinationSheet==="all"&&!cameraPhotoPreferStory?primaryAction:null}
-      {cameraPhotoSend?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed||photos.length!==1}
-        onPress={()=>{setCameraDestinationSheet(null);void sendCameraPhoto();}}>{nativeFeatureText(language,"Send in HoopChat")}</Button>:null}
-      {cameraPhoto&&cameraPhotoShare?<Button secondary disabled={busy||!enabled||photos.length!==1} onPress={()=>void shareCameraPhoto()}>{nativeFeatureText(language,"Share outside HoopCheck")}</Button>:null}
-      {Platform.OS!=="web"?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{setCameraDestinationSheet(null);if(editorSource)setPhotos([editorSource]);setCameraPhotoReview(false);}}>{hoopCamStudioText(language,"editPhoto")}</Button>:null}
-      {cameraPhotoSaveDraft?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{if(working.current||!photos[0])return;const scope=captureScope.current.revision,current= generation.current;working.current=true;setBusy(true);setMessage("");void token().then(()=>{if(current!==generation.current||captureScope.current.revision!==scope||!captureScope.current.enabled)throw Error("Account changed.");return cameraPhotoSaveDraft(photos[0]);}).then(()=>{if(current===generation.current)setMessage(ct("draftSaved"));}).catch(e=>{if(current===generation.current)setMessage(e instanceof Error?e.message:"Photo draft unavailable.");}).finally(()=>{if(current===generation.current){working.current=false;setBusy(false);}});}}>{ct("saveDraft")}</Button>:null}
+      {cameraDestinationSheet==="all"&&cameraPhoto&&cameraPhotoShare?<Button secondary disabled={busy||!enabled||photos.length!==1} onPress={()=>void shareCameraPhoto()}>{nativeFeatureText(language,"Share outside HoopCheck")}</Button>:null}
+      {cameraDestinationSheet==="all"&&Platform.OS!=="web"?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{setCameraDestinationSheet(null);if(editorSource)setPhotos([editorSource]);setCameraPhotoReview(false);}}>{hoopCamStudioText(language,"editPhoto")}</Button>:null}
+      {cameraDestinationSheet==="all"&&cameraPhotoSaveDraft?<Button secondary disabled={busy||!enabled||unconfirmed||storyUnconfirmed} onPress={()=>{if(working.current||!photos[0])return;const scope=captureScope.current.revision,current= generation.current;working.current=true;setBusy(true);setMessage("");void token().then(()=>{if(current!==generation.current||captureScope.current.revision!==scope||!captureScope.current.enabled)throw Error("Account changed.");return cameraPhotoSaveDraft(photos[0]);}).then(()=>{if(current===generation.current)setMessage(ct("draftSaved"));}).catch(e=>{if(current===generation.current)setMessage(e instanceof Error?e.message:"Photo draft unavailable.");}).finally(()=>{if(current===generation.current){working.current=false;setBusy(false);}});}}>{ct("saveDraft")}</Button>:null}
 
       {publishFeedback}
     </Sheet>
@@ -350,10 +347,12 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {!cameraPhoto?<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{!reelSourceOnly?<Button secondary disabled={busy || !enabled || unconfirmed || photos.length >= 4 || Boolean(video)} onPress={() => void choose("photo")}>Add photo</Button>:null}<Button secondary disabled={busy || !enabled || unconfirmed || Boolean(draftVideo) || photos.length > 0} onPress={() => void choose("video")}>{video ? "Replace video" : "Choose video"}</Button></View>:null}
 
     {!cameraPhoto&&photos.map((photo, index) => <View key={`${photo.uri}:${index}`} style={{ gap: 8 }}><Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "700" }}>Photo {index + 1} of {photos.length}</Text><Image alt={`Selected photo ${index + 1}`} accessibilityLabel={`Selected photo ${index + 1}`} source={{ uri: photo.uri }} style={{ height: 180, width: "100%", borderRadius: 12 }} resizeMode="contain" /><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><Button secondary disabled={busy || !enabled} onPress={() => void choose("photo", index)}>Rotate photo {index + 1}</Button>{!libraryOnly && Platform.OS !== "web" ? <Button secondary disabled={busy || !enabled} onPress={() => void choose("photo", undefined, true, index)}>Retake photo {index + 1}</Button> : null}{!cameraPhoto?<Button secondary disabled={busy||unconfirmed} onPress={() => { setPhotos(previous => previous.filter((_, i) => i !== index)); setUnconfirmed(false); }}>Remove photo {index + 1}</Button>:null}</View><Text style={{ color: theme.muted }}>Center crop (applies to the current photo)</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{([{id:"square",label:"1:1"},{id:"portrait",label:"4:5"},{id:"landscape",label:"4:3"}] as const).map(preset => <Button key={preset.id} secondary accessibilityLabel={`Crop photo ${index + 1} to ${preset.label}`} disabled={busy || !enabled || unconfirmed} onPress={() => void cropPhoto(index, preset.id)}>{preset.label}</Button>)}</View>{photos.length > 1 ? <View style={{ flexDirection:"row", flexWrap:"wrap", gap:8 }}><Button secondary accessibilityLabel={`Move photo ${index + 1} earlier`} disabled={busy || !enabled || unconfirmed || index === 0} onPress={() => { if (!working.current) setPhotos(previous => movePhoto(previous, index, -1)); }}>Move earlier</Button><Button secondary accessibilityLabel={`Move photo ${index + 1} later`} disabled={busy || !enabled || unconfirmed || index === photos.length - 1} onPress={() => { if (!working.current) setPhotos(previous => movePhoto(previous, index, 1)); }}>Move later</Button></View> : null}</View>)}
-    {video ? <View style={{ gap: 8 }}>{enabled && !busy ? <FeedVideo key={video.uri} uri={video.uri} enabled={false} loop={false} previewVolume={reelSourceOnly?previewVolume:1} height={220} onFailure={previewFailure} /> : null}<Text style={{ color: theme.foreground }}>Selected video · {(video.size / 1024 / 1024).toFixed(1)} MB. Use the system editor when choosing a video to trim it.</Text>{!draftVideo?<Button secondary disabled={busy||unconfirmed} onPress={() => { setVideo(null); setAudioOriginal(null);setPreviewVolume(1);setCoverMs(undefined); setUnconfirmed(false); }}>Remove video</Button>:null}</View> : null}
+    {video ? <View style={{ gap: 8 }}>{enabled && !busy && !choosingCover ? Platform.OS==="web"?<FeedVideo key={video.uri} uri={video.uri} enabled={false} loop={false} previewVolume={reelSourceOnly?previewVolume:1} height={220} onFailure={previewFailure}/>:<View style={{height:220,overflow:"hidden",borderRadius:12}}><HoopCamVideoPreview key={video.uri} uri={video.uri} editing={false} volume={reelSourceOnly?previewVolume:1} onFailure={previewFailure} onPlayback={ignorePreviewPlayback} onHandle={ignorePreviewHandle}/></View> : null}<Text style={{ color: theme.foreground }}>Selected video · {(video.size / 1024 / 1024).toFixed(1)} MB. Use the system editor when choosing a video to trim it.</Text>{!draftVideo?<Button secondary disabled={busy||unconfirmed} onPress={() => { setVideo(null); setAudioOriginal(null);setPreviewVolume(1);setCoverMs(undefined); setUnconfirmed(false); }}>Remove video</Button>:null}</View> : null}
     {originReviewRequired?<Text accessibilityRole="alert" style={{color:theme.foreground}}>An original photo contains an unverified AI-source metadata hint. Review the source and add an AI disclosure in the caption.</Text>:null}
     {reelSourceOnly&&video?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={busy||!enabled||unconfirmed} onMute={!draftVideo&&!audioOriginal&&reelMuteAvailable()&&typeof video.durationMs==="number"&&/\.(mp4|mov)$/i.test(video.uri)?()=>void muteAudio():undefined} onRestore={audioOriginal&&!draftVideo&&!unconfirmed?()=>{discardCameraFile(video.uri);setVideo(audioOriginal);setAudioOriginal(null);setCoverMs(undefined);setPreviewVolume(1);}:undefined}/>:null}
-    {reelSourceOnly&&video&&typeof video.durationMs==="number"?<ReelCoverPicker key={video.uri} uri={video.uri} durationMs={video.durationMs} value={coverMs} onChange={setCoverMs} disabled={busy||!enabled||unconfirmed}/>:null}
+    {reelSourceOnly&&video&&typeof video.durationMs==="number"?<ReelCoverPicker key={video.uri} uri={video.uri} durationMs={video.durationMs} value={coverMs} onChange={setCoverMs} disabled={busy||!enabled||unconfirmed} onExpandedChange={open=>setCoverOpenUri(open?video.uri:null)}/>:null}
+    {reelSourceOnly?reelCaptionControl:null}
+    {reelSourceOnly&&!localReelDraftOnly&&video&&!caption.trim()?<Text accessibilityLiveRegion="polite" style={{color:theme.foreground}}>Add a caption to post this video to HoopFeed. You can then submit it for Reel review.</Text>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Text style={{color:theme.muted}}>{rt("backupBeforeUpload")}</Text>:null}
     {reelSourceOnly&&onSaveDraft&&video?<Button secondary disabled={busy||!enabled||unconfirmed||segmentsOpen} onPress={()=>void saveDraft()}>{draftVideo?"Save draft changes":"Save private Reel draft"}</Button>:null}
     {primaryAction}

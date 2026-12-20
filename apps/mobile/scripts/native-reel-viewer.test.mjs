@@ -31,7 +31,7 @@ test("Metro can resolve shared signed source validation and mute remains user co
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(metro,/path\.resolve\(__dirname, "\.\.\/\.\.\/lib\/hoopreels"\)/);
  assert.match(viewer,/p\.muted = true/);
- assert.match(viewer,/setMuted\(value=>!value\);/);
+ assert.match(viewer,/setAudible\(audible===reel\.id\?null:reel\.id\)/);
 });
 
 test("playback requires requested foreground state and a valid unexpired grant",()=>{
@@ -44,7 +44,8 @@ test("viewer reports initial and subsequent player status with one visible playe
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/observe\(player.status\)/);
  assert.match(viewer,/statusChange/);
- assert.match(viewer,/ct\("loadingVideo"\)/);
+ assert.match(viewer,/source=\{\{uri:reel\.source\.posterUrl\}\} cachePolicy="none"/);
+ assert.match(viewer,/onFirstFrameRender=\{\(\)=>setFirstFrame\(true\)\}/);
  assert.match(viewer,/canUseSelectedReel\(selected, signal, AppState.currentState, authorizationDeadline, reel.source.expiresAt, now\)/);
  assert.equal((viewer.match(/useVideoPlayer\(/g)||[]).length,1);
 });
@@ -65,20 +66,20 @@ test("catalog renewal is limited to a live foreground grant and normal refresh e
 
 test("social Reel controls use only the selected authorized catalog and real player state",()=>{
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
- assert.match(viewer,/accessibilityLabel=\{ct\(playing\?"pauseReel":"playReel"\)\}/);
- assert.equal((viewer.match(/onPress=\{togglePlayback\}/g)||[]).length,2);
- assert.match(viewer,/<GestureDetector gesture=\{swipe\} touchAction="none"><Pressable accessible=\{false\} focusable=\{false\}/);
- assert.match(viewer,/if\(!canInteract\(\)\)return/);
+ assert.match(viewer,/accessibilityLabel:ct\(playing\?"pauseReel":"playReel"\)/);
+ assert.match(viewer,/Gesture\.Race\(swipe,Gesture\.Exclusive\(hold,doubleTap,singleTap\)\)/);
+ assert.match(viewer,/Gesture\.Tap\(\)\.numberOfTaps\(2\)/);
+ assert.match(viewer,/if\(success&&canInteract\(\)\)onCheck\(\)/);
  assert.match(viewer,/setPlaying\(value=>!value\)/);
- assert.match(viewer,/onLongPress=\{\(\)=>\{if\(playing&&canInteract\(\)\)\{haptic\("tab"\);setHolding\(true\);\}\}\}/);
- assert.match(viewer,/onPressOut=\{\(\)=>setHolding\(false\)\}/);
+ assert.match(viewer,/\.onFinalize\(\(\)=>setHolding\(false\)\)/);
+ assert.match(viewer,/<Modal visible presentationStyle="fullScreen"/);
  assert.match(viewer,/swipeScope\.current=state\.kind==="ready"&&reel\?\{reel,key:selectionKey,deadline:state\.deadline,signal:state\.signal,previous,next,hidden:hiddenIds,excluded:excludedAuthors\}/);
  assert.match(viewer,/resolveAuthorizedReelStep\(swipeScope\.current,delta,from,grant,key,AppState\.currentState,Date\.now\(\)\)/);
  assert.match(viewer,/if \(!target\) return;\s*\/\/[^\n]+\n\s*swipeScope\.current=null;\s*setSelected\(target\.id\)/);
  assert.doesNotMatch(viewer,/toggleFeedCheck|tapToCheck|onDoubleTap/);
- assert.match(viewer,/accessibilityLabel=\{ct\("nextReel"\)\}/);
- assert.match(viewer,/disabled=\{index>=posts.length-1\}/);
- assert.match(viewer,/onPress=\{\(\)=>step\(1,reel,activeSignal,selectionKey\)\}/);
+ assert.match(viewer,/onNext=\{next\?\(\)=>step\(1,reel,activeSignal,selectionKey\):undefined\}/);
+ assert.match(viewer,/if\(!reel\|\|!canWrite\|\|!canUseSelectedReel/);
+ assert.match(viewer,/checkIntent\?\.reel===reel\.id&&checkIntent\.grant===activeSignal/);
  assert.match(viewer,/eligibleCuratedReels\(state.posts, hiddenIds, excludedAuthors, now\)/);
 });
 
@@ -89,10 +90,10 @@ test("foreground window allows only the selected reel and its forward neighbour 
  for(const foreground of [false,true]) assert.equal(reelPageMode(2,1,4,foreground,now,now),"poster");
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(viewer,/activeSignal && ready\?\.signal===activeSignal && ready\.id===reel\.id/);
- assert.match(viewer,/if \(!selected\) return null;\s*return <View/);
+ assert.match(viewer,/if \(!selected\) return null;\s*const playbackAccess/);
  assert.match(viewer,/signal\?\.addEventListener\("abort",silence,\{once:true\}\)/);
  assert.match(viewer,/audioMixingMode = "auto"; p.staysActiveInBackground = false; p.showNowPlayingNotification = false/);
- assert.match(viewer,/onPress=\{\(\)=>step\(-1,reel,activeSignal,selectionKey\)\}/);
+ assert.match(viewer,/onPrevious=\{previous\?\(\)=>step\(-1,reel,activeSignal,selectionKey\):undefined\}/);
 });
 test("preload needs confirmed unmetered network, and swipe ignores horizontal, ambiguous and small movement",()=>{
  const wifi={type:"wifi",isConnected:true,isInternetReachable:true,details:{isConnectionExpensive:false}};
@@ -117,7 +118,7 @@ test("stale tap or readiness callback cannot unmute/prime a renewed or unavailab
  ]) assert.equal(canUseSelectedReel(...args),false);
  const screen=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.doesNotMatch(screen,/applyReelPlayerAudio\(player,!muted\)/);
- assert.match(screen,/if\(!canInteract\(\)\)return;\s*\/\/ Let the fenced layout effect/);
+ assert.match(screen,/if\(actionAllowed\(\)\)setAudible/);
  assert.match(screen,/onReady\(reel.id,signal,value==="readyToPlay"\)/);
 });
 
