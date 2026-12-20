@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Select moderation for compatibility; this exact test branch is Storage GET-only
+        description: Storage-only fixture action; moderation is the read-only preflight
         type: choice
         required: true
-        options: [moderation]
+        options: [moderation, storage-verify, storage-cleanup]
       post_id:
         description: Exact reviewed preflight commit SHA; never supply a real post ID
         type: string
@@ -22,14 +22,16 @@ jobs:
       github.ref == 'refs/heads/verify/build32-reels-readonly' &&
       github.event_name == 'workflow_dispatch' &&
       github.sha == inputs.post_id &&
-      inputs.operation == 'moderation'
+      (inputs.operation == 'moderation' || inputs.operation == 'storage-verify' || inputs.operation == 'storage-cleanup')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     environment: hoopcheck-reel-storage-acceptance
     permissions:
       id-token: write
     steps:
-      - name: Authorize one read-only storage capability without exporting a Supabase key
+      - name: Authorize one fenced Storage check without exporting a Supabase key
+        env:
+          STORAGE_OP: ${{ inputs.operation }}
         run: |
           node --input-type=module <<'JS'
           try {
@@ -56,15 +58,23 @@ jobs:
               times:Number.isSafeInteger(claim.iat)&&claim.iat<=now+5&&claim.iat>=now-120&&Number.isSafeInteger(claim.exp)&&claim.exp>now&&claim.exp-claim.iat<=600,
             };
             console.log("OIDC claim checks: "+(Object.keys(checks).filter(k=>!checks[k]).join(",")||"all matched"));
+            const op=process.env.STORAGE_OP;
+            const options={
+             moderation:["GET","preflight","private_versioned_storage_exact_key_empty"],
+             "storage-verify":["GET","verify","private_storage_exact_fixture_version_digest_verified"],
+             "storage-cleanup":["POST","cleanup","exact_storage_version_removed_and_absence_verified"],
+            };
+            if(!Object.hasOwn(options,op))throw Error();
+            const [method,fixtureOp,expected]=options[op];
             const response=await fetch("https://oibsppyngtbfaitlxlvl.supabase.co/functions/v1/reel-storage-oidc-preflight",{
-              method:"GET",headers:{Authorization:"Bearer "+value},redirect:"error",cache:"no-store",
+              method,headers:{Authorization:"Bearer "+value,"x-hoopcheck-fixture-op":fixtureOp},redirect:"error",cache:"no-store",
               signal:AbortSignal.timeout(15000)});
             console.log("Isolated capability HTTP status: "+response.status);
             const body=await response.text();
-            if(!response.ok||body!=="private_versioned_storage_exact_key_empty")throw Error();
-            console.log("Verified OIDC-bound isolated private Storage and complete exact-key empty listing.");
+            if(!response.ok||body!==expected)throw Error();
+            console.log("Isolated Storage receipt: "+expected);
           } catch {
-            console.error("Isolated Storage readback held; no objects written or credentials printed.");
+            console.error("Isolated Storage operation held; reconcile before retry; no credentials printed.");
             process.exitCode=2;
           }
           JS
