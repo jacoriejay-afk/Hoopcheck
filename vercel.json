@@ -2,6 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/build32-feed-story-stabilization": false,
       "fix/creator-studio-dec20-recording": false,
       "fix/build31-creator-preview-lifetime": false,
       "draft/build-31-device-fixes-integration": false,
@@ -336,6 +337,9 @@
       "draft/follower-alert-backend": false,
       "fix/isolated-acceptance-worker-bindings": false,
       "fix/reels-eligible-members": false,
+      "fix/build31-feed-confirmed-delete-fence": false,
+      "fix/build31-comment-sync": false,
+      "fix/build31-text-publication-recovery": false,
       "fix/hoopcam-preview-foreground-resume": false,
       "draft/build31-recovery-password-retry": false,
       "fix/story-direct-open-parallel-reads": false,
