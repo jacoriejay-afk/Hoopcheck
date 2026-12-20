@@ -343,27 +343,25 @@ test("layout does not interrupt callback exchange, but retains protected-route r
     [["index"], true, ["/dashboard"]],
   ]) {
     const f = screen("app/_layout.tsx", { state: [{ ready: true, userId: signedIn ? "user" : null, error: null }], segments });
-    f.effects.at(-3)();
+    f.effects.at(-2)();
     f.effects.at(-1)();
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(f.calls.replace, expected);
   }
 });
 
-test("cold native launch restores only the current owner’s primary feed, after explicit destinations", async () => {
+test("cold native launch opens Home without reading a saved tab; verified links still win", () => {
   const owner={ready:true,userId:"first",error:null};
-  const storage=new Map();
-  const record=screen("app/_layout.tsx",{state:[owner],segments:["feed"],params:{post:"private-post"},resumeStorage:storage});
-  record.effects.at(-2)();
-  assert.deepEqual([...storage],[["hoopcheck:last-primary-route:first","/feed"]]);
+  let storageReads=0;
+  const resumeStorage={get:()=>{storageReads++;return "/feed";}};
   for(const [userId,pendingDestination,expected] of [
-    ["first",null,"/feed"],["second",null,"/dashboard"],["first","/teams","/teams"],
+    ["first",null,"/dashboard"],["second",null,"/dashboard"],["first","/teams","/teams"],
   ]){
-    const f=screen("app/_layout.tsx",{state:[{...owner,userId}],segments:["index"],pendingDestination,resumeStorage:storage});
-    f.effects.at(-3)();
-    await new Promise(resolve=>setImmediate(resolve));
+    const f=screen("app/_layout.tsx",{state:[{...owner,userId}],segments:["index"],pendingDestination,resumeStorage});
+    f.effects.at(-2)();
     assert.deepEqual(f.calls.replace,[expected]);
   }
+  assert.equal(storageReads,0);
 });
 
 test("native warm windows notify without resetting navigation, and incoming links win", async () => {
@@ -391,24 +389,20 @@ test("native warm windows notify without resetting navigation, and incoming link
   assert.equal(warm.calls.foregroundReturns.length,3,"a late link cancels deferred revalidation, not the navigation stack");
   assert.deepEqual([...resumeStorage],[["hoopcheck:last-primary-route:first","/feed"]]);
   const cold = screen("app/_layout.tsx",{...options,segments:["index"]});
-  cold.effects.at(-3)();
+  cold.effects.at(-2)();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(cold.calls.replace,["/feed"]);
+  assert.deepEqual(cold.calls.replace,["/dashboard"]);
 });
 
-test("an explicit destination arriving during the saved-route read wins the launch", async () => {
-  let incoming = null, completeRead;
-  const routeRead = new Promise(resolve => { completeRead = resolve; });
-  const root = screen("app/_layout.tsx", {
-    state: [{ ready: true, userId: "first", error: null }], segments: ["index"],
-    resumeStorage: { get: () => routeRead },
-    pendingDestination: () => { const target = incoming; incoming = null; return target; },
-  });
-  root.effects.at(-3)();
-  incoming = "/teams";
-  completeRead("/feed");
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(root.calls.replace, ["/teams"]);
+test("a protected intent takes precedence when signed-in startup becomes ready", () => {
+  const pendingDestination=()=>"/teams";
+  for (const ready of [false,true]) {
+    const root = screen("app/_layout.tsx", {
+      state: [{ ready, userId: "first", error: null }], segments: ["index"], pendingDestination,
+    });
+    root.effects.at(-2)();
+    assert.deepEqual(root.calls.replace, ready ? ["/teams"] : []);
+  }
 });
 
 test("root guards follow the current pathname while router segments settle", () => {

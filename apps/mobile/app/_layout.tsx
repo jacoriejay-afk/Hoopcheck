@@ -1,6 +1,4 @@
 import { reviewBackDestination } from "../src/native/reviewBack";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { readWithDeadline } from "../src/native/readDeadline";
 import { HomeCourtCacheProvider } from "../src/native/HomeCourtCache";
 import { NativeAlertsBadgeProvider } from "../src/native/NativeAlertsBadge";
 import "react-native-gesture-handler";
@@ -40,7 +38,7 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createForegroundReturn, FOREGROUND_RETURN_EVENT, isRestorablePrimaryRoute, primaryRouteAfterColdStart, sameForegroundScope } from "../src/native/foregroundReturn";
+import { createForegroundReturn, FOREGROUND_RETURN_EVENT, sameForegroundScope } from "../src/native/foregroundReturn";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -83,12 +81,16 @@ function RootLayout() {
   const [rootLaidOut, setRootLaidOut] = useState(false);
   const [framePassed, setFramePassed] = useState(false);
   const onRootLayout = useCallback(() => {
-    hideNativeSplash();
     if (Platform.OS !== "web") setRootLaidOut(true);
   }, []);
   useEffect(() => {
     if (!rootLaidOut || Platform.OS === "web") return;
-    return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => setFramePassed(true));
+    return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
+      // Keep the native mark until React has had a chance to draw the curtain.
+      // The existing splash watchdog remains the bounded escape path.
+      hideNativeSplash();
+      setFramePassed(true);
+    });
   }, [rootLaidOut]);
   const pushOwner = (Platform.OS === "web" || framePassed) && sessionReady && !session.error && !session.pendingSocialSignup
     ? session.userId : null;
@@ -148,28 +150,11 @@ function RootLayout() {
 
   useEffect(() => {
     if (!sessionReady || session.error || session.pendingSocialSignup || !session.userId || pathname !== "/") return;
-    const target = takeDestination();
-    if (target || Platform.OS === "web") {
-      router.replace((target ?? "/dashboard") as "/dashboard");
-      return;
-    }
-
-    // Resume a primary surface only. Never retain a post ID, a search, or a draft.
-    let current = true;
-    const key = "hoopcheck:last-primary-route:" + session.userId;
-    void readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null).then(saved => {
-      if (!current) return;
-      const destination = takeDestination();
-      router.replace((destination ?? primaryRouteAfterColdStart(saved)) as "/dashboard");
-    });
-    return () => { current = false; };
+    // Cold entry starts at Home. A verified pending link still wins. Warm
+    // returns never run this root-only redirect or touch the current stack.
+    const destination = takeDestination();
+    router.replace((destination ?? "/dashboard") as "/dashboard");
   }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
-
-  useEffect(() => {
-    if (Platform.OS === "web" || !sessionReady || session.error || session.pendingSocialSignup || !session.userId) return;
-    if (!isRestorablePrimaryRoute(pathname)) return;
-    void AsyncStorage.setItem("hoopcheck:last-primary-route:" + session.userId, pathname).catch(() => {});
-  }, [pathname, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -223,7 +208,7 @@ function RootLayout() {
     }
   }, [sessionReady, signedIn, session.pendingSocialSignup, segments, router, pathname, routeParams.post, routeParams.comments, routeParams.focus, routeParams.comment, routeParams.parent, routeParams.fanGroup, routeParams.fanPost, routeParams.fanComment, routeParams.request, routeParams.groupNotice, routeParams.q, routeParams.gameId, routeParams.side, routeParams.section, routeParams.group, routeParams.conversation, routeParams.thread, routeParams.invitation, routeParams.channel, routeParams.tab, routeParams.topic, routeParams.social, routeParams.kind, routeParams.reportReel]);
 
-  // Mount the navigator and hand off from the native splash at first layout.
+  // Mount the navigator and hand off once the first React curtain can paint.
   // Font loading and secure session restoration run independently.
   return (
     <GestureHandlerRootView onLayout={onRootLayout} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
