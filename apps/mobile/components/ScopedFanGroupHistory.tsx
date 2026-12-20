@@ -1,4 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from "react";
+import ScopedFanGroupInvitation from "./ScopedFanGroupInvitation";
+import {groupCreditCommandsAccepted} from "../../../lib/hoopgroups/group-credit-command.mjs";
 import {scopedFanCommentArgs,scopedFanCommentTarget,scopedFanCommentUrl} from "../../../lib/social/scoped-fan-comment-link";
 import {readExactScopedFanComment,useCommentChecks} from "../src/native/commentActions";
 import {useLocalSearchParams} from "expo-router";
@@ -12,7 +14,7 @@ import ScopedFanGroupPin from "./ScopedFanGroupPin";
 import ScopedFanGroupReport from "./ScopedFanGroupReport";
 import {supabase} from "../src/lib/supabase";
 import type {GroupMembership} from "../../../lib/team-hq/scoped-group-membership.mjs";
-import {requestScopedHistory,type GroupHistoryCursor,type GroupHistoryRow} from "../../../lib/team-hq/scoped-group-history.mjs";
+import {requestScopedHistory,scopedFanCreditsAccepted,type GroupHistoryCursor,type GroupHistoryRow} from "../../../lib/team-hq/scoped-group-history.mjs";
 const historyEnabled=process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_MEMBERSHIP_ACCEPTED==="true"&&process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_HISTORY_ACCEPTED==="true";
 const checksEnabled=historyEnabled&&process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_COMMENT_ACTIONS_ACCEPTED==="true";
 export default function ScopedFanGroupHistory({membership}:{membership:GroupMembership}){
@@ -49,7 +51,7 @@ function ScopedFanGroupFeed({membership}:{membership:GroupMembership}){
   pending.current?.abort();const c=new AbortController();pending.current=c;
   setPostId(parent);setRows([]);setCursor(null);setLoaded(false);setError(false);setBusy(true);setShareNote("");
   try{
-   const page=await requestScopedHistory({enabled:historyEnabled,scope:{directory,clubId},userId,membership,kind:parent?"comments":"posts",postId:parent,cursor:next,signal:c.signal,getSession:async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?{userId:data.session.user.id,token:data.session.access_token}:null;},rpc:(name,args,token,signal)=>supabase.rpc(name,args).setHeader("Authorization","Bearer "+token).abortSignal(signal)});
+   const page=await requestScopedHistory({enabled:historyEnabled,creditsEnabled:scopedFanCreditsAccepted,scope:{directory,clubId},userId,membership,kind:parent?"comments":"posts",postId:parent,cursor:next,signal:c.signal,getSession:async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?{userId:data.session.user.id,token:data.session.access_token}:null;},rpc:(name,args,token,signal)=>supabase.rpc(name,args).setHeader("Authorization","Bearer "+token).abortSignal(signal)});
    if(pending.current===c&&!c.signal.aborted){setRows(page.rows);setCursor(page.nextCursor);setLoaded(true);}
   }catch{if(pending.current===c&&!c.signal.aborted)setError(true);}
   finally{if(pending.current===c){pending.current=null;setBusy(false);}}
@@ -67,6 +69,8 @@ function ScopedFanGroupFeed({membership}:{membership:GroupMembership}){
  {loaded&&<ScopedFanGroupComposer key={postId??"posts"} membership={membership} postId={postId}/>}
  {shareNote?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{shareNote}</Text>:null}
  {rows.map(row=><GlassCard key={row.id} style={{gap:theme.spacing.sm}}><Text style={{color:theme.muted}}>{row.authorId===userId?"You":"Member"} · {new Date(row.createdAt).toLocaleString()}</Text><Text style={{color:theme.foreground}}>{row.body}</Text>{!postId&&<>
+  {groupCreditCommandsAccepted&&row.authorId!==userId&&<ScopedFanGroupInvitation owner={userId} view={{directory,clubId,groupId:membership.groupId,postId:row.id}}/>}
+  {scopedFanCreditsAccepted&&row.credits&&<View accessibilityLabel="Fan Group credits">{row.credits.collaborator&&<Text style={{color:theme.foreground}}>With @{row.credits.collaborator}</Text>}{row.credits.mentions.length>0&&<Text style={{color:theme.muted}}>Tagged: {row.credits.mentions.map(handle=>"@"+handle).join(", ")}</Text>}</View>}
   {row.mediaKind === "video" && <ScopedFanGroupVideoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}
   {(row.mediaKind === "photo" || row.mediaKind === undefined) && <ScopedFanGroupPhotoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}
  </>}{postId&&checks.rows[row.id]?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>

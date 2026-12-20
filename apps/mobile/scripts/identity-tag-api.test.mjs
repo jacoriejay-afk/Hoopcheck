@@ -35,7 +35,9 @@ test("API and native entry points enforce default-off and real caller scope",()=
  assert.match(route,/HOOPCHECK_COLLABORATIVE_POSTS_ENABLED!=="true"/);
  assert.match(route,/rows.filter\(row=>current.has\(row.post_id\)\)/);
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
- assert.match(feed,/identityTagsEnabled && mentionLookupEnabled/);
+ assert.match(feed,/const tagVisible=identityTagsEnabled && Boolean\(uid && focused && canRead && blocksVerified && !reels && tagPanel\?\.scope===scope && \(!tagPanel.postId \|\| tagPost\)\)/);
+ assert.match(feed,/canCreate=\{Boolean\(mentionLookupEnabled&&tagPost\?\.author_id===uid&&canWrite\)\}/);
+ assert.match(feed,/<IdentityTagPanel owner=\{uid\}/);
  assert.match(feed,/tagAccess.current&&viewer.current.scope===scope&&viewer.current.uid===uid&&viewer.current.canRead/);
  const sql=readFileSync(new URL("../../../docs/sql/build24-identity-tags-candidate.sql",import.meta.url),"utf8");
  assert.equal((sql.match(/\$\$/g)||[]).length,10);
