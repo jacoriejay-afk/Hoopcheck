@@ -79,6 +79,21 @@ ALTER TABLE hoop_dm_private.messages
 CREATE INDEX dm_conversation_status ON hoop_dm_private.conversations(status, started_by);
 CREATE INDEX dm_starts_day ON hoop_dm_private.conversations(started_by, created_at DESC);
 
+-- Preserve DM-1 request visibility but let the initiator write the first
+-- message. The recipient still cannot access an unopened pending request.
+CREATE OR REPLACE FUNCTION hoop_dm_private.peer(p_conversation uuid, a uuid, allow_blocked boolean DEFAULT false)
+RETURNS uuid LANGUAGE plpgsql STABLE SET search_path='' AS $f$
+DECLARE b uuid;
+BEGIN
+ SELECT CASE WHEN c.participant_a_id=a THEN c.participant_b_id ELSE c.participant_a_id END INTO b
+ FROM hoop_dm_private.conversations c WHERE c.id=p_conversation AND a IN(c.participant_a_id,c.participant_b_id)
+ AND (c.started_by=a OR c.last_message_at IS NOT NULL OR c.request_accepted_at IS NOT NULL
+   OR NOT EXISTS(SELECT FROM hoop_dm_private.config WHERE requests_enabled));
+ IF b IS NULL OR (NOT allow_blocked AND (NOT hoop_dm_private.member_ok(b) OR hoop_dm_private.blocked(a,b)))
+ THEN RAISE EXCEPTION 'Conversation unavailable' USING ERRCODE='42501'; END IF;
+ RETURN b;
+END $f$;
+
 -- 2. Helpers ---------------------------------------------------------------
 CREATE FUNCTION hoop_dm_private.role_class(p_id uuid)
 RETURNS text LANGUAGE sql STABLE SET search_path='' AS $f$
@@ -207,11 +222,13 @@ BEGIN
  IF (SELECT count(*) FROM hoop_dm_private.conversations WHERE started_by=a AND created_at>now()-interval '1 hour') >= cap THEN
   RAISE EXCEPTION 'Direct message initiation rate limit reached' USING ERRCODE='54000'; END IF;
  rt:=hoop_dm_private.route(a,b);
- INSERT INTO hoop_dm_private.conversations(participant_a_id,participant_b_id,started_by,status)
- VALUES(least(a,b),greatest(a,b),a,CASE WHEN rt='direct' THEN 'accepted' ELSE 'pending' END)
+ INSERT INTO hoop_dm_private.conversations(participant_a_id,participant_b_id,started_by,status,request_accepted_at)
+ VALUES(least(a,b),greatest(a,b),a,CASE WHEN rt='direct' THEN 'accepted' ELSE 'pending' END,
+   CASE WHEN rt='direct' THEN clock_timestamp() ELSE NULL END)
  RETURNING id,status INTO cid,st;
- PERFORM hoop_dm_private.signal(cid,least(a,b));
- PERFORM hoop_dm_private.signal(cid,greatest(a,b));
+ PERFORM hoop_dm_private.signal(cid,a);
+ -- An empty pending request must not signal its recipient; send signals both.
+ IF st='accepted' THEN PERFORM hoop_dm_private.signal(cid,b); END IF;
  RETURN jsonb_build_object('kind','direct','conversation_id',cid,'member_id',b,'status',st,'route',rt);
 END $f$;
 
@@ -316,12 +333,14 @@ CREATE FUNCTION public.hoop_dm_accept(p_conversation_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE a uuid:=hoop_dm_private.actor(); b uuid;
 BEGIN
- SELECT CASE WHEN c.participant_a_id=a THEN c.participant_b_id ELSE c.participant_a_id END INTO b
- FROM hoop_dm_private.conversations c
- WHERE c.id=p_conversation_id AND a IN(c.participant_a_id,c.participant_b_id)
-  AND c.started_by<>a AND c.status='pending';
- IF b IS NULL THEN RAISE EXCEPTION 'Conversation unavailable' USING ERRCODE='42501'; END IF;
- UPDATE hoop_dm_private.conversations SET status='accepted' WHERE id=p_conversation_id;
+ b:=hoop_dm_private.peer(p_conversation_id,a);
+ PERFORM hoop_dm_private.pair_lock(a,b);
+ PERFORM hoop_dm_private.actor();
+ PERFORM hoop_dm_private.peer(p_conversation_id,a);
+ UPDATE hoop_dm_private.conversations SET status='accepted',request_accepted_at=clock_timestamp()
+ WHERE id=p_conversation_id AND a IN(participant_a_id,participant_b_id)
+  AND started_by<>a AND status='pending' AND last_message_at IS NOT NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Conversation unavailable' USING ERRCODE='42501'; END IF;
  INSERT INTO hoop_dm_private.participant_state(conversation_id,member_id) VALUES(p_conversation_id,a)
  ON CONFLICT(conversation_id,member_id) DO UPDATE SET declined_at=NULL;
  PERFORM hoop_dm_private.signal(p_conversation_id,least(a,b));
@@ -331,11 +350,15 @@ END $f$;
 
 CREATE FUNCTION public.hoop_dm_decline(p_conversation_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
-DECLARE a uuid:=hoop_dm_private.actor(); ok boolean;
+DECLARE a uuid:=hoop_dm_private.actor(); b uuid; ok boolean;
 BEGIN
+ b:=hoop_dm_private.peer(p_conversation_id,a);
+ PERFORM hoop_dm_private.pair_lock(a,b);
+ PERFORM hoop_dm_private.actor();
+ PERFORM hoop_dm_private.peer(p_conversation_id,a);
  SELECT true INTO ok FROM hoop_dm_private.conversations c
  WHERE c.id=p_conversation_id AND a IN(c.participant_a_id,c.participant_b_id)
-  AND c.started_by<>a AND c.status='pending';
+  AND c.started_by<>a AND c.status='pending' AND c.last_message_at IS NOT NULL;
  IF ok IS NULL THEN RAISE EXCEPTION 'Conversation unavailable' USING ERRCODE='42501'; END IF;
  INSERT INTO hoop_dm_private.participant_state(conversation_id,member_id,declined_at)
  VALUES(p_conversation_id,a,clock_timestamp())

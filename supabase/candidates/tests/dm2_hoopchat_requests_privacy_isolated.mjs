@@ -74,7 +74,7 @@ for(const signature of [
 await db.exec('set role authenticated');
 await actor(FAN); await denied(()=>open(PLAYER));
 await db.exec('reset role');
-await db.exec('update hoop_dm_private.config set enabled=true, send_burst=1000, send_hour=10000, starts_hour=1000, new_starts_hour=1000');
+await db.exec('update hoop_dm_private.config set enabled=true, requests_enabled=true, send_burst=1000, send_hour=10000, starts_hour=1000, new_starts_hour=1000');
 await db.exec('set role authenticated');
 await actor(FAN);
 await query("select set_config('dm.mfa','no',false)");
@@ -89,6 +89,13 @@ await actor(FAN);
 const fpOpen=await open(PLAYER);
 assert.equal(fpOpen.status,'pending'); assert.equal(fpOpen.route,'request');
 const FP=fpOpen.conversation_id;
+await actor(PLAYER);
+assert.equal(Number(await value('select public.hoop_dm_request_count()')),0,'unopened request is not listed');
+await denied(()=>history(FP));
+await denied(()=>value('select public.hoop_dm_accept($1)',FP));
+await denied(()=>value('select public.hoop_dm_decline($1)',FP));
+await denied(()=>send(FP,mid(),'Recipient cannot send first'));
+await actor(FAN);
 const m1=mid(); await send(FP,m1,'First hello');
 // A third account cannot access the conversation or mutate its messages.
 await actor(PLAYER2);
@@ -135,7 +142,8 @@ await follow(PLAYER,'player',COACH); await follow(COACH,'player',PLAYER);
 await actor(PLAYER);
 const pcOpen=await open(COACH); assert.equal(pcOpen.route,'direct'); assert.equal(pcOpen.status,'accepted');
 const PC=pcOpen.conversation_id;
-await send(PC,mid(),'Coach hello');
+await actor(COACH); await send(PC,mid(),'Accepted direct peer can send first');
+await actor(PLAYER); await send(PC,mid(),'Coach hello');
 const pcRow=(await inbox2()).find(r=>r.conversation_id===PC);
 assert.equal(pcRow.role_class,'other'); assert.equal(pcRow.verified,true); assert.equal(pcRow.is_club,false);
 // --- Club: direct, identity card, daily first-contact limit -------------------
@@ -227,6 +235,9 @@ await db.exec('set role authenticated');
 // --- Block reset ---------------------------------------------------------------------------------
 await db.exec('reset role');
 await query('insert into public.user_blocks values ($1,$2)',PLAYER,CLUB);
+await db.exec('set role authenticated'); await actor(PLAYER);
+await denied(()=>value('select public.hoop_dm_accept($1)',CP),'42501');
+await db.exec('reset role');
 await query('delete from public.user_blocks where blocker_id=$1 and blocked_id=$2',PLAYER,CLUB);
 assert.equal(await value('select status from hoop_dm_private.conversations where id=$1',CP),'pending','block demotes accepted conversation; unblock does not restore it');
 await db.exec('set role authenticated');
