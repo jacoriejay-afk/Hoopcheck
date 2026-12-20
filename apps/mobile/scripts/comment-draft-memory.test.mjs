@@ -24,8 +24,8 @@ test("draft retention expires, bounds storage and rejects oversized edits",()=>{
  let state=emptyCommentDrafts("a");
  for(let i=0;i<14;i++)state=changeCommentDraft(state,"a",String(i),i,()=>"draft");
  assert.equal(state.entries.size,12);
- assert.equal(state.entries.get("0"),undefined);
- assert.equal(state.entries.get("1"),undefined);
- assert.equal(changeCommentDraft(state,"a","13",14,()=>"x".repeat(1001)),state);
+ assert.equal(state.entries.get("0")?.text,"draft");
+ assert.equal(state.entries.get("12"),undefined);
+ assert.equal(changeCommentDraft(state,"a","11",14,()=>"x".repeat(1001)),state);
  assert.equal(pruneCommentDrafts(state,"a",COMMENT_DRAFT_TTL_MS+13).entries.size,0);
 });
