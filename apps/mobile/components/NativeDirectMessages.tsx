@@ -14,6 +14,7 @@ import {useActiveScreen} from "../src/native/useActiveScreen";
 import {useNativeAccount} from "../src/native/useNativeAccount";
 import {useEntryTheme} from "../src/theme";
 import {Button,Input} from "../src/primitives";
+import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
 import {AppText as Text} from "./AppText";
 import {Sheet} from "./Sheet";
 import {ProfileAvatar} from "./ProfileAvatar";
@@ -31,6 +32,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const theme=useEntryTheme(),router=useRouter();
  const legacy=useCallback((id:string)=>router.replace({pathname:"/messages",params:{thread:id}}),[router]);
  const dm=useDirectMessages({client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy});
+ const send=async (retry=false)=>{if(await dm.send(retry))offerChatPushAfterFirstValue(owner);};
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const selectedFromProfile=useRef<string|null>(null);
  const begin=dm.begin;
@@ -100,9 +102,9 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
     </>}
    </ScrollView>
    {dm.thread?<View style={{padding:14,gap:8,borderTopWidth:1,borderColor:theme.border}}>
-    {!dm.thread.can_send?<Text style={muted}>This conversation is read-only.</Text>:dm.pending?.status==="failed"?<Button disabled={!online||dm.busy} onPress={()=>void dm.send(true)}>Retry message</Button>:<>
+    {!dm.thread.can_send?<Text style={muted}>This conversation is read-only.</Text>:dm.pending?.status==="failed"?<Button disabled={!online||dm.busy} onPress={()=>void send(true)}>Retry message</Button>:<>
      <TextInput accessibilityLabel="Write a direct message" placeholder="Write a message…" placeholderTextColor={theme.muted} style={{...line,backgroundColor:theme.surface,borderRadius:16,minHeight:48,padding:12}} multiline maxLength={2000} value={dm.draft} onChangeText={dm.edit} editable={!dm.busy}/>
-     <Button disabled={!online||dm.busy||!dm.draft.trim()} onPress={()=>void dm.send()}>Send</Button>
+     <Button disabled={!online||dm.busy||!dm.draft.trim()} onPress={()=>void send()}>Send</Button>
     </>}
     {online?<Button secondary disabled={dm.busy} onPress={()=>setSafety("block")}>Block member</Button>:null}
    </View>:null}

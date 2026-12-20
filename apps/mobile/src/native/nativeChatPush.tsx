@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { randomUUID } from "expo-crypto";
@@ -8,11 +8,18 @@ import { supabase } from "../lib/supabase";
 import { useNetwork } from "./network";
 import {adminPushSupported,revokeAdminPushBeforeSignOut} from "./adminPushDevice";
 import { readChatPushPreference, syncChatPushDevice } from "./chatPush";
-import { withAlertDeadline } from "./notifications";
+import { verifiedAlertSession, withAlertDeadline } from "./notifications";
+import { createFirstValuePushGate } from "./firstValueChatPush";
 import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, isGenericChatPush, reconcileChatPush } from "./chatPushLifecycle";
 
 const accepted = process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
   process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true";
+export const chatPushDeviceSettingsAvailable = accepted && (Platform.OS === "ios" || Platform.OS === "android");
+const firstValueKey = "hoopcheck.chat-push.first-value.v1";
+const firstValueGate = createFirstValuePushGate({
+  read: () => getItemAsync(firstValueKey),
+  write: stage => setItemAsync(firstValueKey, stage, { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
+});
 const projectPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const installKey = "hoopcheck.chat-push.installation.v1";
 let pendingInstallation: Promise<string> | null = null;
@@ -28,6 +35,11 @@ function installation() {
 }
 
 let suspendRegistration: (() => () => void) | null = null;
+let firstValueOffer: ((owner: string) => void) | null = null;
+export function offerChatPushAfterFirstValue(owner: string) {
+  firstValueOffer?.(owner);
+}
+
 let refreshRegistration: ((prompt?: boolean) => void) | null = null;
 export function refreshNativeChatPush(prompt = false) {
   refreshRegistration?.(prompt);
@@ -97,7 +109,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
       const sync = createChatPushRefreshQueue(prompt => bounded(async signal => {
-          if (signal.aborted || !isForeground()) return;
+          if (signal.aborted || !isForeground() || !await firstValueGate.hasFirstValue() || signal.aborted || !isForeground()) return;
           await reconcileChatPush({
             preference: s => readChatPushPreference(supabase, ownerId, null, s),
             async permission() {
@@ -112,7 +124,8 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
               return notifications.getPermissionsAsync();
             },
             async requestPermission() {
-              if (signal.aborted) return { granted: false, canAskAgain: false };
+              const allowed = () => !signal.aborted && AppState.currentState === "active";
+              if (!await firstValueGate.reserveRequest(allowed) || !allowed()) return { granted: false, canAskAgain: false };
               return notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: false, allowSound: false } });
             },
             async token() {
@@ -155,6 +168,37 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
         const last=notifications.getLastNotificationResponse?.();
         if(last&&!scope.aborted)response(last);
       };
+      const offer = (actionOwner: string) => {
+        if (actionOwner !== ownerId || scope.aborted || AppState.currentState !== "active") return;
+        void bounded(async signal => {
+          const allowed = () => !signal.aborted && !scope.aborted && AppState.currentState === "active";
+          const verified = await verifiedAlertSession(supabase, signal, ownerId);
+          const permission = await notifications.getPermissionsAsync();
+          if (!allowed()) return;
+          const preferred = await readChatPushPreference(supabase, ownerId, null, signal);
+          const current = await verifiedAlertSession(supabase, signal, ownerId);
+          if (current.bearer !== verified.bearer || !await firstValueGate.reserveOffer(allowed) || !allowed()) return;
+          if (permission.granted && preferred) { sync(); return; }
+          if (!permission.granted && !permission.canAskAgain) return; // Explicit device Settings is the only recovery.
+          Alert.alert("HoopChat notifications", "Get a quiet alert when there’s new HoopChat activity. Message text stays in the app.", [
+            { text: "Not now", style: "cancel" },
+            { text: "Allow alerts", onPress: () => {
+              if (scope.aborted || AppState.currentState !== "active") return;
+              void bounded(async choiceSignal => {
+                await readChatPushPreference(supabase, ownerId, true, choiceSignal);
+                if (!choiceSignal.aborted && !scope.aborted && AppState.currentState === "active") sync(true);
+              }).catch(() => {
+                if (!scope.aborted && AppState.currentState === "active") {
+                  Alert.alert("Couldn’t turn on alerts", "Try again in Settings → Alerts.");
+                }
+              });
+            } },
+          ], { cancelable: true });
+        }).catch(() => {
+          if (!scope.aborted) console.warn("HoopChat notification offer deferred.");
+        });
+      };
+      firstValueOffer = offer;
       refreshRegistration = sync;
       const changes = AppState.addEventListener("change", state => { if (state === "active") {sync();replay();} });
       const token = notifications.addPushTokenListener(() => sync());
@@ -162,6 +206,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       const taps = notifications.addNotificationResponseReceivedListener(response);
       dispose = () => {
         if (refreshRegistration === sync) refreshRegistration = null;
+        if (firstValueOffer === offer) firstValueOffer = null;
         changes.remove(); token.remove(); foreground.remove(); taps.remove();
       };
       sync();

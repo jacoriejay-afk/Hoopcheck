@@ -1,0 +1,39 @@
+name: Account deletion finalization fence fixture
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - lib/server/account-deletion-orchestrator.ts
+      - scripts/test-account-deletion-orchestrator.mjs
+      - 'supabase/candidates/appstore_deletion_*.sql'
+      - supabase/tests/account_deletion_finalization_fence_isolated.sql
+      - .github/workflows/account-deletion-finalization-fence.yml
+permissions:
+  contents: read
+jobs:
+  isolated-finalization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-fixture
+          POSTGRES_DB: finalization_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test scripts/test-account-deletion-orchestrator.mjs
+      - run: |
+          psql -X -h 127.0.0.1 -U postgres -d finalization_fixture -f supabase/tests/account_deletion_finalization_fence_isolated.sql
+        env:
+          PGPASSWORD: isolated-fixture
+          PGPORT: ${{ job.services.postgres.ports[5432] }}

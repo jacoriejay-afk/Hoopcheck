@@ -105,7 +105,7 @@ test("completion email is encrypted, sent once, confirmed and scrubbed only afte
  }return{data:{...state},error:null};}};
  const config={key:Buffer.alloc(32,7),apiKey:"fixture",from:"privacy@hoopcheck.online"};
  const effects=createCompletionEffects(rpc,async()=>({id:lease.ownerId,email,email_confirmed_at:"verified"}),config,async(url,options)=>{
- if(options.method==="POST"){posts++;assert.equal(options.headers["Idempotency-Key"],"deletion-complete/"+lease.requestId);assert.deepEqual(JSON.parse(options.body).to,[email]);return Response.json({id});}
+ if(options.method==="POST"){posts++;assert.equal(options.headers["Idempotency-Key"],"deletion-complete/"+lease.requestId);const message=JSON.parse(options.body);assert.deepEqual(message.to,[email]);assert.equal(message.subject,"An update on your HoopCheck account deletion");assert.match(message.text,/finishing the deletion process/);return Response.json({id});}
  return Response.json({id,to:[email],subject:"Your HoopCheck account deletion is complete",last_event:delivered?"delivered":"sent"});
  });
  await effects.capture_completion_contact(lease);assert.ok(state.envelope.startsWith("v1."));assert.ok(!state.envelope.includes(email));

@@ -313,7 +313,13 @@
       "fix/hoopcam-contextual-permission-recovery": false,
       "fix/native-home-local-team-continuity": false,
       "fix/native-comment-draft-continuity": false,
-      "fix/native-warm-return-choreography": false
+      "fix/native-warm-return-choreography": false,
+      "fix/native-first-value-chat-push": false,
+      "fix/deletion-finalization-live-proof": false,
+      "verify/hoopchat-private-group-signed-permissions": false,
+      "docs/account-deletion-retention-acceptance": false,
+      "integrate/verified-launch-safeguards": false,
+      "integrate/open-close-choreography": false
     }
   }
 }
