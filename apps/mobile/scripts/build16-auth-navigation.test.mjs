@@ -102,7 +102,7 @@ test("selected account email is one-use and independent of password recovery",()
   assert.match(signIn,/const selected=takeSwitchEmail\(\)/);
   assert.match(signIn,/if\(selected\)\{setEmail\(selected\);setRemember\(true\);\}/);
   const settings=readFileSync(new URL("../app/settings.tsx",import.meta.url),"utf8");
-  assert.match(settings,/onPress=\{\(\)=>void signOut\(email\)\}/);
+  assert.match(settings,/onPress=\{\(\)=>\{if\(switchOwner\)void signOut\(email,switchOwner\);\}\}/);
   assert.match(settings,/rememberSwitchEmail\(nextEmail\);\s*const result=await supabase.auth.signOut\(\{scope:"local"\}\)/);
   assert.doesNotMatch(settings,/setSession\(|refresh_token/);
 });

@@ -221,11 +221,14 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
         const blocked=await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",user.id).limit(501).setHeader("Authorization",header).abortSignal(signal);
         if(blocked.error||!Array.isArray(blocked.data)||blocked.data.length>500)throw Error("Blocked accounts could not be verified.");
         const blockedIds=new Set(blocked.data.map(row=>row.blocked_id));
-        const inbox=serverInboxEnabled?await readServerInbox(supabase,user.id,header,signal,serverQuery.current,mode,cursorStack.current.at(-1)??null,blockedIds):{...(await readChatInbox(supabase,user.id,header,signal,inboxPages.current,blockedIds)),next:null};
-        const rows=inbox.rows.filter(row=>row.requester_id.toLowerCase()!==row.player_id.toLowerCase());
         const linkKey=threadHint?user.id+":"+threadHint:null;
-        if(threadHint&&linkKey!==consumedLink.current){
-          const linked=await readLinkedChatThread(supabase,user.id,threadHint,blockedIds,header,signal);
+        const resolveLink=threadHint&&linkKey!==consumedLink.current;
+        const [inbox,linked]=await Promise.all([
+          (async()=>serverInboxEnabled?await readServerInbox(supabase,user.id,header,signal,serverQuery.current,mode,cursorStack.current.at(-1)??null,blockedIds):{...(await readChatInbox(supabase,user.id,header,signal,inboxPages.current,blockedIds)),next:null})(),
+          resolveLink&&threadHint?readLinkedChatThread(supabase,user.id,threadHint,blockedIds,header,signal):null,
+        ]);
+        const rows=inbox.rows.filter(row=>row.requester_id.toLowerCase()!==row.player_id.toLowerCase());
+        if(resolveLink){
           const index=rows.findIndex(row=>row.id===threadHint);
           if(index>=0)rows.splice(index,1);
           if(linked)rows.unshift(linked);
