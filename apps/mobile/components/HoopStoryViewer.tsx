@@ -153,8 +153,8 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
  const registration=requestAnimationFrame(()=>setSwipeHandlers(responder.panHandlers));
  return ()=>cancelAnimationFrame(registration);
  },[mayNavigate,reduced,resetDrag,rtl,travelX,travelY]);
- const videoControls=useMemo(()=>video?{playing:!playbackPaused,muted,onReady:markReady,onProgress:onVideoProgress,onEnd:finish}:undefined,
-  [video,playbackPaused,muted,markReady,onVideoProgress,finish]);
+ const videoControls=useMemo(()=>video?{playing:!playbackPaused,expiresAt:current.expires_at,muted,onReady:markReady,onProgress:onVideoProgress,onEnd:finish}:undefined,
+  [video,playbackPaused,current.expires_at,muted,markReady,onVideoProgress,finish]);
  const safeToMount=foreground&&!expired;
  const age=formatNativeRelativeTime(language,current.created_at,now);
  const name=current.author_id===uid?"Your Story":current.profiles?.display_name||"HoopCheck member";
