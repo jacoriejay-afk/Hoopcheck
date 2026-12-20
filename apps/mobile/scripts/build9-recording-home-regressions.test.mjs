@@ -46,8 +46,8 @@ test("Home game preview prioritizes live, then next tip-off, excluding old final
   assert.deepEqual(selectHomePreviewGames(data, now).map(g => g.id), ["live", "soon"]);
   assert.deepEqual(selectHomePreviewGames(data, now, 4).map(g => g.id), ["live", "soon", "tomorrow"]);
   assert.deepEqual(selectHomePreviewGames([data[0], data[1], data[5]], now), []);
-  assert.match(home, /selectHomePreviewGames\(\(games\?\?\[\]\)\.filter\(game=>fixtureScheduleState\(game,clockMs\)\.upcoming\), clockMs\)/);
-  assert.match(home, /title=\{copy\("Game center"\)\}/);
+  assert.match(home, /followed\.has\(game\.team_id\)[\s\S]*followed\.has\(game\.opponent_team_id\)[\s\S]*fixtureScheduleState\(game,clockMs\)\.upcoming/);
+  assert.match(home, /title="The Brief"/);
 });
 
 test("Home excludes unknown kickoffs and avoids old score panels when no active games", () => {
@@ -56,8 +56,7 @@ test("Home excludes unknown kickoffs and avoids old score panels when no active 
     fixture("invalid", "live", "unknown"),
     fixture("future-final", "final", "2026-11-24T18:00:00Z"),
   ], now), []);
-  assert.match(home, /No upcoming games right now/);
-  assert.match(home, /accessibilityLabel=\{"Browse schedule"\}[^\n]*router\.push\("\/fan-live"\)/);
+  assert.match(home, /No upcoming fixtures from your followed teams/);
   assert.match(home, /GameFixtureCard game=\{game\}/);
 });
 
@@ -75,10 +74,9 @@ test("Home offers quick access and keeps Search directories without changing dir
 });
 
 test("Eligible HoopFeed empty state is actionable and preserves membership gating", () => {
-  assert.match(home, /No community posts yet\. Start a discussion in HoopFeed/);
-  assert.match(home, /accessibilityLabel="Open HoopFeed to start a discussion"/);
+  assert.match(home, /No community posts yet/);
   assert.match(home, /!feedAccess\?<Text/);
-  assert.match(home, /onPress=\{\(\)=>router\.push\("\/feed"\)\}/);
+  assert.match(home, /cta=\{feedAccess\?"Open HoopFeed":undefined\} onPress=\{\(\)=>router\.push\("\/feed"\)\}/);
 });
 
 
@@ -107,12 +105,10 @@ test("Home reserves verified court space and keeps the scroll viewport above tab
 
 test("signed-in Home has one animated brand lockup and reserves a compact accessible greeting", () => {
   const banner = readFileSync(new URL("../components/HomeWelcomeBanner.tsx", import.meta.url), "utf8");
-  const member = banner.slice(banner.indexOf("const profileLabel ="));
+  const member = banner.slice(banner.indexOf("const greeting ="));
   assert.equal((dash.match(/<HomeBrandLockup /g) || []).length, 1);
   assert.match(banner,/entering=\{reduced \? undefined : homeBrandEnter\}/);
-  assert.doesNotMatch(member, /hoopcheck-mark|HomeBrandLockup|minHeight:124/);
-  assert.match(member, /fontScale>1\.3\?"column":"row"/);
   assert.match(member, /minHeight:44/);
-  for(const href of ["/membership","/account"]) assert.ok(member.includes(href));
-  assert.match(member, /pending\?<View accessible=\{false\}/);
+  assert.match(member,/toLocaleDateString/);
+  assert.doesNotMatch(member,/router\.push|tip-off-home-actions/);
 });
