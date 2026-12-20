@@ -151,7 +151,10 @@ async function fixture(browser,theme,allowed=true,state='normal'){
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   async function verifyReelsHold(testId,since){
     const hold=page.getByTestId(testId);
-    await hold.getByText("HoopReels playback isn’t available in this build yet.",{exact:true}).waitFor();
+    if(testId==="hoopreels-rollout-hold"){
+      await hold.getByText("Playback is paused. Open Creator Studio to check upload access or manage your Reels.",{exact:true}).waitFor();
+      await hold.getByRole("button",{name:"Open Creator Studio",exact:true}).waitFor();
+    }else await hold.getByText("HoopReels playback isn’t available in this build yet.",{exact:true}).waitFor();
     assert.equal(await page.getByTestId("hoopreels-curated-viewer").count(),0,"Direct Reel route must fail closed");
     assert.ok(!calls.slice(since).some(c=>c.path.endsWith('/hoopreels/catalog')||
       c.path.endsWith('/api/hoopfeed/media')||c.path.startsWith('/storage/v1/object/sign/')||
