@@ -9,7 +9,7 @@ import { useNetwork } from "./network";
 import {adminPushSupported,revokeAdminPushBeforeSignOut} from "./adminPushDevice";
 import { readChatPushPreference, syncChatPushDevice } from "./chatPush";
 import { verifiedAlertSession, withAlertDeadline } from "./notifications";
-import { createFirstValuePushGate } from "./firstValueChatPush";
+import { createFirstValuePushGate, devicePushPreference } from "./firstValueChatPush";
 import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, isGenericChatPush, reconcileChatPush } from "./chatPushLifecycle";
 
 const accepted = process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
@@ -40,9 +40,10 @@ export function offerChatPushAfterFirstValue(owner: string) {
   firstValueOffer?.(owner);
 }
 
-let refreshRegistration: ((prompt?: boolean) => void) | null = null;
-export function refreshNativeChatPush(prompt = false) {
-  refreshRegistration?.(prompt);
+let refreshRegistration: {owner:string;sync:(prompt?:boolean)=>void} | null = null;
+export function refreshNativeChatPush(owner:string,prompt = false) {
+  const registration=refreshRegistration;
+  if(registration?.owner===owner)registration.sync(prompt);
 }
 const subscribers = new Set<(owner: string) => void>();
 export function subscribeChatPushRefresh(refresh: (owner: string) => void) {
@@ -109,9 +110,12 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
       const sync = createChatPushRefreshQueue(prompt => bounded(async signal => {
-          if (signal.aborted || !isForeground() || !await firstValueGate.hasFirstValue() || signal.aborted || !isForeground()) return;
+          // Automatic reconciliation still waits for the first-value gate.
+          // An explicit owner-bound settings choice need not wait for a DM.
+          if (signal.aborted || !isForeground() || (!prompt && !await firstValueGate.hasFirstValue()) || signal.aborted || !isForeground()) return;
           await reconcileChatPush({
-            preference: s => readChatPushPreference(supabase, ownerId, null, s),
+            preference: devicePushPreference(s=>readChatPushPreference(supabase, ownerId, null, s),firstValueGate,prompt,
+              ()=>!scope.aborted&&AppState.currentState==="active"),
             async permission() {
               // Android 13 requires a channel before permission and token lookup.
               // The reconciliation helper calls this only after a confirmed opt-in.
@@ -199,13 +203,14 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
         });
       };
       firstValueOffer = offer;
-      refreshRegistration = sync;
+      const registration={owner:ownerId,sync};
+      refreshRegistration = registration;
       const changes = AppState.addEventListener("change", state => { if (state === "active") {sync();replay();} });
       const token = notifications.addPushTokenListener(() => sync());
       const foreground = notifications.addNotificationReceivedListener(notice => { if (isForeground()) void receive(notice); });
       const taps = notifications.addNotificationResponseReceivedListener(response);
       dispose = () => {
-        if (refreshRegistration === sync) refreshRegistration = null;
+        if (refreshRegistration === registration) refreshRegistration = null;
         if (firstValueOffer === offer) firstValueOffer = null;
         changes.remove(); token.remove(); foreground.remove(); taps.remove();
       };

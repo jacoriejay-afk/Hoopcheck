@@ -279,7 +279,7 @@ export default function Notifications() {
     try{
       const value=await withAlertDeadline(signal=>readChatPushPreference(supabase,uid,enabled,signal));
       if(rev!==generation.current||owner.current!==uid||!focused.current)return;
-      if (enabled !== null) refreshNativeChatPush(value);
+      if (enabled !== null) refreshNativeChatPush(uid,value);
       setPushPreference(value);setPushMessage(enabled===null?"Preference checked.":value?"Preference saved. Device registration and provider acceptance are required for delivery.":"Push disabled and registered devices revoked.");
     }catch{if(rev===generation.current&&owner.current===uid){setPushPreference(null);setPushMessage("Push preference could not be verified.");}}
     finally{
