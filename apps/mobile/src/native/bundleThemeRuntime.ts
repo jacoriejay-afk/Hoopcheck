@@ -4,7 +4,10 @@ export type BundleMode = "standard" | "light" | "darker" | "alternate";
 type Variable = `--${string}`;
 export function resolveBundleTokens(mode: BundleMode): Readonly<Record<Variable, string | undefined>> {
   const base = bundleThemeTokens.asphalt;
-  return mode === "standard" ? base : { ...base, ...bundleThemeTokens[`asphalt + ${mode}`] };
+  const tokens = mode === "standard" ? base : { ...base, ...bundleThemeTokens[`asphalt + ${mode}`] };
+  // Preserve the source artwork and surface colors. The rendered ink has its
+  // own accessible value: Light must read on bare canvas as well as cards.
+  return { ...tokens, "--muted": mode === "light" ? "#5F5749" : tokens["--muted"], "--on-accent": "#211009" };
 }
 
 function colorParts(color: string) {

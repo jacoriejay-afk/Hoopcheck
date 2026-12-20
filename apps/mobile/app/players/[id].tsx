@@ -1,3 +1,4 @@
+import { countLabel } from "../../src/native/countCopy.ts";
 import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { useNativeVolume01Display } from "../../components/Volume01Rewards";
 import { displayLabel,styleColor } from "../../../../lib/rewards/volume01";
@@ -222,7 +223,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
               </View>
               {activeScreen&&!offline&&account?.user.id===viewerId&&player.id===id?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,followRevision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed} revealInitial={refreshId===0&&revision===0}/>:null}
               <DetailFacts label="Player details" facts={[
-                {label:"Pro experience",value:player.years_pro===null?null:`${player.years_pro} ${player.years_pro===1?"year":"years"}`},
+                {label:"Pro experience",value:player.years_pro===null?null:`${player.years_pro} ${countLabel(player.years_pro,"year","years")}`},
                 {label:"Current team",value:player.current_team},
               ]}/>
               {player.id === viewerId && accountType === "player" ? <Button secondary onPress={() => router.push("/account/edit")}>Edit my profile</Button> : null}
@@ -246,7 +247,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
               <Info label="Current team" value={player.current_team} />
               <Info label="Current country" value={player.current_country} />
               <Info label="Position" value={player.position} />
-              <Info label="Professional experience" value={player.years_pro === null ? null : `${player.years_pro} ${player.years_pro === 1 ? "year" : "years"}`} />
+              <Info label="Professional experience" value={player.years_pro === null ? null : `${player.years_pro} ${countLabel(player.years_pro, "year", "years")}`} />
               <Info label="Country" value={player.country} />
             </GlassCard>
 

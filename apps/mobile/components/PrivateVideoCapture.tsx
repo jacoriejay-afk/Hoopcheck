@@ -13,7 +13,7 @@ import {formatNativeNumber} from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import {useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo,useReducer} from "react";
-import {ActivityIndicator,Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
+import {Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File,Paths} from "expo-file-system";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {randomUUID} from "expo-crypto";
@@ -144,11 +144,16 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const discardBranded=useCallback(()=>{const previous=brandedRef.current;brandedRef.current=null;brandToken.current=null;if(previous)hoopCamPreviewLifetime.discard(previous.uri,()=>discardPrivateHighlight(previous));},[]);
  const clear=useCallback(()=>{galleryRevision.current++;generation.current++;uploadAbort.current?.abort();captureEpoch.current.invalidate();discard();discardBranded();discardPhoto();setPhoto(null);setPhotoCaption("");setBranded(null);setConfirmedStoryReceipt(null);setDestination(null);setPublishCaption("");setPendingPublication(null);setPreset("none");setCaption("");setFilter("original");setSpeed(100);setSticker(undefined);setDrawing([]);setFloatingText(undefined);setSpotlight(undefined);setTrimStart("");setTrimEnd("");setUri(null);setOpen(null);setMessage("");setConsent(false);clearEditHistory();},[discard,discardBranded,discardPhoto,clearEditHistory,setPreset,setCaption,setFilter,setSpeed,setSticker,setDrawing,setFloatingText,setSpotlight,setTrimStart,setTrimEnd]);
  const returnToCapture=()=>{clear();if(direct)setDirectReady(false);};
- const leaveCapture=()=>{if(router.canGoBack())router.back();else router.replace(fromFeed?"/feed":"/dashboard");};
  const interrupt=useCallback((closeCamera=true)=>{
     generation.current++;uploadAbort.current?.abort();
     if(closeCamera){captureEpoch.current.invalidate();setOpen(null);}
   },[]);
+  const leaveCapture=()=>{
+    focused.current=false;
+    setRouteFocused(false);
+    interrupt();
+    if(router.canGoBack())router.back();else router.replace(fromFeed?"/feed":"/dashboard");
+  };
   useLayoutEffect(()=>{
     captureAccess.current=accessVerified;
     if(!accessVerified){
@@ -412,7 +417,6 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   }
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
   const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
- if(accessVerified&&!directReady&&open===null&&!message&&!invalid)return <View style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:t.background}}><ActivityIndicator color={t.accent} accessibilityLabel={ft("Loading…")}/></View>;
  if(invalid)return <Text accessibilityRole="alert" style={{color:t.muted,padding:20}}>Your account changed. Reopen this screen.</Text>;
  const tools:{id:StudioTool;label:string;icon:ComponentProps<typeof Ionicons>["name"];available:boolean}[]=[
   {id:"looks",label:ct("looks"),icon:"color-palette-outline",available:hoopCamFiltersAvailable()},
@@ -545,9 +549,15 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    // selected tool contributes only its gesture layer and controls.
    return <HoopCamDrawingEditor key={uri} {...common} strokes={drawing} onChange={setDrawing} renderStudio={(draw,drawTools)=><HoopCamTextEditor {...common} active={activeTool==="text"} value={floatingText} onChange={setFloatingText} renderStudio={(text,textTools)=><HoopCamSpotlightEditor {...common} duration={playhead.durationSeconds} seek={seconds=>playback.current?.seek(seconds)} value={spotlight} onChange={setSpotlight} renderStudio={(spot,spotTools)=>renderStudio(activeTool==="drawing"?draw:activeTool==="text"?text:activeTool==="spotlight"?spot:null,activeTool==="drawing"?drawTools:activeTool==="text"?textTools:activeTool==="spotlight"?spotTools:standardControls)}/>}/>}/>;
   }
-  if(direct)return <View style={{flex:1,backgroundColor:"#090909",paddingTop:insets.top+8,paddingHorizontal:12}}>
-   <Pressable accessibilityRole="button" accessibilityLabel={ft("Go back")} onPress={leaveCapture} style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={24} color="#fff"/></Pressable>
-   {open===null?(message?<View style={{flex:1,justifyContent:"center",gap:12}}><Text accessibilityRole="alert" style={{color:"#fff",textAlign:"center"}}>{message}</Text><Button disabled={busy} onPress={()=>void start()}>Open HoopCam</Button></View>:<View style={{flex:1,justifyContent:"center"}}><ActivityIndicator color="#fff" accessibilityLabel={ft("Loading…")}/></View>):null}
+  if(direct)return <View style={{flex:1,backgroundColor:t.background,paddingTop:insets.top+8,paddingHorizontal:t.spacing.lg}}>
+   {open===null?<>
+    <Pressable accessibilityRole="button" accessibilityLabel={ft("Go back")} onPress={leaveCapture} style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={24} color={t.foreground}/></Pressable>
+    <View style={{flex:1,justifyContent:"center",gap:t.spacing.md}}>
+     {message?<Text accessibilityRole="alert" style={{color:t.foreground,textAlign:"center"}}>{message}</Text>:null}
+     {!message&&(busy||!directReady)?<Text accessibilityLiveRegion="polite" style={{color:t.foreground,textAlign:"center"}}>Checking HoopCam access…</Text>:null}
+     {message||(!busy&&directReady)?<Button disabled={busy||!foreground||!routeFocused} onPress={()=>void start()}>Open HoopCam</Button>:null}
+    </View>
+   </>:null}
    {cameraModal}
   </View>;
   return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingTop:immersiveEditor?insets.top+t.spacing.lg:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>

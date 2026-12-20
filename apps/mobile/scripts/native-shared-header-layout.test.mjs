@@ -96,7 +96,7 @@ test("floating detail chrome leaves space behind the glass while keeping the sta
 test("regular HoopFeed uses one clear Glass toolbar and preserves all 44pt RTL actions", async () => {
   const Header=component("FeedReadingHeader");
   let tree,back=0,expand=0;
-  await act(async()=>{tree=create(React.createElement(Header,{backLabel:"Back",expandLabel:"Full screen",cameraAction:React.createElement("CameraAction"),onBack:()=>back++,onExpand:()=>expand++}));});
+  await act(async()=>{tree=create(React.createElement(Header,{backLabel:"Back",expandLabel:"Full screen",onBack:()=>back++,onExpand:()=>expand++}));});
   const glass=tree.root.findByType("GlassSurface");
   assert.equal(glass.props.testID,"feed-reading-top-glass");
   assert.equal(glass.props.clearChrome,true);
@@ -105,7 +105,7 @@ test("regular HoopFeed uses one clear Glass toolbar and preserves all 44pt RTL a
   assert.equal(glass.props.style.backgroundColor,undefined);
   assert.equal(glass.findByType("BrandHeading").props.children,"HoopFeed");
   assert.equal(glass.findByType("AlertBell").props.ink,"#171410");
-  assert.ok(glass.findByType("CameraAction"));
+  assert.equal(glass.findAllByType("CameraAction").length,0);
   const backButton=glass.findByProps({testID:"feed-reading-back"});
   assert.equal(backButton.findByType("Ionicons").props.name,"arrow-forward");
   assert.equal(backButton.props.style.minWidth,44);

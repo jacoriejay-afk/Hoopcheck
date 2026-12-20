@@ -7,7 +7,7 @@ const read = path => readFileSync(new URL(path, import.meta.url),"utf8");
 test("Approved Design 10 uses the authentic animated brand, orange masthead and legible controls",()=>{
   const home=read("../app/dashboard.tsx"), feed=read("../app/feed.tsx"), header=read("../components/OrangeIdentityHeader.tsx");
   assert.match(home,/<HomeBrandLockup size=\{width<360\?28:width<400\?34:37\} \/>/);
-  assert.match(feed,/<OrangeIdentityHeader>/);
+  assert.match(feed,/<OrangeIdentityHeader \/>/);
   assert.match(header,/<BrandLockup size=\{markSize\} ink=\{theme.chrome.ink\} animated \/>/);
   assert.match(header,/header: "#F54B0B"/);
   // The owner-approved social feed uses neutral theme surfaces, while the
@@ -29,7 +29,7 @@ test("Alerts stay in the header, Messages in the dock, camera gated and all Feed
  assert.match(tab,/visibleMainDock\(dockLayout\)\.filter/);
  assert.match(tab,/privateCaptureAllowed\("highlight"/);
  assert.match(feed,/nativeCuratedReelsEnabled/); assert.doesNotMatch(feed,/accessibilityLabel="Open messages"/);
- assert.match(feed,/privateCaptureAllowed\("highlight"/);
+ assert.doesNotMatch(feed,/testID="feed-hoopcam"|cameraAction/);
 });
 
 test("Shared Orange Glass chrome and owner-selected navigation use one material",()=>{

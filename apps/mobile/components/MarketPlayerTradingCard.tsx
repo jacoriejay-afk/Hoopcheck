@@ -1,3 +1,4 @@
+import { countLabel } from "../src/native/countCopy.ts";
 import {memo, type ReactNode} from "react";
 import {View} from "react-native";
 import {marketInitials} from "../../../lib/player-market/market-presentation";
@@ -34,7 +35,7 @@ export const MarketPlayerTradingCard=memo(function MarketPlayerTradingCard({play
   <View style={{padding:16,gap:10,borderTopWidth:2,borderTopColor:t.button}}>
    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
     {position?<Text style={{color:t.accentText,backgroundColor:t.accentSurface,borderRadius:8,paddingVertical:4,paddingHorizontal:8,fontWeight:"700"}}>{position}</Text>:null}
-    {years!==null?<Text style={{color:t.foreground,backgroundColor:t.chip,borderRadius:8,paddingVertical:4,paddingHorizontal:8}}>{years} {years===1?"year pro":"years pro"}</Text>:null}
+    {years!==null?<Text style={{color:t.foreground,backgroundColor:t.chip,borderRadius:8,paddingVertical:4,paddingHorizontal:8}}>{years} {countLabel(years,"year pro","years pro")}</Text>:null}
    </View>
    <Text style={{color:t.muted}}>{player.available_from?"Available from "+player.available_from+" · Self-reported":"Self-reported availability"}</Text>
    {children}

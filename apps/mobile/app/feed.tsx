@@ -48,10 +48,9 @@ import {nativeFeatureText} from "../src/native/featureCopy";
 import {nativeDirection} from "../src/native/languageCopy";
 import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "../components/BrandHeading";
-import { CourtPress } from "../components/CourtPress";
 import { useHaptics } from "../src/native/haptics";
 import {createFeedTabRetap,feedDockRetap} from "../src/native/feedTabRetap";
-import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { FeedReadingHeader } from "../components/FeedReadingHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
@@ -68,6 +67,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "../src/primitives";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
+import { FeedPendingSurface } from "../components/FeedPendingSurface";
 import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { FeedMedia } from "../components/FeedMedia";
@@ -93,9 +93,6 @@ import { PhotoStories } from "../components/PhotoStories";
 import { photoStoriesEnabled } from "../src/native/photoStories";
 import { cleanExploreSearch, exploreFilters, matchesFeedExplore, splitFeedTopics, splitFeedSocialText, loadedFeedTopics, type ExploreFilter, type ExploreTarget } from "../src/native/feedExplore";
 import { supabase } from "../src/lib/supabase";
-import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
-import { nativeCameraEnabled } from "../src/native/cameraCapture";
-import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useEntryTheme } from "../src/theme";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useActiveScreen } from "../src/native/useActiveScreen";
@@ -260,7 +257,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const armedLookahead=useRef<{scope:string;generation:number;attemptedCursor:string|null}|null>(null);
   const lastLookahead=useRef<{scope:string;key:string}|null>(null);
   const [message, setMessage] = useState("");
-  const [loadError, setLoadError] = useState(false);
+  const [failedLoadScope,setFailedLoadScope] = useState<string|null>(null);
+  const loadError=failedLoadScope===scope;
   const checkStore = useMemo(() => createFeedCheckStore(), [scope,canRead]);
   const [saved, setSaved] = useState<Record<string, boolean | undefined>>({});
   const requests = useRef(new Set<string>());
@@ -407,7 +405,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     }
     const current = ++generation.current;
     if(cursorKey)pagination.current={scope,key:cursorKey,request:current};
-    setLoading(true); setLoadError(false);
+    setLoading(true); setFailedLoadScope(null);
     try {
       const [page, shared] = await Promise.all([focusedPost ? Promise.resolve({posts:[] as FeedPost[],next:null}) : savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : following ? readFollowingFeedPage(supabase, uid, cursor) : readFeedPage(supabase, uid, cursor, reels), (focusedPost || !savedOnly && !exploring && !cursor) && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
       const posts = shared && (!reels || shared.video_url) && !page.posts.some(post => post.id === shared.id) ? [shared, ...page.posts] : page.posts;
@@ -466,7 +464,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     } catch {
       if (current === generation.current && viewer.current.scope === scope) {
         if (following) { setRows({scope,posts:[]}); setNext(null); }
-        setLoadError(true);
+        setFailedLoadScope(scope);
       }
     }
     finally { if(pagination.current?.request===current)pagination.current=null; if (current === generation.current) setLoading(false); }
@@ -898,7 +896,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     }
     setReels(false);
   }
-  const emptyState=blockedCreators.failed?"safety":rows.scope!==scope?"loading":loadError?"error":loading||!blocksVerified?"loading":linkedId&&focusedPost?"linked":next?"older":linkedId?"linked":savedOnly?"saved":exploring?"search":following?"following":"empty";
+  const postTargetOpen=postTarget?.scope===scope&&focused&&canWrite&&canRead;
+  const composingOnFeed=postTargetOpen||composerExpanded||params.compose==="1";
+  const emptyState=blockedCreators.owner===uid&&blockedCreators.failed?"safety":loadError?"error":rows.scope!==scope||loading||!blocksVerified?"loading":linkedId&&focusedPost?"linked":next?"older":linkedId?"linked":savedOnly?"saved":exploring?"search":following?"following":"empty";
   const accessCopy=social(offline?"feedReconnect":!account?"feedUnverified":account.hasPaidMembership?"feedDisabled":"feedMembership");
   const textStyle = { color: theme.foreground };
   const linkStyle = { color: theme.accentText };
@@ -1005,7 +1005,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {message ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text> : null}
       </View> : null}
     </FeedCommentPanel>;
-  if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{width:"100%",maxWidth:680,alignSelf:"center",paddingHorizontal:16,paddingTop:14}}><ContentLoadingPlaceholder variant="feed" label={social("feedChecking")} /></View></View>;
+  if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{width:"100%",maxWidth:680,alignSelf:"center",paddingHorizontal:16,paddingTop:14}}><FeedPendingSurface label={social("feedChecking")} enabled={focused}/></View></View>;
   if (!account || !canRead) return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,direction:nativeDirection(language),backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
     <ScrollView contentContainerStyle={{paddingBottom:Platform.OS==="ios"?140:100}}><View testID="feed-access-court" style={{margin:16,padding:18,gap:14,backgroundColor:theme.surface,borderTopWidth:4,borderTopColor:theme.accent}}>
@@ -1016,16 +1016,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       <Button secondary onPress={() => router.push("/account")}>Your account</Button>
     </View></ScrollView>
   </SafeAreaView>;
-  const cameraAction=privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{cameraReturn.current=true;router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1"}});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,direction:nativeDirection(language)}}>
     {reels && Platform.OS!=="web" ? null : focusedPost || immersive ? <View style={{minHeight:56,flexDirection:"row",paddingHorizontal:12,alignItems:"center",gap:12,borderBottomWidth:1,borderColor:theme.border}}>
       <Pressable accessibilityRole="button" accessibilityLabel={ft(focusedPost?"Back to HoopFeed":"Close")} onPress={()=>{if(!focusedPost){setImmersive(false);haptic("tab");return;}if(router.canGoBack())router.back();else router.replace("/feed");}} style={{minWidth:48,minHeight:48,alignItems:"center",justifyContent:"center"}}>
         <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={24} color={theme.foreground}/>
       </Pressable>
       <BrandHeading accessibilityRole="header">HoopFeed</BrandHeading>
-    </View> : <>{!timelineFullScreen?<OrangeIdentityHeader>{cameraAction}</OrangeIdentityHeader>:null}
+    </View> : <>{!timelineFullScreen?<OrangeIdentityHeader />:null}
     <View style={{paddingHorizontal:timelineFullScreen?8:13,paddingTop:timelineFullScreen?2:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
-      {timelineFullScreen?<FeedReadingHeader backLabel={ft("Back")} expandLabel={ft("Full screen")} cameraAction={cameraAction}
+      {timelineFullScreen?<FeedReadingHeader backLabel={ft("Back")} expandLabel={ft("Full screen")}
         onBack={()=>{if(router.canGoBack())router.back();else router.replace("/dashboard");}}
         onExpand={()=>{haptic("tab");setImmersive(true);}}/>:
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
@@ -1095,7 +1094,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void refreshFeed(true)} tintColor={savedOnly||exploring?theme.accent:refreshMarkTint} colors={[savedOnly||exploring?theme.accent:refreshMarkTint??theme.accent]} progressBackgroundColor={savedOnly||exploring?theme.surface:refreshMarkTint??theme.surface} />}
-      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
+      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><FeedPendingSurface key={scope} label={ft("Loading…")} enabled={focused} statusOnly={composingOnFeed}/></View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
         {emptyState==="empty"?<BrandMoment kind="empty" size={42}/>: <View style={{width:42,height:42,borderRadius:21,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={emptyState==="search"?"search-outline":emptyState==="saved"?"bookmark-outline":emptyState==="safety"?"shield-checkmark-outline":"chatbubbles-outline"} size={23} color={theme.accentText}/></View>}
         <BrandHeading accessibilityRole="header">{ft(emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":emptyState==="following"?"No following posts yet":"You’re caught up")}</BrandHeading>
         <Text style={{color:theme.muted}}>{emptyState==="error"?"Try again to load your feed.":emptyState==="safety"?"Your feed stays hidden until your blocked accounts can be verified.":emptyState==="older"?"There are no visible posts on this page. You can check older posts below.":emptyState==="linked"?"This post isn’t visible to your account.":emptyState==="saved"?"Saved posts that you can still access will appear here.":emptyState==="search"?"Try a different name, topic, or filter.":emptyState==="following"?"Posts from players and fans you follow, along with your own, will appear here.":"There are no eligible posts to show right now. Search for a player, topic, or discussion in Explore."}</Text>
@@ -1178,7 +1177,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         <Button secondary disabled={loading} onPress={() => void load(next)}>{loading?ft("Loading…"):loadError?ft("Try again"):ft("Load more")}</Button>
       </View> : null}
     /></View>
-      {preserveCoveredTimeline&&focused?<View style={StyleSheet.absoluteFill} pointerEvents="none"><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View>:null}
+      {preserveCoveredTimeline&&focused?<View style={StyleSheet.absoluteFill} pointerEvents="none"><FeedPendingSurface key={scope} label={social("feedChecking")} enabled={focused} statusOnly={composingOnFeed}/></View>:null}
       {newPosts && !composerExpanded ? <Animated.View entering={reduced?undefined:FadeInDown.duration(160)} pointerEvents="box-none" style={{position:"absolute",top:8,left:0,right:0,alignItems:"center"}}>
         <Pressable testID="feed-new-posts" accessibilityRole="button" accessibilityState={{disabled:refreshing,busy:refreshing}} disabled={refreshing}
           onPress={()=>{arrivalSelection.current={scope,known:new Set(displayPosts.map(post=>post.id))};feedList.current?.scrollToOffset({offset:0,animated:false});void refreshFeed();}}
@@ -1209,7 +1208,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       </KeyboardAvoidingView>
     </Modal>:null}
     {commentThread}
-    <FeedCommentPanel open={postTarget?.scope===scope&&focused&&canWrite&&canRead} title={ft("Create a post")} closeLabel={ft("Cancel")} onClose={closePostTarget}>
+    <FeedCommentPanel open={postTargetOpen} title={ft("Create a post")} closeLabel={ft("Cancel")} onClose={closePostTarget}>
       <PostDestinationList access={destinationAccess} choose={choosePostTarget} text={ft} direction={nativeDirection(language)}/>
     </FeedCommentPanel>
     <DestructiveActionSheet open={!!deleteIntent&&deleteIntent.scope===scope&&focused&&canRead}

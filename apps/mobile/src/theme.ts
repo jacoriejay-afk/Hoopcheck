@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { getThemePreference, getServerThemePreference, getGlassPreference, getServerGlassPreference, subscribeThemePreference, themeIsDark, type ThemePreference } from "./native/themePreference";
-import { tipOffOrange, tipOffPalette, tipOffFinish } from "./native/tipOffPalette";
+import { tipOffOrange, tipOffOnOrange, tipOffPalette, tipOffFinish } from "./native/tipOffPalette";
 import type { GlassPreference } from "./native/glassPreference";
 import { Platform, StyleSheet } from "react-native";
 
@@ -69,7 +69,7 @@ export function getEntryTheme(dark: boolean, material: GlassPreference = "system
       backdropIntensity: material === "clear" ? 16 : material === "tinted" ? 35 : tokens.glass.backdropIntensity,
     },
     chrome: { gradient: [nav, palette.surface] as const, ink: foreground, quiet: muted, border, selected: accentSurface },
-    accentSoft: palette.accentText, button: tipOffOrange, onButton: "#211009", cardRadius: radius,
+    accentSoft: palette.accentText, button: tipOffOrange, onButton: tipOffOnOrange, cardRadius: radius,
     navigationShadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: tokens.glass.shadowOffset }, shadowRadius: tokens.glass.shadowRadius, shadowOpacity: dark ? .20 : .09, elevation: tokens.glass.elevation },
     shadow: { shadowColor: "#000000", shadowOffset: { width: 0, height: 12 }, shadowRadius: 32, shadowOpacity: dark ? .32 : .12, elevation: 8 },
   };

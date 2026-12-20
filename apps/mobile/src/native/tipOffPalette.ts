@@ -1,4 +1,5 @@
 export const tipOffOrange = "#FF5A1F";
+export const tipOffOnOrange = "#211009";
 
 const light = {
   background: "#FBF8F4", surface: "#FFFFFF", elevatedSurface: "#F1EBE4", foreground: "#191820",
@@ -41,4 +42,22 @@ export function tipOffFinish(isDark: boolean, platform: string, orangeMode = fal
     rim: isDark ? "rgba(255,177,130,.56)" : "rgba(179,67,19,.42)",
     highlight: isDark ? "rgba(255,255,255,.36)" : "rgba(255,255,255,.95)",
   } as const;
+}
+
+
+// Keep content ink opaque. Fading a whole control blends the label and its
+// background together, reducing contrast precisely when feedback is needed.
+export function tipOffControlColors(
+  palette: Pick<typeof light, "surface" | "elevatedSurface" | "foreground" | "muted" | "border" | "accentText" | "accentSurface">,
+  secondary: boolean,
+  disabled: boolean,
+  pressed: boolean,
+) {
+  if (disabled) return { background: palette.elevatedSurface, ink: palette.muted, border: palette.border };
+  if (secondary) return {
+    background: pressed ? palette.accentSurface : palette.surface,
+    ink: palette.foreground,
+    border: pressed ? palette.accentText : palette.border,
+  };
+  return { background: tipOffOrange, ink: tipOffOnOrange, border: pressed ? tipOffOnOrange : "rgba(255,255,255,.30)" };
 }

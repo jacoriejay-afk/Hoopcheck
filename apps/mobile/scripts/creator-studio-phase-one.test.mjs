@@ -25,3 +25,21 @@ test("studio keeps identity anchored and the private work is entered from the pr
  assert.match(studio,/<CreatorReelDraftShelf key=\{owner\} owner=\{owner\}/);
  assert.match(studio,/<CreatorPublishedReels key=\{owner\} owner=\{owner\} active=\{active\} offline=\{offline\} canRead=\{canRead\}/);
 });
+
+test("native Studio uses one opaque compact workspace bar above either body",()=>{
+ const studio=readFileSync(new URL("../app/account/creator-studio.tsx",import.meta.url),"utf8");
+ const profile=readFileSync(new URL("../app/account.tsx",import.meta.url),"utf8");
+ const layout=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
+ const header=readFileSync(new URL("../components/CreatorStudioIdentity.tsx",import.meta.url),"utf8");
+ assert.equal((studio.match(/<CreatorStudioIdentity /g)||[]).length,1);
+ assert.match(studio,/<CreatorStudioIdentity[^\n]+onBack=\{goBackInWorkspace\}[^\n]+\n\s*\{canManageReels/);
+ assert.doesNotMatch(studio,/>Back to Studio</);
+ assert.match(layout,/name="account\/creator-studio"[^\n]+headerShown: false[^\n]+presentation: "card"[^\n]+backgroundColor: theme\.background/);
+ assert.match(header,/<SafeAreaView[^\n]+backgroundColor:theme\.background/);
+ assert.doesNotMatch(header,/compact|followers|_follow_count/);
+ assert.match(header,/<MembershipTierPill/);
+ assert.match(profile,/<MembershipTierPill/);
+ const form=studio.slice(studio.indexOf('accessibilityState={{expanded:showcaseOpen}}'));
+ assert.match(form,/Close showcase editor[\s\S]+backgroundColor:t\.surface[\s\S]+Creator identity/);
+ assert.doesNotMatch(form,/position:"absolute"/);
+});

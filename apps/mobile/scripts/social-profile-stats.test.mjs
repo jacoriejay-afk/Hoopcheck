@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { verifiedSocialCount, profileCountRows, verifiedProfileHighlights, visibleProfileHighlights } from "../src/native/socialProfileStats.ts";
+import { countLabel, verifiedSocialCount, profileCountRows, verifiedProfileHighlights, visibleProfileHighlights } from "../src/native/socialProfileStats.ts";
+
+test("count labels use a single grammatical path without inventing a count", ()=>{
+  assert.equal(countLabel(1,"Follower","Followers"),"Follower");
+  assert.equal(countLabel("1","Follower","Followers"),"Follower");
+  for(const value of [0,2,null,undefined,true]) assert.equal(countLabel(value,"Follower","Followers"),"Followers");
+  assert.deepEqual(profileCountRows({posts:1,followers:1,following:null},false),[{label:"Post",value:1},{label:"Follower",value:1}]);
+});
 test("accept exact integer counts and RPC bigint strings",()=>{
   for(const value of [0,1,12345,"0","12345"]) assert.equal(verifiedSocialCount(value),Number(value));
 });

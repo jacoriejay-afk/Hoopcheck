@@ -24,7 +24,8 @@ import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
 import { CreatorProfileTag } from "../components/CreatorProfileTag";
 import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
 import { ProfileAvatar } from "../components/ProfileAvatar";
-import { verifiedSocialCount } from "../src/native/socialProfileStats";
+import { countLabel, verifiedSocialCount } from "../src/native/socialProfileStats";
+import { MembershipTierPill } from "../components/MembershipTierPill";
 import { Skeleton } from "../components/Motion";
 import { countryFlag } from "../src/countryFlag";
 import { useEntryTheme } from "../src/theme";
@@ -263,8 +264,7 @@ export default function AccountScreen() {
                 </View>
                 {seasonalLabel&&<Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>VOL. 01 · {seasonalLabel}</Text>}
                 <Volume01Shortcut owner={account.user.id} active={activeScreen&&!offline}/>
-                <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
-                {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
+                <MembershipTierPill tier={account.tier} paid={account.hasPaidMembership===true}/>
                 {brief?.bio.trim()?<View style={{gap:4,marginTop:6,paddingTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}}>
                   <Text style={{...theme.type.caption,color:theme.muted,fontWeight:"700"}}>{ft("Bio")}</Text>
                   <Text selectable style={{...type("body",brief.bio),color:theme.foreground}}>{brief.bio}</Text>
@@ -287,20 +287,22 @@ export default function AccountScreen() {
                 <Text style={{color:theme.foreground,fontSize:13,fontWeight:"800",flexShrink:1,textAlign:"center"}}>{ft("Public profile")}</Text>
               </CourtCardPress> : null}
             </View>
-            {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?
+            {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)&&[stats.posts,stats.followers,stats.people,stats.reviews].some(value=>value!==null)?
               <View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
                 {([
-                  {label:"Posts",value:stats.posts,open:account.features.canReadHoopFeed?()=>setOpenPostsFor(account.user.id):undefined},
-                  {label:"Followers",value:stats.followers,open:()=>router.push({pathname:"/connections",params:{view:"followers"}})},
-                  {label:"Following",value:stats.people,open:()=>router.push("/connections")},
-                  {label:"Reviews",value:stats.reviews},
+                  {id:"posts",label:countLabel(stats.posts,"Post","Posts"),value:stats.posts,open:account.features.canReadHoopFeed?()=>setOpenPostsFor(account.user.id):undefined},
+                  {id:"followers",label:countLabel(stats.followers,"Follower","Followers"),value:stats.followers,open:()=>router.push({pathname:"/connections",params:{view:"followers"}})},
+                  {id:"following",label:"Following",value:stats.people,open:()=>router.push("/connections")},
+                  {id:"reviews",label:countLabel(stats.reviews,"Review","Reviews"),value:stats.reviews},
                 ]).map(item=>{
-                  const content=<><Text style={{...type("numbers",String(item.value??"—")),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value??"—"}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.6} style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></>;
+                  if(item.value===null)return null;
+                  const content=<><Text style={{...type("numbers",String(item.value)),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.6} style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></>;
                   const style={flexGrow:1,flexBasis:statBasis as "50%"|"25%",minWidth:0,alignItems:"center" as const,gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border};
-                  return item.open&&item.value!==null?<CourtCardPress key={item.label} accessibilityRole="link" accessibilityLabel={item.label} onPress={item.open} style={style}>{content}</CourtCardPress>:<View key={item.label} style={style}>{content}</View>;
+                  return item.open?<CourtCardPress key={item.id} accessibilityRole="link" accessibilityLabel={item.value+" "+item.label} onPress={item.open} style={style}>{content}</CourtCardPress>:<View key={item.id} style={style}>{content}</View>;
                 })}
-              </View>:<View accessibilityLabel="Account activity unavailable" style={{minHeight:76,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Text style={{color:theme.muted,...theme.type.metadata}}>—</Text></View>}
+              </View>:null}
             {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.teams!==null?<AccountRow icon="basketball-outline" title="Teams followed" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>:null}
+            {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
         </View>
@@ -317,7 +319,6 @@ export default function AccountScreen() {
         </Pressable>
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
-          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
           {accountType === "player" && nativeReelSubmissionsEnabled ? <AccountRow icon="film-outline" title="Creator Studio · Reels" onPress={()=>router.push({pathname:"/account/creator-studio",params:{section:"reels"}})}/> : null}
         </AccountSection>
         {<AccountSection title="Basketball tools">

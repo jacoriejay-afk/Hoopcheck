@@ -1,3 +1,4 @@
+import { countLabel } from "../src/native/countCopy.ts";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { GlassCard, Button } from "../src/primitives";
@@ -12,7 +13,7 @@ export function PrivateContractCountdown() {
   const days = contractCountdownDays(date, now);
   const result = days === null ? (date.length === 10 ? "Enter a valid date." : "") :
     days === 0 ? "Ends today" :
-    days > 0 ? `${days} calendar ${days === 1 ? "day" : "days"} remaining` :
+    days > 0 ? `${days} calendar ${countLabel(days, "day", "days")} remaining` :
     `Entered end date passed ${-days} ${days === -1 ? "day" : "days"} ago`;
   return <GlassCard style={{gap:10}}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:18}}>Private contract countdown</Text>

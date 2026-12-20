@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View, type PressableProps, type
 import { BrandHeading } from "../components/BrandHeading";
 import { useEditorialType } from "./editorialType";
 import { useEntryTheme } from "./theme";
+import { tipOffControlColors } from "./native/tipOffPalette";
 
 export function GlassCard({ style, children, ...props }: ViewProps) {
   const t = useEntryTheme();
@@ -16,16 +17,21 @@ export function GlassCard({ style, children, ...props }: ViewProps) {
 export function Button({ children, secondary = false, style, accessibilityState, ...props }: PressableProps & { secondary?: boolean }) {
   const t = useEntryTheme();
   const type=useEditorialType();
-  const labelStyle = (value:string) => ({ color: secondary ? t.foreground : t.onButton, ...type("action",value), textAlign: "center" as const, flexShrink: 1 });
-  const content = (value: ReactNode) => {
+  const disabled = Boolean(props.disabled ?? accessibilityState?.disabled);
+  const colors = (pressed: boolean) => tipOffControlColors(t, secondary, disabled, pressed);
+  const labelStyle = (value:string, ink: string) => ({ color: ink, ...type("action",value), textAlign: "center" as const, flexShrink: 1 });
+  const content = (value: ReactNode, ink: string) => {
     const parts = Children.toArray(value);
     // JSX such as "Rotate photo {index + 1}" produces an array, even when
     // the entire label is text. Native Pressable cannot contain raw strings.
-    if (parts.every(part => typeof part === "string" || typeof part === "number")) return <Text style={labelStyle(parts.join(""))}>{value}</Text>;
-    return parts.map((part, index) => typeof part === "string" || typeof part === "number" ? <Text key={index} style={labelStyle(String(part))}>{part}</Text> : part);
+    if (parts.every(part => typeof part === "string" || typeof part === "number")) return <Text style={labelStyle(parts.join(""), ink)}>{value}</Text>;
+    return parts.map((part, index) => typeof part === "string" || typeof part === "number" ? <Text key={index} style={labelStyle(String(part), ink)}>{part}</Text> : part);
   };
-  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderCurve: "continuous", borderRadius: t.radius.control, borderWidth: secondary ? 1 : StyleSheet.hairlineWidth, borderColor: state.pressed && !props.disabled ? t.accent : secondary ? t.border : "rgba(255,255,255,.30)", backgroundColor: secondary ? (state.pressed && !props.disabled ? t.accentSurface : t.surface) : t.button, alignItems: "center", justifyContent: "center", opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
-    {state => content(typeof children === "function" ? children(state) : children)}
+  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled }} style={state => {
+    const palette = colors(state.pressed);
+    return [{ minHeight: t.touch.prominent, minWidth: 0, maxWidth: "100%", paddingVertical: t.spacing.sm, paddingHorizontal: t.spacing.md, borderCurve: "continuous", borderRadius: t.radius.control, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.background, alignItems: "center", justifyContent: "center" }, typeof style === "function" ? style(state) : style];
+  }}>
+    {state => content(typeof children === "function" ? children(state) : children, colors(state.pressed).ink)}
   </Pressable>;
 }
 export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
@@ -50,7 +56,7 @@ export function SectionHeader({ children }: { children: string }) {
 /** A full-row target with the same tactile feedback in every discovery list. */
 export function PressableCard({ children, style, accessibilityState, ...props }: PressableProps) {
   const t = useEntryTheme();
-  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.standard, opacity: props.disabled ? .60 : state.pressed ? .85 : 1 }, typeof style === "function" ? style(state) : style]}>
+  return <Pressable accessibilityRole="button" {...props} accessibilityState={{ ...accessibilityState, disabled: Boolean(props.disabled ?? accessibilityState?.disabled) }} style={state => [{ minHeight: t.touch.standard, backgroundColor: props.disabled ? t.elevatedSurface : state.pressed ? t.accentSurface : undefined }, typeof style === "function" ? style(state) : style]}>
     {state => <GlassCard style={{ paddingVertical: t.spacing.md, gap: t.spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t.border }}>{typeof children === "function" ? children(state) : children}</GlassCard>}
   </Pressable>;
 }

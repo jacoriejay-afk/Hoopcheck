@@ -1,3 +1,4 @@
+import { countLabel } from "../src/native/countCopy.ts";
 import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
 import type {PlayerViewer} from "../src/native/playerProfiles";
 import { DirectoryContextLink } from "../components/DirectoryContextLink";
@@ -163,7 +164,7 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
                 </View>
                 {item.display_name && item.username ? <Text style={styles.handle}>@{item.username}</Text> : null}
                 <Text style={styles.meta}>{[item.current_team, item.current_country || item.country].filter(Boolean).join(" · ") || "Team and location not listed"}</Text>
-                <Text style={styles.detail}>{[item.position, item.years_pro === null ? null : `${item.years_pro} pro ${item.years_pro === 1 ? "year" : "years"}`].filter(Boolean).join(" · ") || "Professional experience"}</Text>
+                <Text style={styles.detail}>{[item.position, item.years_pro === null ? null : `${item.years_pro} pro ${countLabel(item.years_pro, "year", "years")}`].filter(Boolean).join(" · ") || "Professional experience"}</Text>
                 {item.free_agent ? <Text style={styles.freeAgent}>Free agent · self-listed</Text> : null}
               </View>
               <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={17} color={theme.accentText}/>

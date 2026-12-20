@@ -49,7 +49,7 @@ export function CreatorReelDraftShelf({owner}:{owner:string}){
  const local=shelf?.owner===owner?shelf:null;
  return <GlassCard style={{gap:t.spacing.sm}}>
   <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>HoopCam drafts</Text>
-  <Text style={{...t.type.body,color:t.muted}}>Saved on this device, not published. Keep up to five drafts; device storage may clear them.</Text>
+  <Text style={{...t.type.body,color:t.muted}}>HoopCam drafts: up to five per account on this device. Drafts are private; device storage may clear them.</Text>
   {local?.drafts.map(draft=>{
    const seconds=draft.durationMs?Math.ceil(draft.durationMs/1000):null;
    return <View key={draft.id} style={{gap:t.spacing.sm,borderBottomWidth:1,borderBottomColor:t.border,paddingBottom:t.spacing.sm}}>

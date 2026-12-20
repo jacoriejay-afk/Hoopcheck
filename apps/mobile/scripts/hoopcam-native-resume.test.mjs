@@ -52,7 +52,8 @@ function native(options={}){
    if(key.endsWith("/languageCopy"))return {nativeDirection:()=>"ltr"};
    if(key.endsWith("/featureCopy"))return {nativeFeatureText:(_,id)=>id};
    if(key.endsWith("/haptics"))return {useHaptics:()=>()=>{}};
-   if(key.endsWith("/theme"))return {tokens:{brand:{orange:"#ff5a1f"},type:{ui:{fontFamily:"test"}}}};
+   if(key==="./BrandMomentMark")return {BrandMomentMark:component("BrandMomentMark")};
+   if(key.endsWith("/theme"))return {useEntryTheme:()=>({dark:true,background:"#151515",foreground:"#fff",spacing:{md:12,lg:16}}),tokens:{brand:{orange:"#ff5a1f"},type:{ui:{fontFamily:"test"}}}};
    if(key.endsWith("/GlassSurface"))return {GlassSurface:component("Glass")};
    throw Error("Unexpected camera fixture dependency "+key);
   }
@@ -64,7 +65,7 @@ function native(options={}){
  act(()=>{tree=create(React.createElement(HoopCheckCamera,{onClose:()=>{closed++},onCapture:()=>{captures++;return true;},...options}));});
  const find=(label)=>tree.root.findAllByType("Pressable").find(x=>x.props.accessibilityLabel===label||x.findAllByType("Text").some(t=>t.props.children===label));
  const camera=()=>tree.root.findAllByType("NativeCamera")[0];
- return {camera,hasLocalSafeArea:()=>tree.root.findAllByType("Modal")[0].findAllByType("ModalSafeArea").length===1,button:find,press:label=>act(()=>{const p=find(label);assert.ok(p,label);assert.equal(p.props.disabled,false,label);p.props.onPress();}),
+ return {camera,hasBrandedCover:()=>tree.root.findAllByType("BrandMomentMark").length===1,hasLocalSafeArea:()=>tree.root.findAllByType("Modal")[0].findAllByType("ModalSafeArea").length===1,button:find,press:label=>act(()=>{const p=find(label);assert.ok(p,label);assert.equal(p.props.disabled,false,label);p.props.onPress();}),
   change:state=>act(()=>{app.currentState=state;listener?.(state);}), counts:()=>({version,stopped,closed,captures,permissionReads,microphoneReads,recordingCalls,photos}),settle:async()=>await act(async()=>{settle({uri:"file:///cache/private.mov"});}),
   unmount:()=>act(()=>tree.unmount())};
 }
@@ -73,7 +74,10 @@ test("native entry stays in camera when idle backgrounded; rear lights bind only
  const f=native();
  try{
   assert.equal(f.hasLocalSafeArea(),true,"modal measures its own safe area");
+  assert.equal(f.hasBrandedCover(),true,"capturing starts from the opaque themed cover");
+  assert.equal(f.button("takePhoto"),undefined,"do not render the shutter before the first preview");
   act(()=>f.camera().props.onCameraReady());
+  assert.equal(f.hasBrandedCover(),false);
   f.press("flashOff");assert.equal(f.camera().props.flash,"on");
   f.press("torchOff");assert.equal(f.camera().props.enableTorch,true);assert.equal(f.camera().props.flash,"off");
   const stale=f.camera().props.onCameraReady;

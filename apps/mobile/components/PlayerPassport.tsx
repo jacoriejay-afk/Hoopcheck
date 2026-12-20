@@ -1,3 +1,4 @@
+import { countLabel } from "../src/native/countCopy.ts";
 import { CourtsideHeroLight } from "./CourtsideHeroLight";
 import { useFocusEffect } from "expo-router";
 import { readWithDeadline } from "../src/native/readDeadline";
@@ -97,7 +98,7 @@ export function PlayerPassport({ player, inline = false }: { player: PlayerProfi
         {([
           ["Position", !disclosure.position ? "Not included" : pass.position || "Not listed"],
           ["Current team", !disclosure.team ? "Not included" : pass.team || "Not listed"],
-          ["Pro experience", !disclosure.years ? "Not included" : pass.years === null ? "Not listed" : `${pass.years} ${pass.years === 1 ? "year" : "years"} · profile reported`],
+          ["Pro experience", !disclosure.years ? "Not included" : pass.years === null ? "Not listed" : `${pass.years} ${countLabel(pass.years, "year", "years")} · profile reported`],
         ] as const).map(([label, value]) => <View key={label} style={{ flexDirection:"row",flexWrap:"wrap",columnGap:12,rowGap:4,alignItems:"flex-start" }}>
           <Text style={{ color: t.muted, flexBasis:104,flexShrink:1,maxWidth:"100%",fontSize:12, fontWeight:"600" }}>{label}</Text>
           <Text style={{ color: t.foreground, flexGrow:1,flexBasis:118,minWidth:0,maxWidth:"100%",fontSize:15, fontWeight: "700" }}>{value}</Text>

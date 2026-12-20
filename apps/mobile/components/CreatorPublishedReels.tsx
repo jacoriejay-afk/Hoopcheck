@@ -1,3 +1,4 @@
+import { countLabel } from "../src/native/countCopy.ts";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Share,View} from "react-native";
 import {AppText as Text} from "./AppText";
@@ -72,7 +73,7 @@ export function CreatorPublishedReels({owner,active,offline,canRead}:{owner:stri
   {visible?.configured&&!visible.rows.length?<Text style={{color:t.muted}}>No published Reels are available in the current catalog.</Text>:null}
   {visible?.rows.map(row=><View key={row.id} style={{gap:t.spacing.xs}}>
    <Text style={{color:t.foreground}}>{row.caption?.trim()||"Reel"}</Text>
-   {row.checks!==null?<Text style={{color:t.muted}}>{row.checks} {row.checks===1?"Check":"Checks"}</Text>:null}
+   {row.checks!==null?<Text style={{color:t.muted}}>{row.checks} {countLabel(row.checks,"Check","Checks")}</Text>:null}
    <Button secondary disabled={busy} onPress={()=>void action(row.id)}>Share Reel</Button>
   </View>)}
  </GlassCard>;

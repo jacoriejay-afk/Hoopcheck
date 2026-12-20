@@ -1,3 +1,4 @@
+import { countLabel } from "../src/native/countCopy.ts";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated, { FadeInDown, FadeOutUp, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
@@ -54,7 +55,7 @@ export function CheckButton({ state, commit }: { state: CheckState; commit: (che
       haptic("error");
     } finally { pending.current = false; setBusy(false); }
   }
-  return <View><Pressable accessibilityRole="button" accessibilityLabel={`${display.checked ? "Remove Check" : "Check"}, ${display.count} Checks`} accessibilityState={{ selected: display.checked, busy }} onPressIn={() => { if (!reduced) pressScale.set(withTiming(.94, { ...motion.timing, duration: motion.pressFeedback })); }} onPressOut={() => { if (!reduced) pressScale.set(withSpring(1, motion.spring)); else pressScale.set(1); }} onPress={() => void toggle()} style={{ flexDirection: "row", alignItems: "center", minHeight: theme.touch.standard, paddingHorizontal: theme.spacing.md, gap: theme.spacing.sm, borderRadius: 0, overflow: "hidden", backgroundColor: "transparent" }}>
+  return <View><Pressable accessibilityRole="button" accessibilityLabel={`${display.checked ? "Remove Check" : "Check"}, ${display.count} ${countLabel(display.count, "Check", "Checks")}`} accessibilityState={{ selected: display.checked, busy }} onPressIn={() => { if (!reduced) pressScale.set(withTiming(.94, { ...motion.timing, duration: motion.pressFeedback })); }} onPressOut={() => { if (!reduced) pressScale.set(withSpring(1, motion.spring)); else pressScale.set(1); }} onPress={() => void toggle()} style={{ flexDirection: "row", alignItems: "center", minHeight: theme.touch.standard, paddingHorizontal: theme.spacing.md, gap: theme.spacing.sm, borderRadius: 0, overflow: "hidden", backgroundColor: "transparent" }}>
     <Animated.View pointerEvents="none" style={[{ position: "absolute", inset: 0, backgroundColor: theme.button }, glow]} />
     <Animated.View style={arrow}><Svg width={22} height={22} viewBox="500 470 410 520"><Path d="M891 486 781 793 510 971 743 760 790 630 635 766 671 668Z" fill={display.checked ? theme.accent : theme.muted} /></Svg></Animated.View>
     <View style={{ height: 24, minWidth: 40, overflow: "hidden", justifyContent: "center" }}><Animated.Text key={display.count} entering={reduced ? undefined : FadeInDown.duration(motion.fade)} exiting={reduced ? undefined : FadeOutUp.duration(motion.fade)} style={{ color: theme.foreground, ...theme.type.numbers }}>{display.count}</Animated.Text></View>

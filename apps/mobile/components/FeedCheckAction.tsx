@@ -1,3 +1,4 @@
+import { countLabel } from "../src/native/countCopy.ts";
 import { useEffect, useRef } from "react";
 import { Pressable, Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -52,7 +53,7 @@ export function FeedCheckAction({ checked, count, pulseKey, disabled, busy, onPr
   const selected = checked === true;
   const available = checked !== undefined && count !== undefined;
   return <Pressable accessibilityRole="button"
-    accessibilityLabel={available ? `${selected ? "Remove Check" : "Check post"}, ${count} Checks` : "Checks unavailable"}
+    accessibilityLabel={available ? `${selected ? "Remove Check" : "Check post"}, ${count} ${countLabel(count, "Check", "Checks")}` : "Checks unavailable"}
     accessibilityState={{ selected, disabled: disabled || !available || busy, busy }}
     disabled={disabled || !available || busy}
     onPressIn={() => { if (!disabled && available && !busy && !reduced) pressScale.set(withTiming(.94, {...motion.timing,duration:motion.pressFeedback})); }}

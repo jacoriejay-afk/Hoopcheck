@@ -13,7 +13,8 @@ import { useFocusEffect } from "expo-router";
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraMode, type CameraType, type FlashMode } from "expo-camera";
 import { preparePhoto } from "../src/native/mediaSelection";
 import { CAMERA_MAX_BYTES, CAMERA_MAX_SECONDS, CAMERA_READY_DEADLINE_MS, createCameraPreviewGate, discardCameraFile, isCameraCacheFile, prepareCameraVideo, type NativeCapture } from "../src/native/cameraCapture";
-import { tokens } from "../src/theme";
+import { tokens, useEntryTheme } from "../src/theme";
+import { BrandMomentMark } from "./BrandMomentMark";
 import { GlassSurface } from "./GlassSurface";
 import { Ionicons } from "@expo/vector-icons";
 import { useHaptics } from "../src/native/haptics";
@@ -74,7 +75,7 @@ function createCameraInteractionLock(){
  return {isLocked:()=>locked,lock:()=>{locked=true;},unlock:()=>{locked=false;}};
 }
 export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=false,verification=false,onOpenGallery,onOpenDrafts}:Props) {
-  const haptic=useHaptics();
+  const haptic=useHaptics(),theme=useEntryTheme();
   const reduceCameraMotion=useMotionSetting();
   const {height}=useWindowDimensions();
   const shortViewport=height<560;
@@ -102,6 +103,15 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   const [timer,setTimer] = useState(0);
   const [audio,setAudio] = useState(false);
   const [ready,setReady] = useState(false);
+  // Only the first preview gates chrome; a lens/mode change must not unmount controls mid-gesture.
+  const [previewPresented,setPreviewPresented]=useState(false);
+  const [sensorWait, setSensorWait]=useState(false);
+  const firstPreviewWaiting=combined&&permission?.granted!==false&&!previewPresented;
+  useEffect(()=>{
+    if(!firstPreviewWaiting)return;
+    const timeout=setTimeout(()=>setSensorWait(true),220);
+    return ()=>clearTimeout(timeout);
+  },[firstPreviewWaiting]);
   const [previewRevision,setPreviewRevision]=useState(0),[previewFailed,setPreviewFailed]=useState(false);
   const [suspended,setSuspended]=useState(()=>AppState.currentState!=="active");
   const [keepSuspendedView,setKeepSuspendedView]=useState(false);
@@ -403,9 +413,17 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   }
 
 
-  return <Modal visible animationType={reduceCameraMotion?"none":Platform.OS==="ios"?"fade":"slide"} presentationStyle="fullScreen" onRequestClose={cancel}>
-    <SafeAreaProvider style={{flex:1,backgroundColor:"#090909"}}><StatusBar style="light" />
-      {!permission?.granted ? <SafeAreaView style={{flex:1}}><ScrollView contentContainerStyle={{flexGrow:1,padding:24,justifyContent:"center",gap:14,direction:nativeDirection(language)}}>
+  const cameraWarmCover=<SafeAreaView style={[StyleSheet.absoluteFill,{backgroundColor:theme.background,justifyContent:"center",alignItems:"center",gap:theme.spacing.md,padding:theme.spacing.lg}]}>
+          {!sensorWait&&!previewFailed?<BrandMomentMark size={100}/>:<>
+            <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,textAlign:"center"}}>{previewFailed?ct("cameraPreviewFailed"):nativeFeatureText(language,"Opening HoopCam…")}</Text>
+            {previewFailed?<CameraControl label={nativeFeatureText(language,"Try again")} onPress={()=>{endShutter(true);resetPreview();}} disabled={busy}/>:null}
+            <CameraControl label={ct("closeCamera")} onPress={cancel}/>
+          </>}
+        </SafeAreaView>;
+  const lightWarmCover=combined&&!theme.dark&&!previewPresented&&permission?.granted!==false;
+  return <Modal visible animationType={combined||reduceCameraMotion?"none":Platform.OS==="ios"?"fade":"slide"} presentationStyle="fullScreen" onRequestClose={cancel}>
+    <SafeAreaProvider style={{flex:1,backgroundColor:"#090909"}}><StatusBar style={lightWarmCover?"dark":"light"} />
+      {combined&&!permission?cameraWarmCover:!permission?.granted ? <SafeAreaView style={{flex:1}}><ScrollView contentContainerStyle={{flexGrow:1,padding:24,justifyContent:"center",gap:14,direction:nativeDirection(language)}}>
         <Text accessibilityRole="header" style={{color:"#fff",fontSize:24,fontWeight:"900"}}>{verification?socialAccessText(language,"verificationCamera"):"HoopCam"}</Text>
         <Text style={{color:"#fff",fontSize:17}}>{ct("permissionIntro")}</Text>
         {cameraPermissionAction==="settings"?<CameraControl label={ct("deviceSettings")} onPress={()=>void openPermissionSettings()}/>:<CameraControl label={ct("allowCamera")} disabled={cameraPermissionAction!=="request"||cameraPermissionPending} onPress={()=>void allowCamera()}/>}
@@ -413,9 +431,10 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
         <CameraControl label={ct("closeCamera")} onPress={cancel}/>
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
       </ScrollView></SafeAreaView>:<>
-        {!galleryPicking&&(!suspended||keepSuspendedView)?<CameraView key={previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={nativeMode} flash={facing==="back"&&mode==="picture"&&!recording&&!torch?flash:"off"} enableTorch={!suspended&&!verification&&facing==="back"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} onCameraReady={()=>{if(alive.current&&!needsPreviewRecovery.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewFailed(false);if(combined&&mode==="video"&&shutter.current.pending){const gesture=shutter.current;gesture.pending=false;setPendingVideo(false);if(gesture.down||gesture.locked){const started=startVideo(!gesture.locked,true);void started.then(success=>{if(success===false&&alive.current&&!closing.current){gesture.locked=false;setRecordLocked(false);returnToPhoto();}});}else returnToPhoto();}}}} onMountError={()=>{if(alive.current&&!needsPreviewRecovery.current&&cameraCycle.current.fail(previewRevision)){if(shutter.current.pending){shutter.current.pending=false;shutter.current.locked=false;setPendingVideo(false);setRecordLocked(false);returnToPhoto();}setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />:null}
-        {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!captureLock.current.isLocked()} onMoveShouldSetResponder={()=>!captureLock.current.isLocked()} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
-        <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
+        {!galleryPicking&&(!suspended||keepSuspendedView)?<CameraView key={previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={nativeMode} flash={facing==="back"&&mode==="picture"&&!recording&&!torch?flash:"off"} enableTorch={!suspended&&!verification&&facing==="back"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} onCameraReady={()=>{if(alive.current&&!needsPreviewRecovery.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewPresented(true);setPreviewFailed(false);if(combined&&mode==="video"&&shutter.current.pending){const gesture=shutter.current;gesture.pending=false;setPendingVideo(false);if(gesture.down||gesture.locked){const started=startVideo(!gesture.locked,true);void started.then(success=>{if(success===false&&alive.current&&!closing.current){gesture.locked=false;setRecordLocked(false);returnToPhoto();}});}else returnToPhoto();}}}} onMountError={()=>{if(alive.current&&!needsPreviewRecovery.current&&cameraCycle.current.fail(previewRevision)){if(shutter.current.pending){shutter.current.pending=false;shutter.current.locked=false;setPendingVideo(false);setRecordLocked(false);returnToPhoto();}setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />:null}
+        {combined&&!previewPresented?cameraWarmCover:null}
+        {(!combined||previewPresented)&&!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!captureLock.current.isLocked()} onMoveShouldSetResponder={()=>!captureLock.current.isLocked()} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
+        {!combined||previewPresented?<SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <Animated.View pointerEvents="box-none" entering={!reduceCameraMotion&&Platform.OS==="ios"?cameraChromeEntrance:undefined} style={{flexDirection:"row",direction:nativeDirection(language),alignItems:"center",justifyContent:"space-between",padding:shortViewport?6:12,gap:6}}>
             <IconControl name="close" label={ct("closeCamera")} onPress={()=>{feedback();cancel();}}/>
             <GlassSurface navigation darkChrome solid={verification} style={{borderRadius:22,paddingHorizontal:15,paddingVertical:8,flexShrink:1}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:verification?17:20,fontFamily:verification?tokens.type.ui.fontFamily:"HoopCheckDisplay",textAlign:"center"}}>{verification?socialAccessText(language,"verification"):"HoopCam"}</Text></GlassSurface>
@@ -457,7 +476,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
             {!photoOnly&&micPermissionAction==="settings"&&message===ct("microphoneDenied")?<CameraControl label={ct("deviceSettings")} onPress={()=>void openPermissionSettings()} disabled={busy||pendingVideo}/>:null}
             {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff",textAlign:"center",backgroundColor:"#000b",padding:8,borderRadius:12}}>{message}</Text>:null}
           </View>
-        </SafeAreaView>
+        </SafeAreaView>:null}
       </>}
     </SafeAreaProvider>
   </Modal>;

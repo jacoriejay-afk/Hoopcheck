@@ -76,7 +76,10 @@ test("Account exposes existing basketball destinations without bypassing activat
   assert.match(account, /\(account\.user\.accountType === "player" \|\| account\.user\.accountType === "coach"\) \? <AccountRow[^\n]*title="Verification Center"[^\n]*router\.push\("\/account\/verification"\)/);
   assert.match(account, /title="HoopGroups"[^\n]*EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED[^\n]*router\.push\("\/hoopgroups"\)/);
   assert.match(account, /NATIVE2_ENABLED\.travelMode \? <AccountRow[^\n]*router\.push\("\/account\/travel-mode"\)/);
-  assert.match(account, /privateCaptureAllowed\("highlight",accountType,Platform\.OS,nativeCameraEnabled,undefined,account\?\.hasPaidMembership===true\) && highlightRendererAvailable\(\) \? <AccountRow[^\n]*pathname:"\/account\/highlight-camera",params:\{capture:"1"\}/);
+  assert.doesNotMatch(account, /<AccountRow[^\n]*title="HoopCam"/);
+  assert.match(account, /photoStoriesEnabled&&activeScreen&&!offline&&account\.features\.canReadHoopFeed&&account\.features\.canWriteHoopFeed&&privateCaptureAllowed/);
+  const dock = readFileSync(new URL("../components/TabBar.tsx", import.meta.url), "utf8");
+  assert.match(dock, /const showCamera=[^\n]+security\.phase==="ready"[^\n]+privateCaptureAllowed/);
   assert.match(account, /testID="account-open-settings"[^\n]*router\.push\("\/settings"\)/);
   assert.equal((account.match(/router\.push\("\/settings"\)/g) ?? []).length, 1);
 });

@@ -1,19 +1,19 @@
 import {useEffect,useState} from "react";
-import {View} from "react-native";
+import {Pressable,View} from "react-native";
+import {Ionicons} from "@expo/vector-icons";
+import {SafeAreaView} from "react-native-safe-area-context";
 import {AppText as Text} from "./AppText";
 import {BrandHeading} from "./BrandHeading";
 import {ProfileAvatar} from "./ProfileAvatar";
-import {PublicPremiumProfileBadge} from "./PremiumProfileBadges";
+import {MembershipTierPill} from "./MembershipTierPill";
 import {sameAuthSessionToken} from "../../../lib/auth/mfa-core";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
-import {verifiedSocialCount} from "../src/native/socialProfileStats";
-import {studioOrange} from "../src/native/creatorStudioPhaseOne";
 import {useEntryTheme} from "../src/theme";
 
-type StudioIdentity = {owner: string; avatar: string|null; handle: string|null; followers: number|null};
-export function CreatorStudioIdentity({owner,name,role,tier,paid,active,compact}:{
-  owner:string;name:string;role:string;tier:string;paid:boolean;active:boolean;compact:boolean;
+type StudioIdentity = {owner:string;avatar:string|null};
+export function CreatorStudioIdentity({owner,name,tier,paid,active,section,onBack}:{
+  owner:string;name:string;tier:string;paid:boolean;active:boolean;section:"studio"|"reels";onBack:()=>void;
 }) {
   const theme=useEntryTheme();
   const [state,setState]=useState<StudioIdentity|null>(null);
@@ -35,41 +35,37 @@ export function CreatorStudioIdentity({owner,name,role,tier,paid,active,compact}
         if(before.error||session?.user.id!==owner||!session.access_token||controller.signal.aborted)return;
         const token=session.access_token;
         const auth="Bearer "+token;
-        const [identity,followers]=await Promise.allSettled([
-          supabase.from("profiles").select("id,username,avatar_url,avatar_moderation_status").eq("id",owner)
-            .setHeader("Authorization",auth).abortSignal(controller.signal).maybeSingle(),
-          role==="player"?supabase.rpc("get_follow_count",{p_target_type:"player",p_target_id:owner})
-            .setHeader("Authorization",auth).abortSignal(controller.signal):Promise.resolve(null),
-        ]);
+        const profile=await supabase.from("profiles").select("id,avatar_url,avatar_moderation_status").eq("id",owner)
+          .setHeader("Authorization",auth).abortSignal(controller.signal).maybeSingle();
         const after=await readWithDeadline(()=>supabase.auth.getSession());
         if(controller.signal.aborted||after.error||after.data.session?.user.id!==owner||!sameAuthSessionToken(token,after.data.session.access_token))return;
-        const profile=identity.status==="fulfilled"&&!identity.value.error&&identity.value.data?.id===owner?identity.value.data:null;
-        setState({owner,handle:typeof profile?.username==="string"&&/^[a-z0-9_]{3,20}$/i.test(profile.username)?profile.username:null,
-          avatar:profile?.avatar_moderation_status==="approved"&&typeof profile.avatar_url==="string"?profile.avatar_url:null,
-          followers:followers.status==="fulfilled"&&followers.value&&!followers.value.error?verifiedSocialCount(followers.value.data):null});
+        if(profile.error||profile.data?.id!==owner){
+          console.warn("Creator Studio could not read the verified profile photo.");
+          setState({owner,avatar:null});
+          return;
+        }
+        setState({owner,avatar:profile.data.avatar_moderation_status==="approved"&&typeof profile.data.avatar_url==="string"?profile.data.avatar_url:null});
       }catch{
-        if(!controller.signal.aborted)setState(null);
+        if(!controller.signal.aborted){
+          console.warn("Creator Studio profile photo request did not complete.");
+          setState({owner,avatar:null});
+        }
       }finally{clearTimeout(deadline);}
     })();
     return()=>{controller.abort();clearTimeout(deadline);subscription.unsubscribe();};
-  },[owner,role,active,revision]);
+  },[owner,active,revision]);
   const identity=active&&state?.owner===owner?state:null;
-  const ink=theme.dark?"#FFFFFF":"#111111", background=theme.dark?"#111111":"#FFFFFF";
-  return <View accessibilityLabel="Creator Studio identity" style={{backgroundColor:background,borderBottomWidth:2,borderColor:studioOrange,
-    paddingHorizontal:theme.spacing.lg,paddingVertical:compact?theme.spacing.sm:theme.spacing.md,gap:theme.spacing.sm,
-    alignItems:compact?"center":"flex-start",flexDirection:compact?"row":"column"}}>
-    <ProfileAvatar size={compact?40:64} url={identity?.avatar??null} name={name} identityPending={active&&!identity} />
-    <View style={{flexShrink:1,minWidth:0,gap:compact?2:5}}>
-      <BrandHeading accessibilityRole="header" size={compact?"section":"hero"} tone={ink} numberOfLines={2}>{name}</BrandHeading>
-      {identity?.handle?<Text style={{...theme.type.ui,color:ink}}>@{identity.handle}</Text>:null}
-      <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:theme.spacing.sm}}>
-        <Text accessibilityLabel="Current membership" style={{...theme.type.ui,color:ink,fontWeight:"800"}}>{paid&&tier==="premium"?"Premium":paid&&tier==="pro"?"Pro":"Free"}</Text>
-        {paid&&tier==="premium"?<PublicPremiumProfileBadge viewer={owner} profileId={owner} active={active}/>:null}
+  return <SafeAreaView edges={["top","left","right"]} style={{backgroundColor:theme.background,borderBottomWidth:2,borderBottomColor:theme.accent}}>
+    <View accessibilityLabel="Creator Studio workspace" style={{backgroundColor:theme.background,paddingHorizontal:theme.spacing.lg,paddingVertical:theme.spacing.xs,gap:theme.spacing.sm,alignItems:"center",flexDirection:"row"}}>
+      <Pressable accessibilityRole="button" accessibilityLabel={section==="reels"?"Back to Creator Studio":"Go back"} onPress={onBack} style={({pressed})=>({width:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:theme.radius.control,backgroundColor:pressed?theme.surface:theme.background})}>
+        <Ionicons name="chevron-back" size={22} color={theme.foreground}/>
+      </Pressable>
+      <ProfileAvatar size={36} url={identity?.avatar??null} name={name}/>
+      <View style={{flex:1,minWidth:0}}>
+        <Text accessibilityRole="header" numberOfLines={1} style={{...theme.type.caption,color:theme.muted}}>{section==="reels"?"Reels workspace":"Creator Studio"}</Text>
+        <BrandHeading size="section" tone={theme.foreground} numberOfLines={1}>{name}</BrandHeading>
       </View>
-      {identity&&identity.followers!==null?<View accessibilityLabel={identity.followers+" followers"} style={{alignItems:"flex-start",gap:3}}>
-        <BrandHeading size={compact?"section":"page"} tone={ink}>{identity.followers.toLocaleString()}</BrandHeading>
-        <Text style={{...theme.type.ui,color:ink}}>Followers</Text>
-      </View>:null}
+      <MembershipTierPill tier={tier} paid={paid}/>
     </View>
-  </View>;
+  </SafeAreaView>;
 }

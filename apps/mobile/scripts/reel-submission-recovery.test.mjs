@@ -93,7 +93,7 @@ test("legacy Reel links retain the exact post and route to Creator Studio withou
  assert.match(studio,/params\.section==="reels"\?"reels":"studio"/);
  assert.match(studio,/const canManageReels=\(nativeReelSubmissionsEnabled&&\(player\|\|\(active&&!offline&&creatorReelOwner===account\.user\.id\)\)\)\|\|\s*\(active&&!offline&&player&&pilotReelOwner===account\.user\.id\)/);
  assert.match(studio,/lazy\(async \(\) => \(\{ default: \(await import\("\.\/reel-submissions"\)\)\.ReelSubmissions \}\)\)/);
- assert.match(studio,/canManageReels&&section==="reels"\?<\>[\s\S]*?<Suspense [\s\S]*?<ReelSubmissions creatorOwner=\{creatorReelOwner\} pilotOwner=\{pilotReelOwner\}\/><\/Suspense>/);
+ assert.match(studio,/canManageReels&&section==="reels"\?<View[^>]*backgroundColor:t\.background[^>]*>[\s\S]*?<Suspense [\s\S]*?<ReelSubmissions creatorOwner=\{creatorReelOwner\} pilotOwner=\{pilotReelOwner\}\/><\/Suspense>/);
  assert.equal((studio.match(/<ReelSubmissions creatorOwner=\{creatorReelOwner\} pilotOwner=\{pilotReelOwner\}\/>/g)||[]).length,1);
  assert.match(native,/target=reelSourceHint\(params\.post\)/);
  assert.match(native,/account&&active&&!offline&&\(pilot\|\|\(nativeReelSubmissionsEnabled&&\(account\.user\.accountType==="player"\|\|account\.user\.id===creatorOwner\)\)\)\?<Panel[\s\S]*?selected=\{target\}/);
