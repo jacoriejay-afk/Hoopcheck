@@ -247,7 +247,8 @@
       "release/build-31-integrated-source": false,
       "fix/player-signup-current-team": false,
       "fix/web-onboarding-player-current-team": false,
-      "fix/native-30s-home-resume": false
+      "fix/native-30s-home-resume": false,
+      "fix/hoopfeed-web-photo-budget": false
     }
   }
 }
