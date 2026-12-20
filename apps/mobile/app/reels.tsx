@@ -20,7 +20,7 @@ export default function ReelsScreen() {
     : <ReelsUnavailable />;
 }
 
-/** Public, status-only pause: never mounts Feed or starts catalog/media reads. */
+/** Playback pause: never mounts Feed or starts catalog/media reads. */
 function ReelsUnavailable(){
   const router=useRouter(),theme=useEntryTheme(),{language}=useNativeLanguage();
   const goBack=()=>{if(router.canGoBack())router.back();else router.replace("/feed");};
@@ -29,7 +29,8 @@ function ReelsUnavailable(){
     <ScrollView testID="hoopreels-rollout-hold" style={{flex:1,backgroundColor:theme.background}}
     contentContainerStyle={{flexGrow:1,justifyContent:"center",alignItems:"center",gap:16,padding:24,paddingBottom:112}}>
     {Platform.OS==="web"?<BrandHeading accessibilityRole="header">HoopReels</BrandHeading>:null}
-    <Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>HoopReels playback isn’t available in this build yet.</Text>
+    <Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>Playback is paused. Open Creator Studio to check upload access or manage your Reels.</Text>
+    <Button onPress={()=>router.push("/account/creator-studio")}>Open Creator Studio</Button>
     <Button secondary onPress={goBack}>{router.canGoBack()?"Back":reelViewerText(language,"openFeed")}</Button>
   </ScrollView></View>;
 }

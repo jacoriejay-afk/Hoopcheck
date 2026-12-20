@@ -1,0 +1,23 @@
+name: Photo Story response fixture
+on:
+  pull_request:
+    paths:
+      - 'app/api/hoopfeed/moderate/route.ts'
+      - 'lib/hoopfeed/photo-story-ack.ts'
+      - 'scripts/test-photo-story-ack.mjs'
+      - '.github/workflows/photo-story-ack-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types --test scripts/test-photo-story-ack.mjs

@@ -14,7 +14,9 @@ import { Input, Button } from "../src/primitives";
 import { BrandLockup } from "../components/BrandLockup";
 import { Ionicons } from "@expo/vector-icons";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
-import {accountPickerKey,parseRememberedEmails,rememberEmail} from "../../../lib/auth/remembered-accounts";
+import {accountPickerKey,parseRememberedEmails} from "../../../lib/auth/remembered-accounts";
+import {rememberedEmailWrites} from "../src/native/rememberedEmailWrites";
+import {readWithDeadline} from "../src/native/readDeadline";
 import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
@@ -37,12 +39,13 @@ export default function SignInScreen() {
   function updateBusy(value: boolean) { inFlight.current = value; setBusy(value); }
   const [showPassword, setShowPassword] = useState(false);
   const [remember,setRemember]=useState(false),[accounts,setAccounts]=useState<string[]>([]);
+  const rememberedRead=useRef(0);
   const [formError, setFormError] = useState("");
   useEffect(()=>{
     const selected=takeSwitchEmail();
     if(selected){setEmail(selected);setRemember(true);}
   },[]);
-  useEffect(()=>{let active=true;void AsyncStorage.getItem(accountPickerKey).then(value=>{if(active)setAccounts(parseRememberedEmails(value));}).catch(()=>{});return()=>{active=false;};},[]);
+  useEffect(()=>{const request=++rememberedRead.current;void readWithDeadline(()=>AsyncStorage.getItem(accountPickerKey),2000).then(value=>{if(rememberedRead.current===request)setAccounts(parseRememberedEmails(value));}).catch(()=>{});return()=>{rememberedRead.current++;};},[]);
 
   async function signIn() {
     if (inFlight.current) return;
@@ -58,20 +61,27 @@ export default function SignInScreen() {
       const { data, error } = await supabase.auth.signInWithPassword({ email: signInEmail, password, ...(captchaToken ? { options: { captchaToken } } : {}) });
       if (error) throw error;
       if (!data.user) throw new Error("Sign-in did not return an account. Please try again.");
-      if(remember){try{await AsyncStorage.setItem(accountPickerKey,JSON.stringify(rememberEmail(parseRememberedEmails(await AsyncStorage.getItem(accountPickerKey)),email)));}catch{}}
+      const owner=data.user.id;
+      // Remembering an email is opt-in convenience, not a navigation gate.
+      // The shared write queue preserves ordering with a later Forget action.
+      if(remember)void rememberedEmailWrites.remember(AsyncStorage,signInEmail).catch(()=>{});
       stage = "profile";
-      const profile = data.user ? await supabase.from("profiles").select("username,account_type").eq("id", data.user.id).maybeSingle() : null;
-      recordFreshSignIn(data.user.id);
-      if (!profile?.error && profile?.data?.username?.trim() && await consumeSignupMembership(AsyncStorage, data.user.id)) {
-        const careerNext=profile.data.account_type==="player";
-        if(careerNext)await consumeCareerSignup(AsyncStorage,data.user.id);
-        const {data:{session}}=await supabase.auth.getSession();
+      const profile = await readWithDeadline(()=>supabase.from("profiles").select("username,account_type").eq("id",owner).maybeSingle(),8000);
+      recordFreshSignIn(owner);
+      const completeProfile=!profile?.error&&!!profile?.data?.username?.trim();
+      const careerNext=profile?.data?.account_type === "player";
+      // These optional, owner-keyed hints are independent. Bound reads only;
+      // a marker removal must settle before treating it as consumed.
+      const hintStore={getItem:(key:string)=>readWithDeadline(()=>AsyncStorage.getItem(key),2000),setItem:(key:string,value:string)=>AsyncStorage.setItem(key,value),removeItem:(key:string)=>AsyncStorage.removeItem(key)};
+      const [offer,career]=completeProfile?await Promise.all([consumeSignupMembership(hintStore,owner),careerNext?consumeCareerSignup(hintStore,owner):Promise.resolve(false)]):[false,false];
+      if (offer) {
+        const {data:{session}}=await readWithDeadline(()=>supabase.auth.getSession(),2000);
         if(session?.user.id!==data.user.id)return;
         const destination=takeDestination();
         if(destination)router.replace(destination as "/dashboard");
         else router.replace(signupMembershipRoute(careerNext));
-      } else if (!profile?.error && profile?.data?.account_type === "player" && profile.data.username?.trim() && await consumeCareerSignup(AsyncStorage, data.user.id)) {
-        const {data:{session}} = await supabase.auth.getSession();
+      } else if (career) {
+        const {data:{session}} = await readWithDeadline(()=>supabase.auth.getSession(),2000);
         if (session?.user.id !== data.user.id) return;
         const destination=takeDestination();
         router.replace(destination ? destination as "/dashboard" : {pathname:"/account/career-history",params:{setup:"1"}});
@@ -119,7 +129,7 @@ export default function SignInScreen() {
             <BrandHeading accessibilityRole="header" size="hero">{t("welcomeBack")}</BrandHeading>
             <Text style={styles.subtitle}>{t("signInSubtitle")}</Text>
             <LanguagePicker value={language} onChange={setGuestLanguage} disabled={busy}/>
-            {accounts.length>0?<View style={{gap:8}}><Text style={styles.label}>{t("chooseAccount")}</Text>{accounts.map(account=><Button secondary key={account} disabled={busy} onPress={()=>{setEmail(account);setPassword("");}}>{account}</Button>)}<Button secondary disabled={busy} onPress={()=>{setEmail("");setPassword("");setRemember(false);}}>{t("anotherAccount")}</Button><Button secondary disabled={busy} onPress={()=>{void AsyncStorage.removeItem(accountPickerKey).then(()=>{setAccounts([]);setRemember(false);}).catch(()=>Alert.alert(t("forgetError")));}}>{t("forgetAccounts")}</Button></View>:null}
+            {accounts.length>0?<View style={{gap:8}}><Text style={styles.label}>{t("chooseAccount")}</Text>{accounts.map(account=><Button secondary key={account} disabled={busy} onPress={()=>{setEmail(account);setPassword("");}}>{account}</Button>)}<Button secondary disabled={busy} onPress={()=>{setEmail("");setPassword("");setRemember(false);}}>{t("anotherAccount")}</Button><Button secondary disabled={busy} onPress={()=>{rememberedRead.current++;void rememberedEmailWrites.forget(AsyncStorage).then(()=>{setAccounts([]);setRemember(false);}).catch(()=>Alert.alert(t("forgetError")));}}>{t("forgetAccounts")}</Button></View>:null}
             <Text style={styles.label}>{t("email")}</Text>
             <View style={styles.field}>
               <Ionicons name="mail-outline" size={20} color={theme.accentSoft}/>

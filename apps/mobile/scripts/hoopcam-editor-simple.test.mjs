@@ -27,7 +27,7 @@ test("Video Next opens a review not an export; only explicit consent for the sam
  assert.match(video,/fitVideo\?"Fill screen":"Fit entire video"/);
  assert.match(video,/previewFailed=failedPreview===previewKey/);
  assert.match(video,/onFailure=\{\(\)=>setFailedPreview\(previewKey\)\}/);
- assert.match(video,/previewFailed\?<Pressable[^\n]+accessibilityLabel="Retry preview"[^\n]+setPreviewVersion/);
+ assert.match(video,/previewFailed\?<Pressable[^\n]+accessibilityLabel=\{ft\("Retry video"\)\}[^\n]+setPreviewVersion/);
  assert.match(video,/draftAction\("save"\)/);
 });
 test("Photo Next and draft remain separate and in the full preview editor",()=>{
