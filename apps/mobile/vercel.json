@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "draft/reel-private-intake-boundary": false,
+      "draft/hoopcam-photo-share-sheet": false,
       "fix/clear-cold-start-and-keep-warm-route": false,
       "fix/isolated-push-credential-v2": false,
       "fix/mobile-touch-avatar-f163": false,
