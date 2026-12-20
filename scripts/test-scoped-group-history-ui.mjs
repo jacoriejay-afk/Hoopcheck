@@ -14,3 +14,24 @@ test("history UI is separately default-off and tied to confirmed membership",()=
   assert.ok(!history.includes("dangerouslySetInnerHTML"));
  }
 });
+
+test("member feed opens the first authorized page directly, preserves exact comment links, and makes no club authorship claim",()=>{
+ for(const base of ["components","apps/mobile/components"]){
+  const source=readFileSync(new URL("../"+base+"/ScopedFanGroupHistory.tsx",import.meta.url),"utf8");
+  assert.match(source,/if\(!historyEnabled\|\|!membership\.member\)return null/);
+  assert.match(source,/membership\.directory,membership\.clubId,membership\.groupId,membership\.userId/);
+  assert.match(source,/if\(autoLoaded\.current[^\n]*\|\|requestedGroup\|\|requestedPost\|\|requestedComment\)return/);
+  assert.match(source,/autoLoaded\.current=true;\s*void load\(undefined,null\);/);
+  assert.match(source,/readExactScopedFanComment\(/);
+  assert.match(source,/row\.authorId===userId\?"You":"Member"/);
+  assert.doesNotMatch(source,/Official club|create_post|\.from\("profiles"\)/);
+  assert.match(source,/mode="member"/);
+ }
+});
+
+test("club actions stay orange without fabricating a club palette from a division",()=>{
+ const hero=readFileSync(new URL("../components/TeamProfileHero.tsx",import.meta.url),"utf8");
+ assert.match(hero,/const accent = "#FF5A1F"/);
+ assert.match(hero,/hc-team-hero-fan-link[^\n]+background:accent,color:"#17120F"/);
+ assert.doesNotMatch(hero,/background:[^\n]+gender === "womens"/);
+});

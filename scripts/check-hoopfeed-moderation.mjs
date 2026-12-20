@@ -12,7 +12,7 @@ const loadRoute = compileFunction(ts.transpileModule(route, {
 
 // Use the actual bounded screening implementation, never permissive stubs.
 const screeningModules = new Map();
-for (const name of ['content-origin','post-screening','trust-screening','visual-review','video-source-review']) {
+for (const name of ['content-origin','post-screening','trust-screening','visual-review','video-source-review','profile-pins']) {
   const source = readFileSync(new URL('../lib/hoopfeed/' + name + '.ts', import.meta.url), 'utf8');
   const exports = {};
   const fn = compileFunction(ts.transpileModule(source, {
