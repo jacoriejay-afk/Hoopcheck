@@ -42,7 +42,6 @@ export function decodeHomeTeamSnapshot(value: string | null, identity: HomeSnaps
 }
 
 export function canRenderSavedHomeTeams(mfaPhase: string, offline: boolean, hasAccount: boolean, accountError: string) {
-  if (mfaPhase === "challenge") return false;
-  if (offline) return mfaPhase === "ready" || mfaPhase === "loading" || mfaPhase === "error";
-  return mfaPhase !== "error" && (hasAccount || !accountError);
+  if (mfaPhase !== "ready" && mfaPhase !== "loading") return false;
+  return offline || hasAccount || !accountError;
 }

@@ -28,7 +28,8 @@ test("does not show even public snapshots on security challenge or online verifi
  assert.equal(canRenderSavedHomeTeams("error",false,false,""),false);
  assert.equal(canRenderSavedHomeTeams("ready",false,false,"Signed out"),false);
  assert.equal(canRenderSavedHomeTeams("loading",false,false,""),true);
- assert.equal(canRenderSavedHomeTeams("error",true,false,"Offline"),true);
+ assert.equal(canRenderSavedHomeTeams("error",true,false,"Offline"),false);
+ assert.equal(canRenderSavedHomeTeams("ready",true,false,"Offline"),true);
 });
 test("render fallback is owner/session-bound, cleared on sign-out, and never renders the loading placeholder over saved labels",()=>{
  const provider=readFileSync(new URL("../src/native/HomeCourtCache.tsx",import.meta.url),"utf8");
