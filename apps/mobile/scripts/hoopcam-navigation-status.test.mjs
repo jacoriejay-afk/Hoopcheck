@@ -39,7 +39,7 @@ test("Feed and dock both enter direct capture and interrupted launch remains pen
  assert.match(feed,/testID="feed-hoopcam"[^\n]+params:\{capture:"1",fromFeed:"1"\}/);
  assert.match(route,/<PrivateVideoCapture purpose="highlight" direct reelDraft=.*fromFeed=/);
  assert.match(screen,/if\(!direct\|\|directReady\|\|!accessVerified\|\|!routeFocused\|\|!foreground/);
- assert.match(screen,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\)\);\s*if\(!current\(epoch\)\)return "interrupted"/);
+ assert.match(screen,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\),undefined,controller\.signal\);\s*if\(!current\(epoch\)\)return "interrupted"/);
  assert.match(screen,/outcome!=="interrupted"\)setDirectReady\(true\)/);
 });
 
@@ -51,4 +51,10 @@ test("direct HoopCam never renders the standalone options screen",()=>{
  assert.doesNotMatch(direct,/draftAction|photoDraftAction|fromGallery|videoFromGallery/);
  assert.match(screen,/onOpenDrafts=\{direct\?reelDraft\?leaveCapture:openDrafts:undefined\}/);
  assert.match(screen,/if\(direct&&!privatePhoto.current&&!draft.current\)leaveCapture\(\)/);
+});
+
+test("cancelled Reel capture keeps the Studio fallback and stays video only",()=>{
+ const screen=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
+ assert.match(screen,/leaveCapture=\(\)=>\{focused\.current=false;setRouteFocused\(false\);interrupt\(\);if\(router\.canGoBack\(\)\)router\.back\(\);else router\.replace\(reelDraft\?"\/account\/creator-studio":/);
+ assert.match(screen,/<HoopCheckCamera key=\{open\} videoOnly=\{reelDraft\}/);
 });

@@ -64,9 +64,9 @@ test("HoopCam supports gallery replacement without discarding the prior media on
  assert.match(gallery,/purpose!=="highlight"/);
  assert.match(gallery,/await chooseHoopCamAsset\(\)/);
  assert.match(gallery,/if\(!selected\|\|!active\(\)\)return/);
- assert.match(gallery,/source\.copy\(temporary\)/);
+ assert.match(gallery,/await copyGalleryVideoForReview\(source,temporary,video\.size,copyAsync,copyActive,readCurrentOwnerToken\)/);
  assert.match(gallery,/video\.durationMs!>60000/);
- assert.ok(gallery.indexOf("await readCurrentOwnerToken();",gallery.indexOf("source.copy(temporary)"))<gallery.indexOf("retainVideo(temporary.uri)"));
+ assert.match(gallery,/const copyActive=\(\)=>active\(\)&&current\(copyEpoch\);[\s\S]*?readCurrentOwnerToken\)\|\|!copyActive\(\)\)return;[\s\S]*?retainVideo\(temporary\.uri\)/);
  assert.match(gallery,/if\(temporary&&!retained\)discardCameraFile\(temporary\.uri\)/);
  assert.doesNotMatch(gallery,/discardCameraFile\(selected\.uri\)|submit\(|\.upload\(/);
  assert.match(studio,/disabled=\{busy\|\|openingCamera\} onPress=\{onChoosePhoto\}/);

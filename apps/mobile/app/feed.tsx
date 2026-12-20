@@ -641,7 +641,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       !viewer.current.focused||postDestinationState(destination,destinationAccess)!=="ready")return;
     closePostTarget();
     if(destination==="feed"){openFeedComposer(request.media);return;}
-    if(destination==="story"){setInitialStoryId(undefined);setStoryOwner(uid);return;}
+    if(destination==="story"){
+      if(Platform.OS==="web"){setInitialStoryId(undefined);setStoryOwner(uid);return;}
+      cameraReturn.current=true;
+      router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1",story:"1"}});
+      return;
+    }
     router.push("/account/creator-studio");
   }
 

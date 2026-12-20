@@ -27,7 +27,8 @@ test("the native chooser starts the existing workflows without sending a request
  assert.match(choose,/postDestinationState\(destination,destinationAccess\)!=="ready"/);
  assert.match(choose,/closePostTarget\(\);/);
  assert.match(choose,/openFeedComposer\(request.media\)/);
- assert.match(choose,/setStoryOwner\(uid\)/);
+ assert.match(choose,/if\(Platform\.OS==="web"\)\{setInitialStoryId\(undefined\);setStoryOwner\(uid\);return;\}/);
+ assert.match(choose,/highlight-camera[\s\S]*story:"1"/);
  assert.match(choose,/router.push\("\/account\/creator-studio"\)/);
  assert.doesNotMatch(choose,/publish|upload|setDraft/);
 });

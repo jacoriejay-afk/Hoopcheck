@@ -93,8 +93,8 @@ The separate review-only registry candidate records explicit Reel-specific
 processing consent and a service-only inspection receipt, after matching the
 current staged object and rechecking account status. It leaves legacy Feed
 identity intact and never charges a second intake slot. Its registry is an
-internal reference, not a current viewing grant or publish decision. No active
-worker claims this type of receipt yet. Erasure must reconcile the receipt
+internal reference, not a current viewing grant or publish decision. A separate review-only worker can claim this type of receipt; no active
+production or hosted worker claims it. Erasure must reconcile the receipt
 before deleting the owner-linked draft, and a future worker must recheck
 withdrawal and media/version validity at every step.
 
@@ -159,3 +159,22 @@ held, exact owner reservation and replay, missing-object rejection,
 cross-account denial and withdrawal. There was no real Storage upload,
 worker processing, moderation, Mux call, catalog grant, provider cleanup or
 signed playback. No data, grants or flags changed in production.
+
+## Reviewed worker adapter, still held
+
+The direct worker candidate now has its own service-only state transitions,
+checks the exact inspected source and current rights/owner eligibility before
+new provider operations, and uses the same processing budget as Feed. The
+isolated adapter uses the existing private signed Mux worker behavior, with a
+distinct direct-provider identity. Resume/recovery does not replay an
+ambiguous provider write. Both SQL and adapter default disabled.
+
+The combined fixture decodes actual synthetic MP4 bytes and drives an injected
+provider to its review state; it creates no external upload, scan or playback.
+No hosted worker job, direct catalog publisher or full provider deletion
+is installed by this branch. The version-pinned Storage adapter is now
+implemented and uses complete exact-key listing and version-only removal;
+it is validated against injected Storage responses, not the hosted API. Keep the direct
+worker off until those gates, secure isolated provider binding and signed
+acceptance are independently verified. No fallback to the current/latest
+object or to a public Feed post.
