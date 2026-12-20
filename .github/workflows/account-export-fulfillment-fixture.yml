@@ -5,6 +5,19 @@ on:
       - 'supabase/candidates/account_export_fulfillment_review_only.sql'
       - 'supabase/tests/account_export_fulfillment_isolated.sql'
       - '.github/workflows/account-export-fulfillment-fixture.yml'
+      - 'scripts/fixtures/export/**'
+      - 'supabase/candidates/account_export_attendance_v2_review_only.sql'
+      - 'supabase/candidates/account_export_group_chat_v3_review_only.sql'
+      - 'supabase/candidates/account_export_chat_attachments_v4_review_only.sql'
+      - 'supabase/candidates/account_export_comment_checks_v5_review_only.sql'
+      - 'supabase/tests/account_export_attendance_v2_isolated.sql'
+      - 'supabase/tests/account_export_group_chat_v3_isolated.sql'
+      - 'supabase/tests/account_export_chat_attachments_v4_isolated.sql'
+      - 'supabase/tests/account_export_comment_checks_v5_isolated.sql'
+      - 'supabase/candidates/hoopchat_private_groups_review_only.sql'
+      - 'supabase/candidates/appstore_deletion_account_freeze.sql'
+      - 'supabase/migrations/20261118162456_opted_in_mfa_enforcement.sql'
+      - 'apps/mobile/src/native/accountExport.ts'
       - 'supabase/candidates/account_export_media_review_only.sql'
       - 'supabase/tests/account_export_media_isolated.sql'
       - 'lib/server/account-export-media.ts'
@@ -93,3 +106,21 @@ jobs:
         with:
           node-version: 22
       - run: node --experimental-strip-types --test scripts/test-account-export-media.mjs scripts/test-account-deletion-export-review.mjs scripts/test-account-export-worker-guard.mjs scripts/test-account-deletion-public-launch.mjs scripts/test-account-deletion-storage-catalog.mjs
+  signed-v5-local:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.event_name == 'pull_request' && github.event.repository.private == false
+    needs: fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: '2.84.2'
+      - name: Run synthetic signed V5 with ephemeral GoTrue, PostgREST, Storage
+        run: bash scripts/fixtures/export/run-v5-stack.sh
