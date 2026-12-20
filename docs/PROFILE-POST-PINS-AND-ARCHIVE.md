@@ -1,0 +1,7 @@
+# Permanent profile posts and a private archive
+
+An approved permanent HoopFeed post can appear on the author’s profile through the same membership, privacy, and block rules that already apply. A pin highlights the original post; it does not create a copy, broaden the audience, or keep a Story past its lifetime. Authorized profile readers mark pinned posts within the loaded page, while the chronological pagination cursor stays unchanged. Removing the pin leaves the original post in its normal place.
+
+**Not a private archive:** the existing `feed_post_archives` is explicitly an owner/viewer preference and does not hide the original post from other followers. Do not present it as an Instagram-style private archive, migrate old preference rows into global removal, or attempt client-only hiding.
+
+Before enabling a true private archive, establish one server-side owner-only visibility state covering all read paths (feeds, profiles, exact links, shared references, comments/counts, media URL minting, and Reel catalog/service-role paths). Reconcile signed media already issued and realtime/client cache invalidation. Verify authorized restore preserves original audience and current moderation, membership, blocks and erasure constraints without creating a new post or changing publication timestamps. Account export/deletion coverage and a signed two-account regression are prerequisites. This source change does not create or activate a private archive.

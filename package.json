@@ -43,7 +43,7 @@
     "test:player-market": "node --test scripts/test-player-market-policy.mjs scripts/test-player-market-request.mjs scripts/test-player-market-api.mjs scripts/test-player-market-transport.mjs scripts/test-player-market-presentation.mjs scripts/test-player-market-failure-receipts.mjs",
     "test:auth-captcha": "node --test scripts/test-auth-captcha-token.mjs",
     "test:native-captcha-handoff": "node --test scripts/test-native-captcha-handoff.mjs",
-    "prebuild": "node --test scripts/test-identity-status-session.mjs scripts/test-membership-session.mjs",
+    "prebuild": "node --test scripts/test-identity-status-session.mjs scripts/test-membership-session.mjs scripts/test-hoopfeed-web-photo-budget.mjs",
     "test:social1": "node --test scripts/test-social1-profile-counts.mjs",
     "test:season-derivation": "node --test scripts/test-season-derivation.mjs",
     "test:wikidata": "node --test scripts/test-wikidata-connector.mjs",
