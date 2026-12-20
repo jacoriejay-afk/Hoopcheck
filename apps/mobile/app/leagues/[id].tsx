@@ -1,3 +1,5 @@
+import { directoryLeagueFacts, directoryWebsite } from "../../../../lib/directory/profile-facts";
+import { openDirectoryWebsite } from "../../src/native/openDirectoryWebsite";
 import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
@@ -24,7 +26,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../src/lib/supabase";
 
 type ReviewSummary = { id: string; overall_rating: number | null; title: string | null; body: string | null; created_at: string; player_season: string | null; is_anonymous: boolean };
-type League = { id: string; name: string; country: string | null; level: string | null; season: string | null; logo_url: string | null };
+type League = { id: string; name: string; country: string | null; level: string | null; season: string | null; logo_url: string | null; website?: string | null };
 
 export default function LeagueDetailScreen() {
   const headerInset = useDetailHeaderInset();
@@ -88,7 +90,7 @@ export default function LeagueDetailScreen() {
     async function load() {
       setLoading(true);
       if (!id) { setError(true); setLoading(false); return; }
-      const { data, error: queryError } = await read(`leagues:profile:${id}`, () => supabase.from("leagues").select("id,name,country,level,season,logo_url").eq("id", id).eq("active", true).eq("basketball_type", "mens").maybeSingle());
+      const { data, error: queryError } = await read(`leagues:profile:${id}`, () => supabase.from("leagues").select("id,name,country,level,season,logo_url,website").eq("id", id).eq("active", true).eq("basketball_type", "mens").maybeSingle());
       if (!alive) return;
       if (queryError || !data) { setError(true); setLeague(null); } else { setError(false); setLeague(data as League); }
       setLoading(false);
@@ -100,6 +102,7 @@ export default function LeagueDetailScreen() {
 
 
   const currentLeague = visibleDirectoryDetail(id, league, error);
+  const website=directoryWebsite(currentLeague?.website);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
       <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: 12 + headerInset, paddingBottom: 100 }]}>
@@ -110,7 +113,8 @@ export default function LeagueDetailScreen() {
           <View style={styles.empty}><Text style={styles.title}>League unavailable</Text><Text style={styles.body}>This league may have been removed or is not currently listed.</Text></View>
         ) : (
           <>
-            <DetailFacts label="League details" facts={[{label:"Competition level",value:currentLeague.level},{label:"Season",value:currentLeague.season},{label:"Country",value:currentLeague.country}]} />
+            <DetailFacts label="League details" facts={directoryLeagueFacts(currentLeague)} />
+            {website ? <Button secondary onPress={()=>void openDirectoryWebsite(website)}>Open website</Button> : null}
             <NativeWatchButton targetType="league" targetId={currentLeague.id} />
             <EntitySchedule scope={{ kind: "league", name: currentLeague.name, country: currentLeague.country }} side="mens" refresh={refreshId} />
             <LeagueStandings key={currentLeague.id} id={currentLeague.id} season={currentLeague.season} side="mens" />
