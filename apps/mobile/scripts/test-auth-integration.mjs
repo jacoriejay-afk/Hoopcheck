@@ -63,6 +63,11 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
   Stack.Screen = "Screen";
   const imports = name => {
     if (name.endsWith("/native/readDeadline")) return { readWithDeadline: async read=>read() };
+    if (name.endsWith("/native/rememberedEmailWrites")) return compile("src/native/rememberedEmailWrites.ts", dependency=>{
+      if(dependency==="./readDeadline.ts")return {readWithDeadline:async read=>read()};
+      if(dependency.endsWith("/lib/auth/remembered-accounts.ts"))return compile("../../lib/auth/remembered-accounts.ts",child=>{throw Error("Unexpected remembered email dependency "+child);});
+      throw Error("Unexpected remembered email write dependency "+dependency);
+    });
     if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f, useContext: () => showGuestWelcome };
     if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: appState, DeviceEventEmitter: { emit: (name,event) => calls.foregroundReturns.push([name,event]) }, Linking: { addEventListener: (_event, listener) => { linkListeners.add(listener); return { remove: () => linkListeners.delete(listener) }; } }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useNavigationContainerRef: () => navigation, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
@@ -260,6 +265,7 @@ test("remembering an account is opt-in and stores only the normalized email afte
   const storage = new Map();
   const f = screen("app/sign-in.tsx",{state:[" Player@Example.com ","password",false,false,true],careerStorage:storage,supabase:{...profile("player"),auth:{signInWithPassword:async()=>({data:{user:{id:"user"}},error:null})}}});
   await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
+  await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(JSON.parse(storage.get("hoopcheck.remembered-emails.v1")),["player@example.com"]);
   const rejected = screen("app/sign-in.tsx",{state:["other@example.com","password",false,false,true],careerStorage:storage,supabase:{auth:{signInWithPassword:async()=>({error:new Error("Rejected")})}}});
   await rejected.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
