@@ -12,7 +12,9 @@ test("Home and Profile reserve the full dock, profile circle, safe area and 16pt
 test("Home fixtures and My Teams stay on real followed rows; one team occupies full width",()=>{
   const source=read("../components/HomeCourtside.tsx");
   assert.ok(source.indexOf('title="The Brief"')<source.indexOf('title="From HoopFeed"'));
-  assert.ok(source.indexOf('title="From HoopFeed"')<source.indexOf('testID="home-my-teams"'));
+  assert.match(source,/const teamsRail=<View[^\n]+testID="home-my-teams"/);
+  const verifiedReturn=source.slice(source.indexOf('return <View style={{gap:12,marginBottom:8}}>'));
+  assert.ok(verifiedReturn.indexOf('title="From HoopFeed"')>=0&&verifiedReturn.indexOf('title="From HoopFeed"')<verifiedReturn.indexOf("{teamsRail}"));
   assert.match(source,/get_public_follow_list/);
   assert.match(source,/followed\.has\(game\.team_id\)/);
   assert.match(source,/game\.opponent_team_id===team\.target_id/);

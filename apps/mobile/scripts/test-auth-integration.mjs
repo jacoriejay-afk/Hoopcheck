@@ -42,7 +42,7 @@ function destinationFixture() {
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
 function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, now } = {}) {
-  const calls = { push: [], replace: [], reset: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
+  const calls = { push: [], replace: [], reset: [], foregroundReturns: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   const stateListeners = new Set();
   const linkListeners = new Set();
@@ -64,7 +64,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
   const imports = name => {
     if (name.endsWith("/native/readDeadline")) return { readWithDeadline: async read=>read() };
     if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f, useContext: () => showGuestWelcome };
-    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: appState, Linking: { addEventListener: (_event, listener) => { linkListeners.add(listener); return { remove: () => linkListeners.delete(listener) }; } }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
+    if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: appState, DeviceEventEmitter: { emit: (name,event) => calls.foregroundReturns.push([name,event]) }, Linking: { addEventListener: (_event, listener) => { linkListeners.add(listener); return { remove: () => linkListeners.delete(listener) }; } }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useNavigationContainerRef: () => navigation, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
     if (name === "expo-linking") return { createURL: p => `hoopcheck://${p}`, openURL: async url => calls.oauthUrls.push(url) };
     if (name === "expo-font") return { useFonts: () => [fontsLoaded, null] };
@@ -111,7 +111,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/supabase")) return { supabase, supabaseConfigurationError: configurationError };
     if (name.endsWith("/native/deepLinks")) return nativeLinks();
     if (name.endsWith("/native/reviewBack")) return compile("src/native/reviewBack.ts", dependency => { throw Error("Unexpected review Back dependency "+dependency); });
-    if (name.endsWith("/native/foregroundHomeReset")) return compile("src/native/foregroundHomeReset.ts", dependency => { throw Error("Unexpected resume dependency "+dependency); });
+    if (name.endsWith("/native/foregroundReturn")) return compile("src/native/foregroundReturn.ts", dependency => { throw Error("Unexpected resume dependency "+dependency); });
     if (name.endsWith("/native/feedDetailNavigation")) return compile("src/native/feedDetailNavigation.ts",dependency=>{throw Error("Unexpected feed detail dependency "+dependency);});
     if (name.endsWith("/native/secondaryChrome")) return compile("src/native/secondaryChrome.ts", dependency => { throw new Error("Unexpected secondary chrome dependency " + dependency); });
     if (name.endsWith("/native/recoveryEmail")) return compile("src/native/recoveryEmail.ts", require);
@@ -366,32 +366,34 @@ test("cold native launch restores only the current owner’s primary feed, after
   }
 });
 
-test("after 30 seconds away native browsing returns Home without overwriting an incoming link", async () => {
+test("native warm windows notify without resetting navigation, and incoming links win", async () => {
   const state = [{ready:true,userId:"first",error:null}];
   const resumeStorage = new Map([["hoopcheck:last-primary-route:first","/feed"]]);
-  let clock = Date.UTC(2026,11,19);
+  let clock = new Date(2026,11,19,9).getTime();
   const options = {state,resumeStorage,now:()=>clock};
   const warm = screen("app/_layout.tsx",{...options,segments:["feed"]});
   warm.effects.forEach(effect=>effect());
-  warm.appState("background");
-  clock += 29_999;
-  warm.appState("active");
-  warm.advanceFrame();warm.advanceFrame();
-  assert.deepEqual(warm.calls.reset,[]);
-  warm.appState("background");
-  clock += 30_000;
+  for (const [absence,window] of [[2*60_000,"short"],[5*60_000+1,"medium"],[6*60*60_000,"long"]]) {
+    warm.appState("background");
+    clock += absence;
+    warm.appState("active");
+    warm.advanceFrame();warm.advanceFrame();
+    assert.equal(warm.calls.foregroundReturns.at(-1)[0],"hoopcheck:foreground-return");
+    assert.equal(warm.calls.foregroundReturns.at(-1)[1].window,window);
+    assert.equal(warm.calls.foregroundReturns.at(-1)[1].owner,"first");
+    assert.deepEqual(warm.calls.reset,[]);
+    assert.deepEqual(warm.calls.replace,[]);
+    assert.deepEqual(warm.calls.push,[]);
+  }
+  assert.equal(warm.calls.foregroundReturns.length,3);
+  warm.appState("background");clock+=6*60_000;warm.appState("active");
+  warm.advanceFrame();warm.incomingLink();warm.advanceFrame();
+  assert.equal(warm.calls.foregroundReturns.length,3,"a late link cancels deferred revalidation, not the navigation stack");
+  assert.deepEqual([...resumeStorage],[["hoopcheck:last-primary-route:first","/feed"]]);
   const cold = screen("app/_layout.tsx",{...options,segments:["index"]});
   cold.effects.at(-3)();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(cold.calls.replace,["/dashboard"]);
-  warm.appState("active");
-  warm.advanceFrame();warm.advanceFrame();
-  const home={ index:0, routes:[{name:"dashboard"}] };
-  assert.deepEqual(warm.calls.reset,[home]);
-  assert.equal(resumeStorage.has("hoopcheck:last-background:first"),false);
-  warm.appState("background");clock+=30_001;warm.appState("active");
-  warm.advanceFrame();warm.incomingLink();warm.advanceFrame();
-  assert.deepEqual(warm.calls.reset,[home],"a warm incoming link cancels even a scheduled reset");
+  assert.deepEqual(cold.calls.replace,["/feed"]);
 });
 
 test("an explicit destination arriving during the saved-route read wins the launch", async () => {

@@ -2,7 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
-      "fix/native-story-video-expiry-resume": false,
+      "draft/build-31-device-fixes-integration": false,
       "fix/final-device-feedback-dec19": false,
       "fix/native-appwide-loading-critical-path": false,
       "integration/build30-release-corrections": false,
@@ -250,7 +250,14 @@
       "fix/web-onboarding-player-current-team": false,
       "fix/native-30s-home-resume": false,
       "fix/hoopfeed-web-photo-budget": false,
-      "draft/build-31-device-fixes-integration": false
+      "fix/native-story-video-expiry-resume": false,
+      "qa/story-video-audio-rejection-fixture": false,
+      "fix/hoopfeed-fullscreen-playback": false,
+      "fix/open-choreography-mark-curtain": false,
+      "fix/hoopcam-contextual-permission-recovery": false,
+      "fix/native-home-local-team-continuity": false,
+      "fix/native-comment-draft-continuity": false,
+      "fix/native-warm-return-choreography": false
     }
   }
 }

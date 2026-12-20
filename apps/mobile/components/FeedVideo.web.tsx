@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 // Expo Video's SDK 54 web replace() calls HTMLMediaElement.play() without handling
 // its promise. Navigation/source renewal can then cause unhandled AbortErrors.
 // Keep the web lifecycle explicit; iOS uses the separately verified native player.
-export function FeedVideo({ uri, enabled, loop, onFailure, height, previewVolume=1 }: { editingOverlay?:boolean;previewVolume?:number;height: number; uri: string | null; enabled: boolean; loop: boolean; onFailure: () => void }) {
+export function FeedVideo({ uri, enabled, loop, onFailure, height, previewVolume=1 }: { editingOverlay?:boolean;previewVolume?:number;height: number; uri: string | null; enabled: boolean; loop: boolean; autoplay?: boolean; onFailure: () => void; hoopFeedPlayer?: boolean }) {
   const element = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = element.current;

@@ -1,3 +1,4 @@
+import { capturePermissionAction } from "../src/native/capturePermissionAction";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import { useMotionSetting } from "../src/motion/Provider";
 import { motion } from "../src/motion/config";
@@ -81,7 +82,10 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
   const seconds=(key:CameraEditorKey,value:number)=>ct(key).replace("{seconds}",new Intl.NumberFormat(language,{useGrouping:false}).format(value));
   const [permission,requestPermission,getPermission] = useCameraPermissions();
-  const [microphone,requestMicrophone] = useMicrophonePermissions();
+  const [microphone,requestMicrophone,getMicrophone] = useMicrophonePermissions();
+  const cameraPermissionAction=capturePermissionAction(permission),micPermissionAction=capturePermissionAction(microphone);
+  const cameraPermissionRequest=useRef(false);
+  const [cameraPermissionPending,setCameraPermissionPending]=useState(false);
   const [facing,setFacing] = useState<CameraType>("back");
   const fixedMode:CameraMode|null=verification||videoOnly?"video":photoOnly?"picture":null;
   const [mode,setMode] = useState<CameraMode>(fixedMode??"picture");
@@ -179,7 +183,10 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     const subscription=AppState.addEventListener("change",state=>{
       if(!alive.current||closing.current)return;
       if(state==="active"){
-        if(needsPreviewRecovery.current)void getPermission().catch(()=>{});
+        if(needsPreviewRecovery.current){
+          void getPermission().catch(()=>{});
+          if(!photoOnly)void getMicrophone().catch(()=>{});
+        }
         resumePreview();return;
       }
       if(state!=="background"&&state!=="inactive")return;
@@ -205,7 +212,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       recordingLease.current?.requestStop(true);
       recordingLease.current?.finish();recordingLease.current=null;
     };
-  },[cancel,getPermission,resumePreview,returnToPhoto,stop,verification]);
+  },[cancel,getMicrophone,getPermission,photoOnly,resumePreview,returnToPhoto,stop,verification]);
   useFocusEffect(useCallback(()=>()=>{if(alive.current)cancel();},[cancel]));
   useEffect(()=>{
     if(!permission?.granted||suspended||galleryPicking)return;
@@ -363,9 +370,22 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     gesture.locked=true;held.current=false;setRecordLocked(true);feedback();
   }
   function flip(){if(captureLock.current.isLocked()||audioRequest.current||closing.current||shutter.current.pending)return;resetPreview();setZoom(0);setFlash("off");setTorch(false);setFacing(f=>f==="back"?"front":"back");}
+  async function openPermissionSettings(){
+    try {await Linking.openSettings();}
+    catch {if(alive.current&&!closing.current)setMessage(ct("cameraSettingsFailed"));}
+  }
+  async function allowCamera(){
+    if(!alive.current||closing.current||cameraPermissionRequest.current||AppState.currentState!=="active"||cameraPermissionAction!=="request")return;
+    cameraPermissionRequest.current=true;setCameraPermissionPending(true);
+    try {await requestPermission();}
+    catch {if(alive.current&&!closing.current)setMessage(ct("cameraPermissionFailed"));}
+    finally {cameraPermissionRequest.current=false;if(alive.current&&!closing.current)setCameraPermissionPending(false);}
+  }
   async function toggleAudio(){
     if(!alive.current||captureLock.current.isLocked()||audioRequest.current||closing.current)return;
     if(audio){setAudio(false);return;}
+    if(micPermissionAction==="settings"){setMessage(ct("microphoneDenied"));return;}
+    if(micPermissionAction==="wait")return;
     audioRequest.current=true;setAudioPending(true);
     try {const allowed=microphone?.granted?microphone:await requestMicrophone();if(!alive.current||closing.current)return;setAudio(allowed.granted);if(!allowed.granted)setMessage(ct("microphoneDenied"));else setMessage("");}
     catch {if(alive.current&&!closing.current)setMessage(ct("microphoneUnavailable"));}
@@ -378,8 +398,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       {!permission?.granted ? <SafeAreaView style={{flex:1}}><ScrollView contentContainerStyle={{flexGrow:1,padding:24,justifyContent:"center",gap:14,direction:nativeDirection(language)}}>
         <Text accessibilityRole="header" style={{color:"#fff",fontSize:24,fontWeight:"900"}}>{verification?socialAccessText(language,"verificationCamera"):"HoopCam"}</Text>
         <Text style={{color:"#fff",fontSize:17}}>{ct("permissionIntro")}</Text>
-        <CameraControl label={ct("allowCamera")} disabled={!permission} onPress={()=>{void requestPermission().catch(()=>{if(alive.current)setMessage(ct("cameraPermissionFailed"));});}} />
-        {permission&&!permission.canAskAgain?<CameraControl label={ct("deviceSettings")} onPress={()=>{void Linking.openSettings().catch(()=>{if(alive.current)setMessage(ct("cameraSettingsFailed"));});}} />:null}
+        {cameraPermissionAction==="settings"?<CameraControl label={ct("deviceSettings")} onPress={()=>void openPermissionSettings()}/>:<CameraControl label={ct("allowCamera")} disabled={cameraPermissionAction!=="request"||cameraPermissionPending} onPress={()=>void allowCamera()}/>}
         {galleryEnabled?<CameraControl label={messagingCopy(language).photos} disabled={busy} onPress={()=>void pickFromGallery()}/>:null}
         <CameraControl label={ct("closeCamera")} onPress={cancel}/>
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
@@ -426,6 +445,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
             </Pressable><View accessible={false} pointerEvents="none" style={{width:96,alignItems:"flex-start",paddingLeft:12}}>{combined&&(recording||pendingVideo)?<Ionicons name={recordLocked?"lock-closed-outline":"lock-open-outline"} color={recordLocked?tokens.brand.orange:"#fff"} size={23}/>:null}</View></View>
             {recording?<Text accessibilityLiveRegion="polite" style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:10,paddingVertical:5}}>{ct("recordingStatus")}</Text>:null}
             {previewFailed?<CameraControl label={nativeFeatureText(language,"Try again")} onPress={()=>{endShutter(true);resetPreview();}} disabled={busy}/>:null}
+            {!photoOnly&&micPermissionAction==="settings"&&message===ct("microphoneDenied")?<CameraControl label={ct("deviceSettings")} onPress={()=>void openPermissionSettings()} disabled={busy||pendingVideo}/>:null}
             {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff",textAlign:"center",backgroundColor:"#000b",padding:8,borderRadius:12}}>{message}</Text>:null}
           </View>
         </SafeAreaView>

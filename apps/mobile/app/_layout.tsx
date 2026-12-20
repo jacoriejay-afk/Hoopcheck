@@ -16,7 +16,7 @@ import { hasPendingDestination, rememberDestination, takeDestination } from "../
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as SplashScreen from "expo-splash-screen";
-import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { AppState, DeviceEventEmitter, Linking, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { StartupWelcomeContext } from "../src/native/startupWelcome";
 import { startSplashHandoff } from "../src/native/startupSplash";
 import { DevicePreferences } from "../src/native/preferences";
@@ -40,9 +40,9 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { backgroundTimestampKey, createForegroundHomeReset, foregroundHomeResetSuspended, isRestorablePrimaryRoute, primaryRouteAfterColdStart, sameForegroundHomeScope } from "../src/native/foregroundHomeReset";
+import { createForegroundReturn, FOREGROUND_RETURN_EVENT, isRestorablePrimaryRoute, primaryRouteAfterColdStart, sameForegroundScope } from "../src/native/foregroundReturn";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
-import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
+import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
@@ -73,7 +73,6 @@ const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "
 
 function RootLayout() {
   const router = useRouter();
-  const navigation = useNavigationContainerRef();
   const segments = useSegments();
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
@@ -110,40 +109,29 @@ function RootLayout() {
   }, [pathname, resumeParamsKey, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
   useEffect(() => {
     if (Platform.OS === "web") return;
-    let backgroundOwner: string | null = null;
-    let cancelReset: (() => void) | undefined;
-    const resetEpisode=createForegroundHomeReset();
-    const snapshot=()=>({...resumeState.current, blocked:hasPendingDestination()||foregroundHomeResetSuspended()});
+    let cancelRefresh: (() => void) | undefined;
+    const classifyReturn = createForegroundReturn();
+    const snapshot = () => ({ ...resumeState.current, blocked: hasPendingDestination() });
     const inbound = Linking.addEventListener("url", () => {
-      // Expo Router owns the link. Cancel even if it targets the same pathname.
-      resumeState.current = {...resumeState.current, routeVersion:resumeState.current.routeVersion+1};
-      cancelReset?.();
+      // Expo Router alone owns link delivery. A return must not disturb the stack.
+      resumeState.current = { ...resumeState.current, routeVersion: resumeState.current.routeVersion + 1 };
+      cancelRefresh?.();
     });
     const subscription = AppState.addEventListener("change", state => {
+      if (state === "background" || state === "inactive") cancelRefresh?.();
       const current = snapshot();
-      const now = Date.now();
-      const shouldReset = resetEpisode(state, now, current);
-      if (state === "background" && !backgroundOwner) {
-        cancelReset?.();
-        if(current.owner && !current.blocked) {
-          backgroundOwner = current.owner;
-          void AsyncStorage.setItem(backgroundTimestampKey(backgroundOwner), String(now)).catch(() => {});
+      const event = classifyReturn(state, Date.now(), current);
+      if (!event) return;
+      // Present the existing screen immediately; optional quiet revalidation
+      // happens only after native navigation and incoming intents have settled.
+      cancelRefresh = afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
+        if (AppState.currentState === "active" && sameForegroundScope(current, snapshot())) {
+          DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
         }
-      } else if (state === "active" && backgroundOwner) {
-        void AsyncStorage.removeItem(backgroundTimestampKey(backgroundOwner)).catch(() => {});
-        backgroundOwner = null;
-      }
-      if (shouldReset) {
-        // Let the normal link/navigation update commit first; don't replay startup.
-        cancelReset = afterStartupFrame(requestAnimationFrame,cancelAnimationFrame,() => {
-          if (AppState.currentState !== "active" || !sameForegroundHomeScope(current,snapshot()) ||
-              !navigation.isReady() || !navigation.getRootState()?.routeNames.includes("dashboard")) return;
-          navigation.resetRoot({ index:0, routes:[{name:"dashboard"}] });
-        });
-      }
+      });
     });
-    return () => { cancelReset?.(); inbound.remove(); subscription.remove(); };
-  }, [navigation]);
+    return () => { cancelRefresh?.(); inbound.remove(); subscription.remove(); };
+  }, []);
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(
@@ -169,15 +157,10 @@ function RootLayout() {
     // Resume a primary surface only. Never retain a post ID, a search, or a draft.
     let current = true;
     const key = "hoopcheck:last-primary-route:" + session.userId;
-    const activityKey = backgroundTimestampKey(session.userId);
-    void Promise.all([
-      readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null),
-      readWithDeadline(() => AsyncStorage.getItem(activityKey), 750).catch(() => null),
-    ]).then(([saved, backgrounded]) => {
+    void readWithDeadline(() => AsyncStorage.getItem(key), 750).catch(() => null).then(saved => {
       if (!current) return;
       const destination = takeDestination();
-      void AsyncStorage.removeItem(activityKey).catch(() => {});
-      router.replace((destination ?? primaryRouteAfterColdStart(saved, backgrounded, Date.now())) as "/dashboard");
+      router.replace((destination ?? primaryRouteAfterColdStart(saved)) as "/dashboard");
     });
     return () => { current = false; };
   }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
