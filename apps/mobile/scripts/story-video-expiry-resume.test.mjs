@@ -19,3 +19,22 @@ test("native player resume listener checks authoritative Story expiry before cal
    assert.deepEqual(calls,[want]);
  }
 });
+
+test("native end event cannot advance an expired, paused, background, or malformed Story", () => {
+ const callback = source.match(/const end=player\.addListener\("playToEnd",\(\)=>(\{[^\n]+\})\);/)?.[1];
+ const expiryHelper = playback.match(/export function storyExpiryRemaining\(expiresAt:string,now:number\) \{([\s\S]*?)\n\}/)?.[1];
+ assert.ok(callback && expiryHelper);
+ const onEndEvent = new Function("latest", "AppState", "Date", "storyExpiryRemaining", callback);
+ const remaining = new Function("expiresAt", "now", expiryHelper);
+ const expiresAt = "2026-12-19T19:30:00.000Z";
+ const t = Date.parse(expiresAt);
+ for (const [now,state,playing,deadline,want] of [
+   [t-1,"active",true,expiresAt,1], [t,"active",true,expiresAt,0],
+   [t+1,"active",true,expiresAt,0], [t-1,"background",true,expiresAt,0],
+   [t-1,"active",false,expiresAt,0], [t-1,"active",true,"invalid",0],
+ ]) {
+   let advances=0;
+   onEndEvent({current:{playing,expiresAt:deadline,onEnd:()=>advances++}}, {currentState:state}, {now:()=>now}, remaining);
+   assert.equal(advances,want);
+ }
+});

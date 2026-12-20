@@ -2,6 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/native-story-video-expiry-resume": false,
       "fix/final-device-feedback-dec19": false,
       "fix/native-appwide-loading-critical-path": false,
       "integration/build30-release-corrections": false,
@@ -17,15 +18,6 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
-      "fix/native-story-video-expiry-resume": false,
-      "fix/native-profile-picker-settings-organization": false,
-      "fix/directory-division-fact-parity": false,
-      "fix/native-feed-retap-touch-feedback": false,
-      "fix/polish-existing-readable-accent-tokens": false,
-      "fix/google-womens-league-discovery": false,
-      "fix/native-30s-home-resume": false,
-      "fix/player-career-spotlight-prompt": false,
-      "fix/permanent-profile-pins": false,
       "fix/analytics-minimize-existing-web-page-view": false,
       "fix/flat-and-scoped-hoopfeed-comment-replies": false,
       "fix/native-reels-current-playback-grant": false,
@@ -243,7 +235,21 @@
       "perf/flagship-speed-foundation": false,
       "fix/hoopgroups-role-posting": false,
       "feature/hoopgroups-photo-evidence-review": false,
-      "fix/hoopreels-pilot-read-preflight": false
+      "fix/hoopreels-pilot-read-preflight": false,
+      "fix/native-home-profile-front-page": false,
+      "fix/native-profile-picker-settings-organization": false,
+      "fix/polish-existing-readable-accent-tokens": false,
+      "fix/native-feed-retap-touch-feedback": false,
+      "fix/fan-group-private-community-feed": false,
+      "fix/google-womens-league-discovery": false,
+      "fix/player-career-spotlight-prompt": false,
+      "fix/permanent-profile-pins": false,
+      "fix/directory-division-fact-parity": false,
+      "release/build-31-integrated-source": false,
+      "fix/player-signup-current-team": false,
+      "fix/web-onboarding-player-current-team": false,
+      "fix/native-30s-home-resume": false,
+      "fix/hoopfeed-web-photo-budget": false
     }
   }
 }
