@@ -5,7 +5,7 @@ import Link from "next/link";
 import AuthPasswordField from "../../components/AuthPasswordField";
 import { stringFromBase64URL } from "@supabase/ssr";
 import { takeRecoveryCodeVerifier, takeRecoveryEntry } from "../../lib/supabase";
-import { recoveryLink } from "../../lib/auth/password-recovery";
+import { recoveryLink, recoveryPasswordRetryMessage } from "../../lib/auth/password-recovery";
 import { createBrowserRecoveryClient } from "../../lib/auth/browser-recovery";
 
 const invalidLinkMessage = "This recovery link is invalid, expired, or already used. Request a fresh password reset email.";
@@ -133,7 +133,14 @@ export default function ResetPasswordPage() {
       if (updateError) {
         const { data } = await auth.getSession();
         const current = recoveryIdentity(data.session);
-        if (current?.id === identity.id && current.owner === identity.owner) throw updateError;
+        if (current?.id === identity.id && current.owner === identity.owner) {
+          const retry = recoveryPasswordRetryMessage(updateError);
+          if (retry) {
+            setError(retry);
+            return;
+          }
+          throw updateError;
+        }
         recoverySession.current = null;
         setReady(false);
         throw new Error("Your recovery session ended. Request a fresh password reset email.");
