@@ -56,7 +56,7 @@ test("Home excludes unknown kickoffs and avoids old score panels when no active 
     fixture("invalid", "live", "unknown"),
     fixture("future-final", "final", "2026-11-24T18:00:00Z"),
   ], now), []);
-  assert.match(home, /No upcoming fixtures from your followed teams/);
+  assert.match(home, /!previewGames\.length\?<HomePanelMessage[^\n]+title="No upcoming fixtures" detail="Games from teams you follow will show here\."/);
   assert.match(home, /GameFixtureCard game=\{game\}/);
 });
 
@@ -75,7 +75,7 @@ test("Home offers quick access and keeps Search directories without changing dir
 
 test("Eligible HoopFeed empty state is actionable and preserves membership gating", () => {
   assert.match(home, /No community posts yet/);
-  assert.match(home, /!feedAccess\?<Text/);
+  assert.match(home, /!feedAccess\?<HomePanelMessage[^\n]+detail="Community posts require an eligible membership\."/);
   assert.match(home, /cta=\{feedAccess\?"Open HoopFeed":undefined\} onPress=\{\(\)=>router\.push\("\/feed"\)\}/);
 });
 

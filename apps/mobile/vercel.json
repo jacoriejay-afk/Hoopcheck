@@ -277,7 +277,15 @@
       "draft/creator-studio-office-phase-one": false,
       "draft/follower-alert-backend": false,
       "fix/isolated-acceptance-worker-bindings": false,
-      "fix/contact-request-alert-confirmation": false
+      "fix/hoopcam-preview-foreground-resume": false,
+      "draft/build31-recovery-password-retry": false,
+      "fix/story-direct-open-parallel-reads": false,
+      "draft/build31-market-membership-recheck": false,
+      "draft/hoopcam-single-shutter": false,
+      "fix/contact-request-alert-confirmation": false,
+      "fix/build31-native-back-and-home-login": false,
+      "fix/home-courtside-presentable": false,
+      "integrate/build31-interaction-corrections": false
     }
   }
 }
