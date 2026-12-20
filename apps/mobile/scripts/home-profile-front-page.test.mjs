@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {test} from "node:test";
+import {frontPageBottomPadding} from "../src/native/mainDock.ts";
+const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+test("Home and Profile reserve the full dock, profile circle, safe area and 16pt clearance once",()=>{
+  for(const inset of [0,21,34])for(const platform of ["ios","web"])assert.equal(frontPageBottomPadding(platform,inset),89+inset);
+  assert.equal(frontPageBottomPadding("android",24),16);
+  assert.match(read("../app/dashboard.tsx"),/paddingBottom:frontPageBottomPadding\(Platform.OS,insets.bottom\)/);
+  assert.match(read("../app/account.tsx"),/paddingBottom:frontPageBottomPadding\(Platform.OS,insets.bottom\)/);
+});
+test("Home fixtures and My Teams stay on real followed rows; one team occupies full width",()=>{
+  const source=read("../components/HomeCourtside.tsx");
+  assert.ok(source.indexOf('title="The Brief"')<source.indexOf('title="From HoopFeed"'));
+  assert.ok(source.indexOf('title="From HoopFeed"')<source.indexOf('testID="home-my-teams"'));
+  assert.match(source,/get_public_follow_list/);
+  assert.match(source,/followed\.has\(game\.team_id\)/);
+  assert.match(source,/game\.opponent_team_id===team\.target_id/);
+  assert.match(source,/fixtureScheduleState\(game,clockMs\)\.upcoming/);
+  assert.match(source,/followTeams\.length===1\?"100%":cardWidth/);
+  assert.match(source,/snapToInterval=\{cardWidth\+t\.spacing\.sm\}/);
+  assert.match(source,/cta=\{feedAccess\?"Open HoopFeed":undefined\}/);
+});
+test("Admin entry moves to Settings; same-owner AAL2 and server admin role are both required",()=>{
+  const profile=read("../app/account.tsx"), settings=read("../app/settings.tsx"), admin=read("../components/AdminDiscovery.tsx");
+  assert.doesNotMatch(profile,/AdminDiscoveryEntry|Refresh account/);
+  assert.match(profile,/<OrangeIdentityHeader includeTopInset>[\s\S]*testID="account-open-settings"/);
+  assert.match(profile,/<RefreshControl/);
+  assert.match(settings,/<AdminDiscoveryEntry\s*\/>/);
+  assert.match(admin,/useStaffAccess\(true\)/);
+  assert.match(admin,/if\(adminOnly&&\(admin\?\.error\|\|admin\?\.data!=="admin"\)\)return null/);
+  assert.match(admin,/before\.assurance\.level!=="aal2"/);
+  assert.match(admin,/latest\.data\.session\.access_token!==before\.token/);
+});
