@@ -87,5 +87,26 @@ test("isolated direct Reel staging is disabled by default, private, exact, repla
  await db.exec("reset role; update hoopcheck_reel_submission_private.direct_drafts set expires_at=clock_timestamp()-interval '1 second' where draft_id='"+DRAFT+"'");
  await as(OWNER);await assert.rejects(reserve(DRAFT),denied);await assert.rejects(insert(DRAFT),denied);
  assert.equal(await count(),10);
+ const withdraw=async(id)=>(await db.query("select public.withdraw_my_direct_reel_draft($1) as r",[id])).rows[0].r;
+ const plan=async(id)=>(await db.query("select public.plan_direct_reel_raw_cleanup($1,$2) as r",[OWNER,id])).rows[0].r;
+ const ack=async(id,fence)=>(await db.query("select public.confirm_direct_reel_raw_cleanup($1,$2,$3) as r",[OWNER,id,fence])).rows[0].r;
+ await as(OTHER);assert.equal(await withdraw(SECOND),false);await assert.rejects(plan(SECOND),denied);
+ await as(OWNER);await db.exec("reset role; update hoopcheck_reel_submission_private.owner_pilot_intake set direct_draft_enabled=false");
+ await as(OWNER);assert.equal(await withdraw(SECOND),true);assert.equal(await withdraw(SECOND),true);await assert.rejects(confirm(SECOND),denied);
+ await db.exec("reset role; update hoopcheck_reel_submission_private.owner_pilot_intake set direct_draft_enabled=true; set role service_role");
+ assert.equal(await plan(SECOND),null,"wait for transfer grace");
+ await db.exec("reset role; update hoopcheck_reel_submission_private.direct_drafts set withdrawn_at=clock_timestamp()-interval '16 minutes' where draft_id='"+SECOND+"'");
+ await db.exec("set role service_role");
+ const lease=await plan(SECOND);assert.equal(lease.path,path(SECOND));assert.equal(lease.version,"v1");
+ assert.equal(await ack(SECOND,lease.fence),false,"bytes not removed");
+ await db.exec("reset role; update storage.objects set version='replaced'; set role service_role");
+ assert.equal(await plan(SECOND),null,"refuse replacement version");
+ assert.equal(await ack(SECOND,lease.fence),false);
+ // Synthetic fixture metadata only: real cleanup must call Storage first.
+ await db.exec("reset role; delete from storage.objects; set role service_role");
+ assert.equal(await ack(SECOND,lease.fence),true);assert.equal(await ack(SECOND,lease.fence),true);
+ await as(OWNER);await assert.rejects(reserve(SECOND),denied);assert.equal(await count(),10);
+ await db.exec("update hoopcheck_reel_submission_private.direct_drafts set staged_at=clock_timestamp()-interval '25 hours' where draft_id='"+DRAFT+"'; set role service_role");
+ const expired=await plan(DRAFT);assert.equal(expired.draft,DRAFT);assert.equal(expired.version,"v1");
  }finally{await db.close();}
 });

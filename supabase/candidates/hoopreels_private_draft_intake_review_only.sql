@@ -30,6 +30,13 @@ ALTER TABLE hoopcheck_reel_submission_private.direct_drafts ENABLE ROW LEVEL SEC
 ALTER TABLE hoopcheck_reel_submission_private.direct_drafts FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON hoopcheck_reel_submission_private.direct_drafts FROM PUBLIC,anon,authenticated,service_role;
 
+ALTER TABLE hoopcheck_reel_submission_private.direct_drafts
+ ADD COLUMN withdrawn_at timestamptz, ADD COLUMN cleanup_fence uuid,
+ ADD COLUMN cleanup_storage_id uuid, ADD COLUMN cleanup_storage_version text,
+ ADD COLUMN cleanup_storage_updated_at timestamptz, ADD COLUMN cleaned_at timestamptz,
+ ADD CHECK ((cleanup_storage_id IS NULL AND cleanup_storage_version IS NULL AND cleanup_storage_updated_at IS NULL)
+         OR (cleanup_storage_id IS NOT NULL AND cleanup_storage_version IS NOT NULL AND cleanup_storage_updated_at IS NOT NULL));
+
 CREATE FUNCTION hoopcheck_reel_submission_private.direct_caller()
 RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $f$
 DECLARE caller uuid:=auth.uid();
@@ -80,7 +87,8 @@ BEGIN
   INSERT INTO hoopcheck_reel_submission_private.direct_drafts(owner_id,draft_id,raw_bytes,declared_ms)
    VALUES(caller,p_draft,p_bytes,p_ms) RETURNING * INTO d;
  END IF;
- IF d.owner_id IS NULL OR (d.staged_at IS NULL AND d.expires_at<=clock_timestamp())
+ IF d.owner_id IS NULL OR d.withdrawn_at IS NOT NULL OR d.cleanup_fence IS NOT NULL
+ OR coalesce(d.staged_at+interval '24 hours',d.expires_at)<=clock_timestamp()
  OR (p_action='reserve' AND (d.raw_bytes IS DISTINCT FROM p_bytes OR d.declared_ms IS DISTINCT FROM p_ms))
  THEN RAISE EXCEPTION 'Direct Reel draft unavailable' USING ERRCODE='42501'; END IF;
 
@@ -118,11 +126,13 @@ REVOKE ALL ON FUNCTION public.my_direct_reel_draft(text,uuid,integer,integer,boo
 GRANT EXECUTE ON FUNCTION public.my_direct_reel_draft(text,uuid,integer,integer,boolean) TO authenticated;
 
 CREATE FUNCTION hoopcheck_reel_submission_private.direct_draft_upload_allowed(p_name text)
-RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $f$
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path='' AS $f$
+ -- Block the marker transaction until the Storage metadata INSERT commits.
  SELECT EXISTS(SELECT FROM hoopcheck_reel_submission_private.direct_drafts
   WHERE owner_id=hoopcheck_reel_submission_private.direct_caller()
   AND object_name=p_name AND expires_at>clock_timestamp() AND staged_at IS NULL
-  AND EXISTS(SELECT FROM hoopcheck_reel_submission_private.owner_pilot_intake WHERE singleton AND accepted_count<10))
+  AND withdrawn_at IS NULL AND cleanup_fence IS NULL
+  AND EXISTS(SELECT FROM hoopcheck_reel_submission_private.owner_pilot_intake WHERE singleton AND accepted_count<10) FOR SHARE)
 $f$;
 REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.direct_draft_upload_allowed(text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.direct_draft_upload_allowed(text) TO anon,authenticated;
@@ -141,4 +151,79 @@ CREATE POLICY direct_reel_draft_update_fence ON storage.objects AS RESTRICTIVE F
  USING(bucket_id<>'hoopreels-private-drafts') WITH CHECK(bucket_id<>'hoopreels-private-drafts');
 CREATE POLICY direct_reel_draft_delete_fence ON storage.objects AS RESTRICTIVE FOR DELETE TO anon,authenticated
  USING(bucket_id<>'hoopreels-private-drafts');
+CREATE FUNCTION hoopcheck_reel_submission_private.withdraw_direct_reel_draft(p_draft uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $w$
+DECLARE caller uuid:=auth.uid();
+BEGIN
+ IF p_draft IS NULL OR caller IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
+ OR coalesce(auth.jwt()->>'is_anonymous','false')<>'false' OR auth.jwt() ? 'client_id'
+ OR public.confirm_active_account_session() IS DISTINCT FROM true
+ OR hoopcheck_security.mfa_satisfied() IS DISTINCT FROM true
+ THEN RETURN false; END IF;
+ -- Rights withdrawal remains available to the owner after intake is disabled.
+ UPDATE hoopcheck_reel_submission_private.direct_drafts
+ SET withdrawn_at=coalesce(withdrawn_at,clock_timestamp())
+ WHERE owner_id=caller AND draft_id=p_draft;
+ RETURN FOUND;
+END $w$;
+REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.withdraw_direct_reel_draft(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.withdraw_direct_reel_draft(uuid) TO authenticated;
+
+CREATE FUNCTION public.withdraw_my_direct_reel_draft(p_draft uuid)
+RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path='' AS $w$
+ SELECT hoopcheck_reel_submission_private.withdraw_direct_reel_draft(p_draft)
+$w$;
+REVOKE ALL ON FUNCTION public.withdraw_my_direct_reel_draft(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.withdraw_my_direct_reel_draft(uuid) TO authenticated;
+
+CREATE FUNCTION public.plan_direct_reel_raw_cleanup(p_owner uuid,p_draft uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $w$
+DECLARE d hoopcheck_reel_submission_private.direct_drafts%ROWTYPE; o record;
+BEGIN
+ SELECT * INTO d FROM hoopcheck_reel_submission_private.direct_drafts
+ WHERE owner_id=p_owner AND draft_id=p_draft AND cleaned_at IS NULL
+ AND least(coalesce(withdrawn_at,'infinity'),coalesce(staged_at+interval '24 hours',expires_at))
+       <=clock_timestamp()-interval '15 minutes'
+ FOR UPDATE;
+ IF NOT FOUND OR NOT EXISTS(SELECT FROM storage.buckets WHERE id='hoopreels-private-drafts' AND public IS FALSE)
+ THEN RETURN NULL; END IF;
+ -- Never select a legacy Feed object or a Catalog/Mux asset, even on a corrupted row.
+ IF (SELECT count(*) FROM storage.objects WHERE bucket_id='hoopreels-private-drafts' AND name=d.object_name)>1
+ THEN RETURN NULL; END IF;
+ SELECT id,version,updated_at,owner_id,archived_at,is_delete_marker INTO o
+ FROM storage.objects WHERE bucket_id='hoopreels-private-drafts' AND name=d.object_name;
+ IF FOUND AND (o.owner_id IS DISTINCT FROM d.owner_id::text OR o.version IS NULL OR o.updated_at IS NULL
+   OR o.archived_at IS NOT NULL OR o.is_delete_marker IS TRUE
+   OR (d.staged_at IS NOT NULL AND (d.storage_id,d.storage_version,d.storage_updated_at) IS DISTINCT FROM (o.id,o.version,o.updated_at))
+   OR (d.cleanup_fence IS NOT NULL AND (d.cleanup_storage_id,d.cleanup_storage_version,d.cleanup_storage_updated_at) IS DISTINCT FROM (o.id,o.version,o.updated_at)))
+ THEN RETURN NULL; END IF;
+ IF d.cleanup_fence IS NULL THEN
+  UPDATE hoopcheck_reel_submission_private.direct_drafts
+  SET cleanup_fence=pg_catalog.gen_random_uuid(),
+      cleanup_storage_id=coalesce(o.id,d.storage_id), cleanup_storage_version=coalesce(o.version,d.storage_version),
+      cleanup_storage_updated_at=coalesce(o.updated_at,d.storage_updated_at)
+  WHERE owner_id=p_owner AND draft_id=p_draft RETURNING * INTO d;
+ END IF;
+ RETURN jsonb_build_object('owner',d.owner_id,'draft',d.draft_id,'path',d.object_name,
+      'fence',d.cleanup_fence,'storage_id',d.cleanup_storage_id,'version',d.cleanup_storage_version,'updated_at',d.cleanup_storage_updated_at);
+END $w$;
+REVOKE ALL ON FUNCTION public.plan_direct_reel_raw_cleanup(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.plan_direct_reel_raw_cleanup(uuid,uuid) TO service_role;
+
+CREATE FUNCTION public.confirm_direct_reel_raw_cleanup(p_owner uuid,p_draft uuid,p_fence uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $w$
+DECLARE d hoopcheck_reel_submission_private.direct_drafts%ROWTYPE;
+BEGIN
+ SELECT * INTO d FROM hoopcheck_reel_submission_private.direct_drafts
+ WHERE owner_id=p_owner AND draft_id=p_draft AND cleanup_fence=p_fence FOR UPDATE;
+ IF NOT FOUND OR NOT EXISTS(SELECT FROM storage.buckets WHERE id='hoopreels-private-drafts' AND public IS FALSE)
+ OR EXISTS(SELECT FROM storage.objects WHERE bucket_id='hoopreels-private-drafts' AND name=d.object_name)
+ THEN RETURN false; END IF;
+ UPDATE hoopcheck_reel_submission_private.direct_drafts SET cleaned_at=coalesce(cleaned_at,clock_timestamp())
+ WHERE owner_id=p_owner AND draft_id=p_draft;
+ RETURN FOUND;
+END $w$;
+REVOKE ALL ON FUNCTION public.confirm_direct_reel_raw_cleanup(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.confirm_direct_reel_raw_cleanup(uuid,uuid,uuid) TO service_role;
+
 COMMIT;

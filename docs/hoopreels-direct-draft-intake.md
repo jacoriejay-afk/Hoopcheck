@@ -22,8 +22,8 @@ Run `node --experimental-strip-types --test scripts/direct-reel-draft-staging.te
 from `apps/mobile` for its mocked client/transport regression. These tests do
 **not** validate the hosted Supabase Storage REST path or any provider.
 
-**Do not apply to production or turn on the Studio button.** First add expiry,
-verified cleanup and account deletion/export for this private bucket and relation.
+**Do not apply to production or turn on the Studio button.** First prove expiry and exact-version cleanup against hosted isolated Storage,
+and connect account deletion/export for this private bucket and relation.
 Prove exact binary ownership, no-overwrite and expiry via the real signed
 client/storage requests in isolation. Bind the direct source to a reviewed
 worker that verifies bounded decode, real bytes, version and digest. The current
@@ -50,3 +50,24 @@ Reels until there are matching authorized operations; never use a draft ID as
 a Feed post ID. For cleanup, prove deletion of the exact reserved object
 version with the Storage API available in the environment. A path-only delete
 after a metadata check does not prove version-safe removal.
+## Raw cleanup candidate
+
+An authenticated, currently valid owner can withdraw a staging receipt even if
+pilot intake has been turned off. Withdrawal never changes the local Studio
+copy or refunds a consumed pilot slot. Expired reservations and staged bytes
+(24-hour provisional staging lifetime) become non-reusable; plan claims wait
+15 additional minutes and pin owner, canonical key, object ID, version and
+updated-at. A Storage metadata INSERT takes a shared row lock. The worker is
+repeatable and rejects changed objects, alien paths, versionless deletion and
+incomplete absence results. No Mux, Catalog, Feed or local draft calls occur.
+
+This source ships no runnable provider adapter, scheduler or credentials. The
+project's signed isolated Storage must demonstrate exact-version removal,
+complete version/delete-marker inspection (not a HEAD 404), and startup,
+cancellation and in-flight upload race cleanup including raw orphan retention
+when provider bytes arrive before metadata. Supabase's object versioning is
+public alpha and default-off; regular path-only remove is not an acceptable
+fallback. The authority checking provider removal must be restricted to this
+single bucket. Rehearse account erasure/export and define a final raw retention
+policy before enabling intake. No provider calls or hosted writes are exercised
+by this candidate or its tests.
