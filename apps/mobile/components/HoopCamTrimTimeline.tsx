@@ -1,4 +1,5 @@
-import {useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {createFramePreview} from "../src/native/framePreview";
 import {StyleSheet,View,type GestureResponderEvent} from "react-native";
 import {cameraEditorText} from "../../../lib/mobile-copy/camera-editor-copy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
@@ -19,11 +20,14 @@ const TIME_PADDING=24;
 export function HoopCamTrimTimeline({durationSeconds,currentSeconds,start,end,busy,onTrimChange,onSeek}:Props){
  const t=useEntryTheme(),haptic=useHaptics(),{language}=useNativeLanguage(),[layout,setLayout]=useState(0);
  const [preview,setPreview]=useState<TimelineSnapshot|null>(null),drag=useRef<Drag|null>(null);
+ const previewFrame=useMemo(()=>createFramePreview<TimelineSnapshot>(requestAnimationFrame,cancelAnimationFrame,setPreview),[]);
  const duration=cameraTimelineDuration(durationSeconds),width=Math.max(0,layout-TIME_PADDING*2);
  let trim:HoopCamTrim={startMs:0,endMs:duration};
  try{const parsed=parseHoopCamTrim(start,end);if(parsed&&parsed.endMs<=duration)trim=parsed;}catch{/* Existing typed values are validated before export. */}
  const snap=preview??{trim,playhead:cameraTimelinePoint(currentSeconds*1000,duration)};
  const disabled=busy||duration<500||width<=0;
+ useLayoutEffect(()=>{if(drag.current&&(disabled||drag.current.duration!==duration||drag.current.width!==width)){previewFrame.cancel();drag.current=null;setPreview(null);}},[previewFrame,disabled,duration,width]);
+ useEffect(()=>()=>previewFrame.cancel(),[previewFrame]);
  const x=(value:number)=>TIME_PADDING+(duration>0?value/duration*width:0);
  const names={start:cameraEditorText(language,"trimStart"),end:cameraEditorText(language,"trimEnd"),playhead:nativeFeatureText(language,"Playback progress")};
  const cursors=["start","end","playhead"] as const;
@@ -35,9 +39,9 @@ export function HoopCamTrimTimeline({durationSeconds,currentSeconds,start,end,bu
  function update(e:GestureResponderEvent,finish=false){
   const state=drag.current;
   if(!state)return;
-  if(disabled||duration!==state.duration||width!==state.width){drag.current=null;setPreview(null);return;}
+  if(disabled||duration!==state.duration||width!==state.width){previewFrame.cancel();drag.current=null;setPreview(null);return;}
   const next=cameraTimelineDrag(state.kind,e.nativeEvent.pageX-state.x,state.width,state.duration,state.initial.trim,state.initial.playhead);
-  if(finish){drag.current=null;setPreview(null);apply(state.kind,next);}else setPreview(next);
+  if(finish){previewFrame.cancel();drag.current=null;setPreview(null);apply(state.kind,next);}else previewFrame.queue(next);
  }
  return <View onLayout={event=>setLayout(event.nativeEvent.layout.width)} style={styles.surface}>
   <View pointerEvents="none" style={[styles.rail,{left:TIME_PADDING,right:TIME_PADDING,backgroundColor:t.border}]}/>
@@ -50,9 +54,9 @@ export function HoopCamTrimTimeline({durationSeconds,currentSeconds,start,end,bu
     accessibilityActions={[{name:"increment"},{name:"decrement"}]}
     onAccessibilityAction={event=>{if(!disabled){const delta=event.nativeEvent.actionName==="increment"?250:-250;apply(kind,cameraTimelineDrag(kind,delta*width/duration,width,duration,snap.trim,snap.playhead));}}}
     onStartShouldSetResponder={()=>!disabled}
-    onResponderGrant={event=>{drag.current={kind,x:event.nativeEvent.pageX,initial:snap,width,duration};}}
+    onResponderGrant={event=>{previewFrame.cancel();drag.current={kind,x:event.nativeEvent.pageX,initial:snap,width,duration};}}
     onResponderMove={event=>update(event)} onResponderRelease={event=>update(event,true)}
-    onResponderTerminate={()=>{drag.current=null;setPreview(null);}}
+    onResponderTerminate={()=>{previewFrame.cancel();drag.current=null;setPreview(null);}}
     style={[styles.touch,{left:x(value)-22,top:kind==="playhead"?44:0}]}>
     <View pointerEvents="none" style={{width:kind==="playhead"?12:8,height:kind==="playhead"?12:22,borderRadius:kind==="playhead"?6:4,backgroundColor:kind==="playhead"?t.foreground:t.accent}}/>
    </View>;
