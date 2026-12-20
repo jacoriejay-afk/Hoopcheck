@@ -1,4 +1,4 @@
-// Native foreground timing and safe browsing-only return policy.
+// Native presentation timing only. This never changes identity, route, or the stack.
 export const FOREGROUND_RETURN_EVENT = "hoopcheck:foreground-return";
 export const SHORT_FOREGROUND_ABSENCE_MS = 5 * 60 * 1000;
 export const LONG_FOREGROUND_ABSENCE_MS = 4 * 60 * 60 * 1000;
@@ -41,15 +41,4 @@ export function createForegroundReturn() {
 
 export function shouldRefreshOnForeground(event: ForegroundReturn, owner: string | null) {
   return Boolean(owner && event.owner === owner && (event.window === "medium" || event.window === "long"));
-}
-
-export const HOME_AFTER_ABSENCE_MS = 30_000;
-// Exact directory routes only: details, feeds, composer, camera, chat,
-// memberships, settings, account and security flows keep their in-progress UI.
-const homeReturnRoutes = new Set(["/search", "/teams", "/players", "/coaches", "/leagues", "/womens"]);
-export function shouldReturnHomeOnForeground(event: ForegroundReturn, scope: ForegroundScope) {
-  return Boolean(scope.owner && event.owner === scope.owner && !scope.blocked &&
-    homeReturnRoutes.has(scope.pathname) &&
-    classifyForegroundAbsence(event.leftAt, event.returnedAt) &&
-    event.returnedAt - event.leftAt >= HOME_AFTER_ABSENCE_MS);
 }

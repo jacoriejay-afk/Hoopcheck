@@ -59,5 +59,7 @@ test("optional signup prompt preserves the existing claims rollout gate, role ch
  assert.ok(career.includes("Past teams (optional)"));
  assert.ok(career.includes('params:{section:"career"}'));
  assert.ok(signup.includes('signupMembershipRoute(accountType === "player")'));
- assert.ok(signin.includes('const careerNext=profile.data.account_type==="player";'));
+ assert.match(signin,/const careerNext=profile\?\.data\?\.account_type\s*===\s*"player"/);
+ assert.match(signin,/const completeProfile=!profile\?\.error&&!!profile\?\.data\?\.username\?\.trim\(\)/);
+ assert.match(signin,/completeProfile\?await Promise\.all\(\[consumeSignupMembership\(hintStore,owner\),careerNext\?consumeCareerSignup\(hintStore,owner\):Promise\.resolve\(false\)\]\)/);
 });

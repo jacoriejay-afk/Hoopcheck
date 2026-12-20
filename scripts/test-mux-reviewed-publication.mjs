@@ -22,7 +22,7 @@ const job={id:entry.moderationJobId,workflow:"moderate",status:"completed",param
 const {privateKey}=generateKeyPairSync("rsa",{modulusLength:2048});
 const env={HOOPREELS_STREAMING_PROVIDER:"mux",HOOPREELS_PILOT_ENABLED:"true",HOOPREELS_PILOT_VIEWERS:viewer,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify([entry]),MUX_SIGNING_KEY_ID:"signing_fixture",MUX_SIGNING_PRIVATE_KEY:privateKey.export({type:"pkcs8",format:"pem"}),MUX_TOKEN_ID:"fixture",MUX_TOKEN_SECRET:"fixture"};
 const now=Date.parse("2026-12-06T00:00:00Z");
-function fixture(a=asset,j=job,config=env,redirected=false){
+function fixture(a=asset,j=job,config=env,redirected=false,reader=undefined){
  const calls=[];
  const read=async(url,opts)=>{
   assert.equal(opts.redirect,"error");assert.equal(opts.cache,"no-store");
@@ -31,7 +31,7 @@ function fixture(a=asset,j=job,config=env,redirected=false){
   const value=url==="https://api.mux.com/video/v1/assets/"+entry.assetId?a:url==="https://api.mux.com/robots/v1/jobs/moderate/"+entry.moderationJobId?j:null;
   assert.ok(value);return {ok:true,redirected,json:async()=>({data:value})};
  };
- return {calls,run:()=>muxPilotCatalog(config,viewer,read,now)};
+ return {calls,run:()=>muxPilotCatalog(config,viewer,read,now,reader)};
 }
 test("reviewed production receipt is bound to one approved-post candidate and signs only its private playback",async()=>{
  for(const a of [asset,{...asset,test:false}]){
@@ -73,4 +73,15 @@ test("retryable provider errors are distinguished from known missing or rejected
  assert.equal(missing.assets.length,0);assert.equal(missing.unavailablePostIds.length,0);
  const rejected=await fixture(asset,{...job,outputs:{exceeds_threshold:true}}).run();
  assert.equal(rejected.assets.length,0);assert.equal(rejected.unavailablePostIds.length,0);
+});
+
+test("durable catalog permits a verified reader outside the pilot only with both release gates",async()=>{
+ const member={...env,HOOPREELS_PILOT_VIEWERS:"",HOOPREELS_CATALOG_ACCEPTED:"true",HOOPREELS_DURABLE_PUBLICATION_ENABLED:"true"};
+ for(const [config,reader] of [[member,undefined],[member,postId],[{...member,HOOPREELS_CATALOG_ACCEPTED:"false"},viewer],[{...member,HOOPREELS_DURABLE_PUBLICATION_ENABLED:"false"},viewer]]){
+   const f=fixture(asset,job,config,false,reader);
+   assert.equal((await f.run()).configured,false);
+   assert.equal(f.calls.length,0);
+ }
+ const accepted=await fixture(asset,job,member,false,viewer).run();
+ assert.equal(accepted.assets.length,1);
 });

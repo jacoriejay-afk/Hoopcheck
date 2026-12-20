@@ -66,21 +66,19 @@ test("directory cells keep list identity at the recycler, not in the row", () =>
   assert.match(avatar, /recyclingKey=\{source\}/);
 });
 
-test("only the first native frame uses the static themed official mark and wordmark", () => {
+test("only the first native frame uses the static themed official mark", () => {
   const skeleton = read("../components/StartupHomeSkeleton.tsx"), root = read("../app/_layout.tsx");
-  assert.match(skeleton, /require\("\.\.\/assets\/hoopcheck-startup-lockup\.png"\)/);
-  assert.match(skeleton, /require\("\.\.\/assets\/hoopcheck-startup-lockup-light\.png"\)/);
+  assert.match(skeleton, /require\("\.\.\/assets\/hoopcheck-mark\.png"\)/);
+  assert.match(skeleton, /require\("\.\.\/assets\/hoopcheck-mark-light\.png"\)/);
   assert.match(skeleton, /backgroundColor: theme\.background/);
-  assert.match(skeleton, /source=\{theme\.dark \? brightLockup : darkInkLockup\}/);
+  assert.match(skeleton, /source=\{theme\.dark \? brightMark : darkInkMark\}/);
   const curtain = skeleton.slice(skeleton.indexOf('if (branded)'), skeleton.indexOf('const surface'));
   assert.match(curtain, /alignItems: "center", justifyContent: "center"/);
-  assert.doesNotMatch(curtain, /ActivityIndicator|Text|accessibilityRole="progressbar"/);
+  assert.doesNotMatch(curtain, /wordmark|ActivityIndicator|Text|accessibilityRole="progressbar"/);
   const config = JSON.parse(read("../app.json"));
   const [, launch] = config.expo.plugins.find(item => Array.isArray(item) && item[0] === "expo-splash-screen");
   assert.equal(launch.image, "./assets/hoopcheck-mark.png");
   assert.equal(launch.imageWidth, 120);
-  assert.equal(launch.ios.image, "./assets/hoopcheck-startup-lockup.png");
-  assert.equal(launch.ios.imageWidth, 192);
   const asphalt = read("../src/native/asphaltPalette.ts").match(/background: "(#[0-9A-F]{6})"/i)[1];
   assert.equal(launch.backgroundColor, asphalt);
   assert.match(skeleton, /import \{ Image \} from "expo-image"/);

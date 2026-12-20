@@ -60,7 +60,7 @@ export async function recoverNativePublicationDetails(origin:string,owner:string
   // Never cancel an unjournaled ID or another composer's pending request.
   const details=await resolvePublicationDetails(origin,token,id,cancelMissing&&pending===id,recoveryFetch);
   if(details.state!=="missing"&&await readJournal(storageKey)===id)await AsyncStorage.removeItem(storageKey);
-  return details;
+  return {...details,publicationId:id};
  }finally{locks.delete(storageKey);notifyJournal(storageKey);}
 }
 

@@ -169,7 +169,7 @@ test("web Stories are separately default off, scoped to the live account, and us
  assert.match(viewer,/<StoryTapZone direction=\{-1\}[^\n]+<StoryTapZone direction=\{1\}/);
  assert.match(viewer,/onPress=\{\(\)=>\{if\(!longPressed\.current\)onAdvance\(direction\);\}\}/);
  assert.match(viewer,/if\(!mayNavigate\(\)\)return;\s*if\(direction===-1&&!canGoBack\)\{replayPhoto\(\);return;\}/);assert.match(viewer,/!navigated\.current&&!navigation\.current\.busy&&storyExpiryRemaining\(current\.expires_at,Date\.now\(\)\)>0/);assert.match(viewer,/move\(direction\)/);
- assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/setSelected\(direction===1\?nextId:previousId\)/);
+ assert.match(native,/adjacentStoryId\(ordered,currentId,1,now\)/);assert.match(native,/const target=direction===1\?nextId:previousId;\s*if\(!target&&Platform\.OS!=="web"\)\{close\(\);return;\}\s*setSelected\(target\)/);
  const webViewer=readFileSync(new URL("../../../components/HoopFeedStoryViewer.tsx",import.meta.url),"utf8");
  assert.match(web,/if\(busy\|\|!current\)return false;[\s\S]*?const next=adjacentStoryId\(visible,current\.id,direction,timestamp\);\s*if\(!next\)return false;\s*setSelected\(next\)/);
  assert.match(webViewer,/disabled=\{busy\|\|!previous\} onClick=\{\(\)=>move\(-1,Date\.now\(\)\)\}/);
@@ -232,7 +232,8 @@ test("only rendered authorized exact Story media can create a private viewed rec
  assert.match(proof,/sameAuthSessionToken\(grant.token,latest.data.session.access_token\)/);
  assert.match(proof,/grant.expiresAt<=Date.now\(\)\|\|AppState.currentState!=="active"/);
  assert.match(proof,/onStoryDisplayed\(postId\)/);
- assert.match(proof,/displayReceipt.current="recorded"/);
+ assert.match(proof,/if\(displayReceipt.current===attempt\)displayReceipt.current=\{\.\.\.attempt,status:"recorded"\}/);
+ assert.match(proof,/if\(displayReceipt.current===attempt\)displayReceipt.current=null/);
  assert.doesNotMatch(media,/AsyncStorage|localStorage/);
  assert.match(viewer,/message\?<Text accessibilityLiveRegion="polite"/);
 });
@@ -342,5 +343,5 @@ test("opening Your Story is independent of the network page and addition keeps a
  assert.match(rail,/hoopstories-create-more[^\n]*onPress=\{create\}/);
  const viewer=readFileSync(new URL("../components/PhotoStories.tsx",import.meta.url),"utf8");
  assert.match(viewer,/readPhotoStories[^\n]*,\{id\}\)/);
- assert.match(viewer,/stories\.some\(row=>row\.id===id&&storyVisible\(row\)\)\)setSelected\(id\)/);
+ assert.match(viewer,/stories\.some\(row=>row\.id===id&&storyVisible\(row\)&&!verifiedBlocks\.current\.includes\(row\.author_id\)\)\)setSelected\(id\)/);
 });

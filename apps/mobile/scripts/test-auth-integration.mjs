@@ -63,6 +63,11 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
   Stack.Screen = "Screen";
   const imports = name => {
     if (name.endsWith("/native/readDeadline")) return { readWithDeadline: async read=>read() };
+    if (name.endsWith("/native/rememberedEmailWrites")) return compile("src/native/rememberedEmailWrites.ts", dependency=>{
+      if(dependency==="./readDeadline.ts")return {readWithDeadline:async read=>read()};
+      if(dependency.endsWith("/lib/auth/remembered-accounts.ts"))return compile("../../lib/auth/remembered-accounts.ts",child=>{throw Error("Unexpected remembered email dependency "+child);});
+      throw Error("Unexpected remembered email write dependency "+dependency);
+    });
     if (name === "react") return { useRef: value => ({ current: value }), useState: initial => { const index = slot++; return [state[index] ?? initial, value => calls.stateWrites.push({ index, value })]; }, useEffect: f => effects.push(f), useLayoutEffect: f => f(), useCallback: f => f, useContext: () => showGuestWelcome };
     if (name === "react-native") return { useWindowDimensions: () => ({ width, fontScale, height: 852, scale: 3 }), AppState: appState, DeviceEventEmitter: { emit: (name,event) => calls.foregroundReturns.push([name,event]) }, Linking: { addEventListener: (_event, listener) => { linkListeners.add(listener); return { remove: () => linkListeners.delete(listener) }; } }, Platform: { OS: platform, select: options => options[platform] ?? options.default }, StyleSheet: { create: s => s, absoluteFill: {} }, Alert: { alert: (...args) => calls.alerts.push(args) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false }, Image: "Image", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", ActivityIndicator: "ActivityIndicator" };
     if (name === "expo-router") return { Stack, Link: "Link", useRouter: () => router, useNavigationContainerRef: () => navigation, useLocalSearchParams: () => params, useGlobalSearchParams: () => params, useSegments: () => segments, usePathname: () => pathname };
@@ -88,6 +93,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/BrandLockup")) return { BrandLockup: "BrandLockup" };
     if (name.endsWith("/OrangeIdentityHeader")) return { OrangeIdentityHeader: "OrangeIdentityHeader", orangeIdentity: { header: "#F54B0B", lightBackground: "#FCF6EF", headerInk: "#FFFFFF", subnav: "#AD3106", controlBackground: "#862408" } };
     if (name === "react-native-svg") return { __esModule:true, default:"Svg", Path:"Path" };
+    if (name.endsWith("/native/mainDock")) return compile("src/native/mainDock.ts", require);
     if (name.endsWith("/native/courtChrome")) return compile("src/native/courtChrome.ts", dependency => { throw new Error("Unexpected court chrome dependency " + dependency); });
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
     if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
@@ -260,6 +266,7 @@ test("remembering an account is opt-in and stores only the normalized email afte
   const storage = new Map();
   const f = screen("app/sign-in.tsx",{state:[" Player@Example.com ","password",false,false,true],careerStorage:storage,supabase:{...profile("player"),auth:{signInWithPassword:async()=>({data:{user:{id:"user"}},error:null})}}});
   await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
+  await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(JSON.parse(storage.get("hoopcheck.remembered-emails.v1")),["player@example.com"]);
   const rejected = screen("app/sign-in.tsx",{state:["other@example.com","password",false,false,true],careerStorage:storage,supabase:{auth:{signInWithPassword:async()=>({error:new Error("Rejected")})}}});
   await rejected.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
@@ -341,17 +348,14 @@ test("the actual entry lays out before fonts and hands off without opening the a
     assert.equal(f.calls.splashHold, platform === "web" ? 0 : 1);
     assert.equal(f.calls.splashHide, 0);
     root.props.onLayout();
-    assert.equal(f.calls.splashHide, 0, "layout alone must not uncover an unpainted React root");
-    if (platform !== "web") assert.ok(f.calls.stateWrites.some(write => write.index === 1 && write.value === true));
+    assert.equal(f.calls.splashHide, 0, "root layout does not hide before the React frame");
     const laidOut = screen("app/_layout.tsx", { platform, fontsLoaded: false,
-      segments: ["account"], pathname: "/account", state: [{ ready: false, userId: null, error: null }, true, false] });
+      segments: ["account"], pathname: "/account", state: [{ ready: false, userId: null, error: null }, true] });
     laidOut.effects[0]();
+    laidOut.advanceFrame();
     assert.equal(laidOut.calls.splashHide, 0);
     laidOut.advanceFrame();
-    assert.equal(laidOut.calls.splashHide, 0, "one scheduling frame is not enough");
-    laidOut.advanceFrame();
     assert.equal(laidOut.calls.splashHide, platform === "web" ? 0 : 1);
-    assert.equal(laidOut.nodes.find(node => node.type === "AppLock").props.authReady, false);
     f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, [], "an unresolved session does not navigate");
     await Promise.resolve();
@@ -376,18 +380,14 @@ test("layout does not interrupt callback exchange, but retains protected-route r
   }
 });
 
-test("cold native launch opens Home without reading a saved tab; verified links still win", () => {
+test("cold native Home never waits for saved-route storage and honors a pending destination", () => {
   const owner={ready:true,userId:"first",error:null};
-  let storageReads=0;
-  const resumeStorage={get:()=>{storageReads++;return "/feed";}};
-  for(const [userId,pendingDestination,expected] of [
-    ["first",null,"/dashboard"],["second",null,"/dashboard"],["first","/teams","/teams"],
-  ]){
-    const f=screen("app/_layout.tsx",{state:[{...owner,userId}],segments:["index"],pendingDestination,resumeStorage});
+  const storage={get(){throw Error("cold launch read storage");},set(){throw Error("cold launch wrote storage");}};
+  for(const [pendingDestination,expected] of [[null,"/dashboard"],["/teams","/teams"]]){
+    const f=screen("app/_layout.tsx",{state:[owner],segments:["index"],pendingDestination,resumeStorage:storage});
     f.effects.at(-2)();
     assert.deepEqual(f.calls.replace,[expected]);
   }
-  assert.equal(storageReads,0);
 });
 
 test("native warm windows notify without resetting navigation, and incoming links win", async () => {
@@ -418,33 +418,6 @@ test("native warm windows notify without resetting navigation, and incoming link
   cold.effects.at(-2)();
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(cold.calls.replace,["/dashboard"]);
-});
-
-test("a long browsing absence replaces only that screen, not the navigation stack", () => {
-  const state=[{ready:true,userId:"first",error:null}];
-  let clock=Date.now();
-  for (const [absence,lateLink,expected] of [[29_999,false,[]],[30_000,false,["/dashboard"]],[40_000,true,[]]]) {
-    const f=screen("app/_layout.tsx",{state,segments:["search"],now:()=>clock});
-    f.effects.forEach(effect=>effect());
-    f.appState("background");clock+=absence;f.appState("active");
-    f.advanceFrame();
-    if (lateLink) f.incomingLink();
-    f.advanceFrame();
-    assert.deepEqual(f.calls.replace,expected);
-    assert.deepEqual(f.calls.reset,[]);
-    assert.deepEqual(f.calls.push,[]);
-  }
-});
-
-test("a protected intent takes precedence when signed-in startup becomes ready", () => {
-  const pendingDestination=()=>"/teams";
-  for (const ready of [false,true]) {
-    const root = screen("app/_layout.tsx", {
-      state: [{ ready, userId: "first", error: null }], segments: ["index"], pendingDestination,
-    });
-    root.effects.at(-2)();
-    assert.deepEqual(root.calls.replace, ready ? ["/teams"] : []);
-  }
 });
 
 test("root guards follow the current pathname while router segments settle", () => {

@@ -4,37 +4,28 @@ type SplashBridge = {
 };
 
 /**
- * Begin the native hold before React mounts. The handoff reveals the navigator
- * after its first paint opportunity. A bounded watchdog retries even if more
- * than one native hide call rejects or stalls.
+ * Begin the native hold before React mounts. The first layout reveals the
+ * navigator immediately. Keep the existing watchdog armed until the native
+ * bridge acknowledges a hide, so a rejection or stalled bridge call can retry.
  * Neither the hold nor the watchdog changes authentication or layout readiness.
  */
 export function startSplashHandoff(enabled: boolean, bridge: SplashBridge, deadlineMs: number) {
   if (!enabled) return () => {};
   let hidden = false;
   let laidOut = false;
-  let watchdog: ReturnType<typeof setTimeout> | undefined;
-  let watchdogAttempts = 0;
-  const retryMs = 500;
   try { void bridge.hold().catch(() => {}); } catch { /* Holding is best-effort. */ }
   function hide() {
     if (hidden) return;
     try {
       void bridge.hide().then(() => {
         hidden = true;
-        if (watchdog !== undefined) clearTimeout(watchdog);
+        clearTimeout(watchdog);
       }, () => {
-        // A bounded watchdog or the first-paint handoff can retry.
+        // Retry via the other source: first root layout, or the watchdog.
       });
-    } catch { /* Keep the bounded retry sources available. */ }
+    } catch { /* Keep the other bounded retry source available. */ }
   }
-  function watchdogTick() {
-    if (hidden) return;
-    watchdogAttempts++;
-    hide();
-    if (!hidden && watchdogAttempts < 3) watchdog = setTimeout(watchdogTick, retryMs);
-  }
-  watchdog = setTimeout(watchdogTick, deadlineMs);
+  const watchdog = setTimeout(hide, deadlineMs);
   return () => {
     if (laidOut) return;
     laidOut = true;

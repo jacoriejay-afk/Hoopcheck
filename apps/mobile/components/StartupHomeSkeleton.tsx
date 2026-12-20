@@ -6,9 +6,9 @@ import { useEntryTheme } from "../src/theme";
 
 // Literal local references keep the owner-approved artwork in the build.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const brightLockup = require("../assets/hoopcheck-startup-lockup.png");
+const brightMark = require("../assets/hoopcheck-mark.png");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const darkInkLockup = require("../assets/hoopcheck-startup-lockup-light.png");
+const darkInkMark = require("../assets/hoopcheck-mark-light.png");
 
 /** Home geometry only. Never hydrates a name, a private cache, or any gates. */
 export function StartupHomeSkeleton({ decorative = false, branded = false }: { decorative?: boolean; branded?: boolean }) {
@@ -18,8 +18,8 @@ export function StartupHomeSkeleton({ decorative = false, branded = false }: { d
     accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
     style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.background, alignItems: "center", justifyContent: "center" }]}>
     <StatusBar style={theme.dark ? "light" : "dark"} />
-    <Image accessible={false} source={theme.dark ? brightLockup : darkInkLockup} contentFit="contain" transition={0}
-      style={{width: 192, height: 192 * 840 / 900}} />
+    <Image accessible={false} source={theme.dark ? brightMark : darkInkMark} contentFit="contain" transition={0}
+      style={{width: 120, height: 120}} />
   </View>;
   const surface = theme.surface;
   const line = theme.border;

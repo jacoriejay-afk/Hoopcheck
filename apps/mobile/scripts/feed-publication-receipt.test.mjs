@@ -40,11 +40,11 @@ function feedComposerFixture({sessionError,focusLost,pollEnabled=false,transport
  const storage={getItem:async k=>entries.get(k)??null,setItem:async(k,v)=>{calls.push("reserve");entries.set(k,v);},removeItem:async k=>{entries.delete(k);}};
  const submit=async(_origin,authorization,...args)=>{assert.equal(authorization,"sample authorization");assert.equal(args.at(-1),key);assert.equal(entries.get(journal),key);calls.push(pollEnabled?"poll":"discussion");if(transportError)throw transportError;};
  const publish=runInNewContext(stripTypeScriptTypes(publishSource)+"\npublish",{
-  canWrite:true,publicationBlocked:false,draft:"Pro Hooper",pollValid:true,pollEnabled,pollOptions:["One","Two"],
+  canWrite:true,publicationBlocked:false,pending:{},reservedText:{current:null},draft:"Pro Hooper",pollValid:true,pollEnabled,pollOptions:["One","Two"],
   uid:owner,scope:"feed",origin:"https://example.invalid",location:"",firstPartyTextFormFetch:()=>{},
   viewer,action:async(_key,task)=>task(),
   token:async()=>{calls.push("session");if(sessionError)throw sessionError;if(focusLost)viewer.current.focused=false;return "sample authorization";},
-  sendWithPublicationReceipt:(id,send)=>sendJournaledPublication(storage,publicationStorageKey(id),()=>key,send),
+  sendWithPublicationReceipt:(id,send,onReserved)=>sendJournaledPublication(storage,publicationStorageKey(id),()=>key,send,onReserved),
   publishFeedPoll:submit,moderateFeedText:submit,closePublishedComposer:()=>calls.push("confirmed"),
   setDraft:()=>{},setPoll:()=>{},setLocationDraft:()=>{},haptic:()=>{},setMessage:()=>{},reelEditorText:()=>"",language:"en",load:async()=>{},
  });
@@ -73,4 +73,38 @@ test("confirmed discussion and poll still reserve before sending and clear only 
  await assert.rejects(f.publish(),PublicationRecoveryRequired);
  assert.equal(f.entries.get(f.journal),key);
  assert.deepEqual(f.calls,["session","reserve","discussion"]);
+});
+
+import {matchesRecoveredTextDraft} from "../src/native/publicationReceiptCore.ts";
+const reserved={id:key,owner,text:"Pro Hooper",location:"Baku",pollEnabled:true,pollOptions:["One","Two"],mediaMode:false};
+test("recovery clears only the same confirmed text/poll reservation",()=>{
+ for(const state of ["published","removed"])assert.equal(matchesRecoveredTextDraft(reserved,{...reserved},{state,publicationId:key,postId:post}),true);
+ for(const state of ["missing","cancelled"])assert.equal(matchesRecoveredTextDraft(reserved,{...reserved},{state,publicationId:key,postId:null}),false);
+ for(const changed of [{owner:post},{text:"New draft"},{location:"New location"},{pollEnabled:false},{pollOptions:["Two","One"]},{mediaMode:true}]){
+  assert.equal(matchesRecoveredTextDraft(reserved,{...reserved,...changed},{state:"published",publicationId:key,postId:post}),false);
+ }
+ assert.equal(matchesRecoveredTextDraft(reserved,{...reserved},{state:"published",publicationId:post,postId:post}),false);
+});
+test("text recovery clears the exact confirmed draft and retains edited or unrelated content",async()=>{
+ const recoverySource=feed.slice(feed.indexOf("  async function recoverPublication("),feed.indexOf("  // Reconcile a known pending receipt"));
+ for(const [receipt,current,expectClear] of [
+  [{state:"published",publicationId:key,postId:post},{...reserved},true],
+  [{state:"removed",publicationId:key,postId:null},{...reserved},true],
+  [{state:"cancelled",publicationId:key,postId:null},{...reserved},false],
+  [{state:"missing",publicationId:key,postId:null},{...reserved},false],
+  [{state:"published",publicationId:post,postId:post},{...reserved},false],
+  [{state:"published",publicationId:key,postId:post},{...reserved,text:"Different draft"},false],
+ ]){
+  const events=[],reservedText={current:reserved};
+  const recover=runInNewContext(stripTypeScriptTypes(recoverySource)+"\nrecoverPublication",{
+   uid:owner,canWrite:true,scope:"feed",origin:"https://example.invalid",language:"en",
+   token:async()=>"fixture",action:async(_key,task)=>task(),recoverNativePublicationDetails:async()=>receipt,
+   viewer:{current:{uid:owner,scope:"feed",canRead:true}},reservedText,textSnapshot:{current},matchesRecoveredTextDraft,
+   closePublishedComposer:()=>events.push("close"),setDraft:()=>events.push("clear"),setLocationDraft:()=>{},setPoll:()=>{},
+   setMessage:()=>{},feedRecoveryStatus:()=>"",load:async()=>{},
+  });
+  await recover();
+  assert.equal(events.includes("clear"),expectClear);
+  assert.equal(reservedText.current===null,receipt.publicationId===key&&receipt.state!=="missing");
+ }
 });
