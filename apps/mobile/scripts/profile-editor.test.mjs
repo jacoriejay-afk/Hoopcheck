@@ -25,6 +25,15 @@ test('current server role controls the field allowlist and private profile roles
   assert.equal('profile_visibility' in body,role==='coach');assert.equal('experience_summary' in body,role==='coach');
  }
 });
+test('a changed playing position is confirmed by the durable owner profile',async()=>{
+  for(const persisted of ['SF','PG']){
+    let wrote=false;
+    const client=db(async(_,options)=>{if(options.method==='PATCH'){wrote=true;assert.equal(JSON.parse(options.body).position,'SF');return Response.json({id:uid});}return Response.json({...row,position:wrote?persisted:'PG'});});
+    const request=saveOwnProfile(client,uid,{...row,position:'SF'});
+    if(persisted==='SF')assert.equal((await request).position,'SF');
+    else await assert.rejects(request,/playing position could not be confirmed/);
+  }
+});
 test('a changed team is confirmed from the owner profile before the editor reports it saved',async()=>{
  for(const persists of [true,false]){
   let patch;

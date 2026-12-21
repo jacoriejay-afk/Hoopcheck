@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("Build 18: stack status area stays legible while detail content scrolls behind the glass", () => {
+test("Build 18: stack status area stays legible and detail content stays within the viewport", () => {
   const layout = read("../app/_layout.tsx");
   const header = read("../components/NativePageHeader.tsx");
   assert.match(layout, /headerTransparent: usesFloatingDetailHeader\(route.name,Platform.OS\)/);
@@ -18,7 +18,7 @@ test("Build 18: stack status area stays legible while detail content scrolls beh
     if (route === "teams/[id]" || route === "womens/[id]") assert.match(page, /<TeamReferenceHero/);
     else assert.match(page, /paddingTop: 12/);
     assert.match(page, /edges=\{\["left", "right", "bottom"\]\}/);
-    assert.match(page, /paddingBottom: 100/);
+    assert.match(page, /paddingBottom: 24/);
   }
 });
 

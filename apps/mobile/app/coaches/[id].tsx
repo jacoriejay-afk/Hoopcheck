@@ -89,7 +89,7 @@ function CoachDetails({id,headerInset=0}:{id:string;headerInset?:number}){
    }catch{if(live&&current===generation.current)setReviewError(true);}finally{clearTimeout(timeout);}})();
    return ()=>{live=false;clearTimeout(timeout);ctrl.abort();};
  },[coach,id,offline,refresh,revision,authRevision]);
- return <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingTop:t.spacing.lg+headerInset,gap:t.spacing.lg,paddingBottom:100+insets.bottom,maxWidth:720,width:"100%",alignSelf:"center"}} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>setRefresh(v=>v+1)}/>}>
+ return <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:t.spacing.lg,paddingTop:t.spacing.lg+headerInset,gap:t.spacing.lg,paddingBottom: 24,maxWidth:720,width:"100%",alignSelf:"center"}} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>setRefresh(v=>v+1)}/>}>
   {loading?<Skeleton profile/>:error||!coach?<><Text accessibilityRole="alert" style={{color:t.foreground}}>{error||"Coach unavailable."}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>Try again</Button></>:<>
    <View testID="coach-sideline-hero" style={{backgroundColor:t.surface,borderRadius:t.radius.card,borderStartWidth:4,borderStartColor:t.accent,overflow:"hidden",minHeight:136,padding:14,gap:9,justifyContent:"center"}}>
     <View accessible={false} pointerEvents="none" style={{position:"absolute",end:-18,top:-26,width:126,height:126,borderRadius:63,borderWidth:1,borderColor:t.border}}/>

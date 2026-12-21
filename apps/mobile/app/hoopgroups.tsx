@@ -53,3 +53,5 @@ export default function HoopGroups() {
     </ScrollView>}
   </SafeAreaView>;
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "../components/RouteErrorBoundary";

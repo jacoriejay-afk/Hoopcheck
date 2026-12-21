@@ -1,7 +1,7 @@
 import Svg, { Path } from "react-native-svg";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { useCallback, useState } from "react";
-import { Platform, FlatList, Pressable, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -25,7 +25,7 @@ export default function ConnectionsScreen() {
   const collectionDenied = kind === "players" && !canBrowsePlayers(role);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ scope: string; rows: PublicConnection[]; failed: boolean } | null>(null);
-  const scope = `${uid}:${role}:${mode}:${revision}:${kind ?? ""}`;
+  const scope = `${uid}:${role}:${mode}:${kind ?? ""}`;
   useFocusEffect(useCallback(() => {
     let alive = true; const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 15000);
@@ -46,16 +46,16 @@ export default function ConnectionsScreen() {
     };
     void load();
     return () => { alive = false; controller.abort(); clearTimeout(deadline); };
-  }, [uid, role, mode, scope, collectionDenied]));
+  }, [uid, role, mode, scope, collectionDenied, revision]));
   const current = account && result?.scope === scope ? result : null;
   const loading = accountLoading || Boolean(account && !current);
   const shownRows = collectionDenied ? [] : filterCollection(current?.rows || [], kind);
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
-    <FlatList data={shownRows} keyExtractor={(row, index) => `${row.target_type}:${row.target_id}:${index}`} contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom:Platform.OS==="ios"?100:theme.spacing.lg, gap: theme.spacing.sm }}
+    <FlatList data={shownRows} keyExtractor={(row, index) => `${row.target_type}:${row.target_id}:${index}`} contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom:theme.spacing.lg, gap: theme.spacing.sm }}
       ListHeaderComponent={<View style={{ gap: theme.spacing.md, marginBottom: theme.spacing.md }}>
         <Text style={{ color: theme.accent, ...theme.type.caption, fontWeight: "800" }}>{role === "fan" ? "FAN NETWORK" : "HOOPCHECK NETWORK"}</Text>
         <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 32, lineHeight: 36 }}>{kind === "teams" ? "Followed teams" : kind === "players" ? "Followed players" : mode === "following" ? "Following" : "Followers"}</Text>
-        <Text style={{ color: theme.muted, ...theme.type.body }}>{kind ? "Your existing visible follows. This is not a separate bookmark list." : role === "fan" ? "Teams and fans in your HoopCheck network." : "Real connections from the HoopCheck follow graph. Private profiles are not listed."}</Text>
+        <Text style={{ color: theme.muted, ...theme.type.body }}>{kind ? "Your existing visible follows. This is not a separate bookmark list." : role === "fan" ? "Teams and fans in your HoopCheck network." : "People and teams you follow. Private profiles are not listed."}</Text>
         {!kind ? <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: theme.spacing.sm }}>{(["following", "followers"] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: value === mode }} onPress={() => setMode(value)} style={({ pressed }) => ({ flex: 1, minHeight: 48, padding: theme.spacing.md, borderRadius: theme.radius.control, backgroundColor: mode === value ? theme.accentSurface : theme.surface, borderWidth: 1, borderColor: mode === value ? theme.accent : theme.border, opacity: pressed ? .7 : 1 })}><Text style={{ color: theme.foreground, fontWeight: "700" }}>{value === "following" ? "Following" : "Followers"}</Text></Pressable>)}</View> : null}
       </View>}
       renderItem={({ item }) => { const path = item.target_type === "fan" ? null : connectionPath(item, role || ""); const content = <><View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "transparent", alignItems: "center", justifyContent: "center" }}><Svg width={40} height={40} viewBox="0 0 100 100" style={{ position: "absolute" }}><Path d="M25 3H75L97 25V75L75 97H25L3 75V25Z" fill={theme.button} /></Svg><Text style={{ color: theme.onButton, fontWeight: "800" }}>{(item.display_name || "HC").slice(0, 1).toUpperCase()}</Text></View><View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: theme.foreground, fontWeight: "700" }}>{item.display_name || "HoopCheck member"}</Text><Text style={{ color: theme.muted, ...theme.type.caption }}>{item.target_type === "team" ? "Team" : item.target_type === "fan" ? "Fan" : "Player"}</Text></View>{path ? <Text style={{ color: theme.accent }}>→</Text> : null}</>;
@@ -66,3 +66,5 @@ export default function ConnectionsScreen() {
     />
   </SafeAreaView>;
 }
+
+export { RouteErrorBoundary as ErrorBoundary } from "../components/RouteErrorBoundary";

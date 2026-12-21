@@ -118,7 +118,7 @@ export default function TeamDetailScreen() {
   const leagueId=directoryLeagueId(currentTeam?.league_id), website=directoryWebsite(currentTeam?.website);
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
-      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: headerInset, paddingBottom: 100 }]}>
+      <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshId(value => value + 1); }} />} contentContainerStyle={[styles.content, { paddingTop: headerInset, paddingBottom: 24 }]}>
         <OfflineBanner savedAt={null} /><DirectoryLastUpdated savedAt={savedAt}/>
         {currentTeam ? <Reveal key={currentTeam.id}><TeamReferenceHero team={currentTeam} /></Reveal> : null}
         {loading&&!currentTeam ? <Skeleton profile /> : !currentTeam&&offline ? <DirectoryOfflineState retry={()=>setRefreshId(value=>value+1)}/> : !currentTeam ? (

@@ -165,10 +165,10 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
   const {tree}=await render("player","/dashboard","web");
   try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
 });
-test("only inset-safe scroll routes can float the dock; immersive chat, Reels and camera hide it",async()=>{
+test("native dock stays in flow; immersive chat, Reels and camera hide it",async()=>{
   for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/coaches/example","/leagues/example","/womens/example","/womens/leagues","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/feed","/search","/account","/teams/example","/players/example","/coaches/example","/leagues/example","/womens/example","/womens/leagues/example"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
@@ -230,14 +230,14 @@ test("custom dock retains its center camera and chat, selects Feed and keeps den
 });
 
 
-test("supported iOS uses adaptive Liquid Glass with no court wash or alpha on the dock", async()=>{
+test("supported iOS uses adaptive Liquid Glass over the in-flow theme backdrop without an alpha wash", async()=>{
   for (const reduceTransparency of [false,true]){
     const {tree}=await render("player","/dashboard","ios",0,false,{supportedGlass:true,reduceTransparency});
     try {
       const dock=tree.root.findByProps({testID:"native-tab-bar"});
       const glass=dock.findAllByType("GlassView");
       assert.equal(dock.props.pointerEvents,"box-none");
-      assert.equal(dock.props.style.backgroundColor,undefined);
+      assert.equal(dock.props.style.backgroundColor,"#fff"); // In-flow theme backdrop, not an alpha wash over the screen.
       assert.equal(dock.props.style.opacity,undefined);
       assert.equal(dock.findAllByProps({testID:"web-dock-backdrop"}).length,0);
       assert.equal(glass.length,reduceTransparency?0:2);

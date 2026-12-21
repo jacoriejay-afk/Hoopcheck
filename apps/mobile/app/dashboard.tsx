@@ -270,3 +270,5 @@ const styles = StyleSheet.create({
   linkLabel: { flex: 1, fontSize: 15, fontWeight: "600" },
   signOut: { minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: 12 },
 });
+
+export { RouteErrorBoundary as ErrorBoundary } from "../components/RouteErrorBoundary";

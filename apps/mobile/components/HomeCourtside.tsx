@@ -129,32 +129,31 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         if (!active || controller.signal.aborted) return;
         setSnapshot(current => current?.scope === scope ? current : empty);
         async function loadSection<K extends "teams" | "games" | "posts">(key: K, job: Promise<HomeData[K]>): Promise<HomeData[K]> {
-          let value: HomeData[K];
-          try { value = await job; }
-          catch { console.warn("[home] Section refresh unavailable",key); value = null; }
-          if (!active) return null;
-          if (controller.signal.aborted) throw Error("Home request timed out");
-          const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
-          if (!active) return null;
-          if (controller.signal.aborted) throw Error("Home request timed out");
-          if (after.error || after.data.session?.user.id !== uid || after.data.session?.access_token !== token) {
-            setSnapshot(null);
-            controller.abort();
-            throw Error("Home could not be verified");
-          }
-          if(key==="teams"&&Array.isArray(value))rememberTeams(verifiedOwner,token,value);
-          setSnapshot(current => {
-            const base = current?.scope === scope ? current : empty;
-            return key==="teams"&&value===null&&base[key]!=null?base:{...base,[key]:value};
-          });
-          return value;
+          try { return await job; }
+          catch { console.warn("[home] Section refresh unavailable",key); return null; }
         }
-        // Each verified section becomes visible independently; artwork never blocks content.
+        // Start all reads together and present a single owner-verified content snapshot.
+        // Keep the last verified view during refresh; optional artwork never blocks content.
         const [teams,gameData,postData] = await Promise.all([
           loadSection("teams", withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).setHeader("Authorization",`Bearer ${token}`).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
           loadSection("games", gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token },undefined,undefined,undefined,true)), 9000) : Promise.resolve(null)),
           loadSection("posts", feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null)),
         ]);
+        if (!active) return;
+        if (controller.signal.aborted) throw Error("Home request timed out");
+        const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
+        if (!active) return;
+        if (controller.signal.aborted) throw Error("Home request timed out");
+        if (after.error || after.data.session?.user.id !== uid || after.data.session?.access_token !== token) {
+          setSnapshot(null);
+          controller.abort();
+          throw Error("Home could not be verified");
+        }
+        if(Array.isArray(teams))rememberTeams(verifiedOwner,token,teams);
+        setSnapshot(current => {
+          const base = current?.scope === scope ? current : empty;
+          return {...base,teams:teams===null&&base.teams!=null?base.teams:teams,games:gameData,posts:postData};
+        });
         const verified=active&&!controller.signal.aborted&&teams&&(gameData!==null||!gameAccess)&&(postData!==null||!feedAccess);
         if(verified){
           cache.write(uid,scope,token,{scope,teams,games:gameData,posts:postData,logos:{}},Date.now());

@@ -3,8 +3,8 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {frontPageBottomPadding} from "../src/native/mainDock.ts";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
-test("Home and Profile reserve the full dock, profile circle, safe area and 16pt clearance once",()=>{
-  for(const inset of [0,21,34])for(const platform of ["ios","web"])assert.equal(frontPageBottomPadding(platform,inset),89+inset);
+test("Home and Profile reserve the native viewport once while the web dock remains floating",()=>{
+  for(const inset of [0,21,34]){assert.equal(frontPageBottomPadding("web",inset),89+inset);assert.equal(frontPageBottomPadding("ios",inset),16);}
   assert.equal(frontPageBottomPadding("android",24),16);
   assert.match(read("../app/dashboard.tsx"),/paddingBottom:frontPageBottomPadding\(Platform.OS,insets.bottom\)/);
   assert.match(read("../app/account.tsx"),/paddingBottom:frontPageBottomPadding\(Platform.OS,insets.bottom\)/);

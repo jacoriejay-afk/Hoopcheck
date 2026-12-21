@@ -2,6 +2,10 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 import {sameAuthSessionToken} from "../auth/mfa-core";
 import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmIsSelf,dmMessage,dmMessageBody,dmPeer,dmPeerState,dmPrivacy,dmRequest,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor,type DirectDmRequest,type DmInboxCursor,type DmPeerState,type DmPrivacy} from "./dm1-contract";
 
+// A denied unread request should not become an endless background retry.
+export class DirectMessageAccessUnavailable extends Error {
+ constructor(){super("This conversation is not available for your account.");this.name="DirectMessageAccessUnavailable";}
+}
 export function directMessagesClient(client:SupabaseClient,owner:string){
  async function rpc(name:string,args:Record<string,unknown>,outer?:AbortSignal):Promise<unknown>{
   if(!dmId(owner)||outer?.aborted)throw Error("Your session changed.");
@@ -18,7 +22,7 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
     if(after.error||after.data.session?.user.id!==owner||!sameAuthSessionToken(token,after.data.session.access_token)||controller.signal.aborted)throw Error("Your session changed.");
     if(result.error){const serverMessage=typeof result.error.message==="string"?result.error.message:"";
     if(result.error.code==="42501"&&serverMessage.includes("Verification required before first contact"))throw Object.assign(Error("Verification required before first contact. Verify your account before messaging this member."),{code:"DM_VERIFICATION_REQUIRED"});
-    if(result.error.code==="42501")throw Error("This conversation is not available for your account.");if(result.error.code==="54000")throw Object.assign(Error("Too many requests. Try again later."),{code:"DM_RATE_LIMIT"});if(result.error.code==="P0001")throw Error("Couldn’t complete that action. Try again shortly.");throw Error("Direct messages could not be reached. Try again.");}
+    if(result.error.code==="42501")throw new DirectMessageAccessUnavailable();if(result.error.code==="54000")throw Object.assign(Error("Too many requests. Try again later."),{code:"DM_RATE_LIMIT"});if(result.error.code==="P0001")throw Error("Couldn’t complete that action. Try again shortly.");throw Error("Direct messages could not be reached. Try again.");}
     return result.data;
    })(),new Promise<never>((_,reject)=>{
     timer=setTimeout(()=>controller.abort(),12000);

@@ -2,6 +2,9 @@ name: HoopChat DM-2 private routing and message actions fixture
 on:
   pull_request:
     paths:
+      - 'scripts/fixtures/export/run-v5-stack.sh'
+      - 'scripts/fixtures/export/v5-signed-stack-acceptance.mjs'
+      - 'scripts/fixtures/export/dm2-signed-acceptance.mjs'
       - '.github/workflows/hoopchat-dm2-private-fixture.yml'
       - 'supabase/candidates/dm_requests_across_roles_review_only.sql'
       - 'supabase/candidates/tests/dm2_hoopchat_requests_privacy_isolated.mjs'
@@ -30,3 +33,22 @@ jobs:
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/hoop-dm2-test" --ignore-scripts --no-audit --no-fund --no-package-lock @electric-sql/pglite@0.3.14
           DM_PGLITE="$RUNNER_TEMP/hoop-dm2-test/node_modules/@electric-sql/pglite/dist/index.js" node supabase/candidates/tests/dm2_hoopchat_requests_privacy_isolated.mjs
+
+  signed-dm2-local:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.event_name == 'pull_request' && github.event.repository.private == false
+    needs: disposable
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: '2.84.2'
+      - name: Run synthetic signed DM2 with ephemeral GoTrue and PostgREST
+        run: bash scripts/fixtures/export/run-v5-stack.sh dm2

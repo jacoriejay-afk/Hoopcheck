@@ -44,12 +44,18 @@ export default function FollowButton({ targetType, targetId, variant = "default"
         : Promise.resolve({ data: null });
       const [followResult, countResult] = await Promise.all([
         followPromise,
-        showCount || onCountChange ? supabase.rpc("get_follow_count", { p_target_type: targetType, p_target_id: targetId }) : Promise.resolve({ data: null }),
+        user && (showCount || onCountChange) ? supabase.rpc("get_follow_count", { p_target_type: targetType, p_target_id: targetId }) : Promise.resolve({ data: null }),
       ]);
       if (!mounted) return;
-      const nextCount = Number(countResult.data ?? 0);
-      setCount(nextCount);
-      onCountChange?.(nextCount);
+      if (user && countResult.data !== null && countResult.data !== undefined) {
+        const nextCount = Number(countResult.data);
+        if (Number.isFinite(nextCount) && nextCount >= 0) {
+          setCount(nextCount);
+          onCountChange?.(nextCount);
+        }
+      } else if (!user) {
+        setCount(0);
+      }
       if (followResult.data) {
         setFollowing(true);
         setNotify(Boolean(followResult.data.notify_reviews || followResult.data.notify_ratings || followResult.data.notify_updates));
@@ -153,7 +159,7 @@ export default function FollowButton({ targetType, targetId, variant = "default"
       >
         {following ? <HoopIcon name="check" size={15} /> : <HoopIcon name="user" size={15} />} {following ? t("following") : t("follow")}
       </button>
-      {showCount && <Link className="follow-count muted hc-follow-count-link" href={"/connections?mode=followers&type=" + encodeURIComponent(targetType) + "&id=" + encodeURIComponent(targetId)} aria-label={formatNumber(count) + " followers"}>{t("followerCount").replace("{count}", formatNumber(count))}</Link>}
+      {showCount && signedIn && <Link className="follow-count muted hc-follow-count-link" href={"/connections?mode=followers&type=" + encodeURIComponent(targetType) + "&id=" + encodeURIComponent(targetId)} aria-label={formatNumber(count) + " followers"}>{t("followerCount").replace("{count}", formatNumber(count))}</Link>}
       {showNotifications && <button
         type="button"
         aria-label={t("toggleNotifications")}
