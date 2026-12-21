@@ -1,4 +1,5 @@
 import { CommentSheet } from "./CommentSheet";
+import { CommentComposerPill, CommentDraftInput } from "./CommentPresentation";
 import { canPostInGroupCategory } from "../../../lib/hoopgroups/posting-role";
 import {groupCommentUrl,readExactGroupComment,useCommentChecks} from "../src/native/commentActions";
 import {findReplyGif,ReplyGif} from "./ReplyGif";
@@ -629,7 +630,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     catch{setError("Read state could not be confirmed.");}
     finally{clearTimeout(deadline);mutationLocked.current=false;setBusy(false);}
   }
-  async function send() {
+  async function send(expectedThreadRoot?: string) {
+    if(expectedThreadRoot && (offline || !repliesEnabled || activeThread?.id!==expectedThreadRoot || replyId!==expectedThreadRoot || replyParent?.id!==expectedThreadRoot))return;
     if (!channel || !member || !roleCanPost || !userId || busy || !draft.trim() || isLegacyGifOnlyReply(draft) || mutationLocked.current) return;
     const active = activeOutbox.current;
     if (outbox ? !active || outboxReady !== channel.id || Boolean(saved) : offline) return;
@@ -781,11 +783,29 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         </Pressable>;}
   const [threadTarget,setThreadTarget]=useState<{owner:string;channel:string;root:string}|null>(null);
   const canViewThread=Boolean(userId&&member&&channel&&!offline&&!postLoading&&!postError&&postSnapshot?.channelId===channel.id);
-  const visibleThread=canViewThread&&threadTarget?.owner===userId&&threadTarget.channel===channel?.id?threadTarget:null;
+  const scopedThread=userId&&member&&channel&&!offline&&!postError&&threadTarget?.owner===userId&&threadTarget.channel===channel.id?threadTarget:null;
+  const visibleThread=canViewThread?scopedThread:null;
+  const refreshingThread=Boolean(scopedThread&&(postLoading||!postSnapshot));
   const rootThread=visibleThread?approvedDiscussionPosts.get(visibleThread.root):undefined;
   const activeThread=rootThread&&!rootThread.was_reply&&!rootThread.reply_to_id?rootThread:null;
   const visibleReplies=activeThread?posts.filter(post=>post.id!==activeThread.id&&post.reply_to_id===activeThread.id&&post.moderation_status==="approved"):[];
   useEffect(()=>{setThreadTarget(null);},[userId,channel?.id,offline]);
+  const threadCanCompose=Boolean(activeThread&&channel&&composerVisible&&repliesEnabled&&(!draft.trim()||replyId===activeThread.id));
+  const closeThread=()=>{Keyboard.dismiss();setThreadTarget(null);};
+  const threadFooter=threadCanCompose&&activeThread&&channel?<View style={{paddingHorizontal:theme.spacing.md,paddingVertical:8,gap:4}}>
+    {submitError?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{submitError}</Text>:null}
+    {saved&&saved.replyTo===activeThread.id?<Button secondary disabled={offline||busy||delivering} onPress={()=>void deliverQueued(saved,channel.space_id,new AbortController())}>Retry submission</Button>:null}
+    <CommentComposerPill
+      avatar={<View accessible={false} style={{width:34,height:34,borderRadius:17,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}><Ionicons name="person-outline" size={18} color={theme.accentText}/></View>}
+      pillStyle={{borderRadius:24,backgroundColor:theme.input}}
+      input={<CommentDraftInput editable={canCompose&&(!draft.trim()||replyId===activeThread.id)} label="Add a reply" placeholder="Add a reply…" muted={theme.muted}
+        value={draft} onChangeText={value=>{setReply(activeThread.id);setDraft(value);}} style={{color:theme.foreground}}/>}
+      action={draft.trim()?<Pressable accessibilityRole="button" accessibilityLabel="Submit reply for review"
+        disabled={busy||replyId!==activeThread.id||isLegacyGifOnlyReply(draft)||(outbox?outboxReady!==channel.id||Boolean(saved):offline)}
+        style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}} onPress={()=>void send(activeThread.id)}>
+        <Ionicons name="arrow-up" size={20} color={theme.accentText}/></Pressable>:null}/>
+    <Text style={{color:theme.muted,fontSize:11}}>Reviewed before publication</Text>
+  </View>:undefined;
   function renderPost(post:Post, inSheet=false){
           const nested = repliesEnabled && post.was_reply === true;
           const parent = nested && post.reply_to_id && post.reply_to_id!==post.id ? approvedDiscussionPosts.get(post.reply_to_id) : undefined;
@@ -817,16 +837,16 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           {commentActionsEnabled&&approved&&post.reply_to_id&&channel?<GroupReplyActions key={userId+":"+post.id} owner={userId} channel={channel.id} parent={post.reply_to_id} comment={post.id}/>:null}
           {!approved?<Text style={{color:theme.accentText,fontSize:12}}>Pending review · visible only to you</Text>:null}
           {!inSheet&&canViewThread&&approved&&!post.was_reply&&!post.reply_to_id?<Pressable accessibilityRole="button" style={{minHeight:44,justifyContent:"center"}} onPress={()=>{if(channel)setThreadTarget({owner:userId,channel:channel.id,root:post.id});}}><Text style={{color:theme.accentText,fontWeight:"800"}}>View replies</Text></Pressable>:null}
-          {approved && repliesEnabled && roleCanPost?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+          {approved && repliesEnabled && roleCanPost&&(!inSheet||(!post.was_reply&&!post.reply_to_id))?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
             <Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
               style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:9,borderRadius:10,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:busy?.5:1})}
-              onPress={()=>{if(inSheet)setThreadTarget(null);setReply(post.id);setComposerChannel(channel.id);}}>
+              onPress={()=>{if(inSheet){if(!draft.trim()||replyId===post.id)setReply(post.id);return;}setReply(post.id);setComposerChannel(channel.id);}}>
               <Ionicons accessible={false} name="chatbubble-outline" size={18} color={theme.accentText}/>
               <Text style={{color:theme.accentText,fontWeight:"800"}}>Reply</Text>
             </Pressable>
           </View>:null}
         </View>;  }
-  return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>{activeThread?<CommentSheet thread open title="Replies" closeLabel="Close" onClose={()=>setThreadTarget(null)}>{renderPost(activeThread,true)}{visibleReplies.map(post=>renderPost(post,true))}</CommentSheet>:null}<ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
+  return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>{activeThread||refreshingThread?<CommentSheet thread open title="Replies" closeLabel="Close" onClose={closeThread} footer={threadFooter}>{activeThread?renderPost(activeThread,true):null}{visibleReplies.map(post=>renderPost(post,true))}</CommentSheet>:null}<ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
     rowKey={row=>row.kind==="space"?"space:"+row.space.id:"post:"+row.post.id} itemType={row=>row.kind}
     renderRow={row=>row.kind==="space"?renderSpace(row.space):renderPost(row.post)}
     style={{flex:1}} spacing={showDirectory?8:2} keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}
@@ -1009,13 +1029,13 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         <Button secondary disabled={busy||delivering} onPress={()=>void removeSaved(saved)}>Remove saved copy</Button>
       </View>:outbox&&outboxReady!==channel.id?<Button secondary disabled={offline||busy} onPress={()=>{setSubmitIssue(null);setOutboxEpoch(value=>value+1);}}>Retry saved messages</Button>:null}
     </View>:null}
-    {composerVisible&&channel&&!composerOpen?<Pressable testID="hoopgroups-open-composer" accessibilityRole="button"
+    {composerVisible&&channel&&!activeThread&&!refreshingThread&&!composerOpen?<Pressable testID="hoopgroups-open-composer" accessibilityRole="button"
       disabled={!canCompose} onPress={()=>setComposerChannel(channel.id)}
       style={{minHeight:48,flexDirection:"row",direction,alignItems:"center",gap:8,marginHorizontal:theme.spacing.md,marginVertical:5,paddingHorizontal:12,borderRadius:14,backgroundColor:theme.accentSurface}}>
       <Ionicons name="create-outline" accessible={false} size={19} color={theme.accentText}/>
       <Text style={{flex:1,color:theme.accentText,fontWeight:"800"}}>{draft||replyId?"Continue draft":ft("Join the discussion")}</Text>
     </Pressable>:null}
-    {composerVisible&&channel&&composerOpen?<View testID="hoopgroups-composer" style={{direction,paddingHorizontal:theme.spacing.md,paddingVertical:8,borderTopWidth:1,borderColor:theme.border,gap:5,backgroundColor:theme.surface}}>
+    {composerVisible&&channel&&!activeThread&&!refreshingThread&&composerOpen?<View testID="hoopgroups-composer" style={{direction,paddingHorizontal:theme.spacing.md,paddingVertical:8,borderTopWidth:1,borderColor:theme.border,gap:5,backgroundColor:theme.surface}}>
         <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
           <Text accessibilityRole="header" style={{flex:1,color:theme.foreground,fontSize:13,fontWeight:"800"}}>{replyId?"Reply to discussion":ft("Join the discussion")}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={ft("Close")} disabled={busy}

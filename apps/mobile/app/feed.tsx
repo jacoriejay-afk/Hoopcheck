@@ -117,7 +117,7 @@ import { deleteOwnedFeedComment, deleteOwnedFeedPost, feedAction, isFeedId, mode
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type FeedBlockState = {owner:string;ids:string[];ready:boolean;failed:boolean;version:number};
 const unverifiedBlocks:FeedBlockState = {owner:"",ids:[],ready:false,failed:false,version:-1};
-type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string; retryOffset?:number };
+type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string; retryOffset?:number; completeSnapshot?:boolean };
 export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
   const theme = useEntryTheme();
   const haptic = useHaptics();
@@ -647,14 +647,18 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: previous.owner === owner ? previous.values[postId]?.more ?? false : false, offset: previous.owner === owner ? previous.values[postId]?.offset ?? 0 : 0, loading: true, error: "" } } }));
     try {
       const page = await readFeedComments(supabase, postId, offset, owner);
+      let completeSnapshot=!offset&&!page.more;
       if(!offset&&postId===linkedId&&sharedComment){
         const found=page.comments.find(row=>row.id===sharedComment)??await readExactFeedComment(supabase,owner,postId,sharedComment);
         if(!isCurrent())return;
-        if(found)page.comments=[found,...page.comments.filter(row=>row.id!==found.id)];
+        if(found){
+          if(!page.comments.some(row=>row.id===found.id))completeSnapshot=false;
+          page.comments=[found,...page.comments.filter(row=>row.id!==found.id)];
+        }
         else setSharedCommentNotice("This comment is unavailable for your account.");
       }
       if (!isCurrent()) return;
-      setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: offset && previous.owner === owner ? [...new Map([...(previous.values[postId]?.rows ?? []), ...page.comments].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) : page.comments, more: page.more, offset, loading: false, error: "" } } }));
+      setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: offset && previous.owner === owner ? [...new Map([...(previous.values[postId]?.rows ?? []), ...page.comments].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) : page.comments, more: page.more, offset, loading: false, error: "", completeSnapshot } } }));
     } catch { if (isCurrent()) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: previous.owner === owner ? previous.values[postId]?.more ?? false : false, offset: previous.owner === owner ? previous.values[postId]?.offset ?? 0 : 0, retryOffset:offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
     finally { if(commentRequests.current.get(postId) === requestId) commentRequests.current.delete(postId); }
   }, [uid, canRead, focused, scope, linkedId, sharedComment]);
@@ -882,7 +886,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         commentRequests.current.delete(postId);
         setComments(previous=>{
           const page=previous.values[postId];
-          return previous.owner===uid&&page?{owner:uid,values:{...previous.values,[postId]:{...page,loading:false,rows:page.rows.filter(row=>row.id!==commentId).map(row=>row.parent_id===commentId?{...row,parent_id:null}:row)}}}:previous;
+          return previous.owner===uid&&page?{owner:uid,values:{...previous.values,[postId]:{...page,completeSnapshot:false,loading:false,rows:page.rows.filter(row=>row.id!==commentId).map(row=>row.parent_id===commentId?{...row,parent_id:null}:row)}}}:previous;
         });
         setReply(previous=>previous?.owner===uid&&previous.id===commentId?null:previous);
         void loadComments(postId,0);
@@ -947,10 +951,24 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setDrafts(drafts=>drafts.owner===commentDraftOwner?pruneCommentDrafts(drafts,commentDraftOwner,now):drafts);
     setSharedCommentNotice("");
     setCommentPanel({scope,postId});
-    const current=comments.owner===uid?comments.values[postId]:undefined;
-    if(!current||current.error)void loadComments(postId);
+    void loadComments(postId);
   }
+  const commentTitle=(page:CommentPage|undefined)=>{
+    if(!blocksVerified||!page?.completeSnapshot||page.loading||page.error)return feedCopy("comments");
+    const blocked=new Set(blockedCreators.ids);
+    const count=page.rows.filter(row=>!blocked.has(row.author_id)).length;
+    return `${formatNativeNumber(language,count)} ${language==="en"&&count===1?"comment":feedCopy("comments")}`;
+  };
   const post=commentPost;
+  const [sharedCommentHighlight,setSharedCommentHighlight]=useState<string|null>(null);
+  const sharedCommentHighlightKey=uid&&comments.owner===uid&&linkedId&&sharedComment&&blocksVerified&&canRead&&post?.id===linkedId&&checkRows.some(row=>row.id===sharedComment)
+    ?JSON.stringify([scope,linkedId,sharedComment]):null;
+  useEffect(()=>{
+    setSharedCommentHighlight(sharedCommentHighlightKey);
+    if(!sharedCommentHighlightKey)return;
+    const timer=setTimeout(()=>setSharedCommentHighlight(null),1800);
+    return ()=>clearTimeout(timer);
+  },[sharedCommentHighlightKey]);
   const replyContext=useRef({owner:uid,scope,postId:post?.id,canWrite,visible:checkRows});
   useLayoutEffect(()=>{
     replyContext.current={owner:uid,scope,postId:post?.id,canWrite,visible:checkRows};
@@ -1001,7 +1019,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         setReply(current=>current&&current.owner===uid&&current.postId===post.id&&current.id===replyTarget?.id?null:current);
         // A pending page is invalidated above, so replay that exact read
         // after confirmation rather than silently advancing/skipping it.
-        if(interruptedRead&&viewer.current.focused)void loadComments(post.id,interruptedRead.offset);
+        if(viewer.current.focused)void loadComments(post.id,interruptedRead?.offset??0);
       } finally {
         if(commentEpoch.current===epoch)setOutboundComments(previous=>{
           if(previous[post.id]?.id!==id)return previous;
@@ -1042,12 +1060,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   </View>:null;
   // Keep the modal host mounted while its portal finishes dismissing. Only
   // the authorized content is conditional, like the other Feed sheets.
-  const commentThread=<CommentSheet thread footer={commentComposer} open={Boolean(post)} title={feedCopy("comments")} closeLabel={ft("Close")} onClose={()=>{if(!post)return;if(Platform.OS!=="web")Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
+  const commentThread=<CommentSheet thread footer={commentComposer} open={Boolean(post)} title={commentTitle(page)} closeLabel={ft("Close")} onClose={()=>{if(!post)return;if(Platform.OS!=="web")Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
       {post ? <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
             {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
             {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.retryOffset??0)}>{ft("Try again")}</Button></View> : null}
-            {checkRows.map(comment => <View key={comment.id} style={{ marginStart: comment.depth * 8, paddingStart: comment.depth ? 8 : 0, borderStartWidth: comment.depth ? 2 : 0, borderColor: theme.border,backgroundColor:sharedComment===comment.id?theme.chip:undefined }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name||"HoopCheck member"}`} disabled={!canWrite} delayLongPress={420} onPress={()=>selectCommentReply(comment)} onLongPress={()=>selectCommentReply(comment)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><ProfileAvatar size={34} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/></Pressable><View style={{flex:1,gap:3}}>{findReplyGif(comment.body)?<><Text style={{...textStyle,fontWeight:"700"}}>{comment.profiles?.display_name||"HoopCheck member"}</Text><ReplyGif body={comment.body}/></>:<CommentInlineText author={comment.profiles?.display_name||"HoopCheck member"} body={socialText(comment.body)} style={textStyle}/>}
+            {checkRows.map(comment => <View key={comment.id} style={{ marginStart: comment.depth * 8, paddingStart: comment.depth ? 8 : 0, borderStartWidth: comment.depth ? 2 : 0, borderColor: theme.border,backgroundColor:sharedCommentHighlightKey&&sharedCommentHighlight===sharedCommentHighlightKey&&sharedComment===comment.id?theme.chip:undefined }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name||"HoopCheck member"}`} disabled={!canWrite} delayLongPress={420} onPress={()=>selectCommentReply(comment)} onLongPress={()=>selectCommentReply(comment)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><ProfileAvatar size={34} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/></Pressable><View style={{flex:1,gap:3}}>{findReplyGif(comment.body)?<><Text style={{...textStyle,fontWeight:"700"}}>{comment.profiles?.display_name||"HoopCheck member"}</Text><ReplyGif body={comment.body}/></>:<CommentInlineText author={comment.profiles?.display_name||"HoopCheck member"} body={socialText(comment.body)} style={textStyle}/>}
               {comment.author_id===post.author_id?<View style={{alignSelf:"flex-start",paddingHorizontal:6,paddingVertical:2,borderRadius:9,backgroundColor:theme.elevatedSurface}}>
                 <Text style={{color:theme.muted,fontSize:11,fontWeight:"700"}}>{ft("Author")}</Text>
               </View>:null}</View>
@@ -1188,7 +1206,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         const cell=target==="Cell",inView=cell&&focused&&blocksVerified&&visible.scope===scope&&visible.ids.has(post.id);
         const photoVisible=inView||(cell&&focused&&canRead&&blocksVerified&&focusedPost&&post.id===linkedId);
         const rawPage = comments.owner === uid ? comments.values[post.id] : undefined;
-        const page = rawPage ? {...rawPage, rows:rawPage.rows.filter(comment=>!blockedCreators.ids.includes(comment.author_id))} : undefined;
+
 
         const photos = (Array.isArray(post.image_urls) && post.image_urls.length ? post.image_urls : post.image_url ? [post.image_url] : []).filter((value): value is string => typeof value === "string").slice(0, 4);
         const options = Array.isArray(post.poll_options) ? post.poll_options.filter((value): value is string => typeof value === "string").slice(0, 6).map(value => value.slice(0, 120)) : [];
@@ -1226,7 +1244,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           {post.post_kind === "poll" && options.length ? <FeedPoll userId={uid!} postId={post.id} options={options} enabled={canWrite && inView} /> : null}
           <View testID="feed-social-actions" style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",columnGap:4,borderRadius:theme.radius.control,paddingHorizontal:6,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
             <ScopedFeedCheck key={post.id} store={checkStore} id={post.id} enabled={canWrite&&cell} submit={submitCheck} />
-            <InstantPressable accessibilityRole="button" accessibilityLabel={feedCopy("comments")} accessibilityState={{expanded:checkPost===post.id}} onPress={() => { if (reels) { router.push({ pathname: "/feed", params: { post: post.id, comments: "1" } }); return; } openCommentThread(post.id,cell); }} style={touch}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="chatbubble-outline" size={18} color={theme.muted}/><Text style={{ ...linkStyle, fontSize: 12 }}>{feedCopy("comments")}{page&&!page.loading&&!page.error&&!page.more?` · ${formatNativeNumber(language,page.rows.length)}`:""}</Text></View></InstantPressable>
+            <InstantPressable accessibilityRole="button" accessibilityLabel={commentTitle(rawPage)} accessibilityState={{expanded:checkPost===post.id}} onPress={() => { if (reels) { router.push({ pathname: "/feed", params: { post: post.id, comments: "1" } }); return; } openCommentThread(post.id,cell); }} style={touch}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="chatbubble-outline" size={18} color={theme.muted}/><Text style={{ ...linkStyle, fontSize: 12 }}>{commentTitle(rawPage)}</Text></View></InstantPressable>
             <InstantPressable accessibilityRole="button" accessibilityLabel={ft("Share")} accessibilityState={{expanded:sharePanel?.scope===scope&&sharePanel.id===post.id}} onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:post.id});}} style={touch}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Ionicons name="paper-plane-outline" size={18} color={theme.muted}/><Text style={{ ...linkStyle, fontSize: 12 }}>{ft("Share")}</Text></View></InstantPressable>
             {reels && <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("reportReel")} onPress={() => router.push({pathname:"/account/support",params:{reportReel:post.id}})} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{ft("Report")}</Text></Pressable>}
             {reels && <Pressable accessibilityRole="button" accessibilityLabel="Hide this Reel from your device" onPress={() => void hideReel(post.id)} style={touch}><Text style={{ ...linkStyle, fontSize: 12 }}>{reelViewerText(language,"hide")}</Text></Pressable>}
