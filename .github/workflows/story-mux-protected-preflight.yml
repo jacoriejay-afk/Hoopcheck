@@ -1,0 +1,35 @@
+name: Story Mux protected preflight
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: hoopcheck-story-mux-protected-no-spend
+  cancel-in-progress: false
+jobs:
+  protected-story-native-no-spend:
+    if: >-
+      github.repository_id == '1398296057' &&
+      github.repository_owner_id == '336123767' &&
+      github.actor_id == '336123767' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/ops/hoopstories-mux-smoke-20261221' &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: hoopcheck-story-mux-smoke
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ops/hoopstories-mux-smoke
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify isolated Story held capabilities
+        run: node ops/hoopstories-mux-smoke/hosted-preflight.mjs
