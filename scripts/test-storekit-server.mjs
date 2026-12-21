@@ -26,7 +26,7 @@ function fixture(options={}){
 test('Apple configuration fails closed and Sandbox cannot target production data',()=>{
  assert.throws(()=>proofs.appleConfiguration({}),/not available/);
  const {privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});const key=privateKey.export({format:'pem',type:'pkcs8'}).toString();
- const valid={APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',APPLE_IAP_KEY_ID:'TESTKEY001',APPLE_IAP_ISSUER_ID:owner,APPLE_IAP_PRIVATE_KEY:key,NEXT_PUBLIC_SUPABASE_URL:'https://isolated.supabase.co'};
+ const valid={APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',APPLE_IAP_KEY_ID:'TESTKEY001',APPLE_IAP_ISSUER_ID:owner,APPLE_IAP_PRIVATE_KEY:key,NEXT_PUBLIC_SUPABASE_URL:'https://oibsppyngtbfaitlxlvl.supabase.co'};
  assert.equal(proofs.appleConfiguration(valid).environment,'Sandbox');
  for(const extra of [{VERCEL_ENV:'production'},{NEXT_PUBLIC_SUPABASE_URL:'https://ucbdceaieyenljcwlhnj.supabase.co'},{APPLE_IAP_ENVIRONMENT:'Xcode'},{APPLE_IAP_PRIVATE_KEY:'invalid'}])assert.throws(()=>proofs.appleConfiguration({...valid,...extra}));
 });
@@ -304,4 +304,27 @@ test('production Apple trial hold signs negative eligibility without reserving a
  assert.equal(result.allowIntroductoryOffer,false);assert.equal(result.trialEligibility,'ineligible');
  assert.equal(f.calls.some(c=>c.name==='apple_reserve_trial'),false);
  assert.equal(f.calls.find(c=>c.name==='signature').args.allow,false);
+});
+
+test('Apple billing is bound to the intended database and deployment in both environments',()=>{
+ const {privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+ const key=privateKey.export({format:'pem',type:'pkcs8'}).toString();
+ const common={APPLE_IAP_ENABLED:'true',APPLE_IAP_KEY_ID:'TESTKEY001',APPLE_IAP_ISSUER_ID:owner,APPLE_IAP_PRIVATE_KEY:key};
+ const sandbox={...common,APPLE_IAP_ENVIRONMENT:'Sandbox',NEXT_PUBLIC_SUPABASE_URL:'https://oibsppyngtbfaitlxlvl.supabase.co/'};
+ const prod={...common,APPLE_IAP_ENVIRONMENT:'Production',NEXT_PUBLIC_SUPABASE_URL:'https://ucbdceaieyenljcwlhnj.supabase.co',VERCEL_ENV:'production',VERCEL_TARGET_ENV:'production'};
+ assert.equal(proofs.appleConfiguration(sandbox).environment,'Sandbox');
+ assert.equal(proofs.appleConfiguration({...sandbox,VERCEL_ENV:'preview',VERCEL_TARGET_ENV:'apple-test'}).environment,'Sandbox');
+ assert.equal(proofs.appleConfiguration(prod).environment,'Production');
+ for (const NEXT_PUBLIC_SUPABASE_URL of [
+   undefined,'not-a-url','http://oibsppyngtbfaitlxlvl.supabase.co','https://oibsppyngtbfaitlxlvl.supabase.co/path',
+   'https://oibsppyngtbfaitlxlvl.supabase.co/?q=1','https://oibsppyngtbfaitlxlvl.supabase.co/#x',
+   'https://test-user@oibsppyngtbfaitlxlvl.supabase.co','https://other.supabase.co',
+ ]) assert.throws(()=>proofs.appleConfiguration({...sandbox,NEXT_PUBLIC_SUPABASE_URL}),{code:'apple_environment'});
+ for (const environment of [
+   {...sandbox,VERCEL_TARGET_ENV:'production'},
+   {...prod,NEXT_PUBLIC_SUPABASE_URL:sandbox.NEXT_PUBLIC_SUPABASE_URL},
+   {...prod,VERCEL_ENV:'preview'},
+   {...prod,VERCEL_ENV:undefined},
+   {...prod,VERCEL_TARGET_ENV:'qa'},
+ ]) assert.throws(()=>proofs.appleConfiguration(environment),{code:'apple_environment'});
 });
