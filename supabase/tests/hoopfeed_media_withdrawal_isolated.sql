@@ -138,7 +138,7 @@ BEGIN
  DELETE FROM storage.objects WHERE id=objectid;
  IF NOT public.hoopfeed_media_cleanup_settle(photo,re_fence) THEN RAISE EXCEPTION 'settlement on absent catalog failed'; END IF;
  IF public.hoopfeed_media_cleanup_settle(photo,re_fence) OR NOT public.hoopfeed_media_cleanup_erasure_ready(owner) OR public.hoopfeed_media_cleanup_claim() IS NOT NULL THEN RAISE EXCEPTION 'confirmed duplicate or erasure exclusion failed'; END IF;
- IF NOT EXISTS(SELECT FROM hoopcheck_feed_media_cleanup.objects WHERE reference=photo AND state='confirmed' AND fence IS NULL AND confirmed_at IS NOT NULL) THEN RAISE EXCEPTION 'confirmed state missing'; END IF;
+ IF NOT EXISTS(SELECT FROM hoopcheck_feed_media_cleanup.objects AS obj WHERE obj.reference=photo AND obj.state='confirmed' AND obj.fence IS NULL AND obj.confirmed_at IS NOT NULL) THEN RAISE EXCEPTION 'confirmed state missing'; END IF;
  UPDATE public.account_deletion_requests SET status='processing' WHERE id=req;
  IF public.hoopfeed_media_cleanup_erasure_finalize(owner) THEN RAISE EXCEPTION 'auth guard bypass'; END IF;
  DELETE FROM auth.users WHERE id=owner;
