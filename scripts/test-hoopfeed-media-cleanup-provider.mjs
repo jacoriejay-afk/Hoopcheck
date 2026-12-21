@@ -17,7 +17,7 @@ function fixture(opts={}){
   if(name.endsWith('_settle')){receipts++;return {data:absent};}
   throw Error('unexpected rpc');
  };
- const store={info:async p=>{assert.equal(p,path);return absent?{error:{status:404,statusCode:'404'}}:{data:{id:obj,version:opts.version??'v1',bucketId:bucket,name:file}}},
+ const store={info:async p=>{assert.equal(p,path);return absent?{error:opts.missing??{status:404,statusCode:'404'}}:{data:{id:obj,version:opts.version??'v1',bucketId:bucket,name:file}}},
   list:async (p,a)=>{assert.equal(p,owner);assert.equal(a.search,file);return opts.incomplete?{data:Array(100).fill({name:'other'})}:{data:absent&&!opts.listConflict?[]:[{name:file,id:obj}]}},
   remove:async paths=>{assert.deepEqual(paths,[path]);assert.equal(issued,true);removals++;if(!opts.remain)absent=true;if(opts.lost)throw Error('lost response');return {data:[]}}};
  const createClient=(url,k)=>{assert.equal(url,origin);assert.equal(k,env.HOOPCHECK_FEED_MEDIA_CLEANUP_SERVICE_ROLE_KEY);created++;return {rpc,storage:{getBucket:async id=>({data:{id,public:opts.public??false,versioningStatus:'DISABLED'}}),from:id=>{assert.equal(id,bucket);return store;}}}};
@@ -33,3 +33,33 @@ test('different provider version or incomplete inventory never deletes',async()=
 test('public bucket or rejected fence fail closed',async()=>{for(const opts of [{public:true},{fenceDenied:true}]){const f=fixture(opts);await assert.rejects(f.run());assert.equal(f.counts().removals,0)}});
 
 test('wrong project or wrong role credential is rejected before any client',async()=>{for(const k of [fakeKey('wrongprojectxxxxxxxx'),fakeKey('abcdefghijklmnopqrst','authenticated')]){const f=fixture();await assert.rejects(f.run({...env,HOOPCHECK_FEED_MEDIA_CLEANUP_SERVICE_ROLE_KEY:k}));assert.equal(f.counts().created,0)}});
+
+const wrappedMissing={status:400,statusCode:'404',message:'Object not found'};
+test('wrapped provider absence settles an already issued removal without another provider call',async()=>{
+ const f=fixture({absent:true,issued:true,missing:wrappedMissing});
+ assert.equal(await f.run(),'confirmed');
+ assert.deepEqual(f.counts(),{removals:0,issues:0,receipts:1,created:1});
+});
+test('wrapped provider absence after exact removal confirms once',async()=>{
+ const f=fixture({missing:wrappedMissing,lost:true});
+ assert.equal(await f.run(),'confirmed');
+ assert.deepEqual(f.counts(),{removals:1,issues:1,receipts:1,created:1});
+});
+test('400 or 404 lookalikes and authorization errors never establish absence',async()=>{
+ for(const missing of [
+  {status:400,statusCode:'404',message:'Bad request'},
+  {status:400,message:'Object not found'},
+  {status:400,statusCode:'401',message:'Object not found'},
+  {status:403,statusCode:'404',message:'Object not found'},
+  {status:404,statusCode:'401',message:'Object not found'},
+ ]){
+  const f=fixture({absent:true,issued:true,missing});
+  assert.equal(await f.run(),'reconciliation_required');
+  assert.deepEqual(f.counts(),{removals:0,issues:0,receipts:0,created:1});
+ }
+});
+test('wrapped missing does not override a remaining inventory entry',async()=>{
+ const f=fixture({absent:true,issued:true,missing:wrappedMissing,listConflict:true});
+ assert.equal(await f.run(),'reconciliation_required');
+ assert.deepEqual(f.counts(),{removals:0,issues:0,receipts:0,created:1});
+});

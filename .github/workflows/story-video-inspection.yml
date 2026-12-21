@@ -6,7 +6,18 @@ on:
       - 'scripts/test-story-video-inspection.mjs'
       - 'scripts/run-story-video-transcode.mjs'
       - 'scripts/test-story-video-transcode.mjs'
+      - 'scripts/test-story-video-storage-local.mjs'
+      - 'scripts/test-story-mux-moderation.mjs'
+      - 'scripts/test-story-mux-cleanup.mjs'
+      - 'ops/hoopstories-mux-smoke/**'
+      - 'supabase/candidates/hoop_story_mux_native_preflight_review_only.sql'
+      - '.github/workflows/story-mux-protected-preflight.yml'
+      - 'lib/hoopfeed/story-mux-cleanup.mjs'
+      - 'lib/hoopfeed/story-mux-moderation.mjs'
       - 'supabase/candidates/hoop_story_video_transcode_review_only.sql'
+      - 'supabase/candidates/hoop_story_video_automated_moderation_review_only.sql'
+      - 'supabase/candidates/hoop_story_mux_test_permit_review_only.sql'
+      - 'supabase/candidates/hoop_story_mux_cleanup_review_only.sql'
       - 'supabase/candidates/hoop_story_video_review_lifecycle_review_only.sql'
       - 'supabase/candidates/hoop_story_video_publication_review_only.sql'
       - 'supabase/candidates/hoop_story_video_jobs_review_only.sql'
@@ -39,8 +50,54 @@ jobs:
       - name: Install local media tools
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Decode locally generated video and verify worker contract
-        run: node --test scripts/test-story-video-inspection.mjs scripts/test-story-video-transcode.mjs
+        run: node --test scripts/test-story-video-inspection.mjs scripts/test-story-video-transcode.mjs scripts/test-story-mux-moderation.mjs scripts/test-story-mux-cleanup.mjs ops/hoopstories-mux-smoke/story-mux-protected-preflight.test.mjs
       - name: Synthetic PostgreSQL lifecycle fixture
         env:
           PGPASSWORD: fixture
         run: psql -X -h 127.0.0.1 -U postgres -d fixture -v ON_ERROR_STOP=1 -f supabase/tests/hoop_story_video_inspection_isolated.sql
+
+  signed-local-storage:
+    # Run a separate, unlinked local stack on an ephemeral GitHub runner.
+    # Never use repository secrets, protected environments, or host project credentials.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg postgresql-client
+          npm ci --ignore-scripts
+      - name: Signed private Story Storage round trip, local only
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
+          root="$(mktemp -d "$RUNNER_TEMP/hc-story-local.XXXXXX")"
+          repo="$GITHUB_WORKSPACE"
+          cd "$root"
+          export npm_config_yes=true
+          cli() { npx --yes supabase@3.7.0 "$@"; }
+          trap 'cli stop --no-backup >/dev/null 2>&1 || true; rm -rf "$root"' EXIT
+          cli --version
+          umask 077
+          cli init > "$root/init.log" 2>&1
+          cli start > "$root/start.log" 2>&1
+          cli status -o json > "$root/local-status.json"
+          # Fixed default loopback DB, never a connection string from a secret.
+          psql -X 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE POLICY fixture_permissive_on_test_bucket ON storage.objects AS PERMISSIVE FOR ALL TO anon,authenticated
+           USING (bucket_id='hoopfeed-private-videos') WITH CHECK (bucket_id='hoopfeed-private-videos');
+          CREATE POLICY story_quarantine_no_client_objects ON storage.objects AS RESTRICTIVE FOR ALL TO anon,authenticated
+           USING (NOT (bucket_id='hoopfeed-private-videos' AND name LIKE 'story-quarantine/%'))
+           WITH CHECK (NOT (bucket_id='hoopfeed-private-videos' AND name LIKE 'story-quarantine/%'));
+          CREATE POLICY story_processed_no_client_objects ON storage.objects AS RESTRICTIVE FOR ALL TO anon,authenticated
+           USING (NOT (bucket_id='hoopfeed-private-videos' AND name LIKE 'story-processed/%'))
+           WITH CHECK (NOT (bucket_id='hoopfeed-private-videos' AND name LIKE 'story-processed/%'));
+          SQL
+          HC_DISPOSABLE_STORY_STORAGE=true node "$repo/scripts/test-story-video-storage-local.mjs" "$root/local-status.json"

@@ -34,6 +34,21 @@ export async function transcodeVideo(bytes,lease,{binary="ffmpeg"}={}){
   return {encoded,thumbnail};
  }finally{await rm(dir,{recursive:true,force:true});}
 }
+// A successful upload response proves only that Storage accepted a request.
+// Re-read the exact fenced path with bounded streaming and verify bytes before
+// the durable worker acknowledges a technical output. No overwrite/retry.
+export async function verifyStoryOutput(origin,key,path,bytes,type,request=fetch){
+ const url=new URL(origin), pattern=/^story-processed\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/(?:video\.mp4|thumbnail\.jpg)$/;
+ if(url.protocol!=="https:"&&!(url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname))||url.username||url.password||url.pathname!=="/"||url.search||url.hash||typeof key!=="string"||!key||/\s/.test(key)||!pattern.test(path)||!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>(type==="image/jpeg"?1048576:MAX)||!(path.endsWith("/video.mp4")&&type==="video/mp4"||path.endsWith("/thumbnail.jpg")&&type==="image/jpeg"))throw Error("Invalid output verification request.");
+ url.pathname="/storage/v1/object/authenticated/hoopfeed-private-videos/"+path;
+ const res=await request(url,{headers:{Authorization:"Bearer "+key,apikey:key,"Accept-Encoding":"identity"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)});
+ if(!res.ok||!res.body||res.headers.get("content-type")?.split(";")[0]!==type||res.headers.has("content-encoding")&&res.headers.get("content-encoding")!=="identity")throw Error("Private output readback unavailable.");
+ const length=res.headers.get("content-length");if(length!==null&&Number(length)!==bytes.length)throw Error("Private output length changed.");
+ const reader=res.body.getReader(),hash=createHash("sha256");let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>bytes.length){await reader.cancel();throw Error("Private output length changed.");}hash.update(value);}}
+ finally{reader.releaseLock();}
+ if(size!==bytes.length||hash.digest("hex")!==digest(bytes))throw Error("Private output readback mismatch.");
+}
 export async function runStoryTranscode(client,download,store,transcode=transcodeVideo){
  const claim=await client.rpc("claim_story_video_transcode");
  if(claim.error)throw Error("Transcode claim unavailable.");
@@ -61,6 +76,7 @@ async function main(){
   const status=await runStoryTranscode(client,j=>fetchInspectionBytes(origin,key,j),async(path,bytes,type)=>{
    const r=await client.storage.from("hoopfeed-private-videos").upload(path,bytes,{contentType:type,upsert:false,cacheControl:"0"});
    if(r.error||r.data?.path!==path)throw Error("Private output upload unavailable.");
+   await verifyStoryOutput(origin,key,path,bytes,type);
   });
   console.log("story_transcode: "+status);
  }catch{console.error("story_transcode: unavailable");process.exitCode=1;}

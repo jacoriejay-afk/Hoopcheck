@@ -154,3 +154,205 @@ DO $$BEGIN IF NOT EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_re
 UPDATE hoopcheck_story_inspection.reviews SET revoked_at=now();
 DO $$BEGIN IF EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_reviewed_story_video(f.id,f.video_url) IS NOT NULL) THEN RAISE EXCEPTION 'Revoked asset resolved';END IF;END$$;
 SELECT 'PASS reviewed video publication receipt, audience, MFA, mutation protection and revocation';
+
+-- Synthetic automated moderation contract. No actual provider, publication or
+-- user data. Existing human decision is revoked at this point.
+\ir ../candidates/hoop_story_video_automated_moderation_review_only.sql
+DO $$BEGIN
+ IF has_function_privilege('authenticated','hoopcheck_story_inspection.claim_machine_story_scan(uuid)','EXECUTE')
+ OR has_function_privilege('service_role','hoopcheck_story_inspection.claim_machine_story_scan(uuid)','EXECUTE')
+ OR has_table_privilege('hoopcheck_story_machine_moderator','hoopcheck_story_inspection.machine_scans','UPDATE')
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname='hoopcheck_story_machine_moderator' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole))
+ THEN RAISE EXCEPTION 'Automated scan privilege bypass';END IF;
+END$$;
+SET ROLE hoopcheck_story_machine_moderator;
+DO $$BEGIN IF hoopcheck_story_inspection.claim_machine_story_scan('22222222-2222-4222-8222-222222222222')->>'state' IS DISTINCT FROM 'disabled' THEN RAISE EXCEPTION 'Automation not default-off';END IF;END$$;
+RESET ROLE;
+BEGIN;
+UPDATE hoopcheck_story_inspection.machine_config SET enabled=true;
+SET ROLE hoopcheck_story_machine_moderator;
+DO $f$ DECLARE l jsonb; BEGIN
+ l:=hoopcheck_story_inspection.claim_machine_story_scan('22222222-2222-4222-8222-222222222222');
+ IF l->>'state' IS DISTINCT FROM 'claimed' OR l->>'audio' IS DISTINCT FROM 'true'
+ OR l->>'video_sha256' IS DISTINCT FROM repeat('b',64) OR l->>'thumbnail_sha256' IS DISTINCT FROM repeat('c',64)
+ OR hoopcheck_story_inspection.claim_machine_story_scan((l->>'job_id')::uuid)->>'state' IS DISTINCT FROM 'held'
+ THEN RAISE EXCEPTION 'Exact single scan admission failed';END IF;
+ PERFORM set_config('fixture.machine_claim',l::text,true);
+ IF hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','no_audio') THEN RAISE EXCEPTION 'Audio bypass';END IF;
+ IF hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,gen_random_uuid(),repeat('b',64),repeat('c',64),repeat('d',64),'clear','clear') THEN RAISE EXCEPTION 'Stale fence accepted';END IF;
+END $f$;
+RESET ROLE;
+UPDATE storage.objects SET version='raced-version' WHERE name LIKE 'story-processed/%/video.mp4';
+SET ROLE hoopcheck_story_machine_moderator;
+DO $f$ DECLARE l jsonb:=current_setting('fixture.machine_claim')::jsonb;BEGIN
+ IF hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','clear') THEN RAISE EXCEPTION 'Changed object accepted';END IF;
+END $f$;
+RESET ROLE;
+UPDATE storage.objects SET version='video-v1' WHERE name LIKE 'story-processed/%/video.mp4';
+SET ROLE hoopcheck_story_machine_moderator;
+DO $f$ DECLARE l jsonb:=current_setting('fixture.machine_claim')::jsonb;BEGIN
+ IF NOT hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','incomplete') THEN RAISE EXCEPTION 'Incomplete scan not recorded';END IF;
+ IF hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','clear') THEN RAISE EXCEPTION 'Scan replay accepted';END IF;
+END $f$;
+RESET ROLE;
+DO $$BEGIN IF (SELECT decision FROM hoopcheck_story_inspection.machine_scans) IS DISTINCT FROM 'held' THEN RAISE EXCEPTION 'Incomplete audio not held';END IF;END$$;
+ROLLBACK;
+BEGIN;
+UPDATE hoopcheck_story_inspection.machine_config SET enabled=true;
+SET ROLE hoopcheck_story_machine_moderator;
+DO $f$ DECLARE l jsonb;BEGIN
+ l:=hoopcheck_story_inspection.claim_machine_story_scan('22222222-2222-4222-8222-222222222222');
+ IF NOT hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','clear') THEN RAISE EXCEPTION 'Exact clean candidate failed';END IF;
+END $f$;
+RESET ROLE;
+DO $$BEGIN
+ IF (SELECT decision FROM hoopcheck_story_inspection.machine_scans) IS DISTINCT FROM 'clean_candidate' THEN RAISE EXCEPTION 'Clean candidate missing';END IF;
+ IF EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_reviewed_story_video(f.id,f.video_url) IS NOT NULL) THEN RAISE EXCEPTION 'Machine candidate bypassed existing publication gate';END IF;
+END$$;
+ROLLBACK;
+SELECT 'PASS default-off machine scan admission, exact object binding, incomplete audio hold, replay denial and no publication bypass';
+
+-- Disconnected Story-specific permit fixture: no live Mux request or debit.
+\ir ../candidates/hoop_story_mux_test_permit_review_only.sql
+\ir ../candidates/hoop_story_mux_cleanup_review_only.sql
+DO $$BEGIN
+ IF has_function_privilege('service_role','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.stop_mux_test_permit(uuid,text,text)','EXECUTE')
+ OR has_table_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.mux_test_permits','UPDATE')
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname LIKE 'hoopcheck_story_mux_test_%' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole))
+ THEN RAISE EXCEPTION 'Story Mux privilege bypass';END IF;
+END$$;
+BEGIN;
+UPDATE hoopcheck_story_inspection.machine_config SET enabled=true;
+SET ROLE hoopcheck_story_machine_moderator;
+DO $$DECLARE l jsonb;BEGIN
+ l:=hoopcheck_story_inspection.claim_machine_story_scan('22222222-2222-4222-8222-222222222222');
+ IF l->>'state' IS DISTINCT FROM 'claimed' THEN RAISE EXCEPTION 'Fixture scan claim missing';END IF;
+ PERFORM set_config('fixture.mux_scan',l::text,true);
+END$$;
+RESET ROLE;
+SET ROLE hoopcheck_story_mux_test_admitter;
+DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;BEGIN
+ IF hoopcheck_story_inspection.arm_mux_test_permit((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,l->>'video_sha256','1234567890',repeat('e',40),'336123767','synthetic_review',100) IS NOT NULL THEN RAISE EXCEPTION 'Default-off cost gate bypass';END IF;
+END$$;
+RESET ROLE;
+UPDATE hoopcheck_story_inspection.mux_test_config SET enabled=true,lifetime_max=1,max_us_cents=100;
+SET ROLE hoopcheck_story_mux_test_admitter;
+DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;a jsonb;BEGIN
+ a:=hoopcheck_story_inspection.arm_mux_test_permit((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,l->>'video_sha256','1234567890',repeat('e',40),'336123767','synthetic_review',100);
+ IF a->>'test_only' IS DISTINCT FROM 'true' OR a->>'max_assets' IS DISTINCT FROM '1' OR a->>'max_moderation_jobs' IS DISTINCT FROM '1' OR a->>'max_question_jobs' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'Exact Story cost permit not created';END IF;
+ PERFORM set_config('fixture.mux_permit',a::text,true);
+ IF hoopcheck_story_inspection.arm_mux_test_permit((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,l->>'video_sha256','1234567891',repeat('e',40),'336123767','second_review',100) IS NOT NULL THEN RAISE EXCEPTION 'Second budget accepted';END IF;
+END$$;
+RESET ROLE;
+SET ROLE hoopcheck_story_mux_test_executor;
+DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;a jsonb:=current_setting('fixture.mux_permit')::jsonb;k uuid:=(a->>'permit_id')::uuid;j uuid:=(l->>'job_id')::uuid;s uuid:=(l->>'scan_id')::uuid;f uuid:=(l->>'fence')::uuid;h text:=l->>'video_sha256';rev text:=repeat('e',40);BEGIN
+ IF hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567891',rev,'336123767',100,'upload_create',NULL,NULL,NULL)
+ OR hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',99,'upload_create',NULL,NULL,NULL)
+ OR hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_transfer','synthetic_upload',NULL,NULL)
+ THEN RAISE EXCEPTION 'Wrong run/cost/stage accepted';END IF;
+ IF NOT hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_create',NULL,NULL,NULL) THEN RAISE EXCEPTION 'Create burn failed';END IF;
+ IF hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_create',NULL,NULL,NULL) THEN RAISE EXCEPTION 'Create replay accepted';END IF;
+ IF NOT hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_transfer','synthetic_upload',NULL,NULL) THEN RAISE EXCEPTION 'Transfer burn failed';END IF;
+ IF hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'moderation_create','foreign_upload','synthetic_asset',NULL) THEN RAISE EXCEPTION 'Foreign upload accepted';END IF;
+ IF NOT hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'moderation_create','synthetic_upload','synthetic_asset',NULL) THEN RAISE EXCEPTION 'Moderation burn failed';END IF;
+END$$;
+RESET ROLE;
+-- Prove independent stopping before the additional paid policy stage.
+SET ROLE hoopcheck_story_mux_test_stopper;
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;BEGIN
+ IF NOT hoopcheck_story_inspection.stop_mux_test_permit((a->>'permit_id')::uuid,'1234567890',repeat('e',40)) THEN RAISE EXCEPTION 'Stop failed';END IF;
+END$$;
+RESET ROLE;
+SET ROLE hoopcheck_story_mux_test_executor;
+DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;a jsonb:=current_setting('fixture.mux_permit')::jsonb;BEGIN
+ IF hoopcheck_story_inspection.reserve_mux_test_mutation((a->>'permit_id')::uuid,(l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,l->>'video_sha256','1234567890',repeat('e',40),'336123767',100,'policy_create','synthetic_upload','synthetic_asset','synthetic_moderation') THEN RAISE EXCEPTION 'Stopped permit accepted';END IF;
+END$$;
+RESET ROLE;
+DO $$BEGIN
+ IF (SELECT count(*) FROM hoopcheck_story_inspection.mux_test_burns)<>3 OR (SELECT stage FROM hoopcheck_story_inspection.mux_test_permits)<>3 OR (SELECT lifetime_used FROM hoopcheck_story_inspection.mux_test_config)<>1
+ OR NOT EXISTS(SELECT FROM hoopcheck_story_inspection.mux_test_permits WHERE stopped_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'Stop lost burned history';END IF;
+ IF EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_reviewed_story_video(f.id,f.video_url) IS NOT NULL) THEN RAISE EXCEPTION 'Permit bypassed publication';END IF;
+END$$;
+-- Synthetic fixture only: simulate an already-settled original runner using
+-- a rollback-only clock fixture, never by changing actual Test permit times.
+UPDATE hoopcheck_story_inspection.mux_test_permits SET created_at=now()-interval '4 minutes',expires_at=now()+interval '1 minute',stopped_at=now()-interval '2 minutes';
+DO $$BEGIN
+ IF has_function_privilege('service_role','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_cleanup_executor','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
+ OR has_table_privilege('hoopcheck_story_mux_cleanup_executor','hoopcheck_story_inspection.mux_cleanup_authorizations','UPDATE')
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname LIKE 'hoopcheck_story_mux_cleanup_%' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole))
+ THEN RAISE EXCEPTION 'Cleanup privilege bypass';END IF;
+END$$;
+SET ROLE hoopcheck_story_mux_cleanup_witness;
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;BEGIN
+ IF hoopcheck_story_inspection.authorize_mux_cleanup((a->>'permit_id')::uuid,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
+ THEN RAISE EXCEPTION 'Default-disabled cleanup bypass';END IF;
+END$$;
+RESET ROLE;
+UPDATE hoopcheck_story_inspection.mux_cleanup_config SET enabled=true;
+SET ROLE hoopcheck_story_mux_cleanup_witness;
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;w uuid;k uuid:=(a->>'permit_id')::uuid;BEGIN
+ IF hoopcheck_story_inspection.authorize_mux_cleanup(k,'wrong',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
+ OR hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()) IS NOT NULL
+ OR hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567890',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
+ THEN RAISE EXCEPTION 'Incorrect or unsettled runner accepted';END IF;
+ w:=hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes');
+ IF w IS NULL THEN RAISE EXCEPTION 'Exact witness denied';END IF;
+ PERFORM set_config('fixture.cleanup_witness',w::text,true);
+ IF hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567893',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL THEN RAISE EXCEPTION 'Second witness accepted';END IF;
+END$$;
+RESET ROLE;
+SET ROLE hoopcheck_story_mux_cleanup_executor;
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;k uuid:=(a->>'permit_id')::uuid;w uuid:=current_setting('fixture.cleanup_witness')::uuid;l jsonb;BEGIN
+ IF hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567893',repeat('f',40),'336123767') IS NOT NULL THEN RAISE EXCEPTION 'Wrong run read accepted';END IF;
+ l:=hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567892',repeat('f',40),'336123767');
+ IF l->>'inflight_settled' IS DISTINCT FROM 'true' OR l->>'asset_id' IS DISTINCT FROM 'synthetic_asset' THEN RAISE EXCEPTION 'Exact witness missing';END IF;
+ IF hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','foreign_asset','delete_asset')
+ OR hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','synthetic_asset','cancel_upload')
+ THEN RAISE EXCEPTION 'Wrong cleanup target/action accepted';END IF;
+ IF NOT hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','synthetic_asset','delete_asset') THEN RAISE EXCEPTION 'Exact cleanup reservation denied';END IF;
+ IF hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','synthetic_asset','delete_asset') THEN RAISE EXCEPTION 'Cleanup replay accepted';END IF;
+ IF hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567892',repeat('f',40),'336123767') IS NULL THEN RAISE EXCEPTION 'Bound readback unavailable';END IF;
+END$$;
+RESET ROLE;
+DO $$BEGIN
+ IF (SELECT count(*) FROM hoopcheck_story_inspection.mux_cleanup_authorizations WHERE burned_at IS NOT NULL)<>1 OR (SELECT count(*) FROM hoopcheck_story_inspection.mux_test_burns)<>3 THEN RAISE EXCEPTION 'Cleanup history mismatch';END IF;
+END$$;
+
+ROLLBACK;
+SELECT 'PASS isolated Story Mux cleanup witness, independent settlement, exact target and one-use burn';
+SELECT 'PASS isolated Story Mux test permit, exact run and cost, stage replay denial, independent stop and no publication';
+
+\ir ../candidates/hoop_story_mux_native_preflight_review_only.sql
+-- The earlier fixtures deliberately turned technical/review switches on and
+-- left synthetic jobs. Confirm the held proof reports that dirty test state,
+-- then restore only the disposable fixture switches (not any actual DB).
+BEGIN READ ONLY;
+SET ROLE hoopcheck_story_mux_preflight;
+DO $$DECLARE p jsonb;BEGIN
+ p:=hoopcheck_story_inspection.read_story_mux_held_preflight();
+ IF p->>'allOff' IS DISTINCT FROM 'false' OR p->>'noJobs' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Dirty Story fixture not held: %',p; END IF;
+END$$;
+RESET ROLE;
+ROLLBACK;
+UPDATE hoopcheck_story_inspection.config SET enabled=false;
+UPDATE hoopcheck_story_inspection.transcode_config SET enabled=false;
+UPDATE hoopcheck_story_inspection.review_config SET enabled=false;
+BEGIN READ ONLY;
+SET ROLE hoopcheck_story_mux_preflight;
+DO $$DECLARE p jsonb;BEGIN
+ p:=hoopcheck_story_inspection.read_story_mux_held_preflight();
+ IF p->>'state' IS DISTINCT FROM 'story_mux_held_no_spend' OR p->>'noPermits' IS DISTINCT FROM 'true' OR p->>'noBurns' IS DISTINCT FROM 'true' OR p->>'noCleanupAuthorizations' IS DISTINCT FROM 'true' OR p->>'allOff' IS DISTINCT FROM 'true' OR p->>'rolesSafe' IS DISTINCT FROM 'true' OR p->>'privilegesSafe' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Read-only Story proof mismatch: %',p;END IF;
+END$$;
+RESET ROLE;
+ROLLBACK;
+BEGIN;
+SET ROLE hoopcheck_story_mux_preflight;
+DO $$BEGIN IF hoopcheck_story_inspection.read_story_mux_held_preflight() IS NOT NULL THEN RAISE EXCEPTION 'Read-write capability accepted'; END IF;END$$;
+RESET ROLE;
+ROLLBACK;
+SELECT 'PASS isolated read-only Story protected capability';

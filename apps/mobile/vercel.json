@@ -2,6 +2,17 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/build32-feed-media-withdrawal": false,
+      "fix/story-mux-signed-playback-stop-20261221": false,
+      "fix/story-mux-cost-guard-20261221": false,
+      "fix/story-protected-empty-request-20261221": false,
+      "fix/story-protected-no-spend-20261221": false,
+      "ops/hoopstories-mux-smoke-20261221": false,
+      "fix/story-mux-cleanup-20261221": false,
+      "fix/story-mux-test-adapter-20261221": false,
+      "fix/story-machine-moderation-boundary-20261221": false,
+      "fix/story-transcode-output-readback-20261221": false,
+      "fix/dm-request-privacy-consent-20261221": false,
       "test/deletion-bearer-safety-20261221": false,
       "test/v5-ephemeral-supabase-acceptance": false,
       "fix/contact-request-alert-confirmation": false,

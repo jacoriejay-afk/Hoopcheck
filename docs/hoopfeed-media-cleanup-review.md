@@ -27,3 +27,15 @@ Local tools do not include PostgreSQL, psql, Docker, Supabase CLI or embedded Po
 
 ## Integration candidate (main 791757f2)
 The candidate includes the guarded worker provider adapter, main-only protected scheduler, draft cleanup route opt-in and account deletion receipt composition guard. Both worker enable variables remain unset/off. The runtime verifies the legacy service-role JWT project claim before using the key. Never arm capture until the route and deletion guard have deployed with their capture-required variable enabled and all earlier requests have drained. Keep account deletion fulfillment off during this rollout. The candidate SQL stays in supabase/candidates, not automatic migrations. CI verifies only the disconnected schema fixture and adapter mocks. Actual Storage SDK response fields, versioning state, exact provider absence, signed-upload drain, concurrent transaction behavior, and signed production acceptance remain required.
+
+## Isolated provider verification (December 21, 2026)
+
+The private nonversioned photo and video fixtures were each removed once through
+the isolated Storage API. Both were independently absent in the Test catalog and
+have durable receipts. The photo receipt was reconciled separately without
+retrying deletion. The video worker recognized the pinned SDK's observed
+HTTP 400 / body 404 / “Object not found” response and also required an empty
+exact-name list plus current catalog absence. The temporary Test runtime and
+permissions were retired. This does not validate production credentials or
+authorize deployment. The candidate stays default-off; the signed upload drain
+and two-connection lock verification are still required.
