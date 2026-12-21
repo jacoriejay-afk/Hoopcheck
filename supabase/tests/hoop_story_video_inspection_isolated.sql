@@ -154,3 +154,60 @@ DO $$BEGIN IF NOT EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_re
 UPDATE hoopcheck_story_inspection.reviews SET revoked_at=now();
 DO $$BEGIN IF EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_reviewed_story_video(f.id,f.video_url) IS NOT NULL) THEN RAISE EXCEPTION 'Revoked asset resolved';END IF;END$$;
 SELECT 'PASS reviewed video publication receipt, audience, MFA, mutation protection and revocation';
+
+-- Synthetic automated moderation contract. No actual provider, publication or
+-- user data. Existing human decision is revoked at this point.
+\ir ../candidates/hoop_story_video_automated_moderation_review_only.sql
+DO $$BEGIN
+ IF has_function_privilege('authenticated','hoopcheck_story_inspection.claim_machine_story_scan(uuid)','EXECUTE')
+ OR has_function_privilege('service_role','hoopcheck_story_inspection.claim_machine_story_scan(uuid)','EXECUTE')
+ OR has_table_privilege('hoopcheck_story_machine_moderator','hoopcheck_story_inspection.machine_scans','UPDATE')
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname='hoopcheck_story_machine_moderator' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole))
+ THEN RAISE EXCEPTION 'Automated scan privilege bypass';END IF;
+END$$;
+SET ROLE hoopcheck_story_machine_moderator;
+DO $$BEGIN IF hoopcheck_story_inspection.claim_machine_story_scan('22222222-2222-4222-8222-222222222222')->>'state' IS DISTINCT FROM 'disabled' THEN RAISE EXCEPTION 'Automation not default-off';END IF;END$$;
+RESET ROLE;
+BEGIN;
+UPDATE hoopcheck_story_inspection.machine_config SET enabled=true;
+SET ROLE hoopcheck_story_machine_moderator;
+DO $f$ DECLARE l jsonb; BEGIN
+ l:=hoopcheck_story_inspection.claim_machine_story_scan('22222222-2222-4222-8222-222222222222');
+ IF l->>'state' IS DISTINCT FROM 'claimed' OR l->>'audio' IS DISTINCT FROM 'true'
+ OR l->>'video_sha256' IS DISTINCT FROM repeat('b',64) OR l->>'thumbnail_sha256' IS DISTINCT FROM repeat('c',64)
+ OR hoopcheck_story_inspection.claim_machine_story_scan((l->>'job_id')::uuid)->>'state' IS DISTINCT FROM 'held'
+ THEN RAISE EXCEPTION 'Exact single scan admission failed';END IF;
+ PERFORM set_config('fixture.machine_claim',l::text,true);
+ IF hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','no_audio') THEN RAISE EXCEPTION 'Audio bypass';END IF;
+ IF hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,gen_random_uuid(),repeat('b',64),repeat('c',64),repeat('d',64),'clear','clear') THEN RAISE EXCEPTION 'Stale fence accepted';END IF;
+END $f$;
+RESET ROLE;
+UPDATE storage.objects SET version='raced-version' WHERE name LIKE 'story-processed/%/video.mp4';
+SET ROLE hoopcheck_story_machine_moderator;
+DO $f$ DECLARE l jsonb:=current_setting('fixture.machine_claim')::jsonb;BEGIN
+ IF hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','clear') THEN RAISE EXCEPTION 'Changed object accepted';END IF;
+END $f$;
+RESET ROLE;
+UPDATE storage.objects SET version='video-v1' WHERE name LIKE 'story-processed/%/video.mp4';
+SET ROLE hoopcheck_story_machine_moderator;
+DO $f$ DECLARE l jsonb:=current_setting('fixture.machine_claim')::jsonb;BEGIN
+ IF NOT hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','incomplete') THEN RAISE EXCEPTION 'Incomplete scan not recorded';END IF;
+ IF hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','clear') THEN RAISE EXCEPTION 'Scan replay accepted';END IF;
+END $f$;
+RESET ROLE;
+DO $$BEGIN IF (SELECT decision FROM hoopcheck_story_inspection.machine_scans) IS DISTINCT FROM 'held' THEN RAISE EXCEPTION 'Incomplete audio not held';END IF;END$$;
+ROLLBACK;
+BEGIN;
+UPDATE hoopcheck_story_inspection.machine_config SET enabled=true;
+SET ROLE hoopcheck_story_machine_moderator;
+DO $f$ DECLARE l jsonb;BEGIN
+ l:=hoopcheck_story_inspection.claim_machine_story_scan('22222222-2222-4222-8222-222222222222');
+ IF NOT hoopcheck_story_inspection.finish_machine_story_scan((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,repeat('b',64),repeat('c',64),repeat('d',64),'clear','clear') THEN RAISE EXCEPTION 'Exact clean candidate failed';END IF;
+END $f$;
+RESET ROLE;
+DO $$BEGIN
+ IF (SELECT decision FROM hoopcheck_story_inspection.machine_scans) IS DISTINCT FROM 'clean_candidate' THEN RAISE EXCEPTION 'Clean candidate missing';END IF;
+ IF EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_reviewed_story_video(f.id,f.video_url) IS NOT NULL) THEN RAISE EXCEPTION 'Machine candidate bypassed existing publication gate';END IF;
+END$$;
+ROLLBACK;
+SELECT 'PASS default-off machine scan admission, exact object binding, incomplete audio hold, replay denial and no publication bypass';
