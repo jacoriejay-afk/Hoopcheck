@@ -2,6 +2,15 @@ name: Reviewed Reel isolated worker
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'No-spend verification mode'
+        required: false
+        type: choice
+        default: recovery-check
+        options:
+          - recovery-check
+          - wiring-check
 
 permissions: {}
 
@@ -12,6 +21,7 @@ concurrency:
 jobs:
   focused-hosted-check:
     if: >-
+      inputs.mode == 'wiring-check' &&
       github.event_name == 'workflow_dispatch' &&
       github.repository_id == '1398296057' &&
       github.repository_owner_id == '336123767' &&
@@ -48,3 +58,33 @@ jobs:
         run: node --test ops/hoopreels-mux-smoke/reviewed/protected-hosted-exact-worker.test.mjs
       - name: Genuine unprotected GitHub OIDC must not reach Test work or fixture bytes
         run: node ops/hoopreels-mux-smoke/reviewed/verify-hosted-reel-unprotected-denial.mjs
+
+  recovery-hosted-check:
+    if: >-
+      (inputs.mode == 'recovery-check' || inputs.mode == '') &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1398296057' &&
+      github.repository_owner_id == '336123767' &&
+      github.ref == 'refs/heads/ops/hoopreels-mux-smoke-20261215' &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ops/hoopreels-mux-smoke/recovery-check
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Verify one-shot recovery and the independent closure boundary
+        run: node --test ops/hoopreels-mux-smoke/recovery-check/*.test.mjs
+      - name: Verify genuine unprotected GitHub tokens cannot stop or clean up Test
+        run: node ops/hoopreels-mux-smoke/recovery-check/hosted-recovery-denial.mjs
+
