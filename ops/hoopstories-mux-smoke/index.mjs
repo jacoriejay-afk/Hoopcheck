@@ -3,7 +3,7 @@
 import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
 import postgres from 'npm:postgres@3.4.7';
 import {createStoryProtectedPreflight,exactStoryGithubReview} from './story-mux-protected-preflight.mjs';
-import {pin} from './pin.ts';
+import {pin} from './pin.mjs';
 const project='oibsppyngtbfaitlxlvl';
 if(!pin||Deno.env.get('SUPABASE_URL')!=='https://'+project+'.supabase.co')throw Error('Held');
 const url=new URL(Deno.env.get('SUPABASE_DB_URL')??'');
