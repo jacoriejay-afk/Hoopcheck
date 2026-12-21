@@ -34,6 +34,7 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "test/hoopreels-recovery-no-spend-20261221": false,
       "draft/reel-private-intake-boundary": false,
     "integrate/build31-stabilization-20261220": false,
       "integrate/hoopchat-dm2-without-group-credits": false,
