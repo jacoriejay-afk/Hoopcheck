@@ -109,7 +109,8 @@ export function createStoryPaidNative({transaction}={}){
  });
 }
 
-export function exactStoryPaidReview({fetcher=fetch,audit=()=>{}}={}){
+function exactStoryReview({fetcher=fetch,audit=()=>{}}={},target){
+ const {ref,workflow,environment,job,step}=target;
  const report=phase=>{try{audit(phase);}catch{}throw reject();};
  async function get(path){
   const url='https://api.github.com/repos/'+repo+path;
@@ -124,8 +125,8 @@ export function exactStoryPaidReview({fetcher=fetch,audit=()=>{}}={}){
   const p='/actions/runs/'+pin.run,branch=ref.slice(11);
   const [run,j,approvals,e,policies]=await Promise.all([get(p).catch(()=>report('api_run')),get(p+'/attempts/1/jobs?per_page=100').catch(()=>report('api_jobs')),get(p+'/approvals').catch(()=>report('api_approvals')),get('/environments/'+environment).catch(()=>report('api_environment')),get('/environments/'+environment+'/deployment-branch-policies?per_page=100').catch(()=>report('api_branch_policy'))]);
   if(String(run.id)!==pin.run||run.run_attempt!==1||String(run.repository?.id)!==repository||String(run.head_repository?.id)!==repository||String(run.actor?.id)!==actor||String(run.triggering_actor?.id)!==actor||run.head_branch!==branch||run.head_sha!==pin.sha||run.event!=='workflow_dispatch'||run.path!==workflow||run.status!=='in_progress')report('run_identity');
-  const own=j.jobs?.filter(x=>x.name==='protected-story-paid-smoke');
-  if(j.total_count!==1||j.jobs?.length!==1||own?.length!==1||own[0].status!=='in_progress'||own[0].head_sha!==pin.sha||String(own[0].run_id)!==pin.run||own[0].steps?.filter(x=>x.name==='Run one isolated Story Mux test'&&x.status==='in_progress').length!==1)report('job_identity');
+  const own=j.jobs?.filter(x=>x.name===job);
+  if(j.total_count!==1||j.jobs?.length!==1||own?.length!==1||own[0].status!=='in_progress'||own[0].head_sha!==pin.sha||String(own[0].run_id)!==pin.run||own[0].steps?.filter(x=>x.name===step&&x.status==='in_progress').length!==1)report('job_identity');
   const rules=e.protection_rules?.filter(x=>x.type==='required_reviewers');
   if(String(e.id)!==pin.environmentId||e.name!==environment||e.can_admins_bypass!==false||e.deployment_branch_policy?.custom_branch_policies!==true||e.deployment_branch_policy?.protected_branches!==false||rules?.length!==1||rules[0].reviewers?.length!==1||rules[0].reviewers[0].type!=='User'||String(rules[0].reviewers[0].reviewer?.id)!==actor||policies.total_count!==1||policies.branch_policies?.length!==1||policies.branch_policies[0].name!==branch||policies.branch_policies[0].type!=='branch')report('environment_policy');
   if(!Array.isArray(approvals))report('review_response');
@@ -134,3 +135,6 @@ export function exactStoryPaidReview({fetcher=fetch,audit=()=>{}}={}){
   return {run:pin.run,sha:pin.sha,ref,environmentId:pin.environmentId,actor,approved:true,adminBypass:false};
  };
 }
+
+export const exactStoryPaidReview=options=>exactStoryReview(options,{ref,workflow,environment,job:'protected-story-paid-smoke',step:'Run one isolated Story Mux test'});
+export const exactStoryCleanupReview=options=>exactStoryReview(options,{ref:'refs/heads/ops/hoopstories-mux-cleanup-20261221',workflow:'.github/workflows/story-mux-cleanup-once.yml',environment:'hoopcheck-story-mux-cleanup-once',job:'protected-story-cleanup-once',step:'Run one isolated Story Mux cleanup'});
