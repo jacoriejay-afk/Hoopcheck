@@ -19,7 +19,7 @@ function fixture({badReadback=false,denyBurn=false,claimsPatch={},reviewPatch={}
    const read=o.headers.Authorization==='Basic '+Buffer.from('reader:read_test').toString('base64');
    calls.push([read?'read':'write',o.method]);if(o.method!=='GET'){assert.equal(read,false);assert.equal(burned,true);assert.equal(cancelled,false);cancelled=true;}
    if(url.endsWith('/whoami'))return Response.json({data:{organization_name:'HoopCheck',environment_name:'HoopCheck Test',environment_type:'development',environment_id:'imgi34'}});
-   return Response.json({data:{id:candidate.upload_id,status:cancelled&&!(read&&badReadback)?'cancelled':'waiting',asset_id:null,new_asset_settings:{test:true,passthrough:tag,playback_policies:['signed']}}});
+   return Response.json({data:{id:candidate.upload_id,status:cancelled&&!(read&&badReadback)?'cancelled':'waiting',asset_id:null,test:true,new_asset_settings:{passthrough:tag,playback_policies:['signed']}}});
   }});
  const handler=createStoryCleanupBroker({pin,now:()=>now,verifyGithub:async()=>({...claims,...claimsPatch}),verifyReview:async()=>({...review,...reviewPatch}),execute});
  const request=body=>handler(new Request('https://test.invalid/cleanup',{method:'POST',headers:{Authorization:'Bearer a.b.c'},...(body?{body}:{})}));
