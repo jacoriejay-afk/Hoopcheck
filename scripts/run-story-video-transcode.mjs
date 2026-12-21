@@ -64,6 +64,13 @@ export async function runStoryTranscode(client,download,store,transcode=transcod
  if(ack.error||ack.data!==true)throw Error("Transcode acknowledgement unavailable.");
  return "ready";
 }
+// Only claim a transcode after confirming both worker output MIME types fit the
+// private bucket. A video-only allowlist otherwise strands the lease after upload.
+export function verifyStoryTranscodeBucket(bucket){
+ const mimes=bucket?.allowed_mime_types,limit=bucket?.file_size_limit;
+ if(bucket?.public!==false||!Array.isArray(mimes)||!mimes.includes("video/mp4")||!mimes.includes("image/jpeg")||!Number.isSafeInteger(limit)||limit<MAX)throw Error("Private Story output storage requires MP4, JPEG and the worker output size limit.");
+ return true;
+}
 async function main(){
  if(process.env.HOOPCHECK_VIDEO_TRANSCODE_ENABLED!=="true"){console.log("story_transcode: disabled");return;}
  try{
@@ -72,7 +79,8 @@ async function main(){
   const {createClient}=await import("@supabase/supabase-js");
   const client=createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const bucket=await client.storage.getBucket("hoopfeed-private-videos");
-  if(bucket.error||bucket.data?.public!==false)throw Error("Private storage unavailable.");
+  if(bucket.error)throw Error("Private storage unavailable.");
+  verifyStoryTranscodeBucket(bucket.data);
   const status=await runStoryTranscode(client,j=>fetchInspectionBytes(origin,key,j),async(path,bytes,type)=>{
    const r=await client.storage.from("hoopfeed-private-videos").upload(path,bytes,{contentType:type,upsert:false,cacheControl:"0"});
    if(r.error||r.data?.path!==path)throw Error("Private output upload unavailable.");
