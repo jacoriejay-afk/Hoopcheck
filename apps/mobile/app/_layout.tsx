@@ -39,9 +39,9 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createForegroundReturn, FOREGROUND_RETURN_EVENT, sameForegroundScope } from "../src/native/foregroundReturn";
+import { createForegroundHomeReset, createForegroundReturn, foregroundHomeResetSuspended, FOREGROUND_RETURN_EVENT, sameForegroundScope } from "../src/native/foregroundReturn";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
-import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
+import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
@@ -72,6 +72,7 @@ const peerRoutes = new Set(["index", "dashboard", "feed", "fan-feed", "reels", "
 
 function RootLayout() {
   const router = useRouter();
+  const navigation = useNavigationContainerRef();
   const segments = useSegments();
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
@@ -114,7 +115,10 @@ function RootLayout() {
     if (Platform.OS === "web") return;
     let cancelRefresh: (() => void) | undefined;
     const classifyReturn = createForegroundReturn();
+    const classifyHomeReset = createForegroundHomeReset();
     const snapshot = () => ({ ...resumeState.current, blocked: hasPendingDestination() });
+    const homeScope = (current: ReturnType<typeof snapshot>) => ({ ...current,
+      blocked: current.blocked || current.paramsKey !== "{}" || foregroundHomeResetSuspended() });
     const inbound = Linking.addEventListener("url", () => {
       // Expo Router alone owns link delivery. A return must not disturb the stack.
       resumeState.current = { ...resumeState.current, routeVersion: resumeState.current.routeVersion + 1 };
@@ -123,18 +127,26 @@ function RootLayout() {
     const subscription = AppState.addEventListener("change", state => {
       if (state === "background" || state === "inactive") cancelRefresh?.();
       const current = snapshot();
-      const event = classifyReturn(state, Date.now(), current);
-      if (!event) return;
+      const now = Date.now();
+      const event = classifyReturn(state, now, current);
+      const resetScope = homeScope(current);
+      const shouldResetHome = classifyHomeReset(state, now, resetScope);
+      if (!event && !shouldResetHome) return;
       // Present the existing screen immediately; optional quiet revalidation
       // happens only after native navigation and incoming intents have settled.
       cancelRefresh = afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
         if (AppState.currentState === "active" && sameForegroundScope(current, snapshot())) {
-          DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
+          if (shouldResetHome && sameForegroundScope(resetScope, homeScope(snapshot())) &&
+              navigation.isReady() && navigation.getRootState()?.routeNames.includes("dashboard")) {
+            navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] });
+            return;
+          }
+          if (event) DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
         }
       });
     });
     return () => { cancelRefresh?.(); inbound.remove(); subscription.remove(); };
-  }, []);
+  }, [navigation]);
 
   useEffect(() => {
     bootstrap.current = createSessionBootstrap(

@@ -1,3 +1,4 @@
+import { suspendForegroundHomeReset } from "../src/native/foregroundReturn";
 import { fetch as attachmentFetch } from "expo/fetch";
 import { sameAuthSessionToken } from "../../../lib/auth/mfa-core";
 import { commentAttachmentUrl } from "../../../lib/social/comment-attachment";
@@ -330,6 +331,10 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
   const [autoOpened, setAutoOpened] = useState<string | undefined>(undefined);
   const [commentPanel, setCommentPanel] = useState<{scope:string;postId:string}|null>(null);
+  useLayoutEffect(() => {
+    if (!focused || !(composerExpanded || mediaMode || commentPanel || drafts.entries.size || deleteIntent || sharePanel)) return;
+    return suspendForegroundHomeReset();
+  }, [focused, composerExpanded, mediaMode, commentPanel, drafts.entries.size, deleteIntent, sharePanel]);
 
   const commentEpoch = useRef(0);
   const commentRequests = useRef(new Map<string, {offset:number}>());

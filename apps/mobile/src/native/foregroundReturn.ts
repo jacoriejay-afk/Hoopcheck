@@ -1,4 +1,4 @@
-// Native presentation timing only. This never changes identity, route, or the stack.
+// Native foreground classification, quiet refresh and gated Home return.
 export const FOREGROUND_RETURN_EVENT = "hoopcheck:foreground-return";
 export const SHORT_FOREGROUND_ABSENCE_MS = 5 * 60 * 1000;
 export const LONG_FOREGROUND_ABSENCE_MS = 4 * 60 * 60 * 1000;
@@ -42,3 +42,26 @@ export function createForegroundReturn() {
 export function shouldRefreshOnForeground(event: ForegroundReturn, owner: string | null) {
   return Boolean(owner && event.owner === owner && (event.window === "medium" || event.window === "long"));
 }
+
+export const HOME_RESET_AFTER_MS = 30_000;
+const passiveRoutes = new Set(["/feed","/fan-feed","/search","/reels","/hoopgroups","/account","/notifications","/fan-live","/settings","/teams","/womens","/leagues","/players","/coaches","/connections"]);
+const passiveDetail = /^\/(?:teams|womens|players|coaches|leagues)\/[A-Za-z0-9_-]{1,100}$/;
+export function canResetHome(scope:ForegroundScope) {
+  return Boolean(scope.owner&&!scope.blocked&&(passiveRoutes.has(scope.pathname)||passiveDetail.test(scope.pathname)));
+}
+export function createForegroundHomeReset() {
+  let background: { since:number; scope:ForegroundScope } | null = null;
+  return (state:string, now:number, scope:ForegroundScope) => {
+    if (state==="background") background ??= {since:now,scope:{...scope}};
+    if (state!=="active") return false;
+    const episode=background;
+    background=null;
+    return Boolean(episode&&Number.isFinite(episode.since)&&Number.isFinite(now)&&episode.since>=0&&
+      now-episode.since>=HOME_RESET_AFTER_MS&&canResetHome(episode.scope)&&canResetHome(scope)&&sameForegroundScope(episode.scope,scope));
+  };
+}
+const homeResetSuspensions=new Set<object>();
+export function suspendForegroundHomeReset(){
+  const key={};homeResetSuspensions.add(key);return ()=>{homeResetSuspensions.delete(key);};
+}
+export function foregroundHomeResetSuspended(){return homeResetSuspensions.size>0;}
