@@ -34,6 +34,8 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "main": false,
+      "draft/reel-private-intake-boundary": false,
+    "integrate/build31-stabilization-20261220": false,
       "integrate/hoopchat-dm2-without-group-credits": false,
       "feat/hoopchat-perfection-mobile": false,
       "feat/hoopchat-perfection-backend": false,
@@ -367,7 +369,6 @@
       "fix/build31-native-back-and-home-login": false,
       "fix/enable-reviewed-reels-mobile": false,
       "fix/home-courtside-presentable": false,
-      "integrate/build31-stabilization-20261220": false,
       "integrate/build31-interaction-corrections": false
     }
   }
