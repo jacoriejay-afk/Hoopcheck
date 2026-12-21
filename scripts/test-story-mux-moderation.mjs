@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
-import {createStoryMuxTestAdapter,interpretStoryMuxEvidence,createStoryMuxTestReservation,estimateStoryMuxTestCost} from '../lib/hoopfeed/story-mux-moderation.mjs';
+import {createHash,generateKeyPairSync,verify} from 'node:crypto';
+import {createStoryMuxTestAdapter,interpretStoryMuxEvidence,createStoryMuxTestReservation,estimateStoryMuxTestCost,driveStoryMuxTestAttempt} from '../lib/hoopfeed/story-mux-moderation.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const uuid=n=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0');
 const bytes=Buffer.from('synthetic fixture'),thumb=Buffer.from([255,216,255,217]);
@@ -10,12 +10,29 @@ const approval={test_only:true,permit_id:uuid(8),expires_at:claim.expires_at,job
 const environment={HOOPCHECK_STORY_MUX_TEST_ENABLED:'true',HOOPCHECK_STORY_MUX_TEST_COST_APPROVED:'true',HOOPCHECK_STORY_MUX_TEST_TOKEN_ID:'fake-id',HOOPCHECK_STORY_MUX_TEST_TOKEN_SECRET:'fake-secret'};
 const ref='hc-story-test:'+claim.job_id+':'+claim.scan_id+':'+claim.video_sha256;
 const uploadId='upload_fixture',assetId='asset_fixture',modId='rjob_moderate_fixture',policyId='rjob_policy_fixture',uploadUrl='https://storage.googleapis.com/video-storage-test-uploads/'+uploadId+'?upload_id=fake&Signature=fake';
-function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy=false,flagged=false,skipAudio=false,withAudio=false,directives=[],directiveFailure=false}={}){
+function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy=false,flagged=false,skipAudio=false,withAudio=false,directives=[],directiveFailure=false,publicPlayback=false,badPlaylist=false,wrongSigningKey=false,moderationUnits=100,policyUnits=1001}={}){
  const c={...claim,audio:withAudio},env={...environment},events=[];let u,mod,ask,ok=true;
+ const pair=generateKeyPairSync('rsa',{modulusLength:2048});
+ env.HOOPCHECK_STORY_MUX_TEST_SIGNING_KEY_ID='signing_fixture';
+ env.HOOPCHECK_STORY_MUX_TEST_SIGNING_PRIVATE_KEY=pair.privateKey.export({type:'pkcs8',format:'pem'});
  const fixtureConfig={claim:c,approval,env,assertCurrent:()=>ok,reserveMutation:async p=>{events.push('reserve:'+p.stage);return p.stage!==deny;},inspect:async()=>({state:'verified',sha256:c.video_sha256,audio:c.audio,duration_ms:1000}),fetcher:async(url,o)=>{
-  events.push(o.method+' '+url);
+  events.push(o.method+' '+url.split('?token=')[0]);
   assert.equal(o.redirect,'error');
   const r=data=>Response.json({data});
+  if(url.endsWith('/system/v1/signing-keys/signing_fixture'))return r({id:wrongSigningKey?'foreign':'signing_fixture'});
+  if(url.startsWith('https://stream.mux.com/signed_id_fixture.m3u8')){
+   assert.equal(o.headers.Authorization,undefined);
+   const token=new URL(url).searchParams.get('token');
+   let response;
+   if(!token)response=new Response(null,{status:publicPlayback?200:403});
+   else{
+    const [h,p,s]=token.split('.');
+    assert.equal(verify('RSA-SHA256',Buffer.from(h+'.'+p),pair.publicKey,Buffer.from(s,'base64url')),true);
+    assert.equal(JSON.parse(Buffer.from(p,'base64url')).sub,'signed_id_fixture');
+    response=new Response(badPlaylist?'not a playlist':'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nchild.m3u8\n',{status:200,headers:{'content-type':'application/vnd.apple.mpegurl'}});
+   }
+   Object.defineProperty(response,'url',{value:url});return response;
+  }
   if(url.endsWith('/whoami'))return r({organization_name:'HoopCheck',environment_name:'HoopCheck Test',environment_type:'development',environment_id:wrongEnv?'foreign':'imgi34'});
   if(url.endsWith('/robots/v1/directives?limit=100&page=1'))return directiveFailure?new Response(null,{status:403}):r(directives);
   if(url.endsWith('/video/v1/uploads')&&o.method==='POST'){
@@ -28,9 +45,9 @@ function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy
   if(url.endsWith('/uploads/'+uploadId))return r({...u,status:'asset_created',asset_id:assetId});
   if(url.endsWith('/assets/'+assetId))return r({id:assetId,passthrough:wrongAsset?'foreign':ref,test:true,status:'ready',duration:1,playback_ids:[{id:'signed_id_fixture',policy:'signed'}],...(withAudio?{tracks:[{id:'track_fixture',type:'text',text_type:'subtitles',status:'ready',text_source:'generated_vod',passthrough:'hoopcheck-story-test-captions'}]}:{})});
   if(url.endsWith('/robots/v1/jobs/moderate')&&o.method==='POST'){mod={id:modId,workflow:'moderate',parameters:JSON.parse(o.body).parameters};return r({...mod,status:'pending'});}
-  if(url.endsWith('/moderate/'+modId)){return r({...mod,status:'completed',outputs:{exceeds_threshold:flagged,max_scores:{sexual:0.01,violence:0.02},thumbnail_moderation:{status:'completed'},thumbnail_scores:[{time:0,sexual:0.01,violence:0.02}],transcript_moderation:withAudio&&!skipAudio?{status:'completed'}:{status:'skipped',skip_reason:withAudio?'no_cues':'disabled'},transcript_scores:withAudio&&!skipAudio?[{start_time:0,end_time:1,sexual:.01,violence:.02}]:[]}});}
+  if(url.endsWith('/moderate/'+modId)){return r({...mod,status:'completed',units_consumed:moderationUnits,outputs:{exceeds_threshold:flagged,max_scores:{sexual:0.01,violence:0.02},thumbnail_moderation:{status:'completed'},thumbnail_scores:[{time:0,sexual:0.01,violence:0.02}],transcript_moderation:withAudio&&!skipAudio?{status:'completed'}:{status:'skipped',skip_reason:withAudio?'no_cues':'disabled'},transcript_scores:withAudio&&!skipAudio?[{start_time:0,end_time:1,sexual:.01,violence:.02}]:[]}});}
   if(url.endsWith('/robots/v0/jobs/ask-questions')&&o.method==='POST'){ask={id:policyId,workflow:'ask-questions',...JSON.parse(o.body)};return r({...ask,status:'pending'});}
-  if(url.endsWith('/ask-questions/'+policyId))return r({...ask,passthrough:wrongPolicy?'foreign':ref,status:'completed',outputs:{answers:ask.parameters.questions.map(q=>({question:q.question,answer:'no',confidence:.98,skipped:false}))}});
+  if(url.endsWith('/ask-questions/'+policyId))return r({...ask,passthrough:wrongPolicy?'foreign':ref,status:'completed',units_consumed:policyUnits,outputs:{answers:ask.parameters.questions.map(q=>({question:q.question,answer:'no',confidence:.98,skipped:false}))}});
   throw Error('unexpected request');
  }};
  const adapter=createStoryMuxTestAdapter(fixtureConfig);
@@ -100,4 +117,39 @@ test('automatic or uninspectable directives hold before any durable mutation',as
  f.setDirectives([{id:'drv_new',automation:{enabled:true}}]);
  await assert.rejects(f.adapter.transfer(bytes));
  assert.ok(!f.events.some(x=>x.startsWith('PUT ')||x==='reserve:upload_transfer'));
+});
+
+test('signed playlist requires exact Test signing key, anonymous denial, signed response and private binding',async()=>{
+ const f=fixture();await complete(f.adapter);
+ assert.equal(await f.adapter.signedPlayback(),'story_test_signed_playlist_verified');
+ assert.equal(f.events.filter(x=>x.startsWith('GET https://stream.mux.com/')).length,2);
+ assert.equal(f.events.filter(x=>x.startsWith('reserve:')).length,4);
+});
+test('wrong key, anonymous playback, malformed playlist or stopped run fails closed',async()=>{
+ for(const opts of [{publicPlayback:true},{badPlaylist:true},{wrongSigningKey:true}]){
+  const f=fixture(opts);await complete(f.adapter);await assert.rejects(f.adapter.signedPlayback());
+ }
+ const f=fixture();await complete(f.adapter);f.stop();await assert.rejects(f.adapter.signedPlayback());
+});
+
+test('unexpected provider unit consumption holds evidence and prevents next paid workflow',async()=>{
+ const f=fixture({moderationUnits:301});await transfer(f.adapter);await f.adapter.moderate();assert.equal(await f.adapter.policy(),null);assert.equal((await f.adapter.result()).state,'held');assert.ok(!f.events.includes('reserve:policy_create'));
+ const g=fixture({policyUnits:1010});assert.equal((await complete(g.adapter)).state,'held');await assert.rejects(g.adapter.signedPlayback());
+ const h=fixture();assert.equal((await complete(h.adapter)).units_consumed,1101);
+});
+
+test('bounded protected driver stops exact attempt and returns only private candidate evidence',async()=>{
+ const f=fixture();let stops=0;
+ const r=await driveStoryMuxTestAttempt({adapter:f.adapter,video:bytes,thumbnail:thumb,deadlineMs:Date.now()+10000,stop:async()=>{stops++;return true;}});
+ assert.equal(r.state,'stopped_signed_candidate');assert.equal(r.publication_authorized,false);assert.equal(r.privacy_complete,false);assert.equal(stops,1);
+ assert.equal(f.events.filter(x=>x.startsWith('POST ')).length,3);
+});
+test('unknown or flagged attempt is stopped and not replayed; missing stop proof stays held',async()=>{
+ for(const opts of [{lost:true},{flagged:true},{moderationUnits:301}]){
+  const f=fixture(opts);let stops=0;
+  const r=await driveStoryMuxTestAttempt({adapter:f.adapter,video:bytes,thumbnail:thumb,deadlineMs:Date.now()+10000,stop:async()=>{stops++;return true;}});
+  assert.equal(r.state,'stopped_held');assert.equal(stops,1);assert.ok(!f.events.includes('reserve:policy_create'));
+ }
+ const f=fixture();const r=await driveStoryMuxTestAttempt({adapter:f.adapter,video:bytes,thumbnail:thumb,deadlineMs:Date.now()+10000,stop:async()=>false});
+ assert.deepEqual(r,{state:'stop_unconfirmed',publication_authorized:false,privacy_complete:false});
 });
