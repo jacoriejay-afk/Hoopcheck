@@ -215,6 +215,7 @@ SELECT 'PASS default-off machine scan admission, exact object binding, incomplet
 -- Disconnected Story-specific permit fixture: no live Mux request or debit.
 \ir ../candidates/hoop_story_mux_test_permit_review_only.sql
 \ir ../candidates/hoop_story_mux_cleanup_review_only.sql
+\ir ../candidates/hoop_story_mux_cleanup_candidate_review_only.sql
 \ir ../candidates/hoop_story_mux_media_read_review_only.sql
 DO $$BEGIN
  IF has_function_privilege('service_role','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
@@ -309,8 +310,13 @@ DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;w uuid;k uuid
  OR hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()) IS NOT NULL
  OR hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567890',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
  THEN RAISE EXCEPTION 'Incorrect or unsettled runner accepted';END IF;
+ IF hoopcheck_story_inspection.read_mux_cleanup_candidate((a->>'job_id')::uuid,a->>'video_sha256','9999999999',repeat('e',40)) IS NOT NULL
+ OR hoopcheck_story_inspection.read_mux_cleanup_candidate((a->>'job_id')::uuid,CASE WHEN a->>'video_sha256'=repeat('b',64) THEN repeat('c',64) ELSE repeat('b',64) END,'1234567890',repeat('e',40)) IS NOT NULL
+ OR hoopcheck_story_inspection.read_mux_cleanup_candidate((a->>'job_id')::uuid,a->>'video_sha256','1234567890',repeat('e',40))->>'permit_id' IS DISTINCT FROM k::text
+ THEN RAISE EXCEPTION 'Candidate identity gate';END IF;
  w:=hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes');
  IF w IS NULL THEN RAISE EXCEPTION 'Exact witness denied';END IF;
+ IF hoopcheck_story_inspection.read_mux_cleanup_candidate((a->>'job_id')::uuid,a->>'video_sha256','1234567890',repeat('e',40)) IS NOT NULL THEN RAISE EXCEPTION 'Already witnessed candidate exposed';END IF;
  PERFORM set_config('fixture.cleanup_witness',w::text,true);
  IF hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567893',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL THEN RAISE EXCEPTION 'Second witness accepted';END IF;
 END$$;
