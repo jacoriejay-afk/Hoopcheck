@@ -51,7 +51,7 @@ jobs:
       - name: Install local media tools
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Decode locally generated video and verify worker contract
-        run: node --test scripts/test-story-video-inspection.mjs scripts/test-story-video-transcode.mjs scripts/test-story-mux-moderation.mjs scripts/test-story-mux-cleanup.mjs ops/hoopstories-mux-smoke/story-mux-protected-preflight.test.mjs ops/hoopstories-mux-smoke/story-mux-paid-broker.test.mjs ops/hoopstories-mux-smoke/story-mux-cleanup-witness.test.mjs
+        run: node --test scripts/test-story-video-inspection.mjs scripts/test-story-video-transcode.mjs scripts/test-story-mux-moderation.mjs scripts/test-story-mux-cleanup.mjs ops/hoopstories-mux-smoke/story-mux-protected-preflight.test.mjs ops/hoopstories-mux-smoke/story-mux-paid-broker.test.mjs ops/hoopstories-mux-smoke/story-mux-cleanup-witness.test.mjs ops/hoopstories-mux-smoke/story-mux-cleanup-broker.test.mjs
       - name: Synthetic PostgreSQL lifecycle fixture
         env:
           PGPASSWORD: fixture

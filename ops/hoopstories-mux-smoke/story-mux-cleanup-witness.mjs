@@ -1,6 +1,7 @@
 // Independent, read-only settlement witness. The cleanup executor is separate.
 // Pin and transport are trusted broker inputs, never a caller's assertion.
 import {createHash} from 'node:crypto';
+import {Buffer} from "node:buffer";
 import {createStoryMuxCleanup} from '../../lib/hoopfeed/story-mux-cleanup.mjs';
 const repo='jacoriejay-afk/Hoopcheck',actor='336123767',repository='1398296057';
 const originalBranch='ops/hoopstories-mux-paid-smoke-20261221',originalWorkflow='.github/workflows/story-mux-paid-smoke.yml';
