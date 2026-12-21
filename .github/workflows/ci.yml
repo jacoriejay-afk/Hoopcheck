@@ -166,6 +166,23 @@ jobs:
           done
           docker exec "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_owner_review_fixture -f /tmp/hc-owner-fixture/tests/final_owner_review_reads_isolated.sql
 
+      - name: Verify ordinary Feed media withdrawal in disconnected PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test scripts/test-hoopfeed-media-cleanup-core.mjs scripts/test-hoopfeed-media-cleanup-provider.mjs
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_feed_cleanup_fixture public.ecr.aws/docker/library/postgres:16)"
+          trap 'docker rm -f "$fixture" >/dev/null' EXIT
+          for attempt in {1..60}; do
+            if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_feed_cleanup_fixture >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_feed_cleanup_fixture
+          docker exec "$fixture" mkdir -p /tmp/hoopfeed-withdrawal
+          sed '/^BEGIN;$/d;/^COMMIT;$/d' supabase/candidates/hoopfeed_media_withdrawal_journal_review_only.sql | docker exec -i "$fixture" sh -c 'cat > /tmp/hoopfeed-withdrawal/stripped.sql'
+          docker cp supabase/tests/hoopfeed_media_withdrawal_isolated.sql "$fixture:/tmp/hoopfeed-withdrawal/fixture.sql"
+          docker exec "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_feed_cleanup_fixture -f /tmp/hoopfeed-withdrawal/fixture.sql
+
       - name: Verify caller-bound HoopChat destinations in disposable PostgreSQL
         env:
           PGPASSWORD: postgres

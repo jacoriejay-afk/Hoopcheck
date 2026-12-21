@@ -46,6 +46,7 @@ jobs:
           ACCOUNT_DELETION_WORKER_ENABLED: 'true'
           ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED: 'true'
           ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED: 'true'
+          HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED: ${{ vars.HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED }}
           ACCOUNT_DELETION_EXPECTED_PROJECT_REF: ${{ inputs.target == 'isolated' && 'oibsppyngtbfaitlxlvl' || 'ucbdceaieyenljcwlhnj' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
           ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
