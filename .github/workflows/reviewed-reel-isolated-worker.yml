@@ -11,6 +11,7 @@ on:
         options:
           - recovery-check
           - wiring-check
+          - protected-authorization
 
 permissions: {}
 
@@ -87,4 +88,33 @@ jobs:
         run: node --test ops/hoopreels-mux-smoke/recovery-check/*.test.mjs
       - name: Verify genuine unprotected GitHub tokens cannot stop or clean up Test
         run: node ops/hoopreels-mux-smoke/recovery-check/hosted-recovery-denial.mjs
+
+
+  approved-cleanup-authorization:
+    if: >-
+      inputs.mode == 'protected-authorization' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1398296057' &&
+      github.repository_owner_id == '336123767' &&
+      github.ref == 'refs/heads/ops/hoopreels-mux-smoke-20261215' &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: hoopcheck-mux-smoke
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ops/hoopreels-mux-smoke/approved-preflight
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Verify protected cleanup authority without permit, provider I/O or storage writes
+        run: node ops/hoopreels-mux-smoke/approved-preflight/hosted-approved-cleanup-preflight.mjs
 
