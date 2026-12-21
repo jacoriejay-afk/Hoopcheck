@@ -14,6 +14,11 @@ on:
         type: boolean
         required: false
         default: false
+      passport_pdf_artifact_diagnostic:
+        description: "Inspect the existing synthetic PDF only; no app compile"
+        type: boolean
+        required: false
+        default: false
   pull_request:
     branches: ["main", "integration/build17-development", "integration/appstore-compliance-candidate", "qa/hoopcheck-master-acceptance", "review/build24-social-experience-20261211"]
     paths:
@@ -41,7 +46,7 @@ concurrency:
 jobs:
   passport-runtime:
     name: ${{ github.event_name == 'workflow_dispatch' && inputs.passport_markup_experiment && 'Passport markup experiment (not release evidence)' || 'passport-runtime' }}
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref != 'integration/build17-development'
+    if: (github.event_name == 'workflow_dispatch' && !inputs.passport_pdf_artifact_diagnostic) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref != 'integration/build17-development')
     runs-on: macos-15
     # Allow the cold real UI-test runner to compile before genuine light/dark XCTests.
     # Both themes still fail closed under their own bounded watchdogs.
@@ -138,3 +143,56 @@ jobs:
           name: unsigned-ios-compile-diagnostics
           path: /tmp/hoopcheck-ios-compile.log
           if-no-files-found: ignore
+
+  inspect-known-passport-pdf:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/passport-markup-simulator-20261220' && inputs.passport_pdf_artifact_diagnostic && !inputs.passport_markup_experiment
+    runs-on: macos-15
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Verify and inspect one previously rendered synthetic PDF
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_REPOSITORY" = 'jacoriejay-afk/Hoopcheck'
+          temp=$(mktemp -d)
+          trap 'rm -rf -- "$temp"' EXIT
+          api='https://api.github.com/repos/jacoriejay-afk/Hoopcheck/actions'
+          curl -fsS --max-time 30 --header "Authorization: Bearer $GH_TOKEN" "$api/artifacts/17402058971" -o "$temp/meta"
+          jq -e '.id==17402058971 and .name=="passport-ios-simulator-evidence" and .expired==false and .workflow_run.id==50710643373 and .workflow_run.head_sha=="9fe3a98eb323f5136e6794134ade779557023837" and .digest=="sha256:59f54eea022538cc63858ebfc3bf2ca5188fe256c1073003e88219e84793b563"' "$temp/meta" >/dev/null
+          curl -fsSL --max-time 30 --max-filesize 16000000 --header "Authorization: Bearer $GH_TOKEN" "$api/artifacts/17402058971/zip" -o "$temp/pdf.zip"
+          test "$(shasum -a 256 "$temp/pdf.zip" | awk '{print $1}')" = '59f54eea022538cc63858ebfc3bf2ca5188fe256c1073003e88219e84793b563'
+          python3 - "$temp" <<'PY'
+          import pathlib, sys, zipfile
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/'pdf.zip') as z:
+            files=[i for i in z.infolist() if i.filename=='light-passport.pdf' and 0<i.file_size<2_000_000]
+            assert len(files)==1
+            data=z.read(files[0])
+            assert data.startswith(b'%PDF-')
+            (p/'light-passport.pdf').write_bytes(data)
+          PY
+          cat > "$temp/check.swift" <<'SWIFT'
+          import Foundation
+          import PDFKit
+          guard CommandLine.arguments.count == 2,
+                let doc = PDFDocument(url: URL(fileURLWithPath: CommandLine.arguments[1])),
+                doc.pageCount == 1, let page = doc.page(at: 0) else { fatalError("Expected one synthetic card") }
+          let box = page.bounds(for: .mediaBox)
+          let top = CGRect(x: 40, y: box.maxY - 110, width: 250, height: 95)
+          func scalars(_ source: String?) -> String {
+            (source ?? "").unicodeScalars.prefix(180).map { String($0.value, radix: 16) }.joined(separator: " ")
+          }
+          print("media:", box, "title-region:", top)
+          print("selected-region-scalars:", scalars(page.selection(for: top)?.string))
+          print("page-prefix-scalars:", scalars(page.string))
+          for (index, line) in (page.selection(for: box)?.selectionsByLine() ?? []).prefix(10).enumerated() {
+            let b = line.bounds(for: page)
+            print("line", index, b, "intersects title:", top.intersects(b), scalars(line.string))
+          }
+          SWIFT
+          xcrun swift "$temp/check.swift" "$temp/light-passport.pdf"
