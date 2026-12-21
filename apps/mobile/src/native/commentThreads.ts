@@ -65,3 +65,22 @@ export function oneLevelReplyRoot<T extends ReplyParent>(visible:readonly T[], s
  }
  return null;
 }
+
+// Visual grouping only: the signed, blocked-author-filtered reply authority
+// remains the complete set of loaded rows, not what this control renders.
+export function commentReplySections<T extends ThreadComment & {depth:number}>(
+ ordered: readonly T[], focusedId?: string,
+): Array<{root:T; replies:T[]; focused:boolean}> {
+ const sections: Array<{root:T; replies:T[]; focused:boolean}> = [];
+ let current: (typeof sections)[number] | undefined;
+ for (const row of ordered) {
+   if (row.depth === 0 || !current || current.root.parent_id !== null) {
+     current = {root:row,replies:[],focused:row.id===focusedId};
+     sections.push(current);
+   } else {
+     current.replies.push(row);
+     if (row.id===focusedId) current.focused=true;
+   }
+ }
+ return sections;
+}
