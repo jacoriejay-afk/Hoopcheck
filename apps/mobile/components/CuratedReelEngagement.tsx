@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Text, View } from "react-native";
-import { useRouter } from "expo-router";
 import { ReelRailAction } from "./ReelRailAction";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -8,13 +7,13 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { requireOnline } from "../src/native/network";
 import { supabase } from "../src/lib/supabase";
 import { createFeedCheckStore } from "../src/native/feedCheckStore";
-import { feedAction, readFeedSaved, readFeedChecks, readSharedFeedPost, toggleFeedCheck } from "../src/native/feedClient";
+import { feedAction, readFeedSaved, readFeedChecks, readSharedFeedPost, toggleFeedCheck, type FeedPost } from "../src/native/feedClient";
 
 
-type Props={owner:string;origin:string;postId:string;authorId:string;expiresAt:number;signal:AbortSignal;canWrite:boolean;checkSequence:number;onShare:()=>void};
+type Props={owner:string;origin:string;postId:string;authorId:string;expiresAt:number;signal:AbortSignal;canWrite:boolean;checkSequence:number;onShare:()=>void;onOpenComments:(post:FeedPost)=>void};
 /** Mount only for the selected exact Reel under the current catalog grant. */
-export function CuratedReelEngagement({owner,origin,postId,authorId,expiresAt,signal,canWrite,checkSequence,onShare}:Props){
-  const router=useRouter(),{language}=useNativeLanguage();
+export function CuratedReelEngagement({owner,origin,postId,authorId,expiresAt,signal,canWrite,checkSequence,onShare,onOpenComments}:Props){
+  const {language}=useNativeLanguage();
   const text=(value:string)=>nativeFeatureText(language,value);
   const [store]=useState(createFeedCheckStore);
   const [opening,setOpening]=useState(false);
@@ -72,7 +71,7 @@ export function CuratedReelEngagement({owner,origin,postId,authorId,expiresAt,si
       const post=await readSharedFeedPost(supabase,owner,postId,new Date(),controller.signal);
       if(!active(controller))return;
       if(post?.id!==postId||post.author_id!==authorId||post.expires_at!==null||post.post_kind==="story")throw Error("Discussion unavailable");
-      router.push({pathname:"/feed",params:{post:postId,focus:"1",comments:"1"}});
+      onOpenComments(post);
     }catch{if(active(controller))setFailed(true);}
     finally{openLock.current=false;if(!controller.signal.aborted)setOpening(false);}
   }

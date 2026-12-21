@@ -10,7 +10,9 @@ import {chatSafetyText} from "../../../lib/mobile-copy/chat-safety-copy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {reelEditorText,type ReelEditorKey} from "../../../lib/mobile-copy/reel-editor-copy";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import type { FeedPost } from "../src/native/feedClient";
 import NetInfo from "@react-native-community/netinfo";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import { useHaptics } from "../src/native/haptics";
@@ -25,7 +27,9 @@ import { supabase } from "../src/lib/supabase";
 import { nativeCuratedReelsEnabled, readNativeReelCatalog, type CuratedNativeReel } from "../src/native/nativeReelCatalog";
 import { resolveAuthorizedReelStep, canUseSelectedReel, canPreloadReel, eligibleCuratedReels, reelCatalogDeadline, reelPageMode, reelVerticalStep, shouldRenewReelCatalog } from "../src/native/nativeReelViewer";
 
-type Props = { owner: string; origin: string; canWrite?: boolean; requestedReel?: string | null; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
+export type CuratedCommentGrant = Readonly<{ owner:string; postId:string; authorId:string; signal:AbortSignal; current:()=>boolean }>;
+type Props = { onOpenComments:(post:FeedPost,grant:CuratedCommentGrant)=>void; renderComments:(postId:string)=>ReactNode;
+  onRequestCommentBack:(postId:string)=>boolean; owner: string; origin: string; canWrite?: boolean; requestedReel?: string | null; hiddenIds: readonly string[]; excludedAuthors: readonly string[];
   onHide: (id: string) => void; onHideCreator: (id: string) => void; onBlock: (id: string) => void; onReport: (id: string) => void; onBack: () => void };
 type CatalogState = { kind: "loading" | "unavailable" | "error" } | { kind: "ready"; posts: CuratedNativeReel[]; deadline: number; observedAt: number; signal: AbortSignal };
 
@@ -131,7 +135,7 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, onStep, sele
 }
 
 /** Mount only inside a foreground, verified, entitled owner scope in FeedScreen. */
-export function CuratedReels({ owner, origin, canWrite = false, requestedReel = null, hiddenIds, excludedAuthors, onHide, onHideCreator, onBlock, onReport, onBack }: Props) {
+export function CuratedReels({ owner, origin, canWrite = false, requestedReel = null, hiddenIds, excludedAuthors, onHide, onHideCreator, onBlock, onReport, onBack, onOpenComments, renderComments, onRequestCommentBack }: Props) {
   const {language}=useNativeLanguage();const ct=(key:ReelEditorKey)=>reelEditorText(language,key);
   const insets=useSafeAreaInsets(),router=useRouter();
   const [menu,setMenu]=useState<string|null>(null);
@@ -244,6 +248,15 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
     setCheckIntent(old=>({reel:reel.id,grant:activeSignal,sequence:(old?.sequence??0)+1}));
   }
   const actionAllowed=()=>Boolean(reel&&activeSignal&&canUseSelectedReel(true,activeSignal,AppState.currentState,deadline,reel.source.expiresAt,Date.now()));
+  const openComments=(post:FeedPost)=>{
+    if(!reel||!activeSignal||post.id!==reel.id||post.author_id!==reel.authorId)return;
+    const current=()=>{
+      const live=swipeScope.current;
+      return Boolean(live&&live.key===selectionKey&&live.reel.id===reel.id&&live.signal===activeSignal&&
+        !live.hidden.includes(reel.id)&&!live.excluded.includes(reel.authorId)&&actionAllowed());
+    };
+    if(current())onOpenComments(post,{owner,postId:reel.id,authorId:reel.authorId,signal:activeSignal,current});
+  };
   const content=reel&&activeSignal&&!activeSignal.aborted?<View testID="hoopreels-curated-viewer" style={{flex:1,backgroundColor:"#090909"}}>
       {playerWindow.map((item,offset) => {
         const mode=reelPageMode(index+offset,index,posts.length,state.kind==="ready",deadline,now);
@@ -271,7 +284,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
         </View>
         <CuratedReelEngagement key={JSON.stringify([owner,reel.id,deadline,canWrite])} origin={origin} owner={owner} postId={reel.id} authorId={reel.authorId}
           expiresAt={Math.min(deadline,reel.source.expiresAt)} signal={activeSignal} canWrite={canWrite}
-          checkSequence={checkIntent?.reel===reel.id&&checkIntent.grant===activeSignal?checkIntent.sequence:0} onShare={()=>void shareReel()}/>
+          checkSequence={checkIntent?.reel===reel.id&&checkIntent.grant===activeSignal?checkIntent.sequence:0} onShare={()=>void shareReel()} onOpenComments={openComments}/>
       </View>
       {menu===reel.id?<View accessibilityViewIsModal style={{position:"absolute",top:Math.max(60,insets.top+52),right:12,left:12,padding:12,gap:8,borderRadius:16,backgroundColor:theme.surface}}>
         <Button secondary onPress={()=>{if(actionAllowed())setAudible(audible===reel.id?null:reel.id);setMenu(null);}}>{ct(audible===reel.id?"muteReel":"soundOn")}</Button>
@@ -283,9 +296,11 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
         <Button secondary onPress={()=>{if(actionAllowed())refresh();setMenu(null);}}>{ct("refreshReels")}</Button>
         <Button secondary onPress={()=>setMenu(null)}>Close</Button>
       </View>:null}
+      {actionAllowed()?renderComments(reel.id):null}
     </View>:null;
-  if(content)return Platform.OS==="web"?content:<Modal visible presentationStyle="fullScreen" animationType="none" onRequestClose={onBack}>
-    <GestureHandlerRootView style={{flex:1}}>{content}</GestureHandlerRootView>
+  if(content)return Platform.OS==="web"?content:<Modal visible presentationStyle="fullScreen" animationType="none"
+    onRequestClose={()=>{if(!reel||!onRequestCommentBack(reel.id))onBack();}}>
+    <GestureHandlerRootView style={{flex:1}}><BottomSheetModalProvider>{content}</BottomSheetModalProvider></GestureHandlerRootView>
   </Modal>;
   return <View testID="hoopreels-curated-viewer" style={{flex:1,justifyContent:"center",alignItems:"center",padding:24,gap:12,backgroundColor:theme.background}}>
     <Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>

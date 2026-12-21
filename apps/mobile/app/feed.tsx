@@ -73,7 +73,7 @@ import { HoopCheckLoading } from "../components/HoopCheckLoading";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { FeedMedia } from "../components/FeedMedia";
 import { FeedPhotoCarousel } from "../components/FeedPhotoCarousel";
-import { CuratedReels } from "../components/CuratedReels";
+import { CuratedReels, type CuratedCommentGrant } from "../components/CuratedReels";
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { nativeReelSubmissionsEnabled } from "../src/native/reelSubmissions";
 import { FeedSharePanel } from "../components/FeedSharePanel";
@@ -310,12 +310,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [comments, setComments] = useState<{ owner: string; values: Record<string, CommentPage> }>({ owner: "", values: {} });
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
   const [autoOpened, setAutoOpened] = useState<string | undefined>(undefined);
-  const [commentPanel, setCommentPanel] = useState<{scope:string;postId:string}|null>(null);
+  const [commentPanel, setCommentPanel] = useState<{scope:string;postId:string;post?:FeedPost;grant?:CuratedCommentGrant}|null>(null);
+  const curatedGrantRef=useRef<CuratedCommentGrant|null>(null);
 
   const commentEpoch = useRef(0);
   const commentRequests = useRef(new Map<string, {offset:number}>());
   useLayoutEffect(() => {
-    commentEpoch.current++; commentRequests.current.clear();
+    commentEpoch.current++; commentRequests.current.clear();curatedGrantRef.current=null;
     setOutboundComments({});
     setComments({owner:"",values:{}}); setCommentPanel(null); setAutoOpened(undefined);
     return () => { commentEpoch.current++; commentRequests.current.clear(); };
@@ -637,16 +638,18 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     try{await Share.share({message:url});}catch{setSharedCommentNotice("Could not share the comment link.");}
   }
   const loadComments = useCallback(async (postId: string, offset = 0) => {
-    if (!uid || !canRead || !focused || commentRequests.current.has(postId)) return;
+    const grant=reels?curatedGrantRef.current:null;
+    const selected=()=>!reels||Boolean(grant&&grant.owner===uid&&grant.postId===postId&&curatedGrantRef.current===grant&&grant.current());
+    if (!uid || !canRead || !focused || !selected() || commentRequests.current.has(postId)) return;
     const owner = uid;
 
     const epoch = commentEpoch.current;
     const requestId = {offset};
     commentRequests.current.set(postId, requestId);
-    const isCurrent = () => commentEpoch.current === epoch && commentRequests.current.get(postId) === requestId && viewer.current.uid === owner && viewer.current.scope === scope && viewer.current.canRead;
+    const isCurrent = () => commentEpoch.current === epoch && commentRequests.current.get(postId) === requestId && viewer.current.uid === owner && viewer.current.scope === scope && viewer.current.canRead && viewer.current.focused && selected();
     setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: previous.owner === owner ? previous.values[postId]?.more ?? false : false, offset: previous.owner === owner ? previous.values[postId]?.offset ?? 0 : 0, loading: true, error: "" } } }));
     try {
-      const page = await readFeedComments(supabase, postId, offset, owner);
+      const page = await readFeedComments(supabase, postId, offset, owner,grant?selected:undefined);
       let completeSnapshot=!offset&&!page.more;
       if(!offset&&postId===linkedId&&sharedComment){
         const found=page.comments.find(row=>row.id===sharedComment)??await readExactFeedComment(supabase,owner,postId,sharedComment);
@@ -661,7 +664,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: offset && previous.owner === owner ? [...new Map([...(previous.values[postId]?.rows ?? []), ...page.comments].map(row => [row.id, row])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) : page.comments, more: page.more, offset, loading: false, error: "", completeSnapshot } } }));
     } catch { if (isCurrent()) setComments(previous => ({ owner, values: { ...(previous.owner === owner ? previous.values : {}), [postId]: { rows: previous.owner === owner ? previous.values[postId]?.rows ?? [] : [], more: previous.owner === owner ? previous.values[postId]?.more ?? false : false, offset: previous.owner === owner ? previous.values[postId]?.offset ?? 0 : 0, retryOffset:offset, loading: false, error: "Comments could not load. Tap Comments to retry." } } })); }
     finally { if(commentRequests.current.get(postId) === requestId) commentRequests.current.delete(postId); }
-  }, [uid, canRead, focused, scope, linkedId, sharedComment]);
+  }, [uid, canRead, focused, scope, linkedId, sharedComment,reels]);
   useEffect(() => {
     if (params.comments !== "1" || !linkedId || reels || !blocksVerified || autoOpened === linkedId || rows.scope !== scope
       || !rows.posts.some(post => post.id === linkedId && !blockedCreators.ids.includes(post.author_id) && (!post.expires_at || Date.parse(post.expires_at)>now))) return;
@@ -761,11 +764,17 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   // One native timeline decoder at a time. The existing post/blocks gate
   // supplies the authorized rows; never request an off-screen source.
   const activeFeedVideoId=activeTimelineVideo(displayPosts,visible.ids,Platform.OS!=="web"&&focused&&blocksVerified&&!reels&&commentPanel?.scope!==scope&&sharePanel?.scope!==scope&&visible.scope===scope);
-  const commentPost=commentPanel?.scope===scope&&canRead&&blocksVerified&&!reels?displayPosts.find(post=>post.id===commentPanel.postId):undefined;
+  const grant=commentPanel?.grant;
+  const readerCurrent=useCallback(()=>viewer.current.uid===uid&&viewer.current.scope===scope&&viewer.current.canRead&&viewer.current.focused&&
+    (!reels||Boolean(grant&&grant.owner===uid&&curatedGrantRef.current===grant&&grant.current())),[uid,scope,reels,grant]);
+  const commentPost=commentPanel?.scope===scope&&canRead&&blocksVerified&&readerCurrent()
+    ?reels?(grant&&commentPanel.post?.id===grant.postId&&!blockedCreators.ids.includes(grant.authorId)?commentPanel.post:undefined)
+      :displayPosts.find(post=>post.id===commentPanel.postId)
+    :undefined;
   const checkPost=commentPost?.id;
   const checkRows=orderCommentThreads(checkPost&&comments.owner===uid?comments.values[checkPost]?.rows.filter(row=>!blockedCreators.ids.includes(row.author_id))??[]:[]);
   const commentMedia=useCommentAttachments(checkPost?scope+":"+checkPost:"",
-    checkRows.map(row=>row.id),commentAttachmentsEnabled&&focused&&Boolean(checkPost),async(mode,ids,signal)=>{
+    checkRows.map(row=>row.id),commentAttachmentsEnabled&&!reels&&focused&&Boolean(checkPost),async(mode,ids,signal)=>{
       if(!checkPost||signal.aborted)throw new Error();
       const bearer=await token();
       if(signal.aborted)throw new Error();
@@ -776,7 +785,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       if(signal.aborted||!sameAuthSessionToken(bearer,await token())||signal.aborted)throw new Error();
       return {response:response as unknown as Response,url,stillCurrent:async()=>!signal.aborted&&sameAuthSessionToken(bearer,await token())&&!signal.aborted};
     });
-  const commentChecks=useCommentChecks(supabase,"hoopfeed",uid,checkPost,checkRows.map(row=>row.id),commentActionsEnabled&&Boolean(checkPost));
+  const commentChecks=useCommentChecks(supabase,"hoopfeed",uid,checkPost,checkRows.map(row=>row.id),commentActionsEnabled&&Boolean(checkPost),false,undefined,readerCurrent);
   // A drag may warm exactly one regular feed page using the same authorized
   // query. No lookahead on mount, filters, saved, linked posts, or Reels.
   const lookaheadEligible=canRead&&blocksVerified&&!exploring&&!savedOnly&&!following&&!linkedId&&!reels;
@@ -858,6 +867,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     try { await AsyncStorage.setItem(`hoopcheck:reels:hidden:${uid}`, JSON.stringify(nextIds)); }
     catch { setMessage("Video hidden for this session. It could not be saved to your device."); }
   }
+  async function verifiedCuratedDiscussion(owner:string,reelGrant:CuratedCommentGrant){
+    if(!readerCurrent()||curatedGrantRef.current!==reelGrant)return false;
+    const confirmed=await readSharedFeedPost(supabase,owner,reelGrant.postId,new Date(),reelGrant.signal);
+    return readerCurrent()&&confirmed?.id===reelGrant.postId&&confirmed.author_id===reelGrant.authorId&&
+      confirmed.expires_at===null&&confirmed.post_kind!=="story";
+  }
   function confirmDelete(post: FeedPost) {
     if (!uid || post.author_id !== uid) return;
     if(deletionLock.current)return;
@@ -865,15 +880,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   }
   async function commitDeletion() {
     const intent=deleteIntent;
-    const current=()=>viewer.current.uid===uid&&viewer.current.scope===scope&&viewer.current.canRead&&viewer.current.focused;
+    const current=()=>readerCurrent()&&(!reels||Boolean(intent?.commentId&&grant?.postId===intent.postId));
     if(!uid||!intent||intent.scope!==scope||!current()||deletionLock.current)return;
     const {postId,commentId}=intent;
     if(commentId && (comments.owner!==uid||!comments.values[postId]?.rows.some(row=>row.id===commentId&&row.author_id===uid)))return;
     deletionLock.current=true;setDeleting(true);
     try {
       await token();
-      if(!current())return;
-      if(commentId) await deleteOwnedFeedComment(supabase,uid,postId,commentId);
+      if(!current()||(reels&&grant&&!await verifiedCuratedDiscussion(uid,grant)))return;
+      if(commentId) await deleteOwnedFeedComment(supabase,uid,postId,commentId,reels?current:undefined);
       else {
         await deleteOwnedFeedPost(supabase,uid,postId);
         // Record only an exact server-confirmed post deletion. A successful
@@ -930,6 +945,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setExplore({owner:uid,active:true,search:"",applied:"",filter:"all",target:"posts"});
   };
   function exitReels(){
+    curatedGrantRef.current=null;setCommentPanel(null);setDeleteIntent(null);
     if(requestedReel){router.replace({pathname:"/feed",params:{post:requestedReel}});return;}
     if(initialReels){
       if(router.canGoBack())router.back();
@@ -959,7 +975,42 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     const count=page.rows.filter(row=>!blocked.has(row.author_id)).length;
     return `${formatNativeNumber(language,count)} ${language==="en"&&count===1?"comment":feedCopy("comments")}`;
   };
+  function openCuratedComments(post:FeedPost,next:CuratedCommentGrant){
+    if(!reels||!uid||!blocksVerified||!canRead||!focused||next.owner!==uid||next.postId!==post.id||next.authorId!==post.author_id||
+      post.expires_at!==null||post.post_kind==="story"||blockedCreators.ids.includes(post.author_id)||
+      viewer.current.uid!==uid||viewer.current.scope!==scope||!viewer.current.canRead||!viewer.current.focused||!next.current())return;
+    curatedGrantRef.current=next;
+    commentRequests.current.delete(post.id);
+    // A new catalog grant must not reveal the previous thread snapshot.
+    setComments(previous=>{
+      if(previous.owner!==uid)return previous;
+      const values={...previous.values};delete values[post.id];return {owner:uid,values};
+    });
+    setDeleteIntent(null);
+    setSharedCommentNotice("");
+    setCommentPanel({scope,postId:post.id,post,grant:next});
+    void loadComments(post.id);
+  }
   const post=commentPost;
+  function closeCommentThread(){
+    if(!post)return;
+    if(grant&&curatedGrantRef.current===grant)curatedGrantRef.current=null;
+    if(Platform.OS!=="web")Keyboard.dismiss();
+    if(grant)setDeleteIntent(current=>current?.scope===scope&&current.postId===post.id?null:current);
+    setCommentPanel(current=>current?.scope===scope&&current.postId===post.id&&current.grant===grant?null:current);
+  }
+  useEffect(()=>{
+    if(!grant)return;
+    const retire=()=>{
+      if(curatedGrantRef.current!==grant)return;
+      curatedGrantRef.current=null;
+      setCommentPanel(current=>current?.grant===grant?null:current);
+      setDeleteIntent(current=>current?.scope===scope&&current.postId===grant.postId?null:current);
+    };
+    if(grant.signal.aborted)retire();
+    else grant.signal.addEventListener("abort",retire,{once:true});
+    return ()=>grant.signal.removeEventListener("abort",retire);
+  },[grant,scope]);
   const [sharedCommentHighlight,setSharedCommentHighlight]=useState<string|null>(null);
   const sharedCommentHighlightKey=uid&&comments.owner===uid&&linkedId&&sharedComment&&blocksVerified&&canRead&&post?.id===linkedId&&checkRows.some(row=>row.id===sharedComment)
     ?JSON.stringify([scope,linkedId,sharedComment]):null;
@@ -974,7 +1025,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     replyContext.current={owner:uid,scope,postId:post?.id,canWrite,visible:checkRows};
   },[uid,scope,post?.id,canWrite,checkRows]);
   function selectCommentReply(comment:FeedComment){
-    if(!uid||!post||!allowReplyIntent(replyContext.current,viewer.current,{owner:uid,scope,postId:post.id,id:comment.id}))return;
+    if(!uid||!post||!readerCurrent()||!allowReplyIntent(replyContext.current,viewer.current,{owner:uid,scope,postId:post.id,id:comment.id}))return;
     setReply({owner:uid,postId:post.id,id:comment.id,name:comment.profiles?.display_name||"HoopCheck member"});
   }
     const page=post&&comments.owner===uid?comments.values[post.id]:undefined;
@@ -988,7 +1039,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setDrafts(previous=>changeCommentDraft(previous,uid,postId,time,change));
   },[uid,commentDraftWritable,scope,setDrafts]);
   function sendTextComment() {
-    if(!post||!uid||!canWrite||!draftEntry||isExpiredCommentDraft(draftEntry)||!commentDraft.trim()||isLegacyGifOnlyReply(commentDraft)||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||requests.current.has(`${uid}:comment:${post.id}`))return;
+    if(!post||!uid||!canWrite||!readerCurrent()||!draftEntry||isExpiredCommentDraft(draftEntry)||!commentDraft.trim()||isLegacyGifOnlyReply(commentDraft)||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||requests.current.has(`${uid}:comment:${post.id}`))return;
     const id=Symbol(post.id);
     // Sender-only preview: not a reply target, not part of verified
     // pagination or counts, and never published before moderation.
@@ -1000,15 +1051,17 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         // Session lookup may yield while the thread closes, the owner changes,
         // or a reply target stops being visible. Do not start a write then.
         if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||
-          !viewer.current.canRead||!viewer.current.focused||replyContext.current.owner!==uid||
+          !readerCurrent()||replyContext.current.owner!==uid||
           replyContext.current.scope!==scope||replyContext.current.postId!==post.id||!replyContext.current.canWrite||
           (replyTarget&&!allowReplyIntent(replyContext.current,viewer.current,{owner:uid,scope,postId:post.id,id:replyTarget.id})))return;
-        const published=await moderateFeedText(origin,authorization,"comment",commentDraft,post.id,firstPartyTextFormFetch,replyTarget?.id);
+        if(reels&&grant&&!await verifiedCuratedDiscussion(uid,grant))return;
+        const published=await moderateFeedText(origin,authorization,"comment",commentDraft,post.id,
+          (url,init)=>readerCurrent()?firstPartyTextFormFetch(url,init):Promise.reject(Error("Discussion unavailable")),replyTarget?.id);
         if(!published||published.author_id!==uid)throw new Error("Comment couldn’t be confirmed. Reopen Comments before retrying.");
         // The draft store's exact entry and owner check protects newer edits.
         // Retire a confirmed submission even if its old thread was closed.
         setDrafts(previous=>clearConfirmedCommentDraft(previous,uid,post.id,draftEntry));
-        if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||!viewer.current.canRead)return;
+        if(commentEpoch.current!==epoch||!readerCurrent())return;
         const interruptedRead=commentRequests.current.get(post.id);
         commentRequests.current.delete(post.id);
         setComments(previous=>{
@@ -1030,7 +1083,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   }
   const emptyCommentThread=Boolean(page&&!page.loading&&!page.error&&!page.more&&page.rows.length===0);
   const commentComposer=post?<View style={{direction:nativeDirection(language)}}>
-            <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && commentDraftWritable}
+            <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={!reels&&commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && commentDraftWritable}
               origin={origin} owner={uid??""} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
               token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid}
               disabled={!commentDraftWritable||Boolean(pending[`comment:${post.id}`])} foreground={theme.foreground} muted={theme.muted} accent={theme.accent}
@@ -1060,7 +1113,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   </View>:null;
   // Keep the modal host mounted while its portal finishes dismissing. Only
   // the authorized content is conditional, like the other Feed sheets.
-  const commentThread=<CommentSheet thread footer={commentComposer} open={Boolean(post)} title={commentTitle(page)} closeLabel={ft("Close")} onClose={()=>{if(!post)return;if(Platform.OS!=="web")Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
+  const commentThread=<CommentSheet thread footer={commentComposer} open={Boolean(post)} title={commentTitle(page)} closeLabel={ft("Close")} onClose={closeCommentThread}>
       {post ? <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
             {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
@@ -1083,9 +1136,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
               <ExpoImage source={{uri:commentMedia.opened.uri}} cachePolicy="none" accessibilityLabel="Comment attachment" contentFit="contain" style={{width:"100%",maxWidth:320,height:180}}/>:
               <Text accessibilityLiveRegion="polite" style={textStyle}>{commentMedia.opened.failed?"Attachment unavailable":"Opening attachment…"}</Text>)}
             {commentActionsEnabled&&<View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}>
-              <InstantPressable accessibilityRole="button" accessibilityLabel="Share comment" onPress={()=>void shareComment(post.id,comment.id)} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></InstantPressable>
+              <InstantPressable accessibilityRole="button" accessibilityLabel="Share comment" onPress={()=>{if(readerCurrent())void shareComment(post.id,comment.id);}} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></InstantPressable>
               {commentChecks.failure===comment.id&&<Text accessibilityLiveRegion="polite" style={textStyle}>Check not confirmed.</Text>}
-            </View>}<Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} disabled={!canWrite} onPress={()=>selectCommentReply(comment)} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
+            </View>}<Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} disabled={!canWrite} onPress={()=>selectCommentReply(comment)} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={readerCurrent}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>{if(readerCurrent())void blockAccount(comment.author_id);}} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
             {page?.loading && page.rows.length ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{feedCopy("commentsLoading")}</Text>:null}
             {page?.more ? <Button secondary disabled={page.loading||Boolean(page.error)} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
@@ -1097,6 +1150,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {message ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text> : null}
       </View> : null}
     </CommentSheet>;
+  const deleteConfirmation=<DestructiveActionSheet open={!!deleteIntent&&deleteIntent.scope===scope&&focused&&canRead&&(!reels||Boolean(deleteIntent.commentId&&deleteIntent.postId===post?.id&&readerCurrent()))}
+      title={deleteIntent?.commentId?contentDeletionText(language,deleteIntent.reply?"deleteReply":"deleteComment"):feedback("deleteTitle")}
+      body={deleteIntent?.commentId?contentDeletionText(language,"commentBody"):feedback("deleteBody")}
+      actionLabel={ft("Delete")} cancelLabel={ft("Cancel")} busyLabel={contentDeletionText(language,"working")}
+      busy={deleting} onCancel={()=>setDeleteIntent(null)} onConfirm={()=>void commitDeletion()}/>;
   if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{width:"100%",maxWidth:680,alignSelf:"center",paddingHorizontal:16,paddingTop:14}}><ContentLoadingPlaceholder variant="feed" label={social("feedChecking")} /></View></View>;
   if (!account || !canRead) return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,direction:nativeDirection(language),backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
@@ -1162,7 +1220,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     </View>:null}
     {message || loadError ? <Text accessibilityLiveRegion="polite"
       style={{ color: theme.muted, paddingHorizontal: 18, marginTop: 4 }}>{loadError ? social("feedError") : message}</Text> : null}
-    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} canWrite={canWrite} origin={origin} requestedReel={requestedReel} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={exitReels} /> : <ScrollView testID="hoopreels-provider-hold" style={{flex:1,backgroundColor:theme.surface}} contentContainerStyle={{flexGrow:1,alignItems:"center",justifyContent:"center",gap:16,padding:24,paddingBottom:100}}>
+    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} canWrite={canWrite} origin={origin} requestedReel={requestedReel} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={exitReels} onOpenComments={openCuratedComments}
+      renderComments={id=>commentPanel?.grant?.postId===id?<>{commentThread}{deleteConfirmation}</>:null}
+      onRequestCommentBack={id=>{
+        if(deleteIntent?.scope===scope&&deleteIntent.postId===id&&deleteIntent.commentId){
+          if(!deleting)setDeleteIntent(null);return true;
+        }
+        if(post?.id===id){closeCommentThread();return true;}
+        return false;
+      }} /> : <ScrollView testID="hoopreels-provider-hold" style={{flex:1,backgroundColor:theme.surface}} contentContainerStyle={{flexGrow:1,alignItems:"center",justifyContent:"center",gap:16,padding:24,paddingBottom:100}}>
       <Ionicons name="play-circle-outline" size={64} color={theme.accent} />
       <CommunityWordmark reels size={22} />
       <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? "HoopReels playback isn’t available in this build yet." : blockedCreators.owner === uid && blockedCreators.failed ? reelEditorText(language,"verifyPlayback") : reelViewerText(language,"loading")}</Text>
@@ -1311,15 +1377,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         </>}
       </View>:null}
     </CommentSheet>
-    {commentThread}
+    {!reels?commentThread:null}
     <CommentSheet open={postTarget?.scope===scope&&focused&&canWrite&&canRead} title={ft("Create a post")} closeLabel={ft("Cancel")} onClose={closePostTarget}>
       <PostDestinationList access={destinationAccess} choose={choosePostTarget} text={ft} direction={nativeDirection(language)}/>
     </CommentSheet>
-    <DestructiveActionSheet open={!!deleteIntent&&deleteIntent.scope===scope&&focused&&canRead}
-      title={deleteIntent?.commentId?contentDeletionText(language,deleteIntent.reply?"deleteReply":"deleteComment"):feedback("deleteTitle")}
-      body={deleteIntent?.commentId?contentDeletionText(language,"commentBody"):feedback("deleteBody")}
-      actionLabel={ft("Delete")} cancelLabel={ft("Cancel")} busyLabel={contentDeletionText(language,"working")}
-      busy={deleting} onCancel={()=>setDeleteIntent(null)} onConfirm={()=>void commitDeletion()}/>
+    {!reels?deleteConfirmation:null}
   </KeyboardAvoidingView></SafeAreaView>;
 }
 export default function FeedRoute() { return <FeedScreen />; }

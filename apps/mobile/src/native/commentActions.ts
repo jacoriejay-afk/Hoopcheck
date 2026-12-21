@@ -18,7 +18,7 @@ function parse(value:unknown,ids:Set<string>):CommentCheck[] {
  });
 }
 const EMPTY:Record<string,CommentCheck>={};
-export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string|undefined,post:string|undefined,ids:readonly string[],active:boolean,lazy=false,scope?:ScopedArgs) {
+export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string|undefined,post:string|undefined,ids:readonly string[],active:boolean,lazy=false,scope?:ScopedArgs,currentGrant?:()=>boolean) {
  const scopeKey=scope&&["men","women"].includes(scope.p_directory)&&commentIdPattern.test(scope.p_club)&&commentIdPattern.test(scope.p_group)?JSON.stringify(scope):"";
  const key=active&&owner&&post&&(ns!=="scoped_fan_group"||scopeKey)?JSON.stringify([owner,post,[...new Set(ids)].filter(id=>commentIdPattern.test(id)).sort(),ns,scopeKey]):"";
  const latest=useRef("");
@@ -29,12 +29,12 @@ export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string
  useLayoutEffect(()=>{ latest.current=key; return ()=>{latest.current="";}; },[key]);
  const call=useCallback(async (name:string,args:Record<string,unknown>,wanted:Set<string>,signal:AbortSignal)=>{
   const before=await client.auth.getSession(), current=before.data.session;
-  if(before.error||!current||current.user.id!==owner||latest.current!==key||signal.aborted)throw Error("Account changed");
+  if(before.error||!current||current.user.id!==owner||latest.current!==key||signal.aborted||currentGrant?.()===false)throw Error("Account changed");
   const result=await client.rpc(name,{...args,...(ns==="scoped_fan_group"?JSON.parse(scopeKey):{})}).setHeader("Authorization","Bearer "+current.access_token).abortSignal(signal);
   const after=await client.auth.getSession();
-  if(result.error||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==current.access_token||latest.current!==key||signal.aborted)throw Error("Comment action unconfirmed");
+  if(result.error||after.error||after.data.session?.user.id!==owner||after.data.session?.access_token!==current.access_token||latest.current!==key||signal.aborted||currentGrant?.()===false)throw Error("Comment action unconfirmed");
   return parse(result.data,wanted);
- },[client,key,owner,ns,scopeKey]);
+ },[client,key,owner,ns,scopeKey,currentGrant]);
  useEffect(()=>{
   setPending({});setFailure("");
   if(!key||!post||lazy) return;
@@ -46,14 +46,14 @@ export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string
     const chunk=list.slice(i,i+50);
     for(const row of await call(ns+"_comment_check_state",{p_post:post,p_comment_ids:chunk},new Set(chunk),controller.signal))rows[row.comment_id]=row;
    }
-   if(!controller.signal.aborted&&latest.current===key)setState({key,rows});
-  })().catch(()=>{if(latest.current===key&&!controller.signal.aborted)setState({key,rows:EMPTY});}).finally(()=>clearTimeout(timeout));
+   if(!controller.signal.aborted&&latest.current===key&&currentGrant?.()!==false)setState({key,rows});
+  })().catch(()=>{if(latest.current===key&&!controller.signal.aborted&&currentGrant?.()!==false)setState({key,rows:EMPTY});}).finally(()=>clearTimeout(timeout));
   return ()=>{clearTimeout(timeout);controller.abort();};
- },[key,post,ns,call,lazy]);
+ },[key,post,ns,call,lazy,currentGrant]);
  async function toggle(comment:string){
   const row=state.key===key?state.rows[comment]:undefined;
   const lock=key+":"+comment;
-  if((!row&&!lazy)||!ids.includes(comment)||!post||!key||latest.current!==key||pendingReads.current.has(lock))return;
+  if((!row&&!lazy)||!ids.includes(comment)||!post||!key||latest.current!==key||pendingReads.current.has(lock)||currentGrant?.()===false)return;
   pendingReads.current.add(lock);setPending(v=>({...v,[comment]:true}));setFailure("");
   // Optimistic paint when the current state is already known: flip the row in
   // the tap's own frame, then let the receipt confirm or the catch roll back.
@@ -69,8 +69,8 @@ export function useCommentChecks(client:SupabaseClient,ns:Namespace,owner:string
     if(receipt.length!==1||receipt[0].checked===prior.checked)throw Error("Unconfirmed");
     return receipt[0];
    },12000);
-   if(latest.current===key)setState(v=>({key,rows:{...(v.key===key?v.rows:EMPTY),[comment]:next}}));
-  } catch {if(latest.current===key){if(row)setState(v=>({key,rows:{...(v.key===key?v.rows:EMPTY),[comment]:row}}));setFailure(comment);}}
+   if(latest.current===key&&currentGrant?.()!==false)setState(v=>({key,rows:{...(v.key===key?v.rows:EMPTY),[comment]:next}}));
+  } catch {if(latest.current===key&&currentGrant?.()!==false){if(row)setState(v=>({key,rows:{...(v.key===key?v.rows:EMPTY),[comment]:row}}));setFailure(comment);}}
   finally {pendingReads.current.delete(lock);if(latest.current===key)setPending(v=>({...v,[comment]:false}));}
  }
  return {rows:state.key===key?state.rows:EMPTY,pending,failure,toggle};
