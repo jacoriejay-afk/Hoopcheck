@@ -14,6 +14,7 @@ const reel='54acd730-37b6-4cc8-8843-3a6c78204ef6',project='oibsppyngtbfaitlxlvl'
 const digest='1ab07d24dcfd776c23afe8ee4c5da43d9bf5177e572dccfe4dcd58e68258e78f';
 const check=ok=>{if(!ok)throw Error('held')};
 const started=Date.now();
+let phase='runner';
 const current=()=>env.GITHUB_ACTIONS==='true'&&env.RUNNER_ENVIRONMENT==='github-hosted'&&env.GITHUB_EVENT_NAME==='workflow_dispatch'&&
  env.GITHUB_REPOSITORY_ID==='1398296057'&&env.GITHUB_ACTOR_ID==='336123767'&&env.GITHUB_REPOSITORY_OWNER_ID==='336123767'&&
  env.GITHUB_WORKFLOW_REF===repo+'/.github/workflows/reviewed-reel-isolated-worker.yml@'+ref&&env.GITHUB_REF===ref&&
@@ -46,19 +47,18 @@ async function get(path){
  const r=await mux(path);check(r.status===200);const v=await r.json();check(v.data);return v.data;
 }
 async function identity(){
- const me=await get('system/v1/whoami');
+ phase='test-identity';const me=await get('system/v1/whoami');
  check(me.organization_name==='HoopCheck'&&me.environment_name==='HoopCheck Test'&&me.environment_type==='development'&&me.environment_id==='imgi34');
 }
 async function signer(){
- const kid=env.MUX_SIGNING_KEY_ID,pem=env.MUX_SIGNING_PRIVATE_KEY;
+ phase='signer-format';const kid=env.MUX_SIGNING_KEY_ID,pem=env.MUX_SIGNING_PRIVATE_KEY;
  check(id(kid)&&pem);
  const key=createPrivateKey(pem.includes('-----BEGIN')?pem.replaceAll('\\n','\n'):Buffer.from(pem,'base64'));
  check(key.asymmetricKeyType==='rsa'&&key.asymmetricKeyDetails.modulusLength>=2048);
- const record=await get('system/v1/signing-keys/'+kid);
+ phase='test-signing-record';const record=await get('system/v1/signing-keys/'+kid);
  check(record.id===kid);
- const pub=await request('https://keys.mux.com/'+kid+'.pem');
- check(pub.ok);
- const external=createPublicKey(await pub.text()),probe=Buffer.from(run+workflowSha);
+ // Mux returns key metadata only. Remote acceptance is checked against signed HLS below.
+ const external=createPublicKey(key),probe=Buffer.from(run+workflowSha);
  check(verify('RSA-SHA256',probe,external,sign('RSA-SHA256',probe,key)));
  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
  return (sub,exp)=>{
@@ -84,10 +84,10 @@ async function stop(){
 async function launch(){
  // The single-use broker checks the exact approved run, cost, asset and sample caps before create.
  const token=await signer();
- check((await relay('sessions',{operation:'sessions'})).state==='sessions_verified');
+ phase='isolated-sessions';check((await relay('sessions',{operation:'sessions'})).state==='sessions_verified');
  const c=protectedHostedReelCoordinator({reel,approvedRunId:run,assertCurrent:active,freshGithubOidc,request});
- const {fence}=await c.prepare();
- const {binding:b,bytes}=await c.readFixture();
+ phase='claim-bind';const {fence}=await c.prepare();
+ phase='fixture-read';const {binding:b,bytes}=await c.readFixture();
  check(b.version==='78b451d1-7414-4b8a-959f-65db19f1bb52'&&b.path==='efd4133f-bf5f-4d86-9ab5-f3e8b503831e/a4afd916-cc0d-4206-96d9-870d01159379.mp4'&&b.approvedSha===digest);
  const [owner,draft]=b.path.slice(0,-4).split('/');
  const pin={reel,owner,draft,fence,objectId:b.objectId,version:b.version,digest};
@@ -117,7 +117,7 @@ async function launch(){
  HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:'true',HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:'true'}});
  const state=()=>relay('run-state',{operation:'read_state',fence});
  try{
-  const result=await runProtectedExistingDirectUpload({worker:runReviewedReelUpload,pin,assertCurrent:active,serviceRpc,
+  phase='one-use-upload';const result=await runProtectedExistingDirectUpload({worker:runReviewedReelUpload,pin,assertCurrent:active,serviceRpc,
    claimLaunch:protectedMuxBrokerClient({env,run,workflowSha,reel,fence,assertCurrent:active}),provider,download:async()=>bytes,
    inspectVideoBytes:async(...args)=>{const v=await inspectVideoBytes(...args);check(v.duration_ms===1000&&v.audio===false);return v;}});
   check(result==='transferred');
@@ -127,11 +127,11 @@ async function launch(){
    check(name==='advance_reviewed_reel_work');return advance(a);
   }};
   while(active()){
-   const next=await advanceReviewedReelModeration({client,postId:reel,provider,allowAutomation:false,assertCurrent:()=>check(active())});
+   phase='moderation';const next=await advanceReviewedReelModeration({client,postId:reel,provider,allowAutomation:false,assertCurrent:()=>check(active())});
    if(next==='flagged')return false;
    if(next==='human_review'){
     const s=await state();check(s.state==='read'&&s.work.reel===reel&&s.work.fence===fence&&s.work.state===next);
-    await playback(row.playback_id,token);
+    phase='signed-playback';await playback(row.playback_id,token);
     const v=await relay('run-state',{operation:'verify_playback',fence,expectedAt:s.work.updatedAt,upload:row.upload_id,asset:row.asset_id,playback:row.playback_id,moderation:row.moderation_id});
     check(v.state==='verified');console.log('Signed manifest verified and unsigned and expired access denied');return true;
    }
@@ -187,7 +187,7 @@ async function main(){
   let result;
   try{await identity();result=await launch();}
   finally{await stop();}
-  check((await relay('sessions',{operation:'withdraw'})).state==='withdrawn');
+  phase='withdrawal';check((await relay('sessions',{operation:'withdraw'})).state==='withdrawn');
   console.log('Owner withdrawal confirmed; independent closure required');check(result===true);
  }else{
   check(['live-cleanup','live-raw'].includes(env.MODE));
@@ -195,4 +195,4 @@ async function main(){
   await cleanup(env.WORK_FENCE);
  }
 }
-main().catch(()=>{console.error('Held. Reconcile the pinned state; never replay a mutation.');process.exitCode=1;});
+main().catch(()=>{console.error(phase,'Held. Reconcile the pinned state; never replay a mutation.');process.exitCode=1;});
