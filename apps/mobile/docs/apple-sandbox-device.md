@@ -1,0 +1,9 @@
+# Local Apple Sandbox iPhone acceptance
+
+Use a disposable checkout, a Mac with Xcode, Apple Development signing under the existing team, and a registered QA iPhone. Keep the existing registered bundle ID and product catalog. Use a dedicated QA phone: an install using the same app ID is not side-by-side and may replace an existing app. Do not use Build 31, invoke EAS Build, change the release counter, or upload to TestFlight for this verification.
+
+1. Verify the protected non-production API serves the exact HoopCheck Test project with Apple Sandbox mode and no production credential or endpoint fallback. Keep live billing off. Supply only the public Test Supabase URL, Test publishable key and QA API URL to the app through local ignored configuration. Never embed a server secret.
+2. Set `HOOPCHECK_APPLE_SANDBOX_DEVICE=true` locally and independently pin the verified QA API into `HOOPCHECK_APPROVED_APPLE_SANDBOX_API_ORIGIN`. This opt-in rejects EAS, Vercel, wrong databases and known production API origins, and disables Expo Updates. Verify the generated native app contains only the QA endpoints and actually has Updates disabled.
+3. Sign and run the app from Xcode with the StoreKit configuration set to None, so the receipt is Apple Sandbox-signed, not Xcode-local. Follow [Apple's device Sandbox instructions](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox). Use a designated Sandbox Apple account. Stop before buying if the endpoint, signing, or environment is unclear.
+
+Record: Sandbox-signed purchase, expected tier, same-account restore after sign-in, no duplicate transaction, and no transfer to a second disposable HoopCheck Test account. Verify no EAS numbering or live billing settings changed. Source preparation is not an install or a purchase verification.
