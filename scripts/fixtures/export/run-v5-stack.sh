@@ -2,7 +2,7 @@
 # Strictly ephemeral synthetic only. Run only in approved standard public CI.
 set -euo pipefail
 mode=${1:-export}
-case "$mode" in export|deletion-bearer) ;; *) exit 2 ;; esac
+case "$mode" in export|deletion-bearer|dm2) ;; *) exit 2 ;; esac
 umask 077
 unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
 test "${GITHUB_ACTIONS:-}" = true
