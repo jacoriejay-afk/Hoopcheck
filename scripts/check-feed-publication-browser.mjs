@@ -89,14 +89,14 @@ try {
   // The empty Feed card used to cover the bottom three media picker options.
   await page.locator(".hc-feed-shared-empty").waitFor();
   await page.locator(".hc-feed-slim-composer").click();
-  await page.getByRole("button", { name: "Media", exact: true }).click();
+  await page.locator("#hc-feed-composer-fields").getByRole("button", { name: "Media", exact: true }).click();
   const picker = page.locator("#hc-feed-media-picker");
   await picker.waitFor();
   for (const id of ["hoopfeed-camera", "hoopfeed-video-camera", "hoopfeed-photo", "hoopfeed-video"]) {
     // A trial click exercises browser hit-testing without opening a file chooser or uploading.
     await picker.locator(`label[for="${id}"]`).click({trial:true,timeout:5000});
   }
-  await page.getByRole("button", { name: "Media", exact: true }).click();
+  await page.locator("#hc-feed-composer-fields").getByRole("button", { name: "Media", exact: true }).click();
   await page.getByRole("button", {name:"Close post composer",exact:true}).click();
   assert.deepEqual([posts, uploads, cleanup], [0, 0, 0]);
   showFeedFixture = true;
