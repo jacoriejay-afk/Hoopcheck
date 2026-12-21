@@ -7,6 +7,8 @@ on:
       - 'scripts/run-story-video-transcode.mjs'
       - 'scripts/test-story-video-transcode.mjs'
       - 'scripts/test-story-video-storage-local.mjs'
+      - 'scripts/test-story-mux-moderation.mjs'
+      - 'lib/hoopfeed/story-mux-moderation.mjs'
       - 'supabase/candidates/hoop_story_video_transcode_review_only.sql'
       - 'supabase/candidates/hoop_story_video_automated_moderation_review_only.sql'
       - 'supabase/candidates/hoop_story_video_review_lifecycle_review_only.sql'
@@ -41,7 +43,7 @@ jobs:
       - name: Install local media tools
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Decode locally generated video and verify worker contract
-        run: node --test scripts/test-story-video-inspection.mjs scripts/test-story-video-transcode.mjs
+        run: node --test scripts/test-story-video-inspection.mjs scripts/test-story-video-transcode.mjs scripts/test-story-mux-moderation.mjs
       - name: Synthetic PostgreSQL lifecycle fixture
         env:
           PGPASSWORD: fixture
