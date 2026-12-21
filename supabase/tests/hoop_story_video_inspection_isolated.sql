@@ -211,3 +211,69 @@ DO $$BEGIN
 END$$;
 ROLLBACK;
 SELECT 'PASS default-off machine scan admission, exact object binding, incomplete audio hold, replay denial and no publication bypass';
+
+-- Disconnected Story-specific permit fixture: no live Mux request or debit.
+\ir ../candidates/hoop_story_mux_test_permit_review_only.sql
+DO $$BEGIN
+ IF has_function_privilege('service_role','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.stop_mux_test_permit(uuid,text,text)','EXECUTE')
+ OR has_table_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.mux_test_permits','UPDATE')
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname LIKE 'hoopcheck_story_mux_test_%' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole))
+ THEN RAISE EXCEPTION 'Story Mux privilege bypass';END IF;
+END$$;
+BEGIN;
+UPDATE hoopcheck_story_inspection.machine_config SET enabled=true;
+SET ROLE hoopcheck_story_machine_moderator;
+DO $$DECLARE l jsonb;BEGIN
+ l:=hoopcheck_story_inspection.claim_machine_story_scan('22222222-2222-4222-8222-222222222222');
+ IF l->>'state' IS DISTINCT FROM 'claimed' THEN RAISE EXCEPTION 'Fixture scan claim missing';END IF;
+ PERFORM set_config('fixture.mux_scan',l::text,true);
+END$$;
+RESET ROLE;
+SET ROLE hoopcheck_story_mux_test_admitter;
+DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;BEGIN
+ IF hoopcheck_story_inspection.arm_mux_test_permit((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,l->>'video_sha256','1234567890',repeat('e',40),'336123767','synthetic_review',100) IS NOT NULL THEN RAISE EXCEPTION 'Default-off cost gate bypass';END IF;
+END$$;
+RESET ROLE;
+UPDATE hoopcheck_story_inspection.mux_test_config SET enabled=true,lifetime_max=1,max_us_cents=100;
+SET ROLE hoopcheck_story_mux_test_admitter;
+DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;a jsonb;BEGIN
+ a:=hoopcheck_story_inspection.arm_mux_test_permit((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,l->>'video_sha256','1234567890',repeat('e',40),'336123767','synthetic_review',100);
+ IF a->>'test_only' IS DISTINCT FROM 'true' OR a->>'max_assets' IS DISTINCT FROM '1' OR a->>'max_moderation_jobs' IS DISTINCT FROM '1' OR a->>'max_question_jobs' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'Exact Story cost permit not created';END IF;
+ PERFORM set_config('fixture.mux_permit',a::text,true);
+ IF hoopcheck_story_inspection.arm_mux_test_permit((l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,l->>'video_sha256','1234567891',repeat('e',40),'336123767','second_review',100) IS NOT NULL THEN RAISE EXCEPTION 'Second budget accepted';END IF;
+END$$;
+RESET ROLE;
+SET ROLE hoopcheck_story_mux_test_executor;
+DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;a jsonb:=current_setting('fixture.mux_permit')::jsonb;k uuid:=(a->>'permit_id')::uuid;j uuid:=(l->>'job_id')::uuid;s uuid:=(l->>'scan_id')::uuid;f uuid:=(l->>'fence')::uuid;h text:=l->>'video_sha256';rev text:=repeat('e',40);BEGIN
+ IF hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567891',rev,'336123767',100,'upload_create',NULL,NULL,NULL)
+ OR hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',99,'upload_create',NULL,NULL,NULL)
+ OR hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_transfer','synthetic_upload',NULL,NULL)
+ THEN RAISE EXCEPTION 'Wrong run/cost/stage accepted';END IF;
+ IF NOT hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_create',NULL,NULL,NULL) THEN RAISE EXCEPTION 'Create burn failed';END IF;
+ IF hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_create',NULL,NULL,NULL) THEN RAISE EXCEPTION 'Create replay accepted';END IF;
+ IF NOT hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_transfer','synthetic_upload',NULL,NULL) THEN RAISE EXCEPTION 'Transfer burn failed';END IF;
+ IF hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'moderation_create','foreign_upload','synthetic_asset',NULL) THEN RAISE EXCEPTION 'Foreign upload accepted';END IF;
+ IF NOT hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'moderation_create','synthetic_upload','synthetic_asset',NULL) THEN RAISE EXCEPTION 'Moderation burn failed';END IF;
+END$$;
+RESET ROLE;
+-- Prove independent stopping before the additional paid policy stage.
+SET ROLE hoopcheck_story_mux_test_stopper;
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;BEGIN
+ IF NOT hoopcheck_story_inspection.stop_mux_test_permit((a->>'permit_id')::uuid,'1234567890',repeat('e',40)) THEN RAISE EXCEPTION 'Stop failed';END IF;
+END$$;
+RESET ROLE;
+SET ROLE hoopcheck_story_mux_test_executor;
+DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;a jsonb:=current_setting('fixture.mux_permit')::jsonb;BEGIN
+ IF hoopcheck_story_inspection.reserve_mux_test_mutation((a->>'permit_id')::uuid,(l->>'job_id')::uuid,(l->>'scan_id')::uuid,(l->>'fence')::uuid,l->>'video_sha256','1234567890',repeat('e',40),'336123767',100,'policy_create','synthetic_upload','synthetic_asset','synthetic_moderation') THEN RAISE EXCEPTION 'Stopped permit accepted';END IF;
+END$$;
+RESET ROLE;
+DO $$BEGIN
+ IF (SELECT count(*) FROM hoopcheck_story_inspection.mux_test_burns)<>3 OR (SELECT stage FROM hoopcheck_story_inspection.mux_test_permits)<>3 OR (SELECT lifetime_used FROM hoopcheck_story_inspection.mux_test_config)<>1
+ OR NOT EXISTS(SELECT FROM hoopcheck_story_inspection.mux_test_permits WHERE stopped_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'Stop lost burned history';END IF;
+ IF EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_reviewed_story_video(f.id,f.video_url) IS NOT NULL) THEN RAISE EXCEPTION 'Permit bypassed publication';END IF;
+END$$;
+ROLLBACK;
+SELECT 'PASS isolated Story Mux test permit, exact run and cost, stage replay denial, independent stop and no publication';

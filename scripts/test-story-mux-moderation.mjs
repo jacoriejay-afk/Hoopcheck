@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {createStoryMuxTestAdapter,interpretStoryMuxEvidence} from '../lib/hoopfeed/story-mux-moderation.mjs';
+import {createStoryMuxTestAdapter,interpretStoryMuxEvidence,createStoryMuxTestReservation} from '../lib/hoopfeed/story-mux-moderation.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const uuid=n=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0');
 const bytes=Buffer.from('synthetic fixture'),thumb=Buffer.from([255,216,255,217]);
@@ -67,4 +67,17 @@ test('flagged moderation never allocates additional policy job',async()=>{
 });
 test('incomplete or ambiguous provider output is not a clean decision',()=>{
  assert.equal(interpretStoryMuxEvidence({status:'completed',outputs:{}},{status:'completed',outputs:{answers:[]}},{durationSeconds:1,audio:false}).state,'held');
+});
+
+test('durable boundary query is parameterized and bound to exact permit, runner, scan and video',async()=>{
+ const calls=[],runner={run:'1234567890',revision:'e'.repeat(40),actor:'336123767'};
+ const reserve=createStoryMuxTestReservation({query:async(sql,args)=>{calls.push([sql,args]);return {rows:[{reserved:true}]};},runner,claim,approval});
+ const action={stage:'upload_create',environment:'imgi34',permit_id:approval.permit_id,job_id:claim.job_id,scan_id:claim.scan_id,fence:claim.fence,video_sha256:claim.video_sha256,max_us_cents:100};
+ assert.equal(await reserve({...action,scan_id:uuid(99)}),false);
+ assert.equal(await reserve({...action,max_us_cents:99}),false);
+ assert.equal(calls.length,0);
+ assert.equal(await reserve(action),true);assert.match(calls[0][0],/reserve_mux_test_mutation/);
+ assert.deepEqual(calls[0][1],[approval.permit_id,claim.job_id,claim.scan_id,claim.fence,claim.video_sha256,runner.run,runner.revision,runner.actor,100,'upload_create',null,null,null]);
+ const denied=createStoryMuxTestReservation({query:async()=>({rows:[{reserved:'true'}]}),runner,claim,approval});
+ assert.equal(await denied(action),false);
 });
