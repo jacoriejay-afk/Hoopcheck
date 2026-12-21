@@ -214,6 +214,7 @@ SELECT 'PASS default-off machine scan admission, exact object binding, incomplet
 
 -- Disconnected Story-specific permit fixture: no live Mux request or debit.
 \ir ../candidates/hoop_story_mux_test_permit_review_only.sql
+\ir ../candidates/hoop_story_mux_cleanup_review_only.sql
 DO $$BEGIN
  IF has_function_privilege('service_role','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
  OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
@@ -275,5 +276,53 @@ DO $$BEGIN
  THEN RAISE EXCEPTION 'Stop lost burned history';END IF;
  IF EXISTS(SELECT FROM public.feed_posts f WHERE public.resolve_reviewed_story_video(f.id,f.video_url) IS NOT NULL) THEN RAISE EXCEPTION 'Permit bypassed publication';END IF;
 END$$;
+-- Synthetic fixture only: simulate an already-settled original runner using
+-- a rollback-only clock fixture, never by changing actual Test permit times.
+UPDATE hoopcheck_story_inspection.mux_test_permits SET created_at=now()-interval '4 minutes',expires_at=now()+interval '1 minute',stopped_at=now()-interval '2 minutes';
+DO $$BEGIN
+ IF has_function_privilege('service_role','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_cleanup_executor','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
+ OR has_table_privilege('hoopcheck_story_mux_cleanup_executor','hoopcheck_story_inspection.mux_cleanup_authorizations','UPDATE')
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname LIKE 'hoopcheck_story_mux_cleanup_%' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole))
+ THEN RAISE EXCEPTION 'Cleanup privilege bypass';END IF;
+END$$;
+SET ROLE hoopcheck_story_mux_cleanup_witness;
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;BEGIN
+ IF hoopcheck_story_inspection.authorize_mux_cleanup((a->>'permit_id')::uuid,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
+ THEN RAISE EXCEPTION 'Default-disabled cleanup bypass';END IF;
+END$$;
+RESET ROLE;
+UPDATE hoopcheck_story_inspection.mux_cleanup_config SET enabled=true;
+SET ROLE hoopcheck_story_mux_cleanup_witness;
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;w uuid;k uuid:=(a->>'permit_id')::uuid;BEGIN
+ IF hoopcheck_story_inspection.authorize_mux_cleanup(k,'wrong',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
+ OR hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()) IS NOT NULL
+ OR hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567890',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
+ THEN RAISE EXCEPTION 'Incorrect or unsettled runner accepted';END IF;
+ w:=hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes');
+ IF w IS NULL THEN RAISE EXCEPTION 'Exact witness denied';END IF;
+ PERFORM set_config('fixture.cleanup_witness',w::text,true);
+ IF hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567893',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL THEN RAISE EXCEPTION 'Second witness accepted';END IF;
+END$$;
+RESET ROLE;
+SET ROLE hoopcheck_story_mux_cleanup_executor;
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;k uuid:=(a->>'permit_id')::uuid;w uuid:=current_setting('fixture.cleanup_witness')::uuid;l jsonb;BEGIN
+ IF hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567893',repeat('f',40),'336123767') IS NOT NULL THEN RAISE EXCEPTION 'Wrong run read accepted';END IF;
+ l:=hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567892',repeat('f',40),'336123767');
+ IF l->>'inflight_settled' IS DISTINCT FROM 'true' OR l->>'asset_id' IS DISTINCT FROM 'synthetic_asset' THEN RAISE EXCEPTION 'Exact witness missing';END IF;
+ IF hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','foreign_asset','delete_asset')
+ OR hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','synthetic_asset','cancel_upload')
+ THEN RAISE EXCEPTION 'Wrong cleanup target/action accepted';END IF;
+ IF NOT hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','synthetic_asset','delete_asset') THEN RAISE EXCEPTION 'Exact cleanup reservation denied';END IF;
+ IF hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','synthetic_asset','delete_asset') THEN RAISE EXCEPTION 'Cleanup replay accepted';END IF;
+ IF hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567892',repeat('f',40),'336123767') IS NULL THEN RAISE EXCEPTION 'Bound readback unavailable';END IF;
+END$$;
+RESET ROLE;
+DO $$BEGIN
+ IF (SELECT count(*) FROM hoopcheck_story_inspection.mux_cleanup_authorizations WHERE burned_at IS NOT NULL)<>1 OR (SELECT count(*) FROM hoopcheck_story_inspection.mux_test_burns)<>3 THEN RAISE EXCEPTION 'Cleanup history mismatch';END IF;
+END$$;
+
 ROLLBACK;
+SELECT 'PASS isolated Story Mux cleanup witness, independent settlement, exact target and one-use burn';
 SELECT 'PASS isolated Story Mux test permit, exact run and cost, stage replay denial, independent stop and no publication';
