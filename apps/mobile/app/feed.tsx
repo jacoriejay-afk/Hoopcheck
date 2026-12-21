@@ -1084,6 +1084,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       <Button secondary onPress={() => router.push("/account")}>Your account</Button>
     </View></ScrollView>
   </SafeAreaView>;
+  const composingOnFeed = focused && canRead && canWrite && (postTarget?.scope === scope ||
+    (composerExpanded && !immersive && !focusedPost && !reels && !savedOnly && !exploring));
+  const feedLoadingLabel = ft("Loading…");
+  // Keep the existing timeline cover; change only the feedback, not which rows can be seen.
+  const feedLoadingFeedback = composingOnFeed
+    ? <View accessible accessibilityRole="progressbar" accessibilityState={{busy:true}} accessibilityLabel={feedLoadingLabel} accessibilityLiveRegion="polite" pointerEvents="none" style={{paddingVertical:theme.spacing.sm}}>
+        <Text style={{...theme.type.metadata,color:theme.muted}}>{feedLoadingLabel}</Text>
+      </View>
+    : <ContentLoadingPlaceholder variant="feed" label={feedLoadingLabel} />;
   const cameraAction=privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{cameraReturn.current=true;router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1"}});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,direction:nativeDirection(language)}}>
     {reels && Platform.OS!=="web" ? null : focusedPost || immersive ? <View style={{minHeight:56,flexDirection:"row",paddingHorizontal:12,alignItems:"center",gap:12,borderBottomWidth:1,borderColor:theme.border}}>
@@ -1163,7 +1172,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {!canWrite ? <Text style={{ color: theme.muted, marginTop: 8 }}>Your membership does not include posting.</Text> : null}
       </View> : null}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void refreshFeed(true)} tintColor={savedOnly||exploring?theme.accent:refreshMarkTint} colors={[savedOnly||exploring?theme.accent:refreshMarkTint??theme.accent]} progressBackgroundColor={savedOnly||exploring?theme.surface:refreshMarkTint??theme.surface} />}
-      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
+      ListEmptyComponent={emptyState==="loading" ? <View style={{paddingHorizontal:theme.spacing.lg}}>{feedLoadingFeedback}</View> : <View testID={`feed-state-${emptyState}`} style={{direction:nativeDirection(language),paddingHorizontal:24,paddingVertical:24,gap:10}}>
         {emptyState==="empty"?<BrandMoment kind="empty" size={42}/>: <View style={{width:42,height:42,borderRadius:21,backgroundColor:theme.elevatedSurface,alignItems:"center",justifyContent:"center"}}><Ionicons accessible={false} name={emptyState==="search"?"search-outline":emptyState==="saved"?"bookmark-outline":emptyState==="safety"?"shield-checkmark-outline":"chatbubbles-outline"} size={23} color={theme.accentText}/></View>}
         <BrandHeading accessibilityRole="header">{ft(emptyState==="error"?"HoopFeed couldn’t load":emptyState==="safety"?"Privacy check incomplete":emptyState==="older"?"More posts to check":emptyState==="linked"?"Post unavailable":emptyState==="saved"?"Nothing saved yet":emptyState==="search"?"No matching posts":emptyState==="following"?"No following posts yet":"No posts yet")}</BrandHeading>
         <Text style={{color:theme.muted}}>{emptyState==="error"?"Try again to load your feed.":emptyState==="safety"?"Your feed stays hidden until your blocked accounts can be verified.":emptyState==="older"?"There are no visible posts on this page. You can check older posts below.":emptyState==="linked"?"This post isn’t visible to your account.":emptyState==="saved"?"Saved posts that you can still access will appear here.":emptyState==="search"?"Try a different name, topic, or filter.":emptyState==="following"?"Posts from players and fans you follow, along with your own, will appear here.":"There are no eligible posts to show right now. Search for a player, topic, or discussion in Explore."}</Text>
@@ -1230,7 +1239,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         <Text accessibilityLiveRegion="polite" style={{color:theme.muted,textAlign:"center"}}>{ft("You’re caught up")}</Text>
       </View> : null}
     /></View>
-      {preserveCoveredTimeline&&focused?<View style={StyleSheet.absoluteFill} pointerEvents="none"><ContentLoadingPlaceholder variant="feed" label="Loading HoopFeed" /></View>:null}
+      {preserveCoveredTimeline&&focused?<View style={StyleSheet.absoluteFill} pointerEvents="none">{feedLoadingFeedback}</View>:null}
       {newPosts&&canShowFeedNotices?<Animated.View entering={reduced?undefined:FadeInDown.duration(160)} pointerEvents="box-none" style={{flexShrink:0,alignItems:"center",paddingTop:8,paddingBottom:noticeDockClearance,backgroundColor:theme.background}}>
         <Pressable testID="feed-new-posts" accessibilityRole="button" accessibilityState={{disabled:refreshing,busy:refreshing}} disabled={refreshing}
           onPress={()=>{arrivalSelection.current={scope,known:new Set(displayPosts.map(post=>post.id))};feedList.current?.scrollToOffset({offset:0,animated:false});void refreshFeed();}}

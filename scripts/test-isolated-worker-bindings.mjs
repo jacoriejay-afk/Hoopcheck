@@ -29,3 +29,15 @@ test("retired, production, mismatched, malformed and non-service keys fail befor
  [origin,old,key(ref)],[origin,undefined,key(ref)],[origin,ref,key(old)],[origin,ref,key(prod)],[origin,ref,key(ref,"authenticated")],[origin,ref,"opaque"],[origin,ref,"e30.invalid.fixture"],[origin+"/",ref,key(ref)],["https://"+prod+".supabase.co",ref,key(ref)],["https://"+old+".supabase.co",ref,key(ref)]
  ])assert.equal(matches(...config),false);
 });
+
+// Credential names, not their values, are tested. Missing isolated secrets must never select the legacy production name.
+test("push worker selects the fresh isolated credential name without fallback and preserves production secret",()=>{
+ const yaml=readFileSync(new URL("../.github/workflows/private-chat-push-worker.yml",import.meta.url),"utf8");
+ const serviceLines=yaml.split("\n").filter(line=>line.trim().startsWith("SUPABASE_SERVICE_ROLE_KEY:"));
+ const selector="${{ secrets[inputs.target == 'isolated' && 'PUSH_ISOLATED_SERVICE_ROLE_KEY_V2' || 'PUSH_PRIVATE_SERVICE_ROLE_KEY'] }}";
+ assert.equal(serviceLines.length,2);
+ for(const line of serviceLines) assert.equal(line.trim(),"SUPABASE_SERVICE_ROLE_KEY: "+selector);
+ assert.ok(!yaml.includes("secrets.PUSH_PRIVATE_SERVICE_ROLE_KEY"));
+ assert.ok(yaml.includes("inputs.target == 'isolated' && 'hoopcheck-push-isolated' || 'hoopcheck-push-production'"));
+ assert.ok(yaml.includes("vars.HOOPCHECK_PUSH_PRODUCTION_SCHEDULE_ENABLED == 'true'"));
+});
