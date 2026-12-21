@@ -2,7 +2,7 @@ import {createPrivateKey,createPublicKey,sign,verify} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {runReviewedReelUpload,createReviewedReelProvider,advanceReviewedReelModeration} from '../../verified/lib/hoopreels/reviewed-media-worker.mjs';
 import {inspectVideoBytes} from '../../verified/scripts/run-story-video-inspection.mjs';
-import {protectedHostedReelCoordinator} from './reviewed/protected-hosted-reel-coordinator.mjs';
+import {protectedHostedReelCoordinator} from './reviewed/resume-claimed.mjs';
 import {runProtectedExistingDirectUpload} from './reviewed/protected-direct-upload-driver.mjs';
 import {protectedMuxBrokerClient} from './reviewed/protected-mux-broker-client.mjs';
 import {createProtectedHostedCleanupClient} from './recovery-check/protected-hosted-cleanup-client.mjs';
@@ -86,7 +86,7 @@ async function launch(){
  const token=await signer();
  phase='isolated-sessions';check((await relay('sessions',{operation:'sessions'})).state==='sessions_verified');
  const c=protectedHostedReelCoordinator({reel,approvedRunId:run,assertCurrent:active,freshGithubOidc,request});
- phase='claim-bind';const {fence}=await c.prepare();
+ phase='resume-unspent';const {fence}=c.resumeClaim();
  phase='fixture-read';const {binding:b,bytes}=await c.readFixture();
  check(b.version==='78b451d1-7414-4b8a-959f-65db19f1bb52'&&b.path==='efd4133f-bf5f-4d86-9ab5-f3e8b503831e/a4afd916-cc0d-4206-96d9-870d01159379.mp4'&&b.approvedSha===digest);
  const [owner,draft]=b.path.slice(0,-4).split('/');
@@ -118,7 +118,11 @@ async function launch(){
  const state=()=>relay('run-state',{operation:'read_state',fence});
  try{
   phase='one-use-upload';const result=await runProtectedExistingDirectUpload({worker:runReviewedReelUpload,pin,assertCurrent:active,serviceRpc,
-   claimLaunch:protectedMuxBrokerClient({env,run,workflowSha,reel,fence,assertCurrent:active}),provider,download:async()=>bytes,
+   claimLaunch:async args=>{
+    phase='permit-broker';
+    const result=await protectedMuxBrokerClient({env,run,workflowSha,reel,fence,assertCurrent:active})(args);
+    phase='permit-committed';return result;
+   },provider,download:async()=>bytes,
    inspectVideoBytes:async(...args)=>{const v=await inspectVideoBytes(...args);check(v.duration_ms===1000&&v.audio===false);return v;}});
   check(result==='transferred');
   const client={rpc:async(name,a)=>{

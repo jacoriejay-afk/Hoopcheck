@@ -31,9 +31,9 @@ Deno.serve(async req=>{
   const input=await req.json();
   check(Object.keys(input).length===2&&input.reel===reel&&["sessions","withdraw"].includes(input.operation));
   const pre=input.operation==="sessions";
-  const pin=pre?await scope(t=>t`select hoopcheck_reel_submission_private.read_direct_mux_setup_pin() as value`):
+  const pin=pre?await scope(t=>t`select hoopcheck_reel_submission_private.read_direct_mux_test_launch_pin() as value`):
     await scope(t=>t`select hoopcheck_reel_submission_private.read_protected_test_mux_stop_pin(${reel}::uuid,${jwt.run_id}::text,${jwt.actor_id}::text,${jwt.workflow_sha}::text) as value`);
-  const current=()=>pin?.reel===reel&&pin.fixtureId===reel&&pin.actorId===jwt.actor_id&&pin.fixtureSourceSha===fixtureSourceSha&&pin.project==="imgi34"&&approvedMuxRecoveryRunner(jwt,pin,Math.floor(Date.now()/1000));
+  const current=()=>pin?.reel===reel&&(!pre||pin.fence==="d8ee5bf0-d382-4a77-a89b-9333657f4db5")&&pin.fixtureId===reel&&pin.actorId===jwt.actor_id&&pin.fixtureSourceSha===fixtureSourceSha&&pin.project==="imgi34"&&approvedMuxRecoveryRunner(jwt,pin,Math.floor(Date.now()/1000));
   check(current());
   const proof=await review(pin);
   check(current()&&proof?.approvedEnvironment===true&&proof.adminBypass===false&&proof.runId===jwt.run_id&&proof.workflowSha===jwt.workflow_sha&&proof.review?.approved===true&&proof.review.environment_id==="30875582125");
