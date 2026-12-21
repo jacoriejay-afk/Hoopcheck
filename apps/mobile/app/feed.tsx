@@ -7,8 +7,8 @@ import { socialAuthorDestination } from "../../../lib/social/social-profile-rout
 import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
 import {Share} from "react-native";
-import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
-import { Sheet } from "../components/Sheet";
+import { CommentSheet } from "../components/CommentSheet";
+import { CommentInlineText, CommentComposerPill, CommentDraftInput } from "../components/CommentPresentation";
 import { AppText as Text } from "../components/AppText";
 import {feedCommentUrl,readExactFeedComment,useCommentChecks} from "../src/native/commentActions";
 import {findReplyGif,ReplyGif} from "../components/ReplyGif";
@@ -61,7 +61,7 @@ import { recoverNativePublicationDetails,sendWithPublicationReceipt,useNativePub
 import {createPublicationRecoveryGate, matchesRecoveredTextDraft, type ReservedTextDraft, type TextPublicationDraft} from "../src/native/publicationReceiptCore";
 import {feedRecoveryStatus,feedRecoveryText} from "../../../lib/mobile-copy/feed-recovery-copy";
 import { CommunityWordmark } from "../components/BrandLockup";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, Platform, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -115,25 +115,6 @@ import { identityTagsEnabled } from "../src/native/identityTags";
 import { insertMention, mentionLookupEnabled } from "../src/native/mentionSuggestions";
 import { deleteOwnedFeedComment, deleteOwnedFeedPost, feedAction, isFeedId, moderateFeedText, publishFeedPoll, readFeedChecks, readFeedComments, readFeedPage, readFollowingFeedPage, readExploreFeedPage, readSavedFeedPage, readFeedSaved, readSharedFeedPost, toggleFeedCheck, validatedPollOptions, type FeedComment, type FeedCursor, type FeedPost } from "../src/native/feedClient";
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
-const CommentTextInput = Platform.OS === "web" ? TextInput : BottomSheetTextInput;
-function FeedCommentPanel({open,title,closeLabel,onClose,children}:{open:boolean;title:string;closeLabel:string;onClose:()=>void;children:ReactNode}) {
-  const theme=useEntryTheme();
-  if(Platform.OS!=="web")return <Sheet open={open} title={title} closeLabel={closeLabel} onClose={onClose}>{children}</Sheet>;
-  // React Native Web does not expose the Gorhom keyboard and scroll refs.
-  return <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
-    <View style={{flex:1,justifyContent:"flex-end",backgroundColor:"rgba(0,0,0,.48)"}}>
-      <SafeAreaView edges={["bottom","left","right"]} accessibilityViewIsModal style={{maxHeight:"80%",flexShrink:1,backgroundColor:theme.surface,borderTopLeftRadius:24,borderTopRightRadius:24}}>
-        <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,paddingHorizontal:16,paddingVertical:8}}>
-          <BrandHeading accessibilityRole="header" accessibilityLabel={title}>{title}</BrandHeading>
-          <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={{minWidth:44,minHeight:44,paddingHorizontal:8,justifyContent:"center"}}>
-            <Text style={{color:theme.accentText,fontWeight:"700"}}>{closeLabel}</Text>
-          </Pressable>
-        </View>
-        <ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0,flexShrink:1}} contentContainerStyle={{padding:16}}>{children}</ScrollView>
-      </SafeAreaView>
-    </View>
-  </Modal>;
-}
 type FeedBlockState = {owner:string;ids:string[];ready:boolean;failed:boolean;version:number};
 const unverifiedBlocks:FeedBlockState = {owner:"",ids:[],ready:false,failed:false,version:-1};
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string; retryOffset?:number };
@@ -1029,32 +1010,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       }
     });
   }
-  // Keep the modal host mounted while its portal finishes dismissing. Only
-  // the authorized content is conditional, like the other Feed sheets.
-  const commentThread=<FeedCommentPanel open={Boolean(post)} title={feedCopy("comments")} closeLabel={ft("Close")} onClose={()=>{if(!post)return;if(Platform.OS!=="web")Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
-      {post ? <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
-            {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
-            {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
-            {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.retryOffset??0)}>{ft("Try again")}</Button></View> : null}
-            {page && !page.loading && !page.error && !page.rows.length ? <Text style={{ color: theme.muted }}>{feedCopy("commentsEmpty")}</Text> : checkRows.map(comment => <View key={comment.id} style={{ marginStart: comment.depth * 8, paddingStart: comment.depth ? 8 : 0, borderStartWidth: comment.depth ? 2 : 0, borderColor: theme.border,backgroundColor:sharedComment===comment.id?theme.chip:undefined }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name||"HoopCheck member"}`} disabled={!canWrite} delayLongPress={420} onPress={()=>selectCommentReply(comment)} onLongPress={()=>selectCommentReply(comment)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/></Pressable><View style={{flex:1,gap:3}}><Text style={{ ...textStyle, fontWeight: "700" }}>{comment.profiles?.display_name || "HoopCheck member"}</Text>{findReplyGif(comment.body)?<ReplyGif body={comment.body}/>:<Text style={textStyle}>{socialText(comment.body)}</Text>}</View></View>{commentMedia.visible.includes(comment.id)&&<Pressable accessibilityRole="button" style={touch} onPress={()=>commentMedia.opened?.id===comment.id?commentMedia.close():commentMedia.open(comment.id)}>
-              <Text style={linkStyle}>{commentMedia.opened?.id===comment.id?"Close attachment":"View attachment"}</Text></Pressable>}
-            {commentMedia.opened?.id===comment.id&&(commentMedia.opened.uri?
-              <ExpoImage source={{uri:commentMedia.opened.uri}} cachePolicy="none" accessibilityLabel="Comment attachment" contentFit="contain" style={{width:"100%",maxWidth:320,height:180}}/>:
-              <Text accessibilityLiveRegion="polite" style={textStyle}>{commentMedia.opened.failed?"Attachment unavailable":"Opening attachment…"}</Text>)}
-            {commentActionsEnabled&&<View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}>
-              {commentChecks.rows[comment.id]&&<InstantPressable accessibilityRole="button" accessibilityLabel="Check comment" accessibilityState={{selected:commentChecks.rows[comment.id].checked,disabled:commentChecks.pending[comment.id]}} disabled={commentChecks.pending[comment.id]} onPress={()=>void commentChecks.toggle(comment.id)} style={touch}><Text style={linkStyle}>✓ {commentChecks.rows[comment.id].total||""}</Text></InstantPressable>}
-              <InstantPressable accessibilityRole="button" accessibilityLabel="Share comment" onPress={()=>void shareComment(post.id,comment.id)} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></InstantPressable>
-              {commentChecks.failure===comment.id&&<Text accessibilityLiveRegion="polite" style={textStyle}>Check not confirmed.</Text>}
-            </View>}<Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} disabled={!canWrite} onPress={()=>selectCommentReply(comment)} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
-            {page?.loading && page.rows.length ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{feedCopy("commentsLoading")}</Text>:null}
-            {page?.more ? <Button secondary disabled={page.loading||Boolean(page.error)} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
-            {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
-            {canWrite&&(draftStorageStatus==="read-error"||draftStorageStatus==="write-error")?<View accessibilityLiveRegion="polite"><Text style={textStyle}>{ft("Draft could not be saved on this device. Try again.")}</Text><Button secondary onPress={retryDraftStorage}>{ft("Retry")}</Button></View>:null}
-            {draftLimitReached&&canWrite?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("You have 12 comment drafts. Finish or discard one before starting another.")}</Text>:null}
-            {draftEntry&&canWrite?<View><Button secondary onPress={()=>editDraft(post.id,Date.now(),()=>"")}>{ft("Discard draft")}</Button>{draftEntry.expiresAt-now<=COMMENT_DRAFT_WARNING_MS?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("This draft expires in 3 days or less.")}</Text>:null}</View>:null}
-            <View accessibilityLabel="Quick emoji replies" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-              {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!commentDraftWritable||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(post.id,Date.now(),current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
-            </View>
+  const emptyCommentThread=Boolean(page&&!page.loading&&!page.error&&!page.more&&page.rows.length===0);
+  const commentComposer=post?<View style={{direction:nativeDirection(language)}}>
             <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && commentDraftWritable}
               origin={origin} owner={uid??""} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
               token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid}
@@ -1065,14 +1022,63 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
                 setReply(current=>current?.owner===uid&&current.postId===post.id&&current.id===parentId?null:current);
                 void loadComments(post.id);
               }}>
-            <CommentTextInput editable={commentDraftWritable} accessibilityLabel={feedCopy("commentPrompt")} placeholder={feedCopy("commentPrompt")} placeholderTextColor={theme.muted} value={commentDraft} maxLength={1000} onChangeText={value=>editDraft(post.id,Date.now(),()=>value)} style={{ ...textStyle, minHeight: 48, padding: 12, backgroundColor: theme.input, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control }} />
-            {outboundComments[post.id]?.scope===scope?<View accessibilityLiveRegion="polite" style={{gap:3}}><Text style={textStyle}>{socialText(outboundComments[post.id].body)}</Text><Text style={{color:theme.muted}}>{ft("Checking safety…")}</Text></View>:null}
-            <Button secondary disabled={!canWrite || !commentDraft.trim() || isLegacyGifOnlyReply(commentDraft) || Boolean(pending[`comment:${post.id}`])} onPress={sendTextComment}>{pending[`comment:${post.id}`] ? "Checking safety…" : "Comment"}</Button>
+              <CommentComposerPill
+                avatar={<ProfileAvatar size={34} name={account?.user.displayName||"HoopCheck member"}/>}
+                pillStyle={{backgroundColor:theme.input,borderWidth:1,borderColor:theme.border,borderRadius:24}}
+                input={<CommentDraftInput key={scope+":"+post.id} editable={commentDraftWritable}
+                  label={feedCopy("commentPrompt")} placeholder={emptyCommentThread ? feedCopy("commentsEmpty") : feedCopy("commentPrompt")}
+                  muted={theme.muted} value={commentDraft} style={textStyle}
+                  onChangeText={value=>editDraft(post.id,Date.now(),()=>value)}/>}
+                action={commentDraft.trim()&&!isLegacyGifOnlyReply(commentDraft)?<InstantPressable
+                  accessibilityRole="button" accessibilityLabel={ft("Comment")}
+                  accessibilityState={{disabled:!commentDraftWritable||Boolean(pending[`comment:${post.id}`])}}
+                  disabled={!commentDraftWritable||Boolean(pending[`comment:${post.id}`])}
+                  onPress={sendTextComment}
+                  style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
+                  <Ionicons name="arrow-up" size={23} color={theme.accentText}/>
+                </InstantPressable>:null}
+              />
             </FeedCommentAttachmentComposer>
+  </View>:null;
+  // Keep the modal host mounted while its portal finishes dismissing. Only
+  // the authorized content is conditional, like the other Feed sheets.
+  const commentThread=<CommentSheet thread footer={commentComposer} open={Boolean(post)} title={feedCopy("comments")} closeLabel={ft("Close")} onClose={()=>{if(!post)return;if(Platform.OS!=="web")Keyboard.dismiss();setCommentPanel(current=>current?.scope===scope&&current.postId===post.id?null:current);}}>
+      {post ? <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
+            {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
+            {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
+            {page?.error ? <View style={{gap:6}}><Text accessibilityRole="alert" style={textStyle}>{page.error}</Text><Button secondary onPress={()=>void loadComments(post.id,page.retryOffset??0)}>{ft("Try again")}</Button></View> : null}
+            {checkRows.map(comment => <View key={comment.id} style={{ marginStart: comment.depth * 8, paddingStart: comment.depth ? 8 : 0, borderStartWidth: comment.depth ? 2 : 0, borderColor: theme.border,backgroundColor:sharedComment===comment.id?theme.chip:undefined }}><View style={{flexDirection:"row",gap:8,alignItems:"flex-start"}}><Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name||"HoopCheck member"}`} disabled={!canWrite} delayLongPress={420} onPress={()=>selectCommentReply(comment)} onLongPress={()=>selectCommentReply(comment)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center"}}><ProfileAvatar size={34} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/></Pressable><View style={{flex:1,gap:3}}>{findReplyGif(comment.body)?<><Text style={{...textStyle,fontWeight:"700"}}>{comment.profiles?.display_name||"HoopCheck member"}</Text><ReplyGif body={comment.body}/></>:<CommentInlineText author={comment.profiles?.display_name||"HoopCheck member"} body={socialText(comment.body)} style={textStyle}/>}
+              {comment.author_id===post.author_id?<View style={{alignSelf:"flex-start",paddingHorizontal:6,paddingVertical:2,borderRadius:9,backgroundColor:theme.elevatedSurface}}>
+                <Text style={{color:theme.muted,fontSize:11,fontWeight:"700"}}>{ft("Author")}</Text>
+              </View>:null}</View>
+              {commentActionsEnabled&&commentChecks.rows[comment.id]?<InstantPressable accessibilityRole="button"
+                accessibilityLabel="Check comment" accessibilityState={{selected:commentChecks.rows[comment.id].checked,disabled:commentChecks.pending[comment.id]}}
+                disabled={commentChecks.pending[comment.id]} onPress={()=>void commentChecks.toggle(comment.id)}
+                style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",gap:2}}>
+                <Ionicons name={commentChecks.rows[comment.id].checked?"arrow-up-circle":"arrow-up-circle-outline"} size={21}
+                  color={commentChecks.rows[comment.id].checked?theme.accent:theme.muted}/>
+                <Text style={{fontSize:11,color:theme.muted}}>{commentChecks.rows[comment.id].total}</Text>
+              </InstantPressable>:null}
+            </View>{commentMedia.visible.includes(comment.id)&&<Pressable accessibilityRole="button" style={touch} onPress={()=>commentMedia.opened?.id===comment.id?commentMedia.close():commentMedia.open(comment.id)}>
+              <Text style={linkStyle}>{commentMedia.opened?.id===comment.id?"Close attachment":"View attachment"}</Text></Pressable>}
+            {commentMedia.opened?.id===comment.id&&(commentMedia.opened.uri?
+              <ExpoImage source={{uri:commentMedia.opened.uri}} cachePolicy="none" accessibilityLabel="Comment attachment" contentFit="contain" style={{width:"100%",maxWidth:320,height:180}}/>:
+              <Text accessibilityLiveRegion="polite" style={textStyle}>{commentMedia.opened.failed?"Attachment unavailable":"Opening attachment…"}</Text>)}
+            {commentActionsEnabled&&<View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}>
+              <InstantPressable accessibilityRole="button" accessibilityLabel="Share comment" onPress={()=>void shareComment(post.id,comment.id)} style={touch}><Text style={linkStyle}>{ft("Share")}</Text></InstantPressable>
+              {commentChecks.failure===comment.id&&<Text accessibilityLiveRegion="polite" style={textStyle}>Check not confirmed.</Text>}
+            </View>}<Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} disabled={!canWrite} onPress={()=>selectCommentReply(comment)} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={()=>viewer.current.scope===scope&&viewer.current.canRead}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>void blockAccount(comment.author_id)} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
+            {page?.loading && page.rows.length ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{feedCopy("commentsLoading")}</Text>:null}
+            {page?.more ? <Button secondary disabled={page.loading||Boolean(page.error)} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
+            {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
+            {canWrite&&(draftStorageStatus==="read-error"||draftStorageStatus==="write-error")?<View accessibilityLiveRegion="polite"><Text style={textStyle}>{ft("Draft could not be saved on this device. Try again.")}</Text><Button secondary onPress={retryDraftStorage}>{ft("Retry")}</Button></View>:null}
+            {draftLimitReached&&canWrite?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("You have 12 comment drafts. Finish or discard one before starting another.")}</Text>:null}
+            {draftEntry&&canWrite?<View><Button secondary onPress={()=>editDraft(post.id,Date.now(),()=>"")}>{ft("Discard draft")}</Button>{draftEntry.expiresAt-now<=COMMENT_DRAFT_WARNING_MS?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("This draft expires in 3 days or less.")}</Text>:null}</View>:null}
+            {outboundComments[post.id]?.scope===scope?<View accessibilityLiveRegion="polite" style={{gap:3}}><Text style={textStyle}>{socialText(outboundComments[post.id].body)}</Text><Text style={{color:theme.muted}}>{ft("Checking safety…")}</Text></View>:null}
 
         {message ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{message}</Text> : null}
       </View> : null}
-    </FeedCommentPanel>;
+    </CommentSheet>;
   if (accountLoading) return <View style={{flex:1,backgroundColor:theme.background}}><OrangeIdentityHeader includeTopInset /><View style={{width:"100%",maxWidth:680,alignSelf:"center",paddingHorizontal:16,paddingTop:14}}><ContentLoadingPlaceholder variant="feed" label={social("feedChecking")} /></View></View>;
   if (!account || !canRead) return <SafeAreaView edges={["top","left","right","bottom"]} style={{flex:1,direction:nativeDirection(language),backgroundColor:theme.background}}>
     <OrangeIdentityHeader includeTopInset />
@@ -1269,7 +1275,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>:null}
-    <FeedCommentPanel open={Boolean(menuPost)} title={ft("Post options")} closeLabel={ft("Close")} onClose={()=>setPostMenu(null)}>
+    <CommentSheet open={Boolean(menuPost)} title={ft("Post options")} closeLabel={ft("Close")} onClose={()=>setPostMenu(null)}>
       {uid&&menuPost?<View style={{gap:8}}>
         <Button secondary onPress={()=>{Keyboard.dismiss();setPostMenu(null);setSharePanel({scope,id:menuPost.id});}}>{ft("Share")}</Button>
         <Button secondary onPress={()=>{setPostMenu(null);openCommentThread(menuPost.id,true);}}>{feedCopy("comments")}</Button>
@@ -1286,11 +1292,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
           <Button secondary accessibilityLabel={feedLabel("blockAccount")} disabled={Boolean(pending[`block:${menuPost.author_id}`])} onPress={()=>{setPostMenu(null);void blockAccount(menuPost.author_id);}}>{chatSafetyText(language,"block")}</Button>
         </>}
       </View>:null}
-    </FeedCommentPanel>
+    </CommentSheet>
     {commentThread}
-    <FeedCommentPanel open={postTarget?.scope===scope&&focused&&canWrite&&canRead} title={ft("Create a post")} closeLabel={ft("Cancel")} onClose={closePostTarget}>
+    <CommentSheet open={postTarget?.scope===scope&&focused&&canWrite&&canRead} title={ft("Create a post")} closeLabel={ft("Cancel")} onClose={closePostTarget}>
       <PostDestinationList access={destinationAccess} choose={choosePostTarget} text={ft} direction={nativeDirection(language)}/>
-    </FeedCommentPanel>
+    </CommentSheet>
     <DestructiveActionSheet open={!!deleteIntent&&deleteIntent.scope===scope&&focused&&canRead}
       title={deleteIntent?.commentId?contentDeletionText(language,deleteIntent.reply?"deleteReply":"deleteComment"):feedback("deleteTitle")}
       body={deleteIntent?.commentId?contentDeletionText(language,"commentBody"):feedback("deleteBody")}

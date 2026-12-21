@@ -12,13 +12,14 @@ const HORIZONTAL_FAILURE = [-18, 18] as const;
 
 export type SheetCloseHandle = { requestClose: () => boolean };
 
-export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close", closeHandle }: { closeHandle?: Ref<SheetCloseHandle>; closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close", closeHandle, presentation = "default", footer }: { presentation?: "default" | "comments"; footer?: ReactNode; closeHandle?: Ref<SheetCloseHandle>; closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<BottomSheetModal>(null);
   const current = useRef({ open, dismissible, onClose });
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
   const insets = useSafeAreaInsets();
   const canDrag = dismissible && !reduced;
+  const isComments = presentation === "comments";
 
   useLayoutEffect(() => { current.current = { open, dismissible, onClose }; }, [open, dismissible, onClose]);
   const requestClose = useCallback(() => {
@@ -53,7 +54,7 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
       pressBehavior={dismissible ? "close" : "none"} />
   </>, [dismissible]);
 
-  return <BottomSheetModal ref={ref} onDismiss={handleDismiss} enableDynamicSizing keyboardBehavior="interactive" keyboardBlurBehavior="restore"
+  return <BottomSheetModal ref={ref} onDismiss={handleDismiss} enableDynamicSizing={!isComments} snapPoints={isComments?["75%"]:undefined} keyboardBehavior="interactive" keyboardBlurBehavior="restore"
     enablePanDownToClose={canDrag} enableHandlePanningGesture={canDrag} enableContentPanningGesture={false}
     activeOffsetY={[...VERTICAL_INTENT]} failOffsetX={[...HORIZONTAL_FAILURE]}
     overrideReduceMotion={reduced ? ReduceMotion.Always : ReduceMotion.System} animateOnMount={!reduced} animationConfigs={motion.spring}
@@ -61,13 +62,27 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
     handleStyle={{ minHeight: 44, justifyContent: "center" }}
     handleIndicatorStyle={{ backgroundColor: canDrag ? theme.muted : "transparent" }}
     backdropComponent={backdrop}>
-    <BottomSheetScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}>
+    {isComments ? <View accessibilityViewIsModal onAccessibilityEscape={requestClose} style={{flex:1}}>
+      <View style={{minHeight:44,justifyContent:"center",paddingHorizontal:52}}>
+        <Text accessibilityRole="header" style={{...theme.type.sheetTitle,color:theme.foreground,textAlign:"center"}}>{title}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} disabled={!dismissible}
+          accessibilityState={{disabled:!dismissible}} onPress={requestClose} style={{position:"absolute",end:4,top:0,minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
+          <Text accessible={false} style={{color:theme.foreground,fontSize:22}}>×</Text>
+        </Pressable>
+      </View>
+      <BottomSheetScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"none"}
+        contentContainerStyle={{paddingHorizontal:theme.spacing.xl,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.md}}>
+        {children}
+      </BottomSheetScrollView>
+      {footer!=null?<View style={{backgroundColor:theme.surface,borderTopWidth:1,borderTopColor:theme.border,paddingHorizontal:theme.spacing.xl,paddingTop:theme.spacing.sm,paddingBottom:Math.max(insets.bottom,theme.spacing.sm)}}>{footer}</View>:null}
+    </View> : <BottomSheetScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}>
       <View accessibilityViewIsModal onAccessibilityEscape={requestClose}
         style={{ paddingHorizontal: theme.spacing.xl, paddingTop: theme.spacing.sm, paddingBottom: Math.max(insets.bottom, theme.spacing.xxl) + theme.spacing.sm, gap: theme.spacing.lg }}>
         <Text accessibilityRole="header" style={{ ...theme.type.sheetTitle, color: theme.foreground, fontFamily:"HoopCheckDisplay", fontWeight:"400" }}>{title}</Text>
         {children}
         <Pressable accessibilityRole="button" disabled={!dismissible} accessibilityState={{ disabled: !dismissible }} onPress={requestClose} style={({pressed})=>({ minHeight: theme.touch.prominent, justifyContent:"center", alignItems:"center", borderRadius:theme.radius.control, borderWidth:1, borderColor:theme.border, opacity: !dismissible ? .5 : pressed ? .75 : 1 })}><Text style={{ color: theme.accentText, fontWeight:"700" }}>{closeLabel}</Text></Pressable>
       </View>
-    </BottomSheetScrollView>
+    </BottomSheetScrollView>}
   </BottomSheetModal>;
 }
+

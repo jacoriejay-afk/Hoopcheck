@@ -1,3 +1,4 @@
+import { CommentSheet } from "./CommentSheet";
 import { canPostInGroupCategory } from "../../../lib/hoopgroups/posting-role";
 import {groupCommentUrl,readExactGroupComment,useCommentChecks} from "../src/native/commentActions";
 import {findReplyGif,ReplyGif} from "./ReplyGif";
@@ -778,7 +779,14 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </View>
           <Text accessible={false} style={{color:theme.accentText,fontSize:20}}>›</Text>
         </Pressable>;}
-  function renderPost(post:Post){
+  const [threadTarget,setThreadTarget]=useState<{owner:string;channel:string;root:string}|null>(null);
+  const canViewThread=Boolean(userId&&member&&channel&&!offline&&!postLoading&&!postError&&postSnapshot?.channelId===channel.id);
+  const visibleThread=canViewThread&&threadTarget?.owner===userId&&threadTarget.channel===channel?.id?threadTarget:null;
+  const rootThread=visibleThread?approvedDiscussionPosts.get(visibleThread.root):undefined;
+  const activeThread=rootThread&&!rootThread.was_reply&&!rootThread.reply_to_id?rootThread:null;
+  const visibleReplies=activeThread?posts.filter(post=>post.id!==activeThread.id&&post.reply_to_id===activeThread.id&&post.moderation_status==="approved"):[];
+  useEffect(()=>{setThreadTarget(null);},[userId,channel?.id,offline]);
+  function renderPost(post:Post, inSheet=false){
           const nested = repliesEnabled && post.was_reply === true;
           const parent = nested && post.reply_to_id && post.reply_to_id!==post.id ? approvedDiscussionPosts.get(post.reply_to_id) : undefined;
           const own = post.author_id === userId;
@@ -799,7 +807,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             </Pressable>:null}
           </View>
           {nested ? (parent ? <Pressable accessibilityRole="button" accessibilityLabel={ct("originalMessage")}
-              onPress={() => jumpToVisiblePost(parent.id)}
+              onPress={() => {if(inSheet)setThreadTarget(null);jumpToVisiblePost(parent.id);}}
               style={({pressed})=>({minHeight:44,justifyContent:"center",paddingHorizontal:12,paddingVertical:7,borderStartWidth:2,borderStartColor:theme.accent,borderRadius:8,backgroundColor:pressed?theme.accentSurface:theme.elevatedSurface})}>
               <Text style={{color:theme.accentText,fontWeight:"700"}} numberOfLines={1}>In reply to {discussionAuthor(parent)}</Text>
               <Text style={{color:theme.muted}} numberOfLines={2}>{discussionExcerpt(parent)}</Text>
@@ -808,16 +816,17 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           {ownerWithdrawalEnabled&&own&&(approved||post.moderation_status==="pending")&&channel?<Button secondary disabled={busy||postLoading||Boolean(postError)} onPress={()=>setWithdrawTarget({owner:userId,channel:channel.id,id:post.id})}>Remove my post</Button>:null}
           {commentActionsEnabled&&approved&&post.reply_to_id&&channel?<GroupReplyActions key={userId+":"+post.id} owner={userId} channel={channel.id} parent={post.reply_to_id} comment={post.id}/>:null}
           {!approved?<Text style={{color:theme.accentText,fontSize:12}}>Pending review · visible only to you</Text>:null}
+          {!inSheet&&canViewThread&&approved&&!post.was_reply&&!post.reply_to_id?<Pressable accessibilityRole="button" style={{minHeight:44,justifyContent:"center"}} onPress={()=>{if(channel)setThreadTarget({owner:userId,channel:channel.id,root:post.id});}}><Text style={{color:theme.accentText,fontWeight:"800"}}>View replies</Text></Pressable>:null}
           {approved && repliesEnabled && roleCanPost?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
             <Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
               style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:9,borderRadius:10,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:busy?.5:1})}
-              onPress={()=>{setReply(post.id);setComposerChannel(channel.id);}}>
+              onPress={()=>{if(inSheet)setThreadTarget(null);setReply(post.id);setComposerChannel(channel.id);}}>
               <Ionicons accessible={false} name="chatbubble-outline" size={18} color={theme.accentText}/>
               <Text style={{color:theme.accentText,fontWeight:"800"}}>Reply</Text>
             </Pressable>
           </View>:null}
         </View>;  }
-  return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}><ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
+  return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>{activeThread?<CommentSheet thread open title="Replies" closeLabel="Close" onClose={()=>setThreadTarget(null)}>{renderPost(activeThread,true)}{visibleReplies.map(post=>renderPost(post,true))}</CommentSheet>:null}<ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
     rowKey={row=>row.kind==="space"?"space:"+row.space.id:"post:"+row.post.id} itemType={row=>row.kind}
     renderRow={row=>row.kind==="space"?renderSpace(row.space):renderPost(row.post)}
     style={{flex:1}} spacing={showDirectory?8:2} keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}
