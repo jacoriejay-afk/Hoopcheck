@@ -1,6 +1,6 @@
 import { useMotionSetting } from "../src/motion/Provider";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
-import { BackHandler, Platform, Pressable, Text, View } from "react-native";
+import { BackHandler, Platform, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetScrollView, type BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { ReduceMotion } from "react-native-reanimated";
@@ -12,7 +12,7 @@ const HORIZONTAL_FAILURE = [-18, 18] as const;
 
 export type SheetCloseHandle = { requestClose: () => boolean };
 
-export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close", closeHandle, presentation = "default", footer }: { presentation?: "default" | "comments"; footer?: ReactNode; closeHandle?: Ref<SheetCloseHandle>; closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close", closeHandle, presentation = "default", footer, onThreadScroll }: { presentation?: "default" | "comments"; footer?: ReactNode; onThreadScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; closeHandle?: Ref<SheetCloseHandle>; closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<BottomSheetModal>(null);
   const current = useRef({ open, dismissible, onClose });
   const theme = useEntryTheme();
@@ -70,7 +70,7 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
           <Text accessible={false} style={{color:theme.foreground,fontSize:22}}>×</Text>
         </Pressable>
       </View>
-      <BottomSheetScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"none"}
+      <BottomSheetScrollView style={{flex:1}} onScroll={onThreadScroll} scrollEventThrottle={onThreadScroll?48:undefined} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"none"}
         contentContainerStyle={{paddingHorizontal:theme.spacing.xl,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.md}}>
         {children}
       </BottomSheetScrollView>
@@ -85,4 +85,5 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
     </BottomSheetScrollView>}
   </BottomSheetModal>;
 }
+
 

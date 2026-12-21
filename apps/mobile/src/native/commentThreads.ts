@@ -84,3 +84,15 @@ export function commentReplySections<T extends ThreadComment & {depth:number}>(
  }
  return sections;
 }
+
+/** Only actual scroll input near the end of a readable, nonempty page
+ * requests the next page. The caller still enforces its live reader grant. */
+export function nextCommentPageOnScroll(
+ page: { more:boolean; loading:boolean; error:string; offset:number }|undefined,
+ { y, height, viewport }: { y:number; height:number; viewport:number },
+):number|null {
+ if(!page?.more||page.loading||page.error||!Number.isSafeInteger(page.offset)||page.offset<0||
+    page.offset>Number.MAX_SAFE_INTEGER-50||![y,height,viewport].every(Number.isFinite)||
+    viewport<=0||height<=viewport||y<=0||height-viewport-y>Math.min(240,viewport/2))return null;
+ return page.offset+50;
+}

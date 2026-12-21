@@ -12,7 +12,7 @@ import { CommentInlineText, CommentComposerPill, CommentDraftInput } from "../co
 import { AppText as Text } from "../components/AppText";
 import {feedCommentUrl,readExactFeedComment,useCommentChecks} from "../src/native/commentActions";
 import {findReplyGif,ReplyGif} from "../components/ReplyGif";
-import {allowReplyIntent,commentReplySections,oneLevelReplyRoot,orderCommentThreads} from "../src/native/commentThreads";
+import {allowReplyIntent,commentReplySections, nextCommentPageOnScroll,oneLevelReplyRoot,orderCommentThreads} from "../src/native/commentThreads";
 import {isLegacyGifOnlyReply} from "../src/native/replyGifs";
 import { DestructiveActionSheet } from "../components/DestructiveActionSheet";
 import { contentDeletionText } from "../../../lib/mobile-copy/content-deletion-copy";
@@ -315,6 +315,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
 
   const commentEpoch = useRef(0);
   const commentRequests = useRef(new Map<string, {offset:number}>());
+  const autoCommentPages = useRef(new WeakSet<CommentPage>());
   useLayoutEffect(() => {
     commentEpoch.current++; commentRequests.current.clear();curatedGrantRef.current=null;
     setOutboundComments({});
@@ -1140,7 +1141,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             </View>}<Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} disabled={!canWrite} onPress={()=>selectCommentReply(comment)} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={readerCurrent}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>{if(readerCurrent())void blockAccount(comment.author_id);}} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>):null;
   // Keep the modal host mounted while its portal finishes dismissing. Only
   // the authorized content is conditional, like the other Feed sheets.
-  const commentThread=<CommentSheet thread footer={commentComposer} open={Boolean(post)} title={commentTitle(page)} closeLabel={ft("Close")} onClose={closeCommentThread}>
+  const commentThread=<CommentSheet thread onThreadScroll={post&&page?.more?({nativeEvent})=>{
+      if(!readerCurrent()||autoCommentPages.current.has(page)||commentRequests.current.has(post.id))return;
+      const next=nextCommentPageOnScroll(page,{y:nativeEvent.contentOffset.y,height:nativeEvent.contentSize.height,viewport:nativeEvent.layoutMeasurement.height});
+      if(next!==null){autoCommentPages.current.add(page);void loadComments(post.id,next);}
+    }:undefined} footer={commentComposer} open={Boolean(post)} title={commentTitle(page)} closeLabel={ft("Close")} onClose={closeCommentThread}>
       {post ? <View testID="feed-comment-thread" style={{gap:12,direction:nativeDirection(language)}}>
             {(!page || page.loading) && !page?.rows.length ? <ContentLoadingPlaceholder variant="comments" label={feedCopy("commentsLoading")} /> : null}
             {sharedCommentNotice&&linkedId===post.id?<Text accessibilityLiveRegion="polite" style={textStyle}>{sharedCommentNotice}</Text>:null}
