@@ -2,6 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/story-mux-response-test-flag-20261221": false,
       "fix/apple-environment-pinning-20261221": false,
       "fix/story-mux-cleanup-broker-20261221": false,
       "ops/hoopstories-mux-cleanup-20261221": false,
