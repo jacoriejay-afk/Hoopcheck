@@ -7,6 +7,7 @@ const audience='urn:hoopcheck:build32:mux-acceptance';
 const muxTestEnvironment='imgi34';
 // Proposed read-only route. If absent/untrusted, the dry run fails before reading Mux.
 const dry='https://oibsppyngtbfaitlxlvl.supabase.co/functions/v1/reel-mux-launch-preflight';
+let checkpoint='runner';
 const refuse=()=>new Error('Isolated ops dry run held');
 const sha=/^[a-f0-9]{40}$/;
 function runner(env){
@@ -52,19 +53,28 @@ export async function rehearsal(mode,{env=process.env,request=fetch}={}){
   return 'Protected environment and signed OIDC verified; no permit requested.';
  }
  if(mode==='mux-identity'){
+  checkpoint='configuration';
   const id=env.MUX_TOKEN_ID,key=env.MUX_TOKEN_SECRET;
   const kid=env.MUX_SIGNING_KEY_ID, pem=env.MUX_SIGNING_PRIVATE_KEY;
   if(!muxApiCredential(id)||!muxApiCredential(key)||!credential(kid)||
     typeof pem!=='string'||pem.length>20000||pem.length<128)throw refuse();
+  checkpoint='local signer validation';
   const privateKey=createPrivateKey(pem.includes('-----BEGIN')?pem.replaceAll('\\n','\n'):Buffer.from(pem,'base64'));
   if(privateKey.asymmetricKeyType!=='rsa'||(privateKey.asymmetricKeyDetails?.modulusLength??0)<2048)throw refuse();
   const challenge=Buffer.from('hoopcheck.local-signing-preflight');
   if(!verify('RSA-SHA256',challenge,createPublicKey(privateKey),sign('RSA-SHA256',challenge,privateKey)))throw refuse();
   const headers={authorization:'Basic '+Buffer.from(id+':'+key).toString('base64')};
+  checkpoint='Mux identity GET';
   const me=(await json(await once(request,'https://api.mux.com/system/v1/whoami',headers),6000)).data;
+  checkpoint='Mux Test environment match';
   if(me?.organization_name!=='HoopCheck'||me.environment_name!=='HoopCheck Test'||
     me.environment_type!=='development'||me.environment_id!==muxTestEnvironment)throw refuse();
-  const signer=(await json(await once(request,'https://api.mux.com/system/v1/signing-keys/'+encodeURIComponent(kid),headers),3000)).data;
+  checkpoint='signer GET';
+  const response=await once(request,'https://api.mux.com/system/v1/signing-keys/'+encodeURIComponent(kid),headers);
+  if(response.status===403)checkpoint='signer read permission denied';
+  if(response.status===404)checkpoint='signer missing in Test';
+  const signer=(await json(response,3000)).data;
+  checkpoint='signer identity match';
   if(signer?.id!==kid)throw refuse();
   return 'Existing Mux Test identity, signing-key ID and local RSA signing verified with GET only.';
  }
@@ -72,5 +82,5 @@ export async function rehearsal(mode,{env=process.env,request=fetch}={}){
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try { console.log(await rehearsal(process.argv[2])); }
- catch { console.error('Isolated ops dry run held. No launch permit or Mux write attempted.'); process.exitCode=1; }
+ catch { console.error('Isolated ops dry run held at '+checkpoint+'. No launch permit or Mux write attempted.'); process.exitCode=1; }
 }
