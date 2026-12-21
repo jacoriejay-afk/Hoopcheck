@@ -1,16 +1,16 @@
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { ReactNode } from "react";
-import { Modal, Platform, Pressable, ScrollView, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Modal, Platform, Pressable, ScrollView, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BrandHeading } from "./BrandHeading";
 import { AppText as Text } from "./AppText";
-import { Sheet } from "./Sheet";
+import { Sheet, type SheetThreadList, type SheetThreadRow } from "./Sheet";
 import { useEntryTheme } from "../src/theme";
 
 export const CommentTextInput = Platform.OS === "web" ? TextInput : BottomSheetTextInput;
-export function CommentSheet({open,title,closeLabel,onClose,children,thread=false,footer,onThreadScroll}:{open:boolean;title:string;closeLabel:string;onClose:()=>void;children:ReactNode;thread?:boolean;footer?:ReactNode;onThreadScroll?:(event:NativeSyntheticEvent<NativeScrollEvent>)=>void}) {
+export function CommentSheet({open,title,closeLabel,onClose,children,thread=false,footer,onThreadScroll,threadList}:{open:boolean;title:string;closeLabel:string;onClose:()=>void;children:ReactNode;thread?:boolean;footer?:ReactNode;threadList?:SheetThreadList;onThreadScroll?:(event:NativeSyntheticEvent<NativeScrollEvent>)=>void}) {
   const theme=useEntryTheme();
-  if(Platform.OS!=="web")return <Sheet presentation={thread?"comments":"default"} footer={footer} onThreadScroll={thread?onThreadScroll:undefined} open={open} title={title} closeLabel={closeLabel} onClose={onClose}>{children}</Sheet>;
+  if(Platform.OS!=="web")return <Sheet presentation={thread?"comments":"default"} footer={footer} threadList={thread?threadList:undefined} onThreadScroll={thread?onThreadScroll:undefined} open={open} title={title} closeLabel={closeLabel} onClose={onClose}>{children}</Sheet>;
   // React Native Web does not expose the Gorhom keyboard and scroll refs.
   return <Modal visible={open} transparent animationType="none" onRequestClose={onClose}>
     <View style={{flex:1,justifyContent:"flex-end",backgroundColor:"rgba(0,0,0,.48)"}}>
@@ -22,7 +22,13 @@ export function CommentSheet({open,title,closeLabel,onClose,children,thread=fals
             <Text style={{color:theme.accentText,fontWeight:"700"}}>{thread?"×":closeLabel}</Text>
           </Pressable>
         </View>
-        <ScrollView onScroll={thread?onThreadScroll:undefined} scrollEventThrottle={thread&&onThreadScroll?48:undefined} keyboardShouldPersistTaps="handled" style={thread?{flex:1}:{flexGrow:0,flexShrink:1}} contentContainerStyle={{padding:16}}>{children}</ScrollView>
+        {thread&&threadList?<FlatList<SheetThreadRow> key={threadList.key} style={{flex:1}} data={threadList.rows}
+          keyExtractor={item=>item.id} renderItem={({item})=><View style={{paddingBottom:12}}>{item.render()}</View>}
+          ListHeaderComponent={<>{threadList.top}</>} ListFooterComponent={<>{threadList.bottom}</>}
+          initialNumToRender={10} maxToRenderPerBatch={14} windowSize={9} removeClippedSubviews={false}
+          keyboardShouldPersistTaps="handled" onScroll={onThreadScroll} scrollEventThrottle={onThreadScroll?48:undefined}
+          contentContainerStyle={{padding:16}}/>
+        :<ScrollView onScroll={thread?onThreadScroll:undefined} scrollEventThrottle={thread&&onThreadScroll?48:undefined} keyboardShouldPersistTaps="handled" style={thread?{flex:1}:{flexGrow:0,flexShrink:1}} contentContainerStyle={{padding:16}}>{children}</ScrollView>}
         {thread&&footer!=null?<View style={{paddingHorizontal:16,paddingVertical:8,borderTopWidth:1,borderTopColor:theme.border}}>{footer}</View>:null}
       </SafeAreaView>
     </View>

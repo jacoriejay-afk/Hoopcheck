@@ -2,7 +2,7 @@ import { useMotionSetting } from "../src/motion/Provider";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { BackHandler, Platform, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BottomSheetBackdrop, BottomSheetModal, BottomSheetScrollView, type BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
+import { BottomSheetBackdrop, BottomSheetFlatList, BottomSheetModal, BottomSheetScrollView, type BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { ReduceMotion } from "react-native-reanimated";
 import { useEntryTheme } from "../src/theme";
 import { motion } from "../src/motion/config";
@@ -10,9 +10,13 @@ import { motion } from "../src/motion/config";
 const VERTICAL_INTENT = [-8, 8] as const;
 const HORIZONTAL_FAILURE = [-18, 18] as const;
 
+export type SheetThreadRow = { id:string; render:()=>ReactNode };
+export type SheetThreadList = { key:string; rows:SheetThreadRow[]; top?:ReactNode; bottom?:ReactNode };
+const threadKey=(item:SheetThreadRow)=>item.id;
+const renderThreadRow=({item}:{item:SheetThreadRow})=><View style={{paddingBottom:12}}>{item.render()}</View>;
 export type SheetCloseHandle = { requestClose: () => boolean };
 
-export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close", closeHandle, presentation = "default", footer, onThreadScroll }: { presentation?: "default" | "comments"; footer?: ReactNode; onThreadScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; closeHandle?: Ref<SheetCloseHandle>; closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close", closeHandle, presentation = "default", footer, onThreadScroll, threadList }: { presentation?: "default" | "comments"; footer?: ReactNode; threadList?: SheetThreadList; onThreadScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; closeHandle?: Ref<SheetCloseHandle>; closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<BottomSheetModal>(null);
   const current = useRef({ open, dismissible, onClose });
   const theme = useEntryTheme();
@@ -70,10 +74,16 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
           <Text accessible={false} style={{color:theme.foreground,fontSize:22}}>×</Text>
         </Pressable>
       </View>
-      <BottomSheetScrollView style={{flex:1}} onScroll={onThreadScroll} scrollEventThrottle={onThreadScroll?48:undefined} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"none"}
+      {threadList?<BottomSheetFlatList<SheetThreadRow> key={threadList.key} style={{flex:1}}
+        data={threadList.rows} keyExtractor={threadKey} renderItem={renderThreadRow}
+        ListHeaderComponent={<>{threadList.top}</>} ListFooterComponent={<>{threadList.bottom}</>}
+        initialNumToRender={10} maxToRenderPerBatch={14} windowSize={9} removeClippedSubviews={false}
+        keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"none"} onScroll={onThreadScroll}
+        contentContainerStyle={{paddingHorizontal:theme.spacing.xl,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.md}}/>
+      :<BottomSheetScrollView style={{flex:1}} onScroll={onThreadScroll} scrollEventThrottle={onThreadScroll?48:undefined} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"none"}
         contentContainerStyle={{paddingHorizontal:theme.spacing.xl,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.md}}>
         {children}
-      </BottomSheetScrollView>
+      </BottomSheetScrollView>}
       {footer!=null?<View style={{backgroundColor:theme.surface,borderTopWidth:1,borderTopColor:theme.border,paddingHorizontal:theme.spacing.xl,paddingTop:theme.spacing.sm,paddingBottom:Math.max(insets.bottom,theme.spacing.sm)}}>{footer}</View>:null}
     </View> : <BottomSheetScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}>
       <View accessibilityViewIsModal onAccessibilityEscape={requestClose}
