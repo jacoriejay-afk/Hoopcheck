@@ -390,12 +390,12 @@ test("cold native Home never waits for saved-route storage and honors a pending 
   }
 });
 
-test("native warm windows notify without resetting navigation, and incoming links win", async () => {
+test("native warm windows notify on a protected route, and incoming links win", async () => {
   const state = [{ready:true,userId:"first",error:null}];
   const resumeStorage = new Map([["hoopcheck:last-primary-route:first","/feed"]]);
   let clock = new Date(2026,11,19,9).getTime();
   const options = {state,resumeStorage,now:()=>clock};
-  const warm = screen("app/_layout.tsx",{...options,segments:["feed"]});
+  const warm = screen("app/_layout.tsx",{...options,segments:["messages"]});
   warm.effects.forEach(effect=>effect());
   for (const [absence,window] of [[2*60_000,"short"],[5*60_000+1,"medium"],[6*60*60_000,"long"]]) {
     warm.appState("background");
@@ -418,6 +418,39 @@ test("native warm windows notify without resetting navigation, and incoming link
   cold.effects.at(-2)();
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(cold.calls.replace,["/dashboard"]);
+});
+
+test("passive native Feed returns home at 30 seconds only after pending link checks", () => {
+  const state=[{ready:true,userId:"first",error:null}];
+  const warm=(params={})=>{
+    let clock=100_000;
+    const f=screen("app/_layout.tsx",{state,segments:["feed"],params,now:()=>clock});
+    f.effects.forEach(effect=>effect());
+    const resume=ms=>{f.appState("background");clock+=ms;f.appState("active");};
+    return {f,resume};
+  };
+  {
+    const {f,resume}=warm();
+    resume(29_999);f.advanceFrame();f.advanceFrame();
+    assert.deepEqual(f.calls.reset,[]);
+    assert.equal(f.calls.foregroundReturns.at(-1)[1].window,"short");
+    resume(30_000);f.advanceFrame();
+    assert.deepEqual(f.calls.reset,[]);
+    f.advanceFrame();
+    assert.deepEqual(f.calls.reset,[{index:0,routes:[{name:"dashboard"}]}]);
+    assert.equal(f.calls.foregroundReturns.length,1);
+  }
+  {
+    const {f,resume}=warm();
+    resume(30_000);f.advanceFrame();f.incomingLink();f.advanceFrame();
+    assert.deepEqual(f.calls.reset,[]);
+    assert.deepEqual(f.calls.foregroundReturns,[]);
+  }
+  {
+    const {f,resume}=warm({post:"8cb74936-34e8-492a-b777-b6fa355308c6"});
+    resume(30_000);f.advanceFrame();f.advanceFrame();
+    assert.deepEqual(f.calls.reset,[],"explicit destination params win");
+  }
 });
 
 test("root guards follow the current pathname while router segments settle", () => {
