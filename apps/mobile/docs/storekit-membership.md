@@ -39,8 +39,7 @@ returned only after persistence. Unknown-owner notifications wait for authentica
 restore; notifications cannot transfer an existing purchase between accounts.
 
 Production database host `ucbdceaieyenljcwlhnj.supabase.co` and Vercel production
-reject Sandbox configuration. Both a disabled-by-default server flag and matching
-explicit database configuration must be enabled in the isolated environment.
+reject Sandbox configuration. Sandbox is accepted only on the designated HoopCheck Test database, `oibsppyngtbfaitlxlvl.supabase.co`, and never in a production deployment. Production Apple billing is accepted only from a Vercel production deployment on the exact production database. Both server and database switches stay off until their corresponding environment is approved.
 Do not paste credentials into chat. Required protected server variables:
 
 - APPLE_IAP_ENABLED=true
