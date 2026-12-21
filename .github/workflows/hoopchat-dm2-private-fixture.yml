@@ -1,0 +1,32 @@
+name: HoopChat DM-2 private routing and message actions fixture
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/hoopchat-dm2-private-fixture.yml'
+      - 'supabase/candidates/dm_requests_across_roles_review_only.sql'
+      - 'supabase/candidates/tests/dm2_hoopchat_requests_privacy_isolated.mjs'
+      - 'supabase/migrations/20261219090000_dm1_basic_direct_messages.sql'
+      - 'supabase/migrations/20261219090100_dm1_account_privacy.sql'
+      - 'supabase/migrations/20261219090200_dm1_report_retention.sql'
+      - 'supabase/migrations/20261220090000_dm_hoopchat_requests_privacy.sql'
+      - 'supabase/migrations/20261220090100_dm_hoopchat_message_actions.sql'
+permissions:
+  contents: read
+jobs:
+  disposable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rehearse default-off, session, role and message boundaries in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/hoop-dm2-test" --ignore-scripts --no-audit --no-fund --no-package-lock @electric-sql/pglite@0.3.14
+          DM_PGLITE="$RUNNER_TEMP/hoop-dm2-test/node_modules/@electric-sql/pglite/dist/index.js" node supabase/candidates/tests/dm2_hoopchat_requests_privacy_isolated.mjs
