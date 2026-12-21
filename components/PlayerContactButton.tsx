@@ -3,10 +3,12 @@ import { getEffectiveMembership } from "../lib/billing/client-membership";
 
 
 import Link from "next/link"; // Used by compact sign-in and upgrade actions.
-import { useEffect, useState } from "react";
-import { getCachedSession, supabase } from "../lib/supabase";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { sessionIdOf } from "../lib/auth/mfa-core";
 import { getHoopCheckEntitlements } from "../lib/membership-tier";
 
+type ContactScope = {owner:string;sessionId:string;playerId:string;generation:number};
 type RequestRow = { id:string; requester_id:string; player_id:string; message:string|null; status:string; created_at:string; };
 type MessageRow = { id:string; request_id:string; sender_id:string; body:string; created_at:string; };
 
@@ -21,69 +23,167 @@ export default function PlayerContactButton({ playerId, compact = false }: { pla
   const [info,setInfo]=useState("");
   const [messages,setMessages]=useState<MessageRow[]>([]);
 
-  async function load(){
-    const {data:{session}}=await getCachedSession();
-    const user=session?.user;
-    if(!user){return;}
-    setUserId(user.id);
-    const [profileResult,subscriptionResult,requestResult]=await Promise.all([
-      supabase.from("profiles").select("account_type").eq("id",user.id).maybeSingle(),
-      getEffectiveMembership(user.id),
-      supabase.from("player_contact_requests").select("id,requester_id,player_id,message,status,created_at").or(`requester_id.eq.${user.id},player_id.eq.${user.id}`).eq("player_id",playerId).maybeSingle()
-    ]);
-    setAccountType(profileResult.data?.account_type||"");
-    const entitlements = getHoopCheckEntitlements({
-      accountType: profileResult.data?.account_type,
-      subscription: subscriptionResult.data,
-    });
-    setCanAsk(entitlements.canUseAskPlayer);
-    const r=requestResult.data as RequestRow|null;
-    setRequest(r);
-    if(r?.status==="accepted"){
-      const {data:m}=await supabase.from("player_contact_messages").select("id,request_id,sender_id,body,created_at").eq("request_id",r.id).order("created_at",{ascending:true});
-      setMessages((m||[]) as MessageRow[]);
-    }
+  const generation=useRef(0);
+  const bound=useRef<ContactScope|null>(null);
+  const requestMutation=useRef<ContactScope|null>(null);
+  const [displayScope,setDisplayScope]=useState<ContactScope|null>(null);
+
+  function owns(scope:ContactScope) {
+    return bound.current===scope&&generation.current===scope.generation&&scope.playerId===playerId;
   }
-  useEffect(()=>{void load()},[playerId]);
+  async function currentToken(scope:ContactScope,verifyUser=false) {
+    if(!owns(scope))throw Error("Your session changed. Sign in again.");
+    const {data:{session},error}=await supabase.auth.getSession();
+    const token=session?.access_token;
+    if(error||!session||!token||session.user.id!==scope.owner||sessionIdOf(token)!==scope.sessionId||!owns(scope))
+      throw Error("Your session changed. Sign in again.");
+    if(verifyUser){
+      const {data,error:authError}=await supabase.auth.getUser(token);
+      if(authError||data.user?.id!==scope.owner||!owns(scope))throw Error("Your session changed. Sign in again.");
+    }
+    return token;
+  }
+  function clearPrivateView(){
+    generation.current++;
+    bound.current=null;requestMutation.current=null;
+    setDisplayScope(null);setUserId("");setAccountType("");setCanAsk(false);
+    setRequest(null);setMessages([]);setMessage("");setDraft("");setInfo("");setBusy(false);
+  }
+  async function load(scope:ContactScope){
+    try{
+      const token=await currentToken(scope);
+      const bearer="Bearer "+token;
+      const [profileResult,subscriptionResult,requestResult]=await Promise.all([
+        supabase.from("profiles").select("account_type").eq("id",scope.owner).setHeader("Authorization",bearer).maybeSingle(),
+        getEffectiveMembership(scope.owner),
+        supabase.from("player_contact_requests").select("id,requester_id,player_id,message,status,created_at")
+          .or("requester_id.eq."+scope.owner+",player_id.eq."+scope.owner)
+          .eq("player_id",scope.playerId).setHeader("Authorization",bearer).maybeSingle()
+      ]);
+      if(!owns(scope)||profileResult.error||requestResult.error)return;
+      const r=requestResult.data as RequestRow|null;
+      if(r&&(!r.id||r.player_id!==scope.playerId||(r.requester_id!==scope.owner&&r.player_id!==scope.owner)))return;
+      let history:MessageRow[]=[];
+      if(r?.status==="accepted"){
+        const {data,error}=await supabase.from("player_contact_messages").select("id,request_id,sender_id,body,created_at")
+          .eq("request_id",r.id).setHeader("Authorization",bearer).order("created_at",{ascending:true});
+        if(error)return;
+        history=((data||[]) as MessageRow[]).filter(item=>item.request_id===r.id);
+      }
+      await currentToken(scope);
+      if(!owns(scope))return;
+      setUserId(scope.owner);setAccountType(profileResult.data?.account_type||"");
+      setCanAsk(getHoopCheckEntitlements({
+        accountType: profileResult.data?.account_type,subscription: subscriptionResult.data,
+      }).canUseAskPlayer);
+      setRequest(r);setMessages(history);setDisplayScope(scope);
+    }catch{ /* A failed or outdated load leaves the new view empty. */ }
+  }
+  useLayoutEffect(()=>{
+    let live=true;
+    let task:ReturnType<typeof setTimeout>|undefined;
+    clearPrivateView();
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(!live)return;
+      const stable=event!=="SIGNED_OUT"&&session?.access_token?sessionIdOf(session.access_token):null;
+      const owner=stable?session?.user.id:null;
+      const previous=bound.current;
+      // Token refresh does not clear same-account drafts for the same Auth session.
+      if(previous&&previous.owner===owner&&previous.sessionId===stable&&previous.playerId===playerId)return;
+      clearTimeout(task);clearPrivateView();
+      if(!owner||!stable)return;
+      const scope={owner,sessionId:stable,playerId,generation:generation.current};
+      bound.current=scope;
+      // Leave the Auth event callback before any Supabase async method.
+      task=setTimeout(()=>{if(live&&owns(scope))void load(scope);},0);
+    });
+    return()=>{
+      live=false;clearTimeout(task);generation.current++;bound.current=null;requestMutation.current=null;
+      subscription.unsubscribe();
+    };
+  },[playerId]);
 
   useEffect(()=>{
-    if(!request?.id || request.status!=="accepted") return;
-    const channel=supabase.channel("hoopchat-"+request.id)
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:"request_id=eq."+request.id},payload=>{
+    if(!displayScope||!owns(displayScope)||!request?.id||request.status!=="accepted")return;
+    const scope=displayScope,id=request.id,requester=request.requester_id,recipient=request.player_id;
+    const channel=supabase.channel("hoopchat-"+id)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:"request_id=eq."+id},payload=>{
         const next=payload.new as MessageRow;
-        setMessages(current=>current.some(m=>m.id===next.id)?current:[...current,next]);
+        if(!owns(scope)||!next||next.request_id!==id||(next.sender_id!==requester&&next.sender_id!==recipient))return;
+        setMessages(current=>!owns(scope)||current.some(row=>row.id===next.id)?current:[...current,next]);
       })
       .subscribe();
     return()=>{void supabase.removeChannel(channel);};
-  },[request?.id,request?.status]);
+  },[displayScope,request?.id,request?.status,playerId]);
 
+  async function mutate(scope:ContactScope,run:(bearer:string)=>Promise<()=>void>){
+    if(!owns(scope)||requestMutation.current)return;
+    requestMutation.current=scope;setBusy(true);setInfo("");
+    try{
+      const token=await currentToken(scope,true);
+      if(!owns(scope))return;
+      const commit=await run("Bearer "+token);
+      await currentToken(scope);
+      if(owns(scope))commit();
+    }catch(error){
+      if(owns(scope))setInfo(error instanceof Error?error.message:"The change could not be confirmed.");
+    }finally{
+      if(requestMutation.current===scope){
+        requestMutation.current=null;
+        if(owns(scope))setBusy(false);
+      }
+    }
+  }
   async function sendRequest(){
-    if(!userId){location.href="/login";return;}
-    setBusy(true);setInfo("");
-    const {error}=await supabase.from("player_contact_requests").insert({requester_id:userId,player_id:playerId,message:message.trim()||null});
-    setInfo(error ? error.message : "Contact request sent. The player must accept before you can message them.");
-    if(!error){setRequest({id:"",requester_id:userId,player_id:playerId,message:message.trim()||null,status:"pending",created_at:new Date().toISOString()});}
-    setBusy(false);
+    if(!displayScope||!owns(displayScope))return;
+    const scope=displayScope;
+    if(!canAsk||request?.status==="pending"||request?.status==="accepted"||scope.playerId===scope.owner)return;
+    await mutate(scope,async bearer=>{
+      const {data:row,error}=await supabase.from("player_contact_requests")
+        .insert({requester_id:scope.owner,player_id:scope.playerId,message:message.trim()||null})
+        .select("id,requester_id,player_id,message,status,created_at").setHeader("Authorization",bearer).single();
+      if(error||!row?.id||row.requester_id!==scope.owner||row.player_id!==scope.playerId||row.status!=="pending")
+        throw Error("The request could not be confirmed. Reload before trying again.");
+      return ()=>{setRequest(row as RequestRow);setInfo("Contact request sent. The player must accept before you can message them.");};
+    });
   }
 
   async function respond(status:"accepted"|"rejected"){
-    if(!request?.id)return;
-    setBusy(true);setInfo("");
-    const {error}=await supabase.from("player_contact_requests").update({status,responded_at:new Date().toISOString()}).eq("id",request.id).eq("player_id",userId);
-    setInfo(error ? error.message : status==="accepted" ? "Request accepted. You can now message this contact." : "Request declined.");
-    if(!error){setRequest({...request,status});}
-    setBusy(false);
+    if(!displayScope||!owns(displayScope)||!request?.id||request.player_id!==displayScope.owner||request.status!=="pending")return;
+    const scope=displayScope,id=request.id,requester=request.requester_id;
+    await mutate(scope,async bearer=>{
+      const {data:row,error}=await supabase.from("player_contact_requests")
+        .update({status,responded_at:new Date().toISOString()})
+        .eq("id",id).eq("player_id",scope.owner).eq("status","pending")
+        .select("id,requester_id,player_id,message,status,created_at").setHeader("Authorization",bearer).maybeSingle();
+      if(error||row?.id!==id||row?.requester_id!==requester||row?.player_id!==scope.owner||row?.status!==status)
+        throw Error("The response could not be confirmed. Reload before trying again.");
+      return ()=>{
+        setRequest(row as RequestRow);
+        setInfo(status==="accepted"?"Request accepted. You can now message this contact.":"Request declined.");
+      };
+    });
   }
 
   async function sendMessage(){
-    if(!request?.id || !draft.trim())return;
-    setBusy(true);setInfo("");
-    const {error}=await supabase.from("player_contact_messages").insert({request_id:request.id,sender_id:userId,body:draft.trim()});
-    if(error)setInfo(error.message); else {
-      const {data:m}=await supabase.from("player_contact_messages").select("id,request_id,sender_id,body,created_at").eq("request_id",request.id).order("created_at",{ascending:true});
-      setMessages((m||[]) as MessageRow[]);setDraft("");
-    }
-    setBusy(false);
+    if(!displayScope||!owns(displayScope)||!request?.id||request.status!=="accepted"||
+        (request.requester_id!==displayScope.owner&&request.player_id!==displayScope.owner)||!draft.trim())return;
+    const scope=displayScope,id=request.id,body=draft.trim();
+    await mutate(scope,async bearer=>{
+      const {error}=await supabase.from("player_contact_messages")
+        .insert({request_id:id,sender_id:scope.owner,body}).setHeader("Authorization",bearer);
+      if(error)throw Error("The message could not be confirmed. Reload before trying again.");
+      if(!owns(scope))return ()=>{};
+      const {data,error:historyError}=await supabase.from("player_contact_messages")
+        .select("id,request_id,sender_id,body,created_at").eq("request_id",id)
+        .setHeader("Authorization",bearer).order("created_at",{ascending:true});
+      if(historyError)throw Error("Message history could not be refreshed. Reload before trying again.");
+      return ()=>{setMessages(((data||[]) as MessageRow[]).filter(item=>item.request_id===id));setDraft("");};
+    });
+  }
+
+  if(!displayScope||displayScope.playerId!==playerId){
+    return compact?<Link href="/login" className="btn">Sign in to Add</Link>:null;
   }
 
   if (compact) {
