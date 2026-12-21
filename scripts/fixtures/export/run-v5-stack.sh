@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Strictly ephemeral synthetic only. Run only in approved standard public CI.
 set -euo pipefail
+mode=${1:-export}
+case "$mode" in export|deletion-bearer) ;; *) exit 2 ;; esac
 umask 077
 unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
 test "${GITHUB_ACTIONS:-}" = true
@@ -109,4 +111,4 @@ docker network inspect "$network_id" | jq -ec --arg id "$network_id" --arg n "$n
   private_file "$stack/status.json"
 )
 env -i PATH="$PATH" HOME="$stack/home" node --experimental-strip-types \
-  "$workspace/scripts/fixtures/export/v5-signed-stack-acceptance.mjs" "$workspace" "$stack/status.json" "$project"
+  "$workspace/scripts/fixtures/export/v5-signed-stack-acceptance.mjs" "$workspace" "$stack/status.json" "$project" "$mode"

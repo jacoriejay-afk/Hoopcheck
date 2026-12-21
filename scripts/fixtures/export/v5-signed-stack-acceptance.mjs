@@ -10,7 +10,8 @@ import {join} from "node:path";
 
 let stage="input", safeStatus="none", safeCode="none", safeWorkerState="none";
 try{
- const [workspace,statusPath,projectId]=process.argv.slice(2);
+ const [workspace,statusPath,projectId,mode="export"]=process.argv.slice(2);
+ assert.ok(mode==="export"||mode==="deletion-bearer");
  assert.ok(workspace?.startsWith("/")&&statusPath?.startsWith("/")&&/^hc-v5-fixture-[0-9]{1,24}$/.test(projectId??""));
  const validate=await import(pathToFileURL(join(workspace,"apps/mobile/src/native/accountExport.ts")));
  const fd=await open(statusPath,constants.O_RDONLY|constants.O_NOFOLLOW);
@@ -82,6 +83,10 @@ try{
  assert.match(sql("SHOW server_version_num;").trim(),/^17[0-9]{4}$/);
  assert.equal(sql("SELECT count(*) FROM auth.users;").trim(),"0");
  const owner=await create("owner"),outside=await create("outsider");assert.notEqual(owner.id,outside.id);
+ if (mode==="deletion-bearer") {
+  const {verifyDeletionBearer}=await import("./deletion-bearer-acceptance.mjs");
+  await verifyDeletionBearer({workspace,owner,outside,sql,rpc,call,json,expectJson,markStage:name=>{stage=name;}});
+ } else {
  stage="packet";
  const pre=spawnSync(process.execPath,[join(import.meta.dirname,"prepare-v5-stack.mjs"),workspace,owner.id,outside.id],
   {encoding:"utf8",timeout:8000,maxBuffer:180000});
@@ -236,6 +241,7 @@ try{
  await denied(await jobCall("status"),[401,403]);
  assert.equal(await expectJson(await rpc("confirm_active_account_session",{},{token:outside.token})),true);
  console.log("isolated_signed_v5_go_true_postgrest_storage_pass");
+ }
 } catch {
  console.error("Synthetic signed V5 stack held at reviewed stage: "+stage+"; HTTP "+safeStatus+"; code "+safeCode+"; worker "+safeWorkerState);
  process.exitCode=2;
