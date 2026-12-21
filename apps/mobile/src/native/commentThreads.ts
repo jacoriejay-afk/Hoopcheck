@@ -39,11 +39,29 @@ export function orderCommentThreads<T extends ThreadComment>(rows: readonly T[])
   return ordered;
 }
 
-type ReplyContext = {owner:string|null|undefined;scope:string;postId?:string;canWrite:boolean;visible:readonly {id:string}[]};
+type ReplyContext = {owner:string|null|undefined;scope:string;postId?:string;canWrite:boolean;visible:readonly ReplyParent[]};
 type ReplyViewer = {uid:string|null|undefined;scope:string;focused:boolean;canRead:boolean};
 export function allowReplyIntent(
  current:ReplyContext,viewer:ReplyViewer,selected:{owner:string;scope:string;postId:string;id:string},
 ):boolean{
  return current.canWrite&&current.owner===selected.owner&&current.scope===selected.scope&&current.postId===selected.postId&&
    viewer.uid===selected.owner&&viewer.scope===selected.scope&&viewer.focused&&viewer.canRead&&current.visible.some(row=>row.id===selected.id);
+}
+
+type ReplyParent={id:string;parent_id?:string|null};
+/** Keep new replies on the root of the currently authorized thread.
+ * A missing, duplicate or cyclic path is not permission to create a reply. */
+export function oneLevelReplyRoot<T extends ReplyParent>(visible:readonly T[], selectedId:string):T|null {
+ const byId=new Map<string,T|null>();
+ for(const row of visible)byId.set(row.id,byId.has(row.id)?null:row);
+ const seen=new Set<string>();
+ let at=byId.get(selectedId);
+ while(at){
+   if(seen.has(at.id))return null;
+   if(at.parent_id===null)return at;
+   if(typeof at.parent_id!=="string"||!at.parent_id)return null;
+   seen.add(at.id);
+   at=byId.get(at.parent_id);
+ }
+ return null;
 }

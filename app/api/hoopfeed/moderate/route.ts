@@ -479,7 +479,7 @@ export async function POST(request: Request) {
       }
       if (parentId) {
         const { data: parent, error } = await db.from("feed_post_comments")
-          .select("id").eq("id", parentId).eq("post_id", actionPostId).maybeSingle();
+          .select("id").eq("id", parentId).eq("post_id", actionPostId).is("parent_id", null).maybeSingle();
         if (error || !parent) {
           return NextResponse.json({ allowed: false, message: "Reply target not found in this post." }, { status: 400 });
         }

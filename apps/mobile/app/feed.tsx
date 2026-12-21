@@ -12,7 +12,7 @@ import { CommentInlineText, CommentComposerPill, CommentDraftInput } from "../co
 import { AppText as Text } from "../components/AppText";
 import {feedCommentUrl,readExactFeedComment,useCommentChecks} from "../src/native/commentActions";
 import {findReplyGif,ReplyGif} from "../components/ReplyGif";
-import {allowReplyIntent,orderCommentThreads} from "../src/native/commentThreads";
+import {allowReplyIntent,oneLevelReplyRoot,orderCommentThreads} from "../src/native/commentThreads";
 import {isLegacyGifOnlyReply} from "../src/native/replyGifs";
 import { DestructiveActionSheet } from "../components/DestructiveActionSheet";
 import { contentDeletionText } from "../../../lib/mobile-copy/content-deletion-copy";
@@ -308,7 +308,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     return ()=>clearTimeout(timer);
   },[commentDraftOwner,drafts,setDrafts]);
   const [comments, setComments] = useState<{ owner: string; values: Record<string, CommentPage> }>({ owner: "", values: {} });
-  const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
+  const [reply, setReply] = useState<{ owner: string; postId: string; id: string; selectedId: string; name: string } | null>(null);
   const [autoOpened, setAutoOpened] = useState<string | undefined>(undefined);
   const [commentPanel, setCommentPanel] = useState<{scope:string;postId:string;post?:FeedPost;grant?:CuratedCommentGrant}|null>(null);
   const curatedGrantRef=useRef<CuratedCommentGrant|null>(null);
@@ -1026,10 +1026,13 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   },[uid,scope,post?.id,canWrite,checkRows]);
   function selectCommentReply(comment:FeedComment){
     if(!uid||!post||!readerCurrent()||!allowReplyIntent(replyContext.current,viewer.current,{owner:uid,scope,postId:post.id,id:comment.id}))return;
-    setReply({owner:uid,postId:post.id,id:comment.id,name:comment.profiles?.display_name||"HoopCheck member"});
+    const root=oneLevelReplyRoot(replyContext.current.visible,comment.id);
+    if(!root)return;
+    setReply({owner:uid,postId:post.id,id:root.id,selectedId:comment.id,name:comment.profiles?.display_name||"HoopCheck member"});
   }
     const page=post&&comments.owner===uid?comments.values[post.id]:undefined;
-    const replyTarget=post&&reply&&reply.owner===uid&&reply.postId===post.id&&checkRows.some(comment=>comment.id===reply.id)?reply:null;
+    const activeReply=post&&reply&&reply.owner===uid&&reply.postId===post.id?reply:null;
+    const replyTarget=activeReply&&oneLevelReplyRoot(checkRows,activeReply.selectedId)?.id===activeReply.id?activeReply:null;
     const draftEntry=post&&canWrite&&drafts.owner===uid?drafts.entries.get(post.id):undefined;
     const commentDraft=draftEntry?.text??"";
     const draftLimitReached=!draftEntry&&drafts.entries.size>=COMMENT_DRAFT_LIMIT;
@@ -1039,7 +1042,8 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setDrafts(previous=>changeCommentDraft(previous,uid,postId,time,change));
   },[uid,commentDraftWritable,scope,setDrafts]);
   function sendTextComment() {
-    if(!post||!uid||!canWrite||!readerCurrent()||!draftEntry||isExpiredCommentDraft(draftEntry)||!commentDraft.trim()||isLegacyGifOnlyReply(commentDraft)||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||requests.current.has(`${uid}:comment:${post.id}`))return;
+    // If an in-progress reply loses access, do not publish it as a top-level comment.
+    if(!post||!uid||!canWrite||!readerCurrent()||(reply?.postId===post.id&&reply.owner===uid&&!replyTarget)||!draftEntry||isExpiredCommentDraft(draftEntry)||!commentDraft.trim()||isLegacyGifOnlyReply(commentDraft)||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||requests.current.has(`${uid}:comment:${post.id}`))return;
     const id=Symbol(post.id);
     // Sender-only preview: not a reply target, not part of verified
     // pagination or counts, and never published before moderation.
@@ -1053,10 +1057,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         if(commentEpoch.current!==epoch||viewer.current.scope!==scope||viewer.current.uid!==uid||
           !readerCurrent()||replyContext.current.owner!==uid||
           replyContext.current.scope!==scope||replyContext.current.postId!==post.id||!replyContext.current.canWrite||
-          (replyTarget&&!allowReplyIntent(replyContext.current,viewer.current,{owner:uid,scope,postId:post.id,id:replyTarget.id})))return;
+          (replyTarget&&(!allowReplyIntent(replyContext.current,viewer.current,{owner:uid,scope,postId:post.id,id:replyTarget.selectedId})||
+          oneLevelReplyRoot(replyContext.current.visible,replyTarget.selectedId)?.id!==replyTarget.id)))return;
         if(reels&&grant&&!await verifiedCuratedDiscussion(uid,grant))return;
         const published=await moderateFeedText(origin,authorization,"comment",commentDraft,post.id,
-          (url,init)=>readerCurrent()?firstPartyTextFormFetch(url,init):Promise.reject(Error("Discussion unavailable")),replyTarget?.id);
+          (url,init)=>readerCurrent()&&(!replyTarget||oneLevelReplyRoot(replyContext.current.visible,replyTarget.selectedId)?.id===replyTarget.id)?firstPartyTextFormFetch(url,init):Promise.reject(Error("Discussion unavailable")),replyTarget?.id);
         if(!published||published.author_id!==uid)throw new Error("Comment couldn’t be confirmed. Reopen Comments before retrying.");
         // The draft store's exact entry and owner check protects newer edits.
         // Retire a confirmed submission even if its old thread was closed.
@@ -1083,9 +1088,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   }
   const emptyCommentThread=Boolean(page&&!page.loading&&!page.error&&!page.more&&page.rows.length===0);
   const commentComposer=post?<View style={{direction:nativeDirection(language)}}>
-            <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={!reels&&commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && commentDraftWritable}
+            <FeedCommentAttachmentComposer key={scope+":"+post.id} enabled={(!activeReply||Boolean(replyTarget))&&!reels&&commentAttachmentsEnabled && post.post_kind==="discussion" && post.expires_at===null && !!uid && commentDraftWritable}
               origin={origin} owner={uid??""} postId={post.id} parentId={replyTarget?.id} text={commentDraft}
-              token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid}
+              token={token} active={()=>viewer.current.focused&&viewer.current.canRead&&viewer.current.scope===scope&&viewer.current.uid===uid&&(!activeReply||oneLevelReplyRoot(replyContext.current.visible,activeReply.selectedId)?.id===activeReply.id)}
               disabled={!commentDraftWritable||Boolean(pending[`comment:${post.id}`])} foreground={theme.foreground} muted={theme.muted} accent={theme.accent}
               onText={value=>editDraft(post.id,Date.now(),()=>value)} onRecovered={()=>void loadComments(post.id)} onCommitted={(_text,parentId)=>{
                 if(!uid||!viewer.current.focused||!viewer.current.canRead||viewer.current.scope!==scope||viewer.current.uid!==uid)return;
@@ -1141,7 +1146,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             </View>}<Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${comment.profiles?.display_name || "HoopCheck member"}`} disabled={!canWrite} onPress={()=>selectCommentReply(comment)} style={touch}><Text style={linkStyle}>{ft("Reply")}</Text></Pressable>{uid&&comment.author_id===uid?<Pressable accessibilityRole="button" accessibilityLabel={contentDeletionText(language,comment.parent_id?"deleteReply":"deleteComment")} style={touch} disabled={deleting} onPress={()=>setDeleteIntent({scope,postId:post.id,commentId:comment.id,reply:Boolean(comment.parent_id)})}><Text style={{color:theme.error,fontWeight:"700"}}>{ft("Delete")}</Text></Pressable>:null}{uid&&comment.author_id!==uid?<View style={{gap:4}}><FeedReport key={`${scope}:${comment.id}`} uid={uid} postId={post.id} authorId={comment.author_id} commentId={comment.id} active={readerCurrent}/><Pressable accessibilityRole="button" accessibilityLabel="Block comment author" disabled={Boolean(pending[`block:${comment.author_id}`])} onPress={()=>{if(readerCurrent())void blockAccount(comment.author_id);}} style={touch}><Text style={linkStyle}>{chatSafetyText(language,"block")}</Text></Pressable></View>:null}</View>)}
             {page?.loading && page.rows.length ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{feedCopy("commentsLoading")}</Text>:null}
             {page?.more ? <Button secondary disabled={page.loading||Boolean(page.error)} onPress={() => void loadComments(post.id, page.offset + 50)}>Load more comments</Button> : null}
-            {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
+            {activeReply ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{activeReply.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
             {canWrite&&(draftStorageStatus==="read-error"||draftStorageStatus==="write-error")?<View accessibilityLiveRegion="polite"><Text style={textStyle}>{ft("Draft could not be saved on this device. Try again.")}</Text><Button secondary onPress={retryDraftStorage}>{ft("Retry")}</Button></View>:null}
             {draftLimitReached&&canWrite?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("You have 12 comment drafts. Finish or discard one before starting another.")}</Text>:null}
             {draftEntry&&canWrite?<View><Button secondary onPress={()=>editDraft(post.id,Date.now(),()=>"")}>{ft("Discard draft")}</Button>{draftEntry.expiresAt-now<=COMMENT_DRAFT_WARNING_MS?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("This draft expires in 3 days or less.")}</Text>:null}</View>:null}
