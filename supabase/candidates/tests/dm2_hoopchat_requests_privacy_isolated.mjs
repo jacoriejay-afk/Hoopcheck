@@ -63,6 +63,7 @@ for (const f of ['20261219090000_dm1_basic_direct_messages.sql','20261219090100_
 await db.exec(await readFile(new URL('../dm_requests_across_roles_review_only.sql',import.meta.url),'utf8'));
 for (const f of ['20261220090000_dm_hoopchat_requests_privacy.sql','20261220090100_dm_hoopchat_message_actions.sql'])
  await db.exec(await readFile(new URL('../../migrations/'+f,import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../dm_request_privacy_guard_review_only.sql',import.meta.url),'utf8'));
 for (const name of ['hoop_dm_requests','hoop_dm_pending_conversations'])
  assert.equal(Number(await value(`select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='public' and p.proname=$1 and p.pronargs-p.pronargdefaults=0`,name)),1,'one callable empty payload per RPC');
@@ -95,6 +96,18 @@ await query("select set_config('dm.mfa','yes',false),set_config('dm.session','no
 await denied(()=>open(PLAYER));
 await query("select set_config('dm.session','yes',false)");
 
+// Separate legacy request RPC must honor the same new-contact privacy and verification.
+const requestOpen=(peer,send=false)=>value('select public.hoop_dm_request_open($1,$2)',peer,send);
+await actor(PLAYER2); await value("select public.hoop_dm_privacy_set('no_one',null,null,null)");
+await actor(FAN); await denied(()=>requestOpen(PLAYER2)); await denied(()=>requestOpen(PLAYER2,true));
+await actor(PLAYER2); await value("select public.hoop_dm_privacy_set('everyone',null,null,null)");
+await actor(AGENTU); await denied(()=>requestOpen(PLAYER2)); await denied(()=>requestOpen(PLAYER2,true));
+await actor(AGENTV); assert.equal((await requestOpen(COACH)).kind,'available');
+assert.equal((await requestOpen(COACH,true)).kind,'sent');
+await actor(COACH); const separateReq=(await legacyRequests()).find(r=>r.member_id===AGENTV);
+assert.ok(separateReq); const separateAccepted=await value("select public.hoop_dm_request_respond($1,'accept')",separateReq.request_id);
+assert.equal(separateAccepted.kind,'direct'); await send(separateAccepted.conversation_id,mid(),'Recipient can reply after explicit acceptance');
+await actor(AGENTV); await send(separateAccepted.conversation_id,mid(),'Sender can reply after explicit acceptance');
 // --- Routing: fan -> player is a request even when mutual -------------------
 await follow(FAN,'player',PLAYER); await follow(PLAYER,'fan',FAN);
 await actor(FAN);
