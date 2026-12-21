@@ -39,3 +39,20 @@ exact-name list plus current catalog absence. The temporary Test runtime and
 permissions were retired. This does not validate production credentials or
 authorize deployment. The candidate stays default-off; the signed upload drain
 and two-connection lock verification are still required.
+
+### Signed upload completion gate
+
+A signed upload request already accepted by Storage can finish after its link
+expires. The three-hour eligibility hold is therefore not a completion proof.
+This candidate adds a final-write guard scoped to ordinary Feed image/video
+paths. It coordinates with the withdrawal journal at the final catalog write,
+leaves unrelated paths and provider deletion alone, and disarms the worker if
+the guard is missing or disabled. Disconnected PostgreSQL tests cover both
+lock orders and ordinary independent uploads.
+
+The candidate is not an automatic migration. Before activation, verify on the
+approved isolated provider that an ordinary signed write succeeds, withdrawal
+blocks a late completion, and the provider cleans up staged bytes for a refused
+write. Deploy the queue-only draft cleanup route and verify old requests drain
+before arming any production worker. Keep account-erasure completion gated
+independently. Do not repeat the completed exact Test file removals.

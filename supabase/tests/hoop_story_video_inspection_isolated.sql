@@ -215,10 +215,13 @@ SELECT 'PASS default-off machine scan admission, exact object binding, incomplet
 -- Disconnected Story-specific permit fixture: no live Mux request or debit.
 \ir ../candidates/hoop_story_mux_test_permit_review_only.sql
 \ir ../candidates/hoop_story_mux_cleanup_review_only.sql
+\ir ../candidates/hoop_story_mux_media_read_review_only.sql
 DO $$BEGIN
  IF has_function_privilege('service_role','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
  OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.arm_mux_test_permit(uuid,uuid,uuid,text,text,text,text,text,integer)','EXECUTE')
  OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.stop_mux_test_permit(uuid,text,text)','EXECUTE')
+ OR has_function_privilege('service_role','hoopcheck_story_inspection.read_mux_test_media(uuid,uuid,uuid,uuid,text,text,text,text,integer)','EXECUTE')
+ OR has_function_privilege('hoopcheck_story_mux_test_admitter','hoopcheck_story_inspection.read_mux_test_media(uuid,uuid,uuid,uuid,text,text,text,text,integer)','EXECUTE')
  OR has_table_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.mux_test_permits','UPDATE')
  OR EXISTS(SELECT FROM pg_roles WHERE rolname LIKE 'hoopcheck_story_mux_test_%' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole))
  THEN RAISE EXCEPTION 'Story Mux privilege bypass';END IF;
@@ -252,7 +255,13 @@ DO $$DECLARE l jsonb:=current_setting('fixture.mux_scan')::jsonb;a jsonb:=curren
  OR hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',99,'upload_create',NULL,NULL,NULL)
  OR hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_transfer','synthetic_upload',NULL,NULL)
  THEN RAISE EXCEPTION 'Wrong run/cost/stage accepted';END IF;
+ IF NOT hoopcheck_story_inspection.read_mux_test_media(k,j,s,f,h,'1234567890',rev,'336123767',100)
+ OR hoopcheck_story_inspection.read_mux_test_media(k,j,s,f,h,'1234567891',rev,'336123767',100)
+ OR hoopcheck_story_inspection.read_mux_test_media(k,j,s,f,repeat('9',64),'1234567890',rev,'336123767',100)
+ OR hoopcheck_story_inspection.read_mux_test_media(k,j,s,f,h,'1234567890',rev,'336123767',99)
+ THEN RAISE EXCEPTION 'Exact stage-zero media gate failed';END IF;
  IF NOT hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_create',NULL,NULL,NULL) THEN RAISE EXCEPTION 'Create burn failed';END IF;
+ IF hoopcheck_story_inspection.read_mux_test_media(k,j,s,f,h,'1234567890',rev,'336123767',100) THEN RAISE EXCEPTION 'Read after provider burn accepted';END IF;
  IF hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_create',NULL,NULL,NULL) THEN RAISE EXCEPTION 'Create replay accepted';END IF;
  IF NOT hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'upload_transfer','synthetic_upload',NULL,NULL) THEN RAISE EXCEPTION 'Transfer burn failed';END IF;
  IF hoopcheck_story_inspection.reserve_mux_test_mutation(k,j,s,f,h,'1234567890',rev,'336123767',100,'moderation_create','foreign_upload','synthetic_asset',NULL) THEN RAISE EXCEPTION 'Foreign upload accepted';END IF;

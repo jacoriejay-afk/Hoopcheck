@@ -99,9 +99,15 @@ BEGIN
  IF claim->>'reference' IS DISTINCT FROM photo OR claim->>'objectId' IS DISTINCT FROM objectid::text OR claim->>'version' IS DISTINCT FROM 'synthetic-v1' OR claim->>'state' IS DISTINCT FROM 'claimed' OR fence IS NULL THEN RAISE EXCEPTION 'exact claim failed %',claim; END IF;
  IF public.hoopfeed_media_cleanup_claim() IS NOT NULL OR public.hoopfeed_media_cleanup_issue(photo,gen_random_uuid()) THEN RAISE EXCEPTION 'lease or fence bypass'; END IF;
  IF public.hoopfeed_media_cleanup_check(photo,fence)->>'catalogState' IS DISTINCT FROM 'present' THEN RAISE EXCEPTION 'exact check failed'; END IF;
- UPDATE storage.objects SET version='different' WHERE id=objectid;
+ BEGIN
+  UPDATE storage.objects SET version='different' WHERE id=objectid;
+  RAISE EXCEPTION 'withdrawn storage write accepted';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ -- Exercise the check under inconsistent historical evidence, without changing Storage.
+ UPDATE hoopcheck_feed_media_cleanup.objects SET object_version='different' WHERE reference=photo;
  IF public.hoopfeed_media_cleanup_check(photo,fence)->>'catalogState' IS DISTINCT FROM 'unknown' OR public.hoopfeed_media_cleanup_issue(photo,fence) THEN RAISE EXCEPTION 'version mismatch not denied'; END IF;
- UPDATE storage.objects SET version='synthetic-v1' WHERE id=objectid;
+ UPDATE hoopcheck_feed_media_cleanup.objects SET object_version='synthetic-v1' WHERE reference=photo;
  INSERT INTO storage.objects VALUES(draft_id,'hoopfeed-private-videos',substring(draft from length('hoopfeed-private-videos/')+1),'synthetic-v2',NULL,false,false);
  INSERT INTO public.fan_feed_posts VALUES(gen_random_uuid(),NULL,draft);
  IF public.hoopfeed_media_cleanup_queue_draft(owner,draft)->>'state' IS DISTINCT FROM 'referenced' THEN RAISE EXCEPTION 'shared draft queued'; END IF;
@@ -165,4 +171,10 @@ SELECT set_config('request.jwt.claims','{"role":"service_role"}',true);
 SELECT public.hoopfeed_media_cleanup_claim() IS NULL AS no_residual_eligible_objects;
 RESET ROLE;
 SELECT 'synthetic_withdrawal_journal_and_broker_verified' AS result;
+DO $check$ BEGIN
+ IF NOT hoopcheck_feed_media_cleanup.armed() THEN RAISE EXCEPTION 'worker failed to arm with the active guard'; END IF;
+ ALTER TABLE storage.objects DISABLE TRIGGER feed_media_guard_storage_write;
+ IF hoopcheck_feed_media_cleanup.armed() THEN RAISE EXCEPTION 'worker armed without storage write guard'; END IF;
+ ALTER TABLE storage.objects ENABLE TRIGGER feed_media_guard_storage_write;
+END $check$;
 ROLLBACK;

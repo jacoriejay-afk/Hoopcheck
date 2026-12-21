@@ -142,8 +142,40 @@ BEGIN
  INTO n,exact FROM storage.objects x WHERE x.bucket_id=o.bucket_id AND x.name=o.object_path;
  IF n=0 THEN RETURN 'absent'; ELSIF n=1 AND exact=1 THEN RETURN 'present'; ELSE RETURN 'unknown'; END IF;
 END $f$;
+-- Review-only Feed Storage final-write fence. No catalog DML and no grants.
+-- Install only alongside the ordinary Feed journal after schema/role review.
+CREATE FUNCTION hoopcheck_feed_media_cleanup.guard_storage_write()
+RETURNS trigger LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $guard$
+DECLARE old_ref text; new_ref text; ref text;
+BEGIN
+ IF TG_OP='UPDATE' THEN old_ref:=OLD.bucket_id||'/'||OLD.name; END IF;
+ new_ref:=NEW.bucket_id||'/'||NEW.name;
+ FOR ref IN
+  SELECT DISTINCT x FROM unnest(ARRAY[old_ref,new_ref]) AS a(x)
+   WHERE x ~ '^hoopfeed-private-(images/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)|videos/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(mp4|webm|mov))$'
+   ORDER BY x
+ LOOP
+  -- At the provider's final metadata write, coordinate with capture and cleanup.
+  -- Do not wait on an application lock while the provider might hold a row lock.
+  IF current_setting('transaction_isolation') IS DISTINCT FROM 'read committed'
+    OR NOT pg_try_advisory_xact_lock(hashtextextended(ref,18892)) THEN
+   RAISE EXCEPTION 'Attachment cannot be stored right now' USING ERRCODE='55P03';
+  END IF;
+  IF EXISTS(SELECT FROM hoopcheck_feed_media_cleanup.objects j WHERE j.reference=ref) THEN
+   RAISE EXCEPTION 'Attachment is no longer writable' USING ERRCODE='42501';
+  END IF;
+ END LOOP;
+ RETURN NEW;
+END $guard$;
+REVOKE ALL ON FUNCTION hoopcheck_feed_media_cleanup.guard_storage_write() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER feed_media_guard_storage_write BEFORE INSERT OR UPDATE ON storage.objects
+FOR EACH ROW EXECUTE FUNCTION hoopcheck_feed_media_cleanup.guard_storage_write();
 CREATE FUNCTION hoopcheck_feed_media_cleanup.armed() RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $f$
  SELECT EXISTS(SELECT FROM hoopcheck_feed_media_cleanup.config WHERE singleton AND capture_enabled AND worker_enabled)
+ AND EXISTS(SELECT FROM pg_catalog.pg_trigger t
+  WHERE t.tgrelid='storage.objects'::regclass AND t.tgname='feed_media_guard_storage_write'
+   AND t.tgfoid='hoopcheck_feed_media_cleanup.guard_storage_write()'::regprocedure
+   AND t.tgenabled IN ('O','A') AND NOT t.tgisinternal)
 $f$;
 -- Acquire the same owner lock used by account deletion requests before the
 -- reference lock used by all publication guards. No provider call runs in SQL.

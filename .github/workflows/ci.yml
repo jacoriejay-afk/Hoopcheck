@@ -257,6 +257,37 @@ jobs:
               assert finish(contender) == "f", "duplicate provider issue accepted"
               assert run(f"SELECT count(*) FROM {journal} WHERE state='issued' AND reference='{ref}';") == "1"
               assert run(f"SELECT count(*) FROM storage.objects WHERE id='{object_id}';") == "1", "fixture issued a Storage mutation"
+
+              # Compare both final-write orders in the same disconnected fixture.
+              photo2_path = owner + "/11111111-2222-4333-8444-555555555574.jpg"
+              photo2_ref = "hoopfeed-private-images/" + photo2_path
+              photo2_object = "11111111-2222-4333-8444-555555555575"
+              post2 = "11111111-2222-4333-8444-555555555576"
+              photo3_path = owner + "/11111111-2222-4333-8444-555555555578.jpg"
+              photo3_object = "11111111-2222-4333-8444-555555555579"
+              run(f"""INSERT INTO storage.objects VALUES('{photo2_object}','hoopfeed-private-images','{photo2_path}','second-v1',NULL,false,false);
+              INSERT INTO public.feed_posts VALUES('{post2}','{owner}','discussion',NULL,'{photo2_ref}','[]',NULL);""")
+              send(f"BEGIN; UPDATE storage.objects SET version='second-v2' WHERE id='{photo2_object}';", "storage_writer_held")
+              contender = start(f"DELETE FROM public.feed_posts WHERE id='{post2}';", "feed_upload_drain_contender")
+              wait_for_lock("feed_upload_drain_contender", contender)
+              send("COMMIT;", "storage_writer_committed")
+              finish(contender)
+              assert run(f"SELECT object_version FROM {journal} WHERE reference='{photo2_ref}';") == "second-v2", "withdrawal captured a stale version"
+              run(f"""DO $guard$ BEGIN
+                UPDATE storage.objects SET version='should-not-write' WHERE id='{photo2_object}';
+                RAISE EXCEPTION 'write after withdrawal was not denied';
+              EXCEPTION WHEN insufficient_privilege THEN NULL;
+              END $guard$;""")
+              send(f"BEGIN; SELECT pg_advisory_xact_lock(hashtextextended('{photo2_ref}',18892));", "withdrawn_ref_held")
+              run(f"""DO $guard$ BEGIN
+                UPDATE storage.objects SET version='should-not-write' WHERE id='{photo2_object}';
+                RAISE EXCEPTION 'write while withdrawal lock is held was not denied';
+              EXCEPTION WHEN lock_not_available THEN NULL;
+              END $guard$;""")
+              run(f"INSERT INTO storage.objects VALUES('{photo3_object}','hoopfeed-private-images','{photo3_path}','fresh-v1',NULL,false,false);")
+              send("COMMIT;", "withdrawn_ref_released")
+              assert run(f"SELECT version FROM storage.objects WHERE id='{photo2_object}';") == "second-v2", "withdrawn object changed"
+              assert run(f"SELECT version FROM storage.objects WHERE id='{photo3_object}';") == "fresh-v1", "independent fresh write was disrupted"
               print("Concurrent shared-reference, owner lock and one-use issue checks passed")
           finally:
               a.terminate()
