@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'No-spend verification mode'
+        description: 'Verification or explicitly approved isolated operation'
         required: false
         type: choice
         default: recovery-check
@@ -12,6 +12,13 @@ on:
           - recovery-check
           - wiring-check
           - protected-authorization
+          - live-upload
+          - live-cleanup
+          - live-raw
+      fence:
+        description: Exact work fence for independent closure only
+        type: string
+        required: false
 
 permissions: {}
 
@@ -118,3 +125,54 @@ jobs:
       - name: Verify protected cleanup authority without permit, provider I/O or storage writes
         run: node ops/hoopreels-mux-smoke/approved-preflight/hosted-approved-cleanup-preflight.mjs
 
+
+  protected-fixture:
+    if: >-
+      (inputs.mode == 'live-upload' || inputs.mode == 'live-cleanup' || inputs.mode == 'live-raw') &&
+      github.actor_id == '336123767' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1398296057' &&
+      github.repository_owner_id == '336123767' &&
+      github.ref == 'refs/heads/ops/hoopreels-mux-smoke-20261215' &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: hoopcheck-mux-smoke
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ops/hoopreels-mux-smoke
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fac6104bada6fc4adeb869d300261f36d940e66e
+          persist-credentials: false
+          path: verified
+          sparse-checkout: |
+            lib/hoopreels
+            scripts
+      - name: Install local decode tools before any asset operation
+        if: inputs.mode == 'live-upload'
+        run: |
+          if ! command -v ffprobe || ! command -v ffmpeg; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Execute only the pinned operation without automatic retries
+        env:
+          MODE: ${{ inputs.mode }}
+          WORK_FENCE: ${{ inputs.fence }}
+          MUX_TOKEN_ID: ${{ inputs.mode != 'live-raw' && secrets.MUX_TOKEN_ID || '' }}
+          MUX_TOKEN_SECRET: ${{ inputs.mode != 'live-raw' && secrets.MUX_TOKEN_SECRET || '' }}
+          MUX_SIGNING_KEY_ID: ${{ inputs.mode == 'live-upload' && secrets.MUX_SIGNING_KEY_ID || '' }}
+          MUX_SIGNING_PRIVATE_KEY: ${{ inputs.mode == 'live-upload' && secrets.MUX_SIGNING_PRIVATE_KEY || '' }}
+        run: node ops/hoopreels-mux-smoke/live.mjs

@@ -45,6 +45,7 @@ export function createProtectedHostedCleanupClient({env,reel,fence,request=fetch
  }
  const known=j=>lease!==null&&j&&Object.keys(lease).length===Object.keys(j).length&&
   Object.keys(lease).every(k=>Object.is(lease[k],j[k]));
+ let prepared=false;
  const db=Object.freeze({
   withdrawalFenceV1:true,
   async claim(key){
@@ -55,6 +56,15 @@ export function createProtectedHostedCleanupClient({env,reel,fence,request=fetch
    lease=Object.freeze({...p.lease});return lease;
   },
   async verify(j){if(!known(j))return false;const p=await call("verify_mux",{cleanupFence:lease.cleanup_fence});return p?.state==="verified";},
+  async prepareDeleteOnce(j,witness){
+   if(!known(j)||prepared)throw fail();prepared=true;
+   const p=await call("prepare_delete",{cleanupFence:lease.cleanup_fence,witness});return p?.state==="authorized_once";
+  },
+  async readDeleteWitness(j){
+   if(!known(j))throw fail();
+   const p=await call("observe_delete",{cleanupFence:lease.cleanup_fence});
+   if(p?.state!=="observed")throw fail();return p.witness;
+  },
   async confirm(j,proof){
    if(!known(j)||confirmAttempt)throw fail();confirmAttempt=true;
    const p=await call("confirm_mux",{cleanupFence:lease.cleanup_fence,proof});return p?.state==="confirmed";
