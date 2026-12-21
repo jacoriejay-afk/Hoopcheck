@@ -13,6 +13,7 @@ on:
           - wiring-check
           - protected-authorization
           - protected-native-no-spend
+          - protected-recovery-inventory
           - live-upload
           - live-cleanup
           - live-raw
@@ -207,3 +208,36 @@ jobs:
           MUX_SIGNING_KEY_ID: ${{ inputs.mode == 'live-upload' && secrets.MUX_SIGNING_KEY_ID || '' }}
           MUX_SIGNING_PRIVATE_KEY: ${{ inputs.mode == 'live-upload' && secrets.MUX_SIGNING_PRIVATE_KEY || '' }}
         run: node ops/hoopreels-mux-smoke/live.mjs
+
+  protected-read-only-inventory:
+    if: >-
+      inputs.mode == 'protected-recovery-inventory' &&
+      github.actor_id == '336123767' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1398296057' &&
+      github.repository_owner_id == '336123767' &&
+      github.ref == 'refs/heads/ops/hoopreels-mux-smoke-20261215' &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: hoopcheck-mux-smoke
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ops/hoopreels-mux-smoke/inventory-observation
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Verify no mutation and fail-closed inventory contract
+        run: node --test ops/hoopreels-mux-smoke/inventory-observation/mux-recovery-inventory.test.mjs
+      - name: Observe exact old reference in Mux Test inventory twice, read only
+        env:
+          MUX_TOKEN_ID: ${{ secrets.MUX_TOKEN_ID }}
+          MUX_TOKEN_SECRET: ${{ secrets.MUX_TOKEN_SECRET }}
+        run: node ops/hoopreels-mux-smoke/inventory-observation/mux-recovery-inventory.mjs
