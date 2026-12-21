@@ -32,10 +32,25 @@ let main = document(CommandLine.arguments[1])
 let more = document(CommandLine.arguments[2])
 expect(main.pageCount == 1 && more.pageCount > 1, "Invalid card or continuation pagination")
 let card = main.page(at: 0)!
-let required = ["HOOPCHECK", "PLAYER PASSPORT", "CI Synthetic Player", "Café", "<COURT>", "界", "END-NAME", "END-TEAM", "END-POSITION", "3 years pro", "Shared by the player", "hoopcheck.online"]
-for token in required {
-  expect(pageText(card).localizedCaseInsensitiveContains(token), "Synthetic card text lost: \(token)")
+// PDFKit may turn CSS eyebrow tracking into whitespace. Normalize only
+// the actual line in the title region, never the whole page or brand check.
+let box = card.bounds(for: .mediaBox)
+let titleRegion = CGRect(x: 40, y: box.maxY - 90, width: 240, height: 50)
+let titleLines = (card.selection(for: box)?.selectionsByLine() ?? []).filter {
+  titleRegion.intersects($0.bounds(for: card))
 }
+let normalizedTitles = titleLines.map {
+  ($0.string ?? "").filter { !$0.isWhitespace }.uppercased()
+}
+expect(normalizedTitles.filter { $0 == "HOOPCHECK·PLAYERPASSPORT" }.count == 1, "Synthetic card header missing")
+let required = ["CI Synthetic Player", "Café", "<COURT>", "界", "END-TEAM", "END-POSITION", "3 years pro", "Shared by the player", "hoopcheck.online"]
+let cardText = pageText(card)
+for token in required {
+  expect(cardText.localizedCaseInsensitiveContains(token), "Synthetic card text lost: \(token)")
+}
+// A real line wrap after this one test sentinel is allowed, but every
+// letter remains required in the extracted PDF text.
+expect(cardText.range(of: #"\bEND-\s*NAME\b"#, options: .regularExpression) != nil, "Synthetic name sentinel lost")
 let pageStrings = (0..<more.pageCount).map { pageText(more.page(at: $0)!) }
 let joined = pageStrings.joined(separator: " ")
 for row in 1...120 {
