@@ -12,7 +12,7 @@ function fixture({wrongOriginal=false,unknown=false,foreign=false,unsettled=fals
   authorize:async x=>{calls.push(['authorize',x]);return uuid(4);},
   env:{HOOPCHECK_STORY_MUX_READ_ONLY_TOKEN_ID:'read_only',HOOPCHECK_STORY_MUX_READ_ONLY_TOKEN_SECRET:'synthetic'},
   fetcher:async(url,o)=>{calls.push([o.method,url]);if(url.endsWith('/whoami'))return Response.json({data:{organization_name:'HoopCheck',environment_name:'HoopCheck Test',environment_type:'development',environment_id:'imgi34'}});
-   return Response.json({data:{id:candidate.upload_id,status:'waiting',asset_id:null,new_asset_settings:{test:true,passthrough:foreign?'other':tag,playback_policies:['signed']}}});
+   return Response.json({data:{id:candidate.upload_id,status:'waiting',asset_id:null,test:true,new_asset_settings:{passthrough:foreign?'other':tag,playback_policies:['signed']}}});
   }});
  return {calls,witness};
 }
