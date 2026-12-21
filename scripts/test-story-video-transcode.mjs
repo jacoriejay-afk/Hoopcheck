@@ -1,6 +1,6 @@
 import {test} from "node:test";import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";import {mkdtemp,readFile,rm} from "node:fs/promises";import {tmpdir} from "node:os";import {join} from "node:path";import {createHash} from "node:crypto";
-import {transcodeVideo,runStoryTranscode,verifyStoryOutput} from "./run-story-video-transcode.mjs";
+import {transcodeVideo,runStoryTranscode,verifyStoryOutput,verifyStoryTranscodeBucket} from "./run-story-video-transcode.mjs";
 const id="11111111-1111-4111-8111-111111111111",owner="22222222-2222-4222-8222-222222222222",fence="33333333-3333-4333-8333-333333333333";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 function lease(bytes){const prefix="story-processed/"+owner+"/"+id+"/"+fence+"/";return {state:"leased",id,owner_id:owner,fence,object_id:id,version:"v1",object_path:"story-quarantine/"+owner+"/"+id+".mp4",content_type:"video/mp4",size_bytes:bytes.length,declared_duration_ms:1000,duration_ms:1000,audio:true,source_digest:hash(bytes),video_path:prefix+"video.mp4",thumbnail_path:prefix+"thumbnail.jpg"};}
@@ -34,4 +34,10 @@ test("fenced Storage output must read back byte-for-byte before technical acknow
  assert.deepEqual(calls,["claim_story_video_transcode"]);
  await assert.rejects(verifyStoryOutput("http://127.0.0.1:3000","fixture",j.video_path,out.encoded,"video/mp4",async()=>new Response(Buffer.alloc(100),{headers:{"content-type":"video/mp4"}})),/length changed/);
  await assert.rejects(verifyStoryOutput("http://127.0.0.1:3000","fixture",j.video_path,out.encoded,"image/jpeg",async()=>{throw Error("should not request");}),/Invalid output verification request/);
+});
+
+test("private Story output bucket must accept both MP4 and JPEG before claiming",()=>{
+ const config={public:false,allowed_mime_types:["video/mp4","video/webm","video/quicktime","image/jpeg"],file_size_limit:52428800};
+ assert.equal(verifyStoryTranscodeBucket(config),true);
+ for(const patch of [{public:true},{allowed_mime_types:["video/mp4","video/webm","video/quicktime"]},{allowed_mime_types:["image/jpeg"]},{file_size_limit:52428799},{file_size_limit:null},{allowed_mime_types:null}])assert.throws(()=>verifyStoryTranscodeBucket({...config,...patch}),/Private Story output storage/);
 });
