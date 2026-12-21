@@ -1,14 +1,16 @@
-name: Reviewed Reel isolated worker (isolated Storage fixture)
+name: Reviewed Reel isolated worker
+
 on:
   workflow_dispatch:
 
 permissions: {}
+
 concurrency:
   group: hoopcheck-reel-isolated-worker
   cancel-in-progress: false
 
 jobs:
-  storage-fixture:
+  focused-hosted-check:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository_id == '1398296057' &&
@@ -17,8 +19,7 @@ jobs:
       github.workflow_sha == github.sha &&
       github.run_attempt == '1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    environment: hoopcheck-mux-smoke
+    timeout-minutes: 6
     permissions:
       contents: read
       id-token: write
@@ -27,10 +28,23 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout: ops/hoopreels-mux-smoke/one-run.mjs
+          sparse-checkout: ops/hoopreels-mux-smoke/reviewed
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: e9a57ec2783d9c4fc991eee2d4f3460e338c1976
+          path: approved-main
+          persist-credentials: false
+          sparse-checkout: |
+            lib/hoopreels/reviewed-media-worker.mjs
+            lib/hoopreels/reviewed-video-scan.mjs
+            lib/hoopreels/mux-ingest.mjs
+            scripts/run-story-video-inspection.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22"
-      - name: Stage one private one-second synthetic fixture without Mux access
-        run: node ops/hoopreels-mux-smoke/one-run.mjs
+      - name: Rehearse the exact reviewed worker with fake provider and broker
+        run: node --test ops/hoopreels-mux-smoke/reviewed/protected-hosted-exact-worker.test.mjs
+      - name: Genuine unprotected GitHub OIDC must not reach Test work or fixture bytes
+        run: node ops/hoopreels-mux-smoke/reviewed/verify-hosted-reel-unprotected-denial.mjs
