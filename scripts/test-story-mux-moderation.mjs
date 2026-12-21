@@ -10,8 +10,9 @@ const approval={test_only:true,permit_id:uuid(8),expires_at:claim.expires_at,job
 const environment={HOOPCHECK_STORY_MUX_TEST_ENABLED:'true',HOOPCHECK_STORY_MUX_TEST_COST_APPROVED:'true',HOOPCHECK_STORY_MUX_TEST_TOKEN_ID:'fake-id',HOOPCHECK_STORY_MUX_TEST_TOKEN_SECRET:'fake-secret'};
 const ref='hc-story-test:'+claim.job_id+':'+claim.scan_id+':'+claim.video_sha256;
 const uploadId='upload_fixture',assetId='asset_fixture',modId='rjob_moderate_fixture',policyId='rjob_policy_fixture',uploadUrl='https://storage.googleapis.com/video-storage-test-uploads/'+uploadId+'?upload_id=fake&Signature=fake';
-function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy=false,flagged=false,skipAudio=false,withAudio=false,directives=[],directiveFailure=false,publicPlayback=false,badPlaylist=false,wrongSigningKey=false,moderationUnits=100,policyUnits=1001}={}){
- const c={...claim,audio:withAudio},env={...environment},events=[];let u,mod,ask,ok=true;
+function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy=false,flagged=false,skipAudio=false,withAudio=false,directives=[],directiveFailure=false,publicPlayback=false,badPlaylist=false,wrongSigningKey=false,moderationUnits=100,policyUnits=1001,issuedUrl=uploadUrl,readbackUrl=issuedUrl,explicitHosts=''}={}){
+ const c={...claim,audio:withAudio},env={...environment},events=[];let u,mod,ask,ok=true,didTransfer=false;
+ env.HOOPCHECK_STORY_MUX_TEST_UPLOAD_HOSTS=explicitHosts;
  const pair=generateKeyPairSync('rsa',{modulusLength:2048});
  env.HOOPCHECK_STORY_MUX_TEST_SIGNING_KEY_ID='signing_fixture';
  env.HOOPCHECK_STORY_MUX_TEST_SIGNING_PRIVATE_KEY=pair.privateKey.export({type:'pkcs8',format:'pem'});
@@ -39,10 +40,10 @@ function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy
    if(lost)throw Error('lost response');
    const b=JSON.parse(o.body);assert.equal(b.new_asset_settings.passthrough,ref);assert.deepEqual(b.new_asset_settings.playback_policies,['signed']);
    u={id:uploadId,status:'waiting',timeout:600,test:true,new_asset_settings:b.new_asset_settings};
-   return r({...u,url:uploadUrl});
+   return r({...u,url:issuedUrl});
   }
-  if(url===uploadUrl){assert.equal(o.method,'PUT');assert.equal(o.headers.Authorization,undefined);assert.equal(hash(o.body),claim.video_sha256);return new Response(null,{status:204});}
-  if(url.endsWith('/uploads/'+uploadId))return r({...u,status:'asset_created',asset_id:assetId});
+  if(url===issuedUrl){assert.equal(o.method,'PUT');assert.equal(o.headers.Authorization,undefined);assert.equal(hash(o.body),claim.video_sha256);didTransfer=true;return new Response(null,{status:204});}
+  if(url.endsWith('/uploads/'+uploadId))return r(didTransfer?{...u,status:'asset_created',asset_id:assetId}:{...u,url:readbackUrl});
   if(url.endsWith('/assets/'+assetId))return r({id:assetId,passthrough:wrongAsset?'foreign':ref,test:true,status:'ready',duration:1,playback_ids:[{id:'signed_id_fixture',policy:'signed'}],...(withAudio?{tracks:[{id:'track_fixture',type:'text',text_type:'subtitles',status:'ready',text_source:'generated_vod',passthrough:'hoopcheck-story-test-captions'}]}:{})});
   if(url.endsWith('/robots/v1/jobs/moderate')&&o.method==='POST'){mod={id:modId,workflow:'moderate',parameters:JSON.parse(o.body).parameters};return r({...mod,status:'pending'});}
   if(url.endsWith('/moderate/'+modId)){return r({...mod,status:'completed',units_consumed:moderationUnits,outputs:{exceeds_threshold:flagged,max_scores:{sexual:0.01,violence:0.02},thumbnail_moderation:{status:'completed'},thumbnail_scores:[{time:0,sexual:0.01,violence:0.02}],transcript_moderation:withAudio&&!skipAudio?{status:'completed'}:{status:'skipped',skip_reason:withAudio?'no_cues':'disabled'},transcript_scores:withAudio&&!skipAudio?[{start_time:0,end_time:1,sexual:.01,violence:.02}]:[]}});}
@@ -152,4 +153,23 @@ test('unknown or flagged attempt is stopped and not replayed; missing stop proof
  }
  const f=fixture();const r=await driveStoryMuxTestAttempt({adapter:f.adapter,video:bytes,thumbnail:thumb,deadlineMs:Date.now()+10000,stop:async()=>false});
  assert.deepEqual(r,{state:'stop_unconfirmed',publication_authorized:false,privacy_complete:false});
+});
+
+test('exact Mux-issued modern destination is independently read back, never wildcard-persisted',async()=>{
+ const url='https://test-ingestion.mux.com/opaque-provider-url?sig=fixture';
+ const f=fixture({issuedUrl:url});await transfer(f.adapter);
+ assert.ok(f.events.indexOf('GET https://api.mux.com/video/v1/uploads/'+uploadId)<f.events.indexOf('PUT '+url));
+ assert.equal(f.env.HOOPCHECK_STORY_MUX_TEST_UPLOAD_HOSTS,'');
+ for(const params of [
+  {issuedUrl:url,readbackUrl:'https://different-ingestion.mux.com/opaque-provider-url?sig=fixture'},
+  {issuedUrl:'https://test-ingestion.mux.com.evil.example/opaque?sig=fixture'},
+  {issuedUrl:'https://dashboard.mux.com/opaque?sig=fixture'},
+  {issuedUrl:'http://test-ingestion.mux.com/opaque?sig=fixture'},
+  {issuedUrl:url,explicitHosts:'other-ingestion.mux.com'},
+  {issuedUrl:'https://test-ingestion.mux.com:8443/opaque?sig=fixture'}
+ ]){
+  const held=fixture(params);await held.adapter.create(bytes,thumb);await assert.rejects(held.adapter.transfer(bytes));
+  assert.ok(held.events.includes('reserve:upload_transfer'));assert.equal(held.events.filter(x=>x.startsWith('PUT ')).length,0);
+  await assert.rejects(held.adapter.transfer(bytes));assert.equal(held.events.filter(x=>x==='reserve:upload_transfer').length,1);
+ }
 });
