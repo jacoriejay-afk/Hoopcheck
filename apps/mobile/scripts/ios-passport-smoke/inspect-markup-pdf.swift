@@ -35,14 +35,12 @@ let card = main.page(at: 0)!
 // PDFKit may turn CSS eyebrow tracking into whitespace. Normalize only
 // the actual line in the title region, never the whole page or brand check.
 let box = card.bounds(for: .mediaBox)
-let titleRegion = CGRect(x: 40, y: box.maxY - 90, width: 240, height: 50)
-let titleLines = (card.selection(for: box)?.selectionsByLine() ?? []).filter {
-  titleRegion.intersects($0.bounds(for: card))
-}
-let normalizedTitles = titleLines.map {
-  ($0.string ?? "").filter { !$0.isWhitespace }.uppercased()
-}
-expect(normalizedTitles.filter { $0 == "HOOPCHECK·PLAYERPASSPORT" }.count == 1, "Synthetic card header missing")
+let titleRegion = CGRect(x: 40, y: box.maxY - 110, width: 250, height: 95)
+// On macOS PDFKit can split the same baseline into several line selections.
+// Its direct region selection retains all letters in their reading order.
+let normalizedTitle = (card.selection(for: titleRegion)?.string ?? "")
+  .filter { !$0.isWhitespace }.uppercased()
+expect(normalizedTitle == "HOOPCHECK·PLAYERPASSPORT", "Synthetic card header missing")
 let required = ["CI Synthetic Player", "Café", "<COURT>", "界", "END-TEAM", "END-POSITION", "3 years pro", "Shared by the player", "hoopcheck.online"]
 let cardText = pageText(card)
 for token in required {
