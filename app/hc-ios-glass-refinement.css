@@ -178,9 +178,10 @@ html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-composer__foot
   box-shadow:none!important;
 }
 html:is(.theme-light,.theme-dark) body main.hc-feed-page .hc-feed-composer__footer .hc-feed-media-picker {
-  position:absolute!important;z-index:80;top:calc(100% + 5px);left:0;
+  /* Reserve composer space so the following Feed card cannot intercept media choices. */
+  position:static!important;z-index:auto;order:1;flex:0 0 100%;box-sizing:border-box;
   display:grid!important;grid-template-columns:minmax(0,1fr);gap:3px!important;
-  width:min(245px,calc(100vw - 36px))!important;
+  width:100%!important;max-width:100%;
   max-height:280px;overflow:auto;
   padding:6px!important;border:1px solid var(--hc-ios-edge)!important;
   border-radius:14px!important;background:var(--hc-surface-raised)!important;
