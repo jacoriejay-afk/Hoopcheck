@@ -10,7 +10,7 @@ const url=new URL(Deno.env.get('SUPABASE_DB_URL')??'');
 if(!['postgres:','postgresql:'].includes(url.protocol)||url.hostname!=='db.'+project+'.supabase.co'||(url.port!==''&&url.port!=='5432')||url.pathname!=='/postgres'||url.hash||decodeURIComponent(url.username)!=='postgres'||!url.password)throw Error('Held');
 const db=postgres({host:url.hostname,port:5432,database:'postgres',user:'postgres',password:decodeURIComponent(url.password),ssl:'verify-full',max:1,prepare:false,connect_timeout:5,idle_timeout:10});
 const jwks=createRemoteJWKSet(new URL('https://token.actions.githubusercontent.com/.well-known/jwks'),{timeoutDuration:6000});
-Deno.serve(createStoryProtectedPreflight({pin,verifyGithub:async(token,options)=>(await jwtVerify(token,jwks,options)).payload,verifyReview:exactStoryGithubReview(),readHeld:()=>db.begin(async tx=>{
+Deno.serve(createStoryProtectedPreflight({pin,verifyGithub:async(token,options)=>(await jwtVerify(token,jwks,options)).payload,audit:phase=>console.warn('story_preflight_held:'+phase),verifyReview:exactStoryGithubReview({audit:phase=>console.warn('story_review_held:'+phase)}),readHeld:()=>db.begin(async tx=>{
  await tx.unsafe('SET TRANSACTION READ ONLY');
  await tx.unsafe("SET LOCAL statement_timeout = '3s'");
  await tx.unsafe('SET LOCAL ROLE hoopcheck_story_mux_preflight');
