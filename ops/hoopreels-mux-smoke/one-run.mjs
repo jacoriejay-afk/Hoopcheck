@@ -43,7 +43,7 @@ async function oidc(){
     !/^(?:[a-z0-9-]+\.)+actions\.githubusercontent\.com$/.test(u.hostname)||
     !credential(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,10000))throw refuse();
   u.searchParams.set('audience',audience);
-  const token=(await json(await once(request,u.href,{authorization:'Bearer '+env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}),12000)).value;
+  const token=(await json(await once(fetch,u.href,{authorization:'Bearer '+env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}),12000)).value;
   if(typeof token!=='string'||token.length>9800||!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))throw refuse();
 
  return token
@@ -52,7 +52,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let phase="boot";
 async function invoke(op,data={},endpoint="reel-storage-oidc-preflight"){
  const response=await fetch(base+endpoint,{method:"POST",headers:{authorization:"Bearer "+await oidc(),"content-type":"application/json"},body:JSON.stringify(endpoint==="reel-mux-launch-permit"?data:{op,data}),redirect:"error",signal:AbortSignal.timeout(35000)});
- const out=await json(response,32768);
+ if(!response.ok)console.error('guard status',response.status);const out=await json(response,32768);
  if(endpoint==="reel-mux-launch-permit"){if(out.state!=="launch_committed")throw refuse();return true}
  if(!out.ok){if(/^[a-z_]{1,40}$/.test(out.stage))console.error("isolated guard",out.stage);throw refuse()}
  return out.value
