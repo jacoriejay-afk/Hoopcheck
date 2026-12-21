@@ -10,6 +10,8 @@ on:
       - 'supabase/candidates/account_deletion_retirement_inventory_review_only.sql'
       - 'supabase/tests/account_deletion_retirement_inventory_isolated.sql'
       - 'scripts/test-account-deletion-retirement-inventory.mjs'
+      - 'scripts/fixtures/export/deletion-bearer-acceptance.mjs'
+      - 'supabase/candidates/appstore_deletion_account_freeze.sql'
 permissions:
   contents: read
 jobs:
@@ -51,3 +53,21 @@ jobs:
           node-version: 22
       - name: Rehearse synthetic interruption and incomplete finalization
         run: node --test supabase/candidates/tests/account-deletion-interruption-chain.test.mjs
+  signed-deletion-bearer:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.event_name == 'pull_request' && github.event.repository.private == false
+    needs: isolated
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: '2.84.2'
+      - name: Check actual active, frozen and revoked synthetic sessions
+        run: bash scripts/fixtures/export/run-v5-stack.sh deletion-bearer
