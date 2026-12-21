@@ -1,6 +1,6 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {sameAuthSessionToken} from "../auth/mfa-core";
-import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmIsSelf,dmMessage,dmMessageBody,dmPeer,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor} from "./dm1-contract";
+import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmIsSelf,dmMessage,dmMessageBody,dmPeer,dmPeerState,dmPrivacy,dmRequest,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor,type DirectDmRequest,type DmInboxCursor,type DmPeerState,type DmPrivacy} from "./dm1-contract";
 
 // A denied unread request should not become an endless background retry.
 export class DirectMessageAccessUnavailable extends Error {
@@ -20,7 +20,9 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
     const result=await client.rpc(name,args).setHeader("Authorization","Bearer "+token).abortSignal(controller.signal);
     const after=await client.auth.getSession();
     if(after.error||after.data.session?.user.id!==owner||!sameAuthSessionToken(token,after.data.session.access_token)||controller.signal.aborted)throw Error("Your session changed.");
-    if(result.error){if(result.error.code==="42501")throw new DirectMessageAccessUnavailable();if(result.error.code==="54000")throw Error("Too many requests. Try again later.");if(result.error.code==="P0001")throw Error("Couldn’t complete that action. Try again shortly.");throw Error("Direct messages could not be reached. Try again.");}
+    if(result.error){const serverMessage=typeof result.error.message==="string"?result.error.message:"";
+    if(result.error.code==="42501"&&serverMessage.includes("Verification required before first contact"))throw Object.assign(Error("Verification required before first contact. Verify your account before messaging this member."),{code:"DM_VERIFICATION_REQUIRED"});
+    if(result.error.code==="42501")throw new DirectMessageAccessUnavailable();if(result.error.code==="54000")throw Object.assign(Error("Too many requests. Try again later."),{code:"DM_RATE_LIMIT"});if(result.error.code==="P0001")throw Error("Couldn’t complete that action. Try again shortly.");throw Error("Direct messages could not be reached. Try again.");}
     return result.data;
    })(),new Promise<never>((_,reject)=>{
     timer=setTimeout(()=>controller.abort(),12000);
@@ -62,10 +64,71 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
    return rows;
   },
   mark(thread:string,through:DirectCursor,signal?:AbortSignal){return rpc("hoop_dm_read",{p_conversation_id:needId(thread),p_through_id:needId(through.id),p_through_at:through.created_at},signal);},
-  async send(thread:string,id:string,body:string,signal?:AbortSignal){
-   const result=dmMessage(await rpc("hoop_dm_send",{p_conversation_id:needId(thread),p_message_id:needId(id),p_body:dmMessageBody(body)},signal));
+  async send(thread:string,id:string,body:string,replyToIdOrSignal?:string|AbortSignal|null,signal?:AbortSignal){
+   const replyToId=typeof replyToIdOrSignal==="string"?replyToIdOrSignal:null;
+   const outerSignal=replyToIdOrSignal instanceof AbortSignal?replyToIdOrSignal:signal;
+   const args:Record<string,unknown>={p_conversation_id:needId(thread),p_message_id:needId(id),p_body:dmMessageBody(body)};
+   if(replyToId)args.p_reply_to_id=needId(replyToId);
+   const result=dmMessage(await rpc("hoop_dm_send",args,outerSignal));
    if(result.conversation_id!==thread||result.id!==id||result.sender_id!==owner)throw Error("Delivery could not be verified.");
    return result;
+  },
+  async inboxV2(cursor?:DmInboxCursor|null,signal?:AbortSignal){
+   return dmRows(await rpc("hoop_dm_inbox_v2",{p_limit:30,p_before_section:cursor?.section??null,p_before_pin_rank:cursor?.pin_rank??null,p_before_at:cursor?.last_message_at??null,p_before_id:cursor?needId(cursor.id):null},signal),dmThread,30);
+  },
+  async requestsV2(cursor?:{last_message_at:string;id:string}|null,signal?:AbortSignal){
+   return dmRows(await rpc("hoop_dm_pending_conversations",{p_limit:30,p_before_at:cursor?.last_message_at??null,p_before_id:cursor?needId(cursor.id):null},signal),dmRequest,30) as DirectDmRequest[];
+  },
+  async requestCount(signal?:AbortSignal){
+   const value=await rpc("hoop_dm_request_count",{},signal);
+   if(typeof value!=="number"||!Number.isSafeInteger(value)||value<0)throw Error("Request count unavailable.");
+   return value;
+  },
+  async accept(conversation:string,signal?:AbortSignal){
+   const value=await rpc("hoop_dm_accept",{p_conversation_id:needId(conversation)},signal);
+   if(value!==true)throw Error("Request could not be accepted.");
+   return true;
+  },
+  async decline(conversation:string,signal?:AbortSignal){
+   const value=await rpc("hoop_dm_decline",{p_conversation_id:needId(conversation)},signal);
+   if(value!==true)throw Error("Request could not be declined.");
+   return true;
+  },
+  async conversationState(conversation:string,patch:{pinned?:boolean;muted?:boolean;archived?:boolean;hidden?:boolean},signal?:AbortSignal){
+   const args:Record<string,unknown>={p_conversation_id:needId(conversation)};
+   if(patch.pinned!==undefined)args.p_pinned=patch.pinned;
+   if(patch.muted!==undefined)args.p_muted=patch.muted;
+   if(patch.archived!==undefined)args.p_archived=patch.archived;
+   if(patch.hidden!==undefined)args.p_hidden=patch.hidden;
+   const value=await rpc("hoop_dm_conversation_state",args,signal);
+   if(value!==true)throw Error("Conversation could not be updated.");
+   return true;
+  },
+  async privacyGet(signal?:AbortSignal){return dmPrivacy(await rpc("hoop_dm_privacy_get",{},signal));},
+  async privacySet(patch:Partial<DmPrivacy>,signal?:AbortSignal){
+   const args:Record<string,unknown>={};
+   if(patch.who_can_message!==undefined)args.p_who_can_message=patch.who_can_message;
+   if(patch.presence_visible!==undefined)args.p_presence_visible=patch.presence_visible;
+   if(patch.typing_visible!==undefined)args.p_typing_visible=patch.typing_visible;
+   if(patch.read_receipts!==undefined)args.p_read_receipts=patch.read_receipts;
+   return dmPrivacy(await rpc("hoop_dm_privacy_set",args,signal));
+  },
+  async peerState(conversation:string,signal?:AbortSignal):Promise<DmPeerState>{return dmPeerState(await rpc("hoop_dm_peer_state",{p_conversation_id:needId(conversation)},signal));},
+  async check(message:string,on:boolean,signal?:AbortSignal){
+   const value=await rpc("hoop_dm_check",{p_message_id:needId(message),p_on:on},signal);
+   if(typeof value!=="number"||!Number.isSafeInteger(value)||value<0)throw Error("Check could not be confirmed.");
+   return value;
+  },
+  async hideMessage(message:string,signal?:AbortSignal){
+   const value=await rpc("hoop_dm_hide_message",{p_message_id:needId(message)},signal);
+   if(value!==true)throw Error("Message could not be removed.");
+   return true;
+  },
+  async reportMessage(message:string,reason:string,signal?:AbortSignal){
+   const value=reason.trim();if(value.length<3||value.length>450)throw Error("Enter a reason between 3 and 450 characters.");
+   const id=await rpc("hoop_dm_report_message",{p_message_id:needId(message),p_reason:value},signal);
+   if(!dmId(id))throw Error("Report could not be confirmed.");
+   return id;
   },
   async block(thread:string,signal?:AbortSignal){return rpc("hoop_dm_block",{p_conversation_id:needId(thread)},signal);},
   async report(thread:string,reason:string,signal?:AbortSignal){

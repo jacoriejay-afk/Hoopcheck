@@ -18,11 +18,16 @@ import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
 import {AppText as Text} from "./AppText";
 import {Sheet} from "./Sheet";
 import {ProfileAvatar} from "./ProfileAvatar";
+import {NativeDirectMessagesV2} from "./NativeDirectMessagesV2";
 
 const nativeDmRequestsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_DM_REQUESTS_ENABLED==="true";
 export const nativeBasicDmEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true";
 
+const nativeDmV2Enabled=process.env.EXPO_PUBLIC_HOOPCHECK_DM_V2_ENABLED==="true";
 export function NativeDirectMessages({peer}:{peer?:string}){
+ return nativeBasicDmEnabled&&nativeDmRequestsEnabled&&nativeDmV2Enabled?<NativeDirectMessagesV2 peer={peer}/>:<LegacyNativeDirectMessages peer={peer}/>;
+}
+function LegacyNativeDirectMessages({peer}:{peer?:string}){
  const security=useMfaSession(),{account}=useNativeAccount(),{offline}=useNetwork();
  const theme=useEntryTheme(),active=useActiveScreen(),owner=security.owner;
  if(!owner)return <View style={{padding:20}}><Text style={{color:theme.foreground}}>Sign in to use Direct Messages.</Text></View>;

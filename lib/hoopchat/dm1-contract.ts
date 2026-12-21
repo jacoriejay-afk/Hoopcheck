@@ -16,26 +16,43 @@ export function dmConversationStatus({self,online,offline,readOnly,error,notice,
 const record=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const date=(v:unknown):v is string=>typeof v==="string"&&v.length<80&&Number.isFinite(Date.parse(v));
 const text=(v:unknown,max:number):v is string=>typeof v==="string"&&v.length<=max;
-export type DirectPeer={id:string;display_name:string;avatar_url:string|null};
-export type DirectThread={id:string;peer:DirectPeer;last_message_preview:string|null;last_message_at:string|null;unread_count:number;can_send:boolean};
-export type DirectMessage={id:string;conversation_id:string;sender_id:string;body:string;created_at:string};
+export type DmRoleClass="player"|"fan"|"club"|"agent_scout"|"other";
+const roleClasses:readonly string[]=["player","fan","club","agent_scout","other"];
+export const dmRoleClass=(v:unknown):DmRoleClass=>typeof v==="string"&&roleClasses.includes(v)?v as DmRoleClass:"other";
+const optText=(v:unknown,max:number):string|null=>typeof v==="string"&&v.length<=max?v:null;
+const optBool=(v:unknown):boolean=>v===true;
+const optCount=(v:unknown):number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0?v:0;
+export type DirectPeer={id:string;display_name:string;avatar_url:string|null;account_type:string|null;role_class:DmRoleClass;verified:boolean;team_label:string|null;is_club:boolean};
+export function dmPeerFields(row:Record<string,unknown>):Pick<DirectPeer,"account_type"|"role_class"|"verified"|"team_label"|"is_club">{
+ return {account_type:optText(row.account_type,80),role_class:dmRoleClass(row.role_class),verified:optBool(row.verified),team_label:optText(row.team_label,160),is_club:optBool(row.is_club)};
+}
+export type DirectThreadStatus="accepted"|"pending";
+export type DirectThread={id:string;peer:DirectPeer;last_message_preview:string|null;last_message_at:string|null;last_message_sender_id:string|null;unread_count:number;can_send:boolean;status:DirectThreadStatus;pinned:boolean;pin_rank:number|null;muted:boolean;archived:boolean};
+export type DirectMessage={id:string;conversation_id:string;sender_id:string;body:string;created_at:string;reply_to_id:string|null;check_count:number;checked_by_me:boolean};
 export type DirectCursor=Pick<DirectMessage,"id"|"created_at">;
-export type DirectEntry={kind:"direct"|"legacy";id:string;member:string};
+export type DirectEntry={kind:"direct"|"legacy";id:string;member:string;status?:DirectThreadStatus;route?:"direct"|"request"};
 export function dmEntry(value:unknown):DirectEntry{
  if(!record(value)||(value.kind!=="direct"&&value.kind!=="legacy")||!dmId(value.conversation_id)||!dmId(value.member_id))throw Error("Conversation could not be opened.");
- return {kind:value.kind,id:value.conversation_id,member:value.member_id};
+ const entry:DirectEntry={kind:value.kind,id:value.conversation_id,member:value.member_id};
+ if(value.status==="accepted"||value.status==="pending")entry.status=value.status;
+ if(value.route==="direct"||value.route==="request")entry.route=value.route;
+ return entry;
 }
 export function dmPeer(row:unknown):DirectPeer{
  if(!record(row)||!dmId(row.member_id)||!text(row.display_name,160)||(!text(row.avatar_url,2000)&&row.avatar_url!==null))throw Error("Member could not be verified.");
- return {id:row.member_id,display_name:row.display_name,avatar_url:row.avatar_url};
+ return {id:row.member_id,display_name:row.display_name,avatar_url:row.avatar_url,...dmPeerFields(row)};
 }
 export function dmThread(row:unknown):DirectThread{
  if(!record(row)||!dmId(row.conversation_id)||!(row.last_message_at===null||date(row.last_message_at))||!(row.last_message_preview===null||text(row.last_message_preview,300))||typeof row.unread_count!=="number"||!Number.isSafeInteger(row.unread_count)||row.unread_count<0||typeof row.can_send!=="boolean")throw Error("Conversation could not be verified.");
- return {id:row.conversation_id,peer:dmPeer(row),last_message_preview:row.last_message_preview,last_message_at:row.last_message_at,unread_count:row.unread_count,can_send:row.can_send};
+ return {id:row.conversation_id,peer:dmPeer(row),last_message_preview:row.last_message_preview,last_message_at:row.last_message_at,last_message_sender_id:dmId(row.last_message_sender_id)?row.last_message_sender_id:null,unread_count:row.unread_count,can_send:row.can_send,status:row.status==="pending"?"pending":"accepted",pinned:optBool(row.pinned),pin_rank:typeof row.pin_rank==="number"&&Number.isSafeInteger(row.pin_rank)?row.pin_rank:null,muted:optBool(row.muted),archived:optBool(row.archived)};
 }
 export function dmMessage(row:unknown):DirectMessage{
  if(!record(row)||!dmId(row.id)||!dmId(row.conversation_id)||!dmId(row.sender_id)||!text(row.body,DIRECT_MESSAGE_MAX*2)||Array.from(row.body).length>DIRECT_MESSAGE_MAX||!row.body.trim()||!date(row.created_at))throw Error("Message could not be verified.");
- return {id:row.id,conversation_id:row.conversation_id,sender_id:row.sender_id,body:row.body,created_at:row.created_at};
+ const message:DirectMessage={id:row.id,conversation_id:row.conversation_id,sender_id:row.sender_id,body:row.body,created_at:row.created_at,reply_to_id:null,check_count:0,checked_by_me:false};
+ // v1 server rows omit the perfection fields entirely; only surface them when the server sent them so v1 payloads keep their exact shape.
+ if("reply_to_id" in row||"check_count" in row||"checked_by_me" in row){message.reply_to_id=dmId(row.reply_to_id)?row.reply_to_id:null;message.check_count=optCount(row.check_count);message.checked_by_me=optBool(row.checked_by_me);}
+ else{delete (message as Partial<DirectMessage>).reply_to_id;delete (message as Partial<DirectMessage>).check_count;delete (message as Partial<DirectMessage>).checked_by_me;}
+ return message;
 }
 export function dmRows<T>(value:unknown,parse:(row:unknown)=>T,max:number){
  if(!Array.isArray(value)||value.length>max)throw Error("Direct messages could not be verified.");
@@ -91,4 +108,27 @@ export function dmRequestEntry(value:unknown):DirectRequestEntry{
   return {kind:value.kind,member:value.member_id};
  }
  throw Error("Message request could not be verified.");
+}
+
+export type DirectDmRequest={id:string;peer:DirectPeer;first_message_at:string;last_message_at:string;message_count:number;preview:string|null};
+export function dmRequest(row:unknown):DirectDmRequest{
+ if(!record(row)||!dmId(row.conversation_id)||!(date(row.first_message_at))||!(date(row.last_message_at))||typeof row.message_count!=="number"||!Number.isSafeInteger(row.message_count)||row.message_count<0||!(row.preview===null||row.preview===undefined||text(row.preview,300)))throw Error("Message request could not be verified.");
+ return {id:row.conversation_id,peer:dmPeer(row),first_message_at:row.first_message_at,last_message_at:row.last_message_at,message_count:row.message_count,preview:typeof row.preview==="string"?row.preview:null};
+}
+export type DmWhoCanMessage="everyone"|"following"|"verified"|"no_one";
+export type DmPrivacy={who_can_message:DmWhoCanMessage;presence_visible:boolean;typing_visible:boolean;read_receipts:boolean};
+export function dmPrivacy(value:unknown):DmPrivacy{
+ if(!record(value))throw Error("Message settings could not be verified.");
+ const who=value.who_can_message;
+ if((who!=="everyone"&&who!=="following"&&who!=="verified"&&who!=="no_one")||typeof value.presence_visible!=="boolean"||typeof value.typing_visible!=="boolean"||typeof value.read_receipts!=="boolean")throw Error("Message settings could not be verified.");
+ return {who_can_message:who,presence_visible:value.presence_visible,typing_visible:value.typing_visible,read_receipts:value.read_receipts};
+}
+export type DmPeerState={status:DirectThreadStatus;receipts_allowed:boolean;peer_read_through_at:string|null;peer_read_through_id:string|null;presence_allowed:boolean;peer_last_seen_at:string|null;typing_allowed:boolean;peer_role_class:DmRoleClass;peer_is_club:boolean};
+export function dmPeerState(value:unknown):DmPeerState{
+ if(!record(value)||(value.status!=="pending"&&value.status!=="accepted"))throw Error("Conversation state could not be verified.");
+ return {status:value.status==="pending"?"pending":"accepted",receipts_allowed:optBool(value.receipts_allowed),peer_read_through_at:date(value.peer_read_through_at)?value.peer_read_through_at:null,peer_read_through_id:dmId(value.peer_read_through_id)?value.peer_read_through_id:null,presence_allowed:optBool(value.presence_allowed),peer_last_seen_at:date(value.peer_last_seen_at)?value.peer_last_seen_at:null,typing_allowed:optBool(value.typing_allowed),peer_role_class:dmRoleClass(value.peer_role_class),peer_is_club:optBool(value.peer_is_club)};
+}
+export type DmInboxCursor={section:number;pin_rank:number|null;last_message_at:string|null;id:string};
+export function dmInboxCursorOf(thread:DirectThread):DmInboxCursor{
+ return {section:thread.pinned?0:1,pin_rank:thread.pin_rank,last_message_at:thread.last_message_at,id:thread.id};
 }
