@@ -279,23 +279,23 @@ END$$;
 -- Synthetic fixture only: simulate an already-settled original runner using
 -- a rollback-only clock fixture, never by changing actual Test permit times.
 UPDATE hoopcheck_story_inspection.mux_test_permits SET created_at=now()-interval '4 minutes',expires_at=now()+interval '1 minute',stopped_at=now()-interval '2 minutes';
-DO $BEGIN
+DO $$BEGIN
  IF has_function_privilege('service_role','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
  OR has_function_privilege('hoopcheck_story_mux_test_executor','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
  OR has_function_privilege('hoopcheck_story_mux_cleanup_executor','hoopcheck_story_inspection.authorize_mux_cleanup(uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
  OR has_table_privilege('hoopcheck_story_mux_cleanup_executor','hoopcheck_story_inspection.mux_cleanup_authorizations','UPDATE')
  OR EXISTS(SELECT FROM pg_roles WHERE rolname LIKE 'hoopcheck_story_mux_cleanup_%' AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole))
  THEN RAISE EXCEPTION 'Cleanup privilege bypass';END IF;
-END$;
+END$$;
 SET ROLE hoopcheck_story_mux_cleanup_witness;
-DO $DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;BEGIN
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;BEGIN
  IF hoopcheck_story_inspection.authorize_mux_cleanup((a->>'permit_id')::uuid,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
  THEN RAISE EXCEPTION 'Default-disabled cleanup bypass';END IF;
-END$;
+END$$;
 RESET ROLE;
 UPDATE hoopcheck_story_inspection.mux_cleanup_config SET enabled=true;
 SET ROLE hoopcheck_story_mux_cleanup_witness;
-DO $DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;w uuid;k uuid:=(a->>'permit_id')::uuid;BEGIN
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;w uuid;k uuid:=(a->>'permit_id')::uuid;BEGIN
  IF hoopcheck_story_inspection.authorize_mux_cleanup(k,'wrong',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
  OR hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567892',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()) IS NOT NULL
  OR hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567890',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL
@@ -304,10 +304,10 @@ DO $DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;w uuid;k uuid:
  IF w IS NULL THEN RAISE EXCEPTION 'Exact witness denied';END IF;
  PERFORM set_config('fixture.cleanup_witness',w::text,true);
  IF hoopcheck_story_inspection.authorize_mux_cleanup(k,'1234567890',repeat('e',40),'1234567893',repeat('f',40),'336123767','cleanup_review',repeat('a',64),now()-interval '2 minutes') IS NOT NULL THEN RAISE EXCEPTION 'Second witness accepted';END IF;
-END$;
+END$$;
 RESET ROLE;
 SET ROLE hoopcheck_story_mux_cleanup_executor;
-DO $DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;k uuid:=(a->>'permit_id')::uuid;w uuid:=current_setting('fixture.cleanup_witness')::uuid;l jsonb;BEGIN
+DO $$DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;k uuid:=(a->>'permit_id')::uuid;w uuid:=current_setting('fixture.cleanup_witness')::uuid;l jsonb;BEGIN
  IF hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567893',repeat('f',40),'336123767') IS NOT NULL THEN RAISE EXCEPTION 'Wrong run read accepted';END IF;
  l:=hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567892',repeat('f',40),'336123767');
  IF l->>'inflight_settled' IS DISTINCT FROM 'true' OR l->>'asset_id' IS DISTINCT FROM 'synthetic_asset' THEN RAISE EXCEPTION 'Exact witness missing';END IF;
@@ -317,11 +317,11 @@ DO $DECLARE a jsonb:=current_setting('fixture.mux_permit')::jsonb;k uuid:=(a->>'
  IF NOT hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','synthetic_asset','delete_asset') THEN RAISE EXCEPTION 'Exact cleanup reservation denied';END IF;
  IF hoopcheck_story_inspection.reserve_mux_cleanup(w,k,'1234567892',repeat('f',40),'336123767',(l->>'job_id')::uuid,(l->>'scan_id')::uuid,l->>'video_sha256','synthetic_upload','synthetic_asset','delete_asset') THEN RAISE EXCEPTION 'Cleanup replay accepted';END IF;
  IF hoopcheck_story_inspection.read_mux_cleanup_witness(w,k,'1234567892',repeat('f',40),'336123767') IS NULL THEN RAISE EXCEPTION 'Bound readback unavailable';END IF;
-END$;
+END$$;
 RESET ROLE;
-DO $BEGIN
+DO $$BEGIN
  IF (SELECT count(*) FROM hoopcheck_story_inspection.mux_cleanup_authorizations WHERE burned_at IS NOT NULL)<>1 OR (SELECT count(*) FROM hoopcheck_story_inspection.mux_test_burns)<>3 THEN RAISE EXCEPTION 'Cleanup history mismatch';END IF;
-END$;
+END$$;
 
 ROLLBACK;
 SELECT 'PASS isolated Story Mux cleanup witness, independent settlement, exact target and one-use burn';
