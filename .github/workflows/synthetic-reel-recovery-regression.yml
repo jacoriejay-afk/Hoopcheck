@@ -1,0 +1,34 @@
+name: Synthetic Reel recovery regression
+on:
+  push:
+    branches: [test/hoopreels-recovery-no-spend-20261221]
+    paths:
+      - 'ops/hoopreels-mux-smoke/no-spend/**'
+      - '.github/workflows/synthetic-reel-recovery-regression.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-no-spend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+        working-directory: ops/hoopreels-mux-smoke/no-spend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: ops/hoopreels-mux-smoke/no-spend
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Run only synthetic fixture with no network namespace
+        run: |
+          node_path="$(command -v node)"
+          runner_user="$(id -un)"
+          # No environment approval, secret, identity token, uploads, or installed dependencies.
+          # Fail closed if the runner cannot create a private network namespace.
+          sudo -n unshare --net -- /usr/sbin/runuser -u "$runner_user" -- \
+            env -i PATH=/usr/bin:/bin "$node_path" \
+            --import ./no-network.mjs --test ./combined-recovery.test.mjs
