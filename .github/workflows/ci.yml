@@ -182,6 +182,87 @@ jobs:
           sed '/^BEGIN;$/d;/^COMMIT;$/d' supabase/candidates/hoopfeed_media_withdrawal_journal_review_only.sql | docker exec -i "$fixture" sh -c 'cat > /tmp/hoopfeed-withdrawal/stripped.sql'
           docker cp supabase/tests/hoopfeed_media_withdrawal_isolated.sql "$fixture:/tmp/hoopfeed-withdrawal/fixture.sql"
           docker exec "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_feed_cleanup_fixture -f /tmp/hoopfeed-withdrawal/fixture.sql
+          # Recreate only synthetic schema in the same disposable networkless container.
+          # The preceding single-session fixture has rolled back.
+          { awk '/^DO \$t\$/ {exit} {print}' supabase/tests/hoopfeed_media_withdrawal_isolated.sql; echo COMMIT\;; } | docker exec -i "$fixture" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_feed_cleanup_fixture
+          python3 - "$fixture" <<'PY'
+          import json, queue, subprocess, sys, threading, time
+          container = sys.argv[1]
+          owner = "11111111-2222-4333-8444-555555555551"
+          object_id = "11111111-2222-4333-8444-555555555570"
+          post_id = "11111111-2222-4333-8444-555555555552"
+          path = owner + "/11111111-2222-4333-8444-555555555553.jpg"
+          ref = "hoopfeed-private-images/" + path
+          journal = "hoopcheck_feed_media_cleanup.objects"
+          role = """SET request.jwt.claims = '{"role":"service_role"}'; """
+          def cmd(name):
+              return ["docker", "exec", "-i", "-e", "PGAPPNAME="+name, container, "psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "hoopcheck_feed_cleanup_fixture"]
+          def run(sql, name="feed_fixture_probe"):
+              return subprocess.run(cmd(name)+["-c", sql], check=True, text=True, capture_output=True, timeout=15).stdout.strip()
+          def start(sql, name):
+              return subprocess.Popen(cmd(name)+["-c", sql], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+          def finish(proc):
+              out, err = proc.communicate(timeout=15)
+              if proc.returncode:
+                  raise RuntimeError(err)
+              return out.strip()
+          def wait_for_lock(name, proc):
+              end = time.monotonic()+8
+              while time.monotonic()<end:
+                  if proc.poll() is not None:
+                      raise AssertionError("contender completed without waiting on advisory lock")
+                  if run("SELECT EXISTS(SELECT FROM pg_stat_activity WHERE application_name='"+name+"' AND wait_event_type='Lock' AND wait_event='advisory')") == "t":
+                      return
+                  time.sleep(.1)
+              raise AssertionError("contender did not reach advisory lock")
+          a = subprocess.Popen(cmd("feed_fixture_holder"), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+          lines = queue.Queue()
+          threading.Thread(target=lambda: [lines.put(line.strip()) for line in a.stdout], daemon=True).start()
+          def send(sql, marker):
+              a.stdin.write(sql + "\n\\echo " + marker + "\n")
+              a.stdin.flush()
+              result = []
+              while True:
+                  line = lines.get(timeout=10)
+                  if line == marker:
+                      return result
+                  result.append(line)
+          try:
+              run(f"""UPDATE hoopcheck_feed_media_cleanup.config SET capture_enabled=true,worker_enabled=true;
+              INSERT INTO storage.buckets VALUES('hoopfeed-private-images',false,'DISABLED');
+              INSERT INTO storage.objects VALUES('{object_id}','hoopfeed-private-images','{path}','fixture-v1',NULL,false,false);
+              INSERT INTO public.feed_posts VALUES('{post_id}','{owner}','discussion',NULL,'{ref}','[]',NULL);""")
+              # Uncommitted cross-Feed insert holds the reference lock; withdrawal must wait.
+              send(f"BEGIN; INSERT INTO public.fan_feed_posts VALUES(gen_random_uuid(),'{ref}',NULL);", "reference_held")
+              contender = start(f"DELETE FROM public.feed_posts WHERE id='{post_id}';", "feed_withdraw_contender")
+              wait_for_lock("feed_withdraw_contender", contender)
+              send("COMMIT;", "reference_committed")
+              finish(contender)
+              run(f"UPDATE {journal} SET captured_at=clock_timestamp()-interval '5 hours',not_before=clock_timestamp()-interval '1 hour' WHERE reference='{ref}';")
+              assert run(role+"SELECT public.hoopfeed_media_cleanup_claim() IS NULL;") == "t", "committed shared reference was not preserved"
+              run(f"DELETE FROM public.fan_feed_posts WHERE image_url='{ref}';")
+              # An owner lock (shared with account erasure) causes a claim to skip, not block.
+              send(f"BEGIN; SELECT pg_advisory_xact_lock(hashtextextended('{owner}',17001));", "owner_held")
+              assert run(role+"SELECT public.hoopfeed_media_cleanup_claim() IS NULL;") == "t", "owner lock bypass"
+              send("COMMIT;", "owner_released")
+              claim = json.loads(run(role+"SELECT public.hoopfeed_media_cleanup_claim();"))
+              assert claim["reference"] == ref and claim["objectId"] == object_id and claim["state"] == "claimed"
+              fence = claim["fence"]
+              # Two sessions with the same fence can never both issue a provider deletion.
+              issue = f"SELECT public.hoopfeed_media_cleanup_issue('{ref}','{fence}');"
+              assert send("BEGIN; "+role+issue, "first_issue") == ["t"]
+              contender = start(role+issue, "feed_issue_contender")
+              wait_for_lock("feed_issue_contender", contender)
+              send("COMMIT;", "issue_committed")
+              assert finish(contender) == "f", "duplicate provider issue accepted"
+              assert run(f"SELECT count(*) FROM {journal} WHERE state='issued' AND reference='{ref}';") == "1"
+              assert run(f"SELECT count(*) FROM storage.objects WHERE id='{object_id}';") == "1", "fixture issued a Storage mutation"
+              print("Concurrent shared-reference, owner lock and one-use issue checks passed")
+          finally:
+              a.terminate()
+              a.wait(timeout=10)
+          PY
+
 
       - name: Verify caller-bound HoopChat destinations in disposable PostgreSQL
         env:
