@@ -28,6 +28,7 @@ try {
   let responseStatus = 503;
   let posts = 0, uploads = 0, cleanup = 0;
   let allowReport = false;
+  let showFeedFixture = false;
   const tickets = [];
   let attachmentCommitted = false;
   const commentMedia = process.env.HOOPCHECK_COMMENT_MEDIA_BROWSER_FIXTURE === "true" ? createCommentMediaReplay({
@@ -70,7 +71,7 @@ try {
     if (url.pathname === "/auth/v1/user") data = user;
     if (url.pathname.endsWith("/profiles") && url.searchParams.has("id")) data = [{ id: uid, account_type: "player", display_name: "Fixture Player" }];
     if (url.pathname.endsWith("/get_current_user_admin_role")) data = null;
-    if (url.pathname.endsWith("/feed_posts")) data = url.searchParams.has("id") && !allowReport ? [] : [fixturePost];
+    if (url.pathname.endsWith("/feed_posts")) data = !showFeedFixture || (url.searchParams.has("id") && !allowReport) ? [] : [fixturePost];
     if (url.pathname.endsWith("/feed_post_comments")) {
       assert.equal(url.searchParams.get("post_id"), "eq." + postId);
       data = [{ id: commentId, post_id: postId, author_id: author, body: "Fixture comment", created_at: fixturePost.created_at }];
@@ -85,6 +86,21 @@ try {
     return route.fulfill({ headers, json: data });
   });
   await page.goto(baseURL + "/feed");
+  // The empty Feed card used to cover the bottom three media picker options.
+  await page.locator(".hc-feed-shared-empty").waitFor();
+  await page.locator(".hc-feed-slim-composer").click();
+  await page.getByRole("button", { name: "Media", exact: true }).click();
+  const picker = page.locator("#hc-feed-media-picker");
+  await picker.waitFor();
+  for (const id of ["hoopfeed-camera", "hoopfeed-video-camera", "hoopfeed-photo", "hoopfeed-video"]) {
+    // A trial click exercises browser hit-testing without opening a file chooser or uploading.
+    await picker.locator(`label[for="${id}"]`).click({trial:true,timeout:5000});
+  }
+  await page.getByRole("button", { name: "Media", exact: true }).click();
+  await page.getByRole("button", {name:"Close post composer",exact:true}).click();
+  assert.deepEqual([posts, uploads, cleanup], [0, 0, 0]);
+  showFeedFixture = true;
+  await page.reload();
   await page.locator(".hc-feed-slim-composer").click();
   const draft = page.locator("#hc-feed-composer-fields textarea");
   const publish = page.locator(".hc-feed-post-button");
