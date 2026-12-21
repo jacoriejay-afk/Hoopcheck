@@ -2,6 +2,8 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/story-protected-no-spend-20261221": false,
+      "ops/hoopstories-mux-smoke-20261221": false,
       "fix/story-mux-cleanup-20261221": false,
       "fix/story-mux-test-adapter-20261221": false,
       "fix/story-machine-moderation-boundary-20261221": false,

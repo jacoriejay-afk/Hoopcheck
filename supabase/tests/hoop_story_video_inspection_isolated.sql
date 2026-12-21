@@ -326,3 +326,33 @@ END$$;
 ROLLBACK;
 SELECT 'PASS isolated Story Mux cleanup witness, independent settlement, exact target and one-use burn';
 SELECT 'PASS isolated Story Mux test permit, exact run and cost, stage replay denial, independent stop and no publication';
+
+\ir ../candidates/hoop_story_mux_native_preflight_review_only.sql
+-- The earlier fixtures deliberately turned technical/review switches on and
+-- left synthetic jobs. Confirm the held proof reports that dirty test state,
+-- then restore only the disposable fixture switches (not any actual DB).
+BEGIN READ ONLY;
+SET ROLE hoopcheck_story_mux_preflight;
+DO $$DECLARE p jsonb;BEGIN
+ p:=hoopcheck_story_inspection.read_story_mux_held_preflight();
+ IF p->>'allOff' IS DISTINCT FROM 'false' OR p->>'noJobs' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Dirty Story fixture not held: %',p; END IF;
+END$$;
+RESET ROLE;
+ROLLBACK;
+UPDATE hoopcheck_story_inspection.config SET enabled=false;
+UPDATE hoopcheck_story_inspection.transcode_config SET enabled=false;
+UPDATE hoopcheck_story_inspection.review_config SET enabled=false;
+BEGIN READ ONLY;
+SET ROLE hoopcheck_story_mux_preflight;
+DO $$DECLARE p jsonb;BEGIN
+ p:=hoopcheck_story_inspection.read_story_mux_held_preflight();
+ IF p->>'state' IS DISTINCT FROM 'story_mux_held_no_spend' OR p->>'noPermits' IS DISTINCT FROM 'true' OR p->>'noBurns' IS DISTINCT FROM 'true' OR p->>'noCleanupAuthorizations' IS DISTINCT FROM 'true' OR p->>'allOff' IS DISTINCT FROM 'true' OR p->>'rolesSafe' IS DISTINCT FROM 'true' OR p->>'privilegesSafe' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Read-only Story proof mismatch: %',p;END IF;
+END$$;
+RESET ROLE;
+ROLLBACK;
+BEGIN;
+SET ROLE hoopcheck_story_mux_preflight;
+DO $$BEGIN IF hoopcheck_story_inspection.read_story_mux_held_preflight() IS NOT NULL THEN RAISE EXCEPTION 'Read-write capability accepted'; END IF;END$$;
+RESET ROLE;
+ROLLBACK;
+SELECT 'PASS isolated read-only Story protected capability';
