@@ -1,6 +1,6 @@
 import {test} from "node:test";import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";import {mkdtemp,readFile,rm} from "node:fs/promises";import {tmpdir} from "node:os";import {join} from "node:path";import {createHash} from "node:crypto";
-import {transcodeVideo,runStoryTranscode} from "./run-story-video-transcode.mjs";
+import {transcodeVideo,runStoryTranscode,verifyStoryOutput} from "./run-story-video-transcode.mjs";
 const id="11111111-1111-4111-8111-111111111111",owner="22222222-2222-4222-8222-222222222222",fence="33333333-3333-4333-8333-333333333333";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 function lease(bytes){const prefix="story-processed/"+owner+"/"+id+"/"+fence+"/";return {state:"leased",id,owner_id:owner,fence,object_id:id,version:"v1",object_path:"story-quarantine/"+owner+"/"+id+".mp4",content_type:"video/mp4",size_bytes:bytes.length,declared_duration_ms:1000,duration_ms:1000,audio:true,source_digest:hash(bytes),video_path:prefix+"video.mp4",thumbnail_path:prefix+"thumbnail.jpg"};}
@@ -21,4 +21,17 @@ test("fenced worker never publishes or approves, requires both uploads and match
  assert.deepEqual(stored.map(a=>a[0]),[j.video_path,j.thumbnail_path]);assert.equal(calls[1][0],"finish_story_video_transcode");assert.equal(calls[1][1].p_result.video_sha256,hash(output.encoded));
  calls.length=0;await assert.rejects(runStoryTranscode(client,async()=>bytes,async()=>{throw Error("upload failed")},async()=>output));assert.equal(calls.length,1);
  calls.length=0;await assert.rejects(runStoryTranscode(client,async()=>Buffer.from("bad"),async()=>{},async()=>output));assert.equal(calls.length,1);
+});
+
+test("fenced Storage output must read back byte-for-byte before technical acknowledgement",async()=>{
+ const bytes=Buffer.from("abc"),j=lease(bytes),out={encoded:Buffer.from("video"),thumbnail:Buffer.from([255,216,255,217])},calls=[];
+ const client={async rpc(n){calls.push(n);return {data:n==="claim_story_video_transcode"?j:true};}};
+ const transport=async(url,opts)=>{assert.equal(url.hostname,"127.0.0.1");assert.equal(opts.redirect,"error");const video=url.pathname.endsWith("video.mp4");return new Response(video?out.encoded:out.thumbnail,{headers:{"content-type":video?"video/mp4":"image/jpeg"}});};
+ const verify=(path,b,type)=>verifyStoryOutput("http://127.0.0.1:3000","fixture",path,b,type,transport);
+ assert.equal(await runStoryTranscode(client,async()=>bytes,verify,async()=>out),"ready");
+ assert.deepEqual(calls,["claim_story_video_transcode","finish_story_video_transcode"]);
+ calls.length=0;await assert.rejects(runStoryTranscode(client,async()=>bytes,(p,b,t)=>verifyStoryOutput("http://127.0.0.1:3000","fixture",p,b,t,async()=>new Response(Buffer.alloc(b.length),{headers:{"content-type":t}})),async()=>out),/readback mismatch/);
+ assert.deepEqual(calls,["claim_story_video_transcode"]);
+ await assert.rejects(verifyStoryOutput("http://127.0.0.1:3000","fixture",j.video_path,out.encoded,"video/mp4",async()=>new Response(Buffer.alloc(100),{headers:{"content-type":"video/mp4"}})),/length changed/);
+ await assert.rejects(verifyStoryOutput("http://127.0.0.1:3000","fixture",j.video_path,out.encoded,"image/jpeg",async()=>{throw Error("should not request");}),/Invalid output verification request/);
 });
