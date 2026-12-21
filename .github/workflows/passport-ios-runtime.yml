@@ -74,6 +74,25 @@ jobs:
         run: xcodebuild -version
       - name: Install mobile dependencies
         run: npm ci --no-audit
+      - name: Rehearse full Letter paper and separate printable inset
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/passport-markup-simulator-20261220' && inputs.passport_markup_experiment }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          root=Path('node_modules/expo-print')
+          source=root/'ios/ExpoPrintToFile.swift'
+          assert not root.is_symlink() and not source.is_symlink()
+          assert json.loads((root/'package.json').read_text())['version']=='15.0.8'
+          data=source.read_bytes()
+          assert hashlib.sha256(data).hexdigest()=='a0440b2223467152761e40d9d04d7c69464bd2c9cfaa92bf92c800c11a91e63e'
+          before=b'UIGraphicsBeginPDFContextToData(data, printableRect, nil)'
+          after=b'UIGraphicsBeginPDFContextToData(data, paperRect, nil)'
+          loop=b'for i in 0...renderer.numberOfPages - 1 {'
+          assert data.count(before)==1 and data.count(loop)==1
+          out=data.replace(before,after).replace(loop,b'for i in 0..<renderer.numberOfPages {')
+          source.write_bytes(out)
+          PY
       - name: Verify macOS image binaries and Expo tooling consumers
         run: node --test scripts/tooling-compatibility.test.mjs
       - name: Compile the real StoreKit core and exercise product policies
