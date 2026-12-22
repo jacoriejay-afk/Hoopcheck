@@ -7,9 +7,9 @@
 -- with the same names and signatures as production.
 begin;
 create schema auth;
-create role anon nologin;
-create role authenticated nologin;
-create role service_role nologin bypassrls;
+DO $$ BEGIN CREATE ROLE anon NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE authenticated NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE service_role NOLOGIN BYPASSRLS; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 create table auth.users (id uuid primary key);
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
@@ -45,8 +45,8 @@ create table hoopcheck_story_inspection.reviews (job_id uuid not null, fence uui
 create schema hoopcheck_reel_submission_private;
 create table hoopcheck_reel_submission_private.reviews (post_id uuid not null, fence uuid not null, source_sha256 text not null, asset_id text not null, playback_id text not null, moderation_id text not null, reviewer_id uuid, decision text not null, decided_at timestamptz not null default clock_timestamp(), revoked_at timestamptz, revoked_by uuid);
 
-\i supabase/migrations/20261222110000_moderation_retention_dispositions.sql
-\i supabase/migrations/20261222110100_security_log_retention.sql
+\ir ../migrations/20261222110000_moderation_retention_dispositions.sql
+\ir ../migrations/20261222110100_security_log_retention.sql
 
 -- Actors: moderator M, reporter R, reported user U.
 select set_config('test.uid', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', false);
