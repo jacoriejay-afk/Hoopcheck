@@ -5,6 +5,13 @@
 // It never loops and never retries: the reservation burns on claim, and an
 // unconfirmed outcome is HELD for human review, never replayed.
 //
+// The only RPC the binding calls is the one installed live in the isolated
+// project: hoopcheck_story_inspection
+// .claim_exact_storage_cleanup_reservation(p_run, p_revision, p_manifest,
+// p_claim). The approved run and revision come from this dispatch itself
+// (STORY_EXACT_CLEANUP_RUN_ID / STORY_EXACT_CLEANUP_REVISION, supplied by
+// the workflow from github.run_id / github.sha) and are bound by the claim.
+//
 // Deletion is Storage API only. The service-role credential exists only in
 // this process's environment (STORY_EXACT_CLEANUP_SERVICE_ROLE_KEY), is never
 // logged, and is accepted only against the exact isolated project origin;
@@ -30,18 +37,19 @@ const {
   EXACT_STORY_CLEANUP_MANIFEST_SHA256,
 } = await import(repositoryUrl);
 
-// Minimal Supabase-shaped admin surface over fetch: exactly the two
-// capabilities the tick and repository use (PostgREST RPC + Storage remove),
-// returning supabase-js-shaped { data, error } results.
+// Minimal Supabase-shaped admin surface over fetch: exactly the capabilities
+// the tick and repository use (schema-scoped PostgREST RPC for the single
+// live claim function, Storage API list + remove), returning supabase-js
+// shaped { data, error } results.
 function createFetchAdmin(baseUrl, serviceRoleKey) {
-  const headers = {
+  const baseHeaders = {
     apikey: serviceRoleKey,
     Authorization: `Bearer ${serviceRoleKey}`,
     "Content-Type": "application/json",
   };
-  async function call(url, init, signal) {
+  async function call(url, init, signal, extraHeaders = {}) {
     try {
-      const response = await fetch(url, { ...init, headers, signal });
+      const response = await fetch(url, { ...init, headers: { ...baseHeaders, ...extraHeaders }, signal });
       const text = await response.text();
       if (!response.ok) return { data: null, error: { message: `HTTP ${response.status}` } };
       return { data: text ? JSON.parse(text) : null, error: null };
@@ -49,19 +57,33 @@ function createFetchAdmin(baseUrl, serviceRoleKey) {
       return { data: null, error: { message: String(error) } };
     }
   }
+  function rpcWithProfile(profileHeaders) {
+    return (name, args) => ({
+      abortSignal: (signal) => call(`${baseUrl}/rest/v1/rpc/${name}`, {
+        method: "POST", body: JSON.stringify(args),
+      }, signal, profileHeaders),
+    });
+  }
   return {
-    rpc(name, args) {
-      return {
-        abortSignal: (signal) => call(`${baseUrl}/rest/v1/rpc/${name}`, {
-          method: "POST", body: JSON.stringify(args),
-        }, signal),
-      };
+    rpc: rpcWithProfile({}),
+    schema(name) {
+      // PostgREST selects a non-public schema for RPC via profile headers.
+      return { rpc: rpcWithProfile({ "Accept-Profile": name, "Content-Profile": name }) };
     },
     storage: {
       from(bucket) {
         return {
           remove: (paths) => call(`${baseUrl}/storage/v1/object/${bucket}`, {
             method: "DELETE", body: JSON.stringify({ prefixes: paths }),
+          }),
+          list: (prefix, options = {}) => call(`${baseUrl}/storage/v1/object/list/${bucket}`, {
+            method: "POST",
+            body: JSON.stringify({
+              prefix,
+              limit: options.limit ?? 100,
+              offset: options.offset ?? 0,
+              ...(options.search ? { search: options.search } : {}),
+            }),
           }),
         };
       },
@@ -75,8 +97,8 @@ if (failures.length) {
   process.exit(1);
 }
 
-// One adapter serves both consumers: the repository uses admin.rpc, the
-// tick uses admin.storage.
+// One adapter serves both consumers: the repository uses schema-scoped rpc
+// and storage list; the tick uses storage remove.
 const admin = createFetchAdmin(
   process.env.STORY_EXACT_CLEANUP_SUPABASE_URL,
   process.env.STORY_EXACT_CLEANUP_SERVICE_ROLE_KEY,
@@ -88,9 +110,14 @@ try {
     admin,
     manifestBytes,
     EXACT_STORY_CLEANUP_MANIFEST_SHA256,
+    {
+      run: process.env.STORY_EXACT_CLEANUP_RUN_ID,
+      revision: process.env.STORY_EXACT_CLEANUP_REVISION,
+    },
   );
 } catch (error) {
-  // Manifest hash/structure failures land here, before any network call.
+  // Manifest hash/structure and approval-shape failures land here, before
+  // any network call.
   console.error("HOLD " + String(error));
   process.exit(1);
 }
@@ -98,6 +125,14 @@ try {
 const tick = createStoryVideoCleanupTick(admin, repository, true);
 
 const outcome = await tick(AbortSignal.timeout(120_000));
-console.log(JSON.stringify({ outcome, manifest_sha256: EXACT_STORY_CLEANUP_MANIFEST_SHA256 }));
+// The receipt (present only on a completed, absence-verified cleanup) is
+// emitted with the outcome; the workflow archives it as the durable
+// execution receipt alongside the server-side burned claim record.
+console.log(JSON.stringify({
+  outcome,
+  manifest_sha256: EXACT_STORY_CLEANUP_MANIFEST_SHA256,
+  claim_id: repository.claimId,
+  receipt: repository.receipt,
+}));
 // completed/idle: done. unconfirmed: HELD — a human reviews; never replayed.
 process.exit(outcome === "unconfirmed" ? 2 : 0);
