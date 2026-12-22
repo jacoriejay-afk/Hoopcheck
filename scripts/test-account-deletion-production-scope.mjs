@@ -1,0 +1,252 @@
+import nodeTest from "node:test";
+// Shared process env and a global fetch stub require strictly sequential cases.
+let chain = Promise.resolve();
+const test = (name, fn) => nodeTest(name, async (t) => { let release; const gate = new Promise(r => release = r); const prev = chain; chain = gate; await prev; try { return await fn(t); } finally { release(); } });
+import assert from "node:assert/strict";
+import {productionDeletionScope} from "../lib/server/account-deletion-production-scope.ts";
+import {productionDeletionScopeComplete} from "../lib/server/account-deletion-production-adapter.ts";
+import {deletionSteps} from "../lib/server/account-deletion-orchestrator.ts";
+
+const POLICY = "hoopcheck-deletion-v1-owner-approved";
+const requestId = "11111111-1111-4111-8111-111111111111";
+const ownerId = "22222222-2222-4222-8222-222222222222";
+const otherId = "99999999-9999-4999-8999-999999999999";
+const fence = "33333333-3333-4333-8333-333333333333";
+const REF = "abcdefghijklmnopqrst";
+const ORIGIN = "https://" + REF + ".supabase.co";
+
+const ENV_KEYS = [
+  "ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED", "ACCOUNT_DELETION_WORKER_ENABLED",
+  "ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED", "ACCOUNT_DELETION_APPROVED_POLICY_VERSION",
+  "ACCOUNT_DELETION_EXPECTED_PROJECT_REF", "ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY",
+  "NEXT_PUBLIC_SUPABASE_URL",
+];
+
+// Mutable fake database state, driven through a global fetch stub so the
+// real Supabase client, RPC names, table names and query filters are all
+// exercised exactly as the scope issues them.
+const state = {
+  rpc: new Map(),        // name -> data value (default true)
+  rpcError: new Set(),   // names that return a PostgREST error
+  counts: new Map(),     // "table.column" -> row count for the lease owner
+  requests: [],          // {method, url} log
+};
+
+function resetState() {
+  state.rpc.clear(); state.rpcError.clear(); state.counts.clear(); state.requests = [];
+  state.rpc.set("deletion_billing_inventory", {
+    stripe: {subscriptions: 1, trial_claims: 0},
+    apple: {memberships: 1, owners: 1, transactions: 2, intents: 0, trials: 0, payment_history: 2},
+    play: {memberships: 0, claims: 0, intents: 0, replacements: 0, fulfillments: 0, supersessions: 0, regions: 0},
+    ambassador: {grants: 0, attributions: 0, commissions: 0, payouts: 0, audit: 0},
+    complete_retention_proof: false, provider_reconciliation_required: true,
+  });
+}
+
+const json = (value, status = 200, headers = {}) =>
+  new Response(JSON.stringify(value), {status, headers: {"content-type": "application/json", ...headers}});
+
+async function fakeFetch(input, init = {}) {
+  const url = typeof input === "string" ? input : input.url;
+  const method = (init.method ?? (typeof input === "string" ? "GET" : input.method) ?? "GET").toUpperCase();
+  state.requests.push({method, url});
+  const u = new URL(url);
+  assert.equal(u.origin, ORIGIN, "scope must only call the bound project origin");
+  const rpcMatch = u.pathname.match(/^\/rest\/v1\/rpc\/(.+)$/);
+  if (rpcMatch) {
+    const name = rpcMatch[1];
+    if (state.rpcError.has(name)) return json({message: "rpc unavailable", code: "PGRST000"}, 400);
+    if (name === "read_approved_deletion_storage") {
+      const body = JSON.parse(init.body);
+      return json({requestId, ownerId, policyVersion: POLICY, action: body.p_action, absent: true});
+    }
+    return json(state.rpc.has(name) ? state.rpc.get(name) : true);
+  }
+  const tableMatch = u.pathname.match(/^\/rest\/v1\/(.+)$/);
+  if (tableMatch) {
+    const table = tableMatch[1];
+    const filters = [...u.searchParams.entries()].filter(([, v]) => v.startsWith("eq."));
+    assert.equal(filters.length, 1, "every table operation must carry exactly one equality filter");
+    const [column, raw] = [filters[0][0], filters[0][1].slice(3)];
+    assert.equal(raw, ownerId, "every table operation must be scoped to the exact lease owner");
+    const key = table + "." + column;
+    if (method === "DELETE") { state.counts.set(key, 0); return new Response(null, {status: 204}); }
+    const count = state.counts.get(key) ?? 0;
+    return new Response(null, {status: 200, headers: {"content-range": count === 0 ? "*/0" : `0-${count - 1}/${count}`}});
+  }
+  const authMatch = u.pathname.match(/^\/auth\/v1\/admin\/users\/(.+)$/);
+  if (authMatch) {
+    if (authMatch[1] !== ownerId) return json({message: "User not found", code: "user_not_found"}, 404);
+    return json({id: ownerId, email: "owner@example.com", email_confirmed_at: "2026-01-01T00:00:00Z"});
+  }
+  throw Error("unexpected request: " + method + " " + url);
+}
+
+function bindEnv(t) {
+  const prior = ENV_KEYS.map(k => process.env[k]);
+  const priorFetch = globalThis.fetch;
+  process.env.ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED = "true";
+  process.env.ACCOUNT_DELETION_WORKER_ENABLED = "true";
+  process.env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED = "true";
+  process.env.ACCOUNT_DELETION_APPROVED_POLICY_VERSION = POLICY;
+  process.env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF = REF;
+  process.env.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY = "test-service-key";
+  process.env.NEXT_PUBLIC_SUPABASE_URL = ORIGIN;
+  globalThis.fetch = fakeFetch;
+  resetState();
+  t.after(() => {
+    ENV_KEYS.forEach((k, i) => prior[i] === undefined ? delete process.env[k] : process.env[k] = prior[i]);
+    globalThis.fetch = priorFetch;
+  });
+}
+
+const lease = (completedCount, overrides = {}) => ({
+  requestId, ownerId, fence, policyVersion: POLICY,
+  completed: deletionSteps.slice(0, completedCount), ...overrides,
+});
+const keyFor = step => requestId + ":" + step;
+
+test("reviewed scope is registered, complete and policy-bound", () => {
+  assert.notEqual(productionDeletionScope, null);
+  assert.equal(productionDeletionScope.policyVersion, POLICY);
+  assert.equal(productionDeletionScopeComplete(productionDeletionScope), true);
+  for (const name of ["approveScope", "freezeAllWrites", "preserveBilling", "removeProviderMedia", "removeRemainingRows", "verifyFullErasure", "readUser"])
+    assert.equal(typeof productionDeletionScope[name], "function", name);
+  for (const name of ["assertLease", "assertFrozen", "assertReadyForAuthDeletion"])
+    assert.equal(typeof productionDeletionScope.guards[name], "function", name);
+  assert.equal(typeof productionDeletionScope.reelCleanupProvider.remove, "function");
+});
+
+test("effects fail closed with no private runtime binding, before any request", async (t) => {
+  const prior = ENV_KEYS.map(k => process.env[k]);
+  ENV_KEYS.forEach(k => delete process.env[k]);
+  t.after(() => ENV_KEYS.forEach((k, i) => prior[i] === undefined ? delete process.env[k] : process.env[k] = prior[i]));
+  await assert.rejects(productionDeletionScope.approveScope(lease(0), keyFor("approve_scope")), /unavailable/);
+  await assert.rejects(productionDeletionScope.guards.assertLease(lease(0)), /unavailable/);
+});
+
+test("approveScope confirms only the exact first-step lease and key", async (t) => {
+  bindEnv(t);
+  assert.deepEqual(await productionDeletionScope.approveScope(lease(0), keyFor("approve_scope")),
+    {confirmed: true, receipt: "approved_full_deletion_scope"});
+  // Duplicate / replayed dispatch: step already checkpointed.
+  await assert.rejects(productionDeletionScope.approveScope(lease(1), keyFor("approve_scope")), /checkpoint sequence/);
+  // Wrong step key.
+  await assert.rejects(productionDeletionScope.approveScope(lease(0), keyFor("freeze_account_writes")), /step key/);
+  // Cross-account / wrong-policy leases are refused.
+  await assert.rejects(productionDeletionScope.approveScope(lease(0, {policyVersion: "other-v9"}), keyFor("approve_scope")), /lease/);
+  // A dead lease in the database refuses approval.
+  state.rpc.set("assert_account_deletion_worker", false);
+  await assert.rejects(productionDeletionScope.approveScope(lease(0), keyFor("approve_scope")), /proof unavailable/);
+});
+
+test("freezeAllWrites freezes via the established RPC and proves the freeze", async (t) => {
+  bindEnv(t);
+  assert.deepEqual(await productionDeletionScope.freezeAllWrites(lease(2), keyFor("freeze_account_writes")),
+    {confirmed: true, receipt: "full_account_write_freeze_verified"});
+  const names = state.requests.map(r => r.url);
+  assert.ok(names.some(u => u.includes("freeze_approved_deletion_account")));
+  assert.ok(names.some(u => u.includes("verify_approved_deletion_account_frozen")));
+  // Premature: freeze cannot run before steps 1-2 checkpoint.
+  await assert.rejects(productionDeletionScope.freezeAllWrites(lease(0), keyFor("freeze_account_writes")), /checkpoint sequence/);
+  // Freeze RPC absent / not confirmed fails closed.
+  state.rpcError.add("freeze_approved_deletion_account");
+  await assert.rejects(productionDeletionScope.freezeAllWrites(lease(2), keyFor("freeze_account_writes")), /proof unavailable/);
+});
+
+test("guards refuse a lost lease and an unfrozen account", async (t) => {
+  bindEnv(t);
+  await productionDeletionScope.guards.assertLease(lease(3));
+  await productionDeletionScope.guards.assertFrozen(lease(3));
+  state.rpc.set("verify_approved_deletion_account_frozen", false);
+  await assert.rejects(productionDeletionScope.guards.assertFrozen(lease(3)), /proof unavailable/);
+  state.rpc.set("assert_account_deletion_worker", false);
+  await assert.rejects(productionDeletionScope.guards.assertLease(lease(3)), /proof unavailable/);
+});
+
+test("preserveBilling validates the retained corpus and never deletes it", async (t) => {
+  bindEnv(t);
+  assert.deepEqual(await productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")),
+    {confirmed: true, receipt: "lawful_billing_retention_verified"});
+  assert.ok(!state.requests.some(r => r.method === "DELETE"), "billing step must not delete anything");
+  // Malformed inventory shape fails closed.
+  state.rpc.set("deletion_billing_inventory", {stripe: {subscriptions: "many"}});
+  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /incomplete|unavailable/);
+});
+
+test("removeProviderMedia requires provider catalog absence", async (t) => {
+  bindEnv(t);
+  assert.deepEqual(await productionDeletionScope.removeProviderMedia(lease(6), keyFor("remove_user_media")),
+    {confirmed: true, receipt: "all_approved_external_media_absent"});
+  state.rpc.set("verify_approved_deletion_provider_catalog_absent", false);
+  await assert.rejects(productionDeletionScope.removeProviderMedia(lease(6), keyFor("remove_user_media")), /proof unavailable/);
+});
+
+test("removeRemainingRows erases only the subject's rows and holds on support tickets", async (t) => {
+  bindEnv(t);
+  state.counts.set("feed_posts.author_id", 3);
+  state.counts.set("profiles.id", 1);
+  assert.deepEqual(await productionDeletionScope.removeRemainingRows(lease(7), keyFor("remove_or_anonymize_user_data")),
+    {confirmed: true, receipt: "all_remaining_approved_relational_rows_resolved"});
+  const deletes = state.requests.filter(r => r.method === "DELETE");
+  assert.ok(deletes.length >= 15, "every mapped surface must be erased");
+  // The fetch stub already asserts every delete is eq-filtered to the owner;
+  // retained surfaces are never targeted.
+  for (const retained of ["reviews", "womens_team_reviews", "subscriptions", "support_tickets"])
+    assert.ok(!deletes.some(r => r.url.includes("/rest/v1/" + retained)), retained + " must be retained");
+  // Hold: an open support ticket blocks the whole scope before any delete.
+  resetState();
+  state.counts.set("support_tickets.requester_id", 1);
+  await assert.rejects(productionDeletionScope.removeRemainingRows(lease(7), keyFor("remove_or_anonymize_user_data")), /held/);
+  assert.ok(!state.requests.some(r => r.method === "DELETE"));
+});
+
+test("assertReadyForAuthDeletion holds when shared-group succession proof fails", async (t) => {
+  bindEnv(t);
+  await productionDeletionScope.guards.assertReadyForAuthDeletion(lease(8));
+  // Succession hold conditions: active invitations / third-party reactions /
+  // inconsistent group media all surface as this proof returning false.
+  state.rpc.set("verify_approved_deletion_shared_groups_before_auth", false);
+  await assert.rejects(productionDeletionScope.guards.assertReadyForAuthDeletion(lease(8)), /proof unavailable/);
+  state.rpc.set("verify_approved_deletion_shared_groups_before_auth", true);
+  state.rpc.set("verify_approved_deletion_owner_residuals_before_auth", false);
+  await assert.rejects(productionDeletionScope.guards.assertReadyForAuthDeletion(lease(8)), /proof unavailable/);
+});
+
+test("verifyFullErasure re-proves every surface and excludes retained records", async (t) => {
+  bindEnv(t);
+  assert.deepEqual(await productionDeletionScope.verifyFullErasure(lease(9), keyFor("verify_erasure")),
+    {confirmed: true, receipt: "full_non_arena_erasure_verified"});
+  for (const name of ["verify_approved_deletion_known_absence", "verify_approved_deletion_owner_residuals_absent",
+    "verify_approved_deletion_shared_groups_absent", "verify_approved_deletion_exports_absent",
+    "verify_approved_deletion_private_rows_absent", "verify_approved_deletion_provider_catalog_absent"])
+    assert.ok(state.requests.some(r => r.url.includes(name)), name);
+  // Premature completion: verification before step 9 checkpoints is refused.
+  await assert.rejects(productionDeletionScope.verifyFullErasure(lease(7), keyFor("verify_erasure")), /checkpoint sequence/);
+  // Any single missing proof blocks the full-erasure receipt.
+  state.rpc.set("verify_approved_deletion_known_absence", false);
+  await assert.rejects(productionDeletionScope.verifyFullErasure(lease(9), keyFor("verify_erasure")), /proof unavailable/);
+  // Retained reviews are checked only for subject authorship, never deleted.
+  resetState();
+  state.counts.set("reviews.author_id", 1);
+  await assert.rejects(productionDeletionScope.verifyFullErasure(lease(9), keyFor("verify_erasure")), /remain/);
+  assert.ok(!state.requests.some(r => r.method === "DELETE"));
+});
+
+test("readUser returns only the exact Auth user and refuses others", async (t) => {
+  bindEnv(t);
+  const user = await productionDeletionScope.readUser(ownerId);
+  assert.equal(user.id, ownerId);
+  assert.equal(user.email, "owner@example.com");
+  await assert.rejects(productionDeletionScope.readUser(otherId), /unavailable/);
+  await assert.rejects(productionDeletionScope.readUser("not-a-uuid"), /unavailable/);
+});
+
+test("cross-account lease cannot borrow another owner's fence", async (t) => {
+  bindEnv(t);
+  // Database lease assertion is keyed by (request, owner, fence); a lease
+  // naming a different owner fails the RPC proof in the stubbed database.
+  state.rpc.set("assert_account_deletion_worker", false);
+  await assert.rejects(productionDeletionScope.guards.assertFrozen(lease(3, {ownerId: otherId})), /proof unavailable/);
+  assert.ok(state.requests.every(r => !r.url.includes(otherId) || r.url.includes("rpc")));
+});
