@@ -12,16 +12,16 @@ create function auth.uid() returns uuid language sql stable as $$ select null::u
 create table public.admin_roles(user_id uuid, role text);
 grant usage on schema auth to authenticated;
 grant select on public.admin_roles to authenticated;
-\i supabase/migrations/20261106190000_add_account_deletion_requests.sql
+\ir ../migrations/20261106190000_add_account_deletion_requests.sql
 create schema hoopcheck_deletion_private;
-\i supabase/candidates/appstore_deletion_worker_state.sql
+\ir ../candidates/appstore_deletion_worker_state.sql
 create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz);
 create table auth.sessions(user_id uuid not null);
 create table auth.refresh_tokens(user_id text not null);
-\i supabase/candidates/appstore_deletion_completion_delivery.sql
-\i supabase/migrations/20261222100000_deletion_finalization_fence.sql
-\i supabase/migrations/20261222100100_deletion_completion_receipt_retention.sql
-\i supabase/migrations/20261222110200_deletion_completion_receipt_writer.sql
+\ir ../candidates/appstore_deletion_completion_delivery.sql
+\ir ../migrations/20261222100000_deletion_finalization_fence.sql
+\ir ../migrations/20261222100100_deletion_completion_receipt_retention.sql
+\ir ../migrations/20261222110200_deletion_completion_receipt_writer.sql
 
 insert into public.account_deletion_requests(id, user_id, scheduled_for, status) values
 ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', now() - interval '1 hour', 'processing');
