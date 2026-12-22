@@ -17,6 +17,10 @@ test("other profiles never disclose following and ambiguous follower zero",()=>{
 test("unavailable results are omitted",()=>{
   assert.deepEqual(profileCountRows({posts:null,followers:null,following:null},true),[]);
 });
+test("a count of one takes the singular label",()=>{
+  assert.deepEqual(profileCountRows({posts:1,followers:1,following:1},true),[{label:"Post",value:1},{label:"Follower",value:1},{label:"Following",value:1}]);
+  assert.deepEqual(profileCountRows({posts:2,followers:2,following:2},true),[{label:"Posts",value:2},{label:"Followers",value:2},{label:"Following",value:2}]);
+});
 
 test("profile highlights accept only approved, pinned, nonexpiring posts for the exact profile",()=>{
  const profile="11111111-1111-4111-8111-111111111111",id="22222222-2222-4222-8222-222222222222";
