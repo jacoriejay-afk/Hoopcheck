@@ -29,7 +29,7 @@
 //      armed binding and the authorization has not expired. true means
 //      "claimed" and nothing more.
 //   3. READBACK — read_exact_storage_cleanup_reservation(p_manifest,
-//      p_claim) is a separately reviewed, authenticated (service-role)
+//      p_claim) is a separately reviewed, authenticated (protected OIDC relay)
 //      read of the claimed reservation and its prerequisite evidence. The
 //      readback evidence — and only the readback evidence — authorizes
 //      deletion. It is re-read at every lease/freeze boundary the tick
@@ -47,14 +47,16 @@
 //      consumed reservation alone: without the absence proof and the
 //      persisted receipt, the outcome is unconfirmed and HELD.
 //
+// These four function names are internal adapter keys, never direct PostgREST
+// calls: the hosted worker forwards them to the reviewed OIDC relay. The old
+// DB claim stays postgres-only; the relay calls the pinned wrapper.
 // The review-only candidate
 // supabase/candidates/hoop_story_exact_storage_cleanup_reservation_review_only.sql
-// carries the source representation of this contract: Part A is the
-// owner-verified claim (boolean, arming binding, three-state lifecycle);
-// the arm/readback/complete companions are represented there as the
-// contract this binding implements against. If the live definitions differ
-// from this binding's expectations in name or shape, the live definitions
-// govern and the binding fails closed until reconciled — every step above
+// carries the source-only parked singleton reconciliation and narrow relay
+// bindings. The installed postgres-only claim remains unchanged. The dormant
+// candidate does not release the prepared-only CHECK; an exact operator-pinned,
+// independently reviewed protected run is required. If definitions diverge,
+// the boundary fails closed until reconciled — every step above
 // stops before any deletion, and the claim boolean alone can never
 // authorize one.
 //
@@ -316,7 +318,7 @@ export function createExactStoryCleanupRepository(
     return value as unknown as ReservationRow;
   }
 
-  // The authenticated readback: a fresh, service-role read of the claimed
+  // The authenticated readback: a fresh, protected-relay read of the claimed
   // reservation, separate from the claim. Called at claim time and again
   // at every lease/freeze boundary, so prerequisite evidence is live at
   // each removal. Any failure throws: absence of evidence is never a pass.
@@ -494,7 +496,7 @@ export function createExactStoryCleanupRepository(
   };
 }
 
-// Worker process contract. The service-role credential exists only in the
+// Worker process contract. The Storage-only service-role credential exists only in the
 // worker's own environment, is never logged, and is accepted only when the
 // target is the exact isolated project origin. The production origin is
 // rejected explicitly, and any hosted/production process marker refuses.
