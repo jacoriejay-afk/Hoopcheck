@@ -263,7 +263,7 @@ jobs:
       github.run_attempt == '1'
     runs-on: ubuntu-24.04
     environment: hoopcheck-reel-fresh-storage-stage
-    timeout-minutes: 7
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
@@ -289,6 +289,11 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Verify local fixture and media tools before using any secret
         run: |
+          set -eu
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
           command -v ffmpeg
           command -v ffprobe
           node ops/hoopreels-mux-smoke/fresh-storage-stage/verify-local-fixture.mjs

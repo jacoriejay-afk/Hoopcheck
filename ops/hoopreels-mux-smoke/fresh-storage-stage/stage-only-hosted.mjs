@@ -15,11 +15,12 @@ async function bounded(response,url,cap=8192){
  try{for(;;){const x=await rd.read();if(x.done)break;n+=x.value.byteLength;if(n>cap)throw held();chunks.push(x.value)}return JSON.parse(Buffer.concat(chunks).toString('utf8'))}
  finally{await rd.cancel().catch(()=>{});rd.releaseLock()}
 }
-async function githubToken(){
+async function githubToken(timeoutMs=12000){
+ if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>12000)throw held();
  const u=new URL(E.ACTIONS_ID_TOKEN_REQUEST_URL);
  if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||u.searchParams.has('audience')||!/^(?:[a-z0-9-]+\.)+actions\.githubusercontent\.com$/.test(u.hostname)||!/^[-A-Za-z0-9_.]{8,10000}$/.test(E.ACTIONS_ID_TOKEN_REQUEST_TOKEN??''))throw held();
  u.searchParams.set('audience','urn:hoopcheck:build32:reel-fresh-storage-stage');
- const r=await fetch(u.href,{headers:{Authorization:'Bearer '+E.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
+ const r=await fetch(u.href,{headers:{Authorization:'Bearer '+E.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(timeoutMs)});
  if(r.status!==200)throw held();const token=await bounded(r,u.href,12000);
  if(!jwt.test(token?.value??'')||token.value.length>10000)throw held();return token.value;
 }
@@ -43,22 +44,46 @@ async function pollHeldStagePin(read,clock,nap,maxMs){
  const end=clock()+maxMs;
  for(;;){
   const left=Math.floor(end-clock());if(left<=0)throw held();
-  const v=await read(Math.min(12000,left));
-  // Network, malformed/other HTTP status, OIDC acquisition and all exceptions
-  // are fatal. No retry of uncertain transport and no mutation in this loop.
+  const v=await read(left);
+  // Only explicit held response allows another read. Any network, malformed
+  // response, other HTTP status or token acquisition exception is fatal.
   if(v!==awaitingPin)return v;
   const remaining=Math.floor(end-clock());if(remaining<=0)throw held();
   await nap(Math.min(3000,remaining));
  }
 }
+function makeReadinessReader({mint,brokerRead,clock,wall,decode}){
+ let token=null,refreshAfter=0,tokenSafeUntil=0;
+ return async remaining=>{
+  const readDeadline=clock()+remaining;
+  const left=()=>Math.floor(readDeadline-clock());
+  if(!token||clock()>=refreshAfter){
+   // New issuance on a scheduled interval only, never a retry of a failed
+   // acquisition or a mutation. The old token is discarded immediately.
+   token=null;
+   const budget=Math.min(12000,left());if(budget<1)throw held();
+   const fresh=await mint(budget),claims=decode(fresh),observedWall=wall();
+   if(!Number.isSafeInteger(claims.iat)||!Number.isSafeInteger(claims.exp)||claims.iat*1000>observedWall+5000||claims.iat*1000<observedWall-20000)throw held();
+   const usable=Math.floor(Math.min(75000,claims.iat*1000+90000-observedWall,claims.exp*1000-10000-observedWall));
+   if(usable<1000)throw held();
+   const safe=Math.floor(Math.min(claims.iat*1000+115000-observedWall,claims.exp*1000-5000-observedWall));
+   if(safe<usable)throw held();
+   token=fresh;refreshAfter=clock()+usable;tokenSafeUntil=clock()+safe;
+  }
+  const budget=Math.min(12000,left(),Math.floor(tokenSafeUntil-clock()));if(budget<1)throw held();
+  return brokerRead(token,budget);
+ };
+}
 async function waitForHeldStagePin(){
- // One fresh GitHub OIDC issuance; never refresh or reacquire on failure.
- // The broker's maxTokenAge is 120 seconds; keep a five-second safety margin.
- const token=await githubToken(),claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
- if(!Number.isSafeInteger(claims.iat)||!Number.isSafeInteger(claims.exp))throw held();
- const wall=Date.now(),budget=Math.floor(Math.min(120000,claims.iat*1000+115000-wall,claims.exp*1000-5000-wall));
- if(budget<1000||budget>120000)throw held();
- return pollHeldStagePin(timeoutMs=>call('read-held-stage-pin',{},Object.freeze({token,timeoutMs})),()=>performance.now(),ms=>new Promise(resolve=>setTimeout(resolve,ms)),budget);
+ // No Supabase session, pin claim, or provider/Storage operation during wait.
+ // Safe readiness marker is deliberately free of IDs/credentials or pin data.
+ console.log('Awaiting exact reviewed Test stage pin; no mutations started');
+ const clock=()=>performance.now(),read=makeReadinessReader({
+  mint:githubToken,
+  brokerRead:(token,timeoutMs)=>call('read-held-stage-pin',{},Object.freeze({token,timeoutMs})),
+  clock,wall:()=>Date.now(),decode:token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'))
+ });
+ return pollHeldStagePin(read,clock,ms=>new Promise(resolve=>setTimeout(resolve,ms)),240000);
 }
 const attempted=new Set();
 async function mutate(op,args){if(attempted.has(op))throw held();attempted.add(op);return call(op,args)}
