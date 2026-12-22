@@ -1,15 +1,15 @@
-name: Story Mux protected cleanup Test
+name: Story Mux audio protected cleanup Test
 on:
   workflow_dispatch:
 permissions:
   contents: read
   id-token: write
 concurrency:
-  group: story-mux-cleanup-once
+  group: story-mux-audio-cleanup-once
   cancel-in-progress: false
 jobs:
   protected-story-cleanup-once:
-    if: github.ref == 'refs/heads/ops/hoopstories-mux-cleanup-20261221' && github.actor_id == '336123767' && github.repository_id == '1398296057' && github.run_attempt == '1'
+    if: github.ref == 'refs/heads/ops/hoopstories-mux-audio-test-20261222' && github.actor_id == '336123767' && github.repository_id == '1398296057' && github.run_attempt == '1'
     environment: hoopcheck-story-mux-cleanup-once
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -21,4 +21,4 @@ jobs:
         with:
           node-version: 22
       - name: Run one isolated Story Mux cleanup
-        run: node ops/hoopstories-mux-smoke/hosted-cleanup.mjs
+        run: node ops/hoopstories-mux-audio-smoke/hosted-cleanup.mjs

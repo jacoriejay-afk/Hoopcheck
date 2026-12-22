@@ -1,15 +1,15 @@
-name: Story Mux protected paid Test
+name: Story Mux audio protected paid Test
 on:
   workflow_dispatch:
 permissions:
   contents: read
   id-token: write
 concurrency:
-  group: story-mux-paid-once
+  group: story-mux-audio-paid-once
   cancel-in-progress: false
 jobs:
   protected-story-paid-smoke:
-    if: github.ref == 'refs/heads/ops/hoopstories-mux-paid-smoke-20261221' && github.actor_id == '336123767' && github.repository_id == '1398296057' && github.run_attempt == '1'
+    if: github.ref == 'refs/heads/ops/hoopstories-mux-audio-test-20261222' && github.actor_id == '336123767' && github.repository_id == '1398296057' && github.run_attempt == '1'
     environment: hoopcheck-story-mux-paid-smoke
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -26,11 +26,11 @@ jobs:
           sudo apt-get install -y ffmpeg
       - name: Run one isolated Story Mux test
         env:
-          HOOPCHECK_STORY_MUX_TEST_ENABLED: ${{ vars.HOOPCHECK_STORY_MUX_TEST_ENABLED }}
-          HOOPCHECK_STORY_MUX_TEST_COST_APPROVED: ${{ vars.HOOPCHECK_STORY_MUX_TEST_COST_APPROVED }}
+          HOOPCHECK_STORY_MUX_TEST_ENABLED: ${{ vars.HOOPCHECK_STORY_MUX_AUDIO_TEST_ENABLED }}
+          HOOPCHECK_STORY_MUX_TEST_COST_APPROVED: ${{ vars.HOOPCHECK_STORY_MUX_AUDIO_TEST_COST_APPROVED }}
           HOOPCHECK_STORY_MUX_TEST_UPLOAD_HOSTS: ${{ vars.HOOPCHECK_STORY_MUX_TEST_UPLOAD_HOSTS }}
           HOOPCHECK_STORY_MUX_TEST_TOKEN_ID: ${{ secrets.HOOPCHECK_STORY_MUX_TEST_TOKEN_ID }}
           HOOPCHECK_STORY_MUX_TEST_TOKEN_SECRET: ${{ secrets.HOOPCHECK_STORY_MUX_TEST_TOKEN_SECRET }}
           HOOPCHECK_STORY_MUX_TEST_SIGNING_KEY_ID: ${{ secrets.HOOPCHECK_STORY_MUX_TEST_SIGNING_KEY_ID }}
           HOOPCHECK_STORY_MUX_TEST_SIGNING_PRIVATE_KEY: ${{ secrets.HOOPCHECK_STORY_MUX_TEST_SIGNING_PRIVATE_KEY }}
-        run: node ops/hoopstories-mux-smoke/hosted-paid.mjs
+        run: node ops/hoopstories-mux-audio-smoke/hosted-paid.mjs

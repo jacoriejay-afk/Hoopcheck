@@ -2,7 +2,7 @@
 // workflow, one-use native permit, exact synthetic fixture and cleanup plan
 // are required. No Mux credentials, arbitrary SQL or production connection.
 const repo='jacoriejay-afk/Hoopcheck',actor='336123767',repository='1398296057';
-const ref='refs/heads/ops/hoopstories-mux-audio-test-20261222',workflow='.github/workflows/story-mux-audio-paid-smoke.yml';
+const ref='refs/heads/ops/hoopstories-mux-audio-test-20261222',workflow='.github/workflows/story-mux-paid-smoke.yml';
 const environment='hoopcheck-story-mux-paid-smoke',issuer='https://token.actions.githubusercontent.com',audience='urn:hoopcheck:build32:story-mux-audio-paid-once';
 const project='oibsppyngtbfaitlxlvl';
 const numeric=x=>typeof x==='string'&&/^[1-9][0-9]{0,19}$/.test(x);
@@ -137,4 +137,4 @@ function exactStoryReview({fetcher=fetch,audit=()=>{}}={},target){
 }
 
 export const exactStoryPaidReview=options=>exactStoryReview(options,{ref,workflow,environment,job:'protected-story-paid-smoke',step:'Run one isolated Story Mux test'});
-export const exactStoryCleanupReview=options=>exactStoryReview(options,{ref:'refs/heads/ops/hoopstories-mux-audio-test-20261222',workflow:'.github/workflows/story-mux-audio-cleanup-once.yml',environment:'hoopcheck-story-mux-cleanup-once',job:'protected-story-cleanup-once',step:'Run one isolated Story Mux cleanup'});
+export const exactStoryCleanupReview=options=>exactStoryReview(options,{ref:'refs/heads/ops/hoopstories-mux-audio-test-20261222',workflow:'.github/workflows/story-mux-cleanup-once.yml',environment:'hoopcheck-story-mux-cleanup-once',job:'protected-story-cleanup-once',step:'Run one isolated Story Mux cleanup'});

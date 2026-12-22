@@ -9,7 +9,7 @@ const brokerUrl='https://oibsppyngtbfaitlxlvl.supabase.co/functions/v1/story-mux
 const audience='urn:hoopcheck:build32:story-mux-audio-paid-once';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,id=/^[A-Za-z0-9_-]{8,120}$/;
 function assertRunner(){
- if(e.GITHUB_ACTIONS!=='true'||e.RUNNER_ENVIRONMENT!=='github-hosted'||e.GITHUB_EVENT_NAME!=='workflow_dispatch'||e.GITHUB_REPOSITORY!==repo||e.GITHUB_REPOSITORY_ID!=='1398296057'||e.GITHUB_REPOSITORY_OWNER_ID!=='336123767'||e.GITHUB_ACTOR_ID!=='336123767'||e.GITHUB_REF!==ref||e.GITHUB_WORKFLOW_REF!==repo+'/.github/workflows/story-mux-audio-paid-smoke.yml@'+ref||! /^[a-f0-9]{40}$/.test(e.GITHUB_SHA??'')||e.GITHUB_WORKFLOW_SHA!==e.GITHUB_SHA||e.GITHUB_RUN_ATTEMPT!=='1')throw reject();
+ if(e.GITHUB_ACTIONS!=='true'||e.RUNNER_ENVIRONMENT!=='github-hosted'||e.GITHUB_EVENT_NAME!=='workflow_dispatch'||e.GITHUB_REPOSITORY!==repo||e.GITHUB_REPOSITORY_ID!=='1398296057'||e.GITHUB_REPOSITORY_OWNER_ID!=='336123767'||e.GITHUB_ACTOR_ID!=='336123767'||e.GITHUB_REF!==ref||e.GITHUB_WORKFLOW_REF!==repo+'/.github/workflows/story-mux-paid-smoke.yml@'+ref||! /^[a-f0-9]{40}$/.test(e.GITHUB_SHA??'')||e.GITHUB_WORKFLOW_SHA!==e.GITHUB_SHA||e.GITHUB_RUN_ATTEMPT!=='1')throw reject();
 }
 async function read(r,url,cap,type){
  if(r.status!==200||r.url!==url||r.redirected||!r.body||(r.headers.get('content-type')??'').split(';')[0]!==type){void r.body?.cancel().catch(()=>{});throw reject();}
