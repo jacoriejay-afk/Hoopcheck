@@ -1,41 +1,85 @@
+# One-shot dispatch for the isolated exact Story Storage cleanup reservation.
+# Owner-dispatched only (workflow_dispatch, EXACT confirmation required),
+# inside the protected GitHub environment "hoopcheck-story-exact-cleanup-once",
+# whose single secret (HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY) is the ISOLATED
+# project's service-role key. Production credentials are never used here: the
+# worker refuses the production origin in code
+# (lib/server/story-video-cleanup-repository.ts).
+#
+# Safety shape: the manifest is committed beside this design at
+# ops/hoopstories-exact-cleanup/manifest.json and its SHA-256 is pinned in
+# the worker binding; the reservation burns on claim, so a second dispatch
+# can only observe "idle" — it can never replay a removal. An unconfirmed
+# outcome exits 2 and is HELD for human review. The worker has no dry-run
+# mode: it executes under its safeguards or holds.
+#
+# The dispatch's own identity drives the live contract (prepared -> armed
+# -> claimed): the worker ARMS the reservation with this run's ID
+# (github.run_id), the checked-out revision (github.sha), the pinned
+# manifest hash and a 30-minute expiration; CLAIMS it (the claim returns a
+# boolean — never sufficient on its own); then READS BACK the claimed
+# reservation through the authenticated readback, which is the only
+# deletion authorization. Only then does it delete (Storage API only),
+# verify absence independently by re-listing, persist the receipt
+# server-side, and archive the outcome JSON (with the receipt) below.
+#
+# Corrected Dec 22, 2026: the first installed copy invoked a non-existent
+# scripts/ entry point with env names the worker never reads and no
+# checkout step (run 51044716275, MODULE_NOT_FOUND; nothing was armed,
+# claimed or deleted). This copy invokes the real worker
+# entry (scripts/run-story-video-cleanup-worker.mjs) with the exact env
+# contract of validateExactStoryCleanupWorkerEnv.
 name: story-exact-storage-cleanup-once
-
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type EXACT to run the one-off cleanup'
-        required: true
-        type: string
-      run_id:
-        description: 'Run id to clean up (the exact run id used by the worker)'
+        description: 'Type EXACT to run the one-time exact storage cleanup'
         required: true
         type: string
       reason:
         description: 'Why this cleanup is being run'
         required: true
         type: string
-
+concurrency:
+  group: story-exact-storage-cleanup-once
+  cancel-in-progress: false
 permissions:
   contents: read
-
 jobs:
   cleanup:
     runs-on: ubuntu-latest
+    environment: hoopcheck-story-exact-cleanup-once
     timeout-minutes: 10
-    env:
-      STORY_EXACT_CLEANUP_RUN_ID: ${{ inputs.run_id }}
-      STORY_EXACT_CLEANUP_CONFIRM: ${{ inputs.confirm }}
-      STORY_EXACT_CLEANUP_REASON: ${{ inputs.reason }}
-      STORY_EXACT_CLEANUP_SUPABASE_URL: ${{ secrets.STORY_EXACT_CLEANUP_SUPABASE_URL }}
-      STORY_EXACT_CLEANUP_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STORY_EXACT_CLEANUP_SUPABASE_SERVICE_ROLE_KEY }}
-      STORY_EXACT_CLEANUP_BUCKET: ${{ secrets.STORY_EXACT_CLEANUP_BUCKET }}
     steps:
+      - name: Guard — require EXACT confirmation
+        run: |
+          if [ "${{ inputs.confirm }}" != "EXACT" ]; then
+            echo "Refusing to run: confirm input is not EXACT." >&2
+            exit 1
+          fi
+          echo "Confirmation accepted for reason: ${{ inputs.reason }}"
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - name: Install dependencies
-        run: npm ci
-      - name: Run one-off story exact storage cleanup worker
-        run: node scripts/run-story-video-cleanup-worker.mjs
+          node-version: 22
+      - run: npm ci
+      - name: Arm, claim, read back and run the one-shot exact Story cleanup (isolated project only)
+        env:
+          STORY_EXACT_CLEANUP_WORKER_ENABLED: "true"
+          STORY_EXACT_CLEANUP_SUPABASE_URL: "https://oibsppyngtbfaitlxlvl.supabase.co"
+          STORY_EXACT_CLEANUP_SERVICE_ROLE_KEY: ${{ secrets.HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY }}
+          STORY_EXACT_CLEANUP_MANIFEST_PATH: "ops/hoopstories-exact-cleanup/manifest.json"
+          STORY_EXACT_CLEANUP_RUN_ID: ${{ github.run_id }}
+          STORY_EXACT_CLEANUP_REVISION: ${{ github.sha }}
+        run: |
+          node scripts/run-story-video-cleanup-worker.mjs | tee cleanup-outcome.json
+          exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: story-exact-storage-cleanup-outcome
+          path: cleanup-outcome.json
+          if-no-files-found: warn
