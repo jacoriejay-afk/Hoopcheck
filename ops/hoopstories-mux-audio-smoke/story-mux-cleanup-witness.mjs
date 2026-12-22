@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {Buffer} from "node:buffer";
 import {createStoryMuxCleanup} from '../../lib/hoopfeed/story-mux-audio-cleanup.mjs';
 const repo='jacoriejay-afk/Hoopcheck',actor='336123767',repository='1398296057';
-const originalBranch='ops/hoopstories-mux-audio-test-20261222',originalWorkflow='.github/workflows/story-mux-paid-smoke.yml';
+const originalBranch='ops/hoopstories-mux-audio-test-20261222',originalWorkflow='.github/workflows/story-mux-audio-paid-smoke.yml';
 const fail=()=>Error('Story cleanup witness held');
 const numeric=x=>typeof x==='string'&&/^[1-9][0-9]{0,19}$/.test(x);
 const hash=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
