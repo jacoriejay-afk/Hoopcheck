@@ -104,13 +104,24 @@ test("v9 routes from real v5 with older ready artifacts preserved and no dormant
   await jwt(owner);
   assert.equal((await db.query("SELECT public.account_export_job('download',$1) AS value",[job])).rows[0].value.scope,"owned-records-v5-comment-checks");
   await assert.rejects(call("request",id,0,"owned-records-v5-comment-checks"),/Compatible export client required/);
-  await assert.rejects(call("request",id),/Export disabled/);
+  // Existing v5 artifacts still work through a V9-aware client while V9 is held.
+  assert.equal((await call("request",id)).id,job);
+  assert.equal((await call("status",job)).scope,"owned-records-v5-comment-checks");
+  assert.equal((await call("download",job)).scope,"owned-records-v5-comment-checks");
+  await jwt(foreign);
+  await assert.rejects(call("status",job),/Export disabled/);
+  await jwt(owner);
+  // Execute cancel only at the end of the old-lane sequence, below.
   await db.exec("RESET ROLE; UPDATE hoopcheck_export_private.policy SET max_attempts=2; UPDATE hoopcheck_export_private.comment_v9_worker_policy SET enabled=true; UPDATE hoopcheck_export_private.inline_comment_policy SET enabled=true,accepted_scope='owned-records-v9-comment-media',max_objects=200;");
   await jwt(owner);
   assert.equal((await call("request",id)).id,job);
   assert.equal((await call("status",job)).scope,"owned-records-v5-comment-checks");
   assert.equal((await call("download",job)).scope,"owned-records-v5-comment-checks");
+  await db.exec("RESET ROLE; UPDATE hoopcheck_export_private.comment_v9_worker_policy SET enabled=false;");
+  await jwt(owner);
   assert.equal((await call("cancel",job)).state,"cancelled");
+  await assert.rejects(call("request",id),/Export disabled/);
+  await db.exec("RESET ROLE; UPDATE hoopcheck_export_private.comment_v9_worker_policy SET enabled=true;");
   await db.exec("RESET ROLE;");
   await jwt(owner);
   await assert.rejects(call("request",id),/Export disabled/,"new jobs fail closed before signed and legacy media proof");

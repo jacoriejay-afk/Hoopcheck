@@ -265,15 +265,15 @@ REVOKE ALL ON FUNCTION hoopcheck_export_private.comment_v9_owner_action(text,uui
 -- in a separately-reviewed cutover; a request never falls back to V5 after error.
 CREATE FUNCTION public.account_export_job_v9(p_action text,p_job uuid,p_after bigint,p_supported_scope text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $rpc$
-DECLARE uid uuid; old_job uuid;
+DECLARE uid uuid; old_job uuid; v9_on boolean;
 BEGIN
  IF p_supported_scope IS DISTINCT FROM 'owned-records-v9-comment-media'
  THEN RAISE EXCEPTION 'Compatible export client required' USING ERRCODE='42501'; END IF;
  uid:=hoopcheck_export_private.verified_owner();
  -- Match the legacy lock order: shared policy, then per-owner request lock.
  PERFORM FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v5-comment-checks' FOR SHARE;
- IF NOT FOUND OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton AND enabled FOR SHARE)
- THEN RAISE EXCEPTION 'Export disabled' USING ERRCODE='42501'; END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Export disabled' USING ERRCODE='42501'; END IF;
+ SELECT enabled INTO v9_on FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton FOR SHARE;
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(uid::text,771));
  IF hoopcheck_export_private.verified_owner() IS DISTINCT FROM uid
  THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;
@@ -288,6 +288,8 @@ BEGIN
   -- Return the actual existing job ID, never the unadmitted request UUID.
   RETURN hoopcheck_export_private.owner_action(p_action,old_job,p_after);
  END IF;
+ -- A paused V9 lane must not block the existing owner-scoped V5 artifact.
+ IF v9_on IS NOT TRUE THEN RAISE EXCEPTION 'Export disabled' USING ERRCODE='42501'; END IF;
  RETURN hoopcheck_export_private.comment_v9_owner_action(p_action,p_job,p_after);
 END $rpc$;
 REVOKE ALL ON FUNCTION public.account_export_job_v9(text,uuid,bigint,text) FROM PUBLIC,anon,authenticated,service_role;
