@@ -23,3 +23,27 @@ test('provider unknown reply stops without new request or release',async()=>{con
 test('failed stop never acknowledges decision; no replay',async()=>{const {opts,events}=setup();opts.broker.stop=async()=>false;assert.equal((await runStorySupplementalWorker(opts)).state,'stop_unconfirmed');assert.ok(!events.some(x=>Array.isArray(x)&&x[0]==='finish'));});
 test('lost finish acknowledgement stops and never retries',async()=>{const {opts,events}=setup();opts.broker.finishMachineScan=async()=>{events.push('finish');throw Error('lost');};assert.equal((await runStorySupplementalWorker(opts)).state,'ack_unconfirmed');assert.equal(events.filter(x=>x==='finish').length,1);});
 test('async current failure after admission stops before media provider request',async()=>{const {opts,events}=setup();let n=0;opts.broker.assertScanCurrent=async()=>++n<3;assert.equal((await runStorySupplementalWorker(opts)).state,'stopped_held');assert.ok(!events.includes('moderate'));assert.ok(events.includes('stop'));});
+
+test('real local synthetic audio-video inspection and frame extraction, mocked captions/provider',async()=>{
+ const {execFileSync}=await import('node:child_process'),{mkdtempSync,readFileSync,rmSync}=await import('node:fs'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+ const {inspectVideoBytes}=await import('./run-story-video-inspection.mjs'),{extractStoryReviewFrames}=await import('../lib/hoopfeed/story-supplemental-review.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'hc-story-audio-offline-'));
+ try{
+  const path=join(dir,'clip.mp4');
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=blue:s=64x64:r=30:d=1','-f','lavfi','-i','sine=frequency=440:duration=1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',path]);
+  const bytes=readFileSync(path),facts=await inspectVideoBytes(bytes,'video/mp4');assert.equal(facts.audio,true);assert.equal(facts.state,'verified');
+  const images=await extractStoryReviewFrames(bytes,facts.duration_ms);
+  assert.ok(images.length>=4);
+  const {opts,events,mux}=setup(true);
+  opts.claim={...opts.claim,video_sha256:sha(bytes),thumbnail_sha256:sha(images[0]),duration_ms:facts.duration_ms};
+  opts.approval={...opts.approval,video_sha256:opts.claim.video_sha256};mux.video_sha256=opts.claim.video_sha256;
+  opts.broker.readExact=async()=>({video:bytes,thumbnail:images[0]});opts.inspect=inspectVideoBytes;opts.extract=extractStoryReviewFrames;
+  // Pure tone carries no speech. The deliberate missing-caption fixture must
+  // remain held; it cannot be silently promoted to no_audio.
+  opts.broker.readCaption=async()=>null;
+  const result=await runStorySupplementalWorker(opts);
+  assert.equal(result.state,'stopped_held');assert.equal(result.publication_authorized,false);
+  assert.deepEqual(events.at(-1),['finish','incomplete','incomplete']);
+  assert.equal(events.filter(x=>x==='moderate').length,images.length+1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
