@@ -50,10 +50,9 @@ import {nativeFeatureText} from "../src/native/featureCopy";
 import {nativeDirection} from "../src/native/languageCopy";
 import { useEditorialType } from "../src/editorialType";
 import { BrandHeading } from "../components/BrandHeading";
-import { CourtPress } from "../components/CourtPress";
 import { useHaptics } from "../src/native/haptics";
 import {createFeedTabRetap,feedDockRetap} from "../src/native/feedTabRetap";
-import { OrangeIdentityHeader, orangeIdentity } from "../components/OrangeIdentityHeader";
+import { OrangeIdentityHeader } from "../components/OrangeIdentityHeader";
 import { FeedReadingHeader } from "../components/FeedReadingHeader";
 import { firstPartyTextFormFetch } from "../src/native/firstPartyJsonFetch";
 import BookmarkCollections from "../components/BookmarkCollections";
@@ -95,9 +94,6 @@ import { PhotoStories } from "../components/PhotoStories";
 import { photoStoriesEnabled } from "../src/native/photoStories";
 import { cleanExploreSearch, exploreFilters, matchesFeedExplore, splitFeedTopics, splitFeedSocialText, loadedFeedTopics, type ExploreFilter, type ExploreTarget } from "../src/native/feedExplore";
 import { supabase } from "../src/lib/supabase";
-import { privateCaptureAllowed } from "../src/native/privateVideoCapture";
-import { nativeCameraEnabled } from "../src/native/cameraCapture";
-import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useEntryTheme } from "../src/theme";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useActiveScreen } from "../src/native/useActiveScreen";
@@ -1098,16 +1094,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         <Text style={{...theme.type.metadata,color:theme.muted}}>{feedLoadingLabel}</Text>
       </View>
     : <ContentLoadingPlaceholder variant="feed" label={feedLoadingLabel} />;
-  const cameraAction=privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable()?<CourtPress testID="feed-hoopcam" accessibilityRole="button" accessibilityLabel="HoopCam" onPress={()=>{cameraReturn.current=true;router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1"}});}} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:orangeIdentity.controlBackground}}><Ionicons name="videocam-outline" size={23} color={orangeIdentity.headerInk}/></CourtPress>:null;
   return <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}><KeyboardAvoidingView behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,direction:nativeDirection(language)}}>
     {reels && Platform.OS!=="web" ? null : focusedPost || immersive ? <View style={{minHeight:56,flexDirection:"row",paddingHorizontal:12,alignItems:"center",gap:12,borderBottomWidth:1,borderColor:theme.border}}>
       <Pressable accessibilityRole="button" accessibilityLabel={ft(focusedPost?"Back to HoopFeed":"Close")} onPress={()=>{if(!focusedPost){setImmersive(false);haptic("tab");return;}if(router.canGoBack())router.back();else router.replace("/feed");}} style={{minWidth:48,minHeight:48,alignItems:"center",justifyContent:"center"}}>
         <Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"arrow-forward":"arrow-back"} size={24} color={theme.foreground}/>
       </Pressable>
       <BrandHeading accessibilityRole="header">HoopFeed</BrandHeading>
-    </View> : <>{!timelineFullScreen?<OrangeIdentityHeader>{cameraAction}</OrangeIdentityHeader>:null}
+    </View> : <>{!timelineFullScreen?<OrangeIdentityHeader/>:null}
     <View style={{paddingHorizontal:timelineFullScreen?8:13,paddingTop:timelineFullScreen?2:7,backgroundColor:theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
-      {timelineFullScreen?<FeedReadingHeader backLabel={ft("Back")} expandLabel={ft("Full screen")} cameraAction={cameraAction}
+      {timelineFullScreen?<FeedReadingHeader backLabel={ft("Back")} expandLabel={ft("Full screen")}
         onBack={()=>{if(router.canGoBack())router.back();else router.replace("/dashboard");}}
         onExpand={()=>{haptic("tab");setImmersive(true);}}/>:
       <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
