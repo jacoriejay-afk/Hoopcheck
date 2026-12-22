@@ -1,15 +1,17 @@
 # One-shot dispatch for the isolated exact Story Storage cleanup reservation.
-# Owner-dispatched only (workflow_dispatch), inside the protected GitHub
-# environment "hoopcheck-story-exact-cleanup-once", whose single secret
-# (HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY) is the ISOLATED project's service-role
-# key. Production credentials are never used here: the worker refuses the
-# production origin in code (lib/server/story-video-cleanup-repository.ts).
+# Owner-dispatched only (workflow_dispatch, EXACT confirmation required),
+# inside the protected GitHub environment "hoopcheck-story-exact-cleanup-once",
+# whose single secret (HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY) is the ISOLATED
+# project's service-role key. Production credentials are never used here: the
+# worker refuses the production origin in code
+# (lib/server/story-video-cleanup-repository.ts).
 #
 # Safety shape: the manifest is committed beside this design at
 # ops/hoopstories-exact-cleanup/manifest.json and its SHA-256 is pinned in
 # the worker binding; the reservation burns on claim, so a second dispatch
 # can only observe "idle" — it can never replay a removal. An unconfirmed
-# outcome exits 2 and is HELD for human review.
+# outcome exits 2 and is HELD for human review. The worker has no dry-run
+# mode: it executes under its safeguards or holds.
 #
 # The dispatch's own identity drives the live contract (prepared -> armed
 # -> claimed): the worker ARMS the reservation with this run's ID
@@ -20,9 +22,25 @@
 # deletion authorization. Only then does it delete (Storage API only),
 # verify absence independently by re-listing, persist the receipt
 # server-side, and archive the outcome JSON (with the receipt) below.
+#
+# Corrected Dec 22, 2026: the first installed copy invoked a non-existent
+# scripts/ entry point with env names the worker never reads and no
+# checkout step (run 51044716275, MODULE_NOT_FOUND; nothing was armed,
+# claimed or deleted). This copy invokes the real worker
+# entry (scripts/run-story-video-cleanup-worker.mjs) with the exact env
+# contract of validateExactStoryCleanupWorkerEnv.
 name: story-exact-storage-cleanup-once
 on:
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type EXACT to run the one-time exact storage cleanup'
+        required: true
+        type: string
+      reason:
+        description: 'Why this cleanup is being run'
+        required: true
+        type: string
 concurrency:
   group: story-exact-storage-cleanup-once
   cancel-in-progress: false
@@ -34,6 +52,13 @@ jobs:
     environment: hoopcheck-story-exact-cleanup-once
     timeout-minutes: 10
     steps:
+      - name: Guard — require EXACT confirmation
+        run: |
+          if [ "${{ inputs.confirm }}" != "EXACT" ]; then
+            echo "Refusing to run: confirm input is not EXACT." >&2
+            exit 1
+          fi
+          echo "Confirmation accepted for reason: ${{ inputs.reason }}"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -55,5 +80,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: story-exact-cleanup-outcome
+          name: story-exact-storage-cleanup-outcome
           path: cleanup-outcome.json
+          if-no-files-found: warn
