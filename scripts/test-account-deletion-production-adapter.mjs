@@ -20,9 +20,13 @@ const completeScope = () => ({
   completion: {key: Buffer.alloc(32), apiKey: "fixture", from: "privacy@hoopcheck.online"},
 });
 
-test("no reviewed scope is registered by default", () => {
-  assert.equal(productionDeletionScope, null);
-  assert.equal(productionDeletionScopeComplete(productionDeletionScope), false);
+test("the reviewed production scope is registered and complete", () => {
+  // The reviewed scope (account-deletion-production-scope.ts) binds the
+  // owner-approved policy; registering it in code does not enable the
+  // worker, which still fails closed without every switch and binding.
+  assert.notEqual(productionDeletionScope, null);
+  assert.equal(productionDeletionScope.policyVersion, "hoopcheck-deletion-v1-owner-approved");
+  assert.equal(productionDeletionScopeComplete(productionDeletionScope), true);
 });
 
 test("worker stays disabled unless every production switch is on", async () => {
