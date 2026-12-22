@@ -2,6 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "test/private-hoopgroups-signed-acceptance-20261222": false,
       "test/private-group-signed-acceptance-20261222": false,
       "fix/enable-verified-native-dm-requests-20261222": false,
       "fix/story-mux-separate-retry-20261221": false,
