@@ -5,15 +5,17 @@
 // It never loops and never retries: the reservation burns on claim, and an
 // unconfirmed outcome is HELD for human review, never replayed.
 //
-// The live contract (owner-verified Dec 22, 2026), all in schema
-// hoopcheck_story_inspection: the claim function
+// The isolated reservation remains parked until an exact owner-reviewed run.
+// The installed claim function, kept postgres-only, is
 // claim_exact_storage_cleanup_reservation(p_run, p_revision, p_manifest,
 // p_claim) RETURNS boolean, and the lifecycle is prepared -> armed ->
 // claimed. The binding therefore arms first — binding this dispatch's run
 // ID and checked-out revision (STORY_EXACT_CLEANUP_RUN_ID /
 // STORY_EXACT_CLEANUP_REVISION, supplied by the workflow from
 // github.run_id / github.sha), the pinned manifest hash and an expiration
-// — then claims (boolean; never sufficient on its own), then reads the
+// — via the exact OIDC relay, whose restricted arm atomically releases only
+// the parked CHECK, then claims through the pin-bound wrapper (claim boolean
+// alone never sufficient), then reads the
 // claimed reservation back through the authenticated readback, which is
 // the only deletion authorization. Completion persists the absence
 // receipt server-side and emits it with the outcome below.
@@ -25,6 +27,7 @@
 // hosted/production process. No scheduler is wired by this script.
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { createHostedStoryCleanupRpc } from "../ops/hoopstories-exact-cleanup/hosted-rpc.mjs";
 
 function moduleUrl(source) {
   return "data:text/javascript;base64," + Buffer.from(ts.transpileModule(source, {
@@ -45,40 +48,32 @@ const {
 } = await import(repositoryUrl);
 
 // Minimal Supabase-shaped admin surface over fetch: exactly the capabilities
-// the tick and repository use (schema-scoped PostgREST RPC for the
-// inspection-schema functions, Storage API list + remove), returning
+// the tick and repository use (schema-scoped protected OIDC relay for the
+// inspection-schema lifecycle keys, Storage API list + remove), returning
 // supabase-js shaped { data, error } results.
-function createFetchAdmin(baseUrl, serviceRoleKey) {
+function createFetchAdmin(baseUrl, serviceRoleKey, rpc) {
   const baseHeaders = {
     apikey: serviceRoleKey,
     Authorization: `Bearer ${serviceRoleKey}`,
     "Content-Type": "application/json",
   };
-  async function call(url, init, signal, extraHeaders = {}) {
+  async function call(url, init, signal) {
     try {
-      const response = await fetch(url, { ...init, headers: { ...baseHeaders, ...extraHeaders }, signal });
+      const response = await fetch(url, { ...init, headers: baseHeaders, redirect: 'error', cache: 'no-store', signal: signal ?? AbortSignal.timeout(30000) });
+      if (response.url !== url || response.redirected) throw Error('Storage redirect refused');
       const text = await response.text();
       if (!response.ok) return { data: null, error: { message: `HTTP ${response.status}` } };
       return { data: text ? JSON.parse(text) : null, error: null };
     } catch (error) {
-      return { data: null, error: { message: String(error) } };
+      return { data: null, error: { message: 'Exact Story Storage request held' } };
     }
   }
-  function rpcWithProfile(profileHeaders) {
-    return (name, args) => ({
-      abortSignal: (signal) => call(`${baseUrl}/rest/v1/rpc/${name}`, {
-        method: "POST", body: JSON.stringify(args),
-      }, signal, profileHeaders),
-    });
-  }
   return {
-    rpc: rpcWithProfile({}),
-    schema(name) {
-      // PostgREST selects a non-public schema for RPC via profile headers.
-      return { rpc: rpcWithProfile({ "Accept-Profile": name, "Content-Profile": name }) };
-    },
+    rpc() { throw Error('Direct database RPC refused'); },
+    schema(name) { return rpc.schema(name); },
     storage: {
       from(bucket) {
+        if (bucket !== 'hoopfeed-private-videos') throw Error('Exact Story Storage bucket refused');
         return {
           remove: (paths) => call(`${baseUrl}/storage/v1/object/${bucket}`, {
             method: "DELETE", body: JSON.stringify({ prefixes: paths }),
@@ -104,14 +99,11 @@ if (failures.length) {
   process.exit(1);
 }
 
-// One adapter serves both consumers: the repository uses schema-scoped rpc
-// and storage list; the tick uses storage remove.
-const admin = createFetchAdmin(
-  process.env.STORY_EXACT_CLEANUP_SUPABASE_URL,
-  process.env.STORY_EXACT_CLEANUP_SERVICE_ROLE_KEY,
-);
-let repository;
+// Repository RPCs go only through the pinned OIDC relay. The isolated service-role key stays on Storage requests.
+let repository, admin;
 try {
+  const rpc = createHostedStoryCleanupRpc();
+  admin = createFetchAdmin(process.env.STORY_EXACT_CLEANUP_SUPABASE_URL, process.env.STORY_EXACT_CLEANUP_SERVICE_ROLE_KEY, rpc);
   const manifestBytes = readFileSync(process.env.STORY_EXACT_CLEANUP_MANIFEST_PATH);
   repository = createExactStoryCleanupRepository(
     admin,
@@ -128,7 +120,7 @@ try {
 } catch (error) {
   // Manifest hash/structure and approval-shape failures land here, before
   // any network call.
-  console.error("HOLD " + String(error));
+  console.error("HOLD exact Story cleanup source/identity preflight failed");
   process.exit(1);
 }
 
