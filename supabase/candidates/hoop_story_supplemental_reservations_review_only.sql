@@ -54,6 +54,30 @@ BEGIN
  SELECT * INTO p FROM hoopcheck_story_inspection.supplemental_permits WHERE permit_id=p_permit AND job_id=p_job AND scan_id=p_scan AND video_sha256=p_sha AND enabled AND NOT stopped FOR UPDATE;
  RETURN FOUND AND p.expires_at>clock_timestamp() AND p.expires_at<=s.expires_at;
 END $f$;
+-- Read-only liveness for the broker. Does not require the supplemental permit
+-- to remain active after a flag has durably stopped it. Locks are transaction
+-- scoped; every provider mutation still needs the independent reservation.
+CREATE FUNCTION hoopcheck_story_inspection.check_supplemental_scan(p_job uuid,p_scan uuid,p_fence uuid,p_video_sha text,p_thumbnail_sha text,p_source_sha text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE j public.hoop_story_video_jobs%ROWTYPE;t hoopcheck_story_inspection.transcodes%ROWTYPE;s hoopcheck_story_inspection.machine_scans%ROWTYPE;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_story_supplemental_executor' THEN RETURN false;END IF;
+ PERFORM FROM hoopcheck_story_inspection.supplemental_config WHERE singleton AND enabled FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ PERFORM FROM hoopcheck_story_inspection.machine_config WHERE singleton AND enabled FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ SELECT * INTO j FROM public.hoop_story_video_jobs WHERE id=p_job AND state='awaiting_moderation' AND inspection_state='verified' FOR UPDATE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ SELECT * INTO t FROM hoopcheck_story_inspection.transcodes WHERE job_id=j.id AND state='ready' FOR SHARE;
+ IF NOT FOUND OR NOT hoopcheck_story_inspection.output_current(j,t) THEN RETURN false;END IF;
+ SELECT * INTO s FROM hoopcheck_story_inspection.machine_scans WHERE job_id=j.id AND scan_id=p_scan AND decision='claimed' FOR UPDATE;
+ IF NOT FOUND OR s.expires_at<=clock_timestamp()
+ OR (s.transcode_fence,s.video_sha256,s.thumbnail_sha256,s.source_sha256) IS DISTINCT FROM (p_fence,p_video_sha,p_thumbnail_sha,p_source_sha)
+ OR (s.transcode_fence,s.source_id,s.source_version,s.source_sha256,s.video_id,s.video_version,s.video_sha256,s.thumbnail_id,s.thumbnail_version,s.thumbnail_sha256,s.audio)
+ IS DISTINCT FROM (t.fence,j.inspected_object,j.inspected_version,j.inspected_sha256,t.video_id,t.video_version,t.video_sha256,t.thumbnail_id,t.thumbnail_version,t.thumbnail_sha256,j.inspected_audio)
+ THEN RETURN false;END IF;
+ RETURN true;
+END $f$;
 -- Single admitted worker per permit; lost begin acknowledgement cannot be replayed.
 CREATE FUNCTION hoopcheck_story_inspection.begin_supplemental_attempt(p_permit uuid,p_job uuid,p_scan uuid,p_sha text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
@@ -72,6 +96,7 @@ BEGIN
  IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_story_supplemental_executor'
  OR p_read_sha IS NULL OR p_read_sha!~'^[0-9a-f]{64}$'
  OR NOT hoopcheck_story_inspection.supplemental_current(p_permit,p_job,p_scan,p_sha) THEN RETURN false;END IF;
+ IF NOT EXISTS(SELECT 1 FROM hoopcheck_story_inspection.machine_scans WHERE job_id=p_job AND scan_id=p_scan AND audio) THEN RETURN false;END IF;
  UPDATE hoopcheck_story_inspection.supplemental_permits SET caption_read_sha256=p_read_sha,caption_reserved_at=clock_timestamp()
  WHERE permit_id=p_permit AND started_at IS NOT NULL AND caption_read_sha256 IS NULL;
  RETURN FOUND;
@@ -119,4 +144,6 @@ GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.reserve_supplemental_reques
 REVOKE ALL ON FUNCTION hoopcheck_story_inspection.begin_supplemental_attempt(uuid,uuid,uuid,text),hoopcheck_story_inspection.reserve_supplemental_caption(uuid,uuid,uuid,text,text),hoopcheck_story_inspection.stop_supplemental_attempt(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_supplemental_executor,hoopcheck_story_supplemental_stopper;
 GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.begin_supplemental_attempt(uuid,uuid,uuid,text),hoopcheck_story_inspection.reserve_supplemental_caption(uuid,uuid,uuid,text,text) TO hoopcheck_story_supplemental_executor;
 GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.stop_supplemental_attempt(uuid,uuid,uuid,text) TO hoopcheck_story_supplemental_stopper;
+REVOKE ALL ON FUNCTION hoopcheck_story_inspection.check_supplemental_scan(uuid,uuid,uuid,text,text,text) FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_supplemental_executor,hoopcheck_story_supplemental_stopper;
+GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.check_supplemental_scan(uuid,uuid,uuid,text,text,text) TO hoopcheck_story_supplemental_executor;
 COMMIT;
