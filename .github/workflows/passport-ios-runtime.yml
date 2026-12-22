@@ -89,6 +89,7 @@ jobs:
       - name: Install native pods
         run: pod install --project-directory=ios
       - name: Compile the simulator app without signing or EAS
+        id: compile_simulator
         run: |
           if ! xcodebuild -workspace ios/HoopCheck.xcworkspace -scheme HoopCheck -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/hoopcheck-ios-derived CODE_SIGNING_ALLOWED=NO > /tmp/hoopcheck-ios-compile.log 2>&1; then
             tail -n 160 /tmp/hoopcheck-ios-compile.log
@@ -105,7 +106,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Upload compile diagnostics
-        if: always()
+        if: ${{ failure() && steps.compile_simulator.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
         with:
           name: unsigned-ios-compile-diagnostics

@@ -164,14 +164,39 @@ test("guards refuse a lost lease and an unfrozen account", async (t) => {
   await assert.rejects(productionDeletionScope.guards.assertLease(lease(3)), /proof unavailable/);
 });
 
-test("preserveBilling validates the retained corpus and never deletes it", async (t) => {
+test("preserveBilling holds count-only evidence without deleting or issuing a receipt", async (t) => {
   bindEnv(t);
-  assert.deepEqual(await productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")),
-    {confirmed: true, receipt: "lawful_billing_retention_verified"});
+  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")),
+    /not a verified lawful retention and provider reconciliation proof/);
   assert.ok(!state.requests.some(r => r.method === "DELETE"), "billing step must not delete anything");
-  // Malformed inventory shape fails closed.
-  state.rpc.set("deletion_billing_inventory", {stripe: {subscriptions: "many"}});
-  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /incomplete|unavailable/);
+  const calls = state.requests.filter(r => r.url.includes("/rpc/")).map(r => new URL(r.url).pathname.split("/").at(-1));
+  assert.equal(calls.filter(name => name === "deletion_billing_inventory").length, 1);
+  assert.deepEqual(calls.slice(-3), ["assert_account_deletion_worker", "verify_approved_deletion_account_frozen", "assert_account_deletion_worker"], "fence and freeze rechecked before hold");
+});
+
+test("preserveBilling rejects malformed or unreviewed inventory evidence", async (t) => {
+  bindEnv(t);
+  const good = state.rpc.get("deletion_billing_inventory");
+  const {intents, ...appleWithoutIntents} = good.apple;
+  const cases = [
+    {stripe: {subscriptions: "many"}},
+    {...good, stripe: {}},
+    {...good, apple: appleWithoutIntents},
+    {...good, play: {...good.play, extra: 0}},
+    {...good, ambassador: {...good.ambassador, payouts: -1}},
+    {...good, stripe: {...good.stripe, subscriptions: 0.1}},
+    {...good, unexpected: 0},
+    {...good, complete_retention_proof: true},
+    {...good, provider_reconciliation_required: false},
+  ];
+  assert.equal(intents, 0);
+  for (const value of cases) {
+    state.rpc.set("deletion_billing_inventory", value);
+    await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /incomplete/);
+  }
+  state.rpcError.add("deletion_billing_inventory");
+  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /unavailable/);
+  assert.ok(!state.requests.some(r => r.method === "DELETE"), "no malformed inventory may trigger deletion");
 });
 
 test("removeProviderMedia requires provider catalog absence", async (t) => {

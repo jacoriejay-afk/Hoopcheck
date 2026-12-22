@@ -47,8 +47,8 @@ test('purchase synchronization persists the independently verified live Apple st
 test('unverified proofs, disabled billing and foreign ownership never reach a membership write',async()=>{
  for(const options of [{badSignature:true},{tables:{apple_billing_config:{enabled:false,environment:'Sandbox'}}},{observed:{appAccountToken:other}}]){const f=fixture(options);await assert.rejects(service.synchronizeApple(f.db,owner,'fixture-proof',f.provider));assert.equal(f.calls.some(call=>call.name==='apple_record_membership'),false);}
 });
-test('trial authorization uses the server account, Apple identity and persistent eligibility decision',async()=>{
- for(const allowed of [true,false]){const f=fixture({trial:allowed});const result=await service.purchaseIntent(f.db,f.db,owner,{productId:'hoopcheck.pro.monthly',signedAppTransaction:'fixture-app'},f.provider);assert.equal(result.allowIntroductoryOffer,allowed);assert.equal(result.owner,owner);assert.deepEqual(f.calls.find(c=>c.name==='signature').args,{product:'hoopcheck.pro.monthly',allow:allowed,id:'9001'});}
+test('paid-only Apple intents use a signed monthly denial without reserving trial history',async()=>{
+ for(const prior of [true,false]){const f=fixture({trial:prior});const result=await service.purchaseIntent(f.db,f.db,owner,{productId:'hoopcheck.pro.monthly',signedAppTransaction:'fixture-app'},f.provider);assert.equal(result.allowIntroductoryOffer,false);assert.equal(result.trialEligibility,'ineligible');assert.equal(result.owner,owner);assert.deepEqual(f.calls.find(c=>c.name==='signature').args,{product:'hoopcheck.pro.monthly',allow:false,id:'9001'});assert.equal(f.calls.some(c=>c.name==='apple_reserve_trial'),false);}
  const annual=fixture();const result=await service.purchaseIntent(annual.db,annual.db,owner,{productId:'hoopcheck.pro.annual',signedAppTransaction:'fixture-app'},annual.provider);assert.equal(result.introductorySignature,null);assert.equal(annual.calls.some(c=>c.name==='apple_reserve_trial'),false);
 });
 test('unpriced fans, pending deletion, existing Stripe billing, invalid app proof and rate limits prevent new purchases',async()=>{
@@ -87,7 +87,7 @@ test('a live trial cannot be acknowledged when first-payer history is unknown',a
 
 test('unknown history cannot produce an eligible signature even if a stale RPC reports true',async()=>{
  const previous=process.env.STRIPE_SECRET_KEY;delete process.env.STRIPE_SECRET_KEY;
- try{const f=fixture({tables:{subscriptions:{stripe_customer_id:'cus_fixture'}},trial:true});const intent=await service.purchaseIntent(f.db,f.db,owner,{productId:'hoopcheck.pro.monthly',signedAppTransaction:'fixture-app'},f.provider);assert.equal(intent.allowIntroductoryOffer,false);assert.equal(intent.trialEligibility,'unverified');assert.equal(f.calls.find(c=>c.name==='signature').args.allow,false);}
+ try{const f=fixture({tables:{subscriptions:{stripe_customer_id:'cus_fixture'}},trial:true});const intent=await service.purchaseIntent(f.db,f.db,owner,{productId:'hoopcheck.pro.monthly',signedAppTransaction:'fixture-app'},f.provider);assert.equal(intent.allowIntroductoryOffer,false);assert.equal(intent.trialEligibility,'ineligible');assert.equal(f.calls.find(c=>c.name==='signature').args.allow,false);}
  finally{if(previous===undefined)delete process.env.STRIPE_SECRET_KEY;else process.env.STRIPE_SECRET_KEY=previous;}
 });
 
