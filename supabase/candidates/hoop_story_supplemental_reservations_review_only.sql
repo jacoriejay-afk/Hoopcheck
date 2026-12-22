@@ -4,6 +4,7 @@ BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
 CREATE ROLE hoopcheck_story_supplemental_executor NOLOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEROLE NOCREATEDB;
+CREATE ROLE hoopcheck_story_supplemental_stopper NOLOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEROLE NOCREATEDB;
 CREATE TABLE hoopcheck_story_inspection.supplemental_config(
  singleton boolean PRIMARY KEY CHECK(singleton),enabled boolean NOT NULL DEFAULT false
 );
@@ -12,7 +13,9 @@ CREATE TABLE hoopcheck_story_inspection.supplemental_permits(
  permit_id uuid PRIMARY KEY,scan_id uuid NOT NULL UNIQUE REFERENCES hoopcheck_story_inspection.machine_scans(scan_id) ON DELETE RESTRICT,
  job_id uuid NOT NULL,video_sha256 text NOT NULL CHECK(video_sha256~'^[0-9a-f]{64}$'),
  expires_at timestamptz NOT NULL,max_requests integer NOT NULL CHECK(max_requests BETWEEN 1 AND 481),
- enabled boolean NOT NULL DEFAULT false,stopped boolean NOT NULL DEFAULT false,
+ enabled boolean NOT NULL DEFAULT false,stopped boolean NOT NULL DEFAULT false,started_at timestamptz,stopped_at timestamptz,
+ caption_read_sha256 text CHECK(caption_read_sha256~'^[0-9a-f]{64}$'),caption_reserved_at timestamptz,
+ CHECK(stopped=(stopped_at IS NOT NULL)),CHECK((caption_read_sha256 IS NULL)=(caption_reserved_at IS NULL)),
  issued_at timestamptz NOT NULL DEFAULT clock_timestamp(),CHECK(expires_at>issued_at AND expires_at<=issued_at+interval '5 minutes')
 );
 CREATE TABLE hoopcheck_story_inspection.supplemental_requests(
@@ -27,8 +30,8 @@ CREATE TABLE hoopcheck_story_inspection.supplemental_requests(
 ALTER TABLE hoopcheck_story_inspection.supplemental_config ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hoopcheck_story_inspection.supplemental_permits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hoopcheck_story_inspection.supplemental_requests ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON hoopcheck_story_inspection.supplemental_config,hoopcheck_story_inspection.supplemental_permits,hoopcheck_story_inspection.supplemental_requests FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_supplemental_executor;
-GRANT USAGE ON SCHEMA hoopcheck_story_inspection TO hoopcheck_story_supplemental_executor;
+REVOKE ALL ON hoopcheck_story_inspection.supplemental_config,hoopcheck_story_inspection.supplemental_permits,hoopcheck_story_inspection.supplemental_requests FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_supplemental_executor,hoopcheck_story_supplemental_stopper;
+GRANT USAGE ON SCHEMA hoopcheck_story_inspection TO hoopcheck_story_supplemental_executor,hoopcheck_story_supplemental_stopper;
 -- Lock the same exact job/transcode/scan versions and permit in one transaction.
 -- Internal helper is inaccessible to all runtime roles; the executor can only
 -- reserve or settle below. Owner-created permits remain disabled by default.
@@ -51,6 +54,38 @@ BEGIN
  SELECT * INTO p FROM hoopcheck_story_inspection.supplemental_permits WHERE permit_id=p_permit AND job_id=p_job AND scan_id=p_scan AND video_sha256=p_sha AND enabled AND NOT stopped FOR UPDATE;
  RETURN FOUND AND p.expires_at>clock_timestamp() AND p.expires_at<=s.expires_at;
 END $f$;
+-- Single admitted worker per permit; lost begin acknowledgement cannot be replayed.
+CREATE FUNCTION hoopcheck_story_inspection.begin_supplemental_attempt(p_permit uuid,p_job uuid,p_scan uuid,p_sha text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_story_supplemental_executor'
+ OR NOT hoopcheck_story_inspection.supplemental_current(p_permit,p_job,p_scan,p_sha) THEN RETURN false;END IF;
+ UPDATE hoopcheck_story_inspection.supplemental_permits SET started_at=clock_timestamp()
+ WHERE permit_id=p_permit AND started_at IS NULL;
+ RETURN FOUND;
+END $f$;
+-- One exact caption read reservation per admitted attempt. Its digest binds
+-- the exact caption asset/track/lease selected by the trusted broker.
+CREATE FUNCTION hoopcheck_story_inspection.reserve_supplemental_caption(p_permit uuid,p_job uuid,p_scan uuid,p_sha text,p_read_sha text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_story_supplemental_executor'
+ OR p_read_sha IS NULL OR p_read_sha!~'^[0-9a-f]{64}$'
+ OR NOT hoopcheck_story_inspection.supplemental_current(p_permit,p_job,p_scan,p_sha) THEN RETURN false;END IF;
+ UPDATE hoopcheck_story_inspection.supplemental_permits SET caption_read_sha256=p_read_sha,caption_reserved_at=clock_timestamp()
+ WHERE permit_id=p_permit AND started_at IS NOT NULL AND caption_read_sha256 IS NULL;
+ RETURN FOUND;
+END $f$;
+-- Independent stop after any uncertain or known outcome; requires exact
+-- identity, never resets spend or admission. Already stopped is confirmed.
+CREATE FUNCTION hoopcheck_story_inspection.stop_supplemental_attempt(p_permit uuid,p_job uuid,p_scan uuid,p_sha text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_story_supplemental_stopper' THEN RETURN false;END IF;
+ UPDATE hoopcheck_story_inspection.supplemental_permits SET stopped=true,stopped_at=coalesce(stopped_at,clock_timestamp())
+ WHERE permit_id=p_permit AND job_id=p_job AND scan_id=p_scan AND video_sha256=p_sha;
+ RETURN FOUND;
+END $f$;
 CREATE FUNCTION hoopcheck_story_inspection.reserve_supplemental_request(p_permit uuid,p_job uuid,p_scan uuid,p_sha text,p_seq integer,p_input_sha text,p_input_type text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE n integer;pending boolean;cap integer;
@@ -58,7 +93,8 @@ BEGIN
  IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_story_supplemental_executor'
  OR p_seq IS NULL OR p_seq<1 OR p_input_sha IS NULL OR p_input_sha!~'^[0-9a-f]{64}$' OR p_input_type IS NULL OR p_input_type NOT IN('image_url','text')
  OR NOT hoopcheck_story_inspection.supplemental_current(p_permit,p_job,p_scan,p_sha) THEN RETURN false;END IF;
- SELECT max_requests INTO cap FROM hoopcheck_story_inspection.supplemental_permits WHERE permit_id=p_permit;
+ SELECT max_requests INTO cap FROM hoopcheck_story_inspection.supplemental_permits WHERE permit_id=p_permit AND started_at IS NOT NULL;
+ IF NOT FOUND THEN RETURN false;END IF;
  SELECT count(*)::integer,coalesce(bool_or(result IS NULL OR result='review'),false) INTO n,pending FROM hoopcheck_story_inspection.supplemental_requests WHERE permit_id=p_permit;
  IF pending OR p_seq<>n+1 OR p_seq>cap THEN RETURN false;END IF;
  INSERT INTO hoopcheck_story_inspection.supplemental_requests(permit_id,seq,input_sha256,input_type) VALUES(p_permit,p_seq,p_input_sha,p_input_type) ON CONFLICT DO NOTHING;
@@ -75,9 +111,12 @@ BEGIN
  UPDATE hoopcheck_story_inspection.supplemental_requests SET result=p_result,receipt_sha256=p_receipt_sha,settled_at=clock_timestamp()
  WHERE permit_id=p_permit AND seq=p_seq AND input_sha256=p_input_sha AND input_type=p_input_type AND result IS NULL;
  IF NOT FOUND THEN RETURN false;END IF;
- IF p_result='review' THEN UPDATE hoopcheck_story_inspection.supplemental_permits SET stopped=true WHERE permit_id=p_permit;END IF;
+ IF p_result='review' THEN UPDATE hoopcheck_story_inspection.supplemental_permits SET stopped=true,stopped_at=clock_timestamp() WHERE permit_id=p_permit;END IF;
  RETURN true;
 END $f$;
-REVOKE ALL ON FUNCTION hoopcheck_story_inspection.supplemental_current(uuid,uuid,uuid,text),hoopcheck_story_inspection.reserve_supplemental_request(uuid,uuid,uuid,text,integer,text,text),hoopcheck_story_inspection.settle_supplemental_request(uuid,uuid,uuid,text,integer,text,text,text,text) FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_supplemental_executor;
+REVOKE ALL ON FUNCTION hoopcheck_story_inspection.supplemental_current(uuid,uuid,uuid,text),hoopcheck_story_inspection.reserve_supplemental_request(uuid,uuid,uuid,text,integer,text,text),hoopcheck_story_inspection.settle_supplemental_request(uuid,uuid,uuid,text,integer,text,text,text,text) FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_supplemental_executor,hoopcheck_story_supplemental_stopper;
 GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.reserve_supplemental_request(uuid,uuid,uuid,text,integer,text,text),hoopcheck_story_inspection.settle_supplemental_request(uuid,uuid,uuid,text,integer,text,text,text,text) TO hoopcheck_story_supplemental_executor;
+REVOKE ALL ON FUNCTION hoopcheck_story_inspection.begin_supplemental_attempt(uuid,uuid,uuid,text),hoopcheck_story_inspection.reserve_supplemental_caption(uuid,uuid,uuid,text,text),hoopcheck_story_inspection.stop_supplemental_attempt(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_supplemental_executor,hoopcheck_story_supplemental_stopper;
+GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.begin_supplemental_attempt(uuid,uuid,uuid,text),hoopcheck_story_inspection.reserve_supplemental_caption(uuid,uuid,uuid,text,text) TO hoopcheck_story_supplemental_executor;
+GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.stop_supplemental_attempt(uuid,uuid,uuid,text) TO hoopcheck_story_supplemental_stopper;
 COMMIT;
