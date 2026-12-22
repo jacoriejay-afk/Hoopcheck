@@ -215,9 +215,14 @@ try {
  assert.deepEqual((await readRpc(member,gr("messages"),args)).messages,[]);
  begin("signed group stage eight");
  assert.equal(await readRpc(owner,gr("send"),{...args,p_message_id:recent,p_body:"Pro Hooper"}),true);
+ begin("signed survivor reply");
  const survivor=randomUUID();
  assert.equal(await readRpc(member,gr("send"),{...args,p_message_id:survivor,p_reply_to_id:recent,p_body:"Club Insider"}),true);
+ begin("signed report before deletion request");
  assert.equal(await readRpc(member,"hoopchat_report_private_group_message",{p_group:group,p_message:recent,p_report:reportId,p_reason:"Disposable group protection check"}),reportId);
+ begin("signed successor promotion before deletion request");
+ assert.equal(await readRpc(owner,gr("manage"),{...args,p_user_id:member.id,p_action:"admin"}),true);
+ begin("worker default-off and exact lease");
  const request=randomUUID(),policy="fixture-v1";
  const serviceSql=q=>sql(`BEGIN; SET LOCAL ROLE service_role; SET LOCAL request.jwt.claims='{"role":"service_role"}'; ${q} COMMIT;`);
  sql(`INSERT INTO public.account_deletion_requests(id,user_id,scheduled_for) VALUES('${request}','${owner.id}',now()-interval '1 minute');
@@ -228,9 +233,11 @@ try {
  assert.equal(rid,request);assert.equal(who,owner.id);assert.match(fence,uuid);assert.equal(prior,"{}");assert.equal(version,policy);
  const tuple=`'${request}','${owner.id}','${fence}'`;
  const ck=step=>assert.equal(serviceSql(`SELECT public.checkpoint_account_deletion_worker(${tuple},'${step}','fixture_input_only');`),"t");
- assert.equal(await readRpc(owner,gr("manage"),{...args,p_user_id:member.id,p_action:"admin"}),true);
+
+ begin("freeze exact owner with live lease");
  ck("approve_scope");ck("capture_completion_contact");
  assert.equal(serviceSql(`SELECT public.freeze_approved_deletion_account(${tuple});`),"t");
+ begin("signed frozen owner and unaffected member");
  assert.equal(await readRpc(owner,"confirm_active_account_session"),false);
  assert.equal(await readRpc(member,"confirm_active_account_session"),true);
  await denied(owner,gr("messages"),args);
@@ -245,6 +252,7 @@ try {
  (SELECT count(*) FROM hoopcheck_private_group.messages WHERE group_id='${group}' AND id='${survivor}' AND sender_id='${member.id}' AND body='Club Insider' AND reply_to_id IS NULL),
  (SELECT count(*) FROM hoopcheck_private_group.groups WHERE id='${group}' AND creator_id IS NULL),
  (SELECT role FROM hoopcheck_private_group.members WHERE group_id='${group}' AND user_id='${member.id}');`);
+ begin("unapproved and unelected-group refusal");
  const baseline=proof();
  assert.equal(erase(),"f");assert.equal(proof(),baseline);
  sql(`INSERT INTO hoopcheck_deletion_private.shared_group_scope_approvals VALUES('${request}','${policy}',true,true,true);
@@ -252,6 +260,7 @@ try {
  VALUES('${request}','${group}','erase_own_detach_preserve_others',NULL);`);
  assert.equal(erase(),"f");assert.equal(proof(),baseline);
  sql(`UPDATE hoopcheck_deletion_private.shared_group_elections SET successor_id='${member.id}' WHERE request_id='${request}' AND group_id='${group}';`);
+ begin("exact signed report hold refusal");
  // Signed support case must prevent exact erasure; only remove its synthetic row after denial.
  assert.equal(erase(),"f");assert.equal(proof(),baseline);
  assert.equal(sql(`DELETE FROM public.support_tickets WHERE id='${reportId}' AND requester_id='${member.id}' AND category='security'
@@ -265,7 +274,9 @@ try {
  SET LOCAL ROLE service_role; SET LOCAL request.jwt.claims='{"role":"service_role"}';
  SELECT public.erase_approved_deletion_shared_groups(${tuple},'${policy}'); ROLLBACK;`),"f");
  assert.equal(proof(),baseline);
+ begin("stage eight erasure and replay");
  for(let i=0;i<2;i++)assert.equal(erase(),"t");
+ begin("survivor and signed post-erasure boundary");
  assert.equal(proof(),"0|0|1|1|1|owner");
  await denied(owner,gr("messages"),args);await denied(outsider,gr("messages"),args);
  assert.ok((await readRpc(member,gr("messages"),args)).messages.some(m=>m.id===survivor));
