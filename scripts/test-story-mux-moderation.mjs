@@ -10,7 +10,7 @@ const approval={test_only:true,permit_id:uuid(8),expires_at:claim.expires_at,job
 const environment={HOOPCHECK_STORY_MUX_TEST_ENABLED:'true',HOOPCHECK_STORY_MUX_TEST_COST_APPROVED:'true',HOOPCHECK_STORY_MUX_TEST_TOKEN_ID:'fake-id',HOOPCHECK_STORY_MUX_TEST_TOKEN_SECRET:'fake-secret'};
 const ref='hc-story-test:'+claim.job_id+':'+claim.scan_id+':'+claim.video_sha256;
 const uploadId='upload_fixture',assetId='asset_fixture',modId='rjob_moderate_fixture',policyId='rjob_policy_fixture',uploadUrl='https://storage.googleapis.com/video-storage-test-uploads/'+uploadId+'?upload_id=fake&Signature=fake';
-function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy=false,flagged=false,skipAudio=false,withAudio=false,directives=[],directiveFailure=false,publicPlayback=false,badPlaylist=false,wrongSigningKey=false,moderationUnits=100,policyUnits=1001,issuedUrl=uploadUrl,readbackUrl=issuedUrl,explicitHosts=''}={}){
+function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy=false,flagged=false,skipAudio=false,withAudio=false,directives=[],directiveFailure=false,publicPlayback=false,badPlaylist=false,wrongSigningKey=false,moderationUnits=100,policyUnits=1001,issuedUrl=uploadUrl,readbackUrl=issuedUrl,explicitHosts='',uploadTest=true,nestedTest=undefined}={}){
  const c={...claim,audio:withAudio},env={...environment},events=[];let u,mod,ask,ok=true,didTransfer=false;
  env.HOOPCHECK_STORY_MUX_TEST_UPLOAD_HOSTS=explicitHosts;
  const pair=generateKeyPairSync('rsa',{modulusLength:2048});
@@ -39,7 +39,9 @@ function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy
   if(url.endsWith('/video/v1/uploads')&&o.method==='POST'){
    if(lost)throw Error('lost response');
    const b=JSON.parse(o.body);assert.equal(b.new_asset_settings.passthrough,ref);assert.deepEqual(b.new_asset_settings.playback_policies,['signed']);
-   u={id:uploadId,status:'waiting',timeout:600,test:true,new_asset_settings:b.new_asset_settings};
+   assert.equal(b.test,true);assert.equal(b.new_asset_settings.test,true);
+   const {test: submittedTest,...settings}=b.new_asset_settings;
+   u={id:uploadId,status:'waiting',timeout:600,...(uploadTest===null?{}:{test:uploadTest}),new_asset_settings:{...settings,...(nestedTest===undefined?{}:{test:nestedTest})}};
    return r({...u,url:issuedUrl});
   }
   if(url===issuedUrl){assert.equal(o.method,'PUT');assert.equal(o.headers.Authorization,undefined);assert.equal(hash(o.body),claim.video_sha256);didTransfer=true;return new Response(null,{status:204});}
@@ -171,5 +173,13 @@ test('exact Mux-issued modern destination is independently read back, never wild
   const held=fixture(params);await held.adapter.create(bytes,thumb);await assert.rejects(held.adapter.transfer(bytes));
   assert.ok(held.events.includes('reserve:upload_transfer'));assert.equal(held.events.filter(x=>x.startsWith('PUT ')).length,0);
   await assert.rejects(held.adapter.transfer(bytes));assert.equal(held.events.filter(x=>x==='reserve:upload_transfer').length,1);
+ }
+});
+
+test('live 201 response shape permits only explicit consistent test upload evidence',async()=>{
+ const f=fixture();await transfer(f.adapter);assert.equal(f.events.filter(x=>x.startsWith('PUT ')).length,1);
+ const compat=fixture({nestedTest:true});await transfer(compat.adapter);
+ for(const opts of [{uploadTest:null},{uploadTest:false},{nestedTest:false},{nestedTest:null}]){
+  const bad=fixture(opts);await assert.rejects(bad.adapter.create(bytes,thumb));assert.ok(!bad.events.some(x=>x.startsWith('PUT ')||x==='reserve:upload_transfer'));
  }
 });

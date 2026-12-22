@@ -1,0 +1,30 @@
+name: HoopChat private group signed access fixture
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/hoopchat-private-group-signed-fixture.yml'
+      - 'scripts/fixtures/private-group/**'
+      - 'supabase/candidates/hoopchat_private_groups_review_only.sql'
+      - 'supabase/candidates/hoopchat_private_group_reporting_review_only.sql'
+      - 'supabase/candidates/appstore_deletion_account_freeze.sql'
+      - 'supabase/migrations/20261118162456_opted_in_mfa_enforcement.sql'
+permissions:
+  contents: read
+jobs:
+  signed-private-group:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.event_name == 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: '2.84.2'
+      - name: Run synthetic signed private-group acceptance with disposable GoTrue and PostgREST
+        run: bash scripts/fixtures/private-group/run-stack.sh

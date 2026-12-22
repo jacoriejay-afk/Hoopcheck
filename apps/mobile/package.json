@@ -87,6 +87,9 @@
       "css-select": "7.0.0"
     },
     "css-what": "8.1.0",
+    "simple-plist": {
+      "plist": "5.0.1"
+    },
     "expo-router": {
       "semver": "7.8.6"
     },

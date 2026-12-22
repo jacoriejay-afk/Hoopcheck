@@ -3,6 +3,11 @@
   "git": {
     "deploymentEnabled": {
       "ops/apple-sandbox-device-preflight-20261221": false,
+      "test/private-hoopgroups-signed-acceptance-20261222": false,
+      "test/private-group-signed-acceptance-20261222": false,
+      "fix/enable-verified-native-dm-requests-20261222": false,
+      "fix/story-mux-separate-retry-20261221": false,
+      "fix/story-mux-response-test-flag-20261221": false,
       "fix/apple-environment-pinning-20261221": false,
       "fix/story-mux-cleanup-broker-20261221": false,
       "ops/hoopstories-mux-cleanup-20261221": false,
