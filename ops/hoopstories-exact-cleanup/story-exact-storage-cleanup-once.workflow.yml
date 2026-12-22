@@ -1,0 +1,47 @@
+# One-shot dispatch for the isolated exact Story Storage cleanup reservation.
+# Owner-dispatched only (workflow_dispatch), inside the protected GitHub
+# environment "hoopcheck-story-exact-cleanup-once", whose single secret
+# (HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY) is the ISOLATED project's service-role
+# key. Production credentials are never used here: the worker refuses the
+# production origin in code (lib/server/story-video-cleanup-repository.ts).
+#
+# Safety shape: the manifest is committed beside this design at
+# ops/hoopstories-exact-cleanup/manifest.json and its SHA-256 is pinned in the
+# worker binding; the reservation burns on claim, so a second dispatch can
+# only observe "idle" — it can never replay a removal. An unconfirmed outcome
+# exits 2 and is HELD for human review.
+name: story-exact-storage-cleanup-once
+on:
+  workflow_dispatch:
+concurrency:
+  group: story-exact-storage-cleanup-once
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    environment: hoopcheck-story-exact-cleanup-once
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Run the one-shot exact Story cleanup worker (isolated project only)
+        env:
+          STORY_EXACT_CLEANUP_WORKER_ENABLED: "true"
+          STORY_EXACT_CLEANUP_SUPABASE_URL: "https://oibsppyngtbfaitlxlvl.supabase.co"
+          STORY_EXACT_CLEANUP_SERVICE_ROLE_KEY: ${{ secrets.HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY }}
+          STORY_EXACT_CLEANUP_MANIFEST_PATH: "ops/hoopstories-exact-cleanup/manifest.json"
+        run: |
+          node scripts/run-story-video-cleanup-worker.mjs | tee cleanup-outcome.json
+          exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: story-exact-cleanup-outcome
+          path: cleanup-outcome.json
