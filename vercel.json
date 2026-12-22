@@ -2,7 +2,16 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
-      "fix/build32-feed-media-withdrawal": false,
+      "test/account-deletion-finalization-refusal-20261222": false,
+      "test/private-group-stage8-erasure-20261222": false,
+      "test/private-hoopgroups-signed-acceptance-20261222": false,
+      "test/private-group-signed-acceptance-20261222": false,
+      "fix/enable-verified-native-dm-requests-20261222": false,
+      "fix/story-mux-separate-retry-20261221": false,
+      "fix/story-mux-response-test-flag-20261221": false,
+      "fix/apple-environment-pinning-20261221": false,
+      "fix/story-mux-cleanup-broker-20261221": false,
+      "ops/hoopstories-mux-cleanup-20261221": false,
       "fix/story-mux-paid-broker-20261221": false,
       "ops/hoopstories-mux-paid-smoke-20261221": false,
       "fix/story-mux-signed-playback-stop-20261221": false,
@@ -382,7 +391,8 @@
       "fix/build31-native-back-and-home-login": false,
       "fix/enable-reviewed-reels-mobile": false,
       "fix/home-courtside-presentable": false,
-      "integrate/build31-interaction-corrections": false
+      "integrate/build31-interaction-corrections": false,
+      "fix/build32-feed-media-withdrawal": false
     }
   }
 }
