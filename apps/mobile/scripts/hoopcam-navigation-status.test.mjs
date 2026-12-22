@@ -49,6 +49,10 @@ test("direct HoopCam never renders the standalone options screen",()=>{
  assert.match(direct,/\{cameraModal\}/);
  assert.match(direct,/message\?<View/);
  assert.doesNotMatch(direct,/draftAction|photoDraftAction|fromGallery|videoFromGallery/);
+ // No spinner state on the camera route: while entry verification runs, the
+ // only placeholder is the themed background with the real HoopCheck mark.
+ assert.doesNotMatch(screen,/ActivityIndicator/);
+ assert.match(direct,/busy\|\|!directReady\?<View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"[^>]*><BrandMark size=\{44\}\/><\/View>/);
  assert.match(screen,/onOpenDrafts=\{direct\?reelDraft\?leaveCapture:openDrafts:undefined\}/);
  assert.match(screen,/if\(direct&&!privatePhoto.current&&!draft.current\)leaveCapture\(\)/);
 });
