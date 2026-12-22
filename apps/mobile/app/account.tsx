@@ -20,6 +20,8 @@ import { useRouter } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { PremiumBadgeCase } from "../components/PremiumProfileBadges";
+import { TierLine } from "../components/TierLine";
+import { countLabel } from "../src/native/countFormat";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
 import { CreatorProfileTag } from "../components/CreatorProfileTag";
 import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
@@ -263,7 +265,7 @@ export default function AccountScreen() {
                 </View>
                 {seasonalLabel&&<Text style={{color:theme.accentText,fontSize:12,fontWeight:"800"}}>VOL. 01 · {seasonalLabel}</Text>}
                 <Volume01Shortcut owner={account.user.id} active={activeScreen&&!offline}/>
-                <Text accessibilityLabel="Current membership" style={{...type("label",account.tier),color:theme.accentText,fontWeight:"800"}}>{account.hasPaidMembership&&account.tier==="premium"?"Premium":account.hasPaidMembership&&account.tier==="pro"?"Pro":"Free"}</Text>
+                <TierLine tier={account.tier} paid={account.hasPaidMembership===true}/>
                 {account.tier==="premium"&&account.hasPaidMembership===true?<PremiumBadgeCase key={account.user.id+":"+account.user.accountType} owner={account.user.id} role={account.user.accountType} active={activeScreen&&!offline}/>:null}
                 {brief?.bio.trim()?<View style={{gap:4,marginTop:6,paddingTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}}>
                   <Text style={{...theme.type.caption,color:theme.muted,fontWeight:"700"}}>{ft("Bio")}</Text>
@@ -290,16 +292,17 @@ export default function AccountScreen() {
             {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?
               <View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
                 {([
-                  {label:"Posts",value:stats.posts,open:account.features.canReadHoopFeed?()=>setOpenPostsFor(account.user.id):undefined},
-                  {label:"Followers",value:stats.followers,open:()=>router.push({pathname:"/connections",params:{view:"followers"}})},
-                  {label:"Following",value:stats.people,open:()=>router.push("/connections")},
-                  {label:"Reviews",value:stats.reviews},
+                  {label:"Posts",singular:"Post",value:stats.posts,open:account.features.canReadHoopFeed?()=>setOpenPostsFor(account.user.id):undefined},
+                  {label:"Followers",singular:"Follower",value:stats.followers,open:()=>router.push({pathname:"/connections",params:{view:"followers"}})},
+                  {label:"Following",singular:"Following",value:stats.people,open:()=>router.push("/connections")},
+                  {label:"Reviews",singular:"Review",value:stats.reviews},
                 ]).map(item=>{
-                  const content=<><Text style={{...type("numbers",String(item.value??"—")),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value??"—"}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.6} style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{item.label}</Text></>;
+                  const statLabel=item.value===null?item.label:countLabel(item.value,item.singular,item.label);
+                  const content=<><Text style={{...type("numbers",String(item.value??"—")),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value??"—"}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.6} style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{statLabel}</Text></>;
                   const style={flexGrow:1,flexBasis:statBasis as "50%"|"25%",minWidth:0,alignItems:"center" as const,gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border};
-                  return item.open&&item.value!==null?<CourtCardPress key={item.label} accessibilityRole="link" accessibilityLabel={item.label} onPress={item.open} style={style}>{content}</CourtCardPress>:<View key={item.label} style={style}>{content}</View>;
+                  return item.open&&item.value!==null?<CourtCardPress key={item.label} accessibilityRole="link" accessibilityLabel={statLabel} onPress={item.open} style={style}>{content}</CourtCardPress>:<View key={item.label} style={style}>{content}</View>;
                 })}
-              </View>:<View accessibilityLabel="Account activity unavailable" style={{minHeight:76,justifyContent:"center",alignItems:"center",borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}><Text style={{color:theme.muted,...theme.type.metadata}}>—</Text></View>}
+              </View>:null}
             {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.teams!==null?<AccountRow icon="basketball-outline" title="Teams followed" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>:null}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
           </View>
@@ -317,7 +320,6 @@ export default function AccountScreen() {
         </Pressable>
         <AccountSection title="Create">
           <AccountRow icon="briefcase-outline" title="Business Opportunities" onPress={()=>router.push("/account/business-opportunities")}/>
-          {privateCaptureAllowed("highlight",accountType,Platform.OS,nativeCameraEnabled,undefined,account?.hasPaidMembership===true) && highlightRendererAvailable() ? <AccountRow icon="camera-outline" title="HoopCam" onPress={()=>router.push({pathname:"/account/highlight-camera",params:{capture:"1"}})}/> : null}
         </AccountSection>
         {<AccountSection title="Basketball tools">
           <AccountRow icon="globe-outline" title="HoopWorld" onPress={()=>router.push("/account/hoopworld")}/>
