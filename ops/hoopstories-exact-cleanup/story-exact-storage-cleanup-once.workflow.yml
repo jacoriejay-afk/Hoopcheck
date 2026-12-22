@@ -11,10 +11,15 @@
 # can only observe "idle" — it can never replay a removal. An unconfirmed
 # outcome exits 2 and is HELD for human review.
 #
-# The claim binds this dispatch's own identity: the run ID and the
-# checked-out revision are passed to the worker and presented to the live
-# claim function (hoopcheck_story_inspection
-# .claim_exact_storage_cleanup_reservation) as p_run / p_revision.
+# The dispatch's own identity drives the live contract (prepared -> armed
+# -> claimed): the worker ARMS the reservation with this run's ID
+# (github.run_id), the checked-out revision (github.sha), the pinned
+# manifest hash and a 30-minute expiration; CLAIMS it (the claim returns a
+# boolean — never sufficient on its own); then READS BACK the claimed
+# reservation through the authenticated readback, which is the only
+# deletion authorization. Only then does it delete (Storage API only),
+# verify absence independently by re-listing, persist the receipt
+# server-side, and archive the outcome JSON (with the receipt) below.
 name: story-exact-storage-cleanup-once
 on:
   workflow_dispatch:
@@ -36,7 +41,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Run the one-shot exact Story cleanup worker (isolated project only)
+      - name: Arm, claim, read back and run the one-shot exact Story cleanup (isolated project only)
         env:
           STORY_EXACT_CLEANUP_WORKER_ENABLED: "true"
           STORY_EXACT_CLEANUP_SUPABASE_URL: "https://oibsppyngtbfaitlxlvl.supabase.co"

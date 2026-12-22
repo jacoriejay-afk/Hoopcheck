@@ -21,7 +21,10 @@ const {
   validateExactStoryCleanupWorkerEnv,
   EXACT_STORY_CLEANUP_MANIFEST_SHA256,
   EXACT_STORY_CLEANUP_SCHEMA,
+  EXACT_STORY_CLEANUP_ARM_FUNCTION,
   EXACT_STORY_CLEANUP_CLAIM_FUNCTION,
+  EXACT_STORY_CLEANUP_READBACK_FUNCTION,
+  EXACT_STORY_CLEANUP_COMPLETE_FUNCTION,
 } = repositoryModule;
 
 // Fixture identity mirrors the reviewed 2026-12-22 manifest's contents. The
@@ -49,62 +52,123 @@ function manifestBytes(overrides = {}) {
 }
 const fixtureHash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const signal = new AbortController().signal;
-const APPROVAL = { run: "50979241635", revision: "9ce952a2ee56415d86fdb2ee8b5cfec34ac098f8" };
+const APPROVAL = {
+  run: "50979241635",
+  revision: "9ce952a2ee56415d86fdb2ee8b5cfec34ac098f8",
+  expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+};
 
-// In-memory stand-in for the LIVE surface only: the single installed claim
-// function in hoopcheck_story_inspection, plus the Storage API (list /
-// remove). Any other RPC name — including the five functions an earlier
-// draft of the binding assumed — answers with an error, exactly as the
-// isolated project would. Claim semantics mirror the live lifecycle: the
-// reservation starts 'prepared' with no approved run/revision/claim; a
-// claim presenting the bound manifest burns it exactly once and returns
-// the reservation record.
-function fixture({ reservation = {}, reservationManifest, catalogOverrides = {}, removeImpl, claimReturn } = {}) {
+// In-memory stand-in for the LIVE surface only, reproducing the actual
+// installed contract (owner-verified Dec 22, 2026):
+//   - the lifecycle is prepared -> armed -> claimed (-> completed);
+//   - arm binds (run, revision, manifest, expiration) and returns boolean;
+//   - claim consumes the arming and returns boolean — never a record;
+//   - the authenticated readback returns the claimed reservation record
+//     with its prerequisite evidence;
+//   - complete persists the receipt and returns boolean.
+// Any other RPC name — including the five functions an earlier draft of
+// the binding assumed, and the record-returning claim that draft expected
+// — answers with an error, exactly as the isolated project would.
+function fixture({
+  reservation = {}, reservationManifest, catalogOverrides = {},
+  removeImpl, armImpl, claimImpl, readbackImpl, completeImpl,
+  mutateAfterArm, mutateAfterClaim,
+} = {}) {
   const catalog = new Map(manifestObjects.map((o) => [o.path, { id: o.id, version: o.version }]));
   for (const [path, value] of Object.entries(catalogOverrides)) {
     if (value === null) catalog.delete(path); else catalog.set(path, value);
   }
+  const uploadExpiresAt = new Date(Date.now() - 60_000).toISOString();
   const row = {
     job_id: job, owner_id: owner, fence, bucket,
     manifest_sha256: null, // set by caller to the fixture hash
     state: "prepared",
     disposition: "abandoned",
     published: false,
-    upload_expires_at: new Date(Date.now() - 60_000).toISOString(),
+    upload_expires_at: uploadExpiresAt,
+    latest_upload_issued_at: new Date(Date.parse(uploadExpiresAt) - 30_000).toISOString(),
     writers_fenced: true,
     ownerless_job_provenance_required: true,
     provenance: { source: "isolated-smoke", job_id: job },
     eligible_no_earlier_than: "2026-12-22T05:46:20.207Z",
     objects: manifestObjects.map(({ id, path, version }) => ({ id, path, version })),
-    approved_run: null, approved_revision: null, claim_id: null,
-    claimed_at: null, burned_at: null,
+    armed_run: null, armed_revision: null, armed_at: null, armed_expires_at: null,
+    claim_id: null, claimed_at: null, burned_at: null,
+    receipt: null,
     ...reservation,
   };
   if (reservationManifest !== undefined) row.manifest_sha256 = reservationManifest;
   const calls = { rpc: [], removes: [], lists: [] };
   const reply = (data) => ({ abortSignal: async () => ({ data, error: null }) });
   const replyError = () => ({ abortSignal: async () => ({ data: null, error: { message: "function is not installed" } }) });
+  const now = () => Date.now();
+
+  function arm(args) {
+    if (armImpl) return armImpl(args, row);
+    if (args.p_manifest !== row.manifest_sha256) return reply(false);
+    const expires = Date.parse(args.p_expires_at);
+    if (!Number.isFinite(expires) || expires <= now()) return reply(false);
+    if (row.state === "prepared") {
+      row.armed_run = args.p_run;
+      row.armed_revision = args.p_revision;
+      row.armed_at = new Date().toISOString();
+      row.armed_expires_at = args.p_expires_at;
+      row.state = "armed";
+      if (mutateAfterArm) mutateAfterArm(row);
+      return reply(true);
+    }
+    if (row.state === "armed" && row.armed_run === args.p_run && row.armed_revision === args.p_revision) {
+      // Same dispatch: idempotent re-arm / refresh of a lapsed window.
+      row.armed_at = new Date().toISOString();
+      row.armed_expires_at = args.p_expires_at;
+      if (mutateAfterArm) mutateAfterArm(row);
+      return reply(true);
+    }
+    return reply(false);
+  }
+
   function claim(args) {
-    if (row.state !== "prepared" || args.p_manifest !== row.manifest_sha256 ||
-        typeof args.p_run !== "string" || !args.p_run ||
-        typeof args.p_revision !== "string" || !args.p_revision ||
-        typeof args.p_claim !== "string" || !args.p_claim) return reply(null);
-    if (row.approved_run !== null &&
-        (args.p_run !== row.approved_run || args.p_revision !== row.approved_revision)) return reply(null);
-    if (claimReturn !== undefined) return reply(claimReturn);
-    row.approved_run = row.approved_run ?? args.p_run;
-    row.approved_revision = row.approved_revision ?? args.p_revision;
+    if (claimImpl) return claimImpl(args, row);
+    if (row.state !== "armed" || args.p_manifest !== row.manifest_sha256 ||
+        args.p_run !== row.armed_run || args.p_revision !== row.armed_revision ||
+        Date.parse(row.armed_expires_at) <= now() ||
+        Date.parse(row.eligible_no_earlier_than) > now() ||
+        typeof args.p_claim !== "string" || !args.p_claim) return reply(false);
     row.claim_id = args.p_claim;
     row.state = "claimed";
     row.claimed_at = row.burned_at = new Date().toISOString();
+    if (mutateAfterClaim) mutateAfterClaim(row);
+    return reply(true);
+  }
+
+  function readback(args) {
+    if (readbackImpl) return readbackImpl(args, row);
+    if (row.state !== "claimed" || args.p_manifest !== row.manifest_sha256 ||
+        args.p_claim !== row.claim_id) return reply(null);
     return reply(structuredClone(row));
   }
+
+  function complete(args) {
+    if (completeImpl) return completeImpl(args, row);
+    if (row.state !== "claimed" || args.p_manifest !== row.manifest_sha256 ||
+        args.p_claim !== row.claim_id || !args.p_receipt ||
+        args.p_receipt.receipt !== "media_verified" ||
+        args.p_receipt.manifest_sha256 !== row.manifest_sha256 ||
+        args.p_receipt.claim_id !== row.claim_id) return reply(false);
+    row.state = "completed";
+    row.receipt = structuredClone(args.p_receipt);
+    return reply(true);
+  }
+
   const admin = {
     schema(name) {
       return {
         rpc(fn, args) {
           calls.rpc.push({ schema: name, fn, args });
+          if (fn === EXACT_STORY_CLEANUP_ARM_FUNCTION) return arm(args);
           if (fn === EXACT_STORY_CLEANUP_CLAIM_FUNCTION) return claim(args);
+          if (fn === EXACT_STORY_CLEANUP_READBACK_FUNCTION) return readback(args);
+          if (fn === EXACT_STORY_CLEANUP_COMPLETE_FUNCTION) return complete(args);
           return replyError();
         },
       };
@@ -180,17 +244,20 @@ test("manifest structure is enforced: project, provenance flag and own-job paths
   assert.deepEqual(fx.calls.rpc, []);
 });
 
-test("no claim is possible without an approved run, revision and manifest match", async () => {
+test("no RPC is possible without an approved run, revision and arming expiration", async () => {
   // Approval shape is a construction precondition: no run, a malformed
-  // revision, or a blank run refuses before any RPC is attempted.
+  // revision, or a missing/unparseable expiration refuses before any RPC.
   for (const approval of [
     undefined,
     {},
-    { run: "", revision: APPROVAL.revision },
-    { run: "has spaces", revision: APPROVAL.revision },
-    { run: APPROVAL.run, revision: "" },
-    { run: APPROVAL.run, revision: "9ce952a2" },
-    { run: APPROVAL.run, revision: "z".repeat(40) },
+    { run: "", revision: APPROVAL.revision, expiresAt: APPROVAL.expiresAt },
+    { run: "has spaces", revision: APPROVAL.revision, expiresAt: APPROVAL.expiresAt },
+    { run: APPROVAL.run, revision: "", expiresAt: APPROVAL.expiresAt },
+    { run: APPROVAL.run, revision: "9ce952a2", expiresAt: APPROVAL.expiresAt },
+    { run: APPROVAL.run, revision: "z".repeat(40), expiresAt: APPROVAL.expiresAt },
+    { run: APPROVAL.run, revision: APPROVAL.revision },
+    { run: APPROVAL.run, revision: APPROVAL.revision, expiresAt: "" },
+    { run: APPROVAL.run, revision: APPROVAL.revision, expiresAt: "not-a-date" },
   ]) {
     const fx = fixture();
     const bytes = manifestBytes();
@@ -199,8 +266,8 @@ test("no claim is possible without an approved run, revision and manifest match"
     assert.deepEqual(fx.calls.rpc, []);
   }
   // Manifest mismatch at the server: the reservation was prepared under a
-  // different manifest, so the claim presents a hash the live function
-  // does not recognize and nothing is claimed or deleted.
+  // different manifest, so the arm presents a hash the live function does
+  // not recognize and nothing is armed, claimed or deleted.
   const { admin, repository, calls, row } = setup({ reservationManifest: "0".repeat(64) });
   const tick = createStoryVideoCleanupTick(admin, repository, true);
   assert.equal(await tick(signal), "idle");
@@ -208,33 +275,45 @@ test("no claim is possible without an approved run, revision and manifest match"
   assert.deepEqual(calls.removes, []);
 });
 
-test("the claim presents the exact live signature and binds run, revision and claim", async () => {
-  const { repository, calls, row, hash } = setup();
-  const claimed = await repository.claim(signal);
-  assert.ok(claimed);
-  assert.equal(calls.rpc.length, 1);
-  const [call] = calls.rpc;
-  assert.equal(call.schema, EXACT_STORY_CLEANUP_SCHEMA);
-  assert.equal(call.schema, "hoopcheck_story_inspection");
-  assert.equal(call.fn, EXACT_STORY_CLEANUP_CLAIM_FUNCTION);
-  assert.deepEqual(Object.keys(call.args).sort(), ["p_claim", "p_manifest", "p_revision", "p_run"]);
-  assert.equal(call.args.p_run, APPROVAL.run);
-  assert.equal(call.args.p_revision, APPROVAL.revision);
-  assert.equal(call.args.p_manifest, hash);
-  assert.equal(call.args.p_claim, repository.claimId);
-  assert.equal(row.claim_id, repository.claimId);
-  assert.equal(row.approved_run, APPROVAL.run);
-  assert.equal(row.approved_revision, APPROVAL.revision);
+test("the flow presents the exact live signatures: arm, boolean claim, readback, complete", async () => {
+  const { admin, repository, calls } = setup();
+  const tick = createStoryVideoCleanupTick(admin, repository, true);
+  assert.equal(await tick(signal), "completed");
+  const sequence = calls.rpc.map((c) => c.fn);
+  assert.equal(sequence[0], EXACT_STORY_CLEANUP_ARM_FUNCTION);
+  assert.equal(sequence[1], EXACT_STORY_CLEANUP_CLAIM_FUNCTION);
+  assert.equal(sequence[2], EXACT_STORY_CLEANUP_READBACK_FUNCTION);
+  assert.equal(sequence[sequence.length - 1], EXACT_STORY_CLEANUP_COMPLETE_FUNCTION);
+  // Only the four contract functions are ever called, all schema-scoped.
+  assert.deepEqual([...new Set(sequence)].sort(), [
+    EXACT_STORY_CLEANUP_ARM_FUNCTION,
+    EXACT_STORY_CLEANUP_CLAIM_FUNCTION,
+    EXACT_STORY_CLEANUP_COMPLETE_FUNCTION,
+    EXACT_STORY_CLEANUP_READBACK_FUNCTION,
+  ].sort());
+  assert.ok(calls.rpc.every((c) => c.schema === EXACT_STORY_CLEANUP_SCHEMA));
+  assert.equal(EXACT_STORY_CLEANUP_SCHEMA, "hoopcheck_story_inspection");
+  const arm = calls.rpc.find((c) => c.fn === EXACT_STORY_CLEANUP_ARM_FUNCTION);
+  assert.deepEqual(Object.keys(arm.args).sort(), ["p_expires_at", "p_manifest", "p_revision", "p_run"]);
+  assert.equal(arm.args.p_run, APPROVAL.run);
+  assert.equal(arm.args.p_revision, APPROVAL.revision);
+  assert.equal(arm.args.p_expires_at, APPROVAL.expiresAt);
+  const claim = calls.rpc.find((c) => c.fn === EXACT_STORY_CLEANUP_CLAIM_FUNCTION);
+  assert.deepEqual(Object.keys(claim.args).sort(), ["p_claim", "p_manifest", "p_revision", "p_run"]);
+  assert.equal(claim.args.p_claim, repository.claimId);
+  const readback = calls.rpc.find((c) => c.fn === EXACT_STORY_CLEANUP_READBACK_FUNCTION);
+  assert.deepEqual(Object.keys(readback.args).sort(), ["p_claim", "p_manifest"]);
+  assert.equal(readback.args.p_claim, repository.claimId);
 });
 
-test("happy path deletes exactly the three manifest objects once and records the receipt", async () => {
+test("happy path deletes exactly the three manifest objects once and persists the receipt", async () => {
   const { admin, repository, calls, row, hash } = setup();
   const tick = createStoryVideoCleanupTick(admin, repository, true);
   assert.equal(await tick(signal), "completed");
   assert.deepEqual([...calls.removes].sort(), manifestObjects.map((o) => o.path).sort());
-  // The receipt rides on the claim's persistence plus the worker-emitted
-  // record: it names the burned claim, the bound run/revision and the
-  // Storage API absence evidence for all three objects.
+  // The durable receipt is persisted server-side on the reservation AND
+  // exposed by the repository: it names the burned claim, the bound
+  // run/revision and independent per-object absence evidence.
   const receipt = repository.receipt;
   assert.ok(receipt);
   assert.equal(receipt.receipt, "media_verified");
@@ -243,23 +322,138 @@ test("happy path deletes exactly the three manifest objects once and records the
   assert.equal(receipt.run, APPROVAL.run);
   assert.equal(receipt.revision, APPROVAL.revision);
   assert.equal(receipt.verified_absent.length, 3);
-  // The only RPC ever called is the one installed live function.
-  assert.deepEqual([...new Set(calls.rpc.map((c) => c.fn))], [EXACT_STORY_CLEANUP_CLAIM_FUNCTION]);
-  assert.ok(calls.rpc.every((c) => c.schema === "hoopcheck_story_inspection"));
-  // One-use: the burned reservation can never be claimed again.
-  assert.equal(row.state, "claimed");
+  for (const entry of receipt.verified_absent) {
+    assert.equal(entry.absent, true);
+    assert.ok(Number.isFinite(Date.parse(entry.checked_at)));
+  }
+  assert.equal(row.state, "completed");
+  assert.deepEqual(row.receipt, JSON.parse(JSON.stringify(receipt)));
+  // One-use across the whole lifecycle: a second dispatch can neither
+  // re-arm nor re-claim the consumed reservation.
   assert.equal(await tick(signal), "idle");
   assert.equal(calls.removes.length, 3);
 });
 
-test("version drift in the claim's returned object set stops the cleanup before any deletion", async () => {
-  const drifted = manifestObjects.map(({ id, path, version }) => ({ id, path, version }));
-  drifted[1] = { ...drifted[1], version: "replaced-version" };
-  const { admin, repository, calls } = setup({ reservation: { objects: drifted } });
+test("an unarmed reservation — armed to another dispatch — cannot be claimed or deleted", async () => {
+  const { admin, repository, calls, row } = setup({
+    reservation: {
+      state: "armed",
+      armed_run: "11111111111",
+      armed_revision: "a".repeat(40),
+      armed_at: new Date().toISOString(),
+      armed_expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+    },
+  });
+  const tick = createStoryVideoCleanupTick(admin, repository, true);
+  assert.equal(await tick(signal), "idle");
+  // The arm refusal short-circuits: the claim is never even presented.
+  assert.deepEqual(calls.rpc.map((c) => c.fn), [EXACT_STORY_CLEANUP_ARM_FUNCTION]);
+  assert.deepEqual(calls.removes, []);
+  assert.equal(row.state, "armed");
+  assert.equal(row.armed_run, "11111111111");
+  assert.equal(repository.receipt, null);
+});
+
+test("a false claim boolean after successful arming is held, never treated as success", async () => {
+  const { admin, repository, calls, row } = setup({
+    claimImpl: () => ({ abortSignal: async () => ({ data: false, error: null }) }),
+  });
   const tick = createStoryVideoCleanupTick(admin, repository, true);
   assert.equal(await tick(signal), "unconfirmed");
   assert.deepEqual(calls.removes, []);
   assert.equal(repository.receipt, null);
+  // The reservation stays armed under our binding — not consumed by us.
+  assert.equal(row.state, "armed");
+  assert.equal(row.claim_id, null);
+});
+
+test("a non-boolean claim return — the record shape an earlier draft expected — fails closed", async () => {
+  const { admin, repository, calls } = setup({
+    claimImpl: (args, row) => ({
+      abortSignal: async () => ({
+        data: { state: "claimed", job_id: row.job_id, claim_id: args.p_claim },
+        error: null,
+      }),
+    }),
+  });
+  const tick = createStoryVideoCleanupTick(admin, repository, true);
+  assert.equal(await tick(signal), "unconfirmed");
+  assert.deepEqual(calls.removes, []);
+  assert.equal(repository.receipt, null);
+});
+
+test("a true claim boolean alone never authorizes deletion: the readback is required", async () => {
+  // Readback errors (function absent/divergent) after a successful claim.
+  const errored = setup({
+    readbackImpl: () => ({ abortSignal: async () => ({ data: null, error: { message: "function is not installed" } }) }),
+  });
+  const tickA = createStoryVideoCleanupTick(errored.admin, errored.repository, true);
+  assert.equal(await tickA(signal), "unconfirmed");
+  assert.deepEqual(errored.calls.removes, []);
+  assert.equal(errored.repository.receipt, null);
+  assert.equal(errored.row.state, "claimed"); // burned by the claim, held for review
+  // Readback returns nothing readable for this claim.
+  const empty = setup({
+    readbackImpl: () => ({ abortSignal: async () => ({ data: null, error: null }) }),
+  });
+  const tickB = createStoryVideoCleanupTick(empty.admin, empty.repository, true);
+  assert.equal(await tickB(signal), "unconfirmed");
+  assert.deepEqual(empty.calls.removes, []);
+  assert.equal(empty.repository.receipt, null);
+});
+
+test("expired authorization stops the cleanup at arming and at claim", async () => {
+  // A lapsed expiration cannot arm at all.
+  const lapsed = setup({
+    approval: { ...APPROVAL, expiresAt: new Date(Date.now() - 60_000).toISOString() },
+  });
+  const tickA = createStoryVideoCleanupTick(lapsed.admin, lapsed.repository, true);
+  assert.equal(await tickA(signal), "idle");
+  assert.equal(lapsed.row.state, "prepared");
+  assert.deepEqual(lapsed.calls.removes, []);
+  // The authorization lapses between arming and claiming: the claim
+  // boolean comes back false and the outcome is held, not idle, not done.
+  const midFlight = setup({
+    mutateAfterArm: (row) => {
+      row.armed_expires_at = new Date(Date.now() - 1_000).toISOString();
+    },
+  });
+  const tickB = createStoryVideoCleanupTick(midFlight.admin, midFlight.repository, true);
+  assert.equal(await tickB(signal), "unconfirmed");
+  assert.equal(midFlight.row.state, "armed");
+  assert.equal(midFlight.row.claim_id, null);
+  assert.deepEqual(midFlight.calls.removes, []);
+  assert.equal(midFlight.repository.receipt, null);
+});
+
+test("readback evidence failures stop the cleanup before any deletion", async () => {
+  for (const [label, options] of [
+    ["published", { reservation: { published: true } }],
+    ["writers unfenced", { reservation: { writers_fenced: false } }],
+    ["upload window still open", { reservation: { upload_expires_at: new Date(Date.now() + 60_000).toISOString() } }],
+    ["issuance after window close (unsettled)", {
+      reservation: { latest_upload_issued_at: new Date(Date.now() - 30_000).toISOString() },
+    }],
+    ["provenance missing", { reservation: { provenance: null } }],
+    ["object version drift in the readback", {
+      reservation: {
+        objects: manifestObjects.map(({ id, path, version }, i) => (
+          i === 1 ? { id, path, version: "replaced-version" } : { id, path, version }
+        )),
+      },
+    }],
+    ["arming lapsed by readback time", {
+      mutateAfterClaim: (row) => {
+        row.armed_expires_at = new Date(Date.now() - 1_000).toISOString();
+      },
+    }],
+  ]) {
+    const { admin, repository, calls } = setup(options);
+    const tick = createStoryVideoCleanupTick(admin, repository, true);
+    assert.equal(await tick(signal), "unconfirmed", label);
+    assert.deepEqual(calls.removes, [], label);
+    assert.equal(repository.receipt, null, label);
+  }
 });
 
 test("a live Storage object ID that diverges from the manifest stops the cleanup", async () => {
@@ -273,66 +467,37 @@ test("a live Storage object ID that diverges from the manifest stops the cleanup
   assert.equal(repository.receipt, null);
 });
 
-test("unproven prerequisites (publication, fencing, upload expiry) stop the cleanup", async () => {
-  for (const reservation of [
-    { published: true },
-    { writers_fenced: false },
-    { upload_expires_at: new Date(Date.now() + 60_000).toISOString() },
-    { provenance: null },
-  ]) {
-    const { admin, repository, calls } = setup({ reservation });
-    const tick = createStoryVideoCleanupTick(admin, repository, true);
-    assert.equal(await tick(signal), "unconfirmed");
-    assert.deepEqual(calls.removes, []);
-    assert.equal(repository.receipt, null);
-  }
-});
-
-test("a reservation whose object set diverges from the manifest cannot be claimed", async () => {
-  const { admin, repository, calls } = setup({
-    reservation: { objects: [{ id: manifestObjects[0].id, path: manifestObjects[0].path, version: "other" }] },
-  });
-  const tick = createStoryVideoCleanupTick(admin, repository, true);
-  assert.equal(await tick(signal), "unconfirmed");
-  assert.deepEqual(calls.removes, []);
-});
-
-test("a claim return that cannot be validated fails closed", async () => {
-  const echo = fixtureRowEcho();
-  for (const claimReturn of [true, { state: "claimed" }, { ...echo, state: "prepared" }]) {
-    const { admin, repository, calls } = setup({ claimReturn });
-    const tick = createStoryVideoCleanupTick(admin, repository, true);
-    assert.equal(await tick(signal), "unconfirmed");
-    assert.deepEqual(calls.removes, []);
-    assert.equal(repository.receipt, null);
-  }
-  function fixtureRowEcho() {
-    return {
-      job_id: job, owner_id: owner, fence, bucket,
-      manifest_sha256: fixtureHash(manifestBytes()), state: "claimed", disposition: "abandoned",
-      published: false, upload_expires_at: new Date(Date.now() - 60_000).toISOString(),
-      writers_fenced: true, ownerless_job_provenance_required: true,
-      provenance: { source: "isolated-smoke", job_id: job },
-      eligible_no_earlier_than: "2026-12-22T05:46:20.207Z",
-      objects: manifestObjects.map(({ id, path, version }) => ({ id, path, version })),
-      claimed_at: new Date().toISOString(), burned_at: new Date().toISOString(),
-    };
-  }
-});
-
-test("an ambiguous removal outcome is held: no receipt, no replay", async () => {
+test("an ambiguous removal outcome is held: no receipt, no completion, no replay", async () => {
   const { admin, repository, calls, row } = setup({
     removeImpl: async () => ({ data: [], error: null }), // reports success but deletes nothing
   });
   const tick = createStoryVideoCleanupTick(admin, repository, true);
   assert.equal(await tick(signal), "unconfirmed");
   assert.equal(repository.receipt, null);
-  assert.equal(row.state, "claimed"); // burned, held for review — never replayable
+  // Completion was never recorded and the reservation stays claimed/held.
+  assert.equal(calls.rpc.some((c) => c.fn === EXACT_STORY_CLEANUP_COMPLETE_FUNCTION), false);
+  assert.equal(row.state, "claimed");
+  assert.equal(row.receipt, null);
   // The post-removal re-read caught the lie after the first object, so
   // exactly one removal was attempted — and it is never repeated.
   assert.equal(calls.removes.length, 1);
   assert.equal(await tick(signal), "idle");
   assert.equal(calls.removes.length, 1);
+});
+
+test("completion is never inferred: an unrecorded receipt leaves the outcome unconfirmed", async () => {
+  const { admin, repository, calls, row, catalog } = setup({
+    completeImpl: () => ({ abortSignal: async () => ({ data: false, error: null }) }),
+  });
+  const tick = createStoryVideoCleanupTick(admin, repository, true);
+  assert.equal(await tick(signal), "unconfirmed");
+  // The objects really are gone and absence was verified — but the server
+  // refused to persist the receipt, so nothing reports completion.
+  assert.equal(catalog.size, 0);
+  assert.equal(calls.removes.length, 3);
+  assert.equal(repository.receipt, null);
+  assert.equal(row.state, "claimed");
+  assert.equal(row.receipt, null);
 });
 
 test("worker env contract refuses production and requires the isolated origin plus run and revision", () => {

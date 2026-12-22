@@ -5,12 +5,18 @@
 // It never loops and never retries: the reservation burns on claim, and an
 // unconfirmed outcome is HELD for human review, never replayed.
 //
-// The only RPC the binding calls is the one installed live in the isolated
-// project: hoopcheck_story_inspection
-// .claim_exact_storage_cleanup_reservation(p_run, p_revision, p_manifest,
-// p_claim). The approved run and revision come from this dispatch itself
-// (STORY_EXACT_CLEANUP_RUN_ID / STORY_EXACT_CLEANUP_REVISION, supplied by
-// the workflow from github.run_id / github.sha) and are bound by the claim.
+// The live contract (owner-verified Dec 22, 2026), all in schema
+// hoopcheck_story_inspection: the claim function
+// claim_exact_storage_cleanup_reservation(p_run, p_revision, p_manifest,
+// p_claim) RETURNS boolean, and the lifecycle is prepared -> armed ->
+// claimed. The binding therefore arms first — binding this dispatch's run
+// ID and checked-out revision (STORY_EXACT_CLEANUP_RUN_ID /
+// STORY_EXACT_CLEANUP_REVISION, supplied by the workflow from
+// github.run_id / github.sha), the pinned manifest hash and an expiration
+// — then claims (boolean; never sufficient on its own), then reads the
+// claimed reservation back through the authenticated readback, which is
+// the only deletion authorization. Completion persists the absence
+// receipt server-side and emits it with the outcome below.
 //
 // Deletion is Storage API only. The service-role credential exists only in
 // this process's environment (STORY_EXACT_CLEANUP_SERVICE_ROLE_KEY), is never
@@ -35,12 +41,13 @@ const {
   createExactStoryCleanupRepository,
   validateExactStoryCleanupWorkerEnv,
   EXACT_STORY_CLEANUP_MANIFEST_SHA256,
+  EXACT_STORY_CLEANUP_ARM_TTL_MS,
 } = await import(repositoryUrl);
 
 // Minimal Supabase-shaped admin surface over fetch: exactly the capabilities
-// the tick and repository use (schema-scoped PostgREST RPC for the single
-// live claim function, Storage API list + remove), returning supabase-js
-// shaped { data, error } results.
+// the tick and repository use (schema-scoped PostgREST RPC for the
+// inspection-schema functions, Storage API list + remove), returning
+// supabase-js shaped { data, error } results.
 function createFetchAdmin(baseUrl, serviceRoleKey) {
   const baseHeaders = {
     apikey: serviceRoleKey,
@@ -113,6 +120,9 @@ try {
     {
       run: process.env.STORY_EXACT_CLEANUP_RUN_ID,
       revision: process.env.STORY_EXACT_CLEANUP_REVISION,
+      // The arming authorization lapses this far out: one dispatch gets a
+      // bounded window to arm, claim, delete and verify, and no longer.
+      expiresAt: new Date(Date.now() + EXACT_STORY_CLEANUP_ARM_TTL_MS).toISOString(),
     },
   );
 } catch (error) {
@@ -125,9 +135,10 @@ try {
 const tick = createStoryVideoCleanupTick(admin, repository, true);
 
 const outcome = await tick(AbortSignal.timeout(120_000));
-// The receipt (present only on a completed, absence-verified cleanup) is
-// emitted with the outcome; the workflow archives it as the durable
-// execution receipt alongside the server-side burned claim record.
+// The receipt (present only on a completed, absence-verified cleanup whose
+// receipt was also persisted server-side) is emitted with the outcome; the
+// workflow archives it as the durable execution receipt alongside the
+// server-side completed reservation record.
 console.log(JSON.stringify({
   outcome,
   manifest_sha256: EXACT_STORY_CLEANUP_MANIFEST_SHA256,
