@@ -13,7 +13,7 @@ import {formatNativeNumber} from "../src/native/languageFormat";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import {useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo,useReducer} from "react";
-import {ActivityIndicator,Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
+import {Alert,AppState,KeyboardAvoidingView,Platform,ScrollView,Text,TextInput,Pressable,View,useWindowDimensions} from "react-native";
 import {File,Paths} from "expo-file-system";
 import {copyAsync} from "expo-file-system/legacy";
 import {copyGalleryVideoForReview} from "../src/native/galleryVideoCopy";
@@ -33,6 +33,7 @@ import {useNativeAccount} from "../src/native/useNativeAccount";
 import {nativeCameraEnabled,discardCameraFile,isCameraCacheFile,prepareCameraVideo,type NativeCapture} from "../src/native/cameraCapture";
 import {privateCaptureAllowed,createCaptureEpoch,type PrivateCapturePurpose} from "../src/native/privateVideoCapture";
 import {HoopCheckCamera} from "./HoopCheckCamera";
+import {BrandMark} from "./BrandLockup";
 import {HoopCamVideoPreview,type HoopCamPlayback,type HoopCamPreviewHandle} from "./HoopCamVideoPreview";
 import {hoopCamPreviewLifetime} from "../src/native/hoopCamPreviewLifetime";
 import {useMfaSession} from "../src/native/mfa";
@@ -564,7 +565,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   </View>;
   if(direct)return <View style={{flex:1,backgroundColor:"#090909",paddingTop:insets.top+8,paddingHorizontal:12}}>
    <Pressable accessibilityRole="button" accessibilityLabel={ft("Go back")} onPress={leaveCapture} style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={24} color="#fff"/></Pressable>
-   {open===null?(message?<View style={{flex:1,justifyContent:"center",gap:12}}><Text accessibilityRole="alert" style={{color:"#fff",textAlign:"center"}}>{message}</Text><Button disabled={busy||!foreground||!routeFocused} onPress={()=>void start()}>Open HoopCam</Button></View>:busy||!directReady?<View style={{flex:1,justifyContent:"center",alignItems:"center",gap:8}}><ActivityIndicator color="#fff" accessibilityLabel={ft("Loading…")}/><Text style={{color:"#fff"}}>{ft("Loading…")}</Text></View>:<View style={{flex:1,justifyContent:"center"}}><Button disabled={!foreground||!routeFocused} onPress={()=>void start()}>Open HoopCam</Button></View>):null}
+   {open===null?(message?<View style={{flex:1,justifyContent:"center",gap:12}}><Text accessibilityRole="alert" style={{color:"#fff",textAlign:"center"}}>{message}</Text><Button disabled={busy||!foreground||!routeFocused} onPress={()=>void start()}>Open HoopCam</Button></View>:busy||!directReady?<View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{flex:1,justifyContent:"center",alignItems:"center"}}><BrandMark size={44}/></View>:<View style={{flex:1,justifyContent:"center"}}><Button disabled={!foreground||!routeFocused} onPress={()=>void start()}>Open HoopCam</Button></View>):null}
    {cameraModal}
   </View>;
   return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingTop:immersiveEditor?insets.top+t.spacing.lg:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg}}>
