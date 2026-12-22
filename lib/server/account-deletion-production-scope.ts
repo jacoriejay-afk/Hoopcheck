@@ -254,15 +254,11 @@ const freezeAllWrites: Effect = async (lease, key) => {
 };
 
 const preserveBilling: Effect = async (lease, key) => {
-  // Step 5. Lawful billing retention is by exclusion: no erasure effect in
-  // this scope or in the composed sub-effects deletes or mutates billing,
-  // tax, commission or dispute records, and subscriptions are never
-  // cancelled as a side effect of deletion. This effect proves the retained
-  // corpus is intact under the exact fenced lease by running the reviewed
-  // count-only billing inventory (step-5 and freeze bound in the database)
-  // and validating its complete shape between lease/freeze assertions.
-  // Billing records themselves are never read out or logged; only the
-  // aggregate shape of the database response is validated.
+  // Step 5. The existing RPC is explicitly an inventory, not a lawful
+  // retention or provider-reconciliation receipt. Preserve financial rows
+  // by exclusion; a count-only result cannot authorize the next deletion
+  // step. Keep the exact fenced worker held pending separately reviewed
+  // legal retention and provider proof. Never mutate or log billing rows.
   effectLease(lease, key, "preserve_lawful_billing_records", 4);
   const admin = adminClient();
   await assertFrozen(lease);
@@ -270,16 +266,32 @@ const preserveBilling: Effect = async (lease, key) => {
   if (result.error || !result.data || typeof result.data !== "object" || Array.isArray(result.data))
     throw fail("Billing retention proof unavailable.");
   const inventory = result.data as Record<string, unknown>;
+  const fields = {
+    stripe: ["subscriptions", "trial_claims"],
+    apple: ["memberships", "owners", "transactions", "intents", "trials", "payment_history"],
+    play: ["memberships", "claims", "intents", "replacements", "fulfillments", "supersessions", "regions"],
+    ambassador: ["grants", "attributions", "commissions", "payouts", "audit"],
+  } as const;
+  const exactKeys = (value: unknown, keys: readonly string[]): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(field => Object.hasOwn(value, field));
+  if (!exactKeys(inventory, [...Object.keys(fields), "complete_retention_proof", "provider_reconciliation_required"]))
+    throw fail("Billing retention proof incomplete.");
   for (const group of ["stripe", "apple", "play", "ambassador"] as const) {
     const counts = inventory[group];
-    if (!counts || typeof counts !== "object" || Array.isArray(counts)) throw fail("Billing retention proof incomplete.");
-    for (const value of Object.values(counts as Record<string, unknown>))
-      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw fail("Billing retention proof incomplete.");
+    if (!exactKeys(counts, fields[group])) throw fail("Billing retention proof incomplete.");
+    for (const field of fields[group]) {
+      const value = counts[field];
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+        throw fail("Billing retention proof incomplete.");
+    }
   }
+  // The reviewed inventory contract always marks proof incomplete. Unexpected
+  // flag changes are not accepted as evidence of a newly completed legal review.
   if (inventory.complete_retention_proof !== false || inventory.provider_reconciliation_required !== true)
     throw fail("Billing retention proof incomplete.");
   await assertFrozen(lease);
-  return {confirmed: true as const, receipt: "lawful_billing_retention_verified"};
+  throw fail("Billing inventory is not a verified lawful retention and provider reconciliation proof.");
 };
 
 const removeProviderMedia: Effect = async (lease, key) => {
