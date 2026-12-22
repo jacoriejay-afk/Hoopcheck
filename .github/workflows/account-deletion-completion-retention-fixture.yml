@@ -58,18 +58,26 @@ jobs:
           FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          docker exec "$FIXTURE_CONTAINER" mkdir -p /tmp/moderation_retention/tests
+          docker exec "$FIXTURE_CONTAINER" mkdir -p /tmp/moderation_retention/tests /tmp/moderation_retention/migrations /tmp/moderation_retention/candidates
           docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_moderation_retention_fixture
           docker cp supabase/tests/moderation_retention_isolated.sql "$FIXTURE_CONTAINER:/tmp/moderation_retention/tests/"
+          docker cp supabase/migrations/20261222110000_moderation_retention_dispositions.sql "$FIXTURE_CONTAINER:/tmp/moderation_retention/migrations/"
+          docker cp supabase/migrations/20261222110100_security_log_retention.sql "$FIXTURE_CONTAINER:/tmp/moderation_retention/migrations/"
           docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_moderation_retention_fixture -f /tmp/moderation_retention/tests/moderation_retention_isolated.sql
       - name: Completion receipt writer isolated test
         env:
           FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          docker exec "$FIXTURE_CONTAINER" mkdir -p /tmp/completion_receipt_writer/tests
+          docker exec "$FIXTURE_CONTAINER" mkdir -p /tmp/completion_receipt_writer/tests /tmp/completion_receipt_writer/migrations /tmp/completion_receipt_writer/candidates
           docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_completion_receipt_writer_fixture
           docker cp supabase/tests/deletion_completion_receipt_writer_isolated.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/tests/"
+          docker cp supabase/migrations/20261106190000_add_account_deletion_requests.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/migrations/"
+          docker cp supabase/migrations/20261222100000_deletion_finalization_fence.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/migrations/"
+          docker cp supabase/migrations/20261222100100_deletion_completion_receipt_retention.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/migrations/"
+          docker cp supabase/migrations/20261222110200_deletion_completion_receipt_writer.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/migrations/"
+          docker cp supabase/candidates/appstore_deletion_worker_state.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/candidates/"
+          docker cp supabase/candidates/appstore_deletion_completion_delivery.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/candidates/"
           docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_completion_receipt_writer_fixture -f /tmp/completion_receipt_writer/tests/deletion_completion_receipt_writer_isolated.sql
       - uses: actions/setup-node@v4
         with:
