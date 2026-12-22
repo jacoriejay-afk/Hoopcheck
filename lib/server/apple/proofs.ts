@@ -6,7 +6,8 @@ import { AppStoreServerAPIClient, Environment, SignedDataVerifier, IntroductoryO
 import { APPLE_APP_ID, APPLE_BUNDLE_ID, appleProduct } from "../../billing/apple-products";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const identifier = /^[0-9]{1,64}$/;
-const productionDatabase = "ucbdceaieyenljcwlhnj.supabase.co";
+const productionDatabase = "https://ucbdceaieyenljcwlhnj.supabase.co";
+const sandboxDatabase = "https://oibsppyngtbfaitlxlvl.supabase.co";
 export class AppleBillingError extends Error {
   constructor(public code: string, public status: number, message: string) { super(message); }
 }
@@ -14,8 +15,18 @@ export function appleConfiguration(env: NodeJS.ProcessEnv = process.env) {
   if (env.APPLE_IAP_ENABLED !== "true") throw new AppleBillingError("apple_unavailable", 503, "Apple membership is not available yet. Existing memberships are unchanged.");
   const environment = env.APPLE_IAP_ENVIRONMENT;
   if (environment !== Environment.PRODUCTION && environment !== Environment.SANDBOX) throw new AppleBillingError("apple_configuration",503,"Apple membership needs attention. Try again later.");
-  const database = new URL(env.NEXT_PUBLIC_SUPABASE_URL || "https://invalid.test").hostname;
-  if (environment === Environment.SANDBOX && (env.VERCEL_ENV === "production" || database === productionDatabase)) throw new AppleBillingError("apple_environment",503,"Sandbox billing requires an isolated environment.");
+  const rejectEnvironment = () => new AppleBillingError("apple_environment",503,"Apple billing is not available in this environment.");
+  let database: URL;
+  try { database = new URL(env.NEXT_PUBLIC_SUPABASE_URL ?? ""); } catch { throw rejectEnvironment(); }
+  if(database.username || database.password || database.port || database.pathname !== "/" || database.search || database.hash)
+    throw rejectEnvironment();
+  if(environment === Environment.SANDBOX) {
+    if(database.origin !== sandboxDatabase || env.VERCEL_ENV === "production" || env.VERCEL_TARGET_ENV === "production")
+      throw rejectEnvironment();
+  } else if(database.origin !== productionDatabase || env.VERCEL_ENV !== "production" ||
+    (env.VERCEL_TARGET_ENV !== undefined && env.VERCEL_TARGET_ENV !== "production")) {
+    throw rejectEnvironment();
+  }
   const keyID = env.APPLE_IAP_KEY_ID || "", issuerID = env.APPLE_IAP_ISSUER_ID || "", key = env.APPLE_IAP_PRIVATE_KEY?.replace(/\\n/g,"\n") || "";
   if (!/^[A-Z0-9]{10}$/.test(keyID) || !uuid.test(issuerID) || key.length > 8192) throw new AppleBillingError("apple_configuration",503,"Apple membership needs attention. Try again later.");
   try { const parsed=createPrivateKey(key); if(parsed.asymmetricKeyType!=="ec" || parsed.asymmetricKeyDetails?.namedCurve!=="prime256v1") throw Error(); }
