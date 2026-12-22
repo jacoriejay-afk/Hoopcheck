@@ -47,7 +47,7 @@ cleanup() {
     if docker network inspect "$network_id" >/dev/null 2>&1; then
       docker network rm "$network_id" >/dev/null || status=1
     fi
-    if ! remaining=$(docker network ls -q --filter "label=hoopcheck.community.fixture=$project") || [[ -n "$remaining" ]]; then
+    if ! remaining=$(docker network ls -q --filter "label=hoopcheck.fixture.community=$project") || [[ -n "$remaining" ]]; then
       echo "Synthetic stack network removal was not verified."
       status=1
     fi
@@ -93,10 +93,10 @@ enabled = false
 enabled = false
 CFG
 private_file "$stack/supabase/config.toml"
-network_id=$(docker network create --driver bridge --label "hoopcheck.community.fixture=$project" \
+network_id=$(docker network create --driver bridge --label "hoopcheck.fixture.community=$project" \
   -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network_name")
 [[ "$network_id" =~ ^[a-f0-9]{64}$ ]]
-docker network inspect "$network_id" | jq -ec --arg id "$network_id" --arg n "$network_name" --arg p "$project" '.|length == 1 and (.[0] | .Id==$id and .Name==$n and .Driver=="bridge" and .Labels["hoopcheck.community.fixture"]==$p and .Options["com.docker.network.bridge.host_binding_ipv4"]=="127.0.0.1")' >/dev/null
+docker network inspect "$network_id" | jq -ec --arg id "$network_id" --arg n "$network_name" --arg p "$project" '.|length == 1 and (.[0] | .Id==$id and .Name==$n and .Driver=="bridge" and .Labels["hoopcheck.fixture.community"]==$p and .Options["com.docker.network.bridge.host_binding_ipv4"]=="127.0.0.1")' >/dev/null
 (
   cd "$stack"
   # New CWD, no checkout migrations, no remote link or seed, no ignored
