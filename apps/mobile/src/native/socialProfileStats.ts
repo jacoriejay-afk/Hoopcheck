@@ -1,3 +1,5 @@
+import { countLabel } from "./countFormat.ts";
+
 // Genuine counts only; never coerce null, booleans, errors or fractions to zero.
 export function verifiedSocialCount(value: unknown): number | null {
   const count = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
@@ -7,11 +9,14 @@ export type SocialCounts = { posts: number | null; followers: number | null; fol
 export function profileCountRows(counts: SocialCounts, own: boolean) {
   // The follower RPC returns zero for restricted targets too. A non-owner
   // zero cannot distinguish a genuine zero from a privacy-suppressed count.
+  const posts = verifiedSocialCount(counts.posts);
+  const followers = own || counts.followers !== 0 ? verifiedSocialCount(counts.followers) : null;
+  const following = own ? verifiedSocialCount(counts.following) : null;
   return [
-    { label: "Posts", value: verifiedSocialCount(counts.posts) },
-    { label: "Followers", value: own || counts.followers !== 0 ? verifiedSocialCount(counts.followers) : null },
-    { label: "Following", value: own ? verifiedSocialCount(counts.following) : null },
-  ].filter((row): row is {label: string; value: number} => row.value !== null);
+    ...(posts !== null ? [{ label: countLabel(posts, "Post"), value: posts }] : []),
+    ...(followers !== null ? [{ label: countLabel(followers, "Follower"), value: followers }] : []),
+    ...(following !== null ? [{ label: "Following", value: following }] : []),
+  ];
 }
 
 const highlightId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
