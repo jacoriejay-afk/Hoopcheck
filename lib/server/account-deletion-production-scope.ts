@@ -48,6 +48,14 @@ const POLICY_VERSION = "hoopcheck-deletion-v1-owner-approved";
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Effect = ProductionDeletionScope["approveScope"];
 type Lease = DeletionLease;
+// The composer's guard surface (account-deletion-cleanup.ts, reached through
+// ProductionDeletionScope["guards"]) types its lease as the minimal
+// {requestId, ownerId, fence, policyVersion} shape, while this scope's guards
+// validate the orchestrator's full DeletionLease (checkpoint list included).
+// The composer only ever passes a full DeletionLease at runtime; the exported
+// wrappers below bridge the two static shapes without changing behavior.
+type GuardLease<G extends "assertLease" | "assertFrozen" | "assertReadyForAuthDeletion"> =
+  Parameters<ProductionDeletionScope["guards"][G]>[0];
 
 const fail = (message: string) => new Error(message);
 
@@ -360,9 +368,9 @@ export const productionDeletionScope: ProductionDeletionScope = {
   readUser,
   reelCleanupProvider,
   guards: Object.freeze({
-    assertLease: (lease: Lease) => assertLease(lease),
-    assertFrozen: (lease: Lease) => assertFrozen(lease),
-    assertReadyForAuthDeletion: (lease: Lease) => assertReadyForAuthDeletion(lease),
+    assertLease: (lease: GuardLease<"assertLease">) => assertLease(lease as Lease),
+    assertFrozen: (lease: GuardLease<"assertFrozen">) => assertFrozen(lease as Lease),
+    assertReadyForAuthDeletion: (lease: GuardLease<"assertReadyForAuthDeletion">) => assertReadyForAuthDeletion(lease as Lease),
   }),
   apple: Object.freeze({
     get encryptionKey() { return envValue("ACCOUNT_DELETION_APPLE_VAULT_ENCRYPTION_KEY"); },
