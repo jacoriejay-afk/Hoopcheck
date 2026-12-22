@@ -23,10 +23,42 @@ async function githubToken(){
  if(r.status!==200)throw held();const token=await bounded(r,u.href,12000);
  if(!jwt.test(token?.value??'')||token.value.length>10000)throw held();return token.value;
 }
-async function call(op,args={}){
- const token=await githubToken(),r=await fetch(broker,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,fixture,run,head:revision,...args}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+// A held pin is a read-only readiness outcome. This symbol never escapes a
+// mutating call and does not mean a request was accepted.
+const awaitingPin=Symbol('awaiting exact independently reviewed pin');
+async function call(op,args={},readiness){
+ const isReadyRead=readiness!==undefined;
+ if(isReadyRead&&(op!=='read-held-stage-pin'||Object.keys(args).length!==0||!jwt.test(readiness.token??'')||!Number.isSafeInteger(readiness.timeoutMs)||readiness.timeoutMs<1||readiness.timeoutMs>12000))throw held();
+ const token=isReadyRead?readiness.token:await githubToken();
+ const r=await fetch(broker,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,fixture,run,head:revision,...args}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(isReadyRead?readiness.timeoutMs:12000)});
+ if(isReadyRead&&r.status===403){
+  const denial=await bounded(r,broker,512);
+  if(denial&&Object.keys(denial).length===1&&denial.error==='held')return awaitingPin;
+  throw held();
+ }
  if(r.status!==200)throw held();const v=await bounded(r,broker);
  if(v?.fixture!==fixture||v.run!==run||v.head!==revision||v.project!==project||v.mode!=='storage-only-stage'||v.providerAuthority!==false)throw held();return v;
+}
+async function pollHeldStagePin(read,clock,nap,maxMs){
+ const end=clock()+maxMs;
+ for(;;){
+  const left=Math.floor(end-clock());if(left<=0)throw held();
+  const v=await read(Math.min(12000,left));
+  // Network, malformed/other HTTP status, OIDC acquisition and all exceptions
+  // are fatal. No retry of uncertain transport and no mutation in this loop.
+  if(v!==awaitingPin)return v;
+  const remaining=Math.floor(end-clock());if(remaining<=0)throw held();
+  await nap(Math.min(3000,remaining));
+ }
+}
+async function waitForHeldStagePin(){
+ // One fresh GitHub OIDC issuance; never refresh or reacquire on failure.
+ // The broker's maxTokenAge is 120 seconds; keep a five-second safety margin.
+ const token=await githubToken(),claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
+ if(!Number.isSafeInteger(claims.iat)||!Number.isSafeInteger(claims.exp))throw held();
+ const wall=Date.now(),budget=Math.floor(Math.min(120000,claims.iat*1000+115000-wall,claims.exp*1000-5000-wall));
+ if(budget<1000||budget>120000)throw held();
+ return pollHeldStagePin(timeoutMs=>call('read-held-stage-pin',{},Object.freeze({token,timeoutMs})),()=>performance.now(),ms=>new Promise(resolve=>setTimeout(resolve,ms)),budget);
 }
 const attempted=new Set();
 async function mutate(op,args){if(attempted.has(op))throw held();attempted.add(op);return call(op,args)}
@@ -64,7 +96,7 @@ async function withSession(keys,pin,claim,lane,fn){
 }
 async function main(){
  checkRunner();const clip=readFileSync(new URL('./synthetic-reel.mp4',import.meta.url));if(clip.length!==2504||createHash('sha256').update(clip).digest('hex')!==digest)throw held();
- const keys=checkedKeys(),pin=verifiedPin(await call('read-held-stage-pin')),claim=randomUUID();
+ const keys=checkedKeys(),pin=verifiedPin(await waitForHeldStagePin()),claim=randomUUID();
  // Provenance of the new credential format cannot be proved with local JWT claims.
  if(pin.testCredentialScopeVerified!==true||pin.processingOff!==true||pin.independentStopReady!==true)throw held();
  for(const [value,expected] of [[keys.legacy,pin.legacyServiceKeySha256],[keys.secret,pin.authSecretSha256],[keys.pub,pin.publishableKeySha256]])if(!/^[a-f0-9]{64}$/.test(expected??'')||createHash('sha256').update(value).digest('hex')!==expected)throw held();
