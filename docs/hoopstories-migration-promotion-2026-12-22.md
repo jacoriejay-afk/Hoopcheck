@@ -29,7 +29,7 @@ no migration or candidate changed). 265 migrations on main, latest
 | 7 | `20261222120600_step1_community_photo_stories.sql` | `step1_community_photo_stories_review_only.sql` | No story-table dependency. Revokes unused anon SELECT on `public.feed_posts`; `private.hoopfeed_community_story_author`; policy `eligible community photo stories read`; `public.confirm_community_photo_story_policy`. Placed before #8 because #8's guard requires anon to hold no SELECT on `feed_posts`. |
 | 8 | `20261222120700_hoop_story_video_publication.sql` | `hoop_story_video_publication_review_only.sql` | `publication_config` (false), `publications`, `approved_current`, `private.publish_reviewed_story_video` + public wrapper, `private.reviewed_story_video_visible`, policy `reviewed_story_video_read_guard`, `guard_published_video` + trigger `reviewed_story_video_write_guard`, `public.resolve_reviewed_story_video`. |
 | 9 | `20261222120800_hoop_story_private_checks.sql` | `hoop_story_private_checks_review_only.sql` | No story-table dependency. `private.story_checks` (+ policy), `private.story_check_post_ok / story_check_viewer / story_check_author_count`. |
-| 10 | `20261222120900_hoopstory_private_reply_accepted_hoopchat.sql` | `hoopstory_private_reply_accepted_hoopchat_review_only.sql` | No story-table dependency. `public.reply_to_story_via_accepted_hoopchat` (grants revoked from all client roles in-body, as reviewed). |
+| 10 | `20261222120900_hoopstory_private_reply_accepted_hoopchat.sql` | `hoopstory_private_reply_accepted_hoopchat_review_only.sql` | No story-table dependency. `public.reply_to_story_via_accepted_hoopchat` (grants revoked from all client roles in-body, as reviewed). **Amended Dec 22, 2026 under the owner's DM-2 decision (see the resolved-decision section below): delivery rerouted from legacy `public.player_contact_messages` to DM-2 (`hoop_dm_private.route()` + `public.hoop_dm_send`); the file's header records this as deviations 3–4.** |
 
 All six config singletons (`config`, `transcode_config`, `review_config`,
 `machine_config`, `supplemental_config`, `publication_config`) are inserted
@@ -94,16 +94,50 @@ All six config singletons (`config`, `transcode_config`, `review_config`,
    prerequisite for file #10 — same treatment as the other uninstalled
    dependencies in the checks below.
 
-## Open owner decision — DM-2 parity for Story replies (gates enablement)
+## Owner decision — DM-2 parity for Story replies: RESOLVED Dec 22, 2026 (23:19)
 
-The reply path inserts into legacy `public.player_contact_messages` and
-never passes through `hoop_dm_private.route()`, so DM-2 role policy
-(club caps, agent/scout verification) and
-`privacy_settings.who_can_message` are **not** honored on this path.
-DM-2 parity vs a legacy-pair exception is an **owner decision**, not
-settled by this promotion. It still gates replies enablement even after
-promotion + isolated acceptance. The visibility fix above is carried
-regardless.
+The owner decided: Story replies route through the existing DM-2
+messaging engine; the legacy contact-messages path must not act as a
+separate permission system. File #10 was amended in place on this
+branch the same evening (its header records the change as deviations
+3–4):
+
+- Delivery lands in `hoop_dm_private.messages` via
+  `public.hoop_dm_send`, in the pair's single DM-2 conversation,
+  created when absent under `hoop_dm_private.route()` — so a first
+  Story reply inherits who_can_message (incl. the
+  'following'/'verified' downgrades), the message-request flow, club
+  first-contact caps, agent/scout verification and bilateral blocking.
+  `who_can_message='no_one'` additionally refuses into an existing
+  accepted conversation (owner's "enforce existing messaging privacy
+  settings").
+- The accepted `player_contact_requests` row named by `p_request_id`
+  remains only the pair handle the client resolves; it is no longer
+  the message store and grants no permission by itself. Legacy rows in
+  `public.player_contact_messages` are untouched — no history is
+  rewritten, moved or duplicated.
+- The function became plpgsql + SECURITY DEFINER (every DM-2 public
+  entry point is DEFINER because `hoop_dm_private.*` is revoked from
+  all client roles); the sender still derives from the caller's JWT
+  via `hoop_dm_private.actor()`, which also enforces the DM server
+  switch. Enablement posture is unchanged: EXECUTE stays revoked from
+  all client roles, `signedNativeStoryRepliesAccepted` remains `false`
+  in source, and replies still enable only after isolated acceptance
+  plus a separate production authorization. The visibility fix
+  (deviation 6) and the post16 prerequisite guard are carried
+  unchanged, and the guard is extended to the DM-2 objects the body
+  now depends on.
+- Rehearsed separately on disposable PostgreSQL 17.5 with the real
+  DM-1/DM-2 migrations applied under a stub baseline (35/35 checks):
+  fan→player reply lands as a pending DM-2 request and the author
+  cannot answer until `hoop_dm_accept`; mutual players route direct;
+  a second reply reuses the same conversation with legacy history
+  byte-identical; `who_can_message='no_one'` refused (existing and
+  fresh pairs); blocks in either direction refused; non-follower and
+  not-accepted pairs refused; expired story refused; duplicate
+  submission stores exactly one message (same id + different body →
+  22023); DM switch off → 42501; unverified agent refused; club daily
+  cap → 54000; re-apply of the amended file fails closed.
 
 ## Excluded (not promoted, untouched)
 
@@ -139,6 +173,9 @@ helper functions, contact-request tables).
   inserted and id returned; predicate false → NULL, zero inserts;
   post16 function dropped → file fails at the guard with the named
   'Story reply prerequisites missing' error and creates nothing.
+  *(This bullet records the pre-amendment body. The DM-2 amendment of
+  file #10 was rehearsed separately — see the resolved-decision
+  section above.)*
 - The repo's own fixture `supabase/tests/hoop_story_video_inspection_isolated.sql`
   additionally exercises files #1–#5 and #8 behaviorally (default-off,
   fencing, revocation) and is unchanged by this PR.
