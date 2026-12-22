@@ -10,7 +10,7 @@ const catalog=compile('../../../lib/billing/apple-products.ts'), membership=comp
 const {createStoreKitClient,storeProducts,storeRequest}=compile('../src/native/storekitClient.ts',name=>({'../../../../lib/billing/apple-products':catalog,'../../../../lib/billing/membership':membership,'./readDeadline':deadlines}[name]??(()=>{throw Error(name);})()));
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const signed='a'.repeat(40)+'.'+'b'.repeat(40)+'.'+'c'.repeat(80);
-const products=catalog.APPLE_PRODUCTS.map(p=>({id:p.id,title:p.plan,displayPrice:'$'+(p.usdMinor/100).toFixed(2),price:(p.usdMinor/100).toString(),currency:'USD',groupID:'8000',months:p.months,trialDays:p.trialDays,appleIntroEligible:true}));
+const products=catalog.APPLE_PRODUCTS.map(p=>({id:p.id,title:p.plan,displayPrice:'$'+(p.usdMinor/100).toFixed(2),price:(p.usdMinor/100).toString(),currency:'USD',groupID:'8000',months:p.months,trialDays:0,appleIntroEligible:false}));
 const transaction=(extra={})=>({id:'10001',originalID:'10000',productID:products[0].id,accountToken:owner,signedJWS:signed,...extra});
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
 function fixture(options={}) {
@@ -19,7 +19,7 @@ function fixture(options={}) {
  const client=createStoreKitClient({native:options.unsupported?null:native,purchasesAvailable:options.purchasesAvailable,available:()=>available,session:async()=>({id:user,token:'captured-'+user}),onSynced:()=>synced++,request:async(path,token,body)=>{
   calls.push(['request',path,token,body]);if(options.request)return options.request(path,token,body);
   if(path.endsWith('/config'))return{owner:user,environment:'Sandbox',canPurchase:options.canPurchase??true,products:options.allowedProducts??catalog.APPLE_PRODUCTS,reason:'fixture denied'};
-  if(path.endsWith('/intent'))return{owner:user,productId:body.productId,environment:options.environment??'Sandbox',appTransactionID:'9001',allowIntroductoryOffer:options.intro??true,introductorySignature:signed,trialEligibility:options.eligibility??'eligible'};
+  if(path.endsWith('/intent'))return{owner:user,productId:body.productId,environment:options.environment??'Sandbox',appTransactionID:'9001',allowIntroductoryOffer:options.intro??false,introductorySignature:body.productId.endsWith('.monthly')?signed:null,trialEligibility:options.eligibility??'ineligible'};
   if(path.endsWith('/sync'))return{owner,acknowledged:true,transactionId:'10001'};
   if(path==='/api/membership')return{owner:user,subscription:options.membership??null};
   throw Error('Unexpected request');
@@ -31,13 +31,16 @@ test('six owner-confirmed products use localized prices and one group; fan/chang
  for(const value of [[...products,products[0]],[{...products[0],id:'hoopcheck.fan.monthly'}],[{...products[0],trialDays:14}],[{...products[0],months:3}],[products[0],{...products[1],groupID:'9000'}],[{...products[0],price:'NaN'}]])assert.throws(()=>storeProducts(value));
 });
 test('purchase passes signed intent, immutable owner and quoted price; only server acknowledgement finishes it',async()=>{
- const f=fixture();const prepared=await f.client.prepare(products[0]);assert.equal(prepared.hasTrial,true);assert.equal(await f.client.purchase(prepared),'purchased');
+ const f=fixture();const prepared=await f.client.prepare(products[0]);assert.equal(prepared.hasTrial,false);assert.equal(await f.client.purchase(prepared),'purchased');
  assert.deepEqual(f.calls.find(c=>c[0]==='purchase').slice(1),[products[0].id,owner,'9001',signed,'4.99','USD']);
  const syncIndex=f.calls.findIndex(c=>c[1]==='/api/mobile/purchases/sync'),finishIndex=f.calls.findIndex(c=>c[0]==='finish');assert.ok(finishIndex>syncIndex);assert.equal(f.synced(),1);
 });
-test('unknown or ineligible first-payer history never advertises a trial',async()=>{
- for(const eligibility of ['unverified','ineligible']){const f=fixture({intro:false,eligibility});assert.equal((await f.client.prepare(products[0])).hasTrial,false);}
- const f=fixture();assert.equal((await f.client.prepare({...products[0],appleIntroEligible:false})).hasTrial,false);
+test('unexpected introductory metadata and stale eligibility are rejected',async()=>{
+ assert.throws(()=>storeProducts([{...products[0],trialDays:7,appleIntroEligible:true}]));
+ for(const environment of ['Sandbox','Production']){
+  for(const eligibility of ['unverified','eligible']) await assert.rejects(fixture({environment,eligibility}).client.prepare(products[0]),/preparation/);
+  await assert.rejects(fixture({environment,intro:true}).client.prepare(products[0]),/preparation/);
+ }
 });
 test('pending approval and cancellation never synchronize, finish or optimistically grant access',async()=>{
  for(const state of ['pending','cancelled']){const f=fixture({purchase:async()=>({state})});assert.equal(await f.client.purchase(await f.client.prepare(products[0])),state);assert.equal(f.synced(),0);assert.equal(f.calls.some(c=>c[1]==='/api/mobile/purchases/sync'||c[0]==='finish'),false);}
@@ -143,6 +146,6 @@ test('restore does not let an uncertain transaction block a later verified one',
 
 
 test('production preparation rejects a stale eligible trial response',async()=>{
- const denied=fixture({environment:'Production'});await assert.rejects(denied.client.prepare(products[0]),/introductory offer/);assert.equal(denied.calls.some(c=>c[0]==='purchase'),false);
+ const denied=fixture({environment:'Production',intro:true,eligibility:'eligible'});await assert.rejects(denied.client.prepare(products[0]),/preparation/);assert.equal(denied.calls.some(c=>c[0]==='purchase'),false);
  const allowed=fixture({environment:'Production',intro:false,eligibility:'ineligible'});const prepared=await allowed.client.prepare(products[0]);assert.equal(prepared.hasTrial,false);await assert.rejects(allowed.client.purchase({...prepared,hasTrial:true}),/introductory offer/);assert.equal(allowed.calls.some(c=>c[0]==='purchase'),false);
 });

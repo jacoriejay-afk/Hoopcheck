@@ -30,7 +30,7 @@ export function storeProducts(value: unknown): StoreProduct[] {
   if (!Array.isArray(value) || value.length > 6) throw Error("Apple membership products need attention.");
   const products = value.map(item => {
     const row = record(item), rule = appleProduct(row.id);
-    if (!rule || row.months !== rule.months || row.trialDays !== rule.trialDays ||
+    if (!rule || row.months !== rule.months || row.trialDays !== 0 || row.appleIntroEligible !== false ||
       typeof row.title !== "string" || !row.title.trim() || row.title.length > 200 ||
       typeof row.displayPrice !== "string" || !row.displayPrice.trim() || row.displayPrice.length > 100 ||
       typeof row.price !== "string" || !/^\d{1,10}(\.\d{1,6})?$/.test(row.price) || Number(row.price) <= 0 ||
@@ -137,16 +137,18 @@ export function createStoreKitClient(deps: {
       const identity = record(await readWithDeadline(() => native.identity(), 15000)); current(captured);
       if (!identifier(identity.id) || !jws(identity.signedJWS) || !["Production", "Sandbox"].includes(String(identity.environment))) throw Error("Apple app identity could not be verified.");
       const intent = record(await deps.request("/api/mobile/purchases/intent", captured.token, { productId: product.id, signedAppTransaction: identity.signedJWS })); current(captured);
-      if (intent.owner !== captured.owner || intent.productId !== product.id || intent.appTransactionID !== identity.id || intent.environment !== identity.environment || typeof intent.allowIntroductoryOffer !== "boolean" || !["eligible", "ineligible", "unverified"].includes(String(intent.trialEligibility)) || (product.trialDays && !jws(intent.introductorySignature))) throw Error("Apple purchase preparation could not be verified.");
-      if(identity.environment==="Production" && (intent.allowIntroductoryOffer || intent.trialEligibility==="eligible")) throw Error("The public introductory offer is not available. Reload membership options before purchasing.");
+      const monthly=appleProduct(product.id)?.months===1;
+      if (intent.owner !== captured.owner || intent.productId !== product.id || intent.appTransactionID !== identity.id || intent.environment !== identity.environment ||
+          intent.allowIntroductoryOffer !== false || intent.trialEligibility !== "ineligible" ||
+          (monthly ? !jws(intent.introductorySignature) : intent.introductorySignature !== null))
+        throw Error("Apple purchase preparation could not be verified.");
       return { product, owner: captured.owner, epoch: captured.epoch, appTransactionID: identity.id,
         environment: String(identity.environment), introductorySignature: typeof intent.introductorySignature === "string" ? intent.introductorySignature : "",
-        hasTrial: product.trialDays === 7 && product.appleIntroEligible && intent.allowIntroductoryOffer && intent.trialEligibility === "eligible",
-        trialEligibility: String(intent.trialEligibility), createdAt: Date.now() };
+        hasTrial: false, trialEligibility: "ineligible", createdAt: Date.now() };
     },
     async purchase(prepared: PreparedPurchase) {
       const captured = await scope(); current(prepared);
-      if (prepared.environment==="Production" && prepared.hasTrial) throw Error("The public introductory offer is not available. Reload membership options before purchasing.");
+      if (prepared.hasTrial) throw Error("The public introductory offer is not available. Reload membership options before purchasing.");
       if (presenting) throw Error("An Apple subscription action is already in progress.");
       if (Date.now() - prepared.createdAt > 300000) throw Error("Membership options expired. Reload before purchasing.");
       presenting = true;

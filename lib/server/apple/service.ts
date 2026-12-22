@@ -123,21 +123,10 @@ export async function purchaseIntent(scoped:SupabaseClient,db:SupabaseClient,use
   for(const membership of refreshed.data??[]){
     if(membership.status==="billing_retry" || ["active","trialing"].includes(membership.status) && Date.parse(membership.current_period_end)>Date.now()) throw new AppleBillingError("apple_already_subscribed",409,"Manage your existing Apple membership to change plans.");
   }
-  let allowIntroductoryOffer=false,introductorySignature:string|null=null;
-  let trialEligibility:"eligible"|"ineligible"|"unverified"="ineligible";
-  if(product.trialDays && services.environment==="Production"){
-    // Keep the explicit signed negative eligibility for StoreKit. Do not
-    // reserve a trial or consume history while the public trial is deferred.
-    introductorySignature=services.introductorySignature(product.id,false,identity.id);
-  }else if(product.trialDays){
-    const history=await stripeIntroHistory(catalog.stripe);
-    const priorPaid=history!=="clear";
-    const result=await db.rpc("apple_reserve_trial",{p_user:user,p_app_transaction:identity.id,p_prior_ineligible:priorPaid});
-    if(result.error)throw new AppleBillingError("apple_trial_unverified",503,"Trial eligibility could not be verified. Try again later.");
-    allowIntroductoryOffer=result.data===true && history==="clear";
-    trialEligibility=history==="unknown"?"unverified":allowIntroductoryOffer?"eligible":"ineligible";
-    introductorySignature=services.introductorySignature(product.id,allowIntroductoryOffer,identity.id);
-  }
+  // Current Apple catalog is paid-only in Sandbox and Production. Keep a
+  // signed negative for monthly purchases without reserving a trial.
+  const allowIntroductoryOffer=false,trialEligibility="ineligible";
+  const introductorySignature=product.trialDays ? services.introductorySignature(product.id,false,identity.id) : null;
   if(await playPreventsNewCheckout(db,user))throw new AppleBillingError("apple_purchase_unavailable",409,"Manage your existing Google Play subscription before starting Apple billing.");
   return{owner:user,productId:product.id,environment:services.environment,appTransactionID:identity.id,allowIntroductoryOffer,introductorySignature,trialEligibility};
 }
