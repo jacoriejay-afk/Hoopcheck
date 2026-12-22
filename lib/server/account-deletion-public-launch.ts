@@ -62,6 +62,13 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   if(frozen)await scope.guards.assertFrozen(l);
   if(!enabled())throw Error("Deletion composition unavailable.");
  };
+ const feedMediaCleanupGate=async(l:DeletionLease,action:"erasure_ready"|"erasure_finalize")=>{
+  if(process.env.HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED!=="true")return;
+  await boundary(l,true);
+  const result=await admin.rpc("hoopfeed_media_cleanup_"+action,{p_owner:l.ownerId}).abortSignal(AbortSignal.timeout(15000));
+  if(result.error||result.data!==true)throw Error("Feed media cleanup not confirmed.");
+  await boundary(l,true);
+ };
  const bindings=(l:DeletionLease)=>({p_request:l.requestId,p_owner:l.ownerId,p_fence:l.fence});
  const ownerResidualProof=async(l:DeletionLease,name:"erase_approved_deletion_owner_residuals"|"verify_approved_deletion_owner_residuals_before_auth"|"verify_approved_deletion_owner_residuals_absent"|"verify_approved_deletion_exports_absent"|
   "erase_approved_deletion_shared_groups"|"verify_approved_deletion_shared_groups_before_auth"|"verify_approved_deletion_shared_groups_absent"|"verify_approved_deletion_provider_catalog_absent")=>{
@@ -85,6 +92,7 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   preserve_lawful_billing_records:async(l,k)=>{valid(await scope.preserveBilling(l,k),"lawful_billing_retention_verified");return confirmed("lawful_billing_retention_verified");},
   revoke_apple_authorizations:async(l)=>revokeDeletionAppleAuthorizations(admin,l,(envelope,owner,subject)=>revokeAppleAuthorization(envelope,owner,subject,scope.apple.encryptionKey,scope.apple.config,scope.apple.fetcher),()=>boundary(l,true)),
   remove_user_media:async(l,k)=>{
+   await feedMediaCleanupGate(l,"erasure_ready");
    const prepared=await rpc(l,"prepare_approved_deletion_reels");
    if(typeof prepared.provider_cleanup_required!=="boolean")throw Error("Reel scope unavailable.");
    if(prepared.provider_cleanup_required&&scope.reelCleanupProvider){
@@ -127,6 +135,7 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
     await ownerResidualProof(l,"verify_approved_deletion_owner_residuals_before_auth");
     await ownerResidualProof(l,"verify_approved_deletion_exports_absent");
     await ownerResidualProof(l,"verify_approved_deletion_shared_groups_before_auth");
+    await feedMediaCleanupGate(l,"erasure_ready");
     await storage.assertPreAuthStorageAbsence(l);
     await ownerResidualProof(l,"verify_approved_deletion_provider_catalog_absent");
    }};
@@ -145,6 +154,7 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    await ownerResidualProof(l,"verify_approved_deletion_provider_catalog_absent");
    if(!scope.privatePlan)await checkDurablePrivateRowsStep(admin,l,"verify",()=>boundary(l,true));
    await assertApprovedAuthIdentityAbsent(admin,l,{assertLease:()=>boundary(l,true)});
+   await feedMediaCleanupGate(l,"erasure_finalize");
    // This readback is deliberately partial. Independent residual and provider
    // proof still must succeed before the full erasure receipt can be issued.
    valid(await scope.verifyFullErasure(l,k),"full_non_arena_erasure_verified");
