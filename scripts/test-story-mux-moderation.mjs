@@ -10,17 +10,23 @@ const approval={test_only:true,permit_id:uuid(8),expires_at:claim.expires_at,job
 const environment={HOOPCHECK_STORY_MUX_TEST_ENABLED:'true',HOOPCHECK_STORY_MUX_TEST_COST_APPROVED:'true',HOOPCHECK_STORY_MUX_TEST_TOKEN_ID:'fake-id',HOOPCHECK_STORY_MUX_TEST_TOKEN_SECRET:'fake-secret'};
 const ref='hc-story-test:'+claim.job_id+':'+claim.scan_id+':'+claim.video_sha256;
 const uploadId='upload_fixture',assetId='asset_fixture',modId='rjob_moderate_fixture',policyId='rjob_policy_fixture',uploadUrl='https://storage.googleapis.com/video-storage-test-uploads/'+uploadId+'?upload_id=fake&Signature=fake';
-function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy=false,flagged=false,skipAudio=false,withAudio=false,directives=[],directiveFailure=false,publicPlayback=false,badPlaylist=false,wrongSigningKey=false,moderationUnits=100,policyUnits=1001,issuedUrl=uploadUrl,readbackUrl=issuedUrl,explicitHosts='',uploadTest=true,nestedTest=undefined}={}){
+function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy=false,flagged=false,skipAudio=false,withAudio=false,directives=[],directiveFailure=false,publicPlayback=false,badPlaylist=false,wrongSigningKey=false,moderationUnits=100,policyUnits=1001,issuedUrl=uploadUrl,readbackUrl=issuedUrl,explicitHosts='',uploadTest=true,nestedTest=undefined,captionProof=false,publicCaption=false,wrongCaption=false}={}){
  const c={...claim,audio:withAudio},env={...environment},events=[];let u,mod,ask,ok=true,didTransfer=false;
  env.HOOPCHECK_STORY_MUX_TEST_UPLOAD_HOSTS=explicitHosts;
  const pair=generateKeyPairSync('rsa',{modulusLength:2048});
  env.HOOPCHECK_STORY_MUX_TEST_SIGNING_KEY_ID='signing_fixture';
  env.HOOPCHECK_STORY_MUX_TEST_SIGNING_PRIVATE_KEY=pair.privateKey.export({type:'pkcs8',format:'pem'});
- const fixtureConfig={claim:c,approval,env,assertCurrent:()=>ok,reserveMutation:async p=>{events.push('reserve:'+p.stage);return p.stage!==deny;},inspect:async()=>({state:'verified',sha256:c.video_sha256,audio:c.audio,duration_ms:1000}),fetcher:async(url,o)=>{
+ const fixtureConfig={claim:c,approval,env,...(captionProof?{expectedCaptionWords:['basketball','practice']}:{}),assertCurrent:()=>ok,reserveMutation:async p=>{events.push('reserve:'+p.stage);return p.stage!==deny;},inspect:async()=>({state:'verified',sha256:c.video_sha256,audio:c.audio,duration_ms:1000}),fetcher:async(url,o)=>{
   events.push(o.method+' '+url.split('?token=')[0]);
   assert.equal(o.redirect,'error');
   const r=data=>Response.json({data});
   if(url.endsWith('/system/v1/signing-keys/signing_fixture'))return r({id:wrongSigningKey?'foreign':'signing_fixture'});
+  if(url.startsWith('https://stream.mux.com/signed_id_fixture/text/track_fixture.vtt')){
+   const token=new URL(url).searchParams.get('token');let response;
+   if(!token)response=new Response(null,{status:publicCaption?200:403});
+   else response=new Response('WEBVTT\n\n00:00.000 --> 00:01.000\n'+(wrongCaption?'unrelated':'Basketball practice')+'\n',{status:200,headers:{'content-type':'text/vtt'}});
+   Object.defineProperty(response,'url',{value:url});return response;
+  }
   if(url.startsWith('https://stream.mux.com/signed_id_fixture.m3u8')){
    assert.equal(o.headers.Authorization,undefined);
    const token=new URL(url).searchParams.get('token');
@@ -46,7 +52,7 @@ function fixture({deny='',wrongEnv=false,lost=false,wrongAsset=false,wrongPolicy
   }
   if(url===issuedUrl){assert.equal(o.method,'PUT');assert.equal(o.headers.Authorization,undefined);assert.equal(hash(o.body),claim.video_sha256);didTransfer=true;return new Response(null,{status:204});}
   if(url.endsWith('/uploads/'+uploadId))return r(didTransfer?{...u,status:'asset_created',asset_id:assetId}:{...u,url:readbackUrl});
-  if(url.endsWith('/assets/'+assetId))return r({id:assetId,passthrough:wrongAsset?'foreign':ref,test:true,status:'ready',duration:1,playback_ids:[{id:'signed_id_fixture',policy:'signed'}],...(withAudio?{tracks:[{id:'track_fixture',type:'text',text_type:'subtitles',status:'ready',text_source:'generated_vod',passthrough:'hoopcheck-story-test-captions'}]}:{})});
+  if(url.endsWith('/assets/'+assetId))return r({id:assetId,passthrough:wrongAsset?'foreign':ref,test:true,status:'ready',duration:1,playback_ids:[{id:'signed_id_fixture',policy:'signed'}],...(withAudio?{tracks:[{id:'track_fixture',type:'text',text_type:'subtitles',status:'ready',text_source:'generated_vod',language_code:'en',passthrough:'hoopcheck-story-test-captions'}]}:{})});
   if(url.endsWith('/robots/v1/jobs/moderate')&&o.method==='POST'){mod={id:modId,workflow:'moderate',parameters:JSON.parse(o.body).parameters};return r({...mod,status:'pending'});}
   if(url.endsWith('/moderate/'+modId)){return r({...mod,status:'completed',units_consumed:moderationUnits,outputs:{exceeds_threshold:flagged,max_scores:{sexual:0.01,violence:0.02},thumbnail_moderation:{status:'completed'},thumbnail_scores:[{time:0,sexual:0.01,violence:0.02}],transcript_moderation:withAudio&&!skipAudio?{status:'completed'}:{status:'skipped',skip_reason:withAudio?'no_cues':'disabled'},transcript_scores:withAudio&&!skipAudio?[{start_time:0,end_time:1,sexual:.01,violence:.02}]:[]}});}
   if(url.endsWith('/robots/v0/jobs/ask-questions')&&o.method==='POST'){ask={id:policyId,workflow:'ask-questions',...JSON.parse(o.body)};return r({...ask,status:'pending'});}
@@ -182,4 +188,11 @@ test('live 201 response shape permits only explicit consistent test upload evide
  for(const opts of [{uploadTest:null},{uploadTest:false},{nestedTest:false},{nestedTest:null}]){
   const bad=fixture(opts);await assert.rejects(bad.adapter.create(bytes,thumb));assert.ok(!bad.events.some(x=>x.startsWith('PUT ')||x==='reserve:upload_transfer'));
  }
+});
+
+test('spoken fixture requires signed private generated captions with expected words',async()=>{
+ const f=fixture({withAudio:true,captionProof:true});await complete(f.adapter);
+ assert.equal(await f.adapter.signedPlayback(),'story_test_signed_playlist_verified');
+ assert.equal(f.events.filter(x=>x.includes('/text/track_fixture.vtt')).length,2);
+ for(const opts of [{publicCaption:true},{wrongCaption:true}]){const bad=fixture({withAudio:true,captionProof:true,...opts});await complete(bad.adapter);await assert.rejects(bad.adapter.signedPlayback());}
 });
