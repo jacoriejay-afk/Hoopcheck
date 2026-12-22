@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "ops/apple-sandbox-device-preflight-20261221": false,
+      "test/account-deletion-finalization-refusal-20261222": false,
       "test/private-group-stage8-erasure-20261222": false,
       "test/private-hoopgroups-signed-acceptance-20261222": false,
       "test/private-group-signed-acceptance-20261222": false,
@@ -335,7 +336,8 @@
       "fix/build31-native-back-and-home-login": false,
       "fix/enable-reviewed-reels-mobile": false,
       "fix/home-courtside-presentable": false,
-      "integrate/build31-interaction-corrections": false
+      "integrate/build31-interaction-corrections": false,
+      "fix/build32-feed-media-withdrawal": false
     }
   }
 }
