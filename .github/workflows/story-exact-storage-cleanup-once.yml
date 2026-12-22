@@ -1,0 +1,63 @@
+name: story-exact-storage-cleanup-once
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type EXACT to run the one-time exact storage cleanup'
+        required: true
+        type: string
+      reason:
+        description: 'Why this cleanup is being run'
+        required: true
+        type: string
+      dry_run:
+        description: 'Dry run only (no deletes)'
+        required: false
+        default: true
+        type: boolean
+      fail_on_mismatch:
+        description: 'Fail if a row does not match the exact expected values'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: story-exact-storage-cleanup-once
+  cancel-in-progress: false
+
+env:
+  HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY: ${{ secrets.HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY }}
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    environment: hoopcheck-story-exact-cleanup-once
+    steps:
+      - name: Guard — require EXACT confirmation
+        run: |
+          if [ "${{ inputs.confirm }}" != "EXACT" ]; then
+            echo "Refusing to run: confirm input is not EXACT." >&2
+            exit 1
+          fi
+          echo "Confirmation accepted for reason: ${{ inputs.reason }}"
+
+      - name: Run exact cleanup
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.HOOPCHECK_ISOLATED_SERVICE_ROLE_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FAIL_ON_MISMATCH: ${{ inputs.fail_on_mismatch }}
+        run: |
+          echo "Exact cleanup starting (dry_run=$DRY_RUN, fail_on_mismatch=$FAIL_ON_MISMATCH)"
+          node scripts/story-exact-storage-cleanup-once.mjs
+
+      - name: Upload cleanup outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-exact-storage-cleanup-outcome
+          path: cleanup-outcome.json
