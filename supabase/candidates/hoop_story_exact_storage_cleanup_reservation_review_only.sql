@@ -1,100 +1,99 @@
--- REVIEW ONLY / isolated Story synthetic cleanup. FINAL CORRECTION
--- Dec 22, 2026 to the owner-verified live contract.
+-- REVIEW ONLY / isolated Story synthetic cleanup. LIVE-SHAPE
+-- RECONCILIATION Dec 22, 2026 (second correction; supersedes the Part A
+-- table model of the earlier Dec 22 correction).
 --
--- PART A (below) is the source representation of the contract INSTALLED
--- in the isolated project (oibsppyngtbfaitlxlvl) by migrations
---   20261222055811 exact_synthetic_story_storage_cleanup_reservation_prepared_only
---   20261222055830 lock_story_storage_cleanup_reservation_until_worker_review
--- as corrected by the owner's live-database verification on Dec 22, 2026:
+-- Authenticated dashboard reads of the isolated project
+-- (HoopCheck-Isolated-Acceptance, oibsppyngtbfaitlxlvl) on Dec 22, 2026
+-- established the LIVE reservation surface, and it differs from the
+-- earlier Part A representation in this file:
 --
---   * The lifecycle is prepared -> armed -> claimed (-> completed).
---   * claim_exact_storage_cleanup_reservation(p_run text, p_revision text,
---     p_manifest text, p_claim uuid) RETURNS boolean. It does NOT return
---     the reservation record; an earlier representation of this candidate
---     (and an earlier worker binding) wrongly modeled a record return and
---     a direct prepared -> claimed transition. Both are superseded.
---   * ARMING is the protected binding step: a reservation leaves
---     'prepared' only when armed with the exact GitHub run ID, the
---     reviewed revision, the immutable manifest hash and an expiration.
---     The claim succeeds only against an armed reservation whose bound
---     run/revision match the dispatch exactly and whose authorization
---     has not expired.
---   * A true claim boolean is NEVER sufficient authorization to delete.
---     Deletion requires the authenticated READBACK of the claimed
---     reservation and its prerequisite evidence (latest signed-upload
---     issuance, upload settlement, writer fencing, nonpublication,
---     ownerless provenance, exact object IDs/paths/versions).
---   * Completion is recorded by persisting the independent absence
---     receipt (complete_*, claimed -> completed). Completion is never
---     inferred from the consumed reservation alone.
+--   * The live table hoopcheck_story_inspection
+--     .exact_storage_cleanup_reservation has exactly these columns:
+--     singleton, manifest (jsonb), manifest_sha256, worker_blob, state,
+--     approved_run, approved_revision, armed_at, expires_at,
+--     claimed_at, claim_id, created_at — one row, state 'prepared'.
+--     It has NO disposition / published / upload_expires_at /
+--     latest_upload_issued_at / writers_fenced / provenance /
+--     eligible_no_earlier_than / objects / burned_at / receipt columns:
+--     the identity and object evidence lives in the manifest jsonb.
+--     (Exact types/constraints for singleton and worker_blob were not
+--     part of the verified read; the DDL below represents them and the
+--     live definitions govern.)
+--   * The ONLY installed contract function is
+--     claim_exact_storage_cleanup_reservation(p_run text,
+--     p_revision text, p_manifest text, p_claim uuid) RETURNS boolean
+--     (OID-verified; no overloads). Its live body is unknown; the Part A
+--     representation below implements the owner-verified semantics
+--     against the live columns (armed -> claimed exactly once when the
+--     presented run/revision match the armed binding in approved_run /
+--     approved_revision, the arming has not expired, and the manifest
+--     eligibility instant has passed; records p_claim + claimed_at).
+--   * arm / read / complete companions are NOT INSTALLED. Part A below
+--     carries them as authored against the live shape (rehearsed on
+--     disposable PostgreSQL 17.5; install deliverable:
+--     story-cleanup-companion-install-2026-12-22.sql in the workspace).
 --
--- The arm / readback / complete functions in Part A are the companion
--- surface of that same contract, named after the installed claim function
--- in the same schema. If the live definitions differ from Part A in name
--- or shape, the live definitions govern and this file must be reconciled
--- at worker review before any dispatch; the worker binding fails closed
--- on any divergence (an arm/claim/readback error or unexpected shape
--- stops the worker before any deletion, and the claim boolean alone can
--- never authorize one). Part A must never be installed on production.
+-- KNOWN GAP, unchanged by this reconciliation: the worker binding
+-- (lib/server/story-video-cleanup-repository.ts) validates seven
+-- readback fields that cannot be sourced from the live table shape —
+-- disposition, published, upload_expires_at, latest_upload_issued_at,
+-- writers_fenced, provenance, burned_at — and the live table has no
+-- receipt column for complete_* to persist into. The readback below
+-- omits those fields rather than fabricating them, so the binding
+-- fails closed on the readback until their live source is established.
+-- Do NOT dispatch against this surface until that gap is resolved:
+-- arm + claim would succeed and strand the reservation in 'claimed'.
 --
--- PART B (further below) defines auxiliary functions from an earlier
--- draft that are NOT INSTALLED and NOT part of the contract: the worker
--- binding does not call them. They are kept, explicitly marked, only so
--- the earlier draft remains reviewable. Do not install Part B.
---
--- The reservation covers exactly the synthetic objects named by the
--- reviewed manifest (SHA-256 pinned in the worker). Deletion itself is
--- Storage API only (lib/server/story-video-cleanup.ts via
--- removeApprovedAccountMedia); nothing in this file deletes from
--- storage.objects.
+-- PART B (further below) is unchanged from the earlier draft: auxiliary
+-- functions that are NOT INSTALLED and NOT part of the contract. Do
+-- not install Part B. Part A must never be installed on production.
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
 CREATE SCHEMA IF NOT EXISTS hoopcheck_story_inspection;
+-- Source representation of the live table (installed by migrations
+-- 20261222055811 / 20261222055830, per the earlier correction record;
+-- column set as read live Dec 22, 2026 — see header).
 CREATE TABLE hoopcheck_story_inspection.exact_storage_cleanup_reservation(
- reservation_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
- job_id uuid NOT NULL UNIQUE,
- owner_id uuid NOT NULL,
- fence uuid NOT NULL,
- bucket text NOT NULL CHECK(bucket='hoopfeed-private-videos'),
- manifest_sha256 text NOT NULL CHECK(manifest_sha256~'^[a-f0-9]{64}$'),
- state text NOT NULL DEFAULT 'prepared' CHECK(state IN ('prepared','armed','claimed','completed','held')),
- disposition text NOT NULL CHECK(disposition IN ('rejected','abandoned')),
- published boolean NOT NULL DEFAULT false CHECK(NOT published),
- upload_expires_at timestamptz NOT NULL,
- latest_upload_issued_at timestamptz NOT NULL,
- writers_fenced boolean NOT NULL DEFAULT false,
- ownerless_job_provenance_required boolean NOT NULL DEFAULT true CHECK(ownerless_job_provenance_required),
- provenance jsonb NOT NULL CHECK(jsonb_typeof(provenance)='object'),
- eligible_no_earlier_than timestamptz NOT NULL,
- objects jsonb NOT NULL CHECK(jsonb_typeof(objects)='array' AND jsonb_array_length(objects) BETWEEN 1 AND 128),
- armed_run text,
- armed_revision text,
+ singleton boolean,
+ manifest jsonb NOT NULL,
+ manifest_sha256 text NOT NULL,
+ worker_blob text,
+ state text NOT NULL DEFAULT 'prepared',
+ approved_run text,
+ approved_revision text,
  armed_at timestamptz,
- armed_expires_at timestamptz,
- claim_id uuid,
+ expires_at timestamptz,
  claimed_at timestamptz,
- burned_at timestamptz,
- receipt jsonb,
- created_at timestamptz NOT NULL DEFAULT now(),
- updated_at timestamptz NOT NULL DEFAULT now(),
- CHECK((state='prepared' AND armed_run IS NULL AND armed_revision IS NULL AND armed_at IS NULL AND armed_expires_at IS NULL AND claim_id IS NULL AND claimed_at IS NULL AND burned_at IS NULL AND receipt IS NULL)
-    OR (state='armed' AND armed_run IS NOT NULL AND armed_revision IS NOT NULL AND armed_at IS NOT NULL AND armed_expires_at IS NOT NULL AND claim_id IS NULL AND claimed_at IS NULL AND burned_at IS NULL AND receipt IS NULL)
-    OR (state='claimed' AND armed_run IS NOT NULL AND armed_revision IS NOT NULL AND armed_expires_at IS NOT NULL AND claim_id IS NOT NULL AND claimed_at IS NOT NULL AND burned_at IS NOT NULL AND receipt IS NULL)
-    OR (state='completed' AND armed_run IS NOT NULL AND claim_id IS NOT NULL AND claimed_at IS NOT NULL AND burned_at IS NOT NULL AND receipt IS NOT NULL)
-    OR (state='held' AND burned_at IS NOT NULL))
+ claim_id uuid,
+ created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE hoopcheck_story_inspection.exact_storage_cleanup_reservation ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON hoopcheck_story_inspection.exact_storage_cleanup_reservation FROM PUBLIC,anon,authenticated,service_role;
--- The reservation stays in 'prepared' (locked, with no armed run, no
--- armed revision and no claim) until the single authorized dispatch arms
--- it. ARMING binds the dispatch identity — the exact GitHub run ID, the
--- reviewed revision, the manifest hash (the lookup key) and an
--- expiration — and is the only transition out of 'prepared'. Re-arming is
--- possible only for the SAME binding (an idempotent retry of the same
--- dispatch, or a refresh after that binding's own window lapsed); a
--- different run or revision can never take over an armed reservation.
-CREATE FUNCTION hoopcheck_story_inspection.arm_exact_storage_cleanup_reservation(p_run text,p_revision text,p_manifest text,p_expires_at timestamptz)
+-- The CLAIM (representation of the installed function; the live body
+-- governs). The one-use burn: armed -> claimed exactly once, boolean
+-- only; it authorizes nothing by itself.
+CREATE OR REPLACE FUNCTION hoopcheck_story_inspection.claim_exact_storage_cleanup_reservation(p_run text,p_revision text,p_manifest text,p_claim uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE r hoopcheck_story_inspection.exact_storage_cleanup_reservation%ROWTYPE;moment timestamptz;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' THEN RETURN false;END IF;
+ IF p_claim IS NULL OR p_run IS NULL OR length(p_run) NOT BETWEEN 1 AND 128
+ OR p_revision IS NULL OR p_revision !~ '^[0-9a-f]{40}$' THEN RETURN false;END IF;
+ SELECT * INTO r FROM hoopcheck_story_inspection.exact_storage_cleanup_reservation
+  WHERE manifest_sha256=p_manifest FOR UPDATE;
+ moment:=clock_timestamp();
+ IF NOT FOUND OR r.state<>'armed' THEN RETURN false;END IF;
+ IF r.approved_run IS DISTINCT FROM p_run OR r.approved_revision IS DISTINCT FROM p_revision THEN RETURN false;END IF;
+ IF r.expires_at<=moment OR (r.manifest->>'eligible_no_earlier_than')::timestamptz>moment THEN RETURN false;END IF;
+ UPDATE hoopcheck_story_inspection.exact_storage_cleanup_reservation
+  SET state='claimed',claim_id=p_claim,claimed_at=moment
+  WHERE manifest_sha256=p_manifest;
+ RETURN true;
+END $f$;
+
+-- ARM: prepared -> armed, binding run + revision + manifest + expiry.
+CREATE OR REPLACE FUNCTION hoopcheck_story_inspection.arm_exact_storage_cleanup_reservation(p_run text,p_revision text,p_manifest text,p_expires_at timestamptz)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE r hoopcheck_story_inspection.exact_storage_cleanup_reservation%ROWTYPE;moment timestamptz;
 BEGIN
@@ -110,50 +109,29 @@ BEGIN
  IF p_expires_at<=moment OR p_expires_at>moment+interval '24 hours' THEN RETURN false;END IF;
  IF r.state='prepared' THEN
   UPDATE hoopcheck_story_inspection.exact_storage_cleanup_reservation
-   SET state='armed',armed_run=p_run,armed_revision=p_revision,armed_at=moment,
-       armed_expires_at=p_expires_at,updated_at=moment
-   WHERE reservation_id=r.reservation_id;
+   SET state='armed',approved_run=p_run,approved_revision=p_revision,armed_at=moment,
+       expires_at=p_expires_at
+   WHERE manifest_sha256=p_manifest;
   RETURN true;
  END IF;
- IF r.state='armed' AND r.armed_run IS NOT DISTINCT FROM p_run
- AND r.armed_revision IS NOT DISTINCT FROM p_revision THEN
+ IF r.state='armed' AND r.approved_run IS NOT DISTINCT FROM p_run
+ AND r.approved_revision IS NOT DISTINCT FROM p_revision THEN
   UPDATE hoopcheck_story_inspection.exact_storage_cleanup_reservation
-   SET armed_at=moment,armed_expires_at=p_expires_at,updated_at=moment
-   WHERE reservation_id=r.reservation_id;
+   SET armed_at=moment,expires_at=p_expires_at
+   WHERE manifest_sha256=p_manifest;
   RETURN true;
  END IF;
  RETURN false;
 END $f$;
--- The CLAIM is the one-use burn: presented with the armed run, the armed
--- revision, the pinned manifest hash and a fresh claim UUID, it
--- transitions armed -> claimed exactly once and returns a BOOLEAN. It
--- returns no record and authorizes nothing by itself; the readback below
--- is the deletion authorization.
-CREATE FUNCTION hoopcheck_story_inspection.claim_exact_storage_cleanup_reservation(p_run text,p_revision text,p_manifest text,p_claim uuid)
-RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
-DECLARE r hoopcheck_story_inspection.exact_storage_cleanup_reservation%ROWTYPE;moment timestamptz;
-BEGIN
- IF current_setting('role',true) IS DISTINCT FROM 'service_role' THEN RETURN false;END IF;
- IF p_claim IS NULL OR p_run IS NULL OR length(p_run) NOT BETWEEN 1 AND 128
- OR p_revision IS NULL OR p_revision !~ '^[0-9a-f]{40}$' THEN RETURN false;END IF;
- SELECT * INTO r FROM hoopcheck_story_inspection.exact_storage_cleanup_reservation
-  WHERE manifest_sha256=p_manifest FOR UPDATE;
- moment:=clock_timestamp();
- IF NOT FOUND OR r.state<>'armed' THEN RETURN false;END IF;
- IF r.armed_run IS DISTINCT FROM p_run OR r.armed_revision IS DISTINCT FROM p_revision THEN RETURN false;END IF;
- IF r.armed_expires_at<=moment OR r.eligible_no_earlier_than>moment THEN RETURN false;END IF;
- UPDATE hoopcheck_story_inspection.exact_storage_cleanup_reservation
-  SET state='claimed',claim_id=p_claim,claimed_at=moment,burned_at=moment,updated_at=moment
-  WHERE reservation_id=r.reservation_id;
- RETURN true;
-END $f$;
--- The authenticated READBACK: the only channel through which the claimed
--- reservation and its prerequisite evidence can be read, bound to the
--- exact manifest + claim identity. Only a claimed reservation is
--- readable. The worker validates every field against the manifest and
--- the dispatch binding before any deletion; this record — never the
--- claim boolean — is the deletion authorization.
-CREATE FUNCTION hoopcheck_story_inspection.read_exact_storage_cleanup_reservation(p_manifest text,p_claim uuid)
+
+-- READBACK: the authenticated read of the claimed reservation. Returns
+-- every binding-validated field that is sourceable from the live row +
+-- its manifest jsonb. It deliberately does NOT fabricate the prerequisite
+-- evidence fields that have no source in the live table shape
+-- (disposition, published, upload_expires_at, latest_upload_issued_at,
+-- writers_fenced, provenance, burned_at): those keys are absent, and the
+-- worker binding fails closed on their absence.
+CREATE OR REPLACE FUNCTION hoopcheck_story_inspection.read_exact_storage_cleanup_reservation(p_manifest text,p_claim uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE r hoopcheck_story_inspection.exact_storage_cleanup_reservation%ROWTYPE;
 BEGIN
@@ -162,22 +140,31 @@ BEGIN
  SELECT * INTO r FROM hoopcheck_story_inspection.exact_storage_cleanup_reservation
   WHERE manifest_sha256=p_manifest AND claim_id=p_claim FOR SHARE;
  IF NOT FOUND OR r.state<>'claimed' THEN RETURN NULL;END IF;
- RETURN jsonb_build_object('job_id',r.job_id,'owner_id',r.owner_id,'fence',r.fence,'bucket',r.bucket,
-  'manifest_sha256',r.manifest_sha256,'state',r.state,'disposition',r.disposition,'published',r.published,
-  'upload_expires_at',r.upload_expires_at,'latest_upload_issued_at',r.latest_upload_issued_at,
-  'writers_fenced',r.writers_fenced,
-  'ownerless_job_provenance_required',r.ownerless_job_provenance_required,'provenance',r.provenance,
-  'eligible_no_earlier_than',r.eligible_no_earlier_than,'objects',r.objects,
-  'armed_run',r.armed_run,'armed_revision',r.armed_revision,'armed_at',r.armed_at,
-  'armed_expires_at',r.armed_expires_at,'claim_id',r.claim_id,
-  'claimed_at',r.claimed_at,'burned_at',r.burned_at);
+ RETURN jsonb_build_object(
+  'job_id',r.manifest->>'job',
+  'owner_id',r.manifest->>'owner',
+  'fence',r.manifest->>'fence',
+  'bucket',r.manifest->>'bucket',
+  'manifest_sha256',r.manifest_sha256,
+  'state',r.state,
+  'ownerless_job_provenance_required',r.manifest->'ownerless_job_provenance_required',
+  'eligible_no_earlier_than',r.manifest->>'eligible_no_earlier_than',
+  'objects',r.manifest->'objects',
+  'armed_run',r.approved_run,
+  'armed_revision',r.approved_revision,
+  'armed_at',r.armed_at,
+  'armed_expires_at',r.expires_at,
+  'claim_id',r.claim_id,
+  'claimed_at',r.claimed_at);
 END $f$;
--- COMPLETION: persists the durable, independent absence receipt (built
--- from post-deletion Storage API re-reads, never inferred from the
--- consumed reservation) and completes the reservation. The receipt must
--- name this exact manifest and claim. The state predicate makes
--- completion one-use: a second completion updates no row.
-CREATE FUNCTION hoopcheck_story_inspection.complete_exact_storage_cleanup_reservation(p_manifest text,p_claim uuid,p_receipt jsonb)
+
+-- COMPLETE: claimed -> completed, one-use (the state predicate makes a
+-- second completion update no row). The receipt's identity fields are
+-- validated against the manifest + claim before recording. NOTE: the
+-- live table has no receipt column, so the receipt itself cannot be
+-- persisted server-side; only the state transition is recorded (gap
+-- reported with this deliverable).
+CREATE OR REPLACE FUNCTION hoopcheck_story_inspection.complete_exact_storage_cleanup_reservation(p_manifest text,p_claim uuid,p_receipt jsonb)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE n int;
 BEGIN
@@ -187,11 +174,12 @@ BEGIN
  OR p_receipt->>'manifest_sha256' IS DISTINCT FROM p_manifest
  OR p_receipt->>'claim_id' IS DISTINCT FROM p_claim::text THEN RETURN false;END IF;
  UPDATE hoopcheck_story_inspection.exact_storage_cleanup_reservation
-  SET state='completed',receipt=p_receipt,updated_at=clock_timestamp()
+  SET state='completed'
   WHERE manifest_sha256=p_manifest AND claim_id=p_claim AND state='claimed';
  GET DIAGNOSTICS n=ROW_COUNT;
  RETURN n=1;
 END $f$;
+
 REVOKE ALL ON FUNCTION hoopcheck_story_inspection.arm_exact_storage_cleanup_reservation(text,text,text,timestamptz),
  hoopcheck_story_inspection.claim_exact_storage_cleanup_reservation(text,text,text,uuid),
  hoopcheck_story_inspection.read_exact_storage_cleanup_reservation(text,uuid),
