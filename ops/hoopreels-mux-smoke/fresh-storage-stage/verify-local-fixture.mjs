@@ -1,0 +1,12 @@
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+const path=fileURLToPath(new URL('./synthetic-reel.mp4',import.meta.url));
+const bytes=readFileSync(path);
+if(bytes.length!==2504||createHash('sha256').update(bytes).digest('hex')!=='5996de502e514f3359cdf3c43f9c4e1a44b48bd2a62d9294ab6c59118e18889e')throw Error('Held fixture identity');
+const p=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',path],{timeout:12000,maxBuffer:65536}));
+const video=p.streams.filter(s=>s.codec_type==='video'),audio=p.streams.filter(s=>s.codec_type==='audio');
+if(video.length!==1||audio.length!==0||video[0].codec_name!=='h264'||video[0].width!==320||video[0].height!==240||Math.round(Number(p.format.duration)*1000)!==1000)throw Error('Held fixture media');
+execFileSync('ffmpeg',['-v','error','-i',path,'-f','null','-'],{timeout:12000,maxBuffer:65536});
+console.log('Exact local synthetic fixture verified, no provider or Storage I/O');

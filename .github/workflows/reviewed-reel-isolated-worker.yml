@@ -14,6 +14,7 @@ on:
           - protected-authorization
           - protected-native-no-spend
           - protected-recovery-inventory
+          - protected-fresh-storage-stage
           - live-upload
           - live-cleanup
           - live-raw
@@ -241,3 +242,53 @@ jobs:
           MUX_TOKEN_ID: ${{ secrets.MUX_TOKEN_ID }}
           MUX_TOKEN_SECRET: ${{ secrets.MUX_TOKEN_SECRET }}
         run: node ops/hoopreels-mux-smoke/inventory-observation/mux-recovery-inventory.mjs
+
+  protected-fresh-storage-stage:
+    if: >-
+      inputs.mode == 'protected-fresh-storage-stage' &&
+      inputs.fence == '' &&
+      github.ref_protected == true &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1398296057' &&
+      github.repository_owner_id == '336123767' &&
+      github.actor_id == '336123767' &&
+      github.ref == 'refs/heads/ops/hoopreels-mux-smoke-20261215' &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: hoopcheck-reel-fresh-storage-stage
+    timeout-minutes: 7
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ops/hoopreels-mux-smoke/fresh-storage-stage
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1c40af9aa9f1cc3b74af877b0498d268588519f6
+          path: verified
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/rehearse-direct-reel-storage.mjs
+            scripts/run-story-video-inspection.mjs
+            lib/hoopreels
+            lib/server/isolated-worker-project.mjs
+          sparse-checkout-cone-mode: false
+      - name: Verify local fixture and media tools before using any secret
+        run: |
+          command -v ffmpeg
+          command -v ffprobe
+          node ops/hoopreels-mux-smoke/fresh-storage-stage/verify-local-fixture.mjs
+      - name: Execute one exact Test Storage stage without Mux
+        env:
+          REEL_FRESH_TEST_LEGACY_SERVICE_JWT: ${{ secrets.REEL_FRESH_TEST_LEGACY_SERVICE_JWT }}
+          REEL_FRESH_TEST_AUTH_SECRET: ${{ secrets.REEL_FRESH_TEST_AUTH_SECRET }}
+          REEL_FRESH_TEST_PUBLISHABLE: ${{ secrets.REEL_FRESH_TEST_PUBLISHABLE }}
+        run: node ops/hoopreels-mux-smoke/fresh-storage-stage/stage-only-hosted.mjs
