@@ -11,8 +11,8 @@ if(!['postgres:','postgresql:'].includes(url.protocol)||url.hostname!=='db.'+pro
 const db=postgres({host:url.hostname,port:5432,database:'postgres',user:'postgres',password:decodeURIComponent(url.password),ssl:'verify-full',max:1,prepare:false,connect_timeout:5,idle_timeout:10});
 const witnessRole='hoopcheck_story_mux_audio_cleanup_witness',executorRole='hoopcheck_story_mux_audio_cleanup_executor',roles=Object.freeze({[witnessRole]:'SET LOCAL ROLE hoopcheck_story_mux_audio_cleanup_witness',[executorRole]:'SET LOCAL ROLE hoopcheck_story_mux_audio_cleanup_executor'});
 const readSql='SELECT hoopcheck_story_inspection.read_mux_audio_cleanup_candidate($1::uuid,$2::text,$3::text,$4::text) AS candidate';
-const authSql='SELECT hoopcheck_story_inspection.authorize_mux_audio_cleanup($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::text,$7::text,$8::text,$9::timestamptz) AS witness';
-const executorSql=new Set(['select hoopcheck_story_inspection.read_mux_audio_cleanup_witness($1::uuid,$2::uuid,$3::text,$4::text,$5::text) as witness','select hoopcheck_story_inspection.reserve_mux_audio_cleanup($1::uuid,$2::uuid,$3::text,$4::text,$5::text,$6::uuid,$7::uuid,$8::text,$9::text,$10::text,$11::text) as reserved']);
+const authSql='SELECT hoopcheck_story_inspection.authorize_mux_cleanup($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::text,$7::text,$8::text,$9::timestamptz) AS witness';
+const executorSql=new Set(['select hoopcheck_story_inspection.read_mux_audio_cleanup_witness($1::uuid,$2::uuid,$3::text,$4::text,$5::text) as witness','select hoopcheck_story_inspection.reserve_mux_cleanup($1::uuid,$2::uuid,$3::text,$4::text,$5::text,$6::uuid,$7::uuid,$8::text,$9::text,$10::text,$11::text) as reserved']);
 async function query(role,sql,args){
  if(!Object.hasOwn(roles,role)||!(role===witnessRole?[readSql,authSql].includes(sql):executorSql.has(sql)))throw Error('Held');
  return db.begin(async tx=>{

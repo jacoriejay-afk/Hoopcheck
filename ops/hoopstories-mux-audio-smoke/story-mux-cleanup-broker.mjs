@@ -1,7 +1,7 @@
 import {createStoryMuxCleanup,createStoryMuxCleanupBinding} from '../../lib/hoopfeed/story-mux-audio-cleanup.mjs';
 import {createStoryCleanupWitness,createOriginalRunWitness} from './story-mux-cleanup-witness.mjs';
 const repo='jacoriejay-afk/Hoopcheck',actor='336123767',repository='1398296057';
-const ref='refs/heads/ops/hoopstories-mux-audio-test-20261222',workflow='.github/workflows/story-mux-cleanup-once.yml',environment='hoopcheck-story-mux-cleanup-once',issuer='https://token.actions.githubusercontent.com',audience='urn:hoopcheck:build32:story-mux-audio-cleanup-once';
+const ref='refs/heads/ops/hoopstories-mux-audio-test-20261222',workflow='.github/workflows/story-mux-audio-cleanup-once.yml',environment='hoopcheck-story-mux-cleanup-once',issuer='https://token.actions.githubusercontent.com',audience='urn:hoopcheck:build32:story-mux-audio-cleanup-once';
 const numeric=x=>typeof x==='string'&&/^[1-9][0-9]{0,19}$/.test(x),hash=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x),uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
 const reject=()=>Error('Story cleanup held');
 const send=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'}});
