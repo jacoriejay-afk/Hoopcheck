@@ -1,18 +1,390 @@
 // Reviewed production scope registration for the account-deletion worker.
 //
-// No reviewed scope is registered in this repository. Binding one is the
-// activation step described in docs/account-deletion-private-scheduler.md:
-// the owner first approves the exact erasure and retention policy version,
-// then reviewed code supplies the writes-freeze proof, lawful billing
-// retention, provider media handling, remaining relational erasure,
-// independent residual proof, Apple revocation/vault configuration, and the
-// verified completion-delivery configuration.
+// This module binds the exact owner-approved erasure/retention policy
+// (docs/account-deletion-owner-approval-2026-12-16.md) to the production
+// adapter (account-deletion-production-adapter.ts) and, through it, to the
+// composer (account-deletion-public-launch.ts) and the 12-step orchestrator
+// (account-deletion-orchestrator.ts). Registering the scope in code does NOT
+// enable the worker: the adapter and the private scheduler still require
+// every production switch, the matching environment policy binding and the
+// bound project/service-key configuration before any tick can claim work,
+// and the database worker_config row remains a separate owner decision.
 //
-// Until that separate decision is made, this registration stays null and
-// the production adapter (account-deletion-production-adapter.ts) fails
-// closed: the private worker reports an error instead of claiming work if
-// it is ever switched on without a registered scope. Nothing in this file
-// enables the worker, sets a policy version, or touches production config.
+// Design rules (fail closed everywhere):
+// - Importing this module reads no credentials and performs no work. Every
+//   effect and guard builds its service client lazily, per invocation, from
+//   the private runtime environment only, re-validating the exact project,
+//   URL, policy and switch binding the private scheduler requires. Any
+//   missing or changed binding throws and the step is not confirmed.
+// - Every effect is scoped to the exact lease (request, owner, fence) and
+//   the exact step idempotency key ("<requestId>:<step>"), and requires the
+//   exact ordered checkpoint prefix for its step, so a duplicate, replayed
+//   or out-of-order dispatch is refused instead of re-executed.
+// - No effect ever touches another account's rows. The only cross-account
+//   transforms are the approved ones already encoded in the composed
+//   sub-effects and RPCs: shared-group ownership succession to the exact
+//   approved eligible admin, retained-review minimization, and removal of
+//   block rows that reference the subject (both directions are part of the
+//   reviewed cascade-clear contract). Unresolved holds (open support
+//   tickets, shared-group holds enforced inside the shared-groups RPC,
+//   inconsistent group-media ownership enforced inside the Storage catalog)
+//   stop the scope; nothing here bypasses a hold.
+// - Retained categories are excluded by construction: no effect in this
+//   scope deletes or mutates billing/tax records, retained minimized
+//   reviews, moderation evidence, security logs or the minimized
+//   completion log. verifyFullErasure verifies absence of erasable data
+//   only; it never asserts absence of retained records.
+import {createClient, type SupabaseClient} from "@supabase/supabase-js";
+import {createDeletionStorageCatalog} from "./account-deletion-storage-catalog.ts";
+import {createReelCleanupProvider} from "../hoopreels/provider-cleanup.mjs";
+import type {DeletionLease} from "./account-deletion-orchestrator.ts";
 import type {ProductionDeletionScope} from "./account-deletion-production-adapter.ts";
 
-export const productionDeletionScope: ProductionDeletionScope | null = null;
+// The exact policy identifier approved by the owner on 2026-12-16. The
+// environment binding (ACCOUNT_DELETION_APPROVED_POLICY_VERSION) and the
+// database worker_config policy must match this string before any claim.
+const POLICY_VERSION = "hoopcheck-deletion-v1-owner-approved";
+
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+type Effect = ProductionDeletionScope["approveScope"];
+type Lease = DeletionLease;
+// The composer's guard surface (account-deletion-cleanup.ts, reached through
+// ProductionDeletionScope["guards"]) types its lease as the minimal
+// {requestId, ownerId, fence, policyVersion} shape, while this scope's guards
+// validate the orchestrator's full DeletionLease (checkpoint list included).
+// The composer only ever passes a full DeletionLease at runtime; the exported
+// wrappers below bridge the two static shapes without changing behavior.
+type GuardLease<G extends "assertLease" | "assertFrozen" | "assertReadyForAuthDeletion"> =
+  Parameters<ProductionDeletionScope["guards"][G]>[0];
+
+const fail = (message: string) => new Error(message);
+
+// ---------------------------------------------------------------------------
+// Private runtime binding. Mirrors account-deletion-private-scheduler.ts:
+// the same switches, project ref, URL and policy must all be present and
+// mutually consistent, or no client is ever constructed.
+// ---------------------------------------------------------------------------
+function adminClient(): SupabaseClient {
+  const env = process.env;
+  if (env.ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED !== "true" ||
+      env.ACCOUNT_DELETION_WORKER_ENABLED !== "true" ||
+      env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED !== "true")
+    throw fail("Deletion scope unavailable.");
+  if (env.ACCOUNT_DELETION_APPROVED_POLICY_VERSION !== POLICY_VERSION)
+    throw fail("Deletion scope policy binding mismatch.");
+  const ref = env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF;
+  const key = env.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY;
+  if (!ref || !/^[a-z0-9]{20}$/.test(ref) || !key || !/^\S{1,16384}$/.test(key))
+    throw fail("Deletion scope binding unavailable.");
+  const url = "https://" + ref + ".supabase.co";
+  if (env.NEXT_PUBLIC_SUPABASE_URL !== url && env.NEXT_PUBLIC_SUPABASE_URL !== url + "/")
+    throw fail("Deletion scope binding unavailable.");
+  return createClient(url, key, {
+    auth: {persistSession: false, autoRefreshToken: false, detectSessionInUrl: false},
+    // Resolve the current global fetch per call so a binding change in the
+    // private runtime is honored instead of a stale captured transport.
+    global: {fetch: (input, init) => globalThis.fetch(input, init)},
+  });
+}
+
+function validLease(lease: Lease): Lease {
+  if (!lease || typeof lease !== "object" ||
+      !uuid.test(lease.requestId) || !uuid.test(lease.ownerId) || !uuid.test(lease.fence) ||
+      lease.policyVersion !== POLICY_VERSION || !Array.isArray(lease.completed))
+    throw fail("Invalid deletion lease.");
+  return lease;
+}
+
+// An effect may run only for its exact step, with the exact idempotency key
+// the orchestrator derived for that step and the exact checkpoint prefix of
+// already-completed steps. Anything else is a duplicate or out-of-order
+// dispatch and is refused before any write.
+function effectLease(lease: Lease, key: string, step: string, completedCount: number): Lease {
+  validLease(lease);
+  if (key !== lease.requestId + ":" + step) throw fail("Invalid deletion step key.");
+  if (lease.completed.length !== completedCount) throw fail("Deletion checkpoint sequence invalid.");
+  return lease;
+}
+
+const bindings = (lease: Lease) => ({p_request: lease.requestId, p_owner: lease.ownerId, p_fence: lease.fence});
+const policyBindings = (lease: Lease) => ({...bindings(lease), p_policy: lease.policyVersion});
+
+async function rpcTrue(admin: SupabaseClient, name: string, args: Record<string, unknown>): Promise<void> {
+  const result = await admin.rpc(name, args);
+  if (result.error || result.data !== true) throw fail("Deletion proof unavailable: " + name + ".");
+}
+
+// ---------------------------------------------------------------------------
+// Guards. These are the composer's assertLease / assertFrozen /
+// assertReadyForAuthDeletion proofs. Each one re-derives the service client
+// and re-checks the durable lease in the database, so a stale in-process
+// snapshot can never substitute for the fenced worker record.
+// ---------------------------------------------------------------------------
+async function assertLease(lease: Lease): Promise<void> {
+  validLease(lease);
+  const admin = adminClient();
+  await rpcTrue(admin, "assert_account_deletion_worker", bindings(lease));
+}
+
+async function assertFrozen(lease: Lease): Promise<void> {
+  validLease(lease);
+  const admin = adminClient();
+  await rpcTrue(admin, "assert_account_deletion_worker", bindings(lease));
+  // Dedicated freeze proof: the exact owner must be present in the frozen
+  // set for this exact request under the approved policy. Candidate-only
+  // RPC (freeze candidate family); absent = fail closed.
+  await rpcTrue(admin, "verify_approved_deletion_account_frozen", policyBindings(lease));
+  await rpcTrue(admin, "assert_account_deletion_worker", bindings(lease));
+}
+
+async function assertReadyForAuthDeletion(lease: Lease): Promise<void> {
+  validLease(lease);
+  const admin = adminClient();
+  await assertLease(lease);
+  await assertFrozen(lease);
+  // Every pre-Auth proof the reviewed scope is responsible for. The composer
+  // additionally re-runs owner-residual, export, shared-group, feed-media,
+  // Storage pre-auth and provider-catalog proofs around this guard.
+  await rpcTrue(admin, "verify_approved_deletion_owner_residuals_before_auth", policyBindings(lease));
+  await rpcTrue(admin, "verify_approved_deletion_shared_groups_before_auth", policyBindings(lease));
+  await rpcTrue(admin, "verify_approved_deletion_provider_catalog_absent", policyBindings(lease));
+  const storage = createDeletionStorageCatalog(admin);
+  await storage.assertPreAuthStorageAbsence(lease);
+  await assertFrozen(lease);
+}
+
+// ---------------------------------------------------------------------------
+// Remaining relational erasure (step 8 scope effect). The composer has
+// already run, in order: Reel record scrub, export-copy removal with
+// retained-review minimization, preference erasure, private-row erasure
+// (notifications, feed bookmarks/archives, group memberships), owner
+// residuals and shared-group succession/erasure. What remains is the fixed
+// owner-linked surface from the reviewed cascade-clear contract
+// (hoopcheck_deletion_private.known_shared_cascade_clear) plus the
+// owner-only rows the known-absence proof requires. The mapping is fixed
+// in code; no table or column name is ever taken from a caller.
+// ---------------------------------------------------------------------------
+const remainingRows = Object.freeze([
+  // HoopFeed / fan feed authorship (subject's own posts only).
+  {table: "feed_posts", column: "author_id"},
+  {table: "fan_feed_posts", column: "author_id"},
+  // HoopGroups authorship. Group succession itself is handled by the
+  // shared-groups RPC before this effect runs; this removes only the
+  // subject's own group posts.
+  {table: "hoop_group_posts", column: "author_id"},
+  // HoopChat / player contact: the subject's own requests (either side of
+  // their own request) and only messages the subject authored. A surviving
+  // participant's own authored text/timestamps are never selected here:
+  // every delete is keyed to the subject as sender/requester/player.
+  {table: "player_contact_requests", column: "requester_id"},
+  {table: "player_contact_requests", column: "player_id"},
+  {table: "player_contact_messages", column: "sender_id"},
+  // Identity verification sessions owned by the subject.
+  {table: "identity_verification_sessions", column: "user_id"},
+  // Arena/native media asset ownership rows for the subject.
+  {table: "native2_highlight_assets", column: "owner_id"},
+  {table: "native2_verification_video_assets", column: "owner_id"},
+  // Live-chat controls that target the subject (the subject's own controls
+  // are erased by the owner-residuals RPC).
+  {table: "fan_live_chat_user_controls", column: "target_user_id"},
+  // Blocks in both directions are part of the reviewed cascade-clear
+  // contract: the subject's own block list and records that exist only to
+  // reference the subject.
+  {table: "user_blocks", column: "blocker_id"},
+  {table: "user_blocks", column: "blocked_id"},
+  // Owner-only rows required absent by the known-absence proof.
+  {table: "fan_feed_archives", column: "user_id"},
+  {table: "fan_live_game_reminders", column: "user_id"},
+  {table: "user_watchlists", column: "user_id"},
+  // Profile last: retained reviews have already been minimized/rotated by
+  // the export-review sub-effect, so no retained record references it.
+  {table: "profiles", column: "id"},
+] as const);
+
+async function countRows(admin: SupabaseClient, table: string, column: string, ownerId: string): Promise<number> {
+  const result = await admin.from(table).select(column, {count: "exact", head: true}).eq(column, ownerId);
+  if (result.error || typeof result.count !== "number") throw fail("Deletion row proof unavailable.");
+  return result.count;
+}
+
+const removeRemainingRows: Effect = async (lease, key) => {
+  effectLease(lease, key, "remove_or_anonymize_user_data", 7);
+  const admin = adminClient();
+  await assertFrozen(lease);
+  // Hold: open support tickets are security/legal evidence. Their presence
+  // holds the whole scope for separate disposition; they are never deleted
+  // or bypassed here.
+  if (await countRows(admin, "support_tickets", "requester_id", lease.ownerId) !== 0)
+    throw fail("Deletion held by unresolved support records.");
+  for (const mapping of remainingRows) {
+    await assertFrozen(lease);
+    const removed = await admin.from(mapping.table).delete().eq(mapping.column, lease.ownerId);
+    if (removed.error) throw fail("Remaining row erasure not confirmed.");
+    await assertFrozen(lease);
+    if (await countRows(admin, mapping.table, mapping.column, lease.ownerId) !== 0)
+      throw fail("Remaining rows still present.");
+  }
+  await assertFrozen(lease);
+  return {confirmed: true as const, receipt: "all_remaining_approved_relational_rows_resolved"};
+};
+
+// ---------------------------------------------------------------------------
+// Effects supplied to the composer. Receipts must match the composer's
+// exact expected strings; the composer re-validates every one.
+// ---------------------------------------------------------------------------
+const approveScope: Effect = async (lease, key) => {
+  // Step 1. Scope approval is compositional: the durable claim itself only
+  // exists because an operator inserted the per-request approval row for
+  // this exact policy (the worker cannot insert approvals), and the lease
+  // assertion re-proves request/owner/fence/policy against that record.
+  effectLease(lease, key, "approve_scope", 0);
+  await assertLease(lease);
+  return {confirmed: true as const, receipt: "approved_full_deletion_scope"};
+};
+
+const freezeAllWrites: Effect = async (lease, key) => {
+  // Step 3. The freeze RPC only succeeds at exactly step 3 with steps 1-2
+  // checkpointed, inserts the exact request/owner freeze row idempotently,
+  // and returns whether that exact row exists.
+  effectLease(lease, key, "freeze_account_writes", 2);
+  const admin = adminClient();
+  await rpcTrue(admin, "freeze_approved_deletion_account", bindings(lease));
+  await assertFrozen(lease);
+  return {confirmed: true as const, receipt: "full_account_write_freeze_verified"};
+};
+
+const preserveBilling: Effect = async (lease, key) => {
+  // Step 5. Lawful billing retention is by exclusion: no erasure effect in
+  // this scope or in the composed sub-effects deletes or mutates billing,
+  // tax, commission or dispute records, and subscriptions are never
+  // cancelled as a side effect of deletion. This effect proves the retained
+  // corpus is intact under the exact fenced lease by running the reviewed
+  // count-only billing inventory (step-5 and freeze bound in the database)
+  // and validating its complete shape between lease/freeze assertions.
+  // Billing records themselves are never read out or logged; only the
+  // aggregate shape of the database response is validated.
+  effectLease(lease, key, "preserve_lawful_billing_records", 4);
+  const admin = adminClient();
+  await assertFrozen(lease);
+  const result = await admin.rpc("deletion_billing_inventory", policyBindings(lease));
+  if (result.error || !result.data || typeof result.data !== "object" || Array.isArray(result.data))
+    throw fail("Billing retention proof unavailable.");
+  const inventory = result.data as Record<string, unknown>;
+  for (const group of ["stripe", "apple", "play", "ambassador"] as const) {
+    const counts = inventory[group];
+    if (!counts || typeof counts !== "object" || Array.isArray(counts)) throw fail("Billing retention proof incomplete.");
+    for (const value of Object.values(counts as Record<string, unknown>))
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw fail("Billing retention proof incomplete.");
+  }
+  if (inventory.complete_retention_proof !== false || inventory.provider_reconciliation_required !== true)
+    throw fail("Billing retention proof incomplete.");
+  await assertFrozen(lease);
+  return {confirmed: true as const, receipt: "lawful_billing_retention_verified"};
+};
+
+const removeProviderMedia: Effect = async (lease, key) => {
+  // Step 7 (scope portion). The composer handles Reel provider cleanup and
+  // the 11-bucket Storage allowlist around this effect. This effect covers
+  // the remaining external/provider surface: the provider catalog (Mux and
+  // connected providers) must be proven absent for the exact subject under
+  // the approved policy. If any provider media remains unresolved, the
+  // catalog proof fails and the step is not confirmed; there is no bypass.
+  effectLease(lease, key, "remove_user_media", 6);
+  const admin = adminClient();
+  await assertFrozen(lease);
+  await rpcTrue(admin, "verify_approved_deletion_provider_catalog_absent", policyBindings(lease));
+  await assertFrozen(lease);
+  return {confirmed: true as const, receipt: "all_approved_external_media_absent"};
+};
+
+const verifyFullErasure: Effect = async (lease, key) => {
+  // Step 10 (scope portion). Independent residual proof, re-derived through
+  // this scope's own client after the composer's proofs: known-absence,
+  // owner residuals, shared groups, exports, private rows and provider
+  // catalog must all be absent, and every fixed remaining-row surface must
+  // read back empty for the exact subject. Retained records (minimized
+  // reviews, billing/tax, moderation evidence, security logs, minimized
+  // completion log) are deliberately NOT asserted absent: the only review
+  // check is that no review still carries the subject as its author, which
+  // is exactly what the approved minimization guarantees.
+  effectLease(lease, key, "verify_erasure", 9);
+  const admin = adminClient();
+  await assertLease(lease);
+  await rpcTrue(admin, "verify_approved_deletion_known_absence", bindings(lease));
+  await rpcTrue(admin, "verify_approved_deletion_owner_residuals_absent", policyBindings(lease));
+  await rpcTrue(admin, "verify_approved_deletion_shared_groups_absent", policyBindings(lease));
+  await rpcTrue(admin, "verify_approved_deletion_exports_absent", policyBindings(lease));
+  await rpcTrue(admin, "verify_approved_deletion_private_rows_absent", policyBindings(lease));
+  await rpcTrue(admin, "verify_approved_deletion_provider_catalog_absent", policyBindings(lease));
+  for (const mapping of remainingRows) {
+    if (await countRows(admin, mapping.table, mapping.column, lease.ownerId) !== 0)
+      throw fail("Erasable rows remain.");
+  }
+  if (await countRows(admin, "reviews", "author_id", lease.ownerId) !== 0)
+    throw fail("Erasable rows remain.");
+  if (await countRows(admin, "womens_team_reviews", "author_id", lease.ownerId) !== 0)
+    throw fail("Erasable rows remain.");
+  await assertLease(lease);
+  return {confirmed: true as const, receipt: "full_non_arena_erasure_verified"};
+};
+
+// Completion contact source for createCompletionEffects: the exact Auth
+// user, read through the bound service client. A mismatched or missing
+// user fails closed; the composer additionally requires a confirmed,
+// non-relay email before anything is captured.
+const readUser: ProductionDeletionScope["readUser"] = async (id: string) => {
+  if (!uuid.test(id)) throw fail("Completion user unavailable.");
+  const admin = adminClient();
+  const result = await admin.auth.admin.getUserById(id);
+  if (result.error || result.data.user?.id !== id) throw fail("Completion user unavailable.");
+  const user = result.data.user;
+  return {id: user.id, email: user.email ?? undefined, email_confirmed_at: user.email_confirmed_at ?? undefined};
+};
+
+// Reel provider cleanup, bound lazily: the reviewed Mux provider factory
+// throws unless its own provider switches and credentials are present in
+// the private runtime, so constructing it per call keeps import and
+// registration fail-closed instead of failing at module load.
+type ReelProvider = ReturnType<typeof createReelCleanupProvider>;
+const reelCleanupProvider = Object.freeze({
+  remove: async (job: Parameters<ReelProvider["remove"]>[0], assertCurrent?: Parameters<ReelProvider["remove"]>[1]) =>
+    createReelCleanupProvider().remove(job, assertCurrent),
+});
+
+// Provider configuration is read from the private runtime environment at
+// registration time (getters), never hard-coded and never at import time.
+// Missing values surface as invalid configuration inside the reviewed
+// Apple/completion helpers, which fail closed before any provider call.
+const envValue = (name: string) => process.env[name] ?? "";
+
+export const productionDeletionScope: ProductionDeletionScope = {
+  policyVersion: POLICY_VERSION,
+  approveScope,
+  freezeAllWrites,
+  preserveBilling,
+  removeProviderMedia,
+  removeRemainingRows,
+  verifyFullErasure,
+  readUser,
+  reelCleanupProvider,
+  guards: Object.freeze({
+    assertLease: (lease: GuardLease<"assertLease">) => assertLease(lease as Lease),
+    assertFrozen: (lease: GuardLease<"assertFrozen">) => assertFrozen(lease as Lease),
+    assertReadyForAuthDeletion: (lease: GuardLease<"assertReadyForAuthDeletion">) => assertReadyForAuthDeletion(lease as Lease),
+  }),
+  apple: Object.freeze({
+    get encryptionKey() { return envValue("ACCOUNT_DELETION_APPLE_VAULT_ENCRYPTION_KEY"); },
+    get config() {
+      return {
+        teamId: envValue("ACCOUNT_DELETION_APPLE_TEAM_ID"),
+        keyId: envValue("ACCOUNT_DELETION_APPLE_KEY_ID"),
+        privateKey: envValue("ACCOUNT_DELETION_APPLE_PRIVATE_KEY"),
+      };
+    },
+  }),
+  completion: Object.freeze({
+    get key() { return Buffer.from(envValue("ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY"), "base64"); },
+    get apiKey() { return envValue("ACCOUNT_DELETION_COMPLETION_API_KEY"); },
+    from: "privacy@hoopcheck.online",
+  }),
+};

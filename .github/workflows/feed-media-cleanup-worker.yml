@@ -1,0 +1,50 @@
+name: Reviewed private Feed media cleanup worker
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Reviewed Feed media cleanup environment
+        type: choice
+        required: true
+        default: isolated
+        options:
+          - isolated
+          - production
+  schedule:
+    - cron: '23 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-${{ inputs.target == 'isolated' && 'isolated' || 'production' }}
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.target == 'isolated' &&
+        vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+        vars.HOOPCHECK_FEED_MEDIA_CLEANUP_ISOLATED_RUN_ENABLED == 'true') ||
+       ((github.event_name == 'schedule' ||
+         (github.event_name == 'workflow_dispatch' && inputs.target == 'production')) &&
+         vars.HOOPCHECK_FEED_MEDIA_CLEANUP_PRODUCTION_RUN_ENABLED == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: ${{ inputs.target == 'isolated' && 'hoopcheck-privacy-isolated' || 'hoopcheck-privacy-production' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install pinned runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Run reviewed private Feed media cleanup
+        env:
+          HOOPCHECK_FEED_MEDIA_CLEANUP_ACCEPTED: 'true'
+          HOOPCHECK_FEED_MEDIA_CLEANUP_PROJECT_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          HOOPCHECK_APPROVED_FEED_MEDIA_CLEANUP_PROJECT_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          HOOPCHECK_FEED_MEDIA_CLEANUP_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+        run: node scripts/run-feed-media-cleanup-worker.mjs

@@ -1,0 +1,31 @@
+name: HoopGroups community signed access fixture
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/hoopgroups-community-signed-fixture.yml'
+      - 'scripts/fixtures/community-group/**'
+      - 'supabase/migrations/20261122100346_hoopgroups_community_channels_v1_20261122.sql'
+      - 'supabase/migrations/20261122100402_hoopgroups_community_owner_controls_v2_20261122.sql'
+      - 'supabase/candidates/hoopgroups_private_access_review_only.sql'
+      - 'supabase/candidates/appstore_deletion_account_freeze.sql'
+      - 'supabase/migrations/20261118162456_opted_in_mfa_enforcement.sql'
+permissions:
+  contents: read
+jobs:
+  signed-community-group:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.event_name == 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: '2.84.2'
+      - name: Run synthetic signed community-group acceptance with disposable GoTrue and PostgREST
+        run: bash scripts/fixtures/community-group/run-stack.sh
