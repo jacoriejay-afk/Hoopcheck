@@ -13,6 +13,8 @@
 # outcome exits 2 and is HELD for human review. The worker has no dry-run
 # mode: it executes under its safeguards or holds.
 #
+# Exact GitHub OIDC + owner deployment review is verified by the isolated relay.
+# The isolated Storage secret never authorizes a lifecycle/database call.
 # The dispatch's own identity drives the live contract (prepared -> armed
 # -> claimed): the worker ARMS the reservation with this run's ID
 # (github.run_id), the checked-out revision (github.sha), the pinned
@@ -23,12 +25,8 @@
 # verify absence independently by re-listing, persist the receipt
 # server-side, and archive the outcome JSON (with the receipt) below.
 #
-# Corrected Dec 22, 2026: the first installed copy invoked a non-existent
-# scripts/ entry point with env names the worker never reads and no
-# checkout step (run 51044716275, MODULE_NOT_FOUND; nothing was armed,
-# claimed or deleted). This copy invokes the real worker
-# entry (scripts/run-story-video-cleanup-worker.mjs) with the exact env
-# contract of validateExactStoryCleanupWorkerEnv.
+# The isolated reservation deliberately stays parked until the verified
+# owner-reviewed, exact OIDC relay authorizes the one-shot state transition.
 name: story-exact-storage-cleanup-once
 on:
   workflow_dispatch:
@@ -46,26 +44,33 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  id-token: write
 jobs:
   cleanup:
+    if: github.repository_id == '1398296057' && github.repository_owner_id == '336123767' && github.actor_id == '336123767' && github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-latest
     environment: hoopcheck-story-exact-cleanup-once
     timeout-minutes: 10
     steps:
       - name: Guard — require EXACT confirmation
+        env:
+          CLEANUP_CONFIRMATION: ${{ inputs.confirm }}
         run: |
-          if [ "${{ inputs.confirm }}" != "EXACT" ]; then
+          if [ "$CLEANUP_CONFIRMATION" != "EXACT" ]; then
             echo "Refusing to run: confirm input is not EXACT." >&2
             exit 1
           fi
-          echo "Confirmation accepted for reason: ${{ inputs.reason }}"
+          echo "Exact confirmation accepted"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
+      - name: Verify exact protected relay boundary (offline)
+        run: node --test ops/hoopstories-exact-cleanup/hosted-rpc.test.mjs
       - name: Arm, claim, read back and run the one-shot exact Story cleanup (isolated project only)
         env:
           STORY_EXACT_CLEANUP_WORKER_ENABLED: "true"
