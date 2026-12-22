@@ -12,6 +12,11 @@ on:
       - 'scripts/test-account-deletion-retirement-inventory.mjs'
       - 'scripts/fixtures/export/deletion-bearer-acceptance.mjs'
       - 'supabase/candidates/appstore_deletion_account_freeze.sql'
+      - 'supabase/tests/moderation_retention_isolated.sql'
+      - 'supabase/tests/deletion_completion_receipt_writer_isolated.sql'
+      - 'supabase/migrations/20261222110000_moderation_retention_dispositions.sql'
+      - 'supabase/migrations/20261222110100_security_log_retention.sql'
+      - 'supabase/migrations/20261222110200_deletion_completion_receipt_writer.sql'
 permissions:
   contents: read
 jobs:
@@ -48,6 +53,24 @@ jobs:
           docker cp supabase/candidates/account_deletion_retirement_inventory_review_only.sql "$FIXTURE_CONTAINER:/tmp/retirement/candidates/"
           docker cp supabase/tests/account_deletion_retirement_inventory_isolated.sql "$FIXTURE_CONTAINER:/tmp/retirement/tests/"
           docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_retirement_inventory_fixture -f /tmp/retirement/tests/account_deletion_retirement_inventory_isolated.sql
+      - name: Moderation retention isolated test
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$FIXTURE_CONTAINER" mkdir -p /tmp/moderation_retention/tests
+          docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_moderation_retention_fixture
+          docker cp supabase/tests/moderation_retention_isolated.sql "$FIXTURE_CONTAINER:/tmp/moderation_retention/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_moderation_retention_fixture -f /tmp/moderation_retention/tests/moderation_retention_isolated.sql
+      - name: Completion receipt writer isolated test
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$FIXTURE_CONTAINER" mkdir -p /tmp/completion_receipt_writer/tests
+          docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_completion_receipt_writer_fixture
+          docker cp supabase/tests/deletion_completion_receipt_writer_isolated.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_completion_receipt_writer_fixture -f /tmp/completion_receipt_writer/tests/deletion_completion_receipt_writer_isolated.sql
       - uses: actions/setup-node@v4
         with:
           node-version: 22
