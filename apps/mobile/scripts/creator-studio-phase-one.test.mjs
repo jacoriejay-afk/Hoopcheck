@@ -27,3 +27,17 @@ test("Studio keeps one Create path and both grids; showcase editing belongs to P
  assert.match(studio,/<CreatorPublishedReels owner=\{localOwner\} active=\{active\} offline=\{offline\}/);
  assert.match(studio,/security.phase==="ready"\?security.owner:null/);
 });
+
+test("Reel consent is the one plain line everywhere, and the queue copy states the gate once",()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ const native=read("../app/account/reel-submissions.tsx");
+ const web=read("../../../app/reel-submissions/ReelWorkspace.tsx");
+ for(const surface of [native,web]){
+  assert.match(surface,/I own this video or have permission to post it\./);
+  assert.doesNotMatch(surface,/Confirm media rights and processing consent|necessary rights and consent to video processing|approved permanent HoopFeed videos|does not guarantee playback/);
+  assert.match(surface,/Video processing isn’t live yet/);
+ }
+ // The queue's primary action carries primary styling; loading the library does not.
+ assert.match(native,/<Button disabled=\{busy\|\|creating\|\|draftBusy\} onPress=\{\(\)=>\{setDraft\(null\)/);
+ assert.match(native,/<Button secondary disabled=\{!canRead\|\|busy\|\|creating\}/);
+});
