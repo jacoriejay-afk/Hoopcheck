@@ -5,9 +5,9 @@
 -- account_deletion_finalization_fence_isolated.sql fixture shape.
 begin;
 create schema auth;
-create role anon nologin;
-create role authenticated nologin;
-create role service_role nologin bypassrls;
+DO $$ BEGIN CREATE ROLE anon NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE authenticated NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE service_role NOLOGIN BYPASSRLS; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
 create table public.admin_roles(user_id uuid, role text);
 grant usage on schema auth to authenticated;
