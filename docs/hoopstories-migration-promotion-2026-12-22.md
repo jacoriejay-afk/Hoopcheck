@@ -64,6 +64,47 @@ All six config singletons (`config`, `transcode_config`, `review_config`,
    silently papers over — a silent no-op would mask exactly the drift
    the isolated project is known to have.
 
+6. **Reply visibility fix (file #10 only, Task B safeguard verification,
+   Dec 22, 2026):** the candidate never checked story visibility — a
+   holder of a stale accepted pair who could no longer view the story
+   could still invoke `reply_to_story_via_accepted_hoopchat` directly.
+   The promoted body adds
+   `AND private.hoopfeed_can_read_author(s.author_id) IS TRUE` to the
+   eligibility CTE — the exact follower + profile-visibility +
+   bilateral-block predicate created by merged migration
+   `20261113182500_hoopfeed_follower_only_read_rls.sql` and used by the
+   follower-only feed read RLS. (The client comment in
+   `lib/hoopfeed/private-story-reply.ts` claims the RPC "enforces story
+   visibility and expiry atomically" — expiry yes, visibility only with
+   this fix.) Rehearsed: with the predicate true the reply inserts and
+   returns its id; with it false the RPC returns NULL and inserts
+   nothing.
+7. **Post16 hard prerequisite (file #10 only):**
+   `private.post16_account_interaction_allowed(uuid)` is created by **no**
+   merged migration — it exists only in candidate
+   `post16_global_block_boundary_review_only.sql` (function + five
+   restrictive policies; a wider change outside this promotion's scope,
+   not promoted here) and appears in merged migrations only as a
+   prerequisite guard (e.g. `20261217090030`). File #10 therefore carries
+   a `DO` guard after `BEGIN` that fails closed with a named error if
+   `post16_account_interaction_allowed` or `hoopfeed_can_read_author`
+   is absent. Rehearsed: with post16 dropped, the file fails at the
+   guard and creates nothing. Wherever the live catalog shows post16
+   missing, installing it (via its own reviewed promotion) is a hard
+   prerequisite for file #10 — same treatment as the other uninstalled
+   dependencies in the checks below.
+
+## Open owner decision — DM-2 parity for Story replies (gates enablement)
+
+The reply path inserts into legacy `public.player_contact_messages` and
+never passes through `hoop_dm_private.route()`, so DM-2 role policy
+(club caps, agent/scout verification) and
+`privacy_settings.who_can_message` are **not** honored on this path.
+DM-2 parity vs a legacy-pair exception is an **owner decision**, not
+settled by this promotion. It still gates replies enablement even after
+promotion + isolated acceptance. The visibility fix above is carried
+regardless.
+
 ## Excluded (not promoted, untouched)
 
 - `hoop_story_exact_storage_cleanup_reservation_review_only.sql` — separate
@@ -93,6 +134,11 @@ helper functions, contact-request tables).
   pre-existing object (42P07/42710/42723), no partial application;
   post-run inventory unchanged (12 inspection tables) and
   `config.enabled` still `false`.
+- **Updated file #10 (visibility fix + post16 guard):** applies cleanly
+  on the populated rehearsal DB; visibility predicate true → reply row
+  inserted and id returned; predicate false → NULL, zero inserts;
+  post16 function dropped → file fails at the guard with the named
+  'Story reply prerequisites missing' error and creates nothing.
 - The repo's own fixture `supabase/tests/hoop_story_video_inspection_isolated.sql`
   additionally exercises files #1–#5 and #8 behaviorally (default-off,
   fencing, revocation) and is unchanged by this PR.
@@ -136,6 +182,10 @@ these live catalog reads in the owner's signed-in dashboard session
    `public.can_use_unified_hoopfeed()`, `public.confirm_active_account_session()`,
    `hoopcheck_security.mfa_satisfied()`, `private.post16_account_interaction_allowed(uuid)`,
    and the `unified hoopfeed approved posts read` policy.
+   File #10 additionally requires
+   `to_regprocedure('private.post16_account_interaction_allowed(uuid)')`
+   to be non-NULL; if it is NULL, file #10 must not be installed until
+   the post16 function is installed by its own reviewed route.
 10. Bucket: `select id,public from storage.buckets where id='hoopfeed-private-videos';` (must be `public=false`).
 
 Rule after the reads: install only the files whose objects are wholly
