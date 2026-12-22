@@ -7,18 +7,16 @@ public struct MembershipProductRule: Sendable {
   public var monthly: Bool { months == 1 }
   public static func validate(id: String, months: Int, currency: String, price: Decimal, trialDays: Int?, freeTrial: Bool, referenceUSD: Bool = true) throws {
     guard let rule = catalog[id], months == rule.months else { throw StoreFailure.configuration }
-    guard !referenceUSD || currency != "USD" || price == rule.usd else { throw StoreFailure.configuration }
-    if rule.monthly {
-      guard freeTrial, trialDays == 7 else { throw StoreFailure.configuration }
-    } else if trialDays != nil { throw StoreFailure.configuration }
+    guard price > 0, !referenceUSD || (currency == "USD" && price == rule.usd),
+          trialDays == nil, !freeTrial else { throw StoreFailure.configuration }
   }
   public static let catalog: [String: MembershipProductRule] = [
     "hoopcheck.pro.monthly": .init(months: 1, usd: Decimal(string: "4.99")!),
-    "hoopcheck.pro.6month": .init(months: 6, usd: Decimal(string: "26.95")!),
+    "hoopcheck.pro.6month": .init(months: 6, usd: Decimal(string: "26.99")!),
     "hoopcheck.pro.annual": .init(months: 12, usd: Decimal(string: "50.90")!),
     "hoopcheck.premium.monthly": .init(months: 1, usd: Decimal(string: "9.99")!),
-    "hoopcheck.premium.6month": .init(months: 6, usd: Decimal(string: "53.95")!),
-    "hoopcheck.premium.annual": .init(months: 12, usd: Decimal(string: "101.90")!)
+    "hoopcheck.premium.6month": .init(months: 6, usd: Decimal(string: "53.99")!),
+    "hoopcheck.premium.annual": .init(months: 12, usd: Decimal(string: "101.99")!)
   ]
 }
 public struct StoreProduct: Sendable {
@@ -66,7 +64,7 @@ public actor HoopcheckStoreKitCore {
     return StoreIdentity(id: value.appTransactionID, environment: environment, signedJWS: result.jwsRepresentation)
   }
   private func details(_ product: Product) async throws -> StoreProduct {
-    guard let rule = MembershipProductRule.catalog[product.id], product.type == .autoRenewable,
+    guard MembershipProductRule.catalog[product.id] != nil, product.type == .autoRenewable,
           let subscription = product.subscription else { throw StoreFailure.configuration }
     let period = subscription.subscriptionPeriod
     let months: Int
@@ -76,25 +74,13 @@ public actor HoopcheckStoreKitCore {
     default: throw StoreFailure.configuration
     }
     let currency = product.priceFormatStyle.currencyCode
-    var trialDays = 0
-    if let offer = subscription.introductoryOffer {
-      guard rule.monthly, offer.paymentMode == .freeTrial else { throw StoreFailure.configuration }
-      switch offer.period.unit {
-      case .day: trialDays = offer.period.value
-      case .week: trialDays = offer.period.value * 7
-      default: throw StoreFailure.configuration
-      }
-      guard trialDays == 7 else { throw StoreFailure.configuration }
-    } else if rule.monthly { throw StoreFailure.configuration }
-    let storefront = await Storefront.current
+    guard subscription.introductoryOffer == nil,
+          let storefront = await Storefront.current else { throw StoreFailure.configuration }
     try MembershipProductRule.validate(id: product.id, months: months, currency: currency,
-      price: product.price, trialDays: subscription.introductoryOffer == nil ? nil : trialDays,
-      freeTrial: subscription.introductoryOffer?.paymentMode == .freeTrial,
-      referenceUSD: storefront?.countryCode == "USA")
+      price: product.price, trialDays: nil, freeTrial: false, referenceUSD: storefront.countryCode == "USA")
     return StoreProduct(id: product.id, title: product.displayName, displayPrice: product.displayPrice,
       price: NSDecimalNumber(decimal: product.price).stringValue, currency: currency,
-      groupID: subscription.subscriptionGroupID, months: months, trialDays: trialDays,
-      appleIntroEligible: await subscription.isEligibleForIntroOffer)
+      groupID: subscription.subscriptionGroupID, months: months, trialDays: 0, appleIntroEligible: false)
   }
   public func products() async throws -> [StoreProduct] {
     let products = try await Product.products(for: Array(MembershipProductRule.catalog.keys))

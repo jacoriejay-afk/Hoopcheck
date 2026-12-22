@@ -19,10 +19,28 @@ function assertPrivatePreview(env) {
     throw Error("Build 25 private profiles require approved isolated Supabase and API origins.");
   }
 }
+function appleSandboxDeviceConfig(env) {
+  if (env.HOOPCHECK_APPLE_SANDBOX_DEVICE !== "true") return false;
+  if (env.EAS_BUILD || env.EAS_BUILD_PROFILE || env.VERCEL_ENV || env.VERCEL_TARGET_ENV) {
+    throw Error("Apple Sandbox device QA is local Xcode only.");
+  }
+  const database = canonicalOrigin(env.EXPO_PUBLIC_SUPABASE_URL);
+  const api = canonicalOrigin(env.EXPO_PUBLIC_HOOPCHECK_API_URL);
+  if (database !== "https://oibsppyngtbfaitlxlvl.supabase.co" ||
+      !api || api.endsWith(".supabase.co") ||
+      /(^|\.)hoopcheck\.online$/i.test(new URL(api).hostname) ||
+      api === "https://hoopcheck-nine.vercel.app" ||
+      api !== canonicalOrigin(env.HOOPCHECK_APPROVED_APPLE_SANDBOX_API_ORIGIN)) {
+    throw Error("Apple Sandbox device QA requires the exact Test database and an approved isolated API origin.");
+  }
+  return true;
+}
 module.exports = ({ config }) => {
   assertPrivatePreview(process.env);
+  const appleSandboxDevice = appleSandboxDeviceConfig(process.env);
   return ({
   ...config,
+  ...(appleSandboxDevice ? { updates: { ...config.updates, enabled: false } } : {}),
   ios: { ...config.ios, infoPlist: { ...config.ios?.infoPlist, ITSAppUsesNonExemptEncryption: false, HoopcheckPublicSystemLinksEnabled: process.env.EXPO_PUBLIC_HOOPCHECK_SYSTEM_LINKS_ENABLED === "true" } },
   plugins: [
     ...config.plugins,

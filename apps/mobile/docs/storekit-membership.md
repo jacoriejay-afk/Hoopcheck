@@ -1,20 +1,20 @@
 # StoreKit membership candidate — in progress
 
-Owner-confirmed catalog (2026-11-19), one group: **HoopCheck Membership**.
+Verified US App Store catalog (2026-12-22), one group: **HoopCheck Membership**.
 Premium ranks above Pro. No native fan products exist.
 
-| Tier | Product | Period | Reference USD | Trial |
+| Tier | Product | Period | US App Store price | New trial |
 | --- | --- | --- | --- | --- |
-| Pro | hoopcheck.pro.monthly | Monthly | $4.99 | 7 days |
-| Pro | hoopcheck.pro.6month | 6 months | $26.95 | None |
+| Pro | hoopcheck.pro.monthly | Monthly | $4.99 | None |
+| Pro | hoopcheck.pro.6month | 6 months | $26.99 | None |
 | Pro | hoopcheck.pro.annual | Annual | $50.90 | None |
-| Premium | hoopcheck.premium.monthly | Monthly | $9.99 | 7 days |
-| Premium | hoopcheck.premium.6month | 6 months | $53.95 | None |
-| Premium | hoopcheck.premium.annual | Annual | $101.90 | None |
+| Premium | hoopcheck.premium.monthly | Monthly | $9.99 | None |
+| Premium | hoopcheck.premium.6month | 6 months | $53.99 | None |
+| Premium | hoopcheck.premium.annual | Annual | $101.99 | None |
 
-Display StoreKit's actual localized price and subscription terms. Monthly trials
-are once per HoopCheck user and for first-time payers only, combined with Apple's
-subscription-group eligibility. The server must sign introductory offer eligibility
+Display StoreKit's actual localized price and subscription terms. These Apple
+prices do not change Stripe or owner reference pricing. New trials are disabled
+in both Sandbox and Production. The server signs negative monthly eligibility
 using the Apple **In-App Purchase** key, not an App Store Connect API key. Keys stay
 in protected server configuration; none is requested in chat or committed.
 
@@ -105,10 +105,9 @@ cancelled through Stripe. Both new migrations and code dependencies require an
 isolated deployment/review before production activation.
 
 Sandbox uses Apple's accelerated subscription clocks and may omit appAppleId;
-production still requires App Store ID 6835366982 and a seven-day trial receipt.
-Verified Sandbox dates never extend access to the advertised seven days. Exact
-seven-day introductory metadata is checked by the native product policy in both
-environments. See https://developer.apple.com/help/app-store-connect/test-in-app-purchases/manage-sandbox-apple-account-settings/
+production still requires App Store ID 6835366982. Previously issued, verified
+trial receipts retain their signed duration rules. New product metadata must
+have no introductory offer in either environment. See https://developer.apple.com/help/app-store-connect/test-in-app-purchases/manage-sandbox-apple-account-settings/
 and Apple's official SignedDataVerifier environment-specific identifier checks.
 
 ## Website and provider integration candidate
