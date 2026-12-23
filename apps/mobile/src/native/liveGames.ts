@@ -19,14 +19,17 @@ export type ChatMessage = { id: string; body: string; created_at: string; user_i
 export type ChatControl = { target_user_id: string; is_blocked: boolean; is_muted: boolean };
 export type Prediction = { my_pick: string | null; locked: boolean; total_picks: number; results: { winner_team_id: string; winner_percent: number; correct_picks: number; total_picks: number } | null };
 const fields = "id,team_id,opponent_team_id,opponent_name,status,home_score,away_score,started_at,ends_at,scheduled_at,league_name,country,period_label";
-function deadline() {
+function deadline(parent?:AbortSignal) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+  const abort=()=>controller.abort();
+  if(parent?.aborted)abort();
+  else parent?.addEventListener("abort",abort,{once:true});
+  const timer = setTimeout(abort, 15000);
+  return { signal: controller.signal, clear: () => {clearTimeout(timer);parent?.removeEventListener("abort",abort);} };
 }
 function validId(value: string) { if (!uuid.test(value)) throw new Error("Invalid game request"); }
-export async function readBasketballSide(client: SupabaseClient, userId: string) {
-  const timer = deadline();
+export async function readBasketballSide(client: SupabaseClient, userId: string, signal?:AbortSignal) {
+  const timer = deadline(signal);
   try {
     validId(userId);
     const bearer=await gameSessionBearer(client,userId,timer.signal);
@@ -56,8 +59,8 @@ function api(origin: string) {
   url.pathname = "/api/game-predictions";
   return url;
 }
-export async function readLiveGames(client: SupabaseClient, side: "mens" | "womens", predictionOnly: { origin: string; token: string } | null = null, now = new Date(), request: NativeJsonFetch = fetch, schedule?: ScheduleScope, fixtureView: boolean | "past" = false) {
-  const timer = deadline();
+export async function readLiveGames(client: SupabaseClient, side: "mens" | "womens", predictionOnly: { origin: string; token: string } | null = null, now = new Date(), request: NativeJsonFetch = fetch, schedule?: ScheduleScope, fixtureView: boolean | "past" = false, signal?:AbortSignal) {
+  const timer = deadline(signal);
   try {
     // Query the useful window in PostgREST BEFORE the 500-row cap. A full
     // week of old finals otherwise crowds out today and upcoming games.

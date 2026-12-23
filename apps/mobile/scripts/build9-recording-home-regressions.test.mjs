@@ -85,7 +85,7 @@ test("Home expires live provider receipts even without a new request, using the 
   assert.equal(selectHomePreviewGames([live], now).length, 1);
   assert.deepEqual(selectHomePreviewGames([live], now + 26 * 60_000), []);
   assert.match(home, /const active = useActiveScreen\(\)/);
-  assert.match(home, /if \(!active\) return;\s*setClockMs\(Date.now\(\)\)/);
+  assert.match(home, /if \(!active \|\| !gameAccess\) return;\s*setClockMs\(Date.now\(\)\)/);
   assert.match(home, /setInterval\(\(\) => setClockMs\(Date.now\(\)\), 30_000\)/);
   assert.match(home, /clearInterval\(ticker\)/);
   assert.match(home, /<GameFixtureCard game=\{game\}[^>]+nowMs=\{clockMs\}/);

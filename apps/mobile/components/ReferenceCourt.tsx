@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useEditorialType } from "../src/editorialType";
 import { useEntryTheme } from "../src/theme";
+import { useHaptics } from "../src/native/haptics";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../src/native/languageCopy";
 import { nativeFeatureText } from "../src/native/featureCopy";
@@ -110,7 +111,7 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFoc
 }) {
   const theme=useEntryTheme(),type=useEditorialType();
   const {language}=useNativeLanguage();
-  const direction=nativeDirection(language),[focused,setFocused]=useState(false);
+  const direction=nativeDirection(language),[focused,setFocused]=useState(false),haptic=useHaptics();
   const label=inputLabel??nativeFeatureText(language,"Search basketball directory");
   const hint=placeholder??nativeFeatureText(language,"Search teams, coaches, leagues…");
   const material={panel:theme.surface,line:theme.border,frame:theme.accentSurface};
@@ -123,7 +124,7 @@ export function ReferenceSearchField({ value, onChange, onSubmit, onClear, onFoc
       placeholder={hint} placeholderTextColor={theme.muted} selectionColor={theme.accent}
       returnKeyType="search" onSubmitEditing={onSubmit} autoCapitalize="none" autoCorrect={false} maxLength={100}
       style={{...styles.searchInput,...type("body",value||hint),color:theme.foreground,textAlign:direction==="rtl"?"right":"left"}}/>
-    {showAction ? <Pressable accessibilityRole="button" accessibilityLabel={clearable ? (clearLabel??nativeFeatureText(language,"Clear search")) : nativeFeatureText(language,"Search")} onPress={clearable?onClear:onSubmit}
+    {showAction ? <Pressable accessibilityRole="button" accessibilityLabel={clearable ? (clearLabel??nativeFeatureText(language,"Clear search")) : nativeFeatureText(language,"Search")} onPress={()=>{haptic("tab");if(clearable)onClear?.();else onSubmit();}}
       style={({pressed})=>({...styles.searchAction,backgroundColor:clearable||asphalt?(pressed?theme.accentSurface:"transparent"):theme.button,opacity:pressed?.78:1})}>
       <Ionicons accessible={false} name={clearable?"close":direction==="rtl"?"arrow-back":"arrow-forward"} size={19} color={clearable?theme.foreground:asphalt?theme.accentText:theme.onButton}/>
     </Pressable> : <View accessible={false} pointerEvents="none" style={styles.searchAction}/>}
