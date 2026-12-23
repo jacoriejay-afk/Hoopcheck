@@ -121,3 +121,32 @@ test("status derives one honest label and does not infer a block",()=>{
  assert.match(native,/!dm.thread&&nativeDmRequestsEnabled\?<View accessibilityRole="tablist"/);
  assert.doesNotMatch(native,/>Message Requests<|This conversation is read-only\./);
 });
+
+test("delete for me confirms the exact member-only hide before removing a row",async()=>{
+ const shared=readFileSync(new URL("../../../lib/hoopchat/use-direct-messages.ts",import.meta.url),"utf8");
+ const start=shared.indexOf(" async function hideMessage("),end=shared.indexOf(" async function reportMessage(",start);
+ assert.ok(start>0&&end>start);
+ const currentSource=shared.slice(start,end).replace("message:DirectMessage","message");
+ const makeHide=new Function("ctx",`
+   const {alive,selectedLive,hiding,confirmedHidden,rowsLive,api,active,online,setHidingMessageId,setError,setRows,setReplyToState,note}=ctx;
+   ${currentSource}
+   return hideMessage;
+ `);
+ let resolve,reject,calls=0,rendered=[serverMessage],error="",reply=serverMessage;
+ const ctx={alive:{current:new AbortController()},selectedLive:{current:thread},hiding:{current:null},confirmedHidden:{current:new Set()},rowsLive:{current:[serverMessage]},active:true,online:true,api:{hideMessage:async(id)=>{calls++;assert.equal(id,message);await new Promise((yes,no)=>{resolve=yes;reject=no;});}},setHidingMessageId:()=>{},setError:value=>{error=value;},setRows:value=>{rendered=value;},setReplyToState:update=>{reply=update(reply);},note:e=>e.message};
+ const hide=makeHide(ctx);
+ const pending=hide(serverMessage);
+ assert.equal(rendered.length,1);assert.equal(calls,1);assert.equal(await hide(serverMessage),false);
+ reject(Error("receipt unavailable"));assert.equal(await pending,false);assert.equal(rendered.length,1);assert.equal(error,"receipt unavailable");
+ const confirmed=hide(serverMessage);assert.equal(rendered.length,1);resolve();assert.equal(await confirmed,true);
+ assert.equal(rendered.length,0);assert.ok(ctx.confirmedHidden.current.has(message));assert.equal(reply,null);
+ assert.equal(await hide({...serverMessage,conversation_id:peer}),false);assert.equal(calls,2);
+ assert.match(shared,/mergeDirectMessages\(rowsLive.current,next\)\.filter\(row=>!confirmedHidden.current.has\(row.id\)\)/);
+ assert.match(shared,/mergeDirectMessages\(rowsLive.current,page\)\.filter\(row=>!confirmedHidden.current.has\(row.id\)\)/);
+ assert.doesNotMatch(currentSource,/hoop_dm_delete_message|\.storage\./);
+ const native=readFileSync(new URL("../components/chat/DmConversation.tsx",import.meta.url),"utf8"),web=readFileSync(new URL("../../../components/HoopChatDirectMessages.tsx",import.meta.url),"utf8");
+ assert.match(native,/Hold a message for options/);assert.match(native,/Delete for me removes the message only from your view/);
+ assert.match(web,/Remove this message only from your view/);assert.match(web,/dm\.hideMessage\(message\)/);
+ const f=fixture(),api=exports.directMessagesClient(f.client,owner);f.setResponse(true);
+ await api.hideMessage(message);assert.deepEqual(f.observed[0].slice(0,2),["hoop_dm_hide_message",{p_message_id:message}]);
+});

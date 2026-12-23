@@ -34,9 +34,9 @@ test("native network uses single stack title, fresh detail, and gated role actio
 test("player directory keeps the existing role gate and synchronously locks pagination",()=>{
  const screen=readFileSync(new URL("../app/players.tsx",import.meta.url),"utf8");
  assert.match(screen,/<PlayerAccess>/);
- assert.match(screen,/if \(paging.current \|\| loading/);
- assert.match(screen,/paging.current = true; setLoading\(true\)/);
- assert.match(screen,/finally \{ paging.current = false; \}/);
+ assert.match(screen,/if \(!active \|\| inFlight.current \|\| loading/);
+ assert.match(screen,/if \(inFlight.current\?\.key === key\) return/);
+ assert.match(screen,/controller.signal.aborted \|\| inFlight.current\?\.controller !== controller/);
  assert.match(screen,/new Map\(\[\.\.\.current, \.\.\.page\]/);
  assert.doesNotMatch(screen,/router.back\(\)/);
 });

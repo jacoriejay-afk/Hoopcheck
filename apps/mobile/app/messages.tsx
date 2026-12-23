@@ -61,6 +61,7 @@ import { useEntryTheme } from "../src/theme";
 import { supabase } from "../src/lib/supabase";
 import { requireOnline, useNetwork } from "../src/native/network";
 import {createChatRefreshCoordinator} from "../src/native/hoopChatRefresh";
+import {bindForegroundResource,createSerialResource} from "../src/native/foregroundResource";
 import { hoopChatAuthAction, withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { appendConversationPage, CHAT_HISTORY_PAGE_SIZE, hasConversationSearch, matchesConversationSearch, readConversationPage, refreshConversationPage, type ContactMessage } from "../src/native/hoopChatHistory";
 import {nativeChatOutbox} from "../src/native/hoopChatOutbox";
@@ -89,6 +90,8 @@ type ContactRequest = {
 };
 type ContactName = { id: string; display_name: string | null; username: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null; player_verified?: boolean };
 const EMPTY_THREAD_MESSAGES: ContactMessage[] = [];
+// Retained legacy chat routes may briefly overlap during navigation.
+const serialLegacyChatTransport=createSerialResource();
 function ChatDraftLabel({owner,thread,label}:{owner:string;thread:string;label:string}){
   const [draft]=useNativeDraft("contact:chat:"+thread,owner);
   const theme=useEntryTheme();
@@ -200,6 +203,8 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   const generation = useRef(0);
   const authIdentity = useRef<string | null>(null);
   const focused = useRef(false);
+  const [transportFocusEpoch,setTransportFocusEpoch]=useState(0);
+  const transportStop=useRef<(()=>void)|null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Blur removes private inbox rows. A return with no verified inbox is loading, not empty.
@@ -267,10 +272,11 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   }, [threadHint,mode,setError]);
 
   useFocusEffect(useCallback(() => {
-    focused.current = true;
+    focused.current = true;setTransportFocusEpoch(value=>value+1);
     void load();
     return () => {
-      focused.current = false;consumedLink.current=null;linkedDestination.current=null;
+      focused.current = false;transportStop.current?.();transportStop.current=null;
+      consumedLink.current=null;linkedDestination.current=null;
       if (pendingMedia.current?.disposePreview) {discardPendingMedia();setRetryMedia(null);}
       if (reloadTimer.current !== null) clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
@@ -450,45 +456,53 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   },[threadScope,selectedRequestId,userId,loading,loadThread,invalidateHistory]);
 
   useEffect(() => {
-    if (!userId||offline) return;
-    let alive=true;
-    const active=()=>alive&&focused.current&&authIdentity.current===userId&&(AppState.currentState==="active"||AppState.currentState===null);
-    const queue=createChatRefreshCoordinator(active,()=>mutationLocked.current||inboxLoading.current,()=>{
-      void load(true).then(()=>{if(active()&&!mutationLocked.current&&threadScope&&selectedRequestId)void loadThread(threadScope,selectedRequestId,userId,undefined,true);});
-    });
-    const channel=threadScope&&selectedRequestId?supabase.channel(`native-hoopchat:${selectedRequestId}`)
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:`request_id=eq.${selectedRequestId}`},()=>queue.request())
-      .subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();}):null;
-    const topic=typingEnabled&&threadScope&&selectedRequestId&&selectedPeer?privateChatTypingTopic(selectedRequestId):null;
-    const indicator=topic&&selectedPeer?createPeerTypingIndicator(selectedPeer,setPeerTyping):null;
-    const sender=topic?createTypingController(userId):null;
-    const typingChannel=topic?supabase.channel(topic,{config:{private:true}})
-      .on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
-        if(active()&&channelRef.current?.scope===threadScope)indicator?.receive(message?.payload);
-      }):null;
-    if(typingChannel&&sender)typingChannel.subscribe(status=>{
-      if(!alive)return;
-      if(status==="SUBSCRIBED"){
-        typingRef.current=sender;
-        channelRef.current={scope:threadScope,send:message=>typingChannel.send(message)};
-      }else{
+    if (!focused.current||!userId||offline) return;
+    const eligible=()=>focused.current&&authIdentity.current===userId&&(AppState.currentState==="active"||AppState.currentState===null);
+    // Peer routes can retain mounted instances; own sockets and poll only while visible and foreground.
+    const stop=bindForegroundResource(eligible,sync=>{
+      const appState=AppState.addEventListener("change",sync);
+      return ()=>appState.remove();
+    },()=>serialLegacyChatTransport(eligible,serialActive=>{
+      let alive=true;
+      const active=()=>alive&&serialActive();
+      const queue=createChatRefreshCoordinator(active,()=>mutationLocked.current||inboxLoading.current,()=>{
+        void load(true).then(()=>{if(active()&&!mutationLocked.current&&threadScope&&selectedRequestId)void loadThread(threadScope,selectedRequestId,userId,undefined,true);});
+      });
+      const updateTopic=threadScope&&selectedRequestId?`native-hoopchat:${selectedRequestId}`:null;
+      // A failed unsubscribe may leave an old topic attached; never subscribe twice. Polling still refreshes.
+      const topicFree=(value:string)=>!supabase.getChannels().some(current=>current.topic===`realtime:${value}`);
+      const channel=updateTopic&&topicFree(updateTopic)?supabase.channel(updateTopic)
+        .on("postgres_changes",{event:"INSERT",schema:"public",table:"player_contact_messages",filter:`request_id=eq.${selectedRequestId}`},()=>queue.request())
+        .subscribe(status=>{if(status==="SUBSCRIBED"||status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")queue.request();}):null;
+      const topic=typingEnabled&&threadScope&&selectedRequestId&&selectedPeer?privateChatTypingTopic(selectedRequestId):null;
+      const indicator=topic&&selectedPeer?createPeerTypingIndicator(selectedPeer,setPeerTyping):null;
+      const sender=topic?createTypingController(userId):null;
+      const typingChannel=topic&&topicFree(topic)?supabase.channel(topic,{config:{private:true}})
+        .on("broadcast",{event:TYPING_EVENT},(message:{payload:unknown})=>{
+          if(active()&&channelRef.current?.scope===threadScope)indicator?.receive(message?.payload);
+        }):null;
+      if(typingChannel&&sender)typingChannel.subscribe(status=>{
+        if(!active())return;
+        if(status==="SUBSCRIBED"){
+          typingRef.current=sender;
+          channelRef.current={scope:threadScope,send:message=>typingChannel.send(message)};
+        }else{
+          if(channelRef.current?.scope===threadScope){channelRef.current=null;typingRef.current=null;}
+          indicator?.clear();
+        }
+      });
+      const timer=setInterval(queue.request,25_000);
+      queue.request();
+      return()=>{
+        alive=false;queue.dispose();clearInterval(timer);indicator?.clear();
         if(channelRef.current?.scope===threadScope){channelRef.current=null;typingRef.current=null;}
-        indicator?.clear();
-      }
-    });
-    const timer=setInterval(queue.request,25_000);
-    const appState=AppState.addEventListener("change",state=>{
-      if(state==="active")queue.request();
-      else{queue.suspend();indicator?.clear();}
-    });
-    queue.request();
-    return()=>{
-      alive=false;queue.dispose();clearInterval(timer);appState.remove();indicator?.clear();
-      if(channelRef.current?.scope===threadScope){channelRef.current=null;typingRef.current=null;}
-      if(channel)void supabase.removeChannel(channel);
-      if(typingChannel)void supabase.removeChannel(typingChannel);
-    };
-  },[threadScope,selectedRequestId,selectedPeer,userId,offline,load,loadThread]);
+        const leaving=[channel,typingChannel].filter(value=>value!==null);
+        return Promise.all(leaving.map(value=>supabase.removeChannel(value))).then(()=>undefined);
+      };
+    }));
+    transportStop.current=stop;
+    return ()=>{if(transportStop.current===stop)transportStop.current=null;stop();};
+  },[transportFocusEpoch,threadScope,selectedRequestId,selectedPeer,userId,offline,load,loadThread]);
 
   function noteDraftChange(next:string){
     setDraft(next);

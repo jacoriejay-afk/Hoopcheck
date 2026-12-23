@@ -1,3 +1,4 @@
+import { scopedReadDeadline } from "./scopedReadDeadline.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 export type PlayerCard = { id: string; display_name: string | null; username: string | null; country: string | null; current_country: string | null; current_team: string | null; position: string | null; years_pro: number | null; free_agent: boolean; avatar_url: string | null; player_verified: boolean };
 export type PlayerDirectoryFilters = { country?: string | null; verifiedOnly?: boolean };
@@ -10,7 +11,7 @@ export type PlayerDirectoryFilters = { country?: string | null; verifiedOnly?: b
 export function playerDirectoryNameTerm(input: string): string {
   return input.trim().replace(/^@+/, "").replace(/[^\p{L}\p{N} '\-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
 }
-export async function readPlayerDirectory(client: SupabaseClient, input: string, start = 0, pageSize = 30, filters: PlayerDirectoryFilters = {}): Promise<{ data: PlayerCard[] | null; error: unknown }> {
+export async function readPlayerDirectory(client: SupabaseClient, input: string, start = 0, pageSize = 30, filters: PlayerDirectoryFilters = {}, signal?: AbortSignal): Promise<{ data: PlayerCard[] | null; error: unknown }> {
   const raw = input.trim();
   const username = /^@[a-z0-9_]{3,20}$/i.test(raw) ? raw.slice(1).toLowerCase() : null;
   if (raw.startsWith("@") && !username) return { data: [], error: null };
@@ -18,11 +19,10 @@ export async function readPlayerDirectory(client: SupabaseClient, input: string,
   const country = typeof filters.country === "string" ? filters.country.trim().replace(/\s+/g, " ").slice(0, 120) : "";
   const verifiedOnly = filters.verifiedOnly === true;
   if ((!username && name.length < 2) || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) return { data: [], error: null };
-  const controller = new AbortController(); const deadline = setTimeout(() => controller.abort(), 15000);
   try {
-    const result = username
-      ? await client.rpc("search_public_players_by_username", { p_username: username, p_country: country || null, p_limit: pageSize + 1, p_offset: start }).abortSignal(controller.signal)
-      : await client.rpc("search_public_players_page", { p_query: name, p_country: country, p_position: "", p_verified_only: verifiedOnly, p_limit: pageSize + 1, p_offset: start }).abortSignal(controller.signal);
+    const result = await scopedReadDeadline(child => username
+      ? client.rpc("search_public_players_by_username", { p_username: username, p_country: country || null, p_limit: pageSize + 1, p_offset: start }).abortSignal(child)
+      : client.rpc("search_public_players_page", { p_query: name, p_country: country, p_position: "", p_verified_only: verifiedOnly, p_limit: pageSize + 1, p_offset: start }).abortSignal(child), signal, 15000);
     if (result.error) return { data: null, error: result.error };
     if (!Array.isArray(result.data) || result.data.some(row => !row || typeof row.id !== "string" || !/^[0-9a-f-]{36}$/i.test(row.id))) return { data: null, error: new Error("Player directory returned an invalid response.") };
     const text = (value: unknown, length = 160) => typeof value === "string" ? value.slice(0, length) : null;
@@ -30,5 +30,5 @@ export async function readPlayerDirectory(client: SupabaseClient, input: string,
     // The username RPC has no verified parameter; web applies the same
     // verified-only rule to its username exact-match, so filter here too.
     return { data: username && verifiedOnly ? cards.filter(card => card.player_verified) : cards, error: null };
-  } finally { clearTimeout(deadline); }
+  } catch (error) { return { data: null, error }; }
 }

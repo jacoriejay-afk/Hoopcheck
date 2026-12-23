@@ -13,6 +13,10 @@ function native(options={}){
  let listener,permissionReads=0,microphoneReads=0,version=0,recordingCalls=0,photos=0,stopped=0,settle,closed=0,captures=0;
  const fileRead=rel=>readFileSync(path.join(repo,rel),"utf8");
  const exportsCache=new Map();
+ const frames=new Map();let frameId=0;
+ const requestFrame=callback=>{frames.set(++frameId,callback);return frameId;};
+ // Keep a dispatched callback in the fixture even after cancel to exercise the revision fence.
+ const cancelFrame=()=>{};
  const app={currentState:"active",addEventListener(_name,handler){listener=handler;return {remove:()=>{listener=undefined;}};}};
  const handle={stopRecording(){stopped++;},recordAsync(){recordingCalls++;return new Promise(resolve=>{settle=resolve;});},takePictureAsync(){photos++;return Promise.resolve({uri:"file:///cache/photo.jpg"});}};
  const Camera=React.forwardRef(function MockCamera(props,ref){
@@ -41,7 +45,7 @@ function native(options={}){
    if(key==="expo-linear-gradient")return {LinearGradient:"LinearGradient"};
    if(key==="expo-status-bar")return {StatusBar:"StatusBar"};
    if(key==="@expo/vector-icons")return {Ionicons:"Ionicons"};
-   if(key.endsWith("/cameraCapture")||key.endsWith("/cameraRecordingLease")||key.endsWith("/hoopCamGestures")||key.endsWith("/capturePermissionAction"))return local("src/native/"+key.split("/").at(-1)+".ts");
+   if(key.endsWith("/cameraCapture")||key.endsWith("/cameraRecordingLease")||key.endsWith("/hoopCamGestures")||key.endsWith("/capturePermissionAction")||key.endsWith("/framePreview"))return local("src/native/"+key.split("/").at(-1)+".ts");
    if(key.endsWith("/mediaSelection"))return {preparePhoto:async p=>p};
    if(key.endsWith("/motion/config"))return {motion:{fade:140,easeOut:()=>0}};
    if(key.endsWith("/Provider"))return {useMotionSetting:()=>true};
@@ -56,7 +60,7 @@ function native(options={}){
    if(key.endsWith("/GlassSurface"))return {GlassSurface:component("Glass")};
    throw Error("Unexpected camera fixture dependency "+key);
   }
-  new Function("require","module","exports",code)(mocked,mod,mod.exports);
+  new Function("require","module","exports","requestAnimationFrame","cancelAnimationFrame",code)(mocked,mod,mod.exports,requestFrame,cancelFrame);
   return mod.exports;
  }
  const {HoopCheckCamera}=local("components/HoopCheckCamera.native.tsx");
@@ -64,7 +68,7 @@ function native(options={}){
  act(()=>{tree=create(React.createElement(HoopCheckCamera,{onClose:()=>{closed++},onCapture:()=>{captures++;return true;},...options}));});
  const find=(label)=>tree.root.findAllByType("Pressable").find(x=>x.props.accessibilityLabel===label||x.findAllByType("Text").some(t=>t.props.children===label));
  const camera=()=>tree.root.findAllByType("NativeCamera")[0];
- return {camera,hasLocalSafeArea:()=>tree.root.findAllByType("Modal")[0].findAllByType("ModalSafeArea").length===1,button:find,press:label=>act(()=>{const p=find(label);assert.ok(p,label);assert.equal(p.props.disabled,false,label);p.props.onPress();}),
+ return {camera,gesture:()=>tree.root.findByProps({testID:"hoopcam-gesture-surface"}),frameCount:()=>frames.size,runFrames:()=>act(()=>{for(const [id,callback] of frames){frames.delete(id);callback();}}),hasLocalSafeArea:()=>tree.root.findAllByType("Modal")[0].findAllByType("ModalSafeArea").length===1,button:find,press:label=>act(()=>{const p=find(label);assert.ok(p,label);assert.equal(p.props.disabled,false,label);p.props.onPress();}),
   change:state=>act(()=>{app.currentState=state;listener?.(state);}), counts:()=>({version,stopped,closed,captures,permissionReads,microphoneReads,recordingCalls,photos}),settle:async()=>await act(async()=>{settle({uri:"file:///cache/private.mov"});}),
   unmount:()=>act(()=>tree.unmount())};
 }
@@ -158,4 +162,22 @@ test("Android requires its switched session and a released hold never becomes a 
  const photo=native({photoOnly:true});
  try{act(()=>photo.camera().props.onCameraReady());assert.equal(photo.button("takePhoto").props.onLongPress,undefined);assert.equal(photo.button("takePhoto").props.accessibilityActions,undefined);}
  finally{photo.unmount();}
+});
+
+
+test("actual camera pinch coalesces high-frequency changes and preserves final zoom across frame cancellation",()=>{
+ const f=native();
+ const pinch=distance=>({nativeEvent:{pageX:0,pageY:0,touches:[{pageX:0,pageY:0},{pageX:distance,pageY:0}]}});
+ try{
+  act(()=>f.camera().props.onCameraReady());
+  act(()=>{f.gesture().props.onResponderGrant(pinch(100));for(let d=101;d<=160;d++)f.gesture().props.onResponderMove(pinch(d));});
+  assert.equal(f.frameCount(),1);assert.equal(f.camera().props.zoom,0);
+  f.runFrames();const first=f.camera().props.zoom;assert.ok(first>0);
+  act(()=>{f.gesture().props.onResponderMove(pinch(190));f.gesture().props.onResponderRelease(pinch(190));});
+  const final=f.camera().props.zoom;assert.ok(final>first);f.runFrames();assert.equal(f.camera().props.zoom,final);
+  act(()=>{f.gesture().props.onResponderGrant(pinch(100));f.gesture().props.onResponderMove(pinch(200));f.gesture().props.onResponderTerminate();});
+  f.runFrames();assert.equal(f.camera().props.zoom,final);
+  act(()=>{f.gesture().props.onResponderGrant(pinch(100));f.gesture().props.onResponderMove(pinch(200));});
+  f.change("background");f.runFrames();f.change("active");assert.equal(f.camera().props.zoom,final);
+ }finally{f.unmount();}
 });

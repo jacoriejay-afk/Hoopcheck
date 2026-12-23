@@ -105,6 +105,7 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
       {dmLinkParts(message.body).map((part,index)=>part.url?<a key={index} href={part.url} rel="noopener noreferrer" target="_blank">{part.text}</a>:<span key={index}>{part.text}</span>)}
       {webDmMediaEnabled&&message.attachments?.length?<DmMessageMedia client={supabase} owner={owner} messageId={message.id} attachments={message.attachments} onOpen={(attachment:DmMediaAttachment)=>{const index=conversationMedia.findIndex(item=>item.attachment.id===attachment.id);if(index>=0)setViewer({items:conversationMedia,index});}}/>:null}
       <small style={{display:"block"}}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</small>
+      <details><summary>Message options</summary><p>Remove this message only from your view.</p><button type="button" className="btn" disabled={!online||!!dm.hidingMessageId} onClick={async()=>{if(await dm.hideMessage(message))setViewer(null);}}>{dm.hidingMessageId===message.id?"Deleting…":"Delete for me"}</button></details>
     </li>)}
     {online&&dm.pending&&!dm.rows.some(row=>row.id===dm.pending?.id)?<li style={{justifySelf:"end",border:"1px solid var(--border)",borderRadius:16,padding:12}}>{dm.pending.body}<small style={{display:"block"}}>{dm.pending.status==="sending"?"Sending…":"Message not confirmed"}</small></li>:null}
    </ol>

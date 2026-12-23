@@ -133,3 +133,15 @@ test("private Market API can run only on the isolated deployment, not a producti
   assert.equal(playerMarketQaDeployment({...scope,...patch}),false);
  }
 });
+
+test("division reads reject unexpected private fields and mismatched lanes without changing legacy",async()=>{
+ const row={player_id:id,username:"fixture",display_name:"Pro Hooper",position:"PG",years_pro:5,available_from:"2026-12-23",expires_at:"2026-12-24T00:00:00Z"};
+ const payload={action:"discover_division",position:"PG",region:"Europe",offset:24,division:"womens"};
+ const ctx={enabled:true,token,payload,authenticate:async()=>({authenticated:true,role:"player"})};
+ assert.equal((await executeMarketRequest({...ctx,execute:async()=>({data:[{...row,division:"womens"}]})})).status,200);
+ for(const candidate of [{...row,division:null},{...row,division:"mens"},{...row,division:"womens",gender:"female"}])assert.equal((await executeMarketRequest({...ctx,execute:async()=>({data:[candidate]})})).status,503);
+ assert.equal((await executeMarketRequest({...ctx,payload:{...payload,division:"all"},execute:async()=>({data:[{...row,division:null}]})})).status,200);
+ assert.equal((await executeMarketRequest({...ctx,authenticate:async()=>({authenticated:true,role:"fan"}),execute:async()=>({data:[{...row,division:"womens"}]})})).status,403);
+ assert.equal((await executeMarketRequest({...ctx,payload:{action:"discover",position:"PG",region:"",offset:0},execute:async()=>({data:[row]})})).status,200);
+ assert.match(readFileSync(new URL("../app/api/player-market/route.ts",import.meta.url),"utf8"),/PLAYER_MARKET_DIVISIONS_ENABLED!=="true"/);
+});

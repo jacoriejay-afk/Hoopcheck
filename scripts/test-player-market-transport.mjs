@@ -145,3 +145,14 @@ test("private web Market needs the exact protected Preview as its own origin",as
   else delete globalThis.location;
  }
 });
+
+test("versioned division result shape and transport reject lane drift, duplicate rows and private data",async()=>{
+ const women={...job,division:"womens"},unknown={...job,division:null},request={action:"jobs_division",position:"PG",offset:0,division:"womens"};
+ assert.equal(validMarketResponse("jobs",[women]),false);
+ assert.equal(validMarketResponse("jobs_division",[women]),true);
+ assert.equal(validMarketResponse("jobs_division",[unknown]),true);
+ for(const rows of [[women,women],[{...women,gender:"female"}],[{...women,division:"female"}]])assert.equal(validMarketResponse("jobs_division",rows),false);
+ assert.deepEqual(await createMarketTransport({...base,fetcher:async()=>response([women])})(request),{ok:true,data:[women]});
+ assert.equal((await createMarketTransport({...base,fetcher:async()=>response([unknown])})(request)).ok,false);
+ assert.equal((await createMarketTransport({...base,fetcher:async()=>response([unknown])})({...request,division:"all"})).ok,true);
+});

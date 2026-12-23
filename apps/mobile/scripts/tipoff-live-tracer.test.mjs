@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { tipOffEdgeSample,tipOffTracerWidth,tipOffSweepMs } from "../src/motion/tipOffEdge.ts";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("the loop covers all sides and returns to its start without a dead phase",()=>{
+test("the finite sweep retains the same path on every edge",()=>{
   for(const edge of ["header","dock"])for(const width of [60,300]){
     const sample=n=>tipOffEdgeSample(n,width,62,31,edge);
     assert.deepEqual(sample(0),sample(1));
@@ -15,12 +15,15 @@ test("the loop covers all sides and returns to its start without a dead phase",(
   }
   assert.equal(tipOffTracerWidth(0),0);
   assert.ok(tipOffTracerWidth(60)>0);
-  assert.ok(tipOffSweepMs>0);
+  assert.ok(tipOffSweepMs>0&&tipOffSweepMs<=1500);
   assert.ok(tipOffEdgeSample(.1,300,62,31,"header").x>tipOffEdgeSample(.1,300,62,31,"dock").x);
 });
 test("one iOS-only clock is active only with eligible frontmost subscribers and stops cleanly",()=>{
   const src=read("../components/TipOffChromeMotion.tsx");
-  assert.equal([...src.matchAll(/withRepeat\(withTiming/g)].length,1);
+  assert.doesNotMatch(src,/withRepeat/);
+  assert.match(src,/phase\.set\(withTiming\(1,\{duration:tipOffSweepMs/);
+  assert.match(src,/\[phase,running,pathname\]/);
+  assert.match(src,/progress>0&&progress<1\?Math\.sin\(Math\.PI\*progress\):0/);
   assert.match(src,/Platform\.OS==="ios" \? <IOSChromeClock>/);
   assert.match(src,/foreground&&!reduced&&active>0/);
   assert.match(src,/cancelAnimation\(phase\)/);

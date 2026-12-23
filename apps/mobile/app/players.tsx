@@ -16,6 +16,7 @@ import { ProfileAvatar } from "../components/ProfileAvatar";
 import { readPlayerDirectory, type PlayerCard } from "../src/native/playerDirectory";
 import { PlayerAccess } from "../components/PlayerAccess";
 import { Input, Button } from "../src/primitives";
+import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useNetwork } from "../src/native/network";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
@@ -54,11 +55,21 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
   const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
-  const requestId = useRef(0);
-  const paging = useRef(false);
+  const active = useActiveScreen();
+  const inFlight = useRef<{ key: string; controller: AbortController } | null>(null);
+  const cancelRead = useCallback(() => {
+    const previous = inFlight.current;
+    inFlight.current = null;
+    previous?.controller.abort();
+  }, []);
 
   const load = useCallback(async (search: string, start = 0, append = false) => {
-    const currentRequest = ++requestId.current;
+    if (!active) return;
+    const key = JSON.stringify([search.trim(), start]);
+    if (inFlight.current?.key === key) return;
+    cancelRead();
+    const controller = new AbortController();
+    inFlight.current = { key, controller };
     if (start === 0) setLoading(true);
     setError("");
     const probe = search.trim().replace(/^@+/, "");
@@ -68,13 +79,15 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
       setOffset(0);
       setLoading(false);
       setRefreshing(false);
+      inFlight.current = null;
       return;
     }
     const { data, error: queryError } = await Promise.resolve().then(() => {
       if(offline)throw Error("Player access requires a connection");
-      return readPlayerDirectory(supabase,search,start,PAGE_SIZE);
+      return readPlayerDirectory(supabase,search,start,PAGE_SIZE,{},controller.signal);
     }).catch(() => ({ data: null, error: new Error("Player directory unavailable") }));
-    if (currentRequest !== requestId.current) return;
+    if (controller.signal.aborted || inFlight.current?.controller !== controller) return;
+    inFlight.current = null;
     if (queryError) {
       setError("We couldn’t load player profiles. Check your connection and try again.");
       if (!append) setItems([]);
@@ -86,13 +99,14 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
     setItems(append ? current => [...new Map([...current, ...page].map(row => [row.id, row])).values()] : page);
     setOffset(start);
     setLoading(false); setRefreshing(false);
-  }, [offline]);
+  }, [active, offline, cancelRead]);
 
   function updateTerm(value: string) {
+    if (value === term) return;
+    if (value.trim() !== term.trim()) cancelRead();
     setTerm(value); setLoading(true);
     const normalized = value.trim().replace(/^@+/, "").toLowerCase();
     if (normalized !== appliedTerm.toLowerCase()) {
-      requestId.current += 1;
       setAppliedTerm("");
       setItems([]);
       setHasMore(false);
@@ -103,22 +117,24 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
     }
   }
 
+  useEffect(() => cancelRead, [active, offline, cancelRead]);
+
   useEffect(() => {
+    if (!active) return;
     const timer = setTimeout(() => {
       const ready=term.trim().replace(/^@+/, "").length>=2;
       setAppliedTerm(ready?term.trim():"");
       void load(ready?term:"", 0, false);
     }, motion.searchDelay);
-    return () => { clearTimeout(timer); requestId.current += 1; };
-  }, [term, revision, load]);
+    return () => clearTimeout(timer);
+  }, [active, term, revision, load]);
 
   async function nextPage() {
-    if (paging.current || loading || refreshing || !hasMore || !appliedTerm) return;
-    paging.current = true; setLoading(true);
-    try { await load(appliedTerm, offset + PAGE_SIZE, true); }
-    finally { paging.current = false; }
+    if (!active || inFlight.current || loading || refreshing || !hasMore || !appliedTerm) return;
+    setLoading(true);
+    await load(appliedTerm, offset + PAGE_SIZE, true);
   }
-  const refresh = () => { if (!appliedTerm) return; setRefreshing(true); void load(appliedTerm, 0, false); };
+  const refresh = () => { if (!active || inFlight.current || !appliedTerm) return; setRefreshing(true); void load(appliedTerm, 0, false); };
 
   const matchingEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"&&matching;
   const visibleItems=matchingEnabled?opportunityMatches(items,criteria):items;
@@ -136,7 +152,7 @@ function PlayerDirectory({viewer}:{viewer:PlayerViewer}) {
         <View style={styles.searchRow}>
           <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" accessibilityLabel="Search public players by name or username" maxLength={100} placeholder="Enter a name or @username" placeholderTextColor={theme.muted} style={[styles.input,{textAlign:direction==="rtl"?"right":"left"}]} />
         </View>
-        {!term ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
+        {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
         {process.env.EXPO_PUBLIC_HOOPCHECK_OPPORTUNITY_MATCHING_ENABLED==="true"?<View style={{gap:4}}><Button secondary onPress={()=>setMatching(v=>!v)}>{matching?"Disable opportunity matching":"Match available players"}</Button>{matching?<><Input accessibilityLabel="Exact listed position" maxLength={30} value={criteria.position} onChangeText={position=>setCriteria(v=>({...v,position}))} placeholder="Exact listed position"/><Input accessibilityLabel="Minimum professional years" maxLength={2} keyboardType="number-pad" value={criteria.minimumYears} onChangeText={minimumYears=>setCriteria(v=>({...v,minimumYears}))} placeholder="Minimum pro years (0–50)"/><Button secondary onPress={()=>setCriteria(v=>({...v,verifiedOnly:!v.verifiedOnly}))}>{criteria.verifiedOnly?"Verified only: on":"Verified only: off"}</Button><Text style={styles.meta}>{matchExplanation(criteria)}. Self-reported, not a job offer. Filters apply to loaded records only.</Text></>:null}</View>:null}
         {appliedTerm?<Text accessibilityLiveRegion="polite" style={styles.count}>{loading ? ft("Loading…") : new Intl.NumberFormat(language).format(visibleItems.length)+(hasMore?"+":"")}</Text>:null}
       </View>

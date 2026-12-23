@@ -3,6 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "fix/owner-admin-operations-install-20261223": false,
+      "fix/build32-responsive-polish-20261223": false,
+      "fix/player-market-competition-division-20261223": false,
       "fix/build32-home-dm-live-contract-20261223": false,
       "fix/apple-paid-renewal-disclosure-20261223": false,
       "fix/apple-pkcs8-attribute-compatibility-20261223": false,

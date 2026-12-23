@@ -3,8 +3,9 @@ import {sameAuthSessionToken} from "../../../lib/auth/mfa-core";
 import {readFeedPhotoInMemory} from "../src/native/feedPhotoMemory";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { awaitAbortable } from "../src/native/awaitAbortable";
-import { memo,useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Modal, Platform, Pressable, Text, View } from "react-native";
+import { memo,useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Modal, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import {feedInlineVideoHeight} from "../src/native/feedPlaybackPolicy";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useMotionSetting } from "../src/motion/Provider";
@@ -28,6 +29,16 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
   const [viewerIdentity,setViewerIdentity]=useState<string|null>(null);
   const shouldAuthorize = enabled || (preload && video); // Only the next eligible Reel can preauthorize.
   const mediaIdentity=JSON.stringify([userId,postId,reference,video]);
+  const {height:viewportHeight}=useWindowDimensions();
+  const [measuredWidth,setMeasuredWidth]=useState(0);
+  const [videoAspect,setVideoAspect]=useState<{identity:string;ratio:number}|null>(null);
+  const aspectIdentity=useRef(mediaIdentity);
+  useLayoutEffect(()=>{aspectIdentity.current=mediaIdentity;},[mediaIdentity]);
+  // Retain dimensions for this exact row across signed URL refresh and visibility
+  // changes; do not use a previous account, post or reference's dimensions.
+  const aspect=videoAspect?.identity===mediaIdentity?videoAspect.ratio:undefined;
+  const reportVideoAspect=useCallback((ratio:number)=>{if(aspectIdentity.current===mediaIdentity)setVideoAspect(previous=>aspectIdentity.current!==mediaIdentity||previous?.identity===mediaIdentity?previous:{identity:mediaIdentity,ratio});},[mediaIdentity]);
+  const frameHeight=video&&inlineTimeline?feedInlineVideoHeight(measuredWidth,aspect,height,viewportHeight):height;
   const [source, setSource] = useState<{ identity:string; uri: string } | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -114,10 +125,10 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
   const closeViewer=()=>setViewerIdentity(null);
   useEffect(()=>{if(story&&!video&&enabled&&uri&&loadedUri===uri&&!error)onStoryReady?.(postId);},[story,video,enabled,uri,loadedUri,error,onStoryReady,postId]);
   useEffect(()=>{if(story&&error)onStoryFailure?.();},[story,error,onStoryFailure]);
-  // Reserve the same box before authorization, while decoding, and on failure.
-  // Fit the full photo inside rather than resizing a recycled row after onLoad.
-  return <View style={{ ...(video||story?{height}:immersive?{width:"100%",aspectRatio:4/5,maxHeight:600,minHeight:120}:{width:"100%",aspectRatio:4/3,maxHeight:260,minHeight:120}), backgroundColor: story?"#090909":theme.elevatedSurface, borderRadius: immersive||story?0:16, overflow: "hidden", justifyContent: "center" }}>
-    {!shouldAuthorize ? <Text style={{ color: theme.muted, padding: 16 }}>Media loads when visible.</Text> : error ? <Pressable accessibilityRole="button" testID={story?"story-media-retry":undefined} onPress={() => setRevision(value => value + 1)} style={{ minHeight: 48, padding: 16,alignItems:story?"center":undefined }}><Text style={{ color: story?"#fff":theme.accent }}>{story?"Story couldn’t load. Tap to retry.":"Media unavailable. Tap to retry."}</Text></Pressable> : !uri ? story?<View style={{alignItems:"center",gap:10}}><ActivityIndicator accessibilityLabel="Authorizing media" color="#fff"/><Text style={{color:"#fff"}}>Loading Story…</Text></View>:<ActivityIndicator accessibilityLabel="Authorizing media" color={theme.accent} /> : video ? story&&storyVideoControls?<StoryVideo key={uri} uri={uri} height={height} controls={storyVideoControls} onDisplay={recordDisplay} onFailure={fail}/>:<FeedVideo height={height} uri={uri} enabled={enabled} loop={loop} autoplay={inlineAutoplay} hoopFeedPlayer={inlineTimeline} onFailure={fail} /> : <><Image key={uri} accessibilityLabel="HoopFeed photo" accessible source={{ uri }} autoplay={!reduced&&!viewerOpen} cachePolicy="none" recyclingKey={mediaIdentity} style={{ width: "100%", height:"100%" }} contentFit={immersive&&!story?"cover":"contain"} transition={immersive&&!reduced?160:0} onLoad={()=>setLoadedUri(uri)} onDisplay={story?recordDisplay:undefined} onError={fail} />{loadedUri !== uri ? story?<View pointerEvents="none" style={{position:"absolute",alignSelf:"center",alignItems:"center",gap:10}}><ActivityIndicator accessibilityLabel="Loading photo" color="#fff"/><Text style={{color:"#fff"}}>Loading Story…</Text></View>:<ActivityIndicator accessibilityLabel="Loading photo" color={theme.accent} style={{position:"absolute",alignSelf:"center"}} /> : null}</>}
+  // Photos, Stories and non-timeline videos keep their existing layout; the
+  // one authorized active timeline player may report its own track aspect.
+  return <View onLayout={video&&inlineTimeline?event=>{const next=event.nativeEvent.layout.width;setMeasuredWidth(previous=>previous===next?previous:next);}:undefined} style={{ ...(video||story?{height:frameHeight}:immersive?{width:"100%",aspectRatio:4/5,maxHeight:600,minHeight:120}:{width:"100%",aspectRatio:4/3,maxHeight:260,minHeight:120}), backgroundColor: story?"#090909":theme.elevatedSurface, borderRadius: immersive||story?0:16, overflow: "hidden", justifyContent: "center" }}>
+    {!shouldAuthorize ? <Text style={{ color: theme.muted, padding: 16 }}>Media loads when visible.</Text> : error ? <Pressable accessibilityRole="button" testID={story?"story-media-retry":undefined} onPress={() => setRevision(value => value + 1)} style={{ minHeight: 48, padding: 16,alignItems:story?"center":undefined }}><Text style={{ color: story?"#fff":theme.accent }}>{story?"Story couldn’t load. Tap to retry.":"Media unavailable. Tap to retry."}</Text></Pressable> : !uri ? story?<View style={{alignItems:"center",gap:10}}><ActivityIndicator accessibilityLabel="Authorizing media" color="#fff"/><Text style={{color:"#fff"}}>Loading Story…</Text></View>:<ActivityIndicator accessibilityLabel="Authorizing media" color={theme.accent} /> : video ? story&&storyVideoControls?<StoryVideo key={uri} uri={uri} height={height} controls={storyVideoControls} onDisplay={recordDisplay} onFailure={fail}/>:<FeedVideo height={frameHeight} uri={uri} enabled={enabled} loop={loop} autoplay={inlineAutoplay} hoopFeedPlayer={inlineTimeline} onAspectRatio={inlineTimeline&&aspect===undefined?reportVideoAspect:undefined} onFailure={fail} /> : <><Image key={uri} accessibilityLabel="HoopFeed photo" accessible source={{ uri }} autoplay={!reduced&&!viewerOpen} cachePolicy="none" recyclingKey={mediaIdentity} style={{ width: "100%", height:"100%" }} contentFit={immersive&&!story?"cover":"contain"} transition={immersive&&!reduced?160:0} onLoad={()=>setLoadedUri(uri)} onDisplay={story?recordDisplay:undefined} onError={fail} />{loadedUri !== uri ? story?<View pointerEvents="none" style={{position:"absolute",alignSelf:"center",alignItems:"center",gap:10}}><ActivityIndicator accessibilityLabel="Loading photo" color="#fff"/><Text style={{color:"#fff"}}>Loading Story…</Text></View>:<ActivityIndicator accessibilityLabel="Loading photo" color={theme.accent} style={{position:"absolute",alignSelf:"center"}} /> : null}</>}
     {enabled && uri && !error && (video || loadedUri === uri) ? <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{ position: "absolute", top: story?122:8, right: 8, flexDirection: "row", gap: 4, alignItems: "center", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3, backgroundColor: "rgba(8,8,8,.78)" }}><BrandMark size={18} ink="#F4F4F4" /><Text style={{ color: "#F4F4F4", fontSize: 11, fontWeight: "700" }}>HoopCheck</Text></View> : null}
     {immersive && !video && enabled && uri && loadedUri===uri && !error ? <Pressable testID="feed-open-photo" accessibilityRole="button" accessibilityLabel={label("Open photo full screen")}
       onPress={()=>setViewerIdentity(mediaIdentity)} style={{position:"absolute",top:0,right:0,bottom:0,left:0,alignItems:"flex-end",justifyContent:"flex-end",padding:12}}>

@@ -46,6 +46,7 @@ export function CourtCardPress({ children, feedbackRadius = 0, onPress, onPressI
   const animatedVisual = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   useEffect(() => {
     if (!canScale) { cancelAnimation(scale); scale.set(1); }
+    return ()=>cancelAnimation(scale);
   }, [canScale, scale]);
   const repeat = (pressed: boolean) => {
     if (canScale) scale.set(pressed ? withTiming(.98, press) : withSpring(1, release));
