@@ -9,6 +9,7 @@ import {removeApprovedExportCopiesAndRetainReviews} from "./account-deletion-exp
 import {composeArenaDeletionEffects} from "./account-deletion-arena-composition.ts";
 import {createDeletionStorageCatalog} from "./account-deletion-storage-catalog.ts";
 import {removeApprovedDeletionReels} from "./account-deletion-reel-cleanup.ts";
+import {removeApprovedDeletionDmMedia} from "./account-deletion-dm-media-cleanup.ts";
 import type {ReelCleanupProvider} from "../hoopreels/provider-cleanup.mjs";
 import {revokeAppleAuthorization} from "./apple-sign-in-authorization.ts";
 
@@ -98,6 +99,8 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    if(prepared.provider_cleanup_required&&scope.reelCleanupProvider){
     valid(await removeApprovedDeletionReels(admin,l,scope.reelCleanupProvider,()=>boundary(l,true)),"approved_reel_provider_media_absent");
    }
+   await boundary(l,true);
+   valid(await removeApprovedDeletionDmMedia(admin,l,()=>boundary(l,true)),"approved_dm_media_absent");
    await boundary(l,true);
    valid(await scope.removeProviderMedia(l,k),"all_approved_external_media_absent");
    const after=await rpc(l,"prepare_approved_deletion_reels");
