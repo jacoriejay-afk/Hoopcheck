@@ -1,13 +1,17 @@
 "use client";
-import {useCallback,useEffect,useRef,useState,type ReactNode} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import {useRouter,useSearchParams} from "next/navigation";
 import {supabase} from "../lib/supabase";
 import {dmId,dmLinkParts} from "../lib/hoopchat/dm1-contract";
 import {useDmArchive} from "../lib/hoopchat/use-dm-archive";
 import {useDirectMessages} from "../lib/hoopchat/use-direct-messages";
+import type {DmMediaAttachment} from "../lib/hoopchat/dm1-contract";
+import {DmMediaComposer,DmMediaViewer,DmMessageMedia,useDmTypingPresence,type DmMediaItem} from "./HoopChatDmMedia";
 
 const webDmRequestsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_DM_REQUESTS_ENABLED==="true";
+const webDmMediaEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_DM_MEDIA_ENABLED==="true";
+const webDmMediaVideoEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_DM_MEDIA_VIDEO_ENABLED==="true";
 export const webBasicDmEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true";
 export function HoopChatMessageLink({peer}:{peer:string}){
  if(!webBasicDmEnabled||!dmId(peer))return null;
@@ -44,6 +48,9 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
  },[]);
  const dm=useDirectMessages({client:supabase,owner,online,active:!webDmRequestsEnabled||visible,requestsEnabled:webDmRequestsEnabled,makeId:()=>crypto.randomUUID(),legacy});
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
+ const typing=useDmTypingPresence({client:supabase,owner,threadId:dm.selected,active:online&&visible});
+ const [viewer,setViewer]=useState<{items:DmMediaItem[];index:number}|null>(null);
+ const conversationMedia=useMemo(()=>dm.rows.flatMap(message=>(message.attachments??[]).filter(a=>a.kind!=="voice").map(attachment=>({messageId:message.id,attachment}))), [dm.rows]);
  const openPeer=useRef<string|null>(null);
  const begin=dm.begin;
  useEffect(()=>{
@@ -96,14 +103,18 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
    <ol aria-label="Direct messages" style={{display:"grid",gap:8,padding:0,listStyle:"none",margin:0}}>
     {dm.rows.map(message=><li key={message.id} style={{justifySelf:message.sender_id===owner?"end":"start",border:"1px solid var(--border)",maxWidth:"85%",borderRadius:16,padding:12,overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>
       {dmLinkParts(message.body).map((part,index)=>part.url?<a key={index} href={part.url} rel="noopener noreferrer" target="_blank">{part.text}</a>:<span key={index}>{part.text}</span>)}
+      {webDmMediaEnabled&&message.attachments?.length?<DmMessageMedia client={supabase} owner={owner} messageId={message.id} attachments={message.attachments} onOpen={(attachment:DmMediaAttachment)=>{const index=conversationMedia.findIndex(item=>item.attachment.id===attachment.id);if(index>=0)setViewer({items:conversationMedia,index});}}/>:null}
       <small style={{display:"block"}}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</small>
     </li>)}
     {online&&dm.pending&&!dm.rows.some(row=>row.id===dm.pending?.id)?<li style={{justifySelf:"end",border:"1px solid var(--border)",borderRadius:16,padding:12}}>{dm.pending.body}<small style={{display:"block"}}>{dm.pending.status==="sending"?"Sending…":"Message not confirmed"}</small></li>:null}
    </ol>
    {!dm.thread.can_send?<p>This conversation is read-only.</p>:dm.pending?.status==="failed"?<button className="btn" type="button" disabled={!online||dm.busy} onClick={()=>void dm.send(true)}>Retry message</button>:<form onSubmit={e=>{e.preventDefault();void dm.send();}} style={{display:"grid",gap:8}}>
-    <label style={{display:"grid",gap:4}}>Write a message<textarea rows={3} maxLength={2000} value={dm.draft} onChange={e=>dm.edit(e.target.value)} disabled={dm.busy}/></label>
+    <label style={{display:"grid",gap:4}}>Write a message<textarea rows={3} maxLength={2000} value={dm.draft} onChange={e=>{dm.edit(e.target.value);typing.notifyTyping();}} disabled={dm.busy}/></label>
     <button className="btn" type="submit" disabled={!online||dm.busy||!dm.draft.trim()}>Send</button>
    </form>}
+   {typing.peerTyping?<p role="status">{dm.thread.peer.display_name} is typing…</p>:null}
+   {online&&webDmMediaEnabled&&dm.thread.can_send?<DmMediaComposer client={supabase} owner={owner} threadId={dm.thread.id} videoEnabled={webDmMediaVideoEnabled} onSent={()=>void dm.refresh()}/>:null}
+   {viewer?<DmMediaViewer client={supabase} owner={owner} items={viewer.items} index={viewer.index} onClose={()=>setViewer(null)} onIndex={index=>setViewer(current=>current?{...current,index}:current)}/>:null}
    {online?<div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
     <button className="btn" type="button" onClick={()=>setSafety("report")} disabled={dm.busy}>Report conversation</button>
     <button className="btn" type="button" onClick={()=>setSafety("block")} disabled={dm.busy}>Block member</button></div>:null}
