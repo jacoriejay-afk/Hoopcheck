@@ -33,10 +33,12 @@ test("appearance never grants camera access or prompts an upgrade mid-check",()=
  assert.match(screen,/await verifyHoopCamEntry/);
 });
 
-test("Feed and dock both enter direct capture and interrupted launch remains pending",()=>{
+test("the dock is the HoopCam door and interrupted launch remains pending",()=>{
  const read=rel=>readFileSync(new URL(rel,import.meta.url),"utf8");
  const feed=read("../app/feed.tsx"),route=read("../app/account/highlight-camera.tsx"),screen=read("../components/PrivateVideoCapture.tsx");
- assert.match(feed,/testID="feed-hoopcam"[^\n]+params:\{capture:"1",fromFeed:"1"\}/);
+ // One-door rule: the tab-bar centre button is the HoopCam entry; the feed
+ // header carries no duplicate camera door (story creation stays contextual).
+ assert.doesNotMatch(feed,/testID="feed-hoopcam"/);
  assert.match(route,/<PrivateVideoCapture purpose="highlight" direct reelDraft=.*fromFeed=/);
  assert.match(screen,/if\(!direct\|\|directReady\|\|!accessVerified\|\|!routeFocused\|\|!foreground/);
  assert.match(screen,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\),undefined,controller\.signal\);\s*if\(!current\(epoch\)\)return "interrupted"/);

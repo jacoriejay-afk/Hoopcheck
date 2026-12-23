@@ -1,6 +1,10 @@
 import {pathToFileURL} from "node:url";
 // Preflight checks credentials and metadata only. It never claims a Reel,
 // uploads media, consumes the processing allowance, or enables publication.
+// Processing modes are refused outright (see scan): production processing
+// runs only through scripts/run-production-reel-worker.mjs, whose gate set
+// includes the budget approval, the application-level monthly spend cap
+// and the pilot fence that this script cannot enforce.
 import {run} from "./run-reviewed-reel-worker.mjs";
 import {setTimeout as wait} from "node:timers/promises";
 import {boundedJson} from "../lib/hoopreels/mux-ingest.mjs";
@@ -82,21 +86,17 @@ export async function scan(env,verify=preflight,worker=run,pause=wait){
   hold("MUX_ENVIRONMENT_MISMATCH");
  await verify({env});
  if(env.MODE==="check")return "preflight_ok";
- const postId=env.POST_ID;
- if(!["upload","moderation"].includes(env.MODE)||!(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/).test(postId)||
-    env.HOOPREELS_PILOT_PROCESSING_APPROVED!=="true")throw Error("Held");
- const config={...env,HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL:productionOrigin,
-  HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",
-  HOOPREELS_ISOLATED_AUTO_PUBLISH:"false"};
- const step=mode=>worker({env:config,mode,postId});
- if(env.MODE==="upload"&&await step("upload")!=="transferred")throw Error("Held");
- for(let i=0;i<40;i++){
-  const state=await step("moderation");
-  if(["human_review","flagged"].includes(state))return state;
-  if(!["processing","moderation_submitted","transferred"].includes(state))throw Error("Check durable state");
-  await pause(15000);
- }
- throw Error("Polling expired");
+ // Fail closed: this preflight script must never process production media.
+ // It historically drove the generic reviewed runner (run-reviewed-reel-
+ // worker.mjs) against the production origin gated only by preflight plus
+ // HOOPREELS_PILOT_PROCESSING_APPROVED — with no budget-approval gate, no
+ // application-level monthly spend cap and no pilot fence. The generic
+ // runner's contract cannot reuse the production worker's gate module
+ // (production-reviewed-worker.mjs enforces a different, production-pinned
+ // configuration surface and spend-ledger contract), so processing modes
+ // are refused here outright. Production processing runs only through the
+ // production worker: scripts/run-production-reel-worker.mjs.
+ hold("PILOT_PROCESSING_REDIRECTED_TO_PRODUCTION_WORKER");
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{console.log(await scan(process.env));}
