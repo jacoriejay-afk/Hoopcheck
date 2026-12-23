@@ -227,7 +227,7 @@ export function VoicePlayer({client,api,attachment,messageId}:{client:SupabaseCl
   <div style={{display:"flex",gap:8,alignItems:"center"}}>
    <button className="btn" type="button" onClick={()=>void toggle()}>{playing?"Pause":"Play"}</button>
    <div aria-hidden="true" style={{display:"flex",gap:2,alignItems:"center",height:28,flex:1}}>
-    {(peaks.length?peaks:Array.from({length:48},()=>0.12)).map((peak,index)=><span key={index} style={{width:3,height:Math.max(3,peak*26),background:"var(--border)",borderRadius:2}}/>)}
+    {(peaks.length?peaks:Array.from({length:48},()=>0.12)).map((peak,index)=><span key={index} style={{width:3,height:Math.max(3,peak*26),background:"var(--border)",borderRadius:999}}/>)}
    </div>
    <button className="btn" type="button" onClick={cycleSpeed}>{speed}×</button>
   </div>
