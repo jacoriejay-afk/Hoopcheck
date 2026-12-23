@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 export type StoreKitNative = {
   addListener(event: "onTransaction", listener: (value: unknown) => void): { remove(): void };
   identity(): Promise<unknown>;
+  refreshSandboxIdentity(): Promise<unknown>;
   products(): Promise<unknown>;
   purchase(id: string, owner: string, identityID: string, introJWS: string, price: string, currency: string): Promise<unknown>;
   transactions(): Promise<unknown>;
