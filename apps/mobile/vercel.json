@@ -61,7 +61,7 @@
       "fix/private-chat-push-cadence-20261223": false,
       "main": false,
       "draft/reel-private-intake-boundary": false,
-    "integrate/build31-stabilization-20261220": false,
+      "integrate/build31-stabilization-20261220": false,
       "integrate/hoopchat-dm2-without-group-credits": false,
       "feat/hoopchat-perfection-mobile": false,
       "feat/hoopchat-perfection-backend": false,
@@ -342,7 +342,8 @@
       "fix/enable-reviewed-reels-mobile": false,
       "fix/home-courtside-presentable": false,
       "integrate/build31-interaction-corrections": false,
-      "fix/build32-feed-media-withdrawal": false
+      "fix/build32-feed-media-withdrawal": false,
+      "release/build32-ios-final-config-20261223": false
     }
   }
 }

@@ -24,7 +24,7 @@ test("private iOS and Android profiles use preview, never auto-submission or pro
   assert.equal(entry.env.EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED,"false");
  }
 });
-test("private iOS push acceptance is confined to the isolated profile", () => {
+test("push flags are confined to the private iOS profile and final production profile", () => {
  const ios = profiles["build25-private-ios"];
  for (const flag of [
    "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED",
@@ -32,7 +32,9 @@ test("private iOS push acceptance is confined to the isolated profile", () => {
    "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED"
  ]) {
   assert.equal(ios.env[flag], "true");
-  assert.equal(profiles.production.env?.[flag], undefined);
+  assert.equal(profiles.production.env?.[flag], "true");
+  assert.equal(profiles.preview.env?.[flag], undefined);
+  assert.equal(profiles.development.env?.[flag], undefined);
   assert.equal(profiles["build25-private-android"].env?.[flag], undefined);
  }
  assert.throws(() => load({ ...ios.env, EAS_BUILD_PROFILE: "build25-private-ios" }), /approved isolated/);
@@ -49,4 +51,16 @@ test("private build metadata is inert without a matching isolated backend",()=>{
   {...preview,EXPO_PUBLIC_HOOPCHECK_API_URL:api+"/not-an-origin"},
   {...preview,HOOPCHECK_APPROVED_PREVIEW_SUPABASE_ORIGIN:"https://bbbbbbbbbbbbbbbbbbbb.supabase.co"},
  ])assert.throws(()=>load(env),/approved isolated/);
+});
+
+test("final production client configuration retains the reviewed native entitlement and scoped feature gates", () => {
+ const ios=JSON.parse(readFileSync(new URL("../app.json", import.meta.url),"utf8")).expo.ios;
+ assert.equal(ios.entitlements["aps-environment"],"production");
+ for(const flag of ["EXPO_PUBLIC_HOOPCHECK_DM_MEDIA_ENABLED","EXPO_PUBLIC_HOOPCHECK_DM_MEDIA_VIDEO_ENABLED","EXPO_PUBLIC_HOOPCHECK_STORY_PRIVATE_REPLIES_ENABLED","EXPO_PUBLIC_HOOPCHECK_STORY_PRIVATE_REACTIONS_ENABLED","EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_STAGING_ENABLED","EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_REVIEW_LIFECYCLE_ENABLED","EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED","EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED"]) {
+  assert.equal(profiles.production.env[flag],"true");
+  assert.notEqual(profiles.development.env?.[flag],"true");
+  assert.notEqual(profiles.preview.env?.[flag],"true");
+  assert.notEqual(profiles["build25-private-ios"].env?.[flag],"true");
+  assert.notEqual(profiles["build25-private-android"].env?.[flag],"true");
+ }
 });
