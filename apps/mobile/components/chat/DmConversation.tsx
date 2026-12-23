@@ -4,6 +4,7 @@ import {FlashList,type FlashListRef} from "@shopify/flash-list";
 import {Swipeable} from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import {Ionicons} from "@expo/vector-icons";
+import {randomUUID} from "expo-crypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {dmLinkParts,type DirectMessage} from "../../../../lib/hoopchat/dm1-contract";
 import {deliveryState,groupMessages,readingEarlierMessages,type DmBlock} from "../../../../lib/hoopchat/dm-presentation";
@@ -13,6 +14,9 @@ import {Button,Input} from "../../src/primitives";
 import {AppText as Text} from "../AppText";
 import {ProfileAvatar} from "../ProfileAvatar";
 import {Sheet} from "../Sheet";
+import {directMessagesClient} from "../../../../lib/hoopchat/dm1-client";
+import {dmMediaEnabled,dmMediaVideoEnabled,parseDmAttachments,VIDEO_GATE_COPY,type DmAttachment,type DmStagedMedia} from "../../src/native/dmMedia";
+import {DmAttachmentBubble,DmMediaViewer,DmStagedTray,DmVoiceRecorder,captureDmPhoto,captureDmVideo,pickDmPhoto,pickDmVideo,sendStagedDmMedia} from "./DmMedia";
 
 type Dm=ReturnType<typeof useDirectMessages>;
 type FlatItem=
@@ -20,8 +24,10 @@ type FlatItem=
  |{kind:"unread";key:string}
  |{kind:"group";key:string;block:Extract<DmBlock,{type:"group"}>};
 
-// Held until membership-scoped Realtime policy and signed two-account tests are accepted.
-const typingRealtimeAccepted=false;
+// WS9-B: accepted for release. The channel stays private and both privacy
+// gates below (my typing_visible to broadcast, the peer's typing_allowed to
+// render) are unchanged — flipping this constant weakens neither gate.
+const typingRealtimeAccepted=true;
 const TEXT_ONLY_NOTICE="Direct messages are text-only right now — photos and voice aren't available in DMs yet.";
 
 export function DmConversation({dm,owner,theme,client}:{
@@ -37,6 +43,48 @@ export function DmConversation({dm,owner,theme,client}:{
  const [scrolledUp,setScrolledUp]=useState(false);
  const [newBelow,setNewBelow]=useState(0);
  const lastCount=useRef(0),lastTypingSent=useRef(0),channelRef=useRef<ReturnType<SupabaseClient["channel"]>|null>(null);
+ const mediaApi=useMemo(()=>directMessagesClient(client,owner),[client,owner]);
+ const [staged,setStaged]=useState<DmStagedMedia[]>([]);
+ const [mediaBusy,setMediaBusy]=useState(false);
+ const [mediaError,setMediaError]=useState("");
+ const [videoGate,setVideoGate]=useState(false);
+ const [viewer,setViewer]=useState<{items:DmAttachment[];index:number}|null>(null);
+ const stagedMessageId=useRef<string|null>(null);
+ const conversationMedia=useMemo(()=>{
+  const items:DmAttachment[]=[];
+  for(const row of dm.rows)for(const attachment of parseDmAttachments(row.attachments))items.push(attachment);
+  return items;
+ },[dm.rows]);
+ const stageItem=(item:DmStagedMedia|null)=>{
+  if(!item)return;
+  if(!stagedMessageId.current)stagedMessageId.current=randomUUID();
+  setStaged(current=>[...current,item]);setMediaError("");
+ };
+ const stageFrom=async(run:()=>Promise<DmStagedMedia|null>)=>{
+  try{stageItem(await run());}catch(failure){setMediaError(failure instanceof Error?failure.message:"That media couldn't be added.");}
+ };
+ const stageVideo=async(run:()=>Promise<DmStagedMedia|null>)=>{
+  // Point-of-use gate: with the video switch off the copy is shown and
+  // nothing is staged.
+  if(!dmMediaVideoEnabled){setVideoGate(true);return;}
+  await stageFrom(run);
+ };
+ const sendStaged=async()=>{
+  if(!staged.length||mediaBusy)return;
+  if(!stagedMessageId.current)stagedMessageId.current=randomUUID();
+  const clientMessageId=stagedMessageId.current;
+  setMediaBusy(true);setMediaError("");
+  setStaged(current=>current.map(item=>({...item,state:"sending" as const,error:null})));
+  try{
+   await sendStagedDmMedia({client,api:mediaApi,conversationId:thread.id,senderId:owner,clientMessageId,body:dm.draft.trim(),items:staged});
+   stagedMessageId.current=null;
+   setStaged([]);dm.edit("");void dm.refresh();
+  }catch{
+   // Honest failed state: the staged media is preserved for a one-tap retry.
+   setStaged(current=>current.map(item=>({...item,state:"failed" as const,error:"Couldn't send"})));
+   setMediaError("Couldn't send — your media is still staged below. Tap Retry media to try again.");
+  }finally{setMediaBusy(false);}
+ };
  const line={color:theme.foreground},muted={color:theme.muted};
 
  // Typing: broadcast only when my privacy allows it; render only when the peer allows it.
@@ -104,6 +152,7 @@ export function DmConversation({dm,owner,theme,client}:{
         <Text numberOfLines={1} style={muted}>{quoted.body}</Text>
        </Pressable>:null}
       <Text style={line}>{dmLinkParts(message.body).map((part,i)=>part.url?<Text key={i} accessibilityRole="link" style={{color:theme.accentText,textDecorationLine:"underline"}} onPress={()=>{if(part.url)void Linking.openURL(part.url).catch(()=>{});}}>{part.text}</Text>:<Text key={i}>{part.text}</Text>)}</Text>
+      {parseDmAttachments(message.attachments).map(attachment=><DmAttachmentBubble key={attachment.id??attachment.storage_path} attachment={attachment} messageId={message.id} client={client} theme={theme} onOpen={opened=>setViewer({items:conversationMedia,index:Math.max(0,conversationMedia.findIndex(item=>item.storage_path===opened.storage_path))})}/>)}
       {(message.check_count??0)>0?<Text style={{...muted,fontSize:11}}>↑ Check · {message.check_count}</Text>:null}
       {isLast?<Text style={{...muted,fontSize:11}}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</Text>:null}
      </View>;
@@ -151,14 +200,22 @@ export function DmConversation({dm,owner,theme,client}:{
      </View>
      <Pressable accessibilityRole="button" accessibilityLabel="Cancel reply" onPress={()=>dm.setReplyTo(null)} style={{width:36,height:36,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={18} color={theme.muted}/></Pressable>
     </View>:null}
-   {showTextOnly?<Text accessibilityLiveRegion="polite" style={muted}>{TEXT_ONLY_NOTICE}</Text>:null}
+   {!dmMediaEnabled&&showTextOnly?<Text accessibilityLiveRegion="polite" style={muted}>{TEXT_ONLY_NOTICE}</Text>:null}
+   {dmMediaEnabled&&videoGate?<Text accessibilityLiveRegion="polite" style={muted}>{VIDEO_GATE_COPY}</Text>:null}
+   {dmMediaEnabled&&mediaError?<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.error}}>{mediaError}</Text>{staged.length?<Button secondary disabled={mediaBusy} onPress={()=>void sendStaged()}>Retry media</Button>:null}</View>:null}
    {!thread.can_send?<Text style={muted}>This conversation is read-only.</Text>:<>
+    {dmMediaEnabled?<DmStagedTray items={staged} theme={theme} onRemove={id=>setStaged(current=>current.filter(item=>item.id!==id))}/>:null}
     <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}>
-     <Pressable accessibilityRole="button" accessibilityLabel="Add a photo or voice message" onPress={()=>setShowTextOnly(true)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={22} color={theme.accentText}/></Pressable>
+     {dmMediaEnabled?<>
+      <Pressable accessibilityRole="button" accessibilityLabel="Take a photo" onPress={()=>void stageFrom(captureDmPhoto)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={22} color={theme.accentText}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Add a photo from your library" onPress={()=>void stageFrom(pickDmPhoto)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="image-outline" size={22} color={theme.accentText}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Add a video" onPress={()=>void stageVideo(pickDmVideo)} onLongPress={()=>void stageVideo(captureDmVideo)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={22} color={theme.accentText}/></Pressable>
+      <DmVoiceRecorder theme={theme} disabled={mediaBusy} onStage={stageItem} onError={setMediaError}/>
+     </>:<Pressable accessibilityRole="button" accessibilityLabel="Add a photo or voice message" onPress={()=>setShowTextOnly(true)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={22} color={theme.accentText}/></Pressable>}
      <TextInput accessibilityLabel="Write a direct message" placeholder="Write a message…" placeholderTextColor={theme.muted}
       style={{...line,backgroundColor:theme.surface,borderRadius:16,minHeight:48,maxHeight:120,padding:12,flex:1}}
       multiline maxLength={2000} value={dm.draft} onChangeText={value=>{dm.edit(value);sendTyping();}}/>
-     {dm.draft.trim()?<Button disabled={dm.busy} onPress={()=>void dm.send()}>Send</Button>:null}
+     {staged.length?<Button disabled={mediaBusy||dm.busy} onPress={()=>void sendStaged()}>Send</Button>:dm.draft.trim()?<Button disabled={dm.busy} onPress={()=>void dm.send()}>Send</Button>:null}
     </View>
    </>}
   </View>
@@ -176,6 +233,7 @@ export function DmConversation({dm,owner,theme,client}:{
     </>}
    </View>
   </Sheet>
+  {viewer?<DmMediaViewer items={viewer.items} initialIndex={viewer.index} client={client} theme={theme} onClose={()=>setViewer(null)}/>:null}
  </KeyboardAvoidingView>;
 }
 

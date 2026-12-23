@@ -1,11 +1,20 @@
 -- REVIEW ONLY. Stages bounded intake by eligible adult creators across roles.
 -- No processing, review worker, publication, storage or deployment activation.
+-- Fix 2026-12-23 (WS12 rehearsal finding F-1): the trigger function installed
+-- below is the single converged intake body shared verbatim with
+-- hoopreels_member_intake_review_only.sql (owner-pilot lane, then creator
+-- lane, then the member self-service lane, each under its original
+-- conditions). The guard accepts the fence body, the retired member-only
+-- body, or that converged body, so this candidate and the member candidate
+-- install in either order; the creator_intake existence check makes
+-- re-application fail closed.
 BEGIN;
 DO $guard$ BEGIN
  IF NOT EXISTS (SELECT FROM pg_catalog.pg_proc p WHERE p.oid=pg_catalog.to_regprocedure('hoopcheck_reel_submission_private.execute(text,uuid,boolean)')
   AND pg_catalog.md5(p.prosrc)='66cc1942c3a0151dd7fb7182b62ff31f')
  OR NOT EXISTS (SELECT FROM pg_catalog.pg_proc p WHERE p.oid=pg_catalog.to_regprocedure('hoopcheck_reel_submission_private.enforce_owner_pilot_intake()')
-  AND pg_catalog.md5(p.prosrc)='69f0bb36d95909fd2c167599db14a6d5')
+  AND pg_catalog.md5(p.prosrc) IN ('69f0bb36d95909fd2c167599db14a6d5','966265e992d44f7dee632d046b757ffd','0a285c1be5fc4c5a3a1ac131a75a2f02'))
+ OR pg_catalog.to_regclass('hoopcheck_reel_submission_private.creator_intake') IS NOT NULL
  OR NOT EXISTS (SELECT FROM pg_catalog.pg_trigger t WHERE t.tgrelid=pg_catalog.to_regclass('hoopcheck_reel_submission_private.requests')
   AND t.tgname='reel_owner_pilot_intake' AND t.tgfoid=pg_catalog.to_regprocedure('hoopcheck_reel_submission_private.enforce_owner_pilot_intake()') AND t.tgenabled='O' AND NOT t.tgisinternal)
  OR pg_catalog.to_regclass('public.creator_profiles') IS NULL
@@ -103,8 +112,13 @@ BEGIN
  RETURN jsonb_build_object('post_id',p_post,'state','pending_review');
 END $f$;
 
--- Existing owner pilot is consumed first; broad intake has its own non-refundable cap.
--- The guarded UPDATE serializes at the cap; throwing rolls the submission back.
+-- Converged intake body (installed verbatim by the member candidate too):
+-- the existing owner pilot is consumed first; broad creator intake has its
+-- own non-refundable cap; the member self-service lane is the final
+-- fallback. The creator lane is skipped while the creator candidate has not
+-- installed its table, so this body is safe in every installation order.
+-- The guarded UPDATEs serialize at the caps; throwing rolls the submission
+-- back.
 CREATE OR REPLACE FUNCTION hoopcheck_reel_submission_private.enforce_owner_pilot_intake()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
 BEGIN
@@ -113,10 +127,16 @@ BEGIN
  WHERE i.singleton AND i.enabled AND i.owner_id=NEW.owner_id AND i.accepted_count<10
  AND EXISTS(SELECT FROM public.profiles p WHERE p.id=NEW.owner_id AND p.account_type='player');
  IF FOUND THEN RETURN NEW; END IF;
- UPDATE hoopcheck_reel_submission_private.creator_intake i
+ IF pg_catalog.to_regclass('hoopcheck_reel_submission_private.creator_intake') IS NOT NULL THEN
+  UPDATE hoopcheck_reel_submission_private.creator_intake i
+  SET accepted_count=i.accepted_count+1
+  WHERE i.singleton AND i.enabled AND i.accepted_count<i.intake_limit
+  AND hoopcheck_reel_submission_private.creator_intake_open(NEW.owner_id);
+  IF FOUND THEN RETURN NEW; END IF;
+ END IF;
+ UPDATE hoopcheck_reel_submission_private.owner_pilot_intake i
  SET accepted_count=i.accepted_count+1
- WHERE i.singleton AND i.enabled AND i.accepted_count<i.intake_limit
- AND hoopcheck_reel_submission_private.creator_intake_open(NEW.owner_id);
+ WHERE i.singleton AND i.enabled AND NEW.owner_id=auth.uid() AND auth.role()='authenticated' AND i.accepted_count<10;
  IF NOT FOUND THEN RAISE EXCEPTION 'Reel pilot intake unavailable' USING ERRCODE='42501'; END IF;
  RETURN NEW;
 END $f$;

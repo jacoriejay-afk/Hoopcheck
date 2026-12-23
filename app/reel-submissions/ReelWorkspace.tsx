@@ -48,8 +48,8 @@ function Panel(){
   }catch{if(pending.current===c){setRows(null);setConsent(false);setMessage("Request not confirmed. Refresh before retrying.");}}
   finally{window.clearTimeout(timer);if(pending.current===c){pending.current=null;setBusy(false);}}
  }
- return <section className="dashboard-card"><p>Select one of your approved permanent HoopFeed videos. Submitting requests review for Reel processing; it does not publish the video. Only submit material you have permission to share, including audio. You can withdraw your submission, including after approval. Approval does not guarantee playback.</p>
- <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> I confirm I have the necessary rights and consent to video processing and moderation by HoopCheck and its approved video provider.</label>
+ return <section className="dashboard-card"><p>Pick one of your videos to send to Reels. Submitting sends it for review — it isn’t published yet. Video processing isn’t live yet, so an approved Reel waits before it can play. You can withdraw a submission at any time.</p>
+ <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> I own this video or have permission to post it.</label>
  <p><Link href="/feed#reel-source">Record or choose a Reel source in HoopFeed</Link></p>
  {target&&<p>Selected HoopFeed video. Only an eligible video returned for your account can be submitted. <button type="button" className="btn" disabled={busy} onClick={()=>{setTarget(null);setRows(null);setApprovedOnly(false);setConsent(false);setMessage("");}}>Show all my videos</button></p>}
  <p><button type="button" className="btn" disabled={busy} onClick={()=>void run("list")}>{busy?"Checking…":target?"Check selected video":"Load my videos"}</button></p>

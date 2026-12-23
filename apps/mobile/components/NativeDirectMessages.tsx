@@ -21,6 +21,8 @@ import {ProfileAvatar} from "./ProfileAvatar";
 import {NativeDirectMessagesV2} from "./NativeDirectMessagesV2";
 
 const nativeDmRequestsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_DM_REQUESTS_ENABLED==="true";
+export const nativeDmMediaEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_DM_MEDIA_ENABLED==="true";
+export const nativeDmMediaVideoEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_DM_MEDIA_VIDEO_ENABLED==="true";
 export const nativeBasicDmEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true";
 
 const nativeDmV2Enabled=process.env.EXPO_PUBLIC_HOOPCHECK_DM_V2_ENABLED==="true";

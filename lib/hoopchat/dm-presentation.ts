@@ -1,5 +1,5 @@
 // Pure presentation logic for the DM-1 perfection surfaces (inbox + conversation).
-import type {DirectMessage,DirectThread} from "./dm1-contract";
+import {dmMediaPreviewLabel,type DirectMessage,type DirectThread} from "./dm1-contract.ts";
 
 export type DmBlock=
  |{type:"day";label:string;dayKey:string}
@@ -63,7 +63,9 @@ export function deliveryState(myLastMessage:DirectMessage|null,peerReadThrough:{
 }
 /** One-line typed preview; own last message gets the "You:" prefix and, when known, the delivery word. */
 export function previewLabel(thread:DirectThread,ownerId?:string,delivery?:DmDelivery|null):string{
- const base=(thread.last_message_preview??"").replace(/\s+/g," ").trim()||"No messages yet";
+ // Typed media labels win over any raw preview text when the inbox RPC exposed the kind.
+ const media=thread.last_message_kind?dmMediaPreviewLabel(thread.last_message_kind,thread.last_message_duration_seconds):null;
+ const base=(media??(thread.last_message_preview??"").replace(/\s+/g," ").trim())||"No messages yet";
  if(ownerId&&thread.last_message_sender_id===ownerId){
   const word=delivery==="read"?"Read":delivery==="delivered"?"Delivered":delivery==="sent"?"Sent":null;
   return "You: "+base+(word?" · "+word:"");
