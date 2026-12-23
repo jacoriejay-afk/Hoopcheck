@@ -4,6 +4,25 @@
 -- this ledger is the durable counter the production worker reads before
 -- claiming new work and writes after every completed chargeable step.
 -- Nothing here enables processing, sets a cap, or records real spend.
+--
+-- Reservation contract (atomic spend holds): before a billable operation
+-- the worker calls reserve_production_mux_spend, which — inside one
+-- transaction that locks the month row — refuses when the accrued total
+-- (the larger of the estimated ledger and the provider-reported figure,
+-- plus outstanding reservations) plus the new estimate would reach or
+-- exceed the cap the worker passes in, and otherwise records a
+-- 'reserved' entry. Two concurrent workers therefore cannot both pass
+-- against the same headroom. record_production_mux_spend settles a
+-- reservation (or records a completed charge directly), idempotently per
+-- post + kind; release_production_mux_spend frees a reservation whose
+-- operation provably never reached the provider. A reservation left
+-- outstanding by an ambiguous outcome keeps counting against headroom
+-- until an operator settles or releases it — it is never auto-expired.
+-- record_production_mux_provider_reported is the usage-sync write path:
+-- storage and delivery accrue at the provider between pre-call estimates,
+-- so an operator reconciliation writes the provider-reported month-to-date
+-- total here (raise-only) and the readback's effective figure takes the
+-- larger of estimated and reported, plus outstanding reservations.
 BEGIN;
 DO $guard$
 BEGIN
@@ -26,11 +45,16 @@ CREATE TABLE hoopcheck_reel_submission_private.production_mux_spend (
 -- Idempotency of record: one chargeable entry per post and kind. A retry
 -- with the same amount is a no-op; a retry with a different amount is a
 -- conflict the worker must surface as a reconciliation hold, never overwrite.
+-- state tracks the reservation lifecycle: 'reserved' (headroom held,
+-- not yet accrued), 'recorded' (settled; amount included in the monthly
+-- estimated total), 'released' (reservation freed without a charge;
+-- neither accrued nor fence-consuming).
 CREATE TABLE hoopcheck_reel_submission_private.production_mux_spend_entries (
  post_id uuid NOT NULL,
  kind text NOT NULL CHECK(kind IN ('submission','moderation')),
  month text NOT NULL CHECK(month ~ '^\d{4}-\d{2}$'),
  amount_usd numeric(10,2) NOT NULL CHECK(amount_usd >= 0),
+ state text NOT NULL DEFAULT 'recorded' CHECK(state IN ('reserved','recorded','released')),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY (post_id, kind)
 );
@@ -41,30 +65,96 @@ ALTER TABLE hoopcheck_reel_submission_private.production_mux_spend_entries FORCE
 REVOKE ALL ON TABLE hoopcheck_reel_submission_private.production_mux_spend,hoopcheck_reel_submission_private.production_mux_spend_entries FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION hoopcheck_reel_submission_private.read_production_mux_spend(p_month text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
-DECLARE r hoopcheck_reel_submission_private.production_mux_spend%ROWTYPE;
+DECLARE r hoopcheck_reel_submission_private.production_mux_spend%ROWTYPE; reserved numeric(10,2); lifetime integer;
 BEGIN
  IF p_month IS NULL OR p_month !~ '^\d{4}-\d{2}$' THEN RETURN NULL; END IF;
+ -- Outstanding reservations held against this month, and the lifetime
+ -- submission count (reserved or recorded submission entries across all
+ -- months; released reservations consumed neither spend nor fence).
+ SELECT coalesce(sum(amount_usd),0) INTO reserved FROM hoopcheck_reel_submission_private.production_mux_spend_entries
+ WHERE month=p_month AND state='reserved';
+ SELECT count(*) INTO lifetime FROM hoopcheck_reel_submission_private.production_mux_spend_entries
+ WHERE kind='submission' AND state IN ('reserved','recorded');
  SELECT * INTO r FROM hoopcheck_reel_submission_private.production_mux_spend WHERE month=p_month;
  IF NOT FOUND THEN
-  RETURN jsonb_build_object('month',p_month,'estimated_spend_usd',0,'provider_reported_usd',NULL,'submissions',0);
+  RETURN jsonb_build_object('month',p_month,'estimated_spend_usd',0,'provider_reported_usd',NULL,
+   'submissions',0,'reserved_usd',reserved,'lifetime_submissions',lifetime);
  END IF;
  RETURN jsonb_build_object('month',r.month,'estimated_spend_usd',r.estimated_spend_usd,
-  'provider_reported_usd',r.provider_reported_usd,'submissions',r.submissions);
+  'provider_reported_usd',r.provider_reported_usd,'submissions',r.submissions,
+  'reserved_usd',reserved,'lifetime_submissions',lifetime);
+END $f$;
+-- Atomic check-and-hold. The month row is created if needed and locked
+-- FOR UPDATE, serializing every reserve/record/release for the month, so
+-- the cap decision and the hold land in the same transaction. Returns
+-- {result:'reserved'|'already_recorded'|'refused'}; malformed input and
+-- any conflicting state refuse.
+CREATE FUNCTION hoopcheck_reel_submission_private.reserve_production_mux_spend(p_month text,p_post uuid,p_kind text,p_amount_usd numeric,p_cap_usd numeric)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
+DECLARE e hoopcheck_reel_submission_private.production_mux_spend_entries%ROWTYPE;
+ m hoopcheck_reel_submission_private.production_mux_spend%ROWTYPE; reserved numeric(10,2); accrued numeric(10,2);
+BEGIN
+ IF p_month IS NULL OR p_month !~ '^\d{4}-\d{2}$' OR p_post IS NULL
+ OR p_kind NOT IN ('submission','moderation')
+ OR p_amount_usd IS NULL OR p_amount_usd < 0 OR p_amount_usd > 100
+ OR p_cap_usd IS NULL OR p_cap_usd <= 0 OR p_cap_usd > 100 THEN RETURN jsonb_build_object('result','refused'); END IF;
+ INSERT INTO hoopcheck_reel_submission_private.production_mux_spend(month) VALUES (p_month)
+ ON CONFLICT (month) DO NOTHING;
+ SELECT * INTO m FROM hoopcheck_reel_submission_private.production_mux_spend WHERE month=p_month FOR UPDATE;
+ SELECT * INTO e FROM hoopcheck_reel_submission_private.production_mux_spend_entries
+ WHERE post_id=p_post AND kind=p_kind;
+ IF FOUND THEN
+  IF e.state='recorded' THEN RETURN jsonb_build_object('result','already_recorded'); END IF;
+  -- An outstanding reservation is another invocation's hold (or an
+  -- ambiguous outcome awaiting reconciliation): never double-hold.
+  IF e.state='reserved' THEN RETURN jsonb_build_object('result','refused'); END IF;
+ END IF;
+ SELECT coalesce(sum(amount_usd),0) INTO reserved FROM hoopcheck_reel_submission_private.production_mux_spend_entries
+ WHERE month=p_month AND state='reserved';
+ accrued:=greatest(m.estimated_spend_usd,coalesce(m.provider_reported_usd,0))+reserved;
+ -- Reaching or exceeding the cap refuses, matching the worker's pre-call
+ -- decision (accrued + estimate must stay strictly below the cap).
+ IF accrued+p_amount_usd >= p_cap_usd THEN RETURN jsonb_build_object('result','refused'); END IF;
+ IF FOUND THEN
+  UPDATE hoopcheck_reel_submission_private.production_mux_spend_entries
+  SET state='reserved',month=p_month,amount_usd=p_amount_usd WHERE post_id=p_post AND kind=p_kind;
+ ELSE
+  INSERT INTO hoopcheck_reel_submission_private.production_mux_spend_entries(post_id,kind,month,amount_usd,state)
+  VALUES (p_post,p_kind,p_month,p_amount_usd,'reserved');
+ END IF;
+ RETURN jsonb_build_object('result','reserved');
 END $f$;
 CREATE FUNCTION hoopcheck_reel_submission_private.record_production_mux_spend(p_month text,p_post uuid,p_kind text,p_amount_usd numeric)
 RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
-DECLARE existing numeric(10,2);
+DECLARE e hoopcheck_reel_submission_private.production_mux_spend_entries%ROWTYPE;
 BEGIN
  IF p_month IS NULL OR p_month !~ '^\d{4}-\d{2}$' OR p_post IS NULL
  OR p_kind NOT IN ('submission','moderation')
  OR p_amount_usd IS NULL OR p_amount_usd < 0 OR p_amount_usd > 100 THEN RETURN false; END IF;
- SELECT amount_usd INTO existing FROM hoopcheck_reel_submission_private.production_mux_spend_entries
- WHERE post_id=p_post AND kind=p_kind;
- IF FOUND THEN RETURN existing = p_amount_usd; END IF;
  INSERT INTO hoopcheck_reel_submission_private.production_mux_spend(month) VALUES (p_month)
  ON CONFLICT (month) DO NOTHING;
- INSERT INTO hoopcheck_reel_submission_private.production_mux_spend_entries(post_id,kind,month,amount_usd)
- VALUES (p_post,p_kind,p_month,p_amount_usd);
+ PERFORM 1 FROM hoopcheck_reel_submission_private.production_mux_spend WHERE month=p_month FOR UPDATE;
+ SELECT * INTO e FROM hoopcheck_reel_submission_private.production_mux_spend_entries
+ WHERE post_id=p_post AND kind=p_kind;
+ IF FOUND THEN
+  -- Already settled: idempotent only for the identical amount.
+  IF e.state='recorded' THEN RETURN e.amount_usd = p_amount_usd; END IF;
+  -- A reservation settles only for its exact held amount, and only into
+  -- its own month; anything else is a conflict, never an overwrite.
+  IF e.state='reserved' AND (e.amount_usd IS DISTINCT FROM p_amount_usd OR e.month IS DISTINCT FROM p_month) THEN RETURN false; END IF;
+  IF e.state='reserved' THEN
+   UPDATE hoopcheck_reel_submission_private.production_mux_spend_entries
+   SET state='recorded' WHERE post_id=p_post AND kind=p_kind;
+  ELSE
+   -- Released earlier but the charge landed anyway (defensive path):
+   -- record it in full rather than lose the accrual.
+   UPDATE hoopcheck_reel_submission_private.production_mux_spend_entries
+   SET state='recorded',month=p_month,amount_usd=p_amount_usd WHERE post_id=p_post AND kind=p_kind;
+  END IF;
+ ELSE
+  INSERT INTO hoopcheck_reel_submission_private.production_mux_spend_entries(post_id,kind,month,amount_usd,state)
+  VALUES (p_post,p_kind,p_month,p_amount_usd,'recorded');
+ END IF;
  UPDATE hoopcheck_reel_submission_private.production_mux_spend
  SET estimated_spend_usd=estimated_spend_usd+p_amount_usd,
      submissions=submissions+(CASE WHEN p_kind='submission' THEN 1 ELSE 0 END),
@@ -72,14 +162,62 @@ BEGIN
  WHERE month=p_month;
  RETURN true;
 END $f$;
-REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.read_production_mux_spend(text),hoopcheck_reel_submission_private.record_production_mux_spend(text,uuid,text,numeric) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.read_production_mux_spend(text),hoopcheck_reel_submission_private.record_production_mux_spend(text,uuid,text,numeric) TO service_role;
+-- Frees an outstanding reservation without accruing. Recorded entries are
+-- never released (the charge stands); missing or already-released entries
+-- are an idempotent no-op success.
+CREATE FUNCTION hoopcheck_reel_submission_private.release_production_mux_spend(p_post uuid,p_kind text)
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
+DECLARE e hoopcheck_reel_submission_private.production_mux_spend_entries%ROWTYPE;
+BEGIN
+ IF p_post IS NULL OR p_kind NOT IN ('submission','moderation') THEN RETURN false; END IF;
+ SELECT * INTO e FROM hoopcheck_reel_submission_private.production_mux_spend_entries
+ WHERE post_id=p_post AND kind=p_kind;
+ IF NOT FOUND OR e.state<>'reserved' THEN RETURN true; END IF;
+ INSERT INTO hoopcheck_reel_submission_private.production_mux_spend(month) VALUES (e.month)
+ ON CONFLICT (month) DO NOTHING;
+ PERFORM 1 FROM hoopcheck_reel_submission_private.production_mux_spend WHERE month=e.month FOR UPDATE;
+ UPDATE hoopcheck_reel_submission_private.production_mux_spend_entries
+ SET state='released' WHERE post_id=p_post AND kind=p_kind AND state='reserved';
+ RETURN true;
+END $f$;
+-- Usage-sync write path (operator reconciliation): raises the
+-- provider-reported month-to-date figure to the reconciled total priced
+-- from the provider's own usage readback. Raise-only: a lower figure
+-- never reopens headroom on the strength of a later, smaller report.
+CREATE FUNCTION hoopcheck_reel_submission_private.record_production_mux_provider_reported(p_month text,p_amount_usd numeric)
+RETURNS numeric LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $f$
+DECLARE current numeric(10,2);
+BEGIN
+ IF p_month IS NULL OR p_month !~ '^\d{4}-\d{2}$'
+ OR p_amount_usd IS NULL OR p_amount_usd < 0 OR p_amount_usd > 100000 THEN RETURN NULL; END IF;
+ INSERT INTO hoopcheck_reel_submission_private.production_mux_spend(month) VALUES (p_month)
+ ON CONFLICT (month) DO NOTHING;
+ SELECT provider_reported_usd INTO current FROM hoopcheck_reel_submission_private.production_mux_spend
+ WHERE month=p_month FOR UPDATE;
+ IF current IS NULL OR p_amount_usd > current THEN
+  UPDATE hoopcheck_reel_submission_private.production_mux_spend
+  SET provider_reported_usd=p_amount_usd,updated_at=clock_timestamp() WHERE month=p_month;
+  RETURN p_amount_usd;
+ END IF;
+ RETURN current;
+END $f$;
+REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.read_production_mux_spend(text),hoopcheck_reel_submission_private.record_production_mux_spend(text,uuid,text,numeric),hoopcheck_reel_submission_private.reserve_production_mux_spend(text,uuid,text,numeric,numeric),hoopcheck_reel_submission_private.release_production_mux_spend(uuid,text),hoopcheck_reel_submission_private.record_production_mux_provider_reported(text,numeric) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.read_production_mux_spend(text),hoopcheck_reel_submission_private.record_production_mux_spend(text,uuid,text,numeric),hoopcheck_reel_submission_private.reserve_production_mux_spend(text,uuid,text,numeric,numeric),hoopcheck_reel_submission_private.release_production_mux_spend(uuid,text),hoopcheck_reel_submission_private.record_production_mux_provider_reported(text,numeric) TO service_role;
 CREATE FUNCTION public.read_production_mux_spend(p_month text) RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
  SELECT hoopcheck_reel_submission_private.read_production_mux_spend(p_month)
 $f$;
 CREATE FUNCTION public.record_production_mux_spend(p_month text,p_post uuid,p_kind text,p_amount_usd numeric) RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
  SELECT hoopcheck_reel_submission_private.record_production_mux_spend(p_month,p_post,p_kind,p_amount_usd)
 $f$;
-REVOKE ALL ON FUNCTION public.read_production_mux_spend(text),public.record_production_mux_spend(text,uuid,text,numeric) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.read_production_mux_spend(text),public.record_production_mux_spend(text,uuid,text,numeric) TO service_role;
+CREATE FUNCTION public.reserve_production_mux_spend(p_month text,p_post uuid,p_kind text,p_amount_usd numeric,p_cap_usd numeric) RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT hoopcheck_reel_submission_private.reserve_production_mux_spend(p_month,p_post,p_kind,p_amount_usd,p_cap_usd)
+$f$;
+CREATE FUNCTION public.release_production_mux_spend(p_post uuid,p_kind text) RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT hoopcheck_reel_submission_private.release_production_mux_spend(p_post,p_kind)
+$f$;
+CREATE FUNCTION public.record_production_mux_provider_reported(p_month text,p_amount_usd numeric) RETURNS numeric LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT hoopcheck_reel_submission_private.record_production_mux_provider_reported(p_month,p_amount_usd)
+$f$;
+REVOKE ALL ON FUNCTION public.read_production_mux_spend(text),public.record_production_mux_spend(text,uuid,text,numeric),public.reserve_production_mux_spend(text,uuid,text,numeric,numeric),public.release_production_mux_spend(uuid,text),public.record_production_mux_provider_reported(text,numeric) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.read_production_mux_spend(text),public.record_production_mux_spend(text,uuid,text,numeric),public.reserve_production_mux_spend(text,uuid,text,numeric,numeric),public.release_production_mux_spend(uuid,text),public.record_production_mux_provider_reported(text,numeric) TO service_role;
 COMMIT;
