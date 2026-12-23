@@ -11,6 +11,10 @@ public class HoopcheckStoreKitModule: Module {
       let value = try await self.store.identity()
       return ["id": value.id, "environment": value.environment, "signedJWS": value.signedJWS]
     }
+    AsyncFunction("refreshSandboxIdentity") { () async throws -> [String: String] in
+      try await self.store.refreshSandboxIdentity()
+      return ["environment": "Sandbox"]
+    }
     AsyncFunction("products") { () async throws -> [[String: Any]] in
       try await self.store.products().map { value in
         ["id": value.id, "title": value.title, "displayPrice": value.displayPrice, "price": value.price,
