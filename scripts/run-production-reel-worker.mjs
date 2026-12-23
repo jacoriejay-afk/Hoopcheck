@@ -7,6 +7,7 @@ export async function run({env=process.env,mode,postId,createClient,providerFact
  return runProductionReviewedReel({env,mode,postId,createClient,providerFactory,cleanupProviderFactory,verifyProviderIdentity,request,download,inspect});
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- try{console.log("reel_production_worker: "+await run({mode:process.argv[2],postId:process.argv[3]}));}
+ try{const result=await run({mode:process.argv[2],postId:process.argv[3]});
+  console.log("reel_production_worker: "+(typeof result==="string"?result:JSON.stringify(result)));}
  catch{console.error("reel_production_worker: requires reconciliation");process.exitCode=2;}
 }

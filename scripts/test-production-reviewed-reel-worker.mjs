@@ -4,7 +4,8 @@ import {createHash} from "node:crypto";
 import {runProductionReviewedReel,productionPilotSubmissionCap} from "../lib/hoopreels/production-reviewed-worker.mjs";
 import {verifyProductionMuxIdentity} from "../lib/hoopreels/production-mux-identity.mjs";
 import {productionProjectOrigin,productionProjectRef,productionWorkerBindingMatches} from "../lib/server/production-worker-project.mjs";
-import {productionMonthlyCapUsd,productionSpendMonth,estimateProductionSubmissionUsd,estimateProductionModerationUsd} from "../lib/hoopreels/production-spend.mjs";
+import {productionMonthlyCapUsd,productionSpendMonth,estimateProductionSubmissionUsd,estimateProductionModerationUsd,estimateProductionDeliveryUsd,productionRobotsSamples,productionMuxRateTable,validateProductionSpendReadback,productionSpendAllows} from "../lib/hoopreels/production-spend.mjs";
+import {scan,pilotFailureCode} from "./scan-production-reel-pilot.mjs";
 import {isolatedProjectOrigin,isolatedProjectRef} from "../lib/server/isolated-worker-project.mjs";
 
 const postId="86f13236-c527-4590-aced-2b2f6a9d8063",owner="a5b654a0-58a8-4b73-a002-800ff012ba44";
@@ -25,7 +26,7 @@ function environment(overrides={}){
 function fixture(bytes,overrides={}){
  const row={state:"claimed",post_id:postId,owner_id:owner,fence,source_id:sourceId,
   source_reference:bucket+"/"+owner+"/"+sourceId+".mp4",source_bytes:bytes.length,approved_sha256:hash(bytes)};
- const state={receipt:null,claimable:true,cleanupClaimed:false,spend:0,providerReported:null,submissions:0,spendEntries:new Map(),spendReadOverride:null,recordResult:null},calls=[],env=environment(overrides.env);
+ const state={receipt:null,claimable:true,cleanupClaimed:false,spend:0,providerReported:null,submissions:0,lifetime:null,spendEntries:new Map(),spendReadOverride:null,recordResult:null},calls=[],env=environment(overrides.env);
  const options={env,mode:"upload",postId,
   verifyProviderIdentity:overrides.verifyProviderIdentity??(async({authorizedEnvironmentId})=>authorizedEnvironmentId),
   download:async lease=>{calls.push("download");assert.equal(lease.post_id,postId);return bytes;},
@@ -53,7 +54,7 @@ function fixture(bytes,overrides={}){
      if(name==="read_production_mux_spend"){
       calls.push("spend_read");assert.equal(args.p_month,productionSpendMonth());
       if(state.spendReadOverride)return state.spendReadOverride;
-      return {data:{month:productionSpendMonth(),estimated_spend_usd:state.spend,provider_reported_usd:state.providerReported,submissions:state.submissions}};
+      return {data:{month:productionSpendMonth(),estimated_spend_usd:state.spend,provider_reported_usd:state.providerReported,submissions:state.submissions,lifetime_submissions:state.lifetime??state.submissions}};
      }
      if(name==="record_production_mux_spend"){
       calls.push("spend_record_"+args.p_kind);
@@ -178,7 +179,14 @@ test("cleanup mode needs its own gate and confirms provider removal without clai
  assert.equal(await runProductionReviewedReel({...ungated.options,mode:"cleanup"}),"held");
  assert.equal(ungated.calls.length,0);
  const d=fixture(bytes,{env:{HOOPREELS_PROVIDER_CLEANUP_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:undefined,HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:undefined}});
- assert.equal(await runProductionReviewedReel({...d.options,mode:"cleanup"}),"confirmed");
+ const cleaned=await runProductionReviewedReel({...d.options,mode:"cleanup"});
+ // privacy_complete is a field on the cleanup result object, not a
+ // comment: Mux asset deletion is not Robots erasure, so it stays false.
+ assert.equal(typeof cleaned,"object");
+ assert.equal(cleaned.state,"confirmed");
+ assert.equal(Object.hasOwn(cleaned,"privacy_complete"),true);
+ assert.equal(cleaned.privacy_complete,false);
+ assert.deepEqual(cleaned,{state:"confirmed",privacy_complete:false});
  assert.deepEqual(d.calls.filter(x=>x.startsWith("cleanup")),["cleanup_claim","cleanup_remove","cleanup_confirm"]);
  assert.equal(d.calls.filter(x=>x==="spend_read").length,0);
  assert.equal(await runProductionReviewedReel({...d.options,mode:"cleanup"}),"held");
@@ -192,13 +200,50 @@ test("spend cap reached holds new processing before any claim or provider call",
  assert.equal(d.calls.filter(x=>x==="claim").length,0);
  assert.equal(d.calls.filter(x=>x==="provider_create").length,0);
  const nearCap=fixture(bytes);
- nearCap.state.spend=99.90;
+ nearCap.state.spend=99.99;
  assert.equal(await runProductionReviewedReel(nearCap.options),"held");
  assert.equal(nearCap.calls.filter(x=>x==="provider_create").length,0);
 });
 
+test("hard cap boundary: exactly at cap and one cent over refuse every billable operation, with no provider call",async()=>{
+ // Exactly at the cap: accrued == cap refuses upload and moderation.
+ const atCap=fixture(bytes);
+ atCap.state.spend=100;
+ assert.equal(await runProductionReviewedReel(atCap.options),"held");
+ assert.equal(await runProductionReviewedReel({...atCap.options,mode:"moderation"}),"held");
+ assert.equal(atCap.calls.filter(x=>x.startsWith("provider_")).length,0);
+ assert.equal(atCap.calls.filter(x=>x==="claim").length,0);
+ // One cent over the cap on the accrued total also refuses.
+ const overCap=fixture(bytes);
+ overCap.state.spend=100.01;
+ assert.equal(await runProductionReviewedReel(overCap.options),"held");
+ assert.equal(overCap.calls.filter(x=>x.startsWith("provider_")).length,0);
+ // One cent under the cap: the next operation's estimate reaches the cap,
+ // so it is refused before the provider is touched.
+ const oneCentUnder=fixture(bytes);
+ oneCentUnder.state.spend=99.99;
+ assert.equal(await runProductionReviewedReel({...oneCentUnder.options,mode:"moderation"}),"held");
+ assert.equal(oneCentUnder.calls.filter(x=>x==="provider_moderate").length,0);
+ // The shared pre-call decision itself: reaching or exceeding refuses.
+ assert.equal(productionSpendAllows({effectiveUsd:100,estimateUsd:0.01,capUsd:100}),false);
+ assert.equal(productionSpendAllows({effectiveUsd:99.99,estimateUsd:0.01,capUsd:100}),false);
+ assert.equal(productionSpendAllows({effectiveUsd:99.98,estimateUsd:0.01,capUsd:100}),true);
+ assert.equal(productionSpendAllows({effectiveUsd:0,estimateUsd:0.01,capUsd:100}),true);
+ assert.equal(productionSpendAllows({effectiveUsd:null,estimateUsd:0.01,capUsd:100}),false);
+});
+
+test("moderation pre-call check refuses before any provider call when the job estimate would reach the cap",async()=>{
+ const d=fixture(bytes);
+ assert.equal(await runProductionReviewedReel(d.options),"transferred");
+ d.state.spend=99.99;
+ assert.equal(await runProductionReviewedReel({...d.options,mode:"moderation"}),"held");
+ assert.equal(d.calls.filter(x=>x==="provider_moderate").length,0);
+ assert.equal(d.calls.filter(x=>x==="spend_record_moderation").length,0);
+});
+
 test("configured cap below the next submission estimate holds pre-claim; invalid or over-ceiling caps hold everything",async()=>{
  const low=fixture(bytes,{env:{HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"0.10"}});
+ low.state.spend=0.09;
  assert.equal(await runProductionReviewedReel(low.options),"held");
  assert.equal(low.calls.filter(x=>x==="claim").length,0);
  assert.equal(low.calls.filter(x=>x==="provider_create").length,0);
@@ -264,10 +309,112 @@ test("spend configuration surface: approved default, ceiling and conservative es
  assert.equal(productionMonthlyCapUsd({HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"0"}),null);
  assert.equal(productionMonthlyCapUsd({HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"-5"}),null);
  assert.equal(productionSpendMonth(new Date("2026-12-22T00:00:00Z")),"2026-12");
- assert.equal(estimateProductionSubmissionUsd(),0.15);
- assert.equal(estimateProductionSubmissionUsd(30000),0.08);
+ assert.equal(estimateProductionSubmissionUsd(),0.01);
+ assert.equal(estimateProductionSubmissionUsd(30000),0.01);
  assert.equal(estimateProductionSubmissionUsd(61000),null);
- assert.equal(estimateProductionModerationUsd(),0.25);
+ assert.equal(estimateProductionModerationUsd(),0.01);
+});
+
+test("rate table matches Mux published pay-as-you-go rates and accrual math is conservative",()=>{
+ // Versioned table, sourced from Mux's published pricing page.
+ assert.equal(productionMuxRateTable.source,"https://www.mux.com/pricing");
+ assert.equal(productionMuxRateTable.encodingBasicPerMinuteUsd,0);
+ assert.deepEqual(productionMuxRateTable.storagePerMinutePerMonthRangeUsd,[0.0024,0.003]);
+ assert.equal(productionMuxRateTable.storagePerMinutePerMonthUsd,0.003);
+ assert.deepEqual(productionMuxRateTable.deliveryPerMinuteRangeUsd,[0.0008,0.001]);
+ assert.equal(productionMuxRateTable.deliveryPerMinuteUsd,0.001);
+ assert.equal(productionMuxRateTable.deliveryFreeMinutesPerMonth,100000);
+ assert.equal(productionMuxRateTable.robotsModerationPerSampleUsd,0.001);
+ assert.equal(productionMuxRateTable.robotsSamplingIntervalSeconds,10);
+ // Robots samples at the 10-second sampling assumption.
+ assert.equal(productionRobotsSamples(60000),6);
+ assert.equal(productionRobotsSamples(10000),1);
+ assert.equal(productionRobotsSamples(5000),1);
+ assert.equal(productionRobotsSamples(61000),null);
+ // Accrual math: estimates round up to the cent, so the ledger never
+ // understates; delivery is priced only on read-back / usage sync.
+ assert.equal(estimateProductionSubmissionUsd(60000),0.01);
+ assert.equal(estimateProductionModerationUsd(60000),0.01);
+ assert.equal(estimateProductionDeliveryUsd(1000),1);
+ assert.equal(estimateProductionDeliveryUsd(500),0.5);
+ assert.equal(estimateProductionDeliveryUsd(-1),null);
+});
+
+test("month rollover: the UTC calendar month window turns and a prior-month readback is stale",()=>{
+ assert.equal(productionSpendMonth(new Date("2026-12-31T23:59:59Z")),"2026-12");
+ assert.equal(productionSpendMonth(new Date("2027-01-01T00:00:00Z")),"2027-01");
+ const december={month:"2026-12",estimated_spend_usd:99,provider_reported_usd:null,submissions:9,lifetime_submissions:9};
+ assert.deepEqual(validateProductionSpendReadback(december,"2026-12"),{effectiveUsd:99,lifetimeSubmissions:9});
+ // The same ledger read in January is a stale-month readback: ambiguous,
+ // so it validates to null and the worker holds rather than reusing
+ // December's headroom or December's fence count.
+ assert.equal(validateProductionSpendReadback(december,"2027-01"),null);
+ const january={month:"2027-01",estimated_spend_usd:0,provider_reported_usd:null,submissions:0,lifetime_submissions:9};
+ assert.deepEqual(validateProductionSpendReadback(january,"2027-01"),{effectiveUsd:0,lifetimeSubmissions:9});
+});
+
+test("pilot fence is enforced in the worker claim path at ten lifetime submissions and fails closed",async()=>{
+ assert.equal(productionPilotSubmissionCap,10);
+ const fenced=fixture(bytes);
+ fenced.state.lifetime=10;
+ fenced.state.submissions=0;
+ assert.equal(await runProductionReviewedReel(fenced.options),"held");
+ assert.equal(fenced.calls.filter(x=>x==="claim").length,0);
+ assert.equal(fenced.calls.filter(x=>x==="provider_create").length,0);
+ const over=fixture(bytes);
+ over.state.lifetime=11;
+ assert.equal(await runProductionReviewedReel(over.options),"held");
+ assert.equal(over.calls.filter(x=>x==="claim").length,0);
+ // A lifetime count that cannot be read fails closed: no claim, no
+ // provider call, even when monthly spend and submissions look empty.
+ const unreadable=fixture(bytes);
+ unreadable.state.spendReadOverride={data:{month:productionSpendMonth(),estimated_spend_usd:0,provider_reported_usd:null,submissions:0}};
+ assert.equal(await runProductionReviewedReel(unreadable.options),"held");
+ assert.equal(unreadable.calls.filter(x=>x==="claim").length,0);
+ assert.equal(unreadable.calls.filter(x=>x==="provider_create").length,0);
+ const inconsistent=fixture(bytes);
+ inconsistent.state.spendReadOverride={data:{month:productionSpendMonth(),estimated_spend_usd:0,provider_reported_usd:null,submissions:3,lifetime_submissions:2}};
+ assert.equal(await runProductionReviewedReel(inconsistent.options),"held");
+ assert.equal(inconsistent.calls.filter(x=>x==="claim").length,0);
+ // Nine lifetime submissions is still inside the fence.
+ const nine=fixture(bytes);
+ nine.state.lifetime=9;
+ nine.state.submissions=9;
+ assert.equal(await runProductionReviewedReel(nine.options),"transferred");
+});
+
+test("an ambiguous outcome does not double-accrue: replays and retries record each charge once",async()=>{
+ const d=fixture(bytes);
+ assert.equal(await runProductionReviewedReel(d.options),"transferred");
+ const afterUpload=d.state.spend;
+ assert.equal(await runProductionReviewedReel(d.options),"held");
+ assert.equal(await runProductionReviewedReel({...d.options,mode:"resume"}),"requires_reconciliation");
+ assert.equal(d.state.spend,afterUpload);
+ assert.equal(await runProductionReviewedReel({...d.options,mode:"moderation"}),"moderation_submitted");
+ const afterModeration=d.state.spend;
+ assert.equal(await runProductionReviewedReel({...d.options,mode:"moderation"}),"human_review");
+ assert.equal(d.state.spend,afterModeration);
+ assert.equal(d.calls.filter(x=>x==="spend_record_submission").length,1);
+ assert.equal(d.calls.filter(x=>x==="spend_record_moderation").length,1);
+ assert.equal(d.state.spend,estimateProductionSubmissionUsd()+estimateProductionModerationUsd());
+});
+
+test("scan-production-reel-pilot refuses production processing outright and never calls the generic runner",async()=>{
+ const env={GITHUB_REF:"refs/heads/main",MODE:"upload",POST_ID:postId,
+  HOOPREELS_PILOT_PROCESSING_APPROVED:"true",
+  HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID:"82rt25",HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME:"Production"};
+ let workerCalls=0;
+ const worker=async()=>{workerCalls+=1;return "transferred";};
+ await assert.rejects(scan(env,async()=>"preflight_ok",worker),
+  error=>pilotFailureCode(error)==="PILOT_PROCESSING_REDIRECTED_TO_PRODUCTION_WORKER");
+ assert.equal(workerCalls,0);
+ const moderationEnv={...env,MODE:"moderation"};
+ await assert.rejects(scan(moderationEnv,async()=>"preflight_ok",worker),
+  error=>pilotFailureCode(error)==="PILOT_PROCESSING_REDIRECTED_TO_PRODUCTION_WORKER");
+ assert.equal(workerCalls,0);
+ // The read-only preflight mode still works.
+ assert.equal(await scan({...env,MODE:"check"},async()=>"preflight_ok",worker),"preflight_ok");
+ assert.equal(workerCalls,0);
 });
 
 test("production binding matches only the production project and its own service-role key",()=>{
