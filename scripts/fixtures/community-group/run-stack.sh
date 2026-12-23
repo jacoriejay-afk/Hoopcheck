@@ -112,5 +112,7 @@ docker network inspect "$network_id" | jq -ec --arg id "$network_id" --arg n "$n
   if ! cli status -o json >"$stack/status.json" 2>>"$stack/start.log"; then echo "Synthetic local endpoints unavailable."; exit 1; fi
   private_file "$stack/status.json"
 )
-env -i PATH="$PATH" HOME="$stack/home" node --experimental-strip-types \
+fixture_mode="${HOOPCHECK_GROUP_FIXTURE_MODE:-access}"
+[[ "$fixture_mode" == access || "$fixture_mode" == count-only ]]
+env -i PATH="$PATH" HOME="$stack/home" HOOPCHECK_GROUP_FIXTURE_MODE="$fixture_mode" node --experimental-strip-types \
   "$workspace/scripts/fixtures/community-group/signed-acceptance.mjs" "$workspace" "$stack/status.json" "$project"

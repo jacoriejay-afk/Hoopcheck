@@ -9,6 +9,8 @@ on:
       - 'supabase/candidates/hoopgroups_private_access_review_only.sql'
       - 'supabase/candidates/appstore_deletion_account_freeze.sql'
       - 'supabase/migrations/20261118162456_opted_in_mfa_enforcement.sql'
+      - 'supabase/candidates/group_count_only_review_only.sql'
+      - 'supabase/migrations/20261106170000_team_fan_groups.sql'
 permissions:
   contents: read
 jobs:
@@ -21,6 +23,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
@@ -28,4 +31,17 @@ jobs:
         with:
           version: '2.84.2'
       - name: Run synthetic signed community-group acceptance with disposable GoTrue and PostgREST
-        run: bash scripts/fixtures/community-group/run-stack.sh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          mode=access
+          if printf '%s\n' "$changed" | grep -Eq '^(supabase/candidates/group_count_only_review_only\.sql|supabase/migrations/20261106170000_team_fan_groups\.sql|scripts/fixtures/community-group/verify-count-only-signed-delta\.mjs)$'; then
+            if printf '%s\n' "$changed" | grep -Eq '^(supabase/migrations/20261122100346_hoopgroups_community_channels_v1_20261122\.sql|supabase/migrations/20261122100402_hoopgroups_community_owner_controls_v2_20261122\.sql|supabase/candidates/hoopgroups_private_access_review_only\.sql|supabase/candidates/appstore_deletion_account_freeze\.sql|supabase/migrations/20261118162456_opted_in_mfa_enforcement\.sql|scripts/fixtures/community-group/prerequisites\.sql|scripts/fixtures/community-group/verify-community-signed-delta\.mjs)$'; then
+              echo "Review baseline changes separately before count-only fixture"; exit 1
+            fi
+            mode=count-only
+          fi
+          HOOPCHECK_GROUP_FIXTURE_MODE="$mode" bash scripts/fixtures/community-group/run-stack.sh
