@@ -22,9 +22,13 @@ export type StoryReactionCounts = Readonly<Record<StoryReactionKind, number>>;
 export type StoryReactionScope = { owner: string; author: string; story: string; expiresAt: string };
 export type StoryReactionAuthorScope = { owner: string; story: string; expiresAt: string };
 
+// Called only by the client/effect/event paths; never read a clock in render.
+export function storyReactionScopeUnexpired(expiresAt: unknown): boolean {
+  const expiry = typeof expiresAt === "string" ? Date.parse(expiresAt) : NaN;
+  return Number.isFinite(expiry) && expiry > Date.now();
+}
 function checkExpiry(expiresAt: unknown): void {
-  if (!Number.isFinite(Date.parse(expiresAt as string)) || Date.parse(expiresAt as string) <= Date.now())
-    throw unavailable();
+  if (!storyReactionScopeUnexpired(expiresAt)) throw unavailable();
 }
 function checkViewerScope(scope: StoryReactionScope): void {
   if (![scope.owner, scope.author, scope.story].every(id => typeof id === "string" && UUID.test(id))
