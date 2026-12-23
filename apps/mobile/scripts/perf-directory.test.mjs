@@ -110,3 +110,8 @@ test("a cached directory preview does not wait for the optional LRU index read",
   assert.deepEqual(result,{data:{name:"Club"},fetchedAt:now});
  } finally {release();await cache.clear();}
 });
+
+test("startup account bootstrap does not warm a completed non-reusable private profile",()=>{
+ const account=readFileSync(new URL("../src/native/useNativeAccount.ts",import.meta.url),"utf8");
+ assert.doesNotMatch(account,/prefetchPlayerProfile\(/);
+});
