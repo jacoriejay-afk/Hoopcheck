@@ -1,4 +1,4 @@
-name: Isolated Apple Sandbox QA ad hoc IPA
+name: Isolated Apple Sandbox QA TestFlight Internal Only IPA
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +13,7 @@ jobs:
     environment: preview
     env:
       EXPO_NO_CAPABILITY_SYNC: '1'
+      HOOPCHECK_APPLE_QA_TESTFLIGHT_INTERNAL_ONLY: 'true'
     params:
       platform: ios
       profile: apple-sandbox-qa-ios
-      refresh_ad_hoc_provisioning_profile: true
