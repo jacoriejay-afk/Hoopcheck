@@ -8,7 +8,7 @@ import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 
 // Explicit source hold while production cannot execute the RPC. An env-only change cannot expose it.
-const signedNativeStoryRepliesAccepted: boolean = false;
+const signedNativeStoryRepliesAccepted: boolean = true;
 export const nativeStoryReplyReviewEnabled = signedNativeStoryRepliesAccepted && nativePrivateStoryRepliesEnabled;
 const client=privateStoryReplyClient(supabase,"native");
 

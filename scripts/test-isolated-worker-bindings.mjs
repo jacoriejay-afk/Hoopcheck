@@ -41,3 +41,19 @@ test("push worker selects the fresh isolated credential name without fallback an
  assert.ok(yaml.includes("inputs.target == 'isolated' && 'hoopcheck-push-isolated' || 'hoopcheck-push-production'"));
  assert.ok(yaml.includes("vars.HOOPCHECK_PUSH_PRODUCTION_SCHEDULE_ENABLED == 'true'"));
 });
+
+test("push schedule stays inside the ten-minute notification freshness boundary",()=>{
+ const yaml=readFileSync(new URL("../.github/workflows/private-chat-push-worker.yml",import.meta.url),"utf8");
+ const cron=[...yaml.matchAll(/^\s+- cron: '([0-9,]+) \* \* \* \*'$/gm)];
+ assert.equal(cron.length,1,"one hourly schedule, not overlapping triggers");
+ const minutes=cron[0][1].split(",").map(Number);
+ assert.equal(new Set(minutes).size,minutes.length,"no duplicate minute");
+ assert.ok(minutes.every((x,i)=>Number.isInteger(x)&&x>=0&&x<60&&x%5===3&&(i===0||x>minutes[i-1])),"offset away from the hour boundary; sorted unique minutes");
+ const gaps=minutes.map((x,i)=>(i===minutes.length-1?minutes[0]+60:minutes[i+1])-x);
+ assert.ok(Math.max(...gaps)<=5,"nominal five-minute cadence including hour rollover; never widen freshness");
+ const sql=readFileSync(new URL("../supabase/migrations/20261222110300_private_chat_push_foundation.sql",import.meta.url),"utf8");
+ assert.ok(sql.includes("n.created_at>now()-interval '10 minutes'"),"existing freshness retained");
+ assert.ok(yaml.includes("cancel-in-progress: false"),"existing single-flight worker preserved");
+ assert.ok(yaml.includes("vars.HOOPCHECK_PUSH_PRODUCTION_RUN_ENABLED == 'true'")&&yaml.includes("vars.HOOPCHECK_PUSH_PRODUCTION_SCHEDULE_ENABLED == 'true'"));
+ assert.ok(yaml.includes("node scripts/run-private-chat-push.mjs receipt\n          node scripts/run-private-chat-push.mjs send"),"existing receipt/send ordering preserved");
+});

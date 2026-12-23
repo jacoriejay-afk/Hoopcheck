@@ -36,7 +36,7 @@ assert.deepEqual(cache.read(scope),EMPTY_STORY_REPLY_DRAFT);
 assert.ok(cache.save(scope,pending));now=20000;
 assert.deepEqual(cache.read(scope),EMPTY_STORY_REPLY_DRAFT);
 assert.equal(cache.save(scope,pending),false);
-assert.match(composer,/signedNativeStoryRepliesAccepted: boolean = false/);
+assert.match(composer,/signedNativeStoryRepliesAccepted: boolean = true/);
 assert.match(composer,/signedNativeStoryRepliesAccepted && nativePrivateStoryRepliesEnabled/);
 assert.match(composer,/client\.send\(pair,attempt,ctrl.signal\)/);
 assert.match(composer,/state.find\?\.abort\(\);state.write\?\.abort\(\);cache.dropOwner\(owner\)/);

@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
-import {validateInspectionLease,fetchInspectionBytes,inspectVideoBytes} from "./run-story-video-inspection.mjs";
+import {validateInspectionLease,fetchInspectionBytes,inspectVideoBytes,resolveStoryWorkerTarget} from "./run-story-video-inspection.mjs";
 const exec=promisify(execFile),digest=b=>createHash("sha256").update(b).digest("hex"),MAX=50*1024*1024;
 export function validateTranscodeLease(v){
  const j=validateInspectionLease(v),prefix="story-processed/"+j.owner_id+"/"+j.id+"/"+j.fence+"/";
@@ -74,8 +74,8 @@ export function verifyStoryTranscodeBucket(bucket){
 async function main(){
  if(process.env.HOOPCHECK_VIDEO_TRANSCODE_ENABLED!=="true"){console.log("story_transcode: disabled");return;}
  try{
-  const origin=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if(!origin||!key||origin!==process.env.HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL)throw Error("Unapproved media project.");
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,{origin}=resolveStoryWorkerTarget(process.env);
+  if(!key)throw Error("Unapproved media project.");
   const {createClient}=await import("@supabase/supabase-js");
   const client=createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const bucket=await client.storage.getBucket("hoopfeed-private-videos");
