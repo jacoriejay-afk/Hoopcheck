@@ -10,7 +10,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 // Exercise the shared component's dismissal policy without substituting a fake
 // animation for the SDK54 library's native gesture/scroll implementation.
 function renderSheet({ reduced = false, os = "android" } = {}) {
-  const calls = { present: 0, dismiss: 0, closed: 0, back: null, removed: 0 };
+  const calls = { present: 0, dismiss: 0, closed: 0, back: null, removed: 0, feedback: [] };
   const handle = { present: () => calls.present++, dismiss: () => calls.dismiss++ };
   const state = [];
   let index;
@@ -47,7 +47,9 @@ function renderSheet({ reduced = false, os = "android" } = {}) {
     if (name === "@gorhom/bottom-sheet") return { BottomSheetModal: "Modal", BottomSheetBackdrop: "Backdrop", BottomSheetScrollView: "ScrollView" };
     if (name === "react-native-safe-area-context") return { useSafeAreaInsets: () => ({ bottom: 16 }) };
     if (name === "../src/motion/Provider") return { useMotionSetting: () => reduced };
-    if (name === "../src/theme") return { useEntryTheme: () => ({ dark: true, glass: { material: "solid" }, radius: {}, spacing: {}, touch: {}, type: {} }) };
+    if (name === "../src/native/haptics") return {useHaptics:()=>kind=>calls.feedback.push(kind)};
+    if (name === "./BrandHeading") return {BrandHeading:"BrandHeading"};
+    if (name === "../src/theme") return { useEntryTheme: () => ({ dark: true, glass: { material: "solid",navigationRadius:24 }, radius: {hero:17}, spacing: {}, touch: {}, type: {} }) };
     if (name === "../src/motion/config") return { motion: { spring: { damping: 22, stiffness: 260, mass: 0.8 } } };
     if (name === "../src/native/reducedTransparency" || name === "expo-blur") return {};
     throw new Error(name);
@@ -101,6 +103,7 @@ test("a sheet locked during an operation blocks user-close paths and recovers an
   body.onAccessibilityEscape();
   assert.equal(calls.back(), true);
   assert.equal(calls.dismiss, 0);
+  assert.deepEqual(calls.feedback,[]);
   modal.onDismiss();
   assert.equal(calls.present, 2);
   assert.equal(calls.closed, 0);
@@ -120,4 +123,12 @@ test("reduced motion disables translation and preserves explicit closing and con
   assert.equal(calls.dismiss, 2);
   modal.onDismiss();
   assert.equal(calls.closed, 0);
+});
+
+test("iOS sheet corners and finite spring use theme; close tap haptic is single and title delegates script fallback",()=>{
+ const {calls,render}=renderSheet({os:"ios"});const {modal,body,close}=render({title:"الإعدادات"});
+ assert.equal(modal.backgroundStyle.borderTopLeftRadius,24);assert.equal(modal.backgroundStyle.borderTopRightRadius,24);assert.equal(modal.backgroundStyle.borderCurve,"continuous");
+ assert.equal(modal.animationConfigs.overshootClamping,true);
+ assert.equal(body.children[0].type,"BrandHeading");assert.equal(body.children[0].props.accessibilityRole,"header");assert.equal(body.children[0].props.children,"الإعدادات");
+ close.onPress();close.onPress();assert.equal(calls.dismiss,1);assert.deepEqual(calls.feedback,["tab"]);modal.onDismiss();assert.equal(calls.closed,1);
 });

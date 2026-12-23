@@ -13,7 +13,7 @@ const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKi
 
 function fixture({ reduced = false, platform = "ios" } = {}) {
   const ink = "#abcdef";
-  const feedback = [], animations = [];
+  const feedback = [], animations = [], cancellations=[];
   const exports = {};
   const stubs = {
     "react-native": {
@@ -25,7 +25,7 @@ function fixture({ reduced = false, platform = "ios" } = {}) {
     },
     "react-native-reanimated": {
       __esModule: true, default: { View: "AnimatedLayer" }, cubicBezier: (...points) => points,
-      cancelAnimation: () => {},
+      cancelAnimation: value => cancellations.push(value),
       useSharedValue: initial => {
         const current = React.useRef(initial);
         return { get: () => current.current, set: next => { current.current = next; } };
@@ -40,11 +40,11 @@ function fixture({ reduced = false, platform = "ios" } = {}) {
     "../src/theme": { useEntryTheme: () => ({ accentText: ink }) },
   };
   new Function("require", "exports", code)(id => stubs[id] ?? req(id), exports);
-  return { Card: exports.CourtCardPress, feedback, animations };
+  return { Card: exports.CourtCardPress, feedback, animations, cancellations };
 }
 
 test("card overlay uses the shared duration without affecting the single touch target", async () => {
-  const { Card, feedback, animations } = fixture();
+  const { Card, feedback, animations, cancellations } = fixture();
   const events = [];
   const previews = [];
   const props = { accessibilityRole: "link", accessibilityLabel: "Fixture team", feedbackRadius: 12, onPress: ev => events.push(ev), onLongPress: ev => previews.push(ev), style: { minHeight: 48, flexDirection: "row", paddingVertical: 3 } };
@@ -82,7 +82,9 @@ test("card overlay uses the shared duration without affecting the single touch t
   await act(async () => tree.root.findByType("Pressable").props.onPress(evt));
   assert.deepEqual(feedback, ["tab"]);
   assert.deepEqual(events, [evt]);
+  const cancellationsBeforeUnmount=cancellations.length;
   await act(async () => tree.unmount());
+  assert.ok(cancellations.length>cancellationsBeforeUnmount,"recycled/unmounted cards release their finite animation");
 });
 
 test("reduced motion keeps immediate feedback; web and disabled presses do not vibrate", async () => {

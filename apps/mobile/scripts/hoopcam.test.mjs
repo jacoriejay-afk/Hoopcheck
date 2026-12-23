@@ -30,3 +30,14 @@ test("HoopCam branding does not change existing private capture activation or ro
  assert.match(camera,/maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES/);
  for(const path of ["../app/account.tsx","../app/_layout.tsx","../src/native/mainDock.ts"])assert.match(read(path),/HoopCam/);
 });
+
+test("pinch camera changes are coalesced and canceled across capture lifecycle",()=>{
+ const source=readFileSync(new URL("../components/HoopCheckCamera.native.tsx",import.meta.url),"utf8");
+ assert.match(source,/const zoomFrame=useMemo\(\(\)=>createFramePreview<number>\(requestAnimationFrame,cancelAnimationFrame/);
+ assert.match(source,/g.pendingZoom=next;zoomFrame.queue\(next\)/);
+ assert.match(source,/if\(g.multi\)\{const final=g.pendingZoom;cancelZoom\(\);if\(final!==null\)setZoom\(final\)/);
+ assert.match(source,/cancelZoom\(\);feedback\(\);captureLock.current.lock\(\)/);
+ assert.match(source,/cancelZoom\(\);needsPreviewRecovery.current=true/);
+ assert.match(source,/alive.current=false;cancelZoom\(\);subscription.remove\(\)/);
+ assert.match(source,/onResponderTerminate=\{\(\)=>\{cancelZoom\(\)/);
+});

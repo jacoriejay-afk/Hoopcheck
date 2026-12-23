@@ -833,7 +833,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     {offline?<Text accessibilityRole="alert" style={{color:theme.muted}}>Reconnect to see your groups.</Text>:null}
     {!userId&&!loading?<Text style={{color:theme.muted}}>Sign in to discover HoopGroups.</Text>:null}
     {showDirectory&&Boolean(userId)&&!offline?<>
-      <TextInput accessibilityLabel="Search HoopGroups" placeholder="Search group names and topics…" placeholderTextColor={theme.muted}
+      <TextInput accessibilityLabel="Search HoopGroups" placeholder="Search group names and topics…" placeholderTextColor={theme.muted} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent}
         value={query} maxLength={directoryEnabled?80:100} onChangeText={setQuery} returnKeyType="search"
         onSubmitEditing={directoryEnabled?()=>navigateDirectory("search"):undefined}
         style={{minHeight:46,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input,
@@ -862,10 +862,10 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       {creating?<GlassCard style={{gap:9}}>
         <Text style={{color:theme.foreground,fontWeight:"900",fontSize:17}}>Create an independent group</Text>
         <Text style={{color:theme.muted,fontSize:12}}>Choose a name, description and basketball topic. You can own up to three groups.</Text>
-        <TextInput accessibilityLabel={ft("Group name")} placeholder={ft("Group name")} placeholderTextColor={theme.muted}
+        <TextInput accessibilityLabel={ft("Group name")} placeholder={ft("Group name")} placeholderTextColor={theme.muted} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent}
           maxLength={80} value={newName} onChangeText={setNewName}
           style={{color:theme.foreground,minHeight:44,backgroundColor:theme.input,borderRadius:10,paddingHorizontal:10}} />
-        <TextInput accessibilityLabel={ft("Group description")} placeholder="What is this group for?" placeholderTextColor={theme.muted}
+        <TextInput accessibilityLabel={ft("Group description")} placeholder="What is this group for?" placeholderTextColor={theme.muted} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent}
           maxLength={300} value={newDescription} onChangeText={setNewDescription} multiline
           style={{color:theme.foreground,minHeight:62,backgroundColor:theme.input,borderRadius:10,padding:10,textAlignVertical:"top"}} />
         <Text style={{color:theme.muted,fontSize:12}}>Basketball topic</Text>
@@ -914,9 +914,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         </Pressable>:null}
         {managing && selected?.owner_id===userId?<View style={{gap:10,paddingVertical:10,borderTopWidth:1,borderColor:theme.glassBorder}}>
           <Text style={{color:theme.foreground,fontWeight:"900"}}>{ft("Group appearance")}</Text>
-          <TextInput accessibilityLabel={ct("editName")} maxLength={80} value={editName} onChangeText={setEditName}
+          <TextInput accessibilityLabel={ct("editName")} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent} maxLength={80} value={editName} onChangeText={setEditName}
             style={{color:theme.foreground,backgroundColor:theme.input,minHeight:44,borderRadius:11,paddingHorizontal:10}} />
-          <TextInput accessibilityLabel={ct("editDescription")} maxLength={300} multiline value={editDescription}
+          <TextInput accessibilityLabel={ct("editDescription")} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent} maxLength={300} multiline value={editDescription}
             onChangeText={setEditDescription} style={{color:theme.foreground,backgroundColor:theme.input,minHeight:62,
               borderRadius:11,paddingHorizontal:10,paddingVertical:8,textAlignVertical:"top"}} />
           <Text style={{color:theme.muted,fontSize:12}}>Community color</Text>
@@ -965,7 +965,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </View>
         </>:null}
         {member&&managing&&selected.owner_id===userId&&availableChannels.length<12?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
-            <TextInput accessibilityLabel="New discussion channel" placeholder="New channel name" placeholderTextColor={theme.muted}
+            <TextInput accessibilityLabel="New discussion channel" placeholder="New channel name" placeholderTextColor={theme.muted} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent}
               maxLength={50} value={newChannel} onChangeText={setNewChannel}
               style={{flex:1,minHeight:44,color:theme.foreground,backgroundColor:theme.input,
                 borderRadius:11,paddingHorizontal:10}} />
@@ -1018,7 +1018,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Pressable>
         </View>
         {repliesEnabled&&replyId?<View style={{flexDirection:"row",alignItems:"center",gap:8}}><View style={{flex:1,minWidth:0,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}><Text numberOfLines={1} style={{color:theme.accentText,fontWeight:"700"}}>{replyParent?"Replying to "+discussionAuthor(replyParent):"Original message unavailable"}</Text>{replyParent?<Text numberOfLines={2} style={{color:theme.muted}}>{discussionExcerpt(replyParent)}</Text>:null}</View><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setReply("")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Clear reply</Text></Pressable></View>:null}
-        <TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200} autoFocus
+        <TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={"Message in "+channel.name} selectionColor={theme.accent} multiline maxLength={1200} autoFocus
           editable={canCompose} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
             padding:9,minHeight:48,maxHeight:84,textAlignVertical:"top",borderRadius:14}} />

@@ -5,29 +5,35 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetScrollView, type BottomSheetBackdropProps } from "@gorhom/bottom-sheet";
 import { ReduceMotion } from "react-native-reanimated";
 import { useEntryTheme } from "../src/theme";
+import { useHaptics } from "../src/native/haptics";
+import { BrandHeading } from "./BrandHeading";
 import { motion } from "../src/motion/config";
 
 const VERTICAL_INTENT = [-8, 8] as const;
 const HORIZONTAL_FAILURE = [-18, 18] as const;
+const sheetSpring={...motion.spring,overshootClamping:true};
 
 export type SheetCloseHandle = { requestClose: () => boolean };
 
 export function Sheet({ open, onClose, title, children, dismissible = true, closeLabel = "Close", closeHandle }: { closeHandle?: Ref<SheetCloseHandle>; closeLabel?: string; dismissible?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<BottomSheetModal>(null);
   const current = useRef({ open, dismissible, onClose });
+  const closing=useRef(false);
   const theme = useEntryTheme();
   const reduced = useMotionSetting();
+  const haptic=useHaptics();
   const insets = useSafeAreaInsets();
   const canDrag = dismissible && !reduced;
 
   useLayoutEffect(() => { current.current = { open, dismissible, onClose }; }, [open, dismissible, onClose]);
   const requestClose = useCallback(() => {
-    if (!current.current.open || !current.current.dismissible || !ref.current) return false;
-    ref.current.dismiss();
-    return true;
+    if (!current.current.open || !current.current.dismissible || !ref.current || closing.current) return false;
+    closing.current=true;
+    try{ref.current.dismiss();return true;}catch{closing.current=false;return false;}
   }, []);
   useImperativeHandle(closeHandle, () => ({requestClose}), [requestClose]);
   const handleDismiss = useCallback(() => {
+    closing.current=false;
     const latest = current.current;
     if (!latest.open) return; // The owner already closed it.
     if (!latest.dismissible) {
@@ -38,7 +44,7 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
     }
     latest.onClose();
   }, []);
-  useEffect(() => { if (open) ref.current?.present(); else ref.current?.dismiss(); }, [open]);
+  useEffect(() => { closing.current=false;if (open) ref.current?.present(); else ref.current?.dismiss(); }, [open]);
   useEffect(() => {
     if (!open || Platform.OS !== "android") return;
     const listener = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -56,17 +62,17 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
   return <BottomSheetModal ref={ref} onDismiss={handleDismiss} enableDynamicSizing keyboardBehavior="interactive" keyboardBlurBehavior="restore"
     enablePanDownToClose={canDrag} enableHandlePanningGesture={canDrag} enableContentPanningGesture={false}
     activeOffsetY={[...VERTICAL_INTENT]} failOffsetX={[...HORIZONTAL_FAILURE]}
-    overrideReduceMotion={reduced ? ReduceMotion.Always : ReduceMotion.System} animateOnMount={!reduced} animationConfigs={motion.spring}
-    accessible={false} backgroundStyle={{ backgroundColor: theme.surface, borderRadius: theme.radius.hero }}
+    overrideReduceMotion={reduced ? ReduceMotion.Always : ReduceMotion.System} animateOnMount={!reduced} animationConfigs={sheetSpring}
+    accessible={false} backgroundStyle={{ backgroundColor: theme.surface, borderRadius: theme.radius.hero,...(Platform.OS==="ios"?{borderTopLeftRadius:theme.glass.navigationRadius,borderTopRightRadius:theme.glass.navigationRadius,borderCurve:"continuous"}:null) }}
     handleStyle={{ minHeight: 44, justifyContent: "center" }}
     handleIndicatorStyle={{ backgroundColor: canDrag ? theme.muted : "transparent" }}
     backdropComponent={backdrop}>
     <BottomSheetScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}>
       <View accessibilityViewIsModal onAccessibilityEscape={requestClose}
         style={{ paddingHorizontal: theme.spacing.xl, paddingTop: theme.spacing.sm, paddingBottom: Math.max(insets.bottom, theme.spacing.xxl) + theme.spacing.sm, gap: theme.spacing.lg }}>
-        <Text accessibilityRole="header" style={{ ...theme.type.sheetTitle, color: theme.foreground, fontFamily:"HoopCheckDisplay", fontWeight:"400" }}>{title}</Text>
+        <BrandHeading accessibilityRole="header" size="section" tone={theme.foreground}>{title}</BrandHeading>
         {children}
-        <Pressable accessibilityRole="button" disabled={!dismissible} accessibilityState={{ disabled: !dismissible }} onPress={requestClose} style={({pressed})=>({ minHeight: theme.touch.prominent, justifyContent:"center", alignItems:"center", borderRadius:theme.radius.control, borderWidth:1, borderColor:theme.border, opacity: !dismissible ? .5 : pressed ? .75 : 1 })}><Text style={{ color: theme.accentText, fontWeight:"700" }}>{closeLabel}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={!dismissible} accessibilityState={{ disabled: !dismissible }} onPress={()=>{if(requestClose())haptic("tab");}} style={({pressed})=>({ minHeight: theme.touch.prominent, justifyContent:"center", alignItems:"center", borderRadius:theme.radius.control, borderWidth:1, borderColor:theme.border, opacity: !dismissible ? .5 : pressed ? .75 : 1 })}><Text style={{ color: theme.accentText, fontWeight:"700" }}>{closeLabel}</Text></Pressable>
       </View>
     </BottomSheetScrollView>
   </BottomSheetModal>;
