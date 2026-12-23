@@ -1,0 +1,39 @@
+# REVIEW ONLY: no dispatch before exact reviewed Test-only broker, source, protected environment and cleanup.
+name: Isolated Market competition division signed acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      permit_id:
+        description: Exact one-use isolated Market QA permit UUID
+        required: true
+        type: string
+      reviewed_revision:
+        description: Exact reviewed main commit SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-market-division-isolated-once
+  cancel-in-progress: false
+jobs:
+  market-test:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.reviewed_revision == github.sha && vars.HOOPCHECK_MARKET_DIVISION_QA_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: hoopcheck-market-division-isolated-once
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install reviewed existing lockfile
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Run exactly one signed isolated Market fixture and retire
+        env:
+          MARKET_QA_PERMIT: ${{ inputs.permit_id }}
+          MARKET_QA_REVIEWED_REVISION: ${{ inputs.reviewed_revision }}
+          MARKET_QA_TEST_ORIGIN: https://oibsppyngtbfaitlxlvl.supabase.co
+          OWNER_MARKET_QA_TEST_PUBLISHABLE_KEY: ${{ vars.OWNER_MARKET_QA_TEST_PUBLISHABLE_KEY }}
+          OWNER_MARKET_QA_TEST_AUTH_ADMIN_KEY: ${{ secrets.OWNER_MARKET_QA_TEST_AUTH_ADMIN_KEY }}
+          OWNER_MARKET_QA_ONE_USE_PROOF: ${{ secrets.OWNER_MARKET_QA_ONE_USE_PROOF }}
+        run: node scripts/market-division-signed-test-runner.mjs
