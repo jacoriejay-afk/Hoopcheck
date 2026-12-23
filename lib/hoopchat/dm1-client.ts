@@ -73,6 +73,27 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
    if(result.conversation_id!==thread||result.id!==id||result.sender_id!==owner)throw Error("Delivery could not be verified.");
    return result;
   },
+  // WS9 media transport (WS9-A): the caller uploads staged files to the
+  // private hoop-dm-media bucket first; this RPC creates the message row.
+  async sendMedia(thread:string,id:string,body:string,attachments:readonly Record<string,unknown>[],signal?:AbortSignal){
+   const trimmed=body.trim();
+   if(Array.from(trimmed).length>2000)throw Error("Enter up to 2,000 characters.");
+   if(!attachments.length)throw Error("Add a photo, video or voice message first.");
+   const result=dmMessage(await rpc("hoop_dm_send_media",{p_conversation_id:needId(thread),p_client_message_id:needId(id),p_body:trimmed,p_attachments:attachments},signal));
+   if(result.conversation_id!==thread||result.id!==id||result.sender_id!==owner)throw Error("Delivery could not be verified.");
+   return result;
+  },
+  // The only media read path: the access RPC authorizes this account and
+  // returns the attachment's private storage path. Callers mint a signed URL.
+  async mediaAccessPath(attachment:string,signal?:AbortSignal){
+   const value=await rpc("hoop_dm_media_access",{p_attachment_id:needId(attachment)},signal);
+   const path=typeof value==="string"?value:(()=>{if(value&&typeof value==="object"&&!Array.isArray(value)){const row=value as Record<string,unknown>;return typeof row.storage_path==="string"?row.storage_path:typeof row.path==="string"?row.path:null;}return null;})();
+   if(!path||path.includes("..")||path.length>600)throw Error("Media is unavailable.");
+   return path;
+  },
+  // Presence heartbeat (WS9-A throttles server-side at 30s; the hook that
+  // calls this throttles to at most once per 60s and never polls in background).
+  async touchPresence(signal?:AbortSignal){await rpc("hoop_dm_touch_presence",{},signal);},
   async inboxV2(cursor?:DmInboxCursor|null,signal?:AbortSignal){
    return dmRows(await rpc("hoop_dm_inbox_v2",{p_limit:30,p_before_section:cursor?.section??null,p_before_pin_rank:cursor?.pin_rank??null,p_before_at:cursor?.last_message_at??null,p_before_id:cursor?needId(cursor.id):null},signal),dmThread,30);
   },
