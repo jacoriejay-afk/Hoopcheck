@@ -10,7 +10,8 @@ const retiredRuns=new Set(["50767546674","50769235169","50770362496"]);
 const retiredIds=new Set(["efd4133f-bf5f-4d86-9ab5-f3e8b503831e","baf7eb20-660e-4cdb-8c3c-552af3e9ec62","54acd730-37b6-4cc8-8843-3a6c78204ef6","78b451d1-7414-4b8a-959f-65db19f1bb52"]);
 const uid=v=>typeof v==="string"&&UUID.test(v)&&!retiredIds.has(v);
 const jwks=createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"),{timeoutDuration:4000,cooldownDuration:30000,cacheMaxAge:300000});
-const bodyKeys={"read-held-stage-pin":[],"claim-stage":["claim"],"open-stage-intake":["claim","ownerSession","outsiderSession"],"read-stage-current":["claim"],"read-exact-attested-stage":["claim"],"record-stage-witness":["claim","ownerSession","outsiderSession"],"stop-stage-intake":["claim","stopReceipt"]};
+const bodyKeys={"read-held-stage-pin":[],"claim-stage":["claim"],"open-stage-intake":["claim","ownerSession","outsiderSession"],"read-stage-current":["claim"],"read-exact-attested-stage":["claim"],"record-stage-witness":["claim","ownerSession","outsiderSession"],"stop-stage-intake":["claim","stopReceipt"],"read-stage41-cleanup-pin":[],"claim-stage41-cleanup":["claim"],"confirm-stage41-cleanup":["claim","fence"]};
+const cleanupOps=new Set(["read-stage41-cleanup-pin","claim-stage41-cleanup","confirm-stage41-cleanup"]);
 const blocked=()=>new Response('{"error":"held"}',{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 function validateClaims(c,b){
  const now=Math.floor(Date.now()/1000);
@@ -44,10 +45,12 @@ Deno.serve(async req=>{
    await tx.unsafe("SET LOCAL ROLE hoopcheck_reel_fresh_stage_broker");
    await tx.unsafe("SET LOCAL statement_timeout = '4s'");
    await tx.unsafe("SET LOCAL lock_timeout = '2s'");
-   const rows=await tx`SELECT hoopcheck_reel_submission_private.fresh_stage_broker(${b.op}::text,${b.fixture}::uuid,${b.run}::text,${b.head}::text,${b.claim??null}::uuid,${b.ownerSession??null}::uuid,${b.outsiderSession??null}::uuid,${b.stopReceipt??null}::uuid) as envelope`;
+   const rows=cleanupOps.has(b.op)
+    ? await tx`SELECT hoopcheck_reel_submission_private.stage41_raw_cleanup_broker(${b.op}::text,${b.run}::text,${b.head}::text,${b.claim??null}::uuid,${b.fence??null}::uuid) as envelope`
+    : await tx`SELECT hoopcheck_reel_submission_private.fresh_stage_broker(${b.op}::text,${b.fixture}::uuid,${b.run}::text,${b.head}::text,${b.claim??null}::uuid,${b.ownerSession??null}::uuid,${b.outsiderSession??null}::uuid,${b.stopReceipt??null}::uuid) as envelope`;
    return rows.length===1?rows[0].envelope:null;
   });
-  if(!result||result.fixture!==FIXTURE||result.project!==PROJECT||result.run!==b.run||result.head!==b.head||result.mode!=="storage-only-stage"||result.providerAuthority!==false)return blocked();
+  if(!result||result.fixture!==FIXTURE||result.project!==PROJECT||result.run!==b.run||result.head!==b.head||result.mode!==(cleanupOps.has(b.op)?"stage41-exact-cleanup-only":"storage-only-stage")||result.providerAuthority!==false)return blocked();
   return new Response(JSON.stringify(result),{status:200,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
  }catch{return blocked()}
 });
