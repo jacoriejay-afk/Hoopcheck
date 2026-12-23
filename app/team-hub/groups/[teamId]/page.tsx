@@ -202,7 +202,7 @@ export default function TeamFanGroupPage() {
         if(verifiedOwnMember&&!result.error&&row?.is_member===true&&process.env.NEXT_PUBLIC_HOOPGROUPS_FAN_RECENT_ACTIVITY_ENABLED==="true")activityRefresh.run(async signal=>{
           const value=await readGroupActivity(supabase,teamId,"fan",bearer,signal);
           const {data:{session:after}}=await supabase.auth.getSession();
-          return !signal.aborted&&after?.user.id===countOwner&&after.access_token===session.access_token?value:null;
+          return !signal.aborted&&after!==null&&after.user.id===countOwner&&after.access_token===session.access_token?value:null;
         },value=>{if(active&&requestVersion.current===version&&document.visibilityState==="visible")setSummary(previous=>previous?.is_member?{...previous,activity:value}:previous);});
       } catch {
         if (active && !controller.signal.aborted && requestVersion.current === version) setSummary(previous => previous ? { ...previous, member_count: null, activity:null } : previous);
