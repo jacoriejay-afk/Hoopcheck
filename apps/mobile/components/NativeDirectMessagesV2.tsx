@@ -12,6 +12,7 @@ import {useMfaSession} from "../src/native/mfa";
 import {useNetwork} from "../src/native/network";
 import {useActiveScreen} from "../src/native/useActiveScreen";
 import {useNativeAccount} from "../src/native/useNativeAccount";
+import {useDmPresence} from "../src/native/useDmPresence";
 import {useEntryTheme} from "../src/theme";
 import {Button,Input} from "../src/primitives";
 import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
@@ -40,6 +41,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const legacy=useCallback((id:string)=>router.replace({pathname:"/messages",params:{thread:id}}),[router]);
  const onConfirmedSend=useCallback(()=>offerChatPushAfterFirstValue(owner),[owner]);
  const dm=useDirectMessages({client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy,v2:true,onConfirmedSend});
+ useDmPresence(supabase,owner,active&&online);
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const [view,setView]=useState<SubView>("inbox");
  const selectedFromProfile=useRef<string|null>(null);
