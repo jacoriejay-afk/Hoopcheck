@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { nativePrivateStoryReactionsEnabled, privateStoryReactionsClient, storyReactionKinds, type StoryReactionKind, type StoryReactionScope, type StoryReactionState } from "../../../lib/hoopfeed/private-story-reactions";
+import { nativePrivateStoryReactionsEnabled, privateStoryReactionsClient, storyReactionKinds, storyReactionScopeUnexpired, type StoryReactionKind, type StoryReactionScope, type StoryReactionState } from "../../../lib/hoopfeed/private-story-reactions";
 import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
@@ -33,7 +33,7 @@ export function StoryReactionBar({ scope, active }: { scope: StoryReactionScope;
   }, [owner]);
   useEffect(() => {
     setState(null); setStatus("");
-    if (!storyReactionBarEnabled || !active || invalid.current || Date.parse(expiresAt) <= Date.now()) return;
+    if (!storyReactionBarEnabled || !active || invalid.current || !storyReactionScopeUnexpired(expiresAt)) return;
     const ctrl = new AbortController(); request.current = ctrl;
     void client.state(scopeRef.current, ctrl.signal).then(next => {
       if (!ctrl.signal.aborted && !invalid.current && activeRef.current && next) setState(next);
@@ -41,7 +41,7 @@ export function StoryReactionBar({ scope, active }: { scope: StoryReactionScope;
     return () => { ctrl.abort(); if (request.current === ctrl) request.current = null; };
   }, [active, owner, author, story, expiresAt]);
   async function toggle(kind: StoryReactionKind) {
-    if (!storyReactionBarEnabled || !state || !activeRef.current || invalid.current || busyKind || Date.parse(expiresAt) <= Date.now()) return;
+    if (!storyReactionBarEnabled || !state || !activeRef.current || invalid.current || busyKind || !storyReactionScopeUnexpired(expiresAt)) return;
     const ctrl = new AbortController(); request.current = ctrl; setBusyKind(kind); setStatus("");
     try {
       const reacted = await client.set(scopeRef.current, kind, !state[kind], ctrl.signal);
