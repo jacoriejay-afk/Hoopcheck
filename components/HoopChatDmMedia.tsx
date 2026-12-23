@@ -28,7 +28,8 @@ export function useDmTypingPresence({client,owner,threadId,active}:{client:Supab
  const [privacy,setPrivacy]=useState<DmPrivacy|null>(null),[peerState,setPeerState]=useState<DmPeerState|null>(null);
  const [peerTypingAt,setPeerTypingAt]=useState(0);
  const channelRef=useRef<ReturnType<SupabaseClient["channel"]>|null>(null),lastTypingSent=useRef(0),lastTouch=useRef(0);
- const privacyRef=useRef<DmPrivacy|null>(null);privacyRef.current=privacy;
+ const privacyRef=useRef<DmPrivacy|null>(null);
+ useEffect(()=>{privacyRef.current=privacy;},[privacy]);
  useEffect(()=>{
   if(!active)return;const controller=new AbortController();
   void api.privacyGet(controller.signal).then(value=>{if(!controller.signal.aborted)setPrivacy(value);}).catch(()=>{});
