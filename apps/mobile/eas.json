@@ -139,7 +139,8 @@
         "EXPO_PUBLIC_QA_TEST_SUPABASE_URL": "https://oibsppyngtbfaitlxlvl.supabase.co",
         "EXPO_PUBLIC_QA_TEST_API_URL": "https://hoopcheck-apple-sandbox-qa-03c7380a.vercel.app",
         "HOOPCHECK_APPROVED_APPLE_SANDBOX_PUBLISHABLE_SHA256": "6bddc368ee10eab0e1effc80aeafd4762b1385a9684276a68ef3d90c5da9de2b",
-        "HOOPCHECK_APPROVED_QA_OWNERS_SHA256": "f2b2c9764aa09824fd3a56a5b92d76a7fff50a7865cc0eefe860875b9a0d7406"
+        "HOOPCHECK_APPROVED_QA_OWNERS_SHA256": "f2b2c9764aa09824fd3a56a5b92d76a7fff50a7865cc0eefe860875b9a0d7406",
+        "EXPO_NO_CAPABILITY_SYNC": "1"
       },
       "ios": {
         "simulator": false
