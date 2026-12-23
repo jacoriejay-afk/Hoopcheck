@@ -15,7 +15,7 @@ module.exports = ({ config }) => {
       e.HOOPCHECK_APPLE_SANDBOX_DEVICE || e.VERCEL_ENV || e.VERCEL_TARGET_ENV ||
       (e.EAS_BUILD_PROFILE && e.EAS_BUILD_PROFILE !== expectedProfile) ||
       (e.EAS_BUILD && (e.EAS_BUILD !== "true" || e.EAS_BUILD_PROFILE !== expectedProfile || e.EAS_BUILD_PLATFORM !== "ios")) ||
-      e.SENTRY_DISABLE_AUTO_UPLOAD !== "true") throw Error("QA-only build profile required");
+      e.SENTRY_DISABLE_AUTO_UPLOAD !== "true" || e.EXPO_NO_CAPABILITY_SYNC !== "1") throw Error("QA-only build profile required");
   const unsigned = e.HOOPCHECK_QA_UNSIGNED_COMPILE === "true";
   if (unsigned && (e.GITHUB_ACTIONS !== "true" || e.GITHUB_REF !== "refs/heads/qa/apple-sandbox-isolated-20261223" || e.GITHUB_WORKFLOW !== "Unsigned iOS Native Verification" || e.EAS_BUILD || e.EAS_BUILD_PROFILE || e.EAS_BUILD_PLATFORM)) throw Error("Unsigned compile profile is confined");
   const key = e.EXPO_PUBLIC_QA_TEST_PUBLISHABLE_KEY ?? "";
@@ -38,7 +38,7 @@ module.exports = ({ config }) => {
     throw Error("Unrelated public feature flag prohibited");
   if(config.ios?.bundleIdentifier!=="online.hoopcheck.app") throw Error("Registered Apple bundle required");
   return {...config,name:"HoopCheck Apple Sandbox QA",scheme:undefined,
-    ios:{...config.ios,associatedDomains:[],usesAppleSignIn:false,buildNumber:"31.1",
+    ios:{...config.ios,associatedDomains:[],usesAppleSignIn:false,entitlements:{},buildNumber:"31.1",
       infoPlist:{HoopcheckAppleSandboxDeviceQA:true,ITSAppUsesNonExemptEncryption:false}},
     updates:{enabled:false},plugins:["./qa/without-url-schemes.js"],experiments:{},
     extra:{eas:config.extra?.eas}};
