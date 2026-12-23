@@ -555,9 +555,17 @@ BEGIN
 END $f$;
 
 DO $realtime$
+DECLARE rls_on boolean;
 BEGIN
  IF to_regclass('realtime.messages') IS NOT NULL THEN
-  EXECUTE 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY';
+  -- On Supabase, realtime.messages is owned by supabase_realtime_admin and
+  -- already has RLS enabled; the ALTER below requires table ownership and
+  -- fails 42501 there. Only enable RLS when it is currently disabled.
+  SELECT relrowsecurity INTO rls_on FROM pg_class
+   WHERE oid = 'realtime.messages'::regclass;
+  IF NOT coalesce(rls_on, false) THEN
+   EXECUTE 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY';
+  END IF;
   IF NOT EXISTS (SELECT FROM pg_policies
                  WHERE schemaname = 'realtime'
                    AND tablename = 'messages'
