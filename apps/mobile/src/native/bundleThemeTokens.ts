@@ -36,7 +36,7 @@ export const bundleThemeTokens = {
     "--surface": "rgba(255,255,255,.62)",
     "--surface2": "rgba(255,255,255,.48)",
     "--ink": "#24221d",
-    "--muted": "#6e6759",
+    "--muted": "#5f584a",
     "--line": "rgba(32,29,24,.26)",
     "--tabbg": "rgba(240,236,228,.9)",
     "--teximg-op": ".5"

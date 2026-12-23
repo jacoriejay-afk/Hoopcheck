@@ -3,6 +3,7 @@ import {pathToFileURL} from "node:url";
 import {runReviewedDirectReel} from "../lib/hoopreels/direct-reviewed-worker.mjs";
 import {runReviewedDirectMuxCleanup} from "../lib/hoopreels/direct-reviewed-mux-cleanup.mjs";
 import {isolatedProjectOrigin,isolatedWorkerBindingMatches} from "../lib/server/isolated-worker-project.mjs";
+import {productionProjectOrigin} from "../lib/server/production-worker-project.mjs";
 import {createReviewedReelProvider,downloadReviewedReel,runReviewedReelUpload,advanceReviewedReelModeration} from "../lib/hoopreels/reviewed-media-worker.mjs";
 export async function run({env=process.env,mode,postId,createClient,providerFactory=createReviewedReelProvider}={}){
  if(mode==="direct-cleanup")return runReviewedDirectMuxCleanup({env,reelId:postId,createClient});
@@ -18,6 +19,15 @@ export async function run({env=process.env,mode,postId,createClient,providerFact
  const autoSetting=env.HOOPREELS_ISOLATED_AUTO_PUBLISH;
  const allowAutomation=autoSetting==="true";
  if(origin==="https://vcprqpjkyubzzcjatdpx.supabase.co"||origin==="https://vcprqpjkyubzzcjatdpx.supabase.co/")throw Error("Retired isolated project");
+ // This generic runner predates the production gate set and cannot enforce
+ // it: it has no production preflight or budget-approval gate, no
+ // application-level spend cap or reservation, no pilot fence and no
+ // production Mux identity proof. Pointed at the production origin with
+ // only the two flags above it would process production Reels around
+ // every one of those controls, so the production origin is refused here
+ // outright. Production processing runs only through
+ // scripts/run-production-reel-worker.mjs (the production-pinned worker).
+ if(origin===productionProjectOrigin||origin===productionProjectOrigin+"/")throw Error("Production Reel processing runs only through the production worker");
  if(allowAutomation&&origin!==isolatedProjectOrigin)throw Error("Automation is limited to the isolated project");
  const isolatedAck=env.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF;
  if(origin===isolatedProjectOrigin && !isolatedWorkerBindingMatches(origin,isolatedAck,key))throw Error("Isolated worker binding not accepted");
