@@ -15,7 +15,7 @@ on:
         type: choice
         options: [preflight, deliver]
   schedule:
-    - cron: '13,43 * * * *'
+    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
 permissions:
   contents: read
 concurrency:
