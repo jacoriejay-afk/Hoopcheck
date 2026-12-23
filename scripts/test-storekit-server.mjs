@@ -30,6 +30,37 @@ test('Apple configuration fails closed and Sandbox cannot target production data
  assert.equal(proofs.appleConfiguration(valid).environment,'Sandbox');
  for(const extra of [{VERCEL_ENV:'production'},{NEXT_PUBLIC_SUPABASE_URL:'https://ucbdceaieyenljcwlhnj.supabase.co'},{APPLE_IAP_ENVIRONMENT:'Xcode'},{APPLE_IAP_PRIVATE_KEY:'invalid'}])assert.throws(()=>proofs.appleConfiguration({...valid,...extra}));
 });
+test('Apple PKCS8 normalization accepts only equivalent complete P-256 key encodings',()=>{
+ const key=generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey;
+ const pem=key.export({format:'pem',type:'pkcs8'}).toString();
+ const der=key.export({format:'der',type:'pkcs8'});
+ const body=der.toString('base64');
+ const wrap=value=>'-----BEGIN PRIVATE KEY-----\n'+value+'\n-----END PRIVATE KEY-----\n';
+ const good=[
+  ['normal',pem],['trim',pem.trim()],['BOM','\uFEFF'+pem],['CRLF',pem.replace(/\n/g,'\r\n')],
+  ['esc LF',pem.replace(/\n/g,'\\n')],['esc CRLF',pem.replace(/\n/g,'\\r\\n')],
+  ['JSON string',JSON.stringify(pem)],['paired quotes','"'+pem+'"'],
+  ['flattened envelope','-----BEGIN PRIVATE KEY-----'+body+'-----END PRIVATE KEY-----'],
+  ['indentation',wrap(body.replace(/.{1,16}/g,'  test('actual Apple verifier\t\n'))],
+ ];
+ for(const [name,value] of good)assert.ok(proofs.normalizeApplePrivateKey(value)===pem,name);
+ const nonCanonical=(body.endsWith('==')?body.slice(0,-3)+'B==':body.endsWith('=')?body.slice(0,-2)+'B=':body+'=');
+ const bad=[
+  ['missing',undefined,'apple_private_key_missing'],
+  ['overbound','A'.repeat(8193),'apple_private_key_format'],
+  ['single quote boundary','"'+pem,'apple_private_key_wrapper'],
+  ['filename','SubscriptionKey_fixture.p8','apple_private_key_pem_boundary'],
+  ['body only',body,'apple_private_key_pem_boundary'],
+  ['missing trailer',pem.replace('-----END PRIVATE KEY-----',''),'apple_private_key_pem_boundary'],
+  ['arbitrary trailer',pem+'not a key','apple_private_key_pem_boundary'],
+  ['two keys',pem+pem,'apple_private_key_body'],
+  ['noncanonical padding',wrap(nonCanonical),'apple_private_key_body'],
+  ['DER trailing byte',wrap(Buffer.concat([der,Buffer.from([0])]).toString('base64')),'apple_private_key_body'],
+  ['wrong curve',generateKeyPairSync('ec',{namedCurve:'secp384r1'}).privateKey.export({format:'pem',type:'pkcs8'}).toString(),'apple_private_key_curve'],
+  ['SEC1 envelope disguised',wrap(key.export({format:'der',type:'sec1'}).toString('base64')),'apple_private_key_parse'],
+ ];
+ for(const [name,value,code] of bad)assert.throws(()=>proofs.normalizeApplePrivateKey(value),error=>error instanceof proofs.ApplePrivateKeyError&&error.code===code&&error.message===code,name);
+});
 test('actual Apple verifier rejects a fabricated proof despite plausible decoded claims',async()=>{
  const {privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});const config={environment:'Sandbox',keyID:'TESTKEY001',issuerID:owner,key:privateKey.export({format:'pem',type:'pkcs8'}).toString()};
  assert.equal(proofs.appleTrustRoots().length,3);const provider=proofs.appleServices(config);const forged=Buffer.from('{"alg":"ES256","x5c":[]}').toString('base64url')+'.'+Buffer.from(JSON.stringify(transaction())).toString('base64url')+'.'+Buffer.alloc(64).toString('base64url');
