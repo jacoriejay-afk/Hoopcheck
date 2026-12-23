@@ -68,6 +68,9 @@
         "applinks:hoopcheck.online"
       ],
       "usesAppleSignIn": true,
+    "entitlements": {
+      "aps-environment": "production"
+    },
       "infoPlist": {
         "NSPhotoLibraryAddUsageDescription": "Allow HoopCheck to add photos to your library when you choose to save them."
       }
