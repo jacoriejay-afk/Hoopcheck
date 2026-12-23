@@ -66,12 +66,11 @@ jobs:
               const admin=claim(env.TEST_SERVICE);
               if(admin.ref!==expectedRef || admin.role!=='service_role') fail();
             } else if(!/^sb_secret_[A-Za-z0-9_-]+$/.test(env.TEST_SERVICE)) fail();
-            phase='QA A password policy guard';
-            if(!users[0].password || Buffer.byteLength(users[0].password)<12 || Buffer.byteLength(users[0].password)>72) fail();
-            phase='QA B password policy guard';
-            if(!users[1].password || Buffer.byteLength(users[1].password)<12 || Buffer.byteLength(users[1].password)>72) fail();
-            phase='distinct QA passwords guard';
-            if(users[0].password===users[1].password) fail();
+            const passwordFailures=[];
+            if(!users[0].password || Buffer.byteLength(users[0].password)<12 || Buffer.byteLength(users[0].password)>72) passwordFailures.push('A policy');
+            if(!users[1].password || Buffer.byteLength(users[1].password)<12 || Buffer.byteLength(users[1].password)>72) passwordFailures.push('B policy');
+            if(users[0].password===users[1].password) passwordFailures.push('distinctness');
+            if(passwordFailures.length) { phase='password guards: '+passwordFailures.join(', '); fail(); }
             phase='exact owner preflight';
             for(const u of users) {
               const before=await request('/auth/v1/admin/users/'+u.id);
