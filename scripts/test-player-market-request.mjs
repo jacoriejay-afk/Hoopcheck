@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
 import {parseMarketOperation,marketRoleAllows,marketMutationSucceeded} from "../lib/player-market-request.mjs";
 const id="00000000-0000-4000-8000-000000000001";
 const draft={action:"draft_job",teamId:id,title:"Point guard",position:"PG",description:"Fixture",deadline:"2027-01-01T00:00:00Z"};
@@ -60,7 +62,10 @@ test("division operations are explicitly versioned and retain existing role/posi
  for(const role of ["fan","admin",null,undefined])assert.equal(marketRoleAllows(role,"discover_division"),false);
 });
 test("all 19 supported locales have four distinct explicit division labels",async()=>{
- const {marketDivisionLabel}=await import("../lib/player-market/market-division-copy.ts");
+ const source=readFileSync(new URL("../lib/player-market/market-division-copy.ts",import.meta.url),"utf8");
+ const compiled=ts.transpileModule(source,{fileName:"market-division-copy.ts",reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.ES2022,target:ts.ScriptTarget.ES2022}});
+ assert.deepEqual(compiled.diagnostics,[]);
+ const {marketDivisionLabel}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
  for(const locale of ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"]){
   const labels=["all","mens","womens",null].map(v=>marketDivisionLabel(locale,v));
   assert.equal(new Set(labels).size,4);assert.ok(labels.every(x=>typeof x==="string"&&x.trim().length));
