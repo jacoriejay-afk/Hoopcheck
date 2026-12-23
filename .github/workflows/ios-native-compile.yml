@@ -7,6 +7,10 @@ on:
         description: Exact reviewed isolated Apple QA commit
         required: true
         type: string
+      metadata_only:
+        description: Recheck only corrected native metadata after prior successful compile
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -53,8 +57,10 @@ jobs:
           xcodebuild -version
           npm ci --no-audit
       - name: Typecheck the isolated entry and native bridge
+        if: ${{ !inputs.metadata_only }}
         run: npm run typecheck
       - name: Verify actual isolated Metro bundle using synthetic keys
+        if: ${{ !inputs.metadata_only }}
         run: |
           npx --no-install expo export --platform ios --no-bytecode --output-dir /tmp/apple-qa-metro
           python3 - <<'PY'
@@ -72,8 +78,29 @@ jobs:
       - name: Generate native QA simulator project without signing
         run: |
           npx --no-install expo prebuild --clean --platform ios --no-install
-          pod install --project-directory=ios
+          if [ '${{ inputs.metadata_only }}' != 'true' ]; then pod install --project-directory=ios; fi
+      - name: Verify corrected generated QA metadata
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          roots=list(Path('ios').glob('*/Info.plist'))
+          roots=[p for p in roots if plistlib.loads(p.read_bytes()).get('HoopcheckAppleSandboxDeviceQA') is True]
+          assert len(roots)==1, 'Expected one QA native Info.plist'
+          info=plistlib.loads(roots[0].read_bytes())
+          assert not info.get('CFBundleURLTypes'), 'QA app unexpectedly has URL scheme'
+          for path in Path('ios').glob('*/*.entitlements'):
+            ent=plistlib.loads(path.read_bytes())
+            assert not ent.get('com.apple.developer.associated-domains')
+            assert not ent.get('com.apple.developer.applesignin')
+          for path in Path('ios').glob('*/Supporting/Expo.plist'):
+            ex=plistlib.loads(path.read_bytes())
+            assert ex.get('EXUpdatesEnabled') is False
+            assert not ex.get('EXUpdatesURL')
+          print('isolated_qa_generated_metadata_verified')
+          PY
       - name: Compile exactly one generated QA app scheme
+        if: ${{ !inputs.metadata_only }}
         run: |
           set -eu
           workspace=$(python3 -c 'from pathlib import Path; p=list(Path("ios").glob("*.xcworkspace")); assert len(p)==1; print(p[0])')
@@ -81,6 +108,7 @@ jobs:
           scheme=$(python3 -c 'import json; s=json.load(open("/tmp/apple-qa-schemes.json"))["workspace"]["schemes"]; p=[x for x in s if x.replace(" ","")=="HoopCheckAppleSandboxQA"]; assert len(p)==1; print(p[0])')
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/apple-qa-derived CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
       - name: Verify actual compiled Info.plist and generated entitlements
+        if: ${{ !inputs.metadata_only }}
         run: |
           python3 - <<'PY'
           import plistlib
