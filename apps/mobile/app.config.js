@@ -11,7 +11,7 @@ module.exports = ({ config }) => {
   // Local EAS config inspection has no worker metadata. Hosted workers MUST
   // also identify the exact profile/platform; normal builds from this checkout fail.
   if (e.HOOPCHECK_APPLE_SANDBOX_EAS !== "true" ||
-      e.HOOPCHECK_APPLE_SANDBOX_QA_PROFILE !== expectedProfile ||
+      e.HOOPCHECK_APPLE_SANDBOX_QA_PROFILE !== expectedProfile || e.HOOPCHECK_APPLE_QA_TESTFLIGHT_INTERNAL_ONLY !== "true" ||
       e.HOOPCHECK_APPLE_SANDBOX_DEVICE || e.VERCEL_ENV || e.VERCEL_TARGET_ENV ||
       (e.EAS_BUILD_PROFILE && e.EAS_BUILD_PROFILE !== expectedProfile) ||
       (e.EAS_BUILD && (e.EAS_BUILD !== "true" || e.EAS_BUILD_PROFILE !== expectedProfile || e.EAS_BUILD_PLATFORM !== "ios")) ||
@@ -38,7 +38,7 @@ module.exports = ({ config }) => {
     throw Error("Unrelated public feature flag prohibited");
   if(config.ios?.bundleIdentifier!=="online.hoopcheck.app") throw Error("Registered Apple bundle required");
   return {...config,name:"HoopCheck Apple Sandbox QA",scheme:undefined,
-    ios:{...config.ios,associatedDomains:[],usesAppleSignIn:false,entitlements:{},buildNumber:"31.1",
+    ios:{...config.ios,associatedDomains:[],usesAppleSignIn:false,entitlements:{},buildNumber:"31.2",
       infoPlist:{HoopcheckAppleSandboxDeviceQA:true,ITSAppUsesNonExemptEncryption:false}},
     updates:{enabled:false},plugins:["./qa/without-url-schemes.js"],experiments:{},
     extra:{eas:config.extra?.eas}};
