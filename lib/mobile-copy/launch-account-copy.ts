@@ -10,7 +10,8 @@ export const launchAccountCopy={
     "resendReset": "Resend reset link",
     "or": "or",
     "trial": "7 days free, then {price} every {period}.",
-    "regular": "{price} every {period}. No free trial."
+    "regular": "{price} every {period}. No free trial.",
+    "appleRenewal": "Payment is charged to your Apple account. The subscription renews automatically unless cancelled at least 24 hours before the current period ends. Manage or cancel in Apple subscriptions."
   },
   "es": {
     "access": "Acceder a mis datos",
@@ -22,7 +23,8 @@ export const launchAccountCopy={
     "resendReset": "Reenviar enlace",
     "or": "o",
     "trial": "7 días gratis, después {price} cada {period}.",
-    "regular": "{price} cada {period}. Sin prueba gratuita."
+    "regular": "{price} cada {period}. Sin prueba gratuita.",
+    "appleRenewal": "El pago se cobra a tu cuenta de Apple. La suscripción se renueva automáticamente a menos que la canceles al menos 24 horas antes de que finalice el período actual. Gestiona o cancela en Suscripciones de Apple."
   },
   "fr": {
     "access": "Accéder à mes données",
@@ -34,7 +36,8 @@ export const launchAccountCopy={
     "resendReset": "Renvoyer le lien",
     "or": "ou",
     "trial": "7 jours gratuits, puis {price} tous les {period}.",
-    "regular": "{price} tous les {period}. Sans essai gratuit."
+    "regular": "{price} tous les {period}. Sans essai gratuit.",
+    "appleRenewal": "Le paiement est débité de votre compte Apple. L’abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période actuelle. Gérez ou résiliez dans les abonnements Apple."
   },
   "de": {
     "access": "Auf meine Daten zugreifen",
@@ -46,7 +49,8 @@ export const launchAccountCopy={
     "resendReset": "Link erneut senden",
     "or": "oder",
     "trial": "7 Tage kostenlos, danach {price} pro {period}.",
-    "regular": "{price} pro {period}. Kein kostenloser Testzeitraum."
+    "regular": "{price} pro {period}. Kein kostenloser Testzeitraum.",
+    "appleRenewal": "Die Zahlung wird deinem Apple-Konto belastet. Das Abonnement verlängert sich automatisch, sofern es nicht mindestens 24 Stunden vor Ablauf des aktuellen Zeitraums gekündigt wird. Verwalte oder kündige es in den Apple-Abonnements."
   },
   "tr": {
     "access": "Verilerime eriş",
@@ -58,7 +62,8 @@ export const launchAccountCopy={
     "resendReset": "Bağlantıyı tekrar gönder",
     "or": "veya",
     "trial": "7 gün ücretsiz, ardından {period} başına {price}.",
-    "regular": "{period} başına {price}. Ücretsiz deneme yok."
+    "regular": "{period} başına {price}. Ücretsiz deneme yok.",
+    "appleRenewal": "Ödeme Apple hesabınızdan alınır. Abonelik, mevcut dönem bitmeden en az 24 saat önce iptal edilmezse otomatik yenilenir. Apple aboneliklerinden yönetin veya iptal edin."
   },
   "pt": {
     "access": "Aceder aos meus dados",
@@ -70,7 +75,8 @@ export const launchAccountCopy={
     "resendReset": "Reenviar ligação",
     "or": "ou",
     "trial": "7 dias grátis, depois {price} por {period}.",
-    "regular": "{price} por {period}. Sem período experimental gratuito."
+    "regular": "{price} por {period}. Sem período experimental gratuito.",
+    "appleRenewal": "O pagamento é cobrado na sua conta Apple. A assinatura renova-se automaticamente, salvo cancelamento pelo menos 24 horas antes do fim do período atual. Faça a gestão ou cancele nas assinaturas Apple."
   },
   "it": {
     "access": "Accedi ai miei dati",
@@ -82,7 +88,8 @@ export const launchAccountCopy={
     "resendReset": "Invia di nuovo il link",
     "or": "o",
     "trial": "7 giorni gratis, poi {price} ogni {period}.",
-    "regular": "{price} ogni {period}. Nessuna prova gratuita."
+    "regular": "{price} ogni {period}. Nessuna prova gratuita.",
+    "appleRenewal": "Il pagamento viene addebitato sul tuo account Apple. L’abbonamento si rinnova automaticamente se non lo annulli almeno 24 ore prima della fine del periodo in corso. Gestiscilo o annullalo negli abbonamenti Apple."
   },
   "el": {
     "access": "Πρόσβαση στα δεδομένα μου",
@@ -94,7 +101,8 @@ export const launchAccountCopy={
     "resendReset": "Επανάληψη αποστολής",
     "or": "ή",
     "trial": "7 ημέρες δωρεάν, μετά {price} ανά {period}.",
-    "regular": "{price} ανά {period}. Χωρίς δωρεάν δοκιμή."
+    "regular": "{price} ανά {period}. Χωρίς δωρεάν δοκιμή.",
+    "appleRenewal": "Η πληρωμή χρεώνεται στον λογαριασμό Apple σας. Η συνδρομή ανανεώνεται αυτόματα εκτός αν ακυρωθεί τουλάχιστον 24 ώρες πριν από τη λήξη της τρέχουσας περιόδου. Διαχείριση ή ακύρωση στις συνδρομές Apple."
   },
   "ar": {
     "access": "الوصول إلى بياناتي",
@@ -106,7 +114,8 @@ export const launchAccountCopy={
     "resendReset": "إعادة إرسال الرابط",
     "or": "أو",
     "trial": "7 أيام مجانًا، ثم {price} لكل {period}.",
-    "regular": "{price} لكل {period}. لا توجد فترة تجريبية مجانية."
+    "regular": "{price} لكل {period}. لا توجد فترة تجريبية مجانية.",
+    "appleRenewal": "يُخصم المبلغ من حساب Apple الخاص بك. يتجدد الاشتراك تلقائيًا ما لم تلغه قبل نهاية الفترة الحالية بـ24 ساعة على الأقل. يمكنك الإدارة أو الإلغاء من اشتراكات Apple."
   },
   "ru": {
     "access": "Доступ к моим данным",
@@ -118,7 +127,8 @@ export const launchAccountCopy={
     "resendReset": "Отправить ссылку повторно",
     "or": "или",
     "trial": "7 дней бесплатно, затем {price} за {period}.",
-    "regular": "{price} за {period}. Без бесплатного пробного периода."
+    "regular": "{price} за {period}. Без бесплатного пробного периода.",
+    "appleRenewal": "Оплата списывается с вашего аккаунта Apple. Подписка продлевается автоматически, если её не отменить минимум за 24 часа до окончания текущего периода. Управляйте подпиской или отменяйте её в подписках Apple."
   },
   "az": {
     "access": "Məlumatlarıma giriş",
@@ -130,7 +140,8 @@ export const launchAccountCopy={
     "resendReset": "Keçidi yenidən göndər",
     "or": "və ya",
     "trial": "7 gün pulsuz, sonra hər {period} üçün {price}.",
-    "regular": "Hər {period} üçün {price}. Pulsuz sınaq yoxdur."
+    "regular": "Hər {period} üçün {price}. Pulsuz sınaq yoxdur.",
+    "appleRenewal": "Ödəniş Apple hesabınızdan tutulur. Abunə cari müddətin bitməsindən ən azı 24 saat əvvəl ləğv edilmədikdə avtomatik yenilənir. Apple abunəliklərində idarə edin və ya ləğv edin."
   },
   "pl": {
     "access": "Dostęp do moich danych",
@@ -142,7 +153,8 @@ export const launchAccountCopy={
     "resendReset": "Wyślij link ponownie",
     "or": "lub",
     "trial": "7 dni bezpłatnie, następnie {price} za {period}.",
-    "regular": "{price} za {period}. Brak bezpłatnego okresu próbnego."
+    "regular": "{price} za {period}. Brak bezpłatnego okresu próbnego.",
+    "appleRenewal": "Płatność jest pobierana z konta Apple. Subskrypcja odnawia się automatycznie, chyba że anulujesz ją co najmniej 24 godziny przed końcem bieżącego okresu. Zarządzaj lub anuluj w subskrypcjach Apple."
   },
   "zh": {
     "access": "访问我的数据",
@@ -154,7 +166,8 @@ export const launchAccountCopy={
     "resendReset": "重新发送链接",
     "or": "或",
     "trial": "免费试用7天，之后每{period}收费{price}。",
-    "regular": "每{period}收费{price}。无免费试用。"
+    "regular": "每{period}收费{price}。无免费试用。",
+    "appleRenewal": "费用将从您的 Apple 账户扣除。除非在当前周期结束前至少24小时取消，否则订阅将自动续订。请在 Apple 订阅中管理或取消。"
   },
   "ja": {
     "access": "自分のデータにアクセス",
@@ -166,7 +179,8 @@ export const launchAccountCopy={
     "resendReset": "リンクを再送信",
     "or": "または",
     "trial": "7日間無料、その後{period}ごとに{price}。",
-    "regular": "{period}ごとに{price}。無料トライアルなし。"
+    "regular": "{period}ごとに{price}。無料トライアルなし。",
+    "appleRenewal": "料金はAppleアカウントに請求されます。現在の期間終了の24時間以上前に解約しない限り、サブスクリプションは自動更新されます。Appleのサブスクリプションで管理または解約してください。"
   },
   "sr": {
     "access": "Pristup mojim podacima",
@@ -178,7 +192,8 @@ export const launchAccountCopy={
     "resendReset": "Pošalji vezu ponovo",
     "or": "ili",
     "trial": "7 dana besplatno, zatim {price} za {period}.",
-    "regular": "{price} za {period}. Bez besplatnog probnog perioda."
+    "regular": "{price} za {period}. Bez besplatnog probnog perioda.",
+    "appleRenewal": "Plaćanje se naplaćuje sa vašeg Apple naloga. Pretplata se automatski obnavlja osim ako je otkažete najmanje 24 sata pre isteka tekućeg perioda. Upravljajte pretplatom ili je otkažite u Apple pretplatama."
   },
   "fi": {
     "access": "Tarkastele tietojani",
@@ -190,7 +205,8 @@ export const launchAccountCopy={
     "resendReset": "Lähetä linkki uudelleen",
     "or": "tai",
     "trial": "7 päivää maksutta, sitten {price} / {period}.",
-    "regular": "{price} / {period}. Ei maksutonta kokeilua."
+    "regular": "{price} / {period}. Ei maksutonta kokeilua.",
+    "appleRenewal": "Maksu veloitetaan Apple-tililtäsi. Tilaus uusiutuu automaattisesti, ellei sitä peruuteta vähintään 24 tuntia ennen nykyisen jakson päättymistä. Hallinnoi tai peruuta Apple-tilauksissa."
   },
   "he": {
     "access": "גישה לנתונים שלי",
@@ -202,7 +218,8 @@ export const launchAccountCopy={
     "resendReset": "שליחת הקישור מחדש",
     "or": "או",
     "trial": "7 ימים בחינם, ולאחר מכן {price} לכל {period}.",
-    "regular": "{price} לכל {period}. ללא ניסיון חינם."
+    "regular": "{price} לכל {period}. ללא ניסיון חינם.",
+    "appleRenewal": "התשלום מחויב בחשבון Apple שלך. המינוי מתחדש אוטומטית אלא אם הוא מבוטל לפחות 24 שעות לפני תום התקופה הנוכחית. ניתן לנהל או לבטל במינויים של Apple."
   },
   "lt": {
     "access": "Pasiekti mano duomenis",
@@ -214,7 +231,8 @@ export const launchAccountCopy={
     "resendReset": "Siųsti nuorodą dar kartą",
     "or": "arba",
     "trial": "7 dienos nemokamai, vėliau {price} už {period}.",
-    "regular": "{price} už {period}. Nemokamo bandomojo laikotarpio nėra."
+    "regular": "{price} už {period}. Nemokamo bandomojo laikotarpio nėra.",
+    "appleRenewal": "Mokestis nuskaitomas iš jūsų Apple paskyros. Prenumerata atnaujinama automatiškai, jei jos neatšauksite likus bent 24 valandoms iki dabartinio laikotarpio pabaigos. Tvarkykite arba atšaukite Apple prenumeratose."
   },
   "uk": {
     "access": "Доступ до моїх даних",
@@ -226,7 +244,8 @@ export const launchAccountCopy={
     "resendReset": "Надіслати посилання повторно",
     "or": "або",
     "trial": "7 днів безплатно, потім {price} за {period}.",
-    "regular": "{price} за {period}. Без безплатного пробного періоду."
+    "regular": "{price} за {period}. Без безплатного пробного періоду.",
+    "appleRenewal": "Оплата списується з вашого облікового запису Apple. Передплата поновлюється автоматично, якщо її не скасувати щонайменше за 24 години до завершення поточного періоду. Керуйте або скасовуйте її в передплатах Apple."
   }
 } as const;
 export type LaunchAccountKey=keyof typeof launchAccountCopy.en;
