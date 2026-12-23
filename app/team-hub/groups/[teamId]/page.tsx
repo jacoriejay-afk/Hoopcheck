@@ -191,7 +191,7 @@ export default function TeamFanGroupPage() {
         const result = await supabase.rpc("get_team_fan_group_summary", { p_team_id: teamId }).setHeader("Authorization", bearer).abortSignal(controller.signal);
         const { data: { session: latest } } = await supabase.auth.getSession();
         if (!active || controller.signal.aborted || requestVersion.current !== version ||
-            latest?.user.id !== countOwner || latest.access_token !== session.access_token || document.visibilityState !== "visible") return;
+            !latest || latest.user.id !== countOwner || latest.access_token !== session.access_token || document.visibilityState !== "visible") return;
         const row = Array.isArray(result.data) ? result.data[0] : result.data;
         const count = result.error ? null : verifiedGroupCount(row?.member_count);
         setSummary(previous => previous ? { ...previous, member_count: count } : previous);
