@@ -48,3 +48,22 @@ test("recruiter publish opt-in is recruiter-only and explicit",()=>{
  assert.equal(marketMutationSucceeded("set_publish_opt_in",true),false);
  assert.equal(marketMutationSucceeded("set_publish_opt_in",undefined),false);
 });
+
+test("division operations are explicitly versioned and retain existing role/position/offset boundaries",()=>{
+ const legacy={action:"discover",position:"PG",region:"Europe",offset:24};
+ const women={...legacy,action:"discover_division",division:"womens"};
+ assert.deepEqual(parseMarketOperation(legacy),legacy);
+ assert.deepEqual(parseMarketOperation(women),women);
+ for(const division of ["all","mens","womens"])assert.deepEqual(parseMarketOperation({action:"jobs_division",position:"PG",offset:0,division}),{action:"jobs_division",position:"PG",offset:0,division});
+ for(const op of [{...legacy,division:"womens"},{...women,division:"female"},{...women,division:null},{...women,userId:id},{...women,offset:10001}])assert.equal(parseMarketOperation(op),null);
+ for(const role of ["player","coach","agent","scout","manager"])assert.ok(marketRoleAllows(role,"discover_division")&&marketRoleAllows(role,"jobs_division"));
+ for(const role of ["fan","admin",null,undefined])assert.equal(marketRoleAllows(role,"discover_division"),false);
+});
+test("all 19 supported locales have four distinct explicit division labels",async()=>{
+ const {marketDivisionLabel}=await import("../lib/player-market/market-division-copy.ts");
+ for(const locale of ["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"]){
+  const labels=["all","mens","womens",null].map(v=>marketDivisionLabel(locale,v));
+  assert.equal(new Set(labels).size,4);assert.ok(labels.every(x=>typeof x==="string"&&x.trim().length));
+  if(locale!=="en")assert.notEqual(labels[3],marketDivisionLabel("en",null));
+ }
+});

@@ -80,6 +80,7 @@ export async function POST(request:Request){
   execute:async (jwt:string,operation:unknown)=>{
    const current=await authorize(jwt);
    if(signal.aborted||!state.initiating||!current||current.owner!==state.initiating.owner||current.role!==state.initiating.role)return {data:null,error:"Authorization changed"};
+   if(operation&&typeof operation==="object"&&"action" in operation&&["discover_division","jobs_division"].includes(String(operation.action))&&process.env.PLAYER_MARKET_DIVISIONS_ENABLED!=="true")return {data:null,error:"Division filtering unavailable"};
    return client.rpc("player_market_execute",{p_operation:operation});
   },
   confirmScoutRead:async(jwt:string)=>{
