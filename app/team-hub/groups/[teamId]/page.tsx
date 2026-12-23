@@ -1,4 +1,5 @@
 "use client";
+import { verifiedGroupCount } from "../../../../apps/mobile/src/native/clubGroups";
 /* eslint-disable @next/next/no-img-element */
 
 import {fanGroupStarters,fanGroupStarterDraft} from "../../../../lib/social/fan-group-starters";
@@ -18,7 +19,7 @@ import { useCommentChecks } from "../../../../apps/mobile/src/native/commentActi
 
 const commentActionsEnabled = process.env.NEXT_PUBLIC_HOOPCHECK_COMMENT_ACTIONS === "true";
 
-type Summary = { group_name: string; member_count: number; join_mode: "open" | "approval"; is_member: boolean; has_pending_request: boolean };
+type Summary = { group_name: string; member_count: number | null; join_mode: "open" | "approval"; is_member: boolean; has_pending_request: boolean };
 type GroupPost = { id: string; team_id: string; author_id: string; body: string; image_url: string | null; image_src?: string | null; is_pinned: boolean; created_at: string; profiles?: { display_name: string | null; avatar_url: string | null } | null };
 type GroupComment = { id: string; post_id: string; author_id: string; body: string; created_at: string; profiles?: { display_name: string | null } | null };
 type Member = { user_id: string; joined_at: string; moderator_type?: string | null; display_name?: string | null };
@@ -106,7 +107,7 @@ export default function TeamFanGroupPage() {
     setTeamBasketballSide(team?.basketball_type === "womens" ? "womens" : "mens");
     setIsFan(profile?.account_type === "fan");
     const row = Array.isArray(summaryRows) ? summaryRows[0] : summaryRows;
-    setSummary(row ? { ...row, is_member: !ownMembershipError && Boolean(ownMembership), member_count: Math.max(Number(row.member_count || 0), ownMembership ? 1 : 0) } : null);
+    setSummary(row ? { ...row, is_member: !ownMembershipError && Boolean(ownMembership), member_count: verifiedGroupCount(row.member_count) } : null);
     if (ownMembershipError) setMessage("Could not verify your group membership. Please refresh and try again.");
     if (profile?.account_type !== "fan" && !moderator) { router.replace((team?.basketball_type === "womens" ? "/womens/" : "/teams/") + teamId); return; }
     setIsModerator(moderator);
@@ -171,6 +172,42 @@ export default function TeamFanGroupPage() {
     };
   }, [clearGroup, load]);
 
+  // Refresh only the authoritative aggregate while this same account is visible.
+  const countOwner = typeof user?.id === "string" ? user.id : "";
+  useEffect(() => {
+    if (!countOwner || !teamId) return;
+    let active = true;
+    let request: AbortController | null = null;
+    const refreshCount = async () => {
+      if (!active || document.visibilityState !== "visible" || request) return;
+      const version = requestVersion.current;
+      const controller = new AbortController();
+      request = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 12000);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token || session.user.id !== countOwner || !active || controller.signal.aborted) return;
+        const bearer = "Bearer " + session.access_token;
+        const result = await supabase.rpc("get_team_fan_group_summary", { p_team_id: teamId }).setHeader("Authorization", bearer).abortSignal(controller.signal);
+        const { data: { session: latest } } = await supabase.auth.getSession();
+        if (!active || controller.signal.aborted || requestVersion.current !== version ||
+            !latest || latest.user.id !== countOwner || latest.access_token !== session.access_token || document.visibilityState !== "visible") return;
+        const row = Array.isArray(result.data) ? result.data[0] : result.data;
+        const count = result.error ? null : verifiedGroupCount(row?.member_count);
+        setSummary(previous => previous ? { ...previous, member_count: count } : previous);
+      } catch {
+        if (active && !controller.signal.aborted && requestVersion.current === version) setSummary(previous => previous ? { ...previous, member_count: null } : previous);
+      } finally { window.clearTimeout(timeout); if (request === controller) request = null; }
+    };
+    const visibility = () => {
+      if (document.visibilityState !== "visible") { request?.abort(); return; }
+      void refreshCount();
+    };
+    const timer = window.setInterval(() => void refreshCount(), 30000);
+    document.addEventListener("visibilitychange", visibility);
+    return () => { active = false; request?.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", visibility); };
+  }, [countOwner, teamId]);
+
   async function act(action: string, values: Record<string, string> = {}, image?: File | null) {
     if (!user) return;
     setBusy(true); setMessage("");
@@ -186,13 +223,9 @@ export default function TeamFanGroupPage() {
       setMessage(result.message || (response.ok && result.ok ? action === "join" ? "You joined the Fan Group." : action === "leave" ? "You left the Fan Group." : "Saved." : "That action could not be completed."));
       if (response.ok && result.ok) {
         if (action === "join" || action === "leave") {
-          const joined = action === "join";
-          setSummary(current => current ? {
-            ...current,
-            is_member: joined,
-            member_count: Math.max(0, Number(current.member_count || 0) + (joined ? (current.is_member ? 0 : 1) : (current.is_member ? -1 : 0)))
-          } : current);
-          if (!joined) { setPosts([]); setComments({}); }
+          // The mutation can be idempotent. Never infer a new aggregate count from it.
+          setSummary(current => current ? { ...current, member_count: null, is_member: action === "leave" ? false : current.is_member } : current);
+          if (action === "leave") { setPosts([]); setComments({}); }
         }
         await load();
       }
@@ -229,7 +262,7 @@ export default function TeamFanGroupPage() {
         <p className="eyebrow">FAN HQ · OFFICIAL COMMUNITY</p>
         <h1 id="fan-home-court-title">{summary.group_name}</h1>
         <p>{teamName}’s home court for match-night talk, club updates and supporter traditions.</p>
-        <p className="hc-fan-home-court__roster"><strong>{formatNumber(Number(summary.member_count || 0))}</strong> members</p>
+        <p className="hc-fan-home-court__roster">{summary.member_count === null ? "Member count unavailable" : <><strong>{formatNumber(summary.member_count)}</strong> members</>}</p>
       </div>
     </section>
     <ClubBrandStudio directory={teamBasketballSide==="womens"?"women":"men"} clubId={teamId} edit />

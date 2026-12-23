@@ -8,7 +8,7 @@ test("focused posts use one exact protected query and hide navigation in immersi
   assert.match(feed,/useNativeChromeHidden\(timelineFullScreen \|\| focusedPost \|\| \(immersive && canRead\) \|\| \(Platform.OS==="ios" && reels\)\)/);
   assert.match(feed,/focusedPost \? posts\.filter\(post=>post\.id===linkedId\)/);
   assert.match(feed,/focusedPost \? Promise\.resolve\(\{posts:\[\] as FeedPost\[\],next:null\}\)/);
-  assert.match(feed,/&& linkedId \? readSharedFeedPost\(supabase, uid, linkedId\)/);
+  assert.match(feed,/&& linkedId \? readPage\(signal=>readSharedFeedPost\(supabase, uid, linkedId,undefined,signal\)\)/);
 });
 test("full-screen photos reuse the scoped grant and respect Reduce Motion",()=>{
   const media=read("../components/FeedMedia.tsx");

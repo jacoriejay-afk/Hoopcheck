@@ -639,3 +639,26 @@ test("profile posts fail closed for hidden profile, block, wrong author, story o
   await assert.rejects(readProfileFeedPage(db,uid,profile),/Profile/);
  }
 });
+
+test("superseded Feed page cancels transport and never continues archive reads even if fetch ignores abort",async()=>{
+  const parent=new AbortController();let release,started,calls=0,seen;
+  const entered=new Promise(resolve=>{started=resolve;});
+  const db=signedClient(async(input,options)=>{calls++;seen=options.signal;started();return new Promise(resolve=>{release=resolve;});});
+  const pending=readFeedPage(db,uid,undefined,false,now,parent.signal);
+  await entered;parent.abort();assert.equal(seen.aborted,true);
+  release(Response.json([post(1)]));await assert.rejects(pending);assert.equal(calls,1);
+});
+test("all Feed read modes accept cancellation before any transport begins",async()=>{
+ const parent=new AbortController();parent.abort();let calls=0;const db=signedClient(async()=>{calls++;return Response.json([]);});
+ for(const read of [()=>readFeedPage(db,uid,undefined,false,now,parent.signal),()=>readFollowingFeedPage(db,uid,undefined,now,parent.signal),()=>readExploreFeedPage(db,uid,"all","","posts",undefined,now,parent.signal),()=>readSavedFeedPage(db,uid,undefined,now,parent.signal),()=>readFeedSaved(db,uid,[id(1)],parent.signal)]) await assert.rejects(read());
+ assert.equal(calls,0);
+});
+
+test("superseded shared post never starts archive read after an uncooperative fetch",async()=>{
+ const parent=new AbortController();let release,started,calls=0,seen;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const db=signedClient(async(input,options)=>{calls++;seen=options.signal;started();return new Promise(resolve=>{release=resolve;});});
+ const pending=readSharedFeedPost(db,uid,id(1),now,parent.signal);
+ await entered;parent.abort();assert.equal(seen.aborted,true);
+ release(Response.json([post(1)]));await assert.rejects(pending);assert.equal(calls,1);
+});

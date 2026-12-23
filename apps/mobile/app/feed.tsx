@@ -1,3 +1,4 @@
+import { scopedReadDeadline } from "../src/native/scopedReadDeadline";
 import { suspendForegroundHomeReset } from "../src/native/foregroundReturn";
 import { fetch as attachmentFetch } from "expo/fetch";
 import { sameAuthSessionToken } from "../../../lib/auth/mfa-core";
@@ -263,6 +264,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [refreshing, setRefreshing] = useState(false);
   const refreshRequest = useRef<number | null>(null);
   const generation = useRef(0);
+  const pageRead = useRef<AbortController|null>(null);
   const pagination=useRef<{scope:string;key:string;request:number}|null>(null);
   const armedLookahead=useRef<{scope:string;generation:number;attemptedCursor:string|null}|null>(null);
   const lastLookahead=useRef<{scope:string;key:string}|null>(null);
@@ -423,10 +425,14 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       lastLookahead.current=null;
     }
     const current = ++generation.current;
+    pageRead.current?.abort();
+    const request=new AbortController();
+    pageRead.current=request;
+    const readPage=<T,>(task:(signal:AbortSignal)=>PromiseLike<T>)=>scopedReadDeadline(task,request.signal,12000);
     if(cursorKey)pagination.current={scope,key:cursorKey,request:current};
     setLoading(true); setLoadError(false);
     try {
-      const [page, shared] = await Promise.all([focusedPost ? Promise.resolve({posts:[] as FeedPost[],next:null}) : savedOnly ? readSavedFeedPage(supabase, uid, cursor) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor) : following ? readFollowingFeedPage(supabase, uid, cursor) : readFeedPage(supabase, uid, cursor, reels), (focusedPost || !savedOnly && !exploring && !cursor) && linkedId ? readSharedFeedPost(supabase, uid, linkedId) : null]);
+      const [page, shared] = await Promise.all([focusedPost ? Promise.resolve({posts:[] as FeedPost[],next:null}) : readPage(signal=>savedOnly ? readSavedFeedPage(supabase, uid, cursor,undefined,signal) : exploring ? readExploreFeedPage(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor,undefined,signal) : following ? readFollowingFeedPage(supabase, uid, cursor,undefined,signal) : readFeedPage(supabase, uid, cursor, reels,undefined,signal)), (focusedPost || !savedOnly && !exploring && !cursor) && linkedId ? readPage(signal=>readSharedFeedPost(supabase, uid, linkedId,undefined,signal)) : null]);
       const posts = shared && (!reels || shared.video_url) && !page.posts.some(post => post.id === shared.id) ? [shared, ...page.posts] : page.posts;
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.canRead || (cursor && !viewer.current.focused)) return;
       if (!cursor && !savedOnly && !exploring && !following && !linkedId) {
@@ -461,7 +467,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         return;
       }
       const checksRevision=checkStore.revision();
-      const [checkResult, savedResult] = await Promise.allSettled([readWithDeadline(() => readFeedChecks(supabase, posts.map(post => post.id), uid)), readWithDeadline(() => readFeedSaved(supabase, uid, posts.map(post => post.id)))]);
+      const [checkResult, savedResult] = await Promise.allSettled([scopedReadDeadline(signal => readFeedChecks(supabase, posts.map(post => post.id), uid,signal),request.signal,10000), scopedReadDeadline(signal => readFeedSaved(supabase, uid, posts.map(post => post.id),signal),request.signal,10000)]);
       const activity = checkResult.status === "fulfilled" ? checkResult.value : [];
       const activityFailed = checkResult.status === "rejected";
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.canRead || (cursor && !viewer.current.focused)) return;
@@ -486,7 +492,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         setLoadError(true);
       }
     }
-    finally { if(pagination.current?.request===current)pagination.current=null; if (current === generation.current) setLoading(false); }
+    finally { request.abort(); if(pageRead.current===request)pageRead.current=null; if(pagination.current?.request===current)pagination.current=null; if (current === generation.current) setLoading(false); }
   }, [uid, canRead, reels, linkedId, scope, savedOnly, exploring, following, exploreFilter, exploreSearch, exploreTarget,checkStore,focusedPost]);
   useEffect(() => {
     refreshRequest.current = null;
@@ -497,7 +503,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     if (canRead && !reels) void load(); else setLoading(false);
     // This is an async request generation counter, not a mounted node reference.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    return () => { generation.current++; };
+    return () => { generation.current++; pageRead.current?.abort(); };
   }, [canRead, load, scope, reels]);
   // Re-read follows after navigating back or resuming the app; no polling and
   // no second request on initial tab selection. The old owner/scope is fenced.

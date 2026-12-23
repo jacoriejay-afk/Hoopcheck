@@ -73,12 +73,13 @@ export async function readSharedFeedPost(client: SupabaseClient, userId: string,
   const post = result.data as unknown as FeedPost | null;
   if (!post) return null;
   if (post.id !== postId || !validCursor(post) || !uuid.test(post.author_id) || (post.expires_at && (!Number.isFinite(Date.parse(post.expires_at)) || Date.parse(post.expires_at) <= now.getTime()))) return null;
+  if(signal.aborted)throw new Error("Shared post unavailable");
   const archive = await client.from("feed_post_archives").select("post_id").eq("user_id", userId).eq("post_id", postId).setHeader("Authorization",header).abortSignal(signal).maybeSingle();
   if (archive.error) throw new Error("Saved feed preferences unavailable");
   return archive.data ? null : { ...post, profiles: Array.isArray(post.profiles) ? post.profiles[0] ?? null : post.profiles };
   },cancel);
 }
-export async function readFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, reels = false, now = new Date()) {
+export async function readFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, reels = false, now = new Date(), cancel?:AbortSignal) {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw new Error("Invalid feed request");
   return withFeedReadSession(client,userId,async (header,signal) => {
   let query = readablePosts(client, now).setHeader("Authorization",header).abortSignal(signal).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(FEED_PAGE_SIZE + 1);
@@ -89,12 +90,13 @@ export async function readFeedPage(client: SupabaseClient, userId: string, curso
   const rows = result.data as unknown as FeedPost[];
   if (rows.length > FEED_PAGE_SIZE + 1 || rows.some(row => !row || !validCursor(row) || !uuid.test(row.author_id)) || new Set(rows.map(row => row.id)).size !== rows.length) throw new Error("Invalid feed response");
   const page = rows.slice(0, FEED_PAGE_SIZE);
+  if(signal.aborted)throw Error("Feed unavailable");
   const archiveResult = page.length ? await client.from("feed_post_archives").select("post_id").eq("user_id", userId).in("post_id", page.map(row => row.id)).setHeader("Authorization",header).abortSignal(signal) : { data: [], error: null };
   if (archiveResult.error || !Array.isArray(archiveResult.data) || archiveResult.data.some(row => !uuid.test(row.post_id))) throw new Error("Saved feed preferences unavailable");
   const archived = new Set((archiveResult.data ?? []).map(row => row.post_id));
   const posts = page.filter(row => !archived.has(row.id) && (!row.expires_at || (Number.isFinite(Date.parse(row.expires_at)) && Date.parse(row.expires_at) > now.getTime()))).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles }));
   return { posts, next: rows.length > FEED_PAGE_SIZE ? { id: page[page.length - 1].id, created_at: page[page.length - 1].created_at } : null };
-  });
+  },cancel);
 }
 
 /** Home displays only two text snippets. Keep the same first-20 visible
@@ -170,7 +172,7 @@ function compareRecentFeedPosts(a: FeedPost, b: FeedPost) {
 }
 
 /** Read the owner's person follows and their already-readable posts. No generic-feed fallback. */
-export async function readFollowingFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date()) {
+export async function readFollowingFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date(), cancel?:AbortSignal) {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw Error("Invalid following request");
   return withFeedReadSession(client, userId, async (header, signal) => {
     const followResult = await client.from("follow_relationships").select("follower_id,target_type,target_id")
@@ -208,7 +210,7 @@ export async function readFollowingFeedPage(client: SupabaseClient, userId: stri
       .map(row => ({...row, profiles:Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles}));
     const last = page[page.length - 1];
     return {posts,next:ranked.length > FEED_PAGE_SIZE && last ? {id:last.id,created_at:last.created_at} : null};
-  });
+  },cancel);
 }
 
 /** Foreground freshness hint. Only identity, ordering and expiry metadata leave the query. */
@@ -232,11 +234,14 @@ export async function readFeedArrival(client:SupabaseClient,userId:string,now=ne
 }
 
 /** Search all RLS-visible posts with stable keyset paging and a fixed viewer token. */
-export async function readExploreFeedPage(client: SupabaseClient, userId: string, filter: ExploreFilter, search: string, target: ExploreTarget, cursor?: FeedCursor, now = new Date()) {
+export async function readExploreFeedPage(client: SupabaseClient, userId: string, filter: ExploreFilter, search: string, target: ExploreTarget, cursor?: FeedCursor, now = new Date(), cancel?:AbortSignal) {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor)) || !exploreFilters.includes(filter) || !["posts","creators","mine"].includes(target)) throw new Error("Invalid Explore request");
   const clean = cleanExploreSearch(search);
   const terms = clean.split(" ").filter(Boolean);
   const controller = new AbortController();
+  const cancelRead=()=>controller.abort();
+  if(cancel?.aborted)cancelRead();
+  else cancel?.addEventListener("abort",cancelRead,{once:true});
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -258,6 +263,7 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
         const rows = result.data as unknown as FeedPost[];
         if (rows.length > FEED_PAGE_SIZE + 1 || rows.some(row => !validCursor(row) || !uuid.test(row.author_id)) || new Set(rows.map(row=>row.id)).size !== rows.length) throw new Error("Invalid Explore response");
         const page = rows.slice(0,FEED_PAGE_SIZE);
+        if(controller.signal.aborted)throw Error("Explore unavailable");
         const [archives,blocks] = await Promise.all([
           page.length ? client.from("feed_post_archives").select("post_id").eq("user_id",userId).in("post_id",page.map(row=>row.id)).setHeader("Authorization",header).abortSignal(controller.signal) : Promise.resolve({data:[],error:null}),
           client.from("user_blocks").select("blocked_id").eq("blocker_id",userId).limit(501).setHeader("Authorization",header).abortSignal(controller.signal),
@@ -273,13 +279,16 @@ export async function readExploreFeedPage(client: SupabaseClient, userId: string
       })(),
       new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error("Explore did not finish loading"));},12000);}),
     ]);
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer);cancel?.removeEventListener("abort",cancelRead); }
 }
 
 /** Saved library cursor is the bookmark's creation time and post ID, not the post's creation time. */
-export async function readSavedFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date()) {
+export async function readSavedFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date(), cancel?:AbortSignal) {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw new Error("Invalid saved feed request");
   const controller = new AbortController();
+  const cancelRead=()=>controller.abort();
+  if(cancel?.aborted)cancelRead();
+  else cancel?.addEventListener("abort",cancelRead,{once:true});
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -298,6 +307,7 @@ export async function readSavedFeedPage(client: SupabaseClient, userId: string, 
         if (bookmarks.length > FEED_PAGE_SIZE + 1 || bookmarks.some(row => !validCursor(row)) || new Set(bookmarks.map(row => row.id)).size !== bookmarks.length) throw new Error("Invalid saved post response");
         const page = bookmarks.slice(0, FEED_PAGE_SIZE);
         const ids = page.map(row => row.id);
+        if(controller.signal.aborted)throw Error("Saved posts unavailable");
         let posts: FeedPost[] = [];
         if (ids.length) {
           const [visible, archives, blocks] = await Promise.all([
@@ -319,7 +329,7 @@ export async function readSavedFeedPage(client: SupabaseClient, userId: string, 
       })(),
       new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error("Saved posts did not finish loading")); }, 12000); }),
     ]);
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer);cancel?.removeEventListener("abort",cancelRead); }
 }
 
 /** A comment page must belong to the initiating account and exact session. */
@@ -500,14 +510,14 @@ export async function readPollTotals(client: SupabaseClient, postId: string, use
     return rows;
   });
 }
-export async function readFeedSaved(client: SupabaseClient, userId: string, ids: string[]) {
+export async function readFeedSaved(client: SupabaseClient, userId: string, ids: string[], cancel?:AbortSignal) {
   if (!uuid.test(userId) || ids.length > FEED_PAGE_SIZE + 1 || ids.some(id => !uuid.test(id))) throw new Error("Invalid saved-post request");
   if (!ids.length) return [];
   return withFeedReadSession(client,userId,async(header,signal)=>{
     const result = await client.from("feed_post_bookmarks").select("post_id").eq("user_id", userId).in("post_id", ids).setHeader("Authorization",header).abortSignal(signal);
     if (result.error||!Array.isArray(result.data)||result.data.some(row=>!row||!uuid.test(row.post_id))) throw new Error("Saved post state unavailable");
     return result.data.map(row => row.post_id as string).filter(id => ids.includes(id));
-  });
+  },cancel);
 }
 
 /** Owner-scoped post deletion. A zero-row response is not a confirmed delete. */

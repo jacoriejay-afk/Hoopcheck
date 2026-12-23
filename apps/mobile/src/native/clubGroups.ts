@@ -2,6 +2,11 @@ import type { NativeTextFormFetch } from "./firstPartyJsonTypes.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const pageSize = 24;
+export function verifiedGroupCount(value: unknown): number | null {
+  const numeric = typeof value === "number" ? value : typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value) ? Number(value) : NaN;
+  return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : null;
+}
+
 export type ClubGroup = { team_id: string; group_name: string };
 export type GroupPost = { id: string; team_id: string; author_id: string; body: string; image_url: string | null; is_pinned: boolean; created_at: string; profiles: { display_name: string | null } | null };
 export type GroupComment = { id: string; post_id: string; author_id: string; body: string; created_at: string; profiles: { display_name: string | null } | null };
@@ -34,10 +39,10 @@ export async function readClubGroupAccess(client: SupabaseClient, teamId: string
     if (summary.error || member.error || moderator.error || typeof moderator.data !== "boolean") throw new Error("Group access could not be verified.");
     const row = Array.isArray(summary.data) ? summary.data[0] : summary.data;
     if (!row || typeof row.group_name !== "string") throw new Error("This club group is unavailable.");
-    const count = Number(row.member_count);
+    const count = verifiedGroupCount(row.member_count);
     return {
       name: row.group_name as string,
-      memberCount: Number.isSafeInteger(count) && count >= 0 ? count : null,
+      memberCount: count,
       member: member.data?.user_id === userId, // Summary membership is not an authorization grant.
       moderator: moderator.data === true,
       teamName: !team.error && typeof team.data?.name === "string" ? team.data.name : "Club",

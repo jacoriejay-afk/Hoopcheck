@@ -36,7 +36,7 @@ test("collection destinations retain account scoping, role gates and existing bo
   assert.match(feed,/const savedOnly = !reels && savedMode.owner === uid && savedMode.enabled/);
   assert.match(feed,/const exploring = !reels && !savedOnly && explore.owner === uid && explore.active/);
   assert.match(feed,/savedOnly \? readSavedFeedPage/);
-  assert.match(feed,/exploring \? readExploreFeedPage\(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor\)/);
+  assert.match(feed,/exploring \? readExploreFeedPage\(supabase,uid,exploreFilter,exploreSearch,exploreTarget,cursor,undefined,signal\)/);
   const client=read("../src/native/feedClient.ts");
   assert.match(client,/if \(target === "mine"\) query = query.eq\("author_id",userId\).neq\("post_kind","story"\)/);
 });
