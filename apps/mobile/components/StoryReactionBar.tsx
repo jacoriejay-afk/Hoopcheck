@@ -9,6 +9,9 @@ import { useEntryTheme } from "../src/theme";
 const signedStoryReactionsAccepted: boolean = false;
 export const storyReactionBarEnabled = signedStoryReactionsAccepted && nativePrivateStoryReactionsEnabled;
 const client = privateStoryReactionsClient(supabase, "native");
+// Module scope keeps the current-time read out of the component render scope
+// (react-hooks/purity); the toggle handler still checks expiry at press time.
+const storyScopeExpired = (expiresAt: string) => Date.parse(expiresAt) <= Date.now();
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 const reactionPresentation: Record<StoryReactionKind, { icon: IoniconName; iconReacted: IoniconName; label: string }> = {
@@ -41,7 +44,7 @@ export function StoryReactionBar({ scope, active }: { scope: StoryReactionScope;
     return () => { ctrl.abort(); if (request.current === ctrl) request.current = null; };
   }, [active, owner, author, story, expiresAt]);
   async function toggle(kind: StoryReactionKind) {
-    if (!storyReactionBarEnabled || !state || !activeRef.current || invalid.current || busyKind || Date.parse(expiresAt) <= Date.now()) return;
+    if (!storyReactionBarEnabled || !state || !activeRef.current || invalid.current || busyKind || storyScopeExpired(expiresAt)) return;
     const ctrl = new AbortController(); request.current = ctrl; setBusyKind(kind); setStatus("");
     try {
       const reacted = await client.set(scopeRef.current, kind, !state[kind], ctrl.signal);
