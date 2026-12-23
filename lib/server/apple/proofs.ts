@@ -11,6 +11,62 @@ const sandboxDatabase = "https://oibsppyngtbfaitlxlvl.supabase.co";
 export class AppleBillingError extends Error {
   constructor(public code: string, public status: number, message: string) { super(message); }
 }
+export type ApplePrivateKeyDiagnostic = "apple_private_key_missing" | "apple_private_key_format" | "apple_private_key_wrapper" | "apple_private_key_pem_boundary" | "apple_private_key_body" | "apple_private_key_parse" | "apple_private_key_curve";
+export class ApplePrivateKeyError extends Error {
+  constructor(public readonly code: ApplePrivateKeyDiagnostic) { super(code); }
+}
+// Require exactly one complete DER sequence. OpenSSL may accept a valid key
+// followed by ignored bytes; never silently admit such a representation.
+function completeDerSequence(der: Buffer) {
+  if (der.length < 2 || der[0] !== 0x30) return false;
+  const first = der[1];
+  if (first < 0x80) return first === der.length - 2;
+  const count = first & 0x7f;
+  if (count < 1 || count > 3 || der.length < 2 + count || der[2] === 0) return false;
+  let size = 0;
+  for (let i = 0; i < count; i++) size = size * 256 + der[2 + i];
+  return size >= 128 && size === der.length - 2 - count;
+}
+// Normalize only storage/clipboard encodings of one PKCS#8 private key.
+// No arbitrary stripping, key lookup, IO, credential logging, or provider call.
+export function normalizeApplePrivateKey(raw: string | undefined): string {
+  const fail = (code: ApplePrivateKeyDiagnostic): never => { throw new ApplePrivateKeyError(code); };
+  if (!raw) return fail("apple_private_key_missing");
+  if (raw.length > 8192) return fail("apple_private_key_format");
+  let value = raw.trim();
+  if (value.startsWith('"') || value.endsWith('"')) {
+    if (!(value.startsWith('"') && value.endsWith('"'))) return fail("apple_private_key_wrapper");
+    try {
+      const decoded: unknown = JSON.parse(value);
+      if (typeof decoded !== "string") return fail("apple_private_key_wrapper");
+      value = decoded;
+    } catch {
+      // A single paired text-paste wrapper, not arbitrary quote stripping.
+      value = value.slice(1, -1);
+    }
+  }
+  value = value.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
+  const begin = "-----BEGIN PRIVATE KEY-----", end = "-----END PRIVATE KEY-----";
+  if (!value.startsWith(begin) || !value.endsWith(end)) return fail("apple_private_key_pem_boundary");
+  const body = value.slice(begin.length, -end.length);
+  if (!body || !/^[A-Za-z0-9+/= \t\r\n]+$/.test(body)) return fail("apple_private_key_body");
+  const base64 = body.replace(/[ \t\r\n]/g, "");
+  // Strict base64 spelling, canonical pad bits, and complete ASN.1 envelope.
+  if (!base64 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
+    return fail("apple_private_key_body");
+  const der = Buffer.from(base64, "base64");
+  if (der.toString("base64") !== base64 || !completeDerSequence(der))
+    return fail("apple_private_key_body");
+  let parsed: ReturnType<typeof createPrivateKey>;
+  try { parsed = createPrivateKey({key:der, format:"der", type:"pkcs8"}); }
+  catch { return fail("apple_private_key_parse"); }
+  if (parsed.asymmetricKeyType !== "ec" || parsed.asymmetricKeyDetails?.namedCurve !== "prime256v1")
+    return fail("apple_private_key_curve");
+  // Apple .p8 keys are canonical PKCS#8. Reject hidden attributes, alternate
+  // encoding, or an incomplete inner private key instead of guessing.
+  if (!parsed.export({format:"der",type:"pkcs8"}).equals(der)) return fail("apple_private_key_parse");
+  return parsed.export({format:"pem",type:"pkcs8"}).toString();
+}
 export function appleConfiguration(env: NodeJS.ProcessEnv = process.env) {
   if (env.APPLE_IAP_ENABLED !== "true") throw new AppleBillingError("apple_unavailable", 503, "Apple membership is not available yet. Existing memberships are unchanged.");
   const environment = env.APPLE_IAP_ENVIRONMENT;
@@ -27,9 +83,10 @@ export function appleConfiguration(env: NodeJS.ProcessEnv = process.env) {
     (env.VERCEL_TARGET_ENV !== undefined && env.VERCEL_TARGET_ENV !== "production")) {
     throw rejectEnvironment();
   }
-  const keyID = env.APPLE_IAP_KEY_ID || "", issuerID = env.APPLE_IAP_ISSUER_ID || "", key = env.APPLE_IAP_PRIVATE_KEY?.replace(/\\n/g,"\n") || "";
-  if (!/^[A-Z0-9]{10}$/.test(keyID) || !uuid.test(issuerID) || key.length > 8192) throw new AppleBillingError("apple_configuration",503,"Apple membership needs attention. Try again later.");
-  try { const parsed=createPrivateKey(key); if(parsed.asymmetricKeyType!=="ec" || parsed.asymmetricKeyDetails?.namedCurve!=="prime256v1") throw Error(); }
+  const keyID = env.APPLE_IAP_KEY_ID || "", issuerID = env.APPLE_IAP_ISSUER_ID || "";
+  if (!/^[A-Z0-9]{10}$/.test(keyID) || !uuid.test(issuerID)) throw new AppleBillingError("apple_configuration",503,"Apple membership needs attention. Try again later.");
+  let key: string;
+  try { key = normalizeApplePrivateKey(env.APPLE_IAP_PRIVATE_KEY); }
   catch { throw new AppleBillingError("apple_configuration",503,"Apple membership needs attention. Try again later."); }
   return { environment, keyID, issuerID, key };
 }

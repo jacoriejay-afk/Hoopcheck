@@ -1,8 +1,8 @@
 import "server-only";
-import {createPrivateKey,timingSafeEqual} from "node:crypto";
+import {timingSafeEqual} from "node:crypto";
 import {AppStoreServerAPIClient,Environment} from "@apple/app-store-server-library";
 import {APPLE_APP_ID,APPLE_BUNDLE_ID} from "../../billing/apple-products";
-import {appleConfiguration,appleServices,appleTrustRoots} from "./proofs";
+import {appleConfiguration,appleServices,appleTrustRoots,normalizeApplePrivateKey,ApplePrivateKeyError} from "./proofs";
 
 export function probeDiagnostic(env:NodeJS.ProcessEnv=process.env){
  if(env.APPLE_IAP_NOTIFICATION_PROBE_ENABLED!=="true")return "probe_disabled";
@@ -31,16 +31,12 @@ function probeConfiguration(){
   // an environment value, raw OpenSSL error, token or signing material.
   const keyID=process.env.APPLE_IAP_KEY_ID??"";
   const issuerID=process.env.APPLE_IAP_ISSUER_ID??"";
-  const key=process.env.APPLE_IAP_PRIVATE_KEY?.replace(/\\n/g,"\n")??"";
   if(!keyID)throw new ProbeError("apple_key_id_missing");
   if(!/^[A-Z0-9]{10}$/.test(keyID))throw new ProbeError("apple_key_id_format");
   if(!issuerID)throw new ProbeError("apple_issuer_missing");
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(issuerID))throw new ProbeError("apple_issuer_format");
-  if(!key)throw new ProbeError("apple_private_key_missing");
-  if(key.length>8192)throw new ProbeError("apple_private_key_format");
-  let parsed:ReturnType<typeof createPrivateKey>;
-  try{parsed=createPrivateKey(key);}catch{throw new ProbeError("apple_private_key_format");}
-  if(parsed.asymmetricKeyType!=="ec"||parsed.asymmetricKeyDetails?.namedCurve!=="prime256v1")throw new ProbeError("apple_private_key_curve");
+  try{normalizeApplePrivateKey(process.env.APPLE_IAP_PRIVATE_KEY);}
+  catch(error){if(error instanceof ApplePrivateKeyError)throw new ProbeError(error.code);}
   throw new ProbeError("apple_configuration");
  }
 }
