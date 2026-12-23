@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createFeedCheckStore} from "../src/native/feedCheckStore.ts";
+import {feedInlineVideoHeight} from "../src/native/feedPlaybackPolicy.ts";
 
 test("one tap renders only its row, ignores old reads and confirms only one pulse",()=>{
   const store=createFeedCheckStore();
@@ -43,10 +44,13 @@ test("failure rolls back immediately but blocks blind retry until an authoritati
   assert.equal(result.mine,true);assert.equal(result.pulse,0);assert.ok(store.start("post"));
 });
 
-test("feed media reserves its size before authorization or decoded dimensions",()=>{
+test("feed media reserves stable photo and Story sizes; active inline video may use bounded track dimensions",()=>{
   const src=readFileSync(new URL("../components/FeedMedia.tsx",import.meta.url),"utf8");
-  assert.match(src,/video\|\|story\?\{height\}:immersive\?\{width:"100%",aspectRatio:4\/5,maxHeight:600,minHeight:120\}:\{width:"100%",aspectRatio:4\/3,maxHeight:260,minHeight:120\}/);
-  assert.doesNotMatch(src,/setImageSize|setWidth|onLayout/);
+  assert.match(src,/video\|\|story\?\{height:frameHeight\}:immersive\?\{width:"100%",aspectRatio:4\/5,maxHeight:600,minHeight:120\}:\{width:"100%",aspectRatio:4\/3,maxHeight:260,minHeight:120\}/);
+  assert.match(src,/onLayout=\{video&&inlineTimeline\?event=>/);
+  assert.match(src,/const frameHeight=video&&inlineTimeline\?feedInlineVideoHeight\(measuredWidth,aspect,height,viewportHeight\):height/);
+  assert.equal(feedInlineVideoHeight(0,9/16,293,844),293);assert.equal(feedInlineVideoHeight(390,undefined,293,844),293);assert.equal(feedInlineVideoHeight(390,9/16,293,844),693);
+  assert.doesNotMatch(src,/setImageSize|setWidth/);
   assert.match(src,/contentFit="contain"/);
 });
 

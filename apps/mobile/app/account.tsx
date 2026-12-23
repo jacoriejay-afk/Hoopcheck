@@ -88,6 +88,9 @@ function AccountSection({title,children}: {title:string;children:ReactNode}) {
 export default function AccountScreen() {
   const type=useEditorialType();
   const insets=useSafeAreaInsets();
+  const floatingHeader=Platform.OS==="ios";
+  const [headerHeight,setHeaderHeight]=useState<number>();
+  const headerInset=floatingHeader?(headerHeight??insets.top+54):0;
   const {width,fontScale}=useWindowDimensions();
   const stackProfileActions=width<340||fontScale>=1.45;
   const statBasis=fontScale >= 1.45 || width<340 ? "50%" : "25%";
@@ -224,12 +227,12 @@ export default function AccountScreen() {
   const name=account?.user.displayName?.trim()||"HoopCheck member";
   const socialLinks=ownAppearance?profileSocialFields.filter(field=>Boolean(ownAppearance.links[field.key])&&validProfileSocialUrl(ownAppearance.links[field.key],field.key)):[];
   return <AccountSections.Provider value={sectionState}><SafeAreaView edges={["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
-    <OrangeIdentityHeader includeTopInset>
+    <OrangeIdentityHeader includeTopInset floating={floatingHeader} onHeight={height=>setHeaderHeight(previous=>previous===height?previous:height)}>
       <Pressable accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Settings")} testID="account-open-settings" onPress={()=>router.push("/settings")} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
         <Ionicons name="settings-outline" size={21} color={theme.chrome.ink}/>
       </Pressable>
     </OrangeIdentityHeader>
-    <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={loading&&appearanceRevision>0} onRefresh={()=>{retry();setAppearanceRevision(value=>value+1);}} tintColor={theme.foreground} colors={[theme.accent]}/>} contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom),gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={loading&&appearanceRevision>0} onRefresh={()=>{retry();setAppearanceRevision(value=>value+1);}} tintColor={theme.foreground} colors={[theme.accent]}/>} contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm+headerInset,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom,"/account"),gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
         <View style={{gap:theme.spacing.md,backgroundColor:theme.background}}>
           <View style={{gap:8}}>

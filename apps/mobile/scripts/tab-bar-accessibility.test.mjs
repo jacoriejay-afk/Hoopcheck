@@ -165,10 +165,10 @@ test("web keeps safe native fallbacks and does not advertise a nonworking camera
   const {tree}=await render("player","/dashboard","web");
   try{assert.equal(tree.root.findAllByType("Pressable").length,4);}finally{await act(async()=>tree.unmount());}
 });
-test("native dock stays in flow; immersive chat, Reels and camera hide it",async()=>{
+test("native dock floats only the verified scroll routes; immersive chat, Reels and camera hide it",async()=>{
   for(const path of ["/dashboard","/feed","/search","/notifications","/account","/teams","/coaches","/leagues","/womens","/players","/teams/example","/players/example","/coaches/example","/leagues/example","/womens/example","/womens/leagues","/womens/leagues/example","/teams/example/review"]){
     const {tree}=await render("player",path);
-    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,undefined);}finally{await act(async()=>tree.unmount());}
+    try{assert.equal(tree.root.findByProps({testID:"native-tab-bar"}).props.style.position,["/dashboard","/feed","/search","/account"].includes(path)?"absolute":undefined);}finally{await act(async()=>tree.unmount());}
   }
   for(const [path,hidden] of [["/messages",true],["/reels",false],["/account/highlight-camera",false]]){
     const {tree}=await render("player",path,"ios",0,hidden);
@@ -230,19 +230,25 @@ test("custom dock retains its center camera and chat, selects Feed and keeps den
 });
 
 
-test("supported iOS uses adaptive Liquid Glass over the in-flow theme backdrop without an alpha wash", async()=>{
+test("supported iOS uses adaptive Liquid Glass over an actual floating backdrop without an alpha wash", async()=>{
   for (const reduceTransparency of [false,true]){
     const {tree}=await render("player","/dashboard","ios",0,false,{supportedGlass:true,reduceTransparency});
     try {
       const dock=tree.root.findByProps({testID:"native-tab-bar"});
       const glass=dock.findAllByType("GlassView");
       assert.equal(dock.props.pointerEvents,"box-none");
-      assert.equal(dock.props.style.backgroundColor,"#fff"); // In-flow theme backdrop, not an alpha wash over the screen.
+      assert.equal(dock.props.style.backgroundColor,undefined);
+      assert.equal(dock.props.style.position,"absolute");
+      for(const id of ["court-bottom-chrome","tip-off-profile-glass"]){
+        const shell=dock.findAllByType("View").find(node=>node.props.testID===id);
+        assert.equal(shell.props.style.at(-1).backgroundColor,undefined,"Caller cannot paint an opaque pill behind native glass");
+        assert.equal(shell.props.style[0].backgroundColor,reduceTransparency?"#FFFAF1":"transparent");
+      }
       assert.equal(dock.props.style.opacity,undefined);
       assert.equal(dock.findAllByProps({testID:"web-dock-backdrop"}).length,0);
       assert.equal(glass.length,reduceTransparency?0:2);
       if(!reduceTransparency){
-        assert.ok(glass.every(view=>view.props.glassEffectStyle==="clear"));
+        assert.ok(glass.every(view=>view.props.glassEffectStyle==="regular"));
         const rims=dock.findAllByType("LinearGradient");
         assert.equal(rims.length,4);
         assert.ok(rims.every(rim=>rim.props.style.height===1&&rim.props.style.left===6&&rim.props.style.right===6),"Only edge glints, never a face wash");
@@ -264,6 +270,7 @@ test("Android uses labeled tabs and ripple without loading either iOS glass pane
 test("iOS can explicitly choose tinted or solid; older iOS still uses blur", async()=>{
   const cases=[
     {finish:"tinted",supportedGlass:true,native:2,blur:0,style:"regular"},
+    {finish:"clear",supportedGlass:true,native:2,blur:0,style:"clear"},
     {finish:"solid",supportedGlass:true,native:0,blur:0},
     {finish:"system",supportedGlass:false,native:0,blur:2},
   ];
@@ -321,4 +328,15 @@ test("reselecting the exact native Feed dock sends only to its ready owner",asyn
   await act(async()=>press());
   assert.deepEqual(retaps,["fixture-owner"]);assert.deepEqual(navigations,[]);
  }finally{await act(async()=>tree.unmount());}
+});
+
+test("Quick Court has one extra hold response only during non-reduced iOS touch",async()=>{
+ for(const reduced of [false,true]){
+  const {tree,navigations,animations}=await render("player","/dashboard","ios",0,false,{reduceMotion:reduced});
+  try{const tab=tree.root.findAllByType("Pressable").find(node=>node.props.testID==="orange-dock-home");
+   await act(async()=>tab.props.onPressIn());await act(async()=>tab.props.onLongPress({}));await act(async()=>tab.props.onPressOut());
+   assert.deepEqual(navigations,[]);assert.ok(tree.root.findByType("Sheet"));
+   assert.deepEqual(animations,reduced?[]:[["timing",.92],["timing",.86],["spring",1]]);
+  }finally{await act(async()=>tree.unmount());}
+ }
 });

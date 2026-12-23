@@ -94,7 +94,10 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
    const snapshot=editRef.current;if(!validPhotoEdit(snapshot))throw Error("Review your photo edits.");
    if(!photoEditChanged(snapshot)){if(!await onCommit(photo,action)&&current())throw Error("Photo action unavailable.");return;}
    const node=svg.current;if(!node)throw Error("The photo is still opening.");
-   const base64=await readWithDeadline(()=>new Promise<string>((resolve,reject)=>{try{node.toDataURL(value=>typeof value==="string"&&value.length>0&&value.length<16_000_000?resolve(value):reject(Error("Photo export unavailable")),{width:out.width,height:out.height});}catch(e){reject(e);}}),12000);
+   // react-native-svg 15.12.1 iOS allocates the requested bitmap bounds but
+   // draws using its actual on-screen view bounds. Export the native bounds
+   // instead, preserving the complete image and all overlay coordinates.
+   const base64=await readWithDeadline(()=>new Promise<string>((resolve,reject)=>{try{node.toDataURL(value=>typeof value==="string"&&value.length>0&&value.length<16_000_000?resolve(value):reject(Error("Photo export unavailable")));}catch(e){reject(e);}}),12000);
    if(!current())return;
    const output=new File(Paths.cache,"hoopcam-photo-"+randomUUID()+".png");temporary=output.uri;output.create();output.write(base64.replace(/^data:image\/png;base64,/,"").replace(/\s/g,""),{encoding:"base64"});
    if(!output.exists||output.size<1)throw Error("Photo export unavailable.");
