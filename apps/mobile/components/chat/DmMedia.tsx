@@ -1,3 +1,4 @@
+import {checkedDmBytes,createDmUploadLedger,dmMediaSendArguments} from "../../../../lib/hoopchat/dm-media-transport";
 import {useEffect,useRef,useState} from "react";
 import {Modal,Pressable,ScrollView,View,useWindowDimensions} from "react-native";
 import {Image} from "expo-image";
@@ -46,14 +47,23 @@ function fileSize(uri:string):number|null{
  try{const size=new File(uri).size;return Number.isSafeInteger(size)&&size>0?size:null;}catch{return null;}
 }
 
-// expo-file-system's File exposes bytes(), not an array-buffer reader
-// (SDK 54). Copy into a fresh Uint8Array so the returned ArrayBuffer
-// holds exactly this file's bytes (no shared backing buffer).
-async function fileArrayBuffer(uri:string):Promise<ArrayBuffer>{
- const bytes=await new File(uri).bytes();
- const copy=new Uint8Array(bytes.byteLength);
- copy.set(bytes);
- return copy.buffer;
+function normalizedDmMime(type:string){return type==="audio/m4a"||type==="audio/x-m4a"?"audio/mp4":type;}
+function validateLocalMedia(uri:string,size:number|null,kind:string,mime:string){
+ if(!/^(file:|content:)/.test(uri))throw Error("Choose a local media file.");
+ const f=new File(uri);
+ checkedDmBytes(f.exists?f.size:0,size,kind,mime);
+ const reported=normalizedDmMime(f.type||"");
+ if(reported&&reported!=="application/octet-stream"&&reported!==mime)throw Error("Media type changed.");
+ return f;
+}
+async function fileArrayBuffer(uri:string,size:number|null,kind:string,mime:string):Promise<ArrayBuffer>{
+ const f=validateLocalMedia(uri,size,kind,mime);
+ const bytes=await f.bytes();
+ checkedDmBytes(bytes.byteLength,size,kind,mime);
+ validateLocalMedia(uri,size,kind,mime);
+ // Avoid a second full-file allocation when the native byte view is exact.
+ if(bytes.buffer instanceof ArrayBuffer&&bytes.byteOffset===0&&bytes.byteLength===bytes.buffer.byteLength)return bytes.buffer;
+ return bytes.slice().buffer as ArrayBuffer;
 }
 
 async function stagePhoto(asset:ImagePicker.ImagePickerAsset):Promise<DmStagedMedia>{
@@ -61,11 +71,14 @@ async function stagePhoto(asset:ImagePicker.ImagePickerAsset):Promise<DmStagedMe
  const scale=Math.min(1,DM_PHOTO_LONG_EDGE/Math.max(asset.width,asset.height));
  const width=Math.round(asset.width*scale),height=Math.round(asset.height*scale);
  const rendition=await renderResized(prepared.uri,width,height,DM_PHOTO_RENDITION_LONG_EDGE);
- return {id:randomUUID(),kind:"photo",uri:prepared.uri,fileName:dmMediaFileName("photo","image/jpeg"),contentType:"image/jpeg",width,height,durationSeconds:null,sizeBytes:fileSize(prepared.uri),renditionUri:rendition.uri,waveform:null,state:"staged",error:null};
+ return {id:randomUUID(),kind:"photo",uri:prepared.uri,fileName:dmMediaFileName("photo","image/jpeg"),contentType:"image/jpeg",width,height,durationSeconds:null,sizeBytes:fileSize(prepared.uri),renditionUri:rendition.uri,renditionSizeBytes:fileSize(rendition.uri),waveform:null,state:"staged",error:null};
 }
 
 function stageVideo(asset:ImagePicker.ImagePickerAsset):DmStagedMedia{
- return {id:randomUUID(),kind:"video",uri:asset.uri,fileName:dmMediaFileName("video","video/mp4"),contentType:"video/mp4",width:asset.width||null,height:asset.height||null,durationSeconds:typeof asset.duration==="number"&&asset.duration>0?Math.round(asset.duration/1000):null,sizeBytes:fileSize(asset.uri),renditionUri:null,waveform:null,state:"staged",error:null};
+ const mime=asset.mimeType||(/\.mov$/i.test(asset.fileName||asset.uri)?"video/quicktime":/\.mp4$/i.test(asset.fileName||asset.uri)?"video/mp4":/\.webm$/i.test(asset.fileName||asset.uri)?"video/webm":"");
+ const size=fileSize(asset.uri);validateLocalMedia(asset.uri,size,"video",mime);
+ const extension=mime==="video/quicktime"?"mov":mime==="video/webm"?"webm":"mp4";
+ return {id:randomUUID(),kind:"video",uri:asset.uri,fileName:"video."+extension,contentType:mime,width:asset.width||null,height:asset.height||null,durationSeconds:typeof asset.duration==="number"&&asset.duration>0?Math.round(asset.duration/1000):null,sizeBytes:size,renditionUri:null,waveform:null,state:"staged",error:null};
 }
 
 export async function pickDmPhoto():Promise<DmStagedMedia|null>{
@@ -104,23 +117,30 @@ export async function captureDmVideo():Promise<DmStagedMedia|null>{
 
 export async function sendStagedDmMedia(input:{
  client:SupabaseClient;api:MediaApi;conversationId:string;senderId:string;
- clientMessageId:string;body:string;items:DmStagedMedia[];
+ clientMessageId:string;body:string;items:DmStagedMedia[];replyToId:string|null;ledger:ReturnType<typeof createDmUploadLedger>;
 }){
- const descriptors:DmMediaDescriptor[]=[];
- for(const item of input.items){
+ // Validate the complete RPC descriptor set and every exact file before any transfer.
+ const descriptors:DmMediaDescriptor[]=input.items.map(item=>{
+  validateLocalMedia(item.uri,item.sizeBytes,item.kind,item.contentType);
+  if(item.renditionUri)validateLocalMedia(item.renditionUri,item.renditionSizeBytes??null,"photo","image/jpeg");
   const path=dmMediaStoragePath(input.conversationId,input.senderId,item.id,item.fileName);
-  const bytes=await fileArrayBuffer(item.uri);
-  await uploadDmMediaFile(input.client,{path,bytes,contentType:item.contentType});
-  let renditionPath:string|null=null;
-  if(item.renditionUri){
-   renditionPath=dmMediaRenditionPath(path);
-   const renditionBytes=await fileArrayBuffer(item.renditionUri);
-   await uploadDmMediaFile(input.client,{path:renditionPath,bytes:renditionBytes,contentType:"image/jpeg"});
+  return {id:item.id,kind:item.kind,storage_path:path,rendition_path:item.renditionUri?dmMediaRenditionPath(path):null,duration_seconds:item.durationSeconds,width:item.width,height:item.height,size_bytes:item.sizeBytes};
+ });
+ dmMediaSendArguments(input.conversationId,input.senderId,input.clientMessageId,input.body,descriptors,input.replyToId);
+ const currentOwner=async()=>{const session=await input.client.auth.getSession();if(session.error||session.data.session?.user.id!==input.senderId)throw Error("Your session changed.");};
+ for(let index=0;index<input.items.length;index++){
+  const item=input.items[index],descriptor=descriptors[index],path=descriptor.storage_path;
+  await currentOwner();
+  await input.ledger.upload(path,async()=>{const bytes=await fileArrayBuffer(item.uri,item.sizeBytes,item.kind,item.contentType);await currentOwner();await uploadDmMediaFile(input.client,{path,bytes,contentType:item.contentType});});
+  if(item.renditionUri&&descriptor.rendition_path){
+   const target=descriptor.rendition_path;
+   await currentOwner();
+   await input.ledger.upload(target,async()=>{const bytes=await fileArrayBuffer(item.renditionUri!,item.renditionSizeBytes??null,"photo","image/jpeg");await currentOwner();await uploadDmMediaFile(input.client,{path:target,bytes,contentType:"image/jpeg"});});
   }
   if(item.kind==="voice"&&item.waveform)localVoiceWaveforms.set(input.clientMessageId,item.waveform);
-  descriptors.push({kind:item.kind,storage_path:path,rendition_path:renditionPath,duration_seconds:item.durationSeconds,width:item.width,height:item.height,size_bytes:item.sizeBytes});
  }
- return input.api.sendMedia(input.conversationId,input.clientMessageId,input.body,descriptors);
+ await currentOwner();
+ return input.api.sendMedia(input.conversationId,input.clientMessageId,input.body,descriptors,undefined,input.replyToId);
 }
 
 // ---------------------------------------------------------------------------
@@ -161,7 +181,7 @@ export function DmVoiceRecorder({theme,disabled,onStage,onError}:{
    await recorder.stop();
    const uri=recorder.uri;
    if(!uri)throw Error("The recording could not be read. Nothing was sent.");
-   onStage({id:randomUUID(),kind:"voice",uri,fileName:dmMediaFileName("voice","audio/m4a"),contentType:"audio/m4a",width:null,height:null,durationSeconds,sizeBytes:fileSize(uri),renditionUri:null,waveform:normalizeWaveform(samplesRef.current),state:"staged",error:null});
+   onStage({id:randomUUID(),kind:"voice",uri,fileName:dmMediaFileName("voice","audio/m4a"),contentType:"audio/mp4",width:null,height:null,durationSeconds,sizeBytes:fileSize(uri),renditionUri:null,waveform:normalizeWaveform(samplesRef.current),state:"staged",error:null});
   }catch(failure){onError(failure instanceof Error?failure.message:"Voice recording failed.");}
   finally{try{await setAudioModeAsync({allowsRecording:false});}catch{/* OS releases the recorder. */}}
  }

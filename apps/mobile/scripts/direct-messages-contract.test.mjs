@@ -3,6 +3,7 @@ import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 import * as contract from "../../../lib/hoopchat/dm1-contract.ts";
+import * as mediaTransport from "../../../lib/hoopchat/dm-media-transport.ts";
 import {sameAuthSessionToken} from "../../../lib/auth/mfa-core.ts";
 
 const owner="00000000-0000-4000-8000-000000000010",peer="00000000-0000-4000-8000-000000000020",thread="00000000-0000-4000-8000-000000000030",message="00000000-0000-4000-8000-000000000040";
@@ -12,7 +13,7 @@ const serverMessage={id:message,conversation_id:thread,sender_id:owner,body,crea
 const source=readFileSync(new URL("../../../lib/hoopchat/dm1-client.ts",import.meta.url),"utf8");
 const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 const exports={};
-new Function("require","exports",js)(name=>name.endsWith("dm1-contract")?contract:{sameAuthSessionToken},exports);
+new Function("require","exports",js)(name=>name.endsWith("dm1-contract")?contract:name.endsWith("dm-media-transport")?mediaTransport:{sameAuthSessionToken},exports);
 function fixture(){
  const observed=[];let actor=owner, response=null, reject=false;
  const client={

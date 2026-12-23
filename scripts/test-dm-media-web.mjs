@@ -46,7 +46,10 @@ test("Photo renditions cap the long edge at 2048px and storage paths follow the 
  assert.match(contract(),/conversationId\+"\/\"\+senderId\+"\/\"\+attachmentId/);
  assert.match(media(),/resizePhoto\(file,DM_PHOTO_LONG_EDGE\)/);
  assert.match(client(),/hoop_dm_send_media/);
- assert.match(client(),/p_client_message_id/);
+ assert.match(read("lib/hoopchat/dm-media-transport.ts"),/p_message_id:message/);
+ assert.match(media(),/const attachmentId=item\.key/);
+ assert.match(media(),/ledger\.upload/);
+ assert.doesNotMatch(media(),/accessPathCache/);
 });
 
 test("Typing + presence parity: private channel, privacy gates, throttled presence touch",()=>{

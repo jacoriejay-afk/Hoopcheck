@@ -17,7 +17,7 @@ import { supabase } from "../src/lib/supabase";
 import { visibleConnections, type PublicConnection } from "../src/native/connectionPresentation";
 import { readBasketballSide, readLiveGames } from "../src/native/liveGames";
 import { selectHomePreviewGames } from "../src/native/homeGamePreview";
-import { readFeedPage, type FeedPost } from "../src/native/feedClient";
+import { readHomeFeedPreview, type HomeFeedPreviewPost } from "../src/native/feedClient";
 import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
@@ -31,7 +31,7 @@ import { nativeDirection } from "../src/native/languageCopy";
 
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type Games = Awaited<ReturnType<typeof readLiveGames>>;
-export type HomeData = { scope: string; teams: PublicConnection[] | null | undefined; games: Games | null | undefined; posts: FeedPost[] | null | undefined;
+export type HomeData = { scope: string; teams: PublicConnection[] | null | undefined; games: Games | null | undefined; posts: HomeFeedPreviewPost[] | null | undefined;
   logos: Record<string, { url: string | null; bg: string | null }>; };
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
   const theme=useEntryTheme();
@@ -132,12 +132,21 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
           try { return await job; }
           catch { console.warn("[home] Section refresh unavailable",key); return null; }
         }
+        // Cancel the preview on its own deadline or on Home blur/account change.
+        function loadPreview(){
+          const child=new AbortController();
+          const abort=()=>child.abort();
+          if(controller.signal.aborted)abort();
+          controller.signal.addEventListener("abort",abort,{once:true});
+          return withHoopChatDeadline(signal=>readHomeFeedPreview(supabase,verifiedOwner,new Date(),signal),7000,child)
+            .finally(()=>controller.signal.removeEventListener("abort",abort));
+        }
         // Start all reads together and present a single owner-verified content snapshot.
         // Keep the last verified view during refresh; optional artwork never blocks content.
         const [teams,gameData,postData] = await Promise.all([
           loadSection("teams", withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).setHeader("Authorization",`Bearer ${token}`).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
           loadSection("games", gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token },undefined,undefined,undefined,true)), 9000) : Promise.resolve(null)),
-          loadSection("posts", feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null)),
+          loadSection("posts", feedAccess ? loadPreview() : Promise.resolve(null)),
         ]);
         if (!active) return;
         if (controller.signal.aborted) throw Error("Home request timed out");
@@ -264,7 +273,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         })} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
 
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString(language)}</Text>
-          <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
+          <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.hasVideo?"Watch a community highlight":"View community media")}</Text>
         </CourtCardPress>)}
       {data?.teams===null || (gameAccess && data?.games===null) || (feedAccess && data?.posts===null) ? <Button secondary onPress={()=>setRevision(v=>v+1)}>Retry unavailable content</Button> : null}
     </View>
