@@ -27,7 +27,7 @@ export function dmPeerFields(row:Record<string,unknown>):Pick<DirectPeer,"accoun
  return {account_type:optText(row.account_type,80),role_class:dmRoleClass(row.role_class),verified:optBool(row.verified),team_label:optText(row.team_label,160),is_club:optBool(row.is_club)};
 }
 export type DirectThreadStatus="accepted"|"pending";
-export type DirectThread={id:string;peer:DirectPeer;last_message_preview:string|null;last_message_at:string|null;last_message_sender_id:string|null;unread_count:number;can_send:boolean;status:DirectThreadStatus;pinned:boolean;pin_rank:number|null;muted:boolean;archived:boolean};
+export type DirectThread={id:string;peer:DirectPeer;last_message_preview:string|null;last_message_at:string|null;last_message_sender_id:string|null;unread_count:number;can_send:boolean;status:DirectThreadStatus;pinned:boolean;pin_rank:number|null;muted:boolean;archived:boolean;last_message_kind?:DmMediaKind|null;last_message_duration_seconds?:number|null};
 export type DirectMessage={id:string;conversation_id:string;sender_id:string;body:string;created_at:string;reply_to_id:string|null;check_count:number;checked_by_me:boolean;attachments?:DmMediaAttachment[]};
 export type DmMediaKind="photo"|"video"|"voice";
 export type DmMediaAttachment={id:string;kind:DmMediaKind;storage_path:string;rendition_path:string|null;duration_seconds:number|null;width:number|null;height:number|null;size_bytes:number};
@@ -35,6 +35,27 @@ const optPositive=(v:unknown):number|null=>typeof v==="number"&&Number.isFinite(
 export function dmMediaAttachment(row:unknown):DmMediaAttachment{
  if(!record(row)||!dmId(row.id)||(row.kind!=="photo"&&row.kind!=="video"&&row.kind!=="voice")||!text(row.storage_path,600)||/^https?:\/\//i.test(row.storage_path)||typeof row.size_bytes!=="number"||!Number.isSafeInteger(row.size_bytes)||row.size_bytes<0)throw Error("Media attachment could not be verified.");
  return {id:row.id,kind:row.kind,storage_path:row.storage_path,rendition_path:text(row.rendition_path,600)&&!/^https?:\/\//i.test(row.rendition_path as string)?row.rendition_path as string:null,duration_seconds:optPositive(row.duration_seconds),width:optPositive(row.width),height:optPositive(row.height),size_bytes:row.size_bytes};
+}
+export type DmAttachment={id:string|null;kind:DmMediaKind;storage_path:string;rendition_path:string|null;duration_seconds:number|null;width:number|null;height:number|null;size_bytes:number|null;waveform:number[]|null};
+const mediaKinds:readonly string[]=["photo","video","voice"];
+const optMediaPath=(v:unknown):string|null=>typeof v==="string"&&v.length>0&&v.length<=600&&!v.includes("..")?v:null;
+const optMediaNumber=(v:unknown):number|null=>typeof v==="number"&&Number.isFinite(v)&&v>0?v:null;
+export function dmAttachment(value:unknown):DmAttachment|null{
+ if(!record(value)||typeof value.kind!=="string"||!mediaKinds.includes(value.kind))return null;
+ const storagePath=optMediaPath(value.storage_path);if(!storagePath)return null;
+ const waveform=Array.isArray(value.waveform)?value.waveform.filter((n):n is number=>typeof n==="number"&&Number.isFinite(n)).slice(0,128):null;
+ return {id:dmId(value.id)?value.id:dmId(value.attachment_id)?value.attachment_id:null,kind:value.kind as DmMediaKind,storage_path:storagePath,rendition_path:optMediaPath(value.rendition_path),duration_seconds:optMediaNumber(value.duration_seconds),width:optMediaNumber(value.width),height:optMediaNumber(value.height),size_bytes:optMediaNumber(value.size_bytes),waveform:waveform&&waveform.length?waveform:null};
+}
+export function dmAttachments(value:unknown):DmAttachment[]{
+ if(!Array.isArray(value))return [];
+ return value.map(dmAttachment).filter((a):a is DmAttachment=>a!==null).slice(0,10);
+}
+/** Typed one-line label for a media last message (inbox previews). */
+export function dmMediaPreviewLabel(kind:DmMediaKind,durationSeconds?:number|null):string{
+ if(kind==="photo")return "Photo";
+ if(kind==="video")return "Video";
+ const total=typeof durationSeconds==="number"&&Number.isFinite(durationSeconds)?Math.max(0,Math.round(durationSeconds)):0;
+ return "Voice message \u00b7 "+Math.floor(total/60)+":"+String(total%60).padStart(2,"0");
 }
 export type DirectCursor=Pick<DirectMessage,"id"|"created_at">;
 export type DirectEntry={kind:"direct"|"legacy";id:string;member:string;status?:DirectThreadStatus;route?:"direct"|"request"};
@@ -51,7 +72,10 @@ export function dmPeer(row:unknown):DirectPeer{
 }
 export function dmThread(row:unknown):DirectThread{
  if(!record(row)||!dmId(row.conversation_id)||!(row.last_message_at===null||date(row.last_message_at))||!(row.last_message_preview===null||text(row.last_message_preview,300))||typeof row.unread_count!=="number"||!Number.isSafeInteger(row.unread_count)||row.unread_count<0||typeof row.can_send!=="boolean")throw Error("Conversation could not be verified.");
- return {id:row.conversation_id,peer:dmPeer(row),last_message_preview:row.last_message_preview,last_message_at:row.last_message_at,last_message_sender_id:dmId(row.last_message_sender_id)?row.last_message_sender_id:null,unread_count:row.unread_count,can_send:row.can_send,status:row.status==="pending"?"pending":"accepted",pinned:optBool(row.pinned),pin_rank:typeof row.pin_rank==="number"&&Number.isSafeInteger(row.pin_rank)?row.pin_rank:null,muted:optBool(row.muted),archived:optBool(row.archived)};
+ const thread:DirectThread={id:row.conversation_id,peer:dmPeer(row),last_message_preview:row.last_message_preview,last_message_at:row.last_message_at,last_message_sender_id:dmId(row.last_message_sender_id)?row.last_message_sender_id:null,unread_count:row.unread_count,can_send:row.can_send,status:row.status==="pending"?"pending":"accepted",pinned:optBool(row.pinned),pin_rank:typeof row.pin_rank==="number"&&Number.isSafeInteger(row.pin_rank)?row.pin_rank:null,muted:optBool(row.muted),archived:optBool(row.archived)};
+ // Media preview fields are surfaced only when the inbox RPC sent them, so v1 payloads keep their exact shape.
+ if("last_message_kind" in row||"last_message_duration_seconds" in row){thread.last_message_kind=typeof row.last_message_kind==="string"&&mediaKinds.includes(row.last_message_kind)?row.last_message_kind as DmMediaKind:null;thread.last_message_duration_seconds=optMediaNumber(row.last_message_duration_seconds);}
+ return thread;
 }
 export function dmMessage(row:unknown):DirectMessage{
  if(!record(row)||!dmId(row.id)||!dmId(row.conversation_id)||!dmId(row.sender_id)||!text(row.body,DIRECT_MESSAGE_MAX*2)||Array.from(row.body).length>DIRECT_MESSAGE_MAX||(!row.body.trim()&&!(Array.isArray(row.attachments)&&row.attachments.length>0))||!date(row.created_at))throw Error("Message could not be verified.");
