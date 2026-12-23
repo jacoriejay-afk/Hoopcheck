@@ -1,7 +1,7 @@
 import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createHash, createPrivateKey, X509Certificate } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, sign, verify, X509Certificate } from "node:crypto";
 import { AppStoreServerAPIClient, Environment, SignedDataVerifier, IntroductoryOfferEligibilitySignatureCreator, Type, InAppOwnershipType, OfferDiscountType, OfferType, type JWSTransactionDecodedPayload, type JWSRenewalInfoDecodedPayload, type AppTransaction } from "@apple/app-store-server-library";
 import { APPLE_APP_ID, APPLE_BUNDLE_ID, appleProduct } from "../../billing/apple-products";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,7 +11,7 @@ const sandboxDatabase = "https://oibsppyngtbfaitlxlvl.supabase.co";
 export class AppleBillingError extends Error {
   constructor(public code: string, public status: number, message: string) { super(message); }
 }
-export type ApplePrivateKeyDiagnostic = "apple_private_key_missing" | "apple_private_key_format" | "apple_private_key_wrapper" | "apple_private_key_pem_boundary" | "apple_private_key_body" | "apple_private_key_parse" | "apple_private_key_curve";
+export type ApplePrivateKeyDiagnostic = "apple_private_key_missing" | "apple_private_key_format" | "apple_private_key_wrapper" | "apple_private_key_pem_boundary" | "apple_private_key_body" | "apple_private_key_import" | "apple_private_key_parse" | "apple_private_key_curve";
 export class ApplePrivateKeyError extends Error {
   constructor(public readonly code: ApplePrivateKeyDiagnostic) { super(code); }
 }
@@ -59,13 +59,20 @@ export function normalizeApplePrivateKey(raw: string | undefined): string {
     return fail("apple_private_key_body");
   let parsed: ReturnType<typeof createPrivateKey>;
   try { parsed = createPrivateKey({key:der, format:"der", type:"pkcs8"}); }
-  catch { return fail("apple_private_key_parse"); }
+  catch { return fail("apple_private_key_import"); }
   if (parsed.asymmetricKeyType !== "ec" || parsed.asymmetricKeyDetails?.namedCurve !== "prime256v1")
     return fail("apple_private_key_curve");
-  // Apple .p8 keys are canonical PKCS#8. Reject hidden attributes, alternate
-  // encoding, or an incomplete inner private key instead of guessing.
-  if (!parsed.export({format:"der",type:"pkcs8"}).equals(der)) return fail("apple_private_key_parse");
-  return parsed.export({format:"pem",type:"pkcs8"}).toString();
+  // PKCS#8 permits optional attributes (RFC 5208); OpenSSL may discard
+  // them during export. Prove the imported P-256 key is functional instead
+  // of requiring byte-for-byte re-export equality. This local, fixed,
+  // non-provider challenge never leaves the process or logs a signature.
+  try {
+    const challenge = Buffer.from("HoopCheck StoreKit private key format self-check v1");
+    const signature = sign("sha256", challenge, parsed);
+    if (!verify("sha256", challenge, createPublicKey(parsed), signature))
+      return fail("apple_private_key_parse");
+    return parsed.export({format:"pem",type:"pkcs8"}).toString();
+  } catch { return fail("apple_private_key_parse"); }
 }
 export function appleConfiguration(env: NodeJS.ProcessEnv = process.env) {
   if (env.APPLE_IAP_ENABLED !== "true") throw new AppleBillingError("apple_unavailable", 503, "Apple membership is not available yet. Existing memberships are unchanged.");

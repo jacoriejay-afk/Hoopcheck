@@ -57,9 +57,30 @@ test('Apple PKCS8 normalization accepts only equivalent complete P-256 key encod
   ['noncanonical padding',wrap(nonCanonical),'apple_private_key_body'],
   ['DER trailing byte',wrap(Buffer.concat([der,Buffer.from([0])]).toString('base64')),'apple_private_key_body'],
   ['wrong curve',generateKeyPairSync('ec',{namedCurve:'secp384r1'}).privateKey.export({format:'pem',type:'pkcs8'}).toString(),'apple_private_key_curve'],
-  ['SEC1 envelope disguised',wrap(key.export({format:'der',type:'sec1'}).toString('base64')),'apple_private_key_parse'],
+  ['SEC1 envelope disguised',wrap(key.export({format:'der',type:'sec1'}).toString('base64')),'apple_private_key_import'],
  ];
  for(const [name,value,code] of bad)assert.throws(()=>proofs.normalizeApplePrivateKey(value),error=>error instanceof proofs.ApplePrivateKeyError&&error.code===code&&error.message===code,name);
+});
+test('Apple PKCS8 accepts legitimate optional attributes but rejects malformed or nonfunctional P-256 keys',()=>{
+ const key=generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey;
+ const pem=key.export({format:'pem',type:'pkcs8'}).toString(), der=key.export({format:'der',type:'pkcs8'});
+ // All bytes in this fixture are generated here; no actual signing credential.
+ const tlv=(tag,value)=>Buffer.concat([Buffer.from([tag]),value.length<128?Buffer.from([value.length]):Buffer.from([0x81,value.length]),value]);
+ const parts=(input)=>{let offset=0,out=[];while(offset<input.length){const tag=input[offset++];let length=input[offset++];if(length&128){let count=length&127;length=0;while(count--)length=length*256+input[offset++];}const value=input.subarray(offset,offset+length);assert.equal(value.length,length);offset+=length;out.push([tag,value]);}assert.equal(offset,input.length);return out;};
+ const pack=fields=>tlv(0x30,Buffer.concat(fields.map(([tag,value])=>tlv(tag,value))));
+ const outer=parts(parts(der)[0][1]), inner=parts(parts(outer[2][1])[0][1]);
+ const enc=value=>'-----BEGIN PRIVATE KEY-----\n'+value.toString('base64')+'\n-----END PRIVATE KEY-----\n';
+ // RFC 5208 attributes [0] IMPLICIT SET OF Attribute; PKCS#9 friendlyName.
+ const attribute=tlv(0x30,Buffer.concat([Buffer.from('06092a864886f70d010914','hex'),tlv(0x31,tlv(0x1e,Buffer.from([0,84])))]));
+ const withAttribute=pack([...outer,[0xa0,attribute]]);
+ assert.ok(!withAttribute.equals(der));
+ assert.ok(proofs.normalizeApplePrivateKey(enc(withAttribute))===pem);
+ const withoutPublic=pack([...outer.slice(0,2),[4,pack(inner.filter(([tag])=>tag!==0xa1))]]);
+ assert.ok(proofs.normalizeApplePrivateKey(enc(withoutPublic)).startsWith('-----BEGIN PRIVATE KEY-----'));
+ const malformed=pack([...outer,[5,Buffer.alloc(0)]]);
+ assert.throws(()=>proofs.normalizeApplePrivateKey(enc(malformed)),error=>error instanceof proofs.ApplePrivateKeyError&&error.code==='apple_private_key_import');
+ const zeroScalar=pack([...outer.slice(0,2),[4,pack(inner.map(([tag,value])=>[tag,tag===4?Buffer.alloc(value.length):value]))]]);
+ assert.throws(()=>proofs.normalizeApplePrivateKey(enc(zeroScalar)),error=>error instanceof proofs.ApplePrivateKeyError&&error.code==='apple_private_key_parse');
 });
 test('actual Apple verifier rejects a fabricated proof despite plausible decoded claims',async()=>{
  const {privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});const config={environment:'Sandbox',keyID:'TESTKEY001',issuerID:owner,key:privateKey.export({format:'pem',type:'pkcs8'}).toString()};
