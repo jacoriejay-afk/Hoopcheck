@@ -46,6 +46,16 @@ function fileSize(uri:string):number|null{
  try{const size=new File(uri).size;return Number.isSafeInteger(size)&&size>0?size:null;}catch{return null;}
 }
 
+// expo-file-system's File exposes bytes(), not an array-buffer reader
+// (SDK 54). Copy into a fresh Uint8Array so the returned ArrayBuffer
+// holds exactly this file's bytes (no shared backing buffer).
+async function fileArrayBuffer(uri:string):Promise<ArrayBuffer>{
+ const bytes=await new File(uri).bytes();
+ const copy=new Uint8Array(bytes.byteLength);
+ copy.set(bytes);
+ return copy.buffer;
+}
+
 async function stagePhoto(asset:ImagePicker.ImagePickerAsset):Promise<DmStagedMedia>{
  const prepared=await renderResized(asset.uri,asset.width,asset.height,DM_PHOTO_LONG_EDGE);
  const scale=Math.min(1,DM_PHOTO_LONG_EDGE/Math.max(asset.width,asset.height));
@@ -99,12 +109,12 @@ export async function sendStagedDmMedia(input:{
  const descriptors:DmMediaDescriptor[]=[];
  for(const item of input.items){
   const path=dmMediaStoragePath(input.conversationId,input.senderId,item.id,item.fileName);
-  const bytes=await new File(item.uri).arrayBuffer();
+  const bytes=await fileArrayBuffer(item.uri);
   await uploadDmMediaFile(input.client,{path,bytes,contentType:item.contentType});
   let renditionPath:string|null=null;
   if(item.renditionUri){
    renditionPath=dmMediaRenditionPath(path);
-   const renditionBytes=await new File(item.renditionUri).arrayBuffer();
+   const renditionBytes=await fileArrayBuffer(item.renditionUri);
    await uploadDmMediaFile(input.client,{path:renditionPath,bytes:renditionBytes,contentType:"image/jpeg"});
   }
   if(item.kind==="voice"&&item.waveform)localVoiceWaveforms.set(input.clientMessageId,item.waveform);

@@ -258,7 +258,7 @@ type SignedUrlClient = Pick<SupabaseClient, "rpc" | "storage">;
  * The ONLY media read path: hoop_dm_media_access(attachment_id) decides
  * whether this account may see the attachment and returns its private path;
  * Storage then mints a short-lived signed URL. No public URL is ever
- * constructed (there is deliberately no getPublicUrl call in this module).
+ * constructed (this module deliberately never builds a public URL).
  */
 export async function resolveDmMediaSignedUrl(
   client: SignedUrlClient,
