@@ -1,98 +1,10 @@
-name: Apple QA Test-only password reset once
+name: Retired Apple QA password recovery (audit only)
 on:
   workflow_dispatch:
-    inputs:
-      confirm:
-        description: "Type RESET EXACT TEST A B"
-        type: string
-        required: true
-      expected_sha:
-        description: "Reviewed disposable branch SHA"
-        type: string
-        required: true
 permissions: {}
-concurrency:
-  group: hoopcheck-apple-qa-password-reset-once
-  cancel-in-progress: false
 jobs:
-  exact-test-reset:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.repository_id == '1398296057' && github.actor_id == '336123767' && github.ref == 'refs/heads/ops/apple-qa-password-reset-once-20261223' && github.run_attempt == '1' && inputs.confirm == 'RESET EXACT TEST A B' && inputs.expected_sha == github.sha }}
+  retired:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    environment: hoopcheck-apple-qa-password-reset-once
-    env:
-      EXPECTED_RUN: ${{ vars.QA_RESET_RUN_ID }}
-      VERIFIED_SHA: ${{ inputs.expected_sha }}
-      TEST_SERVICE: ${{ secrets.QA_TEST_SERVICE_ROLE }}
-      TEST_ANON: ${{ vars.QA_TEST_ANON_KEY }}
-      QA_A_PASSWORD: ${{ secrets.QA_A_PASSWORD }}
-      QA_B_PASSWORD: ${{ secrets.QA_B_PASSWORD }}
     steps:
-      - name: Guard and reset two existing Test accounts only
-        shell: bash
-        run: |
-          set +x
-          node --input-type=module <<'NODE'
-          const origin = 'https://oibsppyngtbfaitlxlvl.supabase.co';
-          const expectedRef = 'oibsppyngtbfaitlxlvl';
-          const env = process.env;
-          const users = [
-            {id:'4b78d0fa-fa0e-425b-88b6-f4863eb3a7e1', email:'hc-apple-qa-a-03c7380a@example.invalid',password:env.QA_A_PASSWORD},
-            {id:'4fcf48c8-b809-4067-ba79-f945ad6c4a5c', email:'hc-apple-qa-b-03c7380a@example.invalid',password:env.QA_B_PASSWORD}
-          ];
-          let phase='guard', done=0;
-          const fail = () => { throw Error('guard failed'); };
-          const claim=(token)=>JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
-          async function request(path,{method='GET',key=env.TEST_SERVICE,bearer=key,body}={}) {
-            const result=await fetch(origin+path,{method,headers:{apikey:key,authorization:'Bearer '+bearer,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(12000)});
-            if(!result.ok) fail();
-            if(result.status===204) return null;
-            return await result.json();
-          }
-          try {
-            phase='run attempt guard';
-            if(env.GITHUB_RUN_ATTEMPT!=='1') fail();
-            phase='pinned run guard';
-            if(!env.EXPECTED_RUN || env.GITHUB_RUN_ID!==env.EXPECTED_RUN) fail();
-            phase='reviewed revision guard';
-            if(!env.VERIFIED_SHA || env.GITHUB_SHA!==env.VERIFIED_SHA) fail();
-            phase='Test credential presence guard';
-            if(!env.TEST_SERVICE || !env.TEST_ANON) fail();
-            phase='Test anon token role and project guard';
-            const anon=claim(env.TEST_ANON);
-            if(anon.ref!==expectedRef || anon.role!=='anon') fail();
-            phase='Test admin token format and scope guard';
-            if(env.TEST_SERVICE.startsWith('eyJ')) {
-              const admin=claim(env.TEST_SERVICE);
-              if(admin.ref!==expectedRef || admin.role!=='service_role') fail();
-            } else if(!/^sb_secret_[A-Za-z0-9_-]+$/.test(env.TEST_SERVICE)) fail();
-            const passwordFailures=[];
-            if(!users[0].password || Buffer.byteLength(users[0].password)<12 || Buffer.byteLength(users[0].password)>72) passwordFailures.push('A policy');
-            if(!users[1].password || Buffer.byteLength(users[1].password)<12 || Buffer.byteLength(users[1].password)>72) passwordFailures.push('B policy');
-            if(users[0].password===users[1].password) passwordFailures.push('distinctness');
-            if(passwordFailures.length) { phase='password guards: '+passwordFailures.join(', '); fail(); }
-            phase='exact owner preflight';
-            for(const u of users) {
-              const before=await request('/auth/v1/admin/users/'+u.id);
-              if(before.id!==u.id || before.email!==u.email || !before.email_confirmed_at || before.role!=='authenticated' || before.is_anonymous===true) fail();
-            }
-            phase='password updates';
-            for(const u of users) {
-              const updated=await request('/auth/v1/admin/users/'+u.id,{method:'PUT',body:{password:u.password}});
-              if(updated.id!==u.id || updated.email!==u.email || !updated.email_confirmed_at) fail();
-              done++;
-            }
-            phase='verify exact signed identity and local logout';
-            for(const u of users) {
-              const session=await request('/auth/v1/token?grant_type=password',{method:'POST',key:env.TEST_ANON,body:{email:u.email,password:u.password}});
-              if(!session.access_token || session.user?.id!==u.id || session.user?.email!==u.email) fail();
-              const verified=await request('/auth/v1/user',{key:env.TEST_ANON,bearer:session.access_token});
-              if(verified.id!==u.id || verified.email!==u.email) fail();
-              await request('/auth/v1/logout?scope=local',{method:'POST',key:env.TEST_ANON,bearer:session.access_token});
-            }
-            console.log('PASS: exact Test accounts A and B updated, signed in, verified, logged out. No membership endpoint invoked.');
-          } catch {
-            console.error('STOP: '+phase+'; confirmed password updates='+done+'. Hold for reconciliation; do not retry.');
-            process.exitCode=1;
-          }
-          NODE
+      - run: echo "Retired; no action authorized"
