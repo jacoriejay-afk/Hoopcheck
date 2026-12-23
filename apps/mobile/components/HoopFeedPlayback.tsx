@@ -9,6 +9,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { createHoopCamPreviewLifetime } from "../src/native/hoopCamPreviewLifetime";
 import { useEntryTheme } from "../src/theme";
 import { BrandMark } from "./BrandLockup";
+import {feedTrackAspectRatio} from "../src/native/feedPlaybackPolicy";
 
 type Presentation = "inline" | "opening" | "fullscreen" | "closing";
 type Playback = { time: number; duration: number; ready: boolean; ended: boolean };
@@ -38,12 +39,13 @@ function PlaybackButton({ icon, label, onPress, disabled = false }: {
   </Pressable>;
 }
 
-export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
+export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure, onAspectRatio }: {
   uri: string;
   height: number;
   autoplay: boolean;
   loop: boolean;
   onFailure: () => void;
+  onAspectRatio?:(ratio:number)=>void;
 }) {
   const theme = useEntryTheme();
   const { language } = useNativeLanguage();
@@ -59,6 +61,8 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
   const current = useRef<VideoPlayer | null>(null);
   const failure = useRef(onFailure);
   useEffect(() => { failure.current = onFailure; }, [onFailure]);
+  const aspectCallback=useRef(onAspectRatio);
+  useEffect(()=>{aspectCallback.current=onAspectRatio;},[onAspectRatio]);
 
   useEffect(() => {
     let active = true;
@@ -80,6 +84,14 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
       pause = () => {
         try { native.pause(); } catch { /* The native view may already be detaching. */ }
       };
+      let aspectReported=false;
+      const reportAspect=(tracks:Parameters<typeof feedTrackAspectRatio>[0])=>{
+        if(!active||failed||aspectReported||!aspectCallback.current)return;
+        const ratio=feedTrackAspectRatio(tracks);
+        if(ratio===undefined)return;
+        aspectReported=true;
+        aspectCallback.current(ratio);
+      };
       const report = (event?: { currentTime: number }) => {
         if (!active || failed) return;
         try {
@@ -94,6 +106,13 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
         native.audioMixingMode = "mixWithOthers";
         native.showNowPlayingNotification = false;
         native.timeUpdateEventInterval = 0.25;
+        // Metadata from the existing signed player only. No second decoder,
+        // asset request or thumbnail generation; ambiguous rotations remain
+        // in contain mode rather than cropping or inventing dimensions.
+        const sourceLoad=native.addListener("sourceLoad",event=>reportAspect(event.availableVideoTracks));
+        remove.push(()=>sourceLoad.remove());
+        const trackChange=native.addListener("videoTrackChange",event=>{if(event.videoTrack)reportAspect([event.videoTrack]);});
+        remove.push(()=>trackChange.remove());
         const time = native.addListener("timeUpdate", report);
         remove.push(() => time.remove());
         const status = native.addListener("statusChange", event => {
@@ -111,6 +130,7 @@ export function HoopFeedPlayback({ uri, height, autoplay, loop, onFailure }: {
         if (active && !failed) {
           current.current = native;
           setPlayer(native);
+          try{if(native.videoTrack)reportAspect([native.videoTrack]);else reportAspect(native.availableVideoTracks);}catch{/* Optional layout metadata must never interrupt playback. */}
           report();
         }
       } catch { fail(); }

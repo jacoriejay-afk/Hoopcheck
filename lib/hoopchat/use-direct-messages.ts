@@ -13,6 +13,9 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
  const api=useMemo(()=>directMessagesClient(client,owner),[client,owner]);
  const [threads,setThreads]=useState<DirectThread[]>([]),[selected,setSelected]=useState("");
  const [rows,setRows]=useState<DirectMessage[]>([]),[older,setOlder]=useState(false),[hasEarlier,setHasEarlier]=useState(false);
+ const [hidingMessageId,setHidingMessageId]=useState<string|null>(null);
+ // Owner-keyed hook: confirmed per-person hides cannot be resurrected by a concurrent history page.
+ const confirmedHidden=useRef(new Set<string>()),hiding=useRef<string|null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [unread,setUnread]=useState(0),[moreInbox,setMoreInbox]=useState(false),[pageDepth,setPageDepth]=useState(0);
  const [freshThread,setFreshThread]=useState<DirectThread|null>(null);
@@ -56,7 +59,7 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
    if(previous&&next.length===40)rerun.current=true; // Drain later rows in order.
    const last=mergeDirectMessages([],next).at(-1);
    if(last)serverCursor.current=last; // An optimistic send cannot advance the read cursor.
-   rowsLive.current=mergeDirectMessages(rowsLive.current,next);
+   rowsLive.current=mergeDirectMessages(rowsLive.current,next).filter(row=>!confirmedHidden.current.has(row.id));
    setRows(rowsLive.current);
    if(v2&&leaveOffThread.current!==id){leaveOffThread.current=id;const unreadHere=inbox.find(item=>item.id===id)?.unread_count??0;setLeaveOffIndex(unreadHere>0?Math.max(0,rowsLive.current.length-unreadHere):-1);}
    if(v2)void api.peerState(id,signal).then(state=>{if(!signal.aborted&&selectedLive.current===id&&viewGeneration.current===view)setPeerState(state);}).catch(()=>{if(!signal.aborted&&selectedLive.current===id&&viewGeneration.current===view)setPeerState(null);});
@@ -148,12 +151,12 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   finally{mutating.current=false;setBusy(false);}
  }
  async function loadEarlier(){
-  const signal=alive.current?.signal,id=selectedLive.current,first=rowsLive.current[0];
+  const signal=alive.current?.signal,id=selectedLive.current,first=rowsLive.current[0],view=viewGeneration.current;
   if(!signal||!id||!first||older)return;
   setOlder(true);
   try{
    const page=await api.messages(id,null,first,signal);
-   if(!signal.aborted&&selectedLive.current===id){rowsLive.current=mergeDirectMessages(rowsLive.current,page);setRows(rowsLive.current);setHasEarlier(page.length===40);}
+   if(!signal.aborted&&selectedLive.current===id&&viewGeneration.current===view){rowsLive.current=mergeDirectMessages(rowsLive.current,page).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);setHasEarlier(page.length===40);}
   }catch(failure){if(!signal.aborted)setError(note(failure));}finally{setOlder(false);}
  }
  function loadOlderInbox(){
@@ -201,7 +204,7 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
    if(signal.aborted||message.id!==current.id||message.sender_id!==owner||message.body!==body)throw Error("Delivery couldn’t be confirmed. Retry the same message.");
    pendingRef.current.delete(id);setPending(value=>{const next={...value};delete next[id];return next;});
    setDrafts(value=>({...value,[id]:value[id]?.trim()===body?"":value[id]}));
-   if(selectedLive.current===id){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]);setRows(rowsLive.current);}
+   if(selectedLive.current===id){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);}
    void refresh();
    return true;
   }catch{
@@ -226,7 +229,7 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
    if(signal.aborted)throw Error("Session ended.");
    const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);
    if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");if(!signal.aborted){try{onConfirmedSend?.();}catch{/* Notification offer cannot invalidate delivery. */}}
-   if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]);setRows(rowsLive.current);}
+   if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);}
   });
   if(outboxRef.current===box)setOutboxEntries(box.list());
  },[api,v2,owner,onConfirmedSend]);
@@ -295,10 +298,21 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   catch(failure){rowsLive.current=rowsLive.current.map(row=>row.id===message.id?message:row);setRows(rowsLive.current);if(!signal.aborted)setError(note(failure));}
  }
  async function hideMessage(message:DirectMessage){
-  const signal=alive.current?.signal;if(!v2||!signal||signal.aborted)return;
-  rowsLive.current=rowsLive.current.filter(row=>row.id!==message.id);setRows(rowsLive.current);
-  try{await api.hideMessage(message.id,signal);}
-  catch(failure){if(!signal.aborted){setError(note(failure));void refresh();}}
+  const signal=alive.current?.signal,id=selectedLive.current;
+  if(!signal||signal.aborted||!active||!online||!id||message.conversation_id!==id||hiding.current||!rowsLive.current.some(row=>row.id===message.id))return false;
+  hiding.current=message.id;setHidingMessageId(message.id);setError("");
+  try{
+   // The installed RPC is per-member only. Never call the hard-delete or Storage API.
+   await api.hideMessage(message.id,signal);
+   if(signal.aborted)return false;
+   confirmedHidden.current.add(message.id);
+   if(selectedLive.current===id){
+    rowsLive.current=rowsLive.current.filter(row=>row.id!==message.id);setRows(rowsLive.current);
+    setReplyToState(current=>current?.id===message.id?null:current);
+   }
+   return true;
+  }catch(failure){if(!signal.aborted&&selectedLive.current===id)setError(note(failure));return false;}
+  finally{if(hiding.current===message.id){hiding.current=null;setHidingMessageId(null);}}
  }
  async function reportMessage(message:DirectMessage,reason:string){
   const signal=alive.current?.signal;if(!v2||!signal||signal.aborted)return false;
@@ -306,7 +320,7 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   catch(failure){if(!signal.aborted)setError(note(failure));return false;}
  }
  function setReplyTo(message:DirectMessage|null){setReplyToState(message);}
- async function retryOutbox(threadId:string){const box=outboxRef.current;const signal=alive.current?.signal;if(!box||!signal||signal.aborted)return;await box.retry(threadId,async entry=>{if(signal.aborted)throw Error("Session ended.");const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");if(!signal.aborted){try{onConfirmedSend?.();}catch{/* Notification offer cannot invalidate delivery. */}}if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]);setRows(rowsLive.current);}});if(outboxRef.current===box)setOutboxEntries(box.list());}
+ async function retryOutbox(threadId:string){const box=outboxRef.current;const signal=alive.current?.signal;if(!box||!signal||signal.aborted)return;await box.retry(threadId,async entry=>{if(signal.aborted)throw Error("Session ended.");const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");if(!signal.aborted){try{onConfirmedSend?.();}catch{/* Notification offer cannot invalidate delivery. */}}if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);}});if(outboxRef.current===box)setOutboxEntries(box.list());}
  function search(value:string){setPeers([]);setSearching(false);setSearchError("");setQuery(value.slice(0,64));}
- return {requestsV2:active?requestsV2:[],requestCountV2:active?requestCountV2:0,privacy,peerState,replyTo,setReplyTo,entryStatus,outboxEntries,leaveOffIndex,acceptRequest,declineRequest,blockRequest,setThreadState,savePrivacy,toggleCheck,hideMessage,reportMessage,retryOutbox,reloadRequestsV2,flushOutbox,requests:active&&online?requests:[],offer:active&&online?offer:null,requestError,requestNotice,reloadRequests,respond,cancelRequest:()=>setOffer(null),sendRequest:()=>offer&&void begin(offer.id,offer,true),threads:online&&active?threads:[],thread,selected,rows:online&&active?rows:[],unread:online&&active?unread:0,moreInbox,olderInbox:pageDepth>0,loadOlderInbox,loadNewerInbox,pending:v2?(outboxEntries.find(entry=>entry.threadId===selected)?{id:outboxEntries.find(entry=>entry.threadId===selected)!.id,body:outboxEntries.find(entry=>entry.threadId===selected)!.body,status:(outboxEntries.find(entry=>entry.threadId===selected)!.state==="failed"?"failed":"sending") as "sending"|"failed",thread:selected}:null):pending[selected]??null,busy,error,loading,draft:drafts[selected]??"",older,hasEarlier,query,peers:online&&active?peers:[],searching,searchError,search,edit,choose,begin,loadEarlier,send,safety,refresh};
+ return {requestsV2:active?requestsV2:[],requestCountV2:active?requestCountV2:0,privacy,peerState,replyTo,setReplyTo,entryStatus,outboxEntries,leaveOffIndex,acceptRequest,declineRequest,blockRequest,setThreadState,savePrivacy,toggleCheck,hideMessage,hidingMessageId,reportMessage,retryOutbox,reloadRequestsV2,flushOutbox,requests:active&&online?requests:[],offer:active&&online?offer:null,requestError,requestNotice,reloadRequests,respond,cancelRequest:()=>setOffer(null),sendRequest:()=>offer&&void begin(offer.id,offer,true),threads:online&&active?threads:[],thread,selected,rows:online&&active?rows:[],unread:online&&active?unread:0,moreInbox,olderInbox:pageDepth>0,loadOlderInbox,loadNewerInbox,pending:v2?(outboxEntries.find(entry=>entry.threadId===selected)?{id:outboxEntries.find(entry=>entry.threadId===selected)!.id,body:outboxEntries.find(entry=>entry.threadId===selected)!.body,status:(outboxEntries.find(entry=>entry.threadId===selected)!.state==="failed"?"failed":"sending") as "sending"|"failed",thread:selected}:null):pending[selected]??null,busy,error,loading,draft:drafts[selected]??"",older,hasEarlier,query,peers:online&&active?peers:[],searching,searchError,search,edit,choose,begin,loadEarlier,send,safety,refresh};
 }

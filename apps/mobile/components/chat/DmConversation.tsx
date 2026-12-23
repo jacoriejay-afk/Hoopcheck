@@ -158,6 +158,7 @@ function ScopedDmConversation({dm,owner,theme,client}:DmConversationProps){
    {block.messages.map((message,index)=>{
     const quoted=message.reply_to_id?dm.rows.find(row=>row.id===message.reply_to_id)??null:null;
     const isLast=index===block.messages.length-1;
+    const openMessageOptions=()=>{setActionMessage(message);setReportStep(false);setReason("");};
     const bubble=<View style={{alignSelf:own?"flex-end":"flex-start",maxWidth:"90%",backgroundColor:highlightId===message.id?theme.accentSurface:(own?theme.accentSurface:theme.surface),borderRadius:16,padding:12,gap:5,opacity:highlightId===message.id?0.85:1}}>
       {quoted?<Pressable accessibilityRole="button" accessibilityLabel={"Quoted message from "+(quoted.sender_id===owner?"you":thread.peer.display_name)} onPress={()=>jumpToMessage(quoted.id)} style={{borderLeftWidth:3,borderLeftColor:theme.accentText,paddingLeft:8,gap:1}}>
         <Text style={{...muted,fontSize:11,fontWeight:"700"}}>{quoted.sender_id===owner?"You":thread.peer.display_name}</Text>
@@ -171,7 +172,7 @@ function ScopedDmConversation({dm,owner,theme,client}:DmConversationProps){
     return <Swipeable key={message.id} friction={2} leftThreshold={60} overshootLeft={false}
       renderLeftActions={()=><View style={{justifyContent:"center",paddingHorizontal:10}}><Ionicons name="arrow-undo-outline" size={18} color={theme.accentText}/></View>}
       onSwipeableOpen={direction=>{if(direction==="left")dm.setReplyTo(message);}}>
-      <Pressable onLongPress={()=>{setActionMessage(message);setReportStep(false);setReason("");}}>{bubble}</Pressable>
+      <Pressable accessibilityHint="Hold for message options" accessibilityActions={[{name:"longpress",label:"Message options"}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="longpress")openMessageOptions();}} onLongPress={openMessageOptions}>{bubble}</Pressable>
      </Swipeable>;
    })}
   </View>;
@@ -204,6 +205,7 @@ function ScopedDmConversation({dm,owner,theme,client}:DmConversationProps){
    </Pressable>)}
   {myLast&&deliveryWord?<Text style={{...muted,fontSize:11,alignSelf:"flex-end",marginRight:16,marginBottom:4}}>{deliveryWord}</Text>:null}
   <View style={{padding:14,gap:8,borderTopWidth:1,borderColor:theme.border}}>
+   {dm.rows.length>0?<Text style={{...muted,fontSize:11}}>Hold a message for options.</Text>:null}
    {thread.status==="pending"?<Text style={muted}>Request sent — you can add messages until it's accepted.</Text>:null}
    {dm.replyTo?<View style={{flexDirection:"row",alignItems:"center",gap:8,backgroundColor:theme.surface,borderRadius:12,padding:10}}>
      <View style={{flex:1,minWidth:0}}>
@@ -237,7 +239,8 @@ function ScopedDmConversation({dm,owner,theme,client}:DmConversationProps){
      <Button secondary onPress={()=>{if(actionMessage)void dm.toggleCheck(actionMessage);setActionMessage(null);}}>{actionMessage?.checked_by_me?"Remove Check":"Check"}</Button>
      <Button secondary onPress={()=>{if(actionMessage)dm.setReplyTo(actionMessage);setActionMessage(null);}}>Reply</Button>
      <Button secondary onPress={()=>setReportStep(true)}>Report</Button>
-     <Button secondary onPress={()=>{if(actionMessage)void dm.hideMessage(actionMessage);setActionMessage(null);}}>Delete for me</Button>
+     <Text style={muted}>Delete for me removes the message only from your view.</Text>
+     <Button secondary disabled={Boolean(dm.hidingMessageId)} onPress={async()=>{const message=actionMessage;if(message&&await dm.hideMessage(message)){setViewer(null);setActionMessage(current=>current?.id===message.id?null:current);}}}>{dm.hidingMessageId===actionMessage?.id?"Deleting…":"Delete for me"}</Button>
     </>:<>
      <Text style={muted}>Your reason is sent to HoopCheck's report queue.</Text>
      <Input accessibilityLabel="Reason for report" value={reason} onChangeText={setReason} maxLength={450} multiline/>
