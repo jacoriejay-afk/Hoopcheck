@@ -23,6 +23,7 @@ import { stageVideoStoryDraft as uploadStoryDraft } from "../src/native/storyVid
 import { FeedVideo } from "./FeedVideo";
 import { HoopStoryViewer } from "./HoopStoryViewer";
 import { PrivateStoryReplyComposer,nativeStoryReplyReviewEnabled } from "./PrivateStoryReplyComposer";
+import { StoryReactionBar } from "./StoryReactionBar";
 import { createStoryReplyDraftCache } from "../src/native/storyReplyDraft";
 import { storyPlaybackOrder } from "../src/native/storyPlayback";
 import { useStoryRingViewport } from "../src/native/useStoryRingViewport";
@@ -274,7 +275,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
         backgroundColor:t.errorSurface,borderRadius:t.radius.control,opacity:pressed?.7:1})}>
       <Ionicons accessible={false} name="trash-outline" size={19} color={t.error}/><Text style={{color:t.error,fontWeight:"700"}}>Remove Story</Text>
     </Pressable>
-   </View>:<><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{if(Platform.OS==="web")setSelected(null);else close();void onBlock(current.author_id);}}>Block account</Button></>}
+   </View>:<><StoryReactionBar scope={{owner:uid,author:current.author_id,story:current.id,expiresAt:current.expires_at}} active={!busy}/><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{if(Platform.OS==="web")setSelected(null);else close();void onBlock(current.author_id);}}>Block account</Button></>}
   </HoopStoryViewer>:null}
  </SafeAreaProvider></Modal>;
  // Native Stories use the Feed ring as their index and HoopCam as their composer.
