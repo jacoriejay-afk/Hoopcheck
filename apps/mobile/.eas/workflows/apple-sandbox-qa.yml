@@ -1,0 +1,17 @@
+name: Isolated Apple Sandbox QA ad hoc IPA
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        type: string
+        required: true
+        description: Exact reviewed and unsigned-compile-verified QA branch revision
+jobs:
+  apple_sandbox_qa:
+    if: ${{ github.ref == 'refs/heads/qa/apple-sandbox-isolated-20261223' && github.sha == inputs.expected_sha }}
+    type: build
+    environment: preview
+    params:
+      platform: ios
+      profile: apple-sandbox-qa-ios
+      refresh_ad_hoc_provisioning_profile: true
