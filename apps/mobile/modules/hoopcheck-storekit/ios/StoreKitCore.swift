@@ -52,10 +52,16 @@ public enum StoreFailure: Error, LocalizedError {
 public actor HoopcheckStoreKitCore {
   private var updatesTask: Task<Void, Never>?
   private var purchasing = false
+  private var sandboxIdentityBusy = false
   private var sandboxQA: Bool { Bundle.main.object(forInfoDictionaryKey: "HoopcheckAppleSandboxDeviceQA") as? Bool == true }
   public init() {}
   public func identity() async throws -> StoreIdentity {
     guard #available(iOS 16.0, macOS 13.0, *) else { throw StoreFailure.unavailable }
+    if sandboxQA {
+      guard !sandboxIdentityBusy else { throw StoreFailure.busy }
+      sandboxIdentityBusy = true
+    }
+    defer { if sandboxQA { sandboxIdentityBusy = false } }
     let result = try await AppTransaction.shared
     guard case .verified(let value) = result else { throw StoreFailure.unverified }
     if sandboxQA && value.environment != .sandbox { throw StoreFailure.configuration }
@@ -64,6 +70,18 @@ public actor HoopcheckStoreKitCore {
     else if value.environment == .sandbox { environment = "Sandbox" }
     else { environment = "Xcode" }
     return StoreIdentity(id: value.appTransactionID, environment: environment, signedJWS: result.jwsRepresentation)
+  }
+  // Explicit user-authorized QA authentication only. Never purchases, restores,
+  // grants membership, or relaxes cryptographic/environment verification.
+  public func refreshSandboxIdentity() async throws {
+    guard sandboxQA else { throw StoreFailure.configuration }
+    guard #available(iOS 16.0, macOS 13.0, *) else { throw StoreFailure.unavailable }
+    guard !sandboxIdentityBusy, !purchasing else { throw StoreFailure.busy }
+    sandboxIdentityBusy = true
+    defer { sandboxIdentityBusy = false }
+    let result = try await AppTransaction.refresh()
+    guard case .verified(let value) = result else { throw StoreFailure.unverified }
+    guard value.environment == .sandbox else { throw StoreFailure.configuration }
   }
   private func details(_ product: Product) async throws -> StoreProduct {
     guard MembershipProductRule.catalog[product.id] != nil, product.type == .autoRenewable,
