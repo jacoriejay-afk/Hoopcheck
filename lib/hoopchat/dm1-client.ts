@@ -1,6 +1,6 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {sameAuthSessionToken} from "../auth/mfa-core";
-import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmIsSelf,dmMediaAttachment,dmMessage,dmMessageBody,dmPeer,dmPeerState,dmPrivacy,dmRequest,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor,type DmMediaAttachment,type DirectDmRequest,type DmInboxCursor,type DmPeerState,type DmPrivacy} from "./dm1-contract";
+import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmIsSelf,dmMessage,dmMessageBody,dmPeer,dmPeerState,dmPrivacy,dmRequest,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor,type DirectDmRequest,type DmInboxCursor,type DmPeerState,type DmPrivacy} from "./dm1-contract";
 
 // A denied unread request should not become an endless background retry.
 export class DirectMessageAccessUnavailable extends Error {
@@ -73,23 +73,22 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
    if(result.conversation_id!==thread||result.id!==id||result.sender_id!==owner)throw Error("Delivery could not be verified.");
    return result;
   },
-  // WS9-A media transport: upload happens in Storage first; this RPC records the message.
-  async sendMedia(thread:string,id:string,body:string,attachments:DmMediaAttachment[],signal?:AbortSignal){
-   const list=attachments.map(row=>dmMediaAttachment(row));
-   if(!list.length||list.length>10)throw Error("Add at least one photo, video or voice message.");
-   const clean=typeof body==="string"?body.trim():"";
-   if(clean)dmMessageBody(clean);
-   const result=await rpc("hoop_dm_send_media",{p_conversation_id:needId(thread),p_client_message_id:needId(id),p_body:clean,p_attachments:list},signal);
-   const row=(result!==null&&typeof result==="object"&&!Array.isArray(result))?result as Record<string,unknown>:null;
-   if(!row||row.conversation_id!==thread||row.id!==id||row.sender_id!==owner)throw Error("Delivery could not be verified.");
-   return row;
+  // WS9 media transport (WS9-A): the caller uploads staged files to the
+  // private hoop-dm-media bucket first; this RPC creates the message row.
+  async sendMedia(thread:string,id:string,body:string,attachments:readonly Record<string,unknown>[],signal?:AbortSignal){
+   const trimmed=body.trim();
+   if(Array.from(trimmed).length>2000)throw Error("Enter up to 2,000 characters.");
+   if(!attachments.length)throw Error("Add a photo, video or voice message first.");
+   const result=dmMessage(await rpc("hoop_dm_send_media",{p_conversation_id:needId(thread),p_client_message_id:needId(id),p_body:trimmed,p_attachments:attachments},signal));
+   if(result.conversation_id!==thread||result.id!==id||result.sender_id!==owner)throw Error("Delivery could not be verified.");
+   return result;
   },
-  // Returns the authorized storage path for one attachment; callers turn it into a
-  // short-TTL signed URL. Public URLs are never produced here.
-  async mediaAccessPath(attachment:string,signal?:AbortSignal):Promise<string>{
+  // The only media read path: the access RPC authorizes this account and
+  // returns the attachment's private storage path. Callers mint a signed URL.
+  async mediaAccessPath(attachment:string,signal?:AbortSignal){
    const value=await rpc("hoop_dm_media_access",{p_attachment_id:needId(attachment)},signal);
-   const path=typeof value==="string"?value:(value!==null&&typeof value==="object"&&!Array.isArray(value)?(value as Record<string,unknown>).storage_path:undefined);
-   if(typeof path!=="string"||!path.length||path.length>600||/^https?:\/\//i.test(path))throw Error("Media could not be verified.");
+   const path=typeof value==="string"?value:(()=>{if(value&&typeof value==="object"&&!Array.isArray(value)){const row=value as Record<string,unknown>;return typeof row.storage_path==="string"?row.storage_path:typeof row.path==="string"?row.path:null;}return null;})();
+   if(!path||path.includes("..")||path.length>600)throw Error("Media is unavailable.");
    return path;
   },
   async touchPresence(signal?:AbortSignal){
