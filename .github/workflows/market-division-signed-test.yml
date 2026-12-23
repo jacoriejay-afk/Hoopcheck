@@ -13,6 +13,7 @@ on:
         type: string
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: hoopcheck-market-division-isolated-once
   cancel-in-progress: false
@@ -20,7 +21,7 @@ jobs:
   market-test:
     if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.reviewed_revision == github.sha && vars.HOOPCHECK_MARKET_DIVISION_QA_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     environment: hoopcheck-market-division-isolated-once
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -33,7 +34,4 @@ jobs:
           MARKET_QA_PERMIT: ${{ inputs.permit_id }}
           MARKET_QA_REVIEWED_REVISION: ${{ inputs.reviewed_revision }}
           MARKET_QA_TEST_ORIGIN: https://oibsppyngtbfaitlxlvl.supabase.co
-          OWNER_MARKET_QA_TEST_PUBLISHABLE_KEY: ${{ vars.OWNER_MARKET_QA_TEST_PUBLISHABLE_KEY }}
-          OWNER_MARKET_QA_TEST_AUTH_ADMIN_KEY: ${{ secrets.OWNER_MARKET_QA_TEST_AUTH_ADMIN_KEY }}
-          OWNER_MARKET_QA_ONE_USE_PROOF: ${{ secrets.OWNER_MARKET_QA_ONE_USE_PROOF }}
         run: node scripts/market-division-signed-test-runner.mjs

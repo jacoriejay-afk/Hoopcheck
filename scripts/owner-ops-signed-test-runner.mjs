@@ -2,6 +2,7 @@
 // Uses existing pinned @supabase/supabase-js 2.76.1, no provider or production credentials.
 import {createClient} from "@supabase/supabase-js";
 import {randomBytes,createHmac} from "node:crypto";
+import {makeAdapter} from "./qa-oidc-runner-adapter.mjs";
 const ORIGIN="https://oibsppyngtbfaitlxlvl.supabase.co";
 const PROJECT="oibsppyngtbfaitlxlvl";
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -11,21 +12,17 @@ const permit=process.env.OWNER_QA_PERMIT_ID??"", run=process.env.GITHUB_RUN_ID??
 const require=(condition,code)=>{if(!condition)throw new SafeError(code);};
 class SafeError extends Error {constructor(code){super(code);this.code=code;}}
 function safe(value,code){if(value?.error||!value?.data)throw new SafeError(code);return value.data;}
-const deadlineFetch=(input,init={})=>fetch(input,{...init,redirect:"error",signal:AbortSignal.any([...(init.signal?[init.signal]:[]),AbortSignal.timeout(12000)])});
+let cleanupMode=false;
+const deadlineFetch=(input,init={})=>{edge.assertTime(cleanupMode?"cleanup":"work");return fetch(input,{...init,redirect:"error",signal:AbortSignal.any([...(init.signal?[init.signal]:[]),AbortSignal.timeout(12000)])})};
 const config={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:deadlineFetch}};
-const publicKey=process.env.OWNER_QA_TEST_PUBLISHABLE_KEY??"",adminKey=process.env.OWNER_QA_TEST_AUTH_ADMIN_KEY??"";
 require(process.env.OWNER_QA_TEST_ORIGIN===ORIGIN&&process.env.OWNER_QA_EXPECTED_PROJECT===PROJECT&&process.env.GITHUB_EVENT_NAME==="workflow_dispatch"&&process.env.GITHUB_REF==="refs/heads/main"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.OWNER_QA_REVIEWED_REVISION===revision&&UUID.test(permit)&&RUN.test(run)&&SHA.test(revision),"scope");
-function legacyKey(key,role){try{const p=JSON.parse(Buffer.from(key.split(".")[1],"base64url").toString("utf8"));return key.split(".").length===3&&p.ref===PROJECT&&p.role===role;}catch{return false;}}
-require(publicKey.startsWith("sb_publishable_")||legacyKey(publicKey,"anon"),"public-key");
-require((adminKey.startsWith("sb_secret_")||legacyKey(adminKey,"service_role"))&&adminKey!==publicKey,"admin-key");
-const admin=createClient(ORIGIN,adminKey,config),user=createClient(ORIGIN,publicKey,config);
-const proofSecret=process.env.OWNER_QA_ONE_USE_PROOF??"";
-require(/^[0-9a-f]{64}$/.test(proofSecret),"proof-format");
+const edge=await makeAdapter("owner",permit,run,revision);
+const user=createClient(ORIGIN,edge.publishable,config),proofSecret=edge.proof;
 const args={p_permit_id:permit,p_run_id:run,p_revision:revision,p_proof:proofSecret};
 const email="owner-qa-"+permit+"@example.invalid";
 const marker="hoopcheck-owner-ops-qa:"+permit;
 let claimAttempted=false,claimed=false,owner=null,identityAttempted=false,cleanupStarted=false,passed=false,signAttempted=false,password=null,signedToken=null,stopProof=false;
-async function rpc(action,extra={},code=action){const result=safe(await admin.rpc("hc_owner_ops_qa_step",{...args,p_action:action,...extra}),code);require(result&&typeof result==="object"&&!Array.isArray(result),code);return result;}
+async function rpc(action,code=action){const result=(await edge.call(action)).receipt;require(result&&typeof result==="object"&&!Array.isArray(result),code);return result;}
 function checkReceipt(row,state){require(row.permit_id===permit&&row.run_id===run&&row.revision===revision&&row.project_ref===PROJECT&&(state===null||row.state===state),"permit-receipt");return row;}
 function totp(secret){
  require(typeof secret==="string"&&/^[A-Z2-7]{16,128}={0,8}$/i.test(secret),"totp-secret");
@@ -45,7 +42,8 @@ async function signedOwner(level){
  const s=safe(await user.auth.getSession(),"session").session;
  require(s&&s.user.id===owner,"session-owner");signedToken=s.access_token;
  const verified=safe(await user.auth.getUser(s.access_token),"verified-user").user;
- require(verified?.id===owner&&verified.email===email&&verified.email_confirmed_at&&verified.app_metadata?.owner_qa_permit===permit,"identity");
+ const claims=JSON.parse(Buffer.from(s.access_token.split(".")[1],"base64url"));
+ require(verified?.id===owner&&verified.email===email&&verified.email_confirmed_at&&verified.app_metadata?.owner_qa_permit===permit&&verified.app_metadata?.owner_qa_marker===marker&&claims.iss===ORIGIN+"/auth/v1"&&claims.sub===owner&&claims.role==="authenticated"&&UUID.test(claims.session_id),"identity");
  const assurance=safe(await user.auth.mfa.getAuthenticatorAssuranceLevel(),"assurance");
  require(assurance.currentLevel===level,"assurance-level");
  const [a,b,c]=await Promise.all([user.rpc("confirm_active_account_session"),user.rpc("get_current_user_admin_role"),user.rpc("is_approved_claim_owner")]);
@@ -53,17 +51,12 @@ async function signedOwner(level){
 }
 try {
  claimAttempted=true;
- const c=checkReceipt(await rpc("claim"),"claimed");
- require(c.email===email&&c.marker===marker&&Date.parse(c.expires_at)>Date.now()+120000&&c.controls_default_dark===true&&Number.isSafeInteger(c.expiry_job_id)&&c.expiry_job_id>0,"claim-ready");
- claimed=true;
- // This is the only create attempt. Never generate-link/invite/send email or retry a lost create.
+ // One Edge claim/create/bind attempt; broker and Edge verify exact synthetic identity/expiry.
  password=randomBytes(32).toString("base64url")+"Aa1!";
  identityAttempted=true;
- const created=safe(await admin.auth.admin.createUser({email,password,email_confirm:true,app_metadata:{owner_qa_permit:permit,owner_qa_marker:marker}}),"create-unconfirmed").user;
- require(created&&UUID.test(created.id)&&created.email===email&&created.app_metadata?.owner_qa_permit===permit,"create-identity");
- owner=created.id;
- const b=checkReceipt(await rpc("bind",{p_user_id:owner}),"bound");
- require(b.user_id===owner,"bind-owner");
+ const b=checkReceipt((await edge.call("create",{password})).receipt,"bound");
+ require(UUID.test(b.user_id)&&b.email===email&&b.marker===marker&&b.controls_default_dark===true&&Number.isSafeInteger(b.expiry_job_id)&&b.expiry_job_id>0,"bind-owner");
+ owner=b.user_id;claimed=true;
  signAttempted=true;
  const first=safe(await user.auth.signInWithPassword({email,password}),"password-session").session;
  require(first?.user.id===owner,"signed-owner");signedToken=first.access_token;
@@ -94,10 +87,11 @@ try {
  console.log("OWNER_QA_FAILED_"+(error instanceof SafeError?error.code:"unexpected"));
  process.exitCode=1;
 } finally {
+ cleanupMode=true;
  // Committed stop removes exact temporary roles before any Auth network recovery.
  if(claimAttempted||claimed||identityAttempted){
   try{
-   const stopped=checkReceipt(await rpc("stop",{},"stop"),null);
+   const stopped=checkReceipt(await rpc("stop","stop"),null);
    require(stopped.stopped===true&&stopped.roles_removed===true&&stopped.controls_unchanged===true,"stop-not-proven");
    if(passed){
     try{
@@ -109,22 +103,18 @@ try {
    if(signAttempted){
     // Reconcile an ambiguous sign-in response only for the already bound disposable UID.
     let verified=null;
-    if(signedToken){const prior=await admin.auth.getUser(signedToken);if(!prior.error)verified=prior.data?.user;}
+    if(signedToken){const prior=await user.auth.getUser(signedToken);if(!prior.error)verified=prior.data?.user;}
     if(!verified){
      require(owner&&password,"signin-recovery-held");
      const fresh=safe(await user.auth.signInWithPassword({email,password}),"signin-recovery").session;
      require(fresh?.user.id===owner,"signin-recovery-owner");signedToken=fresh.access_token;
-     verified=safe(await admin.auth.getUser(signedToken),"revoke-verified").user;
+     verified=safe(await user.auth.getUser(signedToken),"revoke-verified").user;
     }
     require(verified.id===owner&&verified.email===email&&verified.app_metadata?.owner_qa_permit===permit&&verified.app_metadata?.owner_qa_marker===marker,"revoke-owner");
-    const revoked=await admin.auth.admin.signOut(signedToken,"global");require(!revoked.error,"revoke-held");
+    const revoked=await edge.call("revoke",{token:signedToken});require(revoked.revoked===true,"revoke-held");
    }
-   const cleanup=checkReceipt(await rpc("prepare_cleanup",{},"cleanup-prepare"),"retired_roles");
    cleanupStarted=true;
-   require(cleanup.stopped===true&&cleanup.roles_removed===true&&cleanup.controls_unchanged===true&&UUID.test(cleanup.user_id)&&cleanup.email===email&&cleanup.marker===marker&&(!owner||cleanup.user_id===owner),"cleanup-scope");
-   // Broker independently confirmed zero fixture Auth sessions and business/storage references.
-   const gone=await admin.auth.admin.deleteUser(cleanup.user_id,false);require(!gone.error,"auth-delete-held");
-   const receipt=checkReceipt(await rpc("finish",{},"cleanup-finish"),"closed");
+   const receipt=checkReceipt((await edge.call("retire")).receipt,"closed");
    require(receipt.identity_absent===true&&receipt.roles_absent===true&&receipt.session_absent===true&&receipt.controls_unchanged===true&&receipt.expiry_job_absent===true,"cleanup-absence");
    console.log("OWNER_QA_EXACT_RETIREMENT_VERIFIED");
   }catch(error){console.log("OWNER_QA_CLEANUP_HELD_"+(error instanceof SafeError?error.code:"unexpected"));process.exitCode=1;}

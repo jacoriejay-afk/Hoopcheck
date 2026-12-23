@@ -13,6 +13,7 @@ on:
         type: string
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: hoopcheck-owner-ops-isolated-once
   cancel-in-progress: false
@@ -20,7 +21,7 @@ jobs:
   owner-test:
     if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.reviewed_revision == github.sha && vars.HOOPCHECK_OWNER_OPS_QA_RUN_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     environment: hoopcheck-owner-ops-isolated-once
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -34,7 +35,4 @@ jobs:
           OWNER_QA_REVIEWED_REVISION: ${{ inputs.reviewed_revision }}
           OWNER_QA_EXPECTED_PROJECT: oibsppyngtbfaitlxlvl
           OWNER_QA_TEST_ORIGIN: https://oibsppyngtbfaitlxlvl.supabase.co
-          OWNER_QA_TEST_PUBLISHABLE_KEY: ${{ vars.OWNER_QA_TEST_PUBLISHABLE_KEY }}
-          OWNER_QA_TEST_AUTH_ADMIN_KEY: ${{ secrets.OWNER_QA_TEST_AUTH_ADMIN_KEY }}
-          OWNER_QA_ONE_USE_PROOF: ${{ secrets.OWNER_QA_ONE_USE_PROOF }}
         run: node scripts/owner-ops-signed-test-runner.mjs
