@@ -1,0 +1,130 @@
+build:
+  name: Isolated Apple QA TestFlight Internal Only
+  steps:
+    - eas/checkout
+    - run:
+        name: Require exact QA mode before any signing or archive
+        command: |
+          set -eu
+          test "$EAS_BUILD" = true
+          test "$EAS_BUILD_PLATFORM" = ios
+          test "$EAS_BUILD_PROFILE" = apple-sandbox-qa-ios
+          test "$HOOPCHECK_APPLE_QA_TESTFLIGHT_INTERNAL_ONLY" = true
+          test "$EXPO_NO_CAPABILITY_SYNC" = 1
+          test "$SENTRY_DISABLE_AUTO_UPLOAD" = true
+          xcodebuild -help > /tmp/apple-qa-xcode-help 2>&1
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          help_text=Path('/tmp/apple-qa-xcode-help').read_text()
+          m=re.search(r'(?im)^[ \t]*testFlightInternalTestingOnly\b',help_text)
+          assert m, "Xcode lacks Internal Only export support"
+          excerpt=help_text[m.start():m.start()+1200]
+          desc='\n'.join(excerpt.splitlines()[1:7]).lower()
+          assert 'internal' in desc and ('only' in desc or 'external' in desc) and ('testflight' in desc or 'external' in desc or 'app store' in desc), "Internal Only export semantics unavailable"
+          print(excerpt[:600])
+          PY
+    - eas/use_npm_token
+    - eas/install_node_modules
+    - eas/resolve_build_config
+    - run:
+        name: Verify QA mode and actual Expo native mods without logging config
+        command: |
+          set -eu
+          umask 077
+          trap 'rm -f /tmp/apple-qa-native-config.json' EXIT
+          npx --no-install expo config --type introspect --json > /tmp/apple-qa-native-config.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cfg=json.loads(Path('/tmp/apple-qa-native-config.json').read_text())
+          assert cfg['ios']['bundleIdentifier']=='online.hoopcheck.app'
+          assert str(cfg['ios']['buildNumber'])=='31.2'
+          assert cfg['updates']['enabled'] is False
+          mods=cfg['_internal']['modResults']['ios']
+          info=mods['infoPlist']
+          assert info.get('HoopcheckAppleSandboxDeviceQA') is True
+          assert not info.get('CFBundleURLTypes')
+          assert not info.get('UIBackgroundModes')
+          assert not mods['entitlements']
+          ex=mods.get('expoPlist')
+          if ex is not None:
+            assert ex.get('EXUpdatesEnabled') is False
+            assert not ex.get('EXUpdatesURL')
+          print('exact_qa_native_mods_verified')
+          PY
+    - eas/resolve_apple_team_id_from_credentials:
+        id: apple_team
+    - eas/prebuild:
+        inputs:
+          clean: false
+          apple_team_id: ${ steps.apple_team.apple_team_id }
+    - run:
+        name: Verify generated QA native metadata before configuring credentials
+        command: |
+          set -eu
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          roots=[p for p in Path('ios').glob('*/Info.plist') if plistlib.loads(p.read_bytes()).get('HoopcheckAppleSandboxDeviceQA') is True]
+          assert len(roots)==1
+          info=plistlib.loads(roots[0].read_bytes())
+          assert not info.get('CFBundleURLTypes')
+          assert not info.get('UIBackgroundModes')
+          for path in Path('ios').glob('*/*.entitlements'):
+            assert not plistlib.loads(path.read_bytes())
+          for path in Path('ios').glob('*/Supporting/Expo.plist'):
+            ex=plistlib.loads(path.read_bytes())
+            assert ex.get('EXUpdatesEnabled') is False
+            assert not ex.get('EXUpdatesURL')
+          print('exact_qa_generated_metadata_verified')
+          PY
+    - run:
+        name: Install pods
+        working_directory: ./ios
+        command: pod install
+    - eas/configure_ios_credentials
+    - eas/generate_gymfile_from_template:
+        inputs:
+          credentials: ${ eas.job.secrets.buildCredentials }
+          template: |
+            suppress_xcode_output(true)
+            clean(<%- CLEAN %>)
+
+            scheme("<%- SCHEME %>")
+            <% if (BUILD_CONFIGURATION) { %>
+            configuration("<%- BUILD_CONFIGURATION %>")
+            <% } %>
+            export_options({
+            method: "<%- EXPORT_METHOD %>",
+            testFlightInternalTestingOnly: true,
+            manageAppVersionAndBuildNumber: false,
+            provisioningProfiles: {<% _.forEach(PROFILES, function(profile) { %>
+                "<%- profile.BUNDLE_ID %>" => "<%- profile.UUID %>",<% }); %>
+            }<% if (ICLOUD_CONTAINER_ENVIRONMENT) { %>,
+            iCloudContainerEnvironment: "<%- ICLOUD_CONTAINER_ENVIRONMENT %>"
+            <% } %>
+            })
+
+            export_xcargs "OTHER_CODE_SIGN_FLAGS=\"--keychain <%- KEYCHAIN_PATH %>\""
+            disable_xcpretty(true)
+            buildlog_path("<%- LOGS_DIRECTORY %>")
+            output_directory("<%- OUTPUT_DIRECTORY %>")
+    - run:
+        name: Assert generated Internal Only export options before archive and signing
+        command: |
+          set -eu
+          grep -Eq '^[[:space:]]*method: "(app-store|app-store-connect)",$' ios/Gymfile
+          grep -Eq '^[[:space:]]*testFlightInternalTestingOnly: true,$' ios/Gymfile
+          grep -Eq '^[[:space:]]*manageAppVersionAndBuildNumber: false,$' ios/Gymfile
+          test "$EXPO_NO_CAPABILITY_SYNC" = 1
+          echo 'internal_only_store_export_guard_verified'
+    - eas/run_fastlane
+    - run:
+        name: Confirm archive export stays Internal Only
+        command: |
+          set -eu
+          grep -Eq '^[[:space:]]*testFlightInternalTestingOnly: true,$' ios/Gymfile
+          grep -Eq '^[[:space:]]*manageAppVersionAndBuildNumber: false,$' ios/Gymfile
+          echo 'internal_only_export_completed_no_asc_upload'
+    - eas/find_and_upload_build_artifacts
