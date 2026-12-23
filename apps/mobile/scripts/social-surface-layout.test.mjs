@@ -15,7 +15,7 @@ test("compact/large-text viewports wrap tabs and stack labels; attachment tools 
 });
 test("Feed tabs scroll in one row, Groups tabs wrap, and overlays/forms keep keyboard-safe scroll behavior",()=>{
  const feed=read("../app/feed.tsx"),groups=read("../components/HoopGroupsChannels.tsx"),share=read("../components/FeedSharePanel.tsx");
- assert.match(feed,/<ScrollView horizontal showsHorizontalScrollIndicator=\{false\} keyboardShouldPersistTaps="handled" style=\{\{flexGrow:0\}\} contentContainerStyle=\{\{flexGrow:1\}\}><View accessibilityRole="tablist"/);
+ assert.match(feed,/<ScrollView horizontal showsHorizontalScrollIndicator=\{false\} keyboardShouldPersistTaps="handled" style=\{\{flexGrow:0,backgroundColor:floatingReadingHeader\?theme.background:undefined\}\} contentContainerStyle=\{\{flexGrow:1\}\}><View accessibilityRole="tablist"/);
  // All five tabs stay reachable even on narrow screens and while the Reel player is disabled.
  assert.match(feed,/\["all","following","explore","saved","reels"\] as const\)\.map/);
  assert.match(feed,/flexGrow:1,flexShrink:0,minWidth:58,minHeight:44/);

@@ -98,7 +98,11 @@ test("capture reservations outlive a React teardown, and stale photos never hand
  assert.match(capture,/operation.canAdopt\(\).*AppState.currentState==="active".*camera.current===view/);
  assert.match(capture,/await preparePhoto\(picture\)[\s\S]*if\(stillCurrent\(\)\)accepted=captureRef.current/);
  assert.match(capture,/finally\s*\{[\s\S]*operation.finish\(\)/);
- const cleanup=ui.slice(ui.indexOf("alive.current=false;subscription.remove()"),ui.indexOf("},[cancel,getPermission,resumePreview,returnToPhoto,stop,verification])"));
+ const cleanupStart=ui.indexOf("return ()=>{\n      alive.current=false;cancelZoom();subscription.remove();");
+ const cleanupEnd=ui.indexOf("\n  useFocusEffect",cleanupStart);
+ assert.ok(cleanupStart>=0&&cleanupEnd>cleanupStart,"find exact AppState teardown before focus cleanup");
+ const cleanup=ui.slice(cleanupStart,cleanupEnd);
+ assert.match(cleanup,/alive.current=false;cancelZoom\(\);subscription.remove\(\)/);
  assert.match(cleanup,/photoOperation.current\?\.interrupt\(\)/);
  assert.match(cleanup,/videoOperation.current\?\.interrupt\(\)/);
  assert.doesNotMatch(cleanup,/Operation.current\?\.finish\(\)/);
