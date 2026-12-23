@@ -32,9 +32,10 @@ export type DirectMessage={id:string;conversation_id:string;sender_id:string;bod
 export type DmMediaKind="photo"|"video"|"voice";
 export type DmMediaAttachment={id:string;kind:DmMediaKind;storage_path:string;rendition_path:string|null;duration_seconds:number|null;width:number|null;height:number|null;size_bytes:number};
 const optPositive=(v:unknown):number|null=>typeof v==="number"&&Number.isFinite(v)&&v>0?v:null;
+const optDuration=(v:unknown):number|null=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v:null;
 export function dmMediaAttachment(row:unknown):DmMediaAttachment{
  if(!record(row)||!dmId(row.id)||(row.kind!=="photo"&&row.kind!=="video"&&row.kind!=="voice")||!text(row.storage_path,600)||/^https?:\/\//i.test(row.storage_path)||typeof row.size_bytes!=="number"||!Number.isSafeInteger(row.size_bytes)||row.size_bytes<0)throw Error("Media attachment could not be verified.");
- return {id:row.id,kind:row.kind,storage_path:row.storage_path,rendition_path:text(row.rendition_path,600)&&!/^https?:\/\//i.test(row.rendition_path as string)?row.rendition_path as string:null,duration_seconds:optPositive(row.duration_seconds),width:optPositive(row.width),height:optPositive(row.height),size_bytes:row.size_bytes};
+ return {id:row.id,kind:row.kind,storage_path:row.storage_path,rendition_path:text(row.rendition_path,600)&&!/^https?:\/\//i.test(row.rendition_path as string)?row.rendition_path as string:null,duration_seconds:optDuration(row.duration_seconds),width:optPositive(row.width),height:optPositive(row.height),size_bytes:row.size_bytes};
 }
 export type DmAttachment={id:string|null;kind:DmMediaKind;storage_path:string;rendition_path:string|null;duration_seconds:number|null;width:number|null;height:number|null;size_bytes:number|null;waveform:number[]|null};
 const mediaKinds:readonly string[]=["photo","video","voice"];
@@ -44,7 +45,7 @@ export function dmAttachment(value:unknown):DmAttachment|null{
  if(!record(value)||typeof value.kind!=="string"||!mediaKinds.includes(value.kind))return null;
  const storagePath=optMediaPath(value.storage_path);if(!storagePath)return null;
  const waveform=Array.isArray(value.waveform)?value.waveform.filter((n):n is number=>typeof n==="number"&&Number.isFinite(n)).slice(0,128):null;
- return {id:dmId(value.id)?value.id:dmId(value.attachment_id)?value.attachment_id:null,kind:value.kind as DmMediaKind,storage_path:storagePath,rendition_path:optMediaPath(value.rendition_path),duration_seconds:optMediaNumber(value.duration_seconds),width:optMediaNumber(value.width),height:optMediaNumber(value.height),size_bytes:optMediaNumber(value.size_bytes),waveform:waveform&&waveform.length?waveform:null};
+ return {id:dmId(value.id)?value.id:dmId(value.attachment_id)?value.attachment_id:null,kind:value.kind as DmMediaKind,storage_path:storagePath,rendition_path:optMediaPath(value.rendition_path),duration_seconds:optDuration(value.duration_seconds),width:optMediaNumber(value.width),height:optMediaNumber(value.height),size_bytes:optMediaNumber(value.size_bytes),waveform:waveform&&waveform.length?waveform:null};
 }
 export function dmAttachments(value:unknown):DmAttachment[]{
  if(!Array.isArray(value))return [];

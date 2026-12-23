@@ -117,6 +117,7 @@ test("sendMedia calls hoop_dm_send_media and verifies the returned row", async (
   };
   f.setResponse({
     id: message, conversation_id: thread, sender_id: owner, body: "", created_at: date,
+    reply_to_id: null, check_count: 0, checked_by_me: false,
     attachments: [descriptor],
   });
   const sent = await api.sendMedia(thread, message, "", [descriptor]);
@@ -126,6 +127,29 @@ test("sendMedia calls hoop_dm_send_media and verifies the returned row", async (
     p_conversation_id: thread, p_message_id: message, p_body: "", p_reply_to_id: null,
     p_attachments: [descriptor],
   }]);
+});
+
+test("zero-second media duration is a valid exact receipt, null and malformed durations remain distinct", async () => {
+  const f = fixture(), api = clientExports.directMessagesClient(f.client, owner);
+  const descriptor = {
+    id: attachmentId, kind: "video", storage_path: `${thread}/${owner}/${attachmentId}/video.mp4`,
+    rendition_path: null, duration_seconds: 0, width: 160, height: 90, size_bytes: 999,
+  };
+  const response = {id: message, conversation_id: thread, sender_id: owner, body: "", created_at: date,
+    reply_to_id: null, check_count: 0, checked_by_me: false};
+  f.setResponse({...response, attachments:[descriptor]});
+  assert.equal((await api.sendMedia(thread, message, "", [descriptor])).attachments[0].duration_seconds, 0);
+  assert.equal(contract.dmMediaAttachment({...descriptor,duration_seconds:null}).duration_seconds,null);
+  assert.equal(contract.dmMediaAttachment({...descriptor,duration_seconds:-1}).duration_seconds,null);
+  assert.equal(contract.dmMediaAttachment({...descriptor,duration_seconds:NaN}).duration_seconds,null);
+  assert.equal(contract.dmMediaAttachment({...descriptor,width:0,height:0}).width,null);
+  assert.equal(contract.dmMediaAttachment({...descriptor,width:0,height:0}).height,null);
+  assert.equal(contract.dmAttachment(descriptor).duration_seconds,0);
+  assert.equal(contract.dmAttachment({...descriptor,duration_seconds:null}).duration_seconds,null);
+  assert.equal(contract.dmAttachment({...descriptor,duration_seconds:-1}).duration_seconds,null);
+  // An invalid or missing returned duration must not masquerade as the expected valid zero.
+  f.setResponse({...response,attachments:[{...descriptor,duration_seconds:-1}]});
+  await assert.rejects(()=>api.sendMedia(thread,message,"",[descriptor]),/Delivery could not be verified/);
 });
 
 test("media access goes through hoop_dm_media_access and never builds a public URL", async () => {
