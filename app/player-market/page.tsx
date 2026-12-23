@@ -5,6 +5,7 @@ import Link from "next/link";
 import {supabase} from "../../lib/supabase";
 import {PLAYER_MARKET_NAVIGATION_ACCEPTED,hasActiveMarketPremium,marketRole} from "../../lib/player-market-release";
 import {webMarketAvailable,webMarketTransport} from "../../lib/player-market-web-transport";
+import {marketDivision,type MarketDivision} from "../../lib/player-market/player-market-client";
 import PlayerMarketPanel from "../../components/PlayerMarketPanel";
 import RecruiterMarketPanel from "../../components/RecruiterMarketPanel";
 import MarketAlertsPanel from "../../components/MarketAlertsPanel";
@@ -17,7 +18,7 @@ export default function Page(){
 }
 type MarketAccess = "checking" | "sign-in" | "ineligible" | "premium-required" | "unavailable" | "ready";
 function MarketAccount(){
- const [account,setAccount]=useState<{id:string;role:"player"|"recruiter"}|null>(null);
+ const [account,setAccount]=useState<{id:string;role:"player"|"recruiter";division:MarketDivision}|null>(null);
  const [access,setAccess]=useState<MarketAccess>("checking");
  const [retry,setRetry]=useState(0);
  const [premiumBoardOwner,setPremiumBoardOwner]=useState<string|null>(null);
@@ -35,7 +36,7 @@ function MarketAccount(){
     if(error){finish(error.name==="AuthSessionMissingError"?"sign-in":"unavailable");return;}
     if(!data.user||data.user.is_anonymous){finish("sign-in");return;}
     const [profile,{data:session,error:sessionError}]=await Promise.all([
-     supabase.from("profiles").select("id,account_type").eq("id",data.user.id).maybeSingle(),
+     supabase.from("profiles").select("id,account_type,preferred_basketball_side").eq("id",data.user.id).maybeSingle(),
      supabase.auth.getSession(),
     ]);
     if(!current())return;
@@ -49,7 +50,7 @@ function MarketAccount(){
     if(membership.error||latest.error||latest.data.session?.user.id!==data.user.id||
      latest.data.session.access_token!==session.session.access_token){finish("unavailable");return;}
     if(!hasActiveMarketPremium(membership.data)){finish("premium-required");return;}
-    setAccount({id:data.user.id,role});finish("ready");
+    setAccount({id:data.user.id,role,division:marketDivision(profile.data.preferred_basketball_side)});finish("ready");
     if(process.env.NEXT_PUBLIC_HOOPCHECK_PREMIUM_RECRUITING_BOARD==="true"&&profile.data.account_type==="manager"){
      setPremiumBoardOwner(data.user.id);
     }
@@ -67,7 +68,7 @@ function MarketAccount(){
  const transport=useMemo(()=>account?webMarketTransport(account.id):null,[account]);
  return <main className="page-shell hc-unified-market hc-unified-pro"><div className="page-container">
   {access==="checking"?<p role="status">Checking market access…</p>:
-   access==="ready"&&account&&transport?<div key={account.id}>{account.role==="player"&&<Link className="btn dark" href="/agents">Find agents &amp; scouts</Link>}<PlayerMarketPanel ownerId={account.id} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>{account.role==="recruiter"?<RecruiterMarketPanel transport={transport} showPremiumBoard={premiumBoardOwner===account.id}/>:<MarketAlertsPanel transport={transport}/>}</div>:
+   access==="ready"&&account&&transport?<div key={account.id}>{account.role==="player"&&<Link className="btn dark" href="/agents">Find agents &amp; scouts</Link>}<PlayerMarketPanel initialDivision={account.division} ownerId={account.id} transport={transport} canPlay={account.role==="player"} canRecruit={account.role==="recruiter"}/>{account.role==="recruiter"?<RecruiterMarketPanel transport={transport} showPremiumBoard={premiumBoardOwner===account.id}/>:<MarketAlertsPanel transport={transport}/>}</div>:
    <section className="hero-card" aria-label="Player Market access">
     <h1>Player Market</h1>
     {access==="sign-in"?<><p>Sign in to check whether your account can use Player Market.</p><Link className="btn" href="/login?returnTo=%2Fplayer-market">Sign in</Link></>:
