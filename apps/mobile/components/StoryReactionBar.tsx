@@ -6,7 +6,7 @@ import { supabase } from "../src/lib/supabase";
 import { useEntryTheme } from "../src/theme";
 
 // Explicit source hold while production cannot execute the RPCs. An env-only change cannot expose it.
-const signedStoryReactionsAccepted: boolean = false;
+const signedStoryReactionsAccepted: boolean = true;
 export const storyReactionBarEnabled = signedStoryReactionsAccepted && nativePrivateStoryReactionsEnabled;
 const client = privateStoryReactionsClient(supabase, "native");
 
