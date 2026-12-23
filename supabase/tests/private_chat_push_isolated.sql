@@ -11,14 +11,17 @@ CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql 
 CREATE TABLE public.player_contact_requests(id uuid PRIMARY KEY,requester_id uuid,player_id uuid,status text);
 CREATE TABLE public.player_contact_messages(id uuid PRIMARY KEY,request_id uuid,sender_id uuid,body text);
 CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid);
+CREATE SCHEMA hoop_dm_private;
+CREATE TABLE hoop_dm_private.conversations(id uuid PRIMARY KEY,participant_a_id uuid,participant_b_id uuid);
+CREATE TABLE hoop_dm_private.participant_state(conversation_id uuid,member_id uuid,muted boolean NOT NULL DEFAULT false);
 CREATE TABLE public.notifications(id uuid PRIMARY KEY,user_id uuid,target_type text,target_id uuid,notification_type text,title text,body text,read_at timestamptz,created_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 CREATE POLICY fixture_own ON public.notifications FOR ALL TO authenticated USING(user_id=auth.uid()) WITH CHECK(user_id=auth.uid());
 CREATE POLICY hoopchat_notification_visibility ON public.notifications AS RESTRICTIVE FOR ALL TO authenticated USING(user_id=auth.uid()) WITH CHECK(user_id=auth.uid());
 GRANT USAGE ON SCHEMA auth,hoopcheck_security TO authenticated;
 GRANT SELECT,UPDATE ON public.notifications TO authenticated;
-\ir ../candidates/private_chat_push_review_only.sql
-\ir ../candidates/private_chat_push_expo_receipts_review_only.sql
+\ir ../migrations/20261222110300_private_chat_push_foundation.sql
+\ir ../migrations/20261222110400_private_chat_push_expo_receipts.sql
 INSERT INTO auth.users VALUES('11111111-1111-4111-8111-111111111111',now(),NULL,NULL),('22222222-2222-4222-8222-222222222222',now(),NULL,NULL);
 INSERT INTO auth.sessions VALUES('a1111111-1111-4111-8111-111111111111','11111111-1111-4111-8111-111111111111',NULL),('a2222222-2222-4222-8222-222222222222','22222222-2222-4222-8222-222222222222',NULL);
 INSERT INTO public.player_contact_requests VALUES('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','accepted');
@@ -72,6 +75,14 @@ DO $f$ DECLARE l jsonb; n uuid; d uuid; f uuid; BEGIN
  INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES('22222222-2222-4222-8222-222222222222');
  IF public.resolve_private_chat_push(n,d,f) IS NOT NULL THEN RAISE EXCEPTION 'Frozen sender resolved';END IF;
  DELETE FROM hoopcheck_deletion_private.frozen_accounts;
+ INSERT INTO hoop_dm_private.conversations VALUES('88888888-8888-4888-8888-888888888888','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
+ INSERT INTO hoop_dm_private.participant_state VALUES('88888888-8888-4888-8888-888888888888','11111111-1111-4111-8111-111111111111',true);
+ IF hoopcheck_push_private.eligible(n,d,(SELECT device_revision FROM hoopcheck_push_private.deliveries WHERE notice_id=n AND device_id=d)) THEN RAISE EXCEPTION 'Muted recipient eligible';END IF;
+ IF public.resolve_private_chat_push(n,d,f) IS NOT NULL THEN RAISE EXCEPTION 'Muted recipient resolved';END IF;
+ UPDATE hoop_dm_private.participant_state SET muted=false;
+ IF NOT hoopcheck_push_private.eligible(n,d,(SELECT device_revision FROM hoopcheck_push_private.deliveries WHERE notice_id=n AND device_id=d)) THEN RAISE EXCEPTION 'Unmuted recipient ineligible';END IF;
+ IF public.resolve_private_chat_push(n,d,f) IS NULL THEN RAISE EXCEPTION 'Unmuted recipient not resolvable';END IF;
+ DELETE FROM hoop_dm_private.participant_state;DELETE FROM hoop_dm_private.conversations;
  IF public.finish_private_chat_push(n,d,gen_random_uuid(),'sent') THEN RAISE EXCEPTION 'Stale fence accepted';END IF;
  IF NOT public.finish_private_chat_push(n,d,f,'retry') THEN RAISE EXCEPTION 'Retry not recorded';END IF;
  UPDATE hoopcheck_push_private.deliveries SET next_attempt=now()-interval '1 second';
