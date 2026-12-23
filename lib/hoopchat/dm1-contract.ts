@@ -28,7 +28,14 @@ export function dmPeerFields(row:Record<string,unknown>):Pick<DirectPeer,"accoun
 }
 export type DirectThreadStatus="accepted"|"pending";
 export type DirectThread={id:string;peer:DirectPeer;last_message_preview:string|null;last_message_at:string|null;last_message_sender_id:string|null;unread_count:number;can_send:boolean;status:DirectThreadStatus;pinned:boolean;pin_rank:number|null;muted:boolean;archived:boolean};
-export type DirectMessage={id:string;conversation_id:string;sender_id:string;body:string;created_at:string;reply_to_id:string|null;check_count:number;checked_by_me:boolean};
+export type DirectMessage={id:string;conversation_id:string;sender_id:string;body:string;created_at:string;reply_to_id:string|null;check_count:number;checked_by_me:boolean;attachments?:DmMediaAttachment[]};
+export type DmMediaKind="photo"|"video"|"voice";
+export type DmMediaAttachment={id:string;kind:DmMediaKind;storage_path:string;rendition_path:string|null;duration_seconds:number|null;width:number|null;height:number|null;size_bytes:number};
+const optPositive=(v:unknown):number|null=>typeof v==="number"&&Number.isFinite(v)&&v>0?v:null;
+export function dmMediaAttachment(row:unknown):DmMediaAttachment{
+ if(!record(row)||!dmId(row.id)||(row.kind!=="photo"&&row.kind!=="video"&&row.kind!=="voice")||!text(row.storage_path,600)||/^https?:\/\//i.test(row.storage_path)||typeof row.size_bytes!=="number"||!Number.isSafeInteger(row.size_bytes)||row.size_bytes<0)throw Error("Media attachment could not be verified.");
+ return {id:row.id,kind:row.kind,storage_path:row.storage_path,rendition_path:text(row.rendition_path,600)&&!/^https?:\/\//i.test(row.rendition_path as string)?row.rendition_path as string:null,duration_seconds:optPositive(row.duration_seconds),width:optPositive(row.width),height:optPositive(row.height),size_bytes:row.size_bytes};
+}
 export type DirectCursor=Pick<DirectMessage,"id"|"created_at">;
 export type DirectEntry={kind:"direct"|"legacy";id:string;member:string;status?:DirectThreadStatus;route?:"direct"|"request"};
 export function dmEntry(value:unknown):DirectEntry{
@@ -47,11 +54,16 @@ export function dmThread(row:unknown):DirectThread{
  return {id:row.conversation_id,peer:dmPeer(row),last_message_preview:row.last_message_preview,last_message_at:row.last_message_at,last_message_sender_id:dmId(row.last_message_sender_id)?row.last_message_sender_id:null,unread_count:row.unread_count,can_send:row.can_send,status:row.status==="pending"?"pending":"accepted",pinned:optBool(row.pinned),pin_rank:typeof row.pin_rank==="number"&&Number.isSafeInteger(row.pin_rank)?row.pin_rank:null,muted:optBool(row.muted),archived:optBool(row.archived)};
 }
 export function dmMessage(row:unknown):DirectMessage{
- if(!record(row)||!dmId(row.id)||!dmId(row.conversation_id)||!dmId(row.sender_id)||!text(row.body,DIRECT_MESSAGE_MAX*2)||Array.from(row.body).length>DIRECT_MESSAGE_MAX||!row.body.trim()||!date(row.created_at))throw Error("Message could not be verified.");
+ if(!record(row)||!dmId(row.id)||!dmId(row.conversation_id)||!dmId(row.sender_id)||!text(row.body,DIRECT_MESSAGE_MAX*2)||Array.from(row.body).length>DIRECT_MESSAGE_MAX||(!row.body.trim()&&!(Array.isArray(row.attachments)&&row.attachments.length>0))||!date(row.created_at))throw Error("Message could not be verified.");
  const message:DirectMessage={id:row.id,conversation_id:row.conversation_id,sender_id:row.sender_id,body:row.body,created_at:row.created_at,reply_to_id:null,check_count:0,checked_by_me:false};
  // v1 server rows omit the perfection fields entirely; only surface them when the server sent them so v1 payloads keep their exact shape.
  if("reply_to_id" in row||"check_count" in row||"checked_by_me" in row){message.reply_to_id=dmId(row.reply_to_id)?row.reply_to_id:null;message.check_count=optCount(row.check_count);message.checked_by_me=optBool(row.checked_by_me);}
  else{delete (message as Partial<DirectMessage>).reply_to_id;delete (message as Partial<DirectMessage>).check_count;delete (message as Partial<DirectMessage>).checked_by_me;}
+ // Media rows (WS9-A) carry attachments; v1 rows omit the field and keep their exact shape.
+ if("attachments" in row){
+  if(!Array.isArray(row.attachments)||row.attachments.length>10)throw Error("Message could not be verified.");
+  if(row.attachments.length)message.attachments=row.attachments.map(dmMediaAttachment);
+ }
  return message;
 }
 export function dmRows<T>(value:unknown,parse:(row:unknown)=>T,max:number){
