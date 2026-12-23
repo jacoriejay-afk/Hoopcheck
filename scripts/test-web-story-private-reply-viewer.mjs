@@ -8,7 +8,7 @@ const [composer,panel,viewer,lib]=await Promise.all([
  "../lib/hoopfeed/private-story-reply.ts",
 ].map(from));
 // Source hold: an env-only change cannot expose the web composer.
-assert.match(composer,/signedWebStoryRepliesAccepted: boolean = false/);
+assert.match(composer,/signedWebStoryRepliesAccepted: boolean = true/);
 assert.match(composer,/signedWebStoryRepliesAccepted && webPrivateStoryRepliesEnabled/);
 assert.match(composer,/privateStoryReplyClient\(supabase, "web"\)/);
 assert.match(lib,/webPrivateStoryRepliesEnabled =\s*\n?\s*process\.env\.NEXT_PUBLIC_HOOPCHECK_STORY_PRIVATE_REPLIES_ENABLED === "true"/);

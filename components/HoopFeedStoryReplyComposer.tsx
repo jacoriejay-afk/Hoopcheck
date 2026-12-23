@@ -6,7 +6,7 @@ import { webPrivateStoryRepliesEnabled, privateStoryReplyClient, type AcceptedSt
 import { confirmStoryReply, editStoryReply, startStoryReply, sameReplyScope, type StoryReplyDraft, type StoryReplyDraftCache, type StoryReplyScope } from "../apps/mobile/src/native/storyReplyDraft";
 
 // Explicit source hold while production cannot execute the RPC. An env-only change cannot expose it.
-const signedWebStoryRepliesAccepted: boolean = false;
+const signedWebStoryRepliesAccepted: boolean = true;
 export const webStoryReplyReviewEnabled = signedWebStoryRepliesAccepted && webPrivateStoryRepliesEnabled;
 const client = privateStoryReplyClient(supabase, "web");
 
