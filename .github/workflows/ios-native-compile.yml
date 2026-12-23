@@ -30,6 +30,7 @@ jobs:
       HOOPCHECK_APPLE_SANDBOX_EAS: "true"
       HOOPCHECK_APPLE_SANDBOX_QA_PROFILE: apple-sandbox-qa-ios
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      EXPO_NO_CAPABILITY_SYNC: '1'
       EXPO_PUBLIC_QA_TEST_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
       EXPO_PUBLIC_QA_TEST_API_URL: https://hoopcheck-apple-sandbox-qa-03c7380a.vercel.app
       HOOPCHECK_APPROVED_APPLE_SANDBOX_API_ORIGIN: https://hoopcheck-apple-sandbox-qa-03c7380a.vercel.app
@@ -91,9 +92,11 @@ jobs:
           info=mods['infoPlist']
           assert info.get('HoopcheckAppleSandboxDeviceQA') is True
           assert not info.get('CFBundleURLTypes'), 'QA app unexpectedly has URL scheme'
+          assert not info.get('UIBackgroundModes'), 'QA app unexpectedly has background modes'
           ent=mods['entitlements']
           assert not ent.get('com.apple.developer.associated-domains')
           assert not ent.get('com.apple.developer.applesignin')
+          assert not ent, 'QA app unexpectedly has app capabilities'
           ex=mods.get('expoPlist')
           if ex is not None:
             assert ex.get('EXUpdatesEnabled') is False
@@ -120,6 +123,7 @@ jobs:
             ent=plistlib.loads(path.read_bytes())
             assert not ent.get('com.apple.developer.associated-domains')
             assert not ent.get('com.apple.developer.applesignin')
+            assert not ent, 'QA app unexpectedly has app capabilities'
           for path in Path('ios').glob('*/Supporting/Expo.plist'):
             ex=plistlib.loads(path.read_bytes())
             assert ex.get('EXUpdatesEnabled') is False
@@ -152,6 +156,7 @@ jobs:
             ent=plistlib.loads(path.read_bytes())
             assert not ent.get('com.apple.developer.associated-domains')
             assert not ent.get('com.apple.developer.applesignin')
+            assert not ent, 'QA app unexpectedly has app capabilities'
           for path in root.rglob('Expo.plist'):
             ex=plistlib.loads(path.read_bytes())
             assert ex.get('EXUpdatesEnabled') is False
