@@ -11,6 +11,8 @@ jobs:
     if: ${{ github.ref == 'refs/heads/qa/apple-sandbox-isolated-20261223' && github.sha == inputs.expected_sha }}
     type: build
     environment: preview
+    env:
+      EXPO_NO_CAPABILITY_SYNC: '1'
     params:
       platform: ios
       profile: apple-sandbox-qa-ios
