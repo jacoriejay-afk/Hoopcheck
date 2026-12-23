@@ -106,7 +106,9 @@ CREATE FUNCTION hoopcheck_push_private.eligible(p_notice uuid,p_device uuid,p_re
  AND n.created_at>now()-interval '10 minutes' AND n.user_id IN (r.requester_id,r.player_id) AND m.sender_id IN (r.requester_id,r.player_id) AND m.sender_id<>n.user_id
  AND hoopcheck_push_private.session_valid(d.owner_id,d.session_id)
  AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id IN (d.owner_id,m.sender_id))
- AND NOT EXISTS(SELECT FROM public.user_blocks b WHERE (b.blocker_id=m.sender_id AND b.blocked_id=n.user_id) OR (b.blocker_id=n.user_id AND b.blocked_id=m.sender_id)))
+ AND NOT EXISTS(SELECT FROM public.user_blocks b WHERE (b.blocker_id=m.sender_id AND b.blocked_id=n.user_id) OR (b.blocker_id=n.user_id AND b.blocked_id=m.sender_id))
+ -- A conversation the recipient has muted never generates push.
+ AND NOT EXISTS(SELECT FROM hoop_dm_private.participant_state ps JOIN hoop_dm_private.conversations c ON c.id=ps.conversation_id AND c.participant_a_id=least(r.requester_id,r.player_id) AND c.participant_b_id=greatest(r.requester_id,r.player_id) WHERE ps.member_id=n.user_id AND ps.muted))
 $f$;
 CREATE FUNCTION hoopcheck_push_private.queue_notice() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 BEGIN
