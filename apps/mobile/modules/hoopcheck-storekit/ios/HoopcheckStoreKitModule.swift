@@ -28,6 +28,7 @@ public class HoopcheckStoreKitModule: Module {
     AsyncFunction("restore") { () async throws -> [[String: String]] in try await self.store.restore().map(self.payload) }
     AsyncFunction("finish") { (id: String) async throws in try await self.store.finish(id) }
     AsyncFunction("manage") { () async throws in
+      if Bundle.main.object(forInfoDictionaryKey: "HoopcheckAppleSandboxDeviceQA") as? Bool == true { throw StoreFailure.configuration }
       guard let scene = await MainActor.run(body: { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive } }) else { throw StoreFailure.unavailable }
       try await AppStore.showManageSubscriptions(in: scene)
     }

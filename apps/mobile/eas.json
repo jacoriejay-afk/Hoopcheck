@@ -1,7 +1,7 @@
 {
   "cli": {
     "version": ">= 16.0.0",
-    "appVersionSource": "remote",
+    "appVersionSource": "local",
     "requireCommit": true
   },
   "build": {
@@ -123,6 +123,26 @@
         "EXPO_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED": "true",
         "EXPO_PUBLIC_HOOPGROUPS_REALTIME_ENABLED": "true",
         "EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED": "true"
+      }
+    },
+    "apple-sandbox-qa-ios": {
+      "distribution": "internal",
+      "environment": "preview",
+      "channel": "apple-sandbox-qa-ios",
+      "autoIncrement": false,
+      "node": "22.23.5",
+      "env": {
+        "HOOPCHECK_APPLE_SANDBOX_EAS": "true",
+        "HOOPCHECK_APPLE_SANDBOX_QA_PROFILE": "apple-sandbox-qa-ios",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true",
+        "HOOPCHECK_APPROVED_APPLE_SANDBOX_API_ORIGIN": "https://hoopcheck-apple-sandbox-qa-03c7380a.vercel.app",
+        "EXPO_PUBLIC_QA_TEST_SUPABASE_URL": "https://oibsppyngtbfaitlxlvl.supabase.co",
+        "EXPO_PUBLIC_QA_TEST_API_URL": "https://hoopcheck-apple-sandbox-qa-03c7380a.vercel.app",
+        "HOOPCHECK_APPROVED_APPLE_SANDBOX_PUBLISHABLE_SHA256": "6bddc368ee10eab0e1effc80aeafd4762b1385a9684276a68ef3d90c5da9de2b",
+        "HOOPCHECK_APPROVED_QA_OWNERS_SHA256": "f2b2c9764aa09824fd3a56a5b92d76a7fff50a7865cc0eefe860875b9a0d7406"
+      },
+      "ios": {
+        "simulator": false
       }
     }
   },

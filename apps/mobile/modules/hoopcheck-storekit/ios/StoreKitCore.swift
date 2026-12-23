@@ -52,11 +52,13 @@ public enum StoreFailure: Error, LocalizedError {
 public actor HoopcheckStoreKitCore {
   private var updatesTask: Task<Void, Never>?
   private var purchasing = false
+  private var sandboxQA: Bool { Bundle.main.object(forInfoDictionaryKey: "HoopcheckAppleSandboxDeviceQA") as? Bool == true }
   public init() {}
   public func identity() async throws -> StoreIdentity {
     guard #available(iOS 16.0, macOS 13.0, *) else { throw StoreFailure.unavailable }
     let result = try await AppTransaction.shared
     guard case .verified(let value) = result else { throw StoreFailure.unverified }
+    if sandboxQA && value.environment != .sandbox { throw StoreFailure.configuration }
     let environment: String
     if value.environment == .production { environment = "Production" }
     else if value.environment == .sandbox { environment = "Sandbox" }
@@ -83,6 +85,7 @@ public actor HoopcheckStoreKitCore {
       groupID: subscription.subscriptionGroupID, months: months, trialDays: 0, appleIntroEligible: false)
   }
   public func products() async throws -> [StoreProduct] {
+    if sandboxQA { _ = try await identity() }
     let products = try await Product.products(for: Array(MembershipProductRule.catalog.keys))
     var values: [StoreProduct] = []
     for product in products { values.append(try await details(product)) }
@@ -92,6 +95,9 @@ public actor HoopcheckStoreKitCore {
   private func transaction(_ result: VerificationResult<Transaction>) throws -> StoreTransaction {
     guard case .verified(let value) = result,
           MembershipProductRule.catalog[value.productID] != nil else { throw StoreFailure.unverified }
+    if sandboxQA {
+      guard #available(iOS 16.0, macOS 13.0, *), value.environment == .sandbox else { throw StoreFailure.configuration }
+    }
     return StoreTransaction(id: String(value.id), originalID: String(value.originalID), productID: value.productID,
       accountToken: value.appAccountToken?.uuidString.lowercased(), signedJWS: result.jwsRepresentation)
   }
@@ -116,6 +122,7 @@ public actor HoopcheckStoreKitCore {
     }
   }
   public func availableTransactions() async -> [StoreTransaction] {
+    if sandboxQA { guard (try? await identity()) != nil else { return [] } }
     var values: [String: StoreTransaction] = [:]
     for await result in Transaction.currentEntitlements {
       if let value = try? transaction(result) { values[value.id] = value }
@@ -128,15 +135,18 @@ public actor HoopcheckStoreKitCore {
     return values.values.sorted { $0.id < $1.id }
   }
   public func restore() async throws -> [StoreTransaction] {
+    if sandboxQA { _ = try await identity() }
     // User-initiated only: sync can present an Apple account authentication sheet.
     try await AppStore.sync()
     return await availableTransactions()
   }
   public func finish(_ id: String) async throws {
+    if sandboxQA { _ = try await identity() }
     guard UInt64(id) != nil else { throw StoreFailure.configuration }
     for await result in Transaction.unfinished {
       guard case .verified(let value) = result, String(value.id) == id,
             MembershipProductRule.catalog[value.productID] != nil else { continue }
+      if sandboxQA { guard #available(iOS 16.0, macOS 13.0, *), value.environment == .sandbox else { throw StoreFailure.configuration } }
       // The JS coordinator calls this only after server acknowledgement.
       await value.finish(); return
     }
