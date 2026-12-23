@@ -31,6 +31,7 @@
     "test:hoopgroups-v2": "node --test scripts/check-hoopgroups-v2.test.mjs",
     "check:profiles-groups-live": "node scripts/check-profile-groups-live-accessibility.mjs",
     "test:hoopchat-courtside": "node --test scripts/test-hoopchat-courtside.mjs",
+    "test:dm-media-web": "node --test scripts/test-dm-media-web.mjs",
     "check:hoopgroups-activation": "node scripts/check-hoopgroups-activation-contracts.mjs",
     "check:ios-glass-ui": "node scripts/check-ios-glass-ui.mjs",
     "check:desktop-experience": "node scripts/check-desktop-experience.mjs",
