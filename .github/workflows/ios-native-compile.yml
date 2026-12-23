@@ -19,7 +19,7 @@ concurrency:
 jobs:
   isolated-qa-compile:
     if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/qa/apple-sandbox-isolated-20261223' && github.actor_id == '336123767' && github.run_attempt == 1
-    runs-on: macos-15
+    runs-on: ${{ inputs.metadata_only && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -54,7 +54,7 @@ jobs:
           node-version: '22'
       - name: Verify build toolchain and install reviewed lockfile
         run: |
-          xcodebuild -version
+          if [ '${{ inputs.metadata_only }}' != 'true' ]; then xcodebuild -version; fi
           npm ci --no-audit
       - name: Typecheck the isolated entry and native bridge
         if: ${{ !inputs.metadata_only }}
@@ -75,11 +75,38 @@ jobs:
             assert denied not in body, 'Unexpected other backend in bundle'
           print('isolated_qa_metro_verified')
           PY
+      - name: Inspect corrected actual iOS native modifications on Linux
+        if: ${{ inputs.metadata_only }}
+        run: |
+          set -eu
+          npx --no-install expo config --type introspect --json > /tmp/apple-qa-introspection.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cfg=json.loads(Path('/tmp/apple-qa-introspection.json').read_text())
+          assert cfg['ios']['bundleIdentifier']=='online.hoopcheck.app'
+          assert str(cfg['ios']['buildNumber'])=='31.1'
+          assert cfg['updates']['enabled'] is False
+          mods=cfg['_internal']['modResults']['ios']
+          info=mods['infoPlist']
+          assert info.get('HoopcheckAppleSandboxDeviceQA') is True
+          assert not info.get('CFBundleURLTypes'), 'QA app unexpectedly has URL scheme'
+          ent=mods['entitlements']
+          assert not ent.get('com.apple.developer.associated-domains')
+          assert not ent.get('com.apple.developer.applesignin')
+          ex=mods.get('expoPlist')
+          if ex is not None:
+            assert ex.get('EXUpdatesEnabled') is False
+            assert not ex.get('EXUpdatesURL')
+          print('isolated_qa_introspected_native_metadata_verified')
+          PY
       - name: Generate native QA simulator project without signing
+        if: ${{ !inputs.metadata_only }}
         run: |
           npx --no-install expo prebuild --clean --platform ios --no-install
           if [ '${{ inputs.metadata_only }}' != 'true' ]; then pod install --project-directory=ios; fi
       - name: Verify corrected generated QA metadata
+        if: ${{ !inputs.metadata_only }}
         run: |
           python3 - <<'PY'
           import plistlib
