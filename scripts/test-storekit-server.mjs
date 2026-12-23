@@ -41,7 +41,7 @@ test('Apple PKCS8 normalization accepts only equivalent complete P-256 key encod
   ['esc LF',pem.replace(/\n/g,'\\n')],['esc CRLF',pem.replace(/\n/g,'\\r\\n')],
   ['JSON string',JSON.stringify(pem)],['paired quotes','"'+pem+'"'],
   ['flattened envelope','-----BEGIN PRIVATE KEY-----'+body+'-----END PRIVATE KEY-----'],
-  ['indentation',wrap(body.replace(/.{1,16}/g,'  test('actual Apple verifier\t\n'))],
+   ['indentation',wrap(body.replace(/.{1,16}/g,chunk=>'  '+chunk+'\t\n'))],
  ];
  for(const [name,value] of good)assert.ok(proofs.normalizeApplePrivateKey(value)===pem,name);
  const nonCanonical=(body.endsWith('==')?body.slice(0,-3)+'B==':body.endsWith('=')?body.slice(0,-2)+'B=':body+'=');
