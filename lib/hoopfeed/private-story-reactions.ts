@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Both clients remain default-off; a client flag never grants the database RPC.
-// The candidate RPCs stay review-only until promotion and isolated acceptance
-// land; only then may either flag be turned on.
+// The RPCs are promoted by migration 20261223120100; either flag may be
+// turned on only after isolated acceptance lands.
 export const nativePrivateStoryReactionsEnabled =
   process.env.EXPO_PUBLIC_HOOPCHECK_STORY_PRIVATE_REACTIONS_ENABLED === "true";
 export const webPrivateStoryReactionsEnabled =
