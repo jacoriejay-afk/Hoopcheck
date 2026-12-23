@@ -122,10 +122,10 @@ test("DM-1 consent requests and DM-2 pending conversations use distinct RPCs",as
  ]);
 });
 
-test("native DM v2 and typing remain held by default while legacy messaging is preserved",()=>{
+test("native DM v2 remains held by default, DM typing is accepted, and legacy messaging is preserved",()=>{
  const native=readFileSync(new URL("../components/NativeDirectMessages.tsx",import.meta.url),"utf8");
  const conversation=readFileSync(new URL("../components/chat/DmConversation.tsx",import.meta.url),"utf8");
  assert.match(native,/nativeBasicDmEnabled&&nativeDmRequestsEnabled&&nativeDmV2Enabled\?<NativeDirectMessagesV2/);
  assert.match(native,/<LegacyNativeDirectMessages peer=\{peer\}/);
- assert.match(conversation,/const typingRealtimeAccepted=false/);
+ assert.match(conversation,/const typingRealtimeAccepted=true/);
 });
