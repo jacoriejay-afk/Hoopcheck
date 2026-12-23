@@ -40,6 +40,6 @@ module.exports = ({ config }) => {
   return {...config,name:"HoopCheck Apple Sandbox QA",scheme:undefined,
     ios:{...config.ios,associatedDomains:[],usesAppleSignIn:false,buildNumber:"31.1",
       infoPlist:{HoopcheckAppleSandboxDeviceQA:true,ITSAppUsesNonExemptEncryption:false}},
-    updates:{enabled:false},plugins:[],experiments:{},
+    updates:{enabled:false},plugins:["./qa/without-url-schemes.js"],experiments:{},
     extra:{eas:config.extra?.eas}};
 };
