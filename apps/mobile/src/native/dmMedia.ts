@@ -1,3 +1,4 @@
+import {dmMediaGrant,dmMediaSendArguments} from "../../../../lib/hoopchat/dm-media-transport.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -40,6 +41,7 @@ export type DmMediaKind = "photo" | "video" | "voice";
 
 /** Descriptor sent to hoop_dm_send_media (WS9-A contract). */
 export type DmMediaDescriptor = {
+  id: string;
   kind: DmMediaKind;
   storage_path: string;
   rendition_path: string | null;
@@ -50,7 +52,7 @@ export type DmMediaDescriptor = {
 };
 
 /** A parsed attachment on a received/sent message row. */
-export type DmAttachment = DmMediaDescriptor & {
+export type DmAttachment = Omit<DmMediaDescriptor,"id"> & {
   id: string | null;
   waveform: number[] | null;
 };
@@ -67,6 +69,7 @@ export type DmStagedMedia = {
   durationSeconds: number | null;
   sizeBytes: number | null;
   renditionUri: string | null;
+  renditionSizeBytes?: number | null;
   waveform: number[] | null;
   state: "staged" | "sending" | "failed";
   error: string | null;
@@ -188,22 +191,10 @@ export function parseDmAttachments(value: unknown): DmAttachment[] {
 
 /** Build the exact hoop_dm_send_media argument object (WS9-A contract). */
 export function buildSendMediaArgs(input: {
-  conversationId: string;
-  clientMessageId: string;
-  body: string;
-  attachments: DmMediaDescriptor[];
-}): Record<string, unknown> {
-  if (!uuid.test(input.conversationId) || !uuid.test(input.clientMessageId)) {
-    throw Error("Conversation unavailable.");
-  }
-  if (!input.attachments.length) throw Error("Add a photo, video or voice message first.");
-  if (Array.from(input.body).length > 2000) throw Error("Enter up to 2,000 characters.");
-  return {
-    p_conversation_id: input.conversationId,
-    p_client_message_id: input.clientMessageId,
-    p_body: input.body,
-    p_attachments: input.attachments,
-  };
+  conversationId:string; owner:string; clientMessageId:string; body:string;
+  attachments:DmMediaDescriptor[]; replyToId?:string|null;
+}): Record<string,unknown> {
+ return dmMediaSendArguments(input.conversationId,input.owner,input.clientMessageId,input.body,input.attachments,input.replyToId??null);
 }
 
 /** Down-sample real recorder amplitudes (dB or linear) into display bars. */
@@ -270,18 +261,9 @@ export async function resolveDmMediaSignedUrl(
     p_attachment_id: attachment.id,
   });
   if (access.error) throw Error("Media is unavailable.");
-  const data: unknown = access.data;
-  const record = data && typeof data === "object" && !Array.isArray(data)
-    ? (data as Record<string, unknown>) : null;
-  const granted = typeof data === "string" ? data
-    : record && typeof record.storage_path === "string" ? record.storage_path
-    : record && typeof record.path === "string" ? record.path
-    : null;
-  if (!granted) throw Error("Media is unavailable.");
-  // The access RPC authorizes the attachment; the rendition is the same
-  // attachment's sibling object, requested only when the server sent one.
-  const path = preferRendition && attachment.rendition_path
-    ? attachment.rendition_path : granted;
+  const grant=dmMediaGrant(access.data);
+  if(grant.storage_path!==attachment.storage_path||grant.rendition_path!==attachment.rendition_path)throw Error("Media is unavailable.");
+  const path=preferRendition&&grant.rendition_path?grant.rendition_path:grant.storage_path;
   const signed = await client.storage
     .from(DM_MEDIA_BUCKET)
     .createSignedUrl(path, DM_MEDIA_SIGNED_URL_TTL_SECONDS);

@@ -12,6 +12,7 @@ function validFeedToken(value: unknown): value is string {
 }
 export type FeedCursor = { id: string; created_at: string };
 export type FeedPost = FeedCursor & { shared_post_id?: string | null; is_pinned?: boolean; author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; post_location?: string | null; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
+export type HomeFeedPreviewPost = FeedCursor & { body:string|null; hasVideo:boolean; profiles:{display_name:string|null}|null };
 export type FeedComment = FeedCursor & { author_id: string; body: string; parent_id: string | null; profiles: { display_name: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
 function apiUrl(origin: string, path: string) {
   const url = new URL(origin);
@@ -94,6 +95,35 @@ export async function readFeedPage(client: SupabaseClient, userId: string, curso
   const posts = page.filter(row => !archived.has(row.id) && (!row.expires_at || (Number.isFinite(Date.parse(row.expires_at)) && Date.parse(row.expires_at) > now.getTime()))).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles }));
   return { posts, next: rows.length > FEED_PAGE_SIZE ? { id: page[page.length - 1].id, created_at: page[page.length - 1].created_at } : null };
   });
+}
+
+/** Home displays only two text snippets. Keep the same first-20 visible
+ * candidates and viewer archive filtering as the full Feed, without fetching
+ * its attachments, polls, author avatars or pagination lookahead. */
+export async function readHomeFeedPreview(client:SupabaseClient,userId:string,now=new Date(),cancel?:AbortSignal):Promise<HomeFeedPreviewPost[]>{
+  if(!uuid.test(userId))throw Error("Invalid feed request");
+  return withFeedReadSession(client,userId,async(header,signal)=>{
+    const result=await client.from("feed_posts")
+      .select("id,author_id,body,video_url,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey(display_name)")
+      .eq("status","approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`)
+      .setHeader("Authorization",header).abortSignal(signal)
+      .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(FEED_PAGE_SIZE);
+    if(result.error||!Array.isArray(result.data))throw Error("Feed unavailable");
+    type Row=FeedCursor & {author_id:string;body:string|null;video_url:string|null;expires_at:string|null;profiles:{display_name:string|null}|{display_name:string|null}[]|null};
+    const rows=result.data as unknown as Row[];
+    if(rows.length>FEED_PAGE_SIZE||rows.some(row=>!row||!validCursor(row)||!uuid.test(row.author_id))||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error("Invalid feed response");
+    if(signal.aborted)throw Error("Feed unavailable");
+    const archive=rows.length?await client.from("feed_post_archives").select("post_id")
+      .eq("user_id",userId).in("post_id",rows.map(row=>row.id)).setHeader("Authorization",header).abortSignal(signal)
+      : {data:[],error:null};
+    if(archive.error||!Array.isArray(archive.data)||archive.data.some(row=>!uuid.test(row.post_id)))throw Error("Saved feed preferences unavailable");
+    if(signal.aborted)throw Error("Feed unavailable");
+    const hidden=new Set(archive.data.map(row=>row.post_id));
+    return rows.filter(row=>!hidden.has(row.id)&&(!row.expires_at||(Number.isFinite(Date.parse(row.expires_at))&&Date.parse(row.expires_at)>now.getTime()))).slice(0,2).map(row=>{
+      const profile=Array.isArray(row.profiles)?row.profiles[0]??null:row.profiles;
+      return {id:row.id,created_at:row.created_at,body:row.body,hasVideo:Boolean(row.video_url),profiles:profile?{display_name:profile.display_name}:null};
+    });
+  },cancel);
 }
 
 /** Permanent, approved posts for an already-visible profile. Never reuse feed

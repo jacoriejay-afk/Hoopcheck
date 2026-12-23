@@ -16,6 +16,7 @@ import {ProfileAvatar} from "../ProfileAvatar";
 import {Sheet} from "../Sheet";
 import {directMessagesClient} from "../../../../lib/hoopchat/dm1-client";
 import {dmMediaEnabled,dmMediaVideoEnabled,parseDmAttachments,VIDEO_GATE_COPY,type DmAttachment,type DmStagedMedia} from "../../src/native/dmMedia";
+import {createDmUploadLedger,DmMediaUploadUnconfirmed} from "../../../../lib/hoopchat/dm-media-transport";
 import {DmAttachmentBubble,DmMediaViewer,DmStagedTray,DmVoiceRecorder,captureDmPhoto,captureDmVideo,pickDmPhoto,pickDmVideo,sendStagedDmMedia} from "./DmMedia";
 
 type Dm=ReturnType<typeof useDirectMessages>;
@@ -50,17 +51,20 @@ export function DmConversation({dm,owner,theme,client}:{
  const [videoGate,setVideoGate]=useState(false);
  const [viewer,setViewer]=useState<{items:DmAttachment[];index:number}|null>(null);
  const stagedMessageId=useRef<string|null>(null);
+ const sendingMedia=useRef(false),sendPlan=useRef<{id:string;body:string;replyToId:string|null;items:DmStagedMedia[];ledger:ReturnType<typeof createDmUploadLedger>}|null>(null);
+ const retryHeld=sendPlan.current?.ledger.uncertain()??false;
  const conversationMedia=useMemo(()=>{
   const items:DmAttachment[]=[];
   for(const row of dm.rows)for(const attachment of parseDmAttachments(row.attachments))items.push(attachment);
   return items;
  },[dm.rows]);
  const stageItem=(item:DmStagedMedia|null)=>{
-  if(!item)return;
+  if(!item||sendPlan.current||sendingMedia.current)return;
   if(!stagedMessageId.current)stagedMessageId.current=randomUUID();
   setStaged(current=>[...current,item]);setMediaError("");
  };
  const stageFrom=async(run:()=>Promise<DmStagedMedia|null>)=>{
+  if(sendPlan.current||sendingMedia.current)return;
   try{stageItem(await run());}catch(failure){setMediaError(failure instanceof Error?failure.message:"That media couldn't be added.");}
  };
  const stageVideo=async(run:()=>Promise<DmStagedMedia|null>)=>{
@@ -70,20 +74,20 @@ export function DmConversation({dm,owner,theme,client}:{
   await stageFrom(run);
  };
  const sendStaged=async()=>{
-  if(!staged.length||mediaBusy)return;
-  if(!stagedMessageId.current)stagedMessageId.current=randomUUID();
-  const clientMessageId=stagedMessageId.current;
+  if(!staged.length||sendingMedia.current||sendPlan.current?.ledger.uncertain())return;
+  sendingMedia.current=true;
+  const plan=sendPlan.current??{id:stagedMessageId.current??randomUUID(),body:dm.draft.trim(),replyToId:dm.replyTo?.id??null,items:staged,ledger:createDmUploadLedger()};
+  sendPlan.current=plan;stagedMessageId.current=plan.id;
   setMediaBusy(true);setMediaError("");
   setStaged(current=>current.map(item=>({...item,state:"sending" as const,error:null})));
   try{
-   await sendStagedDmMedia({client,api:mediaApi,conversationId:thread.id,senderId:owner,clientMessageId,body:dm.draft.trim(),items:staged});
-   stagedMessageId.current=null;
-   setStaged([]);dm.edit("");void dm.refresh();
-  }catch{
-   // Honest failed state: the staged media is preserved for a one-tap retry.
+   await sendStagedDmMedia({client,api:mediaApi,conversationId:thread.id,senderId:owner,clientMessageId:plan.id,body:plan.body,items:plan.items,replyToId:plan.replyToId,ledger:plan.ledger});
+   stagedMessageId.current=null;sendPlan.current=null;
+   setStaged([]);dm.edit("");dm.setReplyTo(null);void dm.refresh();
+  }catch(failure){
    setStaged(current=>current.map(item=>({...item,state:"failed" as const,error:"Couldn't send"})));
-   setMediaError("Couldn't send — your media is still staged below. Tap Retry media to try again.");
-  }finally{setMediaBusy(false);}
+   setMediaError(failure instanceof DmMediaUploadUnconfirmed||plan.ledger.uncertain()?"Upload status unavailable. Keep this draft; it will not upload twice.":"Couldn't confirm delivery. Retry this same message without uploading again.");
+  }finally{sendingMedia.current=false;setMediaBusy(false);}
  };
  const line={color:theme.foreground},muted={color:theme.muted};
 
@@ -202,20 +206,20 @@ export function DmConversation({dm,owner,theme,client}:{
     </View>:null}
    {!dmMediaEnabled&&showTextOnly?<Text accessibilityLiveRegion="polite" style={muted}>{TEXT_ONLY_NOTICE}</Text>:null}
    {dmMediaEnabled&&videoGate?<Text accessibilityLiveRegion="polite" style={muted}>{VIDEO_GATE_COPY}</Text>:null}
-   {dmMediaEnabled&&mediaError?<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.error}}>{mediaError}</Text>{staged.length?<Button secondary disabled={mediaBusy} onPress={()=>void sendStaged()}>Retry media</Button>:null}</View>:null}
+   {dmMediaEnabled&&mediaError?<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.error}}>{mediaError}</Text>{staged.length&&!retryHeld?<Button secondary disabled={mediaBusy} onPress={()=>void sendStaged()}>Retry media</Button>:null}</View>:null}
    {!thread.can_send?<Text style={muted}>This conversation is read-only.</Text>:<>
-    {dmMediaEnabled?<DmStagedTray items={staged} theme={theme} onRemove={id=>setStaged(current=>current.filter(item=>item.id!==id))}/>:null}
+    {dmMediaEnabled?<DmStagedTray items={staged} theme={theme} onRemove={id=>{if(!sendPlan.current)setStaged(current=>current.filter(item=>item.id!==id));}}/>:null}
     <View style={{flexDirection:"row",alignItems:"flex-end",gap:8}}>
      {dmMediaEnabled?<>
-      <Pressable accessibilityRole="button" accessibilityLabel="Take a photo" onPress={()=>void stageFrom(captureDmPhoto)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={22} color={theme.accentText}/></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Add a photo from your library" onPress={()=>void stageFrom(pickDmPhoto)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="image-outline" size={22} color={theme.accentText}/></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Add a video" onPress={()=>void stageVideo(pickDmVideo)} onLongPress={()=>void stageVideo(captureDmVideo)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={22} color={theme.accentText}/></Pressable>
-      <DmVoiceRecorder theme={theme} disabled={mediaBusy} onStage={stageItem} onError={setMediaError}/>
+      <Pressable accessibilityRole="button" accessibilityLabel="Take a photo" disabled={mediaBusy||Boolean(sendPlan.current)} onPress={()=>void stageFrom(captureDmPhoto)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={22} color={theme.accentText}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Add a photo from your library" disabled={mediaBusy||Boolean(sendPlan.current)} onPress={()=>void stageFrom(pickDmPhoto)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="image-outline" size={22} color={theme.accentText}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Add a video" disabled={mediaBusy||Boolean(sendPlan.current)} onPress={()=>void stageVideo(pickDmVideo)} onLongPress={()=>void stageVideo(captureDmVideo)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="videocam-outline" size={22} color={theme.accentText}/></Pressable>
+      <DmVoiceRecorder theme={theme} disabled={mediaBusy||Boolean(sendPlan.current)} onStage={stageItem} onError={setMediaError}/>
      </>:<Pressable accessibilityRole="button" accessibilityLabel="Add a photo or voice message" onPress={()=>setShowTextOnly(true)} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="camera-outline" size={22} color={theme.accentText}/></Pressable>}
      <TextInput accessibilityLabel="Write a direct message" placeholder="Write a message…" placeholderTextColor={theme.muted}
       style={{...line,backgroundColor:theme.surface,borderRadius:16,minHeight:48,maxHeight:120,padding:12,flex:1}}
-      multiline maxLength={2000} value={dm.draft} onChangeText={value=>{dm.edit(value);sendTyping();}}/>
-     {staged.length?<Button disabled={mediaBusy||dm.busy} onPress={()=>void sendStaged()}>Send</Button>:dm.draft.trim()?<Button disabled={dm.busy} onPress={()=>void dm.send()}>Send</Button>:null}
+      editable={!sendPlan.current} multiline maxLength={2000} value={dm.draft} onChangeText={value=>{dm.edit(value);sendTyping();}}/>
+     {staged.length?<Button disabled={mediaBusy||dm.busy||retryHeld} onPress={()=>void sendStaged()}>Send</Button>:dm.draft.trim()?<Button disabled={dm.busy} onPress={()=>void dm.send()}>Send</Button>:null}
     </View>
    </>}
   </View>

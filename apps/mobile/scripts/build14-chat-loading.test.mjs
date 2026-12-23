@@ -31,7 +31,9 @@ test("Home sections have bounded waits and preserve caller identity checks", () 
   assert.match(home, /withHoopChatDeadline\(\(\) => supabase\.auth\.getSession\(\), 5000\)/);
   assert.match(home, /async function loadSection/); assert.match(home, /loadSection\("teams"/); assert.match(home, /loadSection\("games"/); assert.match(home, /loadSection\("posts"/);
   assert.match(home, /withHoopChatDeadline\(\(\) => readBasketballSide/);
-  assert.match(home, /withHoopChatDeadline\(\(\) => readFeedPage/);
+  assert.match(home, /withHoopChatDeadline\(signal=>readHomeFeedPreview\(supabase,verifiedOwner,new Date\(\),signal\),7000,child\)/);
+  assert.match(home, /controller\.signal\.addEventListener\("abort",abort,\{once:true\}\)/);
+  assert.match(home, /controller\.signal\.removeEventListener\("abort",abort\)/);
   assert.match(home, /if \(after\.error \|\| after\.data\.session\?\.user\.id !== uid \|\| after\.data\.session\?\.access_token !== token\) \{\s*setSnapshot\(null\);\s*controller\.abort\(\);\s*throw Error\("Home could not be verified"\)/);
   assert.match(home, /snapshot\?\.scope===scope/);
   assert.match(home, /current\?\.scope === scope \? current : empty/); assert.match(home, /after\.data\.session\?\.access_token !== token/); assert.match(home, /if \(controller\.signal\.aborted\) throw Error/);

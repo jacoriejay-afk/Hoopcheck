@@ -4,6 +4,7 @@
 // hoop_dm_media_access + createSignedUrl (short TTL); public URLs are never used.
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
+import {checkedDmBytes,createDmUploadLedger,DmMediaUploadUnconfirmed,dmMediaSendArguments} from "../lib/hoopchat/dm-media-transport";
 import {directMessagesClient} from "../lib/hoopchat/dm1-client";
 import type {DmMediaAttachment,DmPrivacy,DmPeerState} from "../lib/hoopchat/dm1-contract";
 import {DM_MEDIA_SEND_FAILED_COPY,DM_PHOTO_LONG_EDGE,DM_PHOTO_RENDITION_LONG_EDGE,DM_PRESENCE_TOUCH_MIN_INTERVAL_MS,DM_TYPING_BROADCAST_THROTTLE_MS,DM_TYPING_VISIBLE_WINDOW_MS,DM_VIDEO_GATE_COPY,DM_VOICE_MAX_SECONDS,DM_VOICE_UNAVAILABLE_COPY,DM_VOICE_WARN_SECONDS,dmMediaPeaks,dmMediaRenditionPath,dmMediaStoragePath,dmMediaTime} from "../lib/hoopchat/dm-media-contract";
@@ -11,15 +12,10 @@ import {dmMediaSignedUrl,resolveDmMediaUrl,uploadDmMedia} from "../lib/hoopchat/
 
 type DmApi=ReturnType<typeof directMessagesClient>;
 export type DmMediaItem={messageId:string;attachment:DmMediaAttachment};
-const accessPathCache=new Map<string,Promise<string>>();
-function accessPath(api:DmApi,attachmentId:string){
- let pending=accessPathCache.get(attachmentId);
- if(!pending){pending=api.mediaAccessPath(attachmentId);accessPathCache.set(attachmentId,pending);pending.catch(()=>accessPathCache.delete(attachmentId));}
- return pending;
-}
 async function authorizedUrl(client:SupabaseClient,api:DmApi,attachment:DmMediaAttachment,rendition:boolean):Promise<string>{
- const path=await accessPath(api,attachment.id); // authorization gate for this attachment
- return dmMediaSignedUrl(client,rendition&&attachment.rendition_path?attachment.rendition_path:path);
+ const grant=await api.mediaAccessPaths(attachment.id);
+ if(grant.storage_path!==attachment.storage_path||grant.rendition_path!==attachment.rendition_path)throw Error("Media is unavailable.");
+ return dmMediaSignedUrl(client,rendition&&grant.rendition_path?grant.rendition_path:grant.storage_path);
 }
 
 /* ---------------- Typing + presence (mobile parity) ---------------- */
@@ -94,6 +90,8 @@ type Staged={key:string;kind:"photo"|"video"|"voice";blob:Blob;renditionBlob:Blo
 export function DmMediaComposer({client,owner,threadId,videoEnabled,onSent}:{client:SupabaseClient;owner:string;threadId:string;videoEnabled:boolean;onSent:()=>void}){
  const api=useMemo(()=>directMessagesClient(client,owner),[client,owner]);
  const [staged,setStaged]=useState<Staged[]>([]),[notice,setNotice]=useState(""),[failed,setFailed]=useState(false),[sending,setSending]=useState(false);
+ const sendLocked=useRef(false),sendPlan=useRef<{messageId:string;items:Staged[];ledger:ReturnType<typeof createDmUploadLedger>}|null>(null);
+ const retryHeld=sendPlan.current?.ledger.uncertain()??false;
  const [recording,setRecording]=useState(false),[recSeconds,setRecSeconds]=useState(0);
  const photoRef=useRef<HTMLInputElement|null>(null),videoRef=useRef<HTMLInputElement|null>(null);
  const recorderRef=useRef<MediaRecorder|null>(null),chunksRef=useRef<Blob[]>([]),streamRef=useRef<MediaStream|null>(null),recTimer=useRef<ReturnType<typeof setInterval>|null>(null),recStart=useRef(0);
@@ -102,34 +100,41 @@ export function DmMediaComposer({client,owner,threadId,videoEnabled,onSent}:{cli
  useEffect(()=>()=>{clearStaged();if(recTimer.current)clearInterval(recTimer.current);streamRef.current?.getTracks().forEach(track=>track.stop());},[clearStaged]);
 
  async function stagePhoto(file:File){
+  if(sendPlan.current||sendLocked.current)return;
   setNotice("");
   try{
    const full=await resizePhoto(file,DM_PHOTO_LONG_EDGE);
    const rendition=await resizePhoto(file,DM_PHOTO_RENDITION_LONG_EDGE).catch(()=>null);
+   if(sendPlan.current||sendLocked.current)return;
    setStaged(items=>[...items,{key:crypto.randomUUID(),kind:"photo",blob:full.blob,renditionBlob:rendition?.blob??null,name:file.name||"photo.jpg",previewUrl:URL.createObjectURL(full.blob),durationSeconds:null,width:full.width,height:full.height}]);
   }catch{setNotice("That photo couldn't be prepared. Try another one.");}
  }
  async function stageVideo(file:File){
+  if(sendPlan.current||sendLocked.current)return;
   setNotice("");
+  checkedDmBytes(file.size,file.size,"video",file.type);
   const meta=await probeVideo(file);
+  if(sendPlan.current||sendLocked.current)return;
   setStaged(items=>[...items,{key:crypto.randomUUID(),kind:"video",blob:file,renditionBlob:null,name:file.name||"video.mp4",previewUrl:URL.createObjectURL(file),durationSeconds:meta.duration,width:meta.width,height:meta.height}]);
  }
  function stopRecorder(keep:boolean){
   if(recTimer.current)clearInterval(recTimer.current);
   const recorder=recorderRef.current;recorderRef.current=null;
-  if(recorder&&recorder.state!=="inactive"){recorder.onstop=()=>finishRecording(keep);recorder.stop();}
-  else finishRecording(keep);
+  if(recorder&&recorder.state!=="inactive"){recorder.onstop=()=>finishRecording(keep,recorder.mimeType);recorder.stop();}
+  else finishRecording(keep,"");
  }
- function finishRecording(keep:boolean){
+ function finishRecording(keep:boolean,mime:string){
   streamRef.current?.getTracks().forEach(track=>track.stop());streamRef.current=null;
   setRecording(false);
   const seconds=Math.min(DM_VOICE_MAX_SECONDS,(Date.now()-recStart.current)/1000);
   const chunks=chunksRef.current;chunksRef.current=[];
-  if(!keep||!chunks.length)return;
-  const blob=new Blob(chunks,{type:recorderRef.current?.mimeType||"audio/webm"});
-  setStaged(items=>[...items,{key:crypto.randomUUID(),kind:"voice",blob,renditionBlob:null,name:"voice.webm",previewUrl:URL.createObjectURL(blob),durationSeconds:Math.round(seconds*10)/10,width:null,height:null}]);
+  if(!keep||!chunks.length||sendPlan.current||sendLocked.current)return;
+  const type=(mime||chunks[0].type).split(";")[0];
+  const blob=new Blob(chunks,{type});
+  setStaged(items=>[...items,{key:crypto.randomUUID(),kind:"voice",blob,renditionBlob:null,name:type==="audio/mp4"?"voice.m4a":type==="audio/ogg"?"voice.ogg":"voice.webm",previewUrl:URL.createObjectURL(blob),durationSeconds:Math.round(seconds*10)/10,width:null,height:null}]);
  }
  async function startRecording(){
+  if(sendPlan.current||sendLocked.current)return;
   setNotice("");
   if(!voiceSupported){setNotice(DM_VOICE_UNAVAILABLE_COPY);return;}
   try{
@@ -146,28 +151,43 @@ export function DmMediaComposer({client,owner,threadId,videoEnabled,onSent}:{cli
   }catch{setNotice("Microphone access was blocked — you can still send photos and text.");}
  }
  async function sendMedia(){
-  if(!staged.length||sending)return;
+  if(!staged.length||sendLocked.current||sendPlan.current?.ledger.uncertain())return;
+  sendLocked.current=true;
+  const plan=sendPlan.current??{messageId:crypto.randomUUID(),items:staged,ledger:createDmUploadLedger()};
+  sendPlan.current=plan;
   setSending(true);setFailed(false);setNotice("");
   try{
-   const attachments:DmMediaAttachment[]=[];
-   for(const item of staged){
-    const attachmentId=crypto.randomUUID();
-    const path=dmMediaStoragePath(threadId,owner,attachmentId,item.name);
-    await uploadDmMedia(client,path,item.blob,item.blob.type||(item.kind==="photo"?"image/jpeg":item.kind==="voice"?"audio/webm":"video/mp4"));
-    let renditionPath:string|null=null;
-    if(item.renditionBlob){renditionPath=dmMediaRenditionPath(path);await uploadDmMedia(client,renditionPath,item.renditionBlob,"image/jpeg");}
-    attachments.push({id:attachmentId,kind:item.kind,storage_path:path,rendition_path:renditionPath,duration_seconds:item.durationSeconds,width:item.width,height:item.height,size_bytes:item.blob.size});
+   const attachments:DmMediaAttachment[]=plan.items.map(item=>{
+    checkedDmBytes(item.blob.size,item.blob.size,item.kind,item.blob.type);
+    if(item.renditionBlob)checkedDmBytes(item.renditionBlob.size,item.renditionBlob.size,"photo",item.renditionBlob.type);
+    const attachmentId=item.key;
+    const extension=item.blob.type==="image/jpeg"?"jpg":item.blob.type==="image/png"?"png":item.blob.type==="image/webp"?"webp":item.blob.type==="video/mp4"?"mp4":item.blob.type==="video/quicktime"?"mov":item.blob.type==="audio/mp4"?"m4a":item.blob.type==="audio/aac"?"aac":item.blob.type==="audio/mpeg"?"mp3":item.blob.type==="audio/ogg"?"ogg":"webm";
+    const path=dmMediaStoragePath(threadId,owner,attachmentId,"media."+extension);
+    return {id:attachmentId,kind:item.kind,storage_path:path,rendition_path:item.renditionBlob?dmMediaRenditionPath(path):null,duration_seconds:item.durationSeconds,width:item.width,height:item.height,size_bytes:item.blob.size};
+   });
+   dmMediaSendArguments(threadId,owner,plan.messageId,"",attachments);
+   const currentOwner=async()=>{const session=await client.auth.getSession();if(session.error||session.data.session?.user.id!==owner)throw Error("Your session changed.");};
+   for(let index=0;index<plan.items.length;index++){
+    const item=plan.items[index],descriptor=attachments[index],path=descriptor.storage_path;
+    await currentOwner();
+    await plan.ledger.upload(path,()=>uploadDmMedia(client,path,item.blob,item.blob.type));
+    if(item.renditionBlob&&descriptor.rendition_path){
+     const target=descriptor.rendition_path;
+     await currentOwner();
+     await plan.ledger.upload(target,()=>uploadDmMedia(client,target,item.renditionBlob!,"image/jpeg"));
+    }
    }
-   await api.sendMedia(threadId,crypto.randomUUID(),"",attachments);
-   clearStaged();onSent();
-  }catch{setFailed(true);}
-  finally{setSending(false);}
+   await currentOwner();
+   await api.sendMedia(threadId,plan.messageId,"",attachments);
+   sendPlan.current=null;clearStaged();onSent();
+  }catch(failure){setFailed(true);if(failure instanceof DmMediaUploadUnconfirmed||plan.ledger.uncertain())setNotice("Upload status unavailable. Keep this draft; it will not upload twice.");}
+  finally{sendLocked.current=false;setSending(false);}
  }
  return <section aria-label="Add media" style={{display:"grid",gap:8}}>
   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-   <button className="btn" type="button" disabled={sending} onClick={()=>photoRef.current?.click()}>Add photo</button>
-   <button className="btn" type="button" disabled={sending} onClick={()=>{if(!videoEnabled){setNotice(DM_VIDEO_GATE_COPY);return;}videoRef.current?.click();}}>Add video</button>
-   {!recording?<button className="btn" type="button" disabled={sending} onClick={()=>void startRecording()}>Record voice</button>:<>
+   <button className="btn" type="button" disabled={sending||Boolean(sendPlan.current)} onClick={()=>photoRef.current?.click()}>Add photo</button>
+   <button className="btn" type="button" disabled={sending||Boolean(sendPlan.current)} onClick={()=>{if(!videoEnabled){setNotice(DM_VIDEO_GATE_COPY);return;}videoRef.current?.click();}}>Add video</button>
+   {!recording?<button className="btn" type="button" disabled={sending||Boolean(sendPlan.current)} onClick={()=>void startRecording()}>Record voice</button>:<>
     <button className="btn" type="button" onClick={()=>stopRecorder(true)}>Stop &amp; attach ({dmMediaTime(recSeconds)})</button>
     <button className="btn" type="button" onClick={()=>stopRecorder(false)}>Cancel recording</button>
    </>}
@@ -179,11 +199,11 @@ export function DmMediaComposer({client,owner,threadId,videoEnabled,onSent}:{cli
   {staged.length?<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
    {staged.map(item=><figure key={item.key} style={{margin:0,display:"grid",gap:4}}>
     {item.kind==="photo"?<img src={item.previewUrl} alt="Staged photo" style={{width:96,height:96,objectFit:"cover",borderRadius:12}}/>:item.kind==="video"?<video src={item.previewUrl} style={{width:96,height:96,objectFit:"cover",borderRadius:12}} muted playsInline/>:<span style={{padding:12,border:"1px solid var(--border)",borderRadius:12}}>Voice · {dmMediaTime(item.durationSeconds??0)}</span>}
-    <button className="btn" type="button" disabled={sending} onClick={()=>{URL.revokeObjectURL(item.previewUrl);setStaged(items=>items.filter(row=>row.key!==item.key));}}>Remove</button>
+    <button className="btn" type="button" disabled={sending||Boolean(sendPlan.current)} onClick={()=>{URL.revokeObjectURL(item.previewUrl);setStaged(items=>items.filter(row=>row.key!==item.key));}}>Remove</button>
    </figure>)}
   </div>:null}
-  {staged.length?<button className="btn" type="button" disabled={sending} onClick={()=>void sendMedia()}>{sending?"Sending media…":"Send media"}</button>:null}
-  {failed?<div role="alert" style={{display:"grid",gap:6}}><span>{DM_MEDIA_SEND_FAILED_COPY}</span><button className="btn" type="button" disabled={sending} onClick={()=>void sendMedia()}>Retry media send</button></div>:null}
+  {staged.length?<button className="btn" type="button" disabled={sending||retryHeld} onClick={()=>void sendMedia()}>{sending?"Sending media…":"Send media"}</button>:null}
+  {failed?<div role="alert" style={{display:"grid",gap:6}}><span>{DM_MEDIA_SEND_FAILED_COPY}</span><button className="btn" type="button" disabled={sending||retryHeld} onClick={()=>void sendMedia()}>Retry media send</button></div>:null}
  </section>;
 }
 
