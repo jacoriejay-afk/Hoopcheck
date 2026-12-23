@@ -1,3 +1,7 @@
+import {readGroupActivity,createGroupActivityRefresh,type GroupActivity} from "../../../src/native/groupActivity";
+import {groupActivityCountText,groupActivityText} from "../../../../../lib/mobile-copy/group-activity-copy";
+import {formatNativeNumber} from "../../../src/native/languageFormat";
+import {useNativeLanguage} from "../../../src/native/NativeLanguageProvider";
 import {fanGroupStarters,fanGroupStarterDraft} from "../../../../../lib/social/fan-group-starters";
 import { clubCommentTarget } from "../../../../../lib/social/club-comment-link";
 import { ClubBrandStudio } from "../../../components/ClubBrandStudio";
@@ -25,6 +29,7 @@ type Access = Awaited<ReturnType<typeof readClubGroupAccess>>;
 type Snapshot = { scope: string; access: Access; posts: GroupPost[]; page: number; more: boolean };
 export default function ClubGroup() {
   const theme = useEntryTheme();
+  const {language}=useNativeLanguage();
   const supporterDraftInput=useRef<TextInput>(null);
   const router = useRouter();
   const { teamId: parameter, post, comment } = useLocalSearchParams<{ teamId?: string; post?:string; comment?:string }>();
@@ -49,6 +54,8 @@ export default function ClubGroup() {
   const busy = busyScope === scope;
   const pending = useRef(new Set<string>());
   const generation = useRef(0);
+  const activityReader=useRef<ReturnType<typeof createGroupActivityRefresh>|null>(null);
+  const [groupActivity,setGroupActivity]=useState<{scope:string;value:GroupActivity}|null>(null);
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
   const [report, setReport] = useState<{ scope: string; postId: string; text: string } | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -57,19 +64,35 @@ export default function ClubGroup() {
   const viewability = useMemo(() => ({ viewAreaCoveragePercentThreshold: 20 }), []);
   const onViewable = useCallback(({ viewableItems }: { viewableItems: ViewToken<GroupPost>[] }) => setVisible(new Set(viewableItems.filter(item => item.isViewable).map(item => item.item.id))), []);
   const canReadPosts = useCallback((access: Access) => (canJoin && access.member) || access.moderator, [canJoin]);
+  const refreshActivity=useCallback((access:Access,current:number)=>{
+    if(process.env.EXPO_PUBLIC_HOOPGROUPS_FAN_RECENT_ACTIVITY_ENABLED!=="true"||!uid||!access.member||!canJoin){
+      activityReader.current?.cancel();setGroupActivity(null);return;
+    }
+    setGroupActivity(null);
+    activityReader.current?.run(async signal=>{
+      const {data:{session}}=await supabase.auth.getSession();
+      if(signal.aborted||session?.user.id!==uid||!session.access_token)return null;
+      const value=await readGroupActivity(supabase,teamId,"fan","Bearer "+session.access_token,signal);
+      const {data:{session:after}}=await supabase.auth.getSession();
+      return !signal.aborted&&after?.user.id===uid&&after.access_token===session.access_token?value:null;
+    },value=>{if(viewer.current.scope===scope&&viewer.current.active&&generation.current===current)setGroupActivity(value?{scope,value}:null);});
+  },[uid,teamId,scope,canJoin]);
   const load = useCallback(async (page = 0) => {
     if (!uid || !canBrowse) return;
     const current = ++generation.current;
+    activityReader.current?.cancel();setGroupActivity(null);
     setLoading(true); setError("");
     try {
       const access = await readClubGroupAccess(supabase, teamId, uid);
       const result = canReadPosts(access) ? await readClubGroupPosts(supabase, teamId, page, target?.post) : { posts: [], more: false };
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.active) return;
       setSnapshot(previous => ({ scope, access, posts: page && previous?.scope === scope ? [...new Map([...previous.posts, ...result.posts].map(post => [post.id, post])).values()] : result.posts, page, more: result.more }));
+      refreshActivity(access,current);
     } catch { if (current === generation.current) { setSnapshot(null); setError("Group access or posts could not load. Refresh to try again."); } }
     finally { if (current === generation.current) setLoading(false); }
-  }, [uid, canBrowse, teamId, scope, canReadPosts,target]);
+  }, [uid, canBrowse, teamId, scope, canReadPosts,target,refreshActivity]);
   useEffect(() => {
+    const reader=createGroupActivityRefresh();activityReader.current=reader;setGroupActivity(null);
     setSnapshot(null); setOpenComments({}); setNotice(""); setError(""); setConfirmRemoval(null); setConfirmLeave(false);
     if (canBrowse) void load();
     // Revalidate membership while visible without repeatedly resetting paged history.
@@ -78,13 +101,13 @@ export default function ClubGroup() {
       if (!uid || !canBrowse) return;
       const current = generation.current;
       void readClubGroupAccess(supabase, teamId, uid).then(access => {
-        if (valid && current === generation.current && viewer.current.scope === scope) setSnapshot(previous => previous?.scope === scope ? { ...previous, access, posts: canReadPosts(access) ? previous.posts : [], more: canReadPosts(access) && previous.more } : previous);
+        if (valid && current === generation.current && viewer.current.scope === scope) {setSnapshot(previous => previous?.scope === scope ? { ...previous, access, posts: canReadPosts(access) ? previous.posts : [], more: canReadPosts(access) && previous.more } : previous);refreshActivity(access,current); }
       }).catch(() => { if (valid && current === generation.current) { setSnapshot(null); setError("Group access could not be verified. Refresh to try again."); } });
     }, 30000);
     // This ref counts async request generations; it does not reference a mounted node.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    return () => { valid = false; clearInterval(poll); generation.current++; };
-  }, [canBrowse, uid, teamId, scope, load, canReadPosts]);
+    return () => { valid = false; reader.dispose(); if(activityReader.current===reader)activityReader.current=null; clearInterval(poll); generation.current++; };
+  }, [canBrowse, uid, teamId, scope, load, canReadPosts,refreshActivity]);
   const current = canBrowse && snapshot?.scope === scope ? snapshot : null;
   const access = current?.access;
   const participates = Boolean(canJoin && access?.member);
@@ -111,9 +134,9 @@ export default function ClubGroup() {
       ListHeaderComponent={<View style={{ gap: 14 }}>
         <Button secondary onPress={() => router.push("/team-hub/groups")}>All club groups</Button>
         <GroupMasthead variant="fanCourt" eyebrow="CLUB COMMUNITY" title={access?.name || "Team Fan Group"}
-          description={access ? `${access.teamName} supporters · ${access.memberCount === null ? "Member count unavailable" : `${access.memberCount.toLocaleString()} members`}` : undefined}
+          description={access ? `${access.teamName} supporters · ${access.memberCount === null ? groupActivityText(language,"unavailable") : groupActivityCountText(language,"members",formatNativeNumber(language,access.memberCount))}` : undefined}
           emblem={access ? <EntityArtwork name={access.teamName} kind="teams" size={48} /> : undefined} />
-        {access ? <><Text style={{color:theme.muted}}>The home court for match-night talk, club updates and supporter traditions.</Text><ClubBrandStudio directory={access.teamPath.startsWith("/womens/")?"women":"men"} clubId={teamId} owner={uid}/><Button secondary onPress={() => router.push(access.teamPath as "/teams")}>Club profile</Button>
+        {access ? <>{participates&&groupActivity?.scope===scope&&groupActivity.value.recentMembers!==null&&groupActivity.value.coverage!=="unavailable"?<Text style={{color:theme.muted}}>{groupActivityCountText(language,groupActivity.value.coverage,formatNativeNumber(language,groupActivity.value.recentMembers))}</Text>:null}<Text style={{color:theme.muted}}>The home court for match-night talk, club updates and supporter traditions.</Text><ClubBrandStudio directory={access.teamPath.startsWith("/womens/")?"women":"men"} clubId={teamId} owner={uid}/><Button secondary onPress={() => router.push(access.teamPath as "/teams")}>Club profile</Button>
           {!canJoin && !access.moderator ? <Text style={copy}>Your current account can browse club information. Joining and posting in Team Fan Groups require a fan account or appointed moderator access.</Text> : null}
           {canJoin ? <Button secondary={access.member} disabled={busy} onPress={() => { if (access.member && access.moderator) setConfirmLeave(true); else void act(access.member ? "leave" : "join"); }}>{access.member ? "Leave club group" : "Join club group"}</Button> : null}
           {confirmLeave && access.member && access.moderator ? <View style={{ gap: 8 }}><Text style={copy}>Leaving also removes your fan co-moderator appointment.</Text><Button secondary disabled={busy} onPress={() => void act("leave").then(ok => { if (ok) setConfirmLeave(false); })}>Confirm leave club group</Button><Button secondary onPress={() => setConfirmLeave(false)}>Stay in group</Button></View> : null}

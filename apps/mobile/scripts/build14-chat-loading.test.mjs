@@ -77,7 +77,10 @@ test("HoopGroups resets local state across account changes and scopes private ch
   assert.match(groups, /if\(controller\.signal\.aborted\)throw Error\("Channel read canceled"\)/);
   assert.match(groups, /const draftOwner=member&&channel&&roleCanPost\?userId:undefined/);
   assert.match(groups, /useNativeDraft\("hoopgroups:draft:"\+\(channel\?\.id\?\?""\),draftOwner\)/);
-  assert.match(groups, /if\(alive\)setPostSnapshot\(\{channelId:channel!\.id,posts:/);assert.match(groups, /filter\(post=>!blocked\.has\(post\.author_id\)\)/);
+  assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\|\|current!==token\)throw Error\("Session changed\. Refresh the channel\."\);[\s\S]*?if\(alive\)setPostSnapshot\(\{channelId:channel!\.id,activity:null,posts:/);assert.match(groups, /filter\(post=>!blocked\.has\(post\.author_id\)\)/);
+  assert.match(groups, /return !signal\.aborted&&await safetyToken\(\)===token\?value:null;/);
+  assert.match(groups, /setPostSnapshot\(previous=>previous\?\.channelId===channel!\.id\?\{\.\.\.previous,activity:value\}:previous\)/);
+  assert.match(groups, /return\(\)=>\{alive=false;activityRefresh\.dispose\(\)/);
   assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
   assert.match(groups, /if\(!selected \|\| !managing \|\| !userId/);
   const join = groups.slice(groups.indexOf("async function join()"), groups.indexOf("async function createGroup()"));

@@ -1,3 +1,5 @@
+import {readGroupActivity,createGroupActivityRefresh,type GroupActivity} from "../src/native/groupActivity";
+import {groupActivityCountText} from "../../../lib/mobile-copy/group-activity-copy";
 import { canPostInGroupCategory } from "../../../lib/hoopgroups/posting-role";
 import {groupCommentUrl,readExactGroupComment,useCommentChecks} from "../src/native/commentActions";
 import {findReplyGif,ReplyGif} from "./ReplyGif";
@@ -128,7 +130,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const [handledInvite,setHandledInvite]=useState<string|null>(null);
   const [inviteUnavailable,setInviteUnavailable]=useState(false);
   const [channelId,setChannelId]=useState("");
-  const [postSnapshot,setPostSnapshot]=useState<{channelId:string;posts:Post[]}|null>(null);
+  const [postSnapshot,setPostSnapshot]=useState<{channelId:string;posts:Post[];activity?:GroupActivity|null}|null>(null);
   const list=useRef<ConversationListHandle>(null);
   const reduced=useMotionSetting();
   const jumpToVisiblePost = useCallback((id:string) => list.current?.scrollToKey("post:"+id,!reduced),[reduced]);
@@ -384,6 +386,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     if(!userId||offline||!member||!channel?.id){setPostSnapshot(null);setPostLoading(false);setPostError("");return;}
     let alive=true;
     let activeController:AbortController|null=null;
+    const activityRefresh=createGroupActivityRefresh();
     let running=false;
     let initial=true;
     let resumePending=false;
@@ -417,7 +420,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     }
     async function loadPosts(){
       if(!alive||running||!(AppState.currentState==="active"||AppState.currentState===null))return;
-      running=true;
+      running=true;activityRefresh.cancel();
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
       activeController=controller;
       const read = <T,>(task:()=>PromiseLike<T>) => awaitAbortable(task,controller.signal,"Channel read canceled");
@@ -477,7 +480,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         if(!alive||controller.signal.aborted||current!==token)throw Error("Session changed. Refresh the channel.");
         if(AppState.currentState!=="active"&&AppState.currentState!==null)return;
         if(alive)setUnreadSnapshot(counts?{channelId:channel!.id,counts}:null);
-        if(alive)setPostSnapshot({channelId:channel!.id,posts:[...(exact&&!blocked.has(exact.author_id)?[exact]:[]),...validated.filter(post=>!blocked.has(post.author_id)).filter(post=>post.moderation_status==="approved"||post.author_id===userId&&post.moderation_status==="pending").reverse()]});
+        if(alive)setPostSnapshot({channelId:channel!.id,activity:null,posts:[...(exact&&!blocked.has(exact.author_id)?[exact]:[]),...validated.filter(post=>!blocked.has(post.author_id)).filter(post=>post.moderation_status==="approved"||post.author_id===userId&&post.moderation_status==="pending").reverse()]});
+        if(process.env.EXPO_PUBLIC_HOOPGROUPS_MEMBER_COUNT_ENABLED==="true") activityRefresh.run(async signal=>{
+          const value=await readGroupActivity(supabase,channel!.space_id,"community","Bearer "+token,signal);
+          return !signal.aborted&&await safetyToken()===token?value:null;
+        },value=>{if(alive&&(AppState.currentState==="active"||AppState.currentState===null))setPostSnapshot(previous=>previous?.channelId===channel!.id?{...previous,activity:value}:previous);});
         startRealtime();
         setPostError("");
       }catch{if(alive){const refreshAfterCancel=controller.signal.aborted&&resumePending;stopRealtime();if(refreshAfterCancel)resumePending=true;setUnreadSnapshot(null);setPostError("Channel messages or block status could not be verified.");setPostSnapshot(null);}}
@@ -490,9 +497,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     const refreshTimer=setInterval(()=>void loadPosts(),25000);
     const appState=AppState.addEventListener("change",state=>{
       if(state==="active"){if(running)resumePending=true;else void loadPosts();}
-      else {stopRealtime();resumePending=false;activeController?.abort();setUnreadSnapshot(null);setPostSnapshot(null);}
+      else {activityRefresh.cancel();stopRealtime();resumePending=false;activeController?.abort();setUnreadSnapshot(null);setPostSnapshot(null);}
     });
-    return()=>{alive=false;stopRealtime();queue.dispose();clearInterval(refreshTimer);appState.remove();activeController?.abort();setPostSnapshot(null);};
+    return()=>{alive=false;activityRefresh.dispose();stopRealtime();queue.dispose();clearInterval(refreshTimer);appState.remove();activeController?.abort();setPostSnapshot(null);};
   },[userId,offline,member,channel?.id,revision,postRefresh,safetyToken,clearDraft]));
 
   async function join() {
@@ -903,6 +910,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Pressable>
         </View>
         {selected.description?<Text style={{color:theme.muted}}>{selected.description}</Text>:null}
+        {member&&postSnapshot?.channelId===channel?.id&&postSnapshot?.activity?<Text style={{color:theme.muted}}>{groupActivityCountText(language,"visible",formatNativeNumber(language,postSnapshot.activity.memberCount))}{postSnapshot.activity.recentMembers!==null&&postSnapshot.activity.coverage!=="unavailable"?` · ${groupActivityCountText(language,postSnapshot.activity.coverage,formatNativeNumber(language,postSnapshot.activity.recentMembers))}`:""}</Text>:null}
         {accessPanel}
         {selected?.owner_id===userId?<Pressable accessibilityRole="button"
           accessibilityLabel={managing?"Close group settings":"Manage group appearance"}

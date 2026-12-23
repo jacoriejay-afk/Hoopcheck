@@ -1211,7 +1211,10 @@ try {
         const clubMasthead = page.locator("main.hc-team-fan-group-page .hc-fan-home-court");
         await clubMasthead.waitFor({ state: "visible", timeout: 15000 });
         assert.equal(await clubMasthead.getByRole("heading", { level: 1 }).textContent(), teamFixture.name + " Fan Group");
-        assert.equal(await clubMasthead.locator(".hc-fan-home-court__roster strong").innerText(), new Intl.NumberFormat(testLanguage).format(12));
+        const rosterCount = clubMasthead.locator(".hc-fan-home-court__roster");
+        await rosterCount.waitFor({ state: "visible", timeout: 15000 });
+        const rosterLabel = testLanguage === "es" ? "Miembros" : "Members";
+        assert.equal(await rosterCount.textContent(), rosterLabel + ": \u2068" + new Intl.NumberFormat(testLanguage).format(12) + "\u2069", "member count must be localized and match the authoritative summary; recent activity remains held");
         assert.equal(await clubMasthead.locator(".hc-fan-home-court__lines").getAttribute("aria-hidden"), "true");
         await page.locator("main.hc-team-fan-group-page .hc-team-fan-group-composer textarea").waitFor({ state: "visible", timeout: 15000 });
         await page.locator("main.hc-team-fan-group-page .hc-feed-empty").waitFor({ state: "visible", timeout: 15000 });

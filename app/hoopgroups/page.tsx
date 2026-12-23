@@ -1,4 +1,6 @@
 "use client";
+import {readGroupActivity,createGroupActivityRefresh,type GroupActivity} from "../../apps/mobile/src/native/groupActivity";
+import {groupActivityCountText} from "../../lib/mobile-copy/group-activity-copy";
 import HoopGroupTextOptions from "../../components/HoopGroupTextOptions";
 import {canPostInGroupCategory} from "../../lib/hoopgroups/posting-role";
 import {groupCommentUrl,readExactGroupComment,useCommentChecks} from "../../apps/mobile/src/native/commentActions";
@@ -66,7 +68,7 @@ const planned = [
 const validGroupSlug=(value:unknown):value is string=>typeof value==="string"&&/^[a-z0-9][a-z0-9-]{0,59}$/.test(value);
 const groupPath=(slug:string)=>"/hoopgroups/"+encodeURIComponent(slug);
 export default function HoopGroupsPage() {
-  const {language}=useLanguage();
+  const {language,formatNumber}=useLanguage();
   const pathname=usePathname()||"/hoopgroups",router=useRouter();
   const isGroupPage=pathname!=="/hoopgroups"&&pathname!=="/hoopgroups/";
   const pathSlug=pathname.split("/")[2];
@@ -78,7 +80,7 @@ export default function HoopGroupsPage() {
   const [memberships, setMemberships] = useState<string[]>([]);
   const [spaceId, setSpaceId] = useState("");
   const [channelId, setChannelId] = useState("");
-  const [postSnapshot, setPostSnapshot] = useState<{scope:string;value:Post[]}|null>(null);
+  const [postSnapshot, setPostSnapshot] = useState<{scope:string;value:Post[];activity?:GroupActivity|null}|null>(null);
   const [replySnapshot,setReplySnapshot]=useState<{scope:string;value:string}|null>(null);
   const [draftSnapshot, setDraftSnapshot] = useState<{scope:string;value:string}|null>(null);
   const [postRevision,setPostRevision]=useState(0);
@@ -257,6 +259,7 @@ export default function HoopGroupsPage() {
     let active = true;
     let running:AbortController|null=null;
     let realtime:ReturnType<typeof supabase.channel>|null=null;
+    const activityRefresh=createGroupActivityRefresh();
     let pending=false;
     // No raw Realtime channel without a verified explicit public classification.
     let socketAllowed=false;
@@ -294,9 +297,9 @@ export default function HoopGroupsPage() {
     }
     async function readMessages() {
       if(isHidden()||running||!current())return;
-      const request=new AbortController();running=request;
+      const request=new AbortController();running=request;activityRefresh.cancel();
       try{
-        const rows=await withHoopChatDeadline(async signal=>{
+        const {rows,header:activityHeader}=await withHoopChatDeadline(async signal=>{
           const header=await verifiedHeader(userId,signal);
           if(!current()||signal.aborted)throw Error("Channel changed.");
           const membership=await supabase.from("hoop_group_members").select("space_id")
@@ -349,17 +352,23 @@ export default function HoopGroupsPage() {
           const after=await verifiedHeader(userId,signal);
           if(after!==header||!current()||signal.aborted)throw Error("Session changed. Refresh messages.");
           if(current()&&!isHidden()&&!signal.aborted)setUnreadSnapshot(counts?{scope,value:counts}:null);
-          return [...(exact&&!blocked.has(exact.author_id)?[exact]:[]),...visibleGroupPosts(validated,userId,blocked).reverse()];
+          return {rows:[...(exact&&!blocked.has(exact.author_id)?[exact]:[]),...visibleGroupPosts(validated,userId,blocked).reverse()],header};
         },undefined,request);
-        if(current()&&running===request&&!isHidden()){setPostSnapshot({scope,value:rows});setPostError("");startRealtime();}
+        if(current()&&running===request&&!isHidden()){
+          setPostSnapshot({scope,value:rows,activity:null});setPostError("");startRealtime();
+          if(process.env.NEXT_PUBLIC_HOOPGROUPS_MEMBER_COUNT_ENABLED==="true")activityRefresh.run(async signal=>{
+            const value=await readGroupActivity(supabase,currentSpace,"community",activityHeader,signal);
+            return !signal.aborted&&await verifiedHeader(userId,signal)===activityHeader?value:null;
+          },value=>{if(current()&&!isHidden())setPostSnapshot(previous=>previous?.scope===scope?{...previous,activity:value}:previous);});
+        }
       }catch{if(current()&&running===request){stopRealtime();setUnreadSnapshot(null);setPostSnapshot(null);setPostError("Messages or membership could not be verified. Refresh to retry.");}}
       finally{if(running===request){running=null;if(current()){setPostLoading(false);if(pending){pending=false;queue.request();}}}}
     }
-    const visibility=()=>{if(document.visibilityState==="hidden"){stopRealtime();running?.abort();running=null;setUnreadSnapshot(null);setPostSnapshot(null);}else{setPostLoading(true);void readMessages();}};
+    const visibility=()=>{if(document.visibilityState==="hidden"){activityRefresh.cancel();stopRealtime();running?.abort();running=null;setUnreadSnapshot(null);setPostSnapshot(null);}else{setPostLoading(true);void readMessages();}};
     void readMessages();
     const interval=window.setInterval(()=>{void readMessages();},15000);
     document.addEventListener("visibilitychange",visibility);
-    return () => {active=false;stopRealtime();queue.dispose();running?.abort();window.clearInterval(interval);document.removeEventListener("visibilitychange",visibility);};
+    return () => {active=false;activityRefresh.dispose();stopRealtime();queue.dispose();running?.abort();window.clearInterval(interval);document.removeEventListener("visibilitychange",visibility);};
   }, [scope,channel?.id,channel?.space_id,userId,postRevision]);
 
   async function changeMembership(joining:boolean) {
@@ -506,7 +515,7 @@ export default function HoopGroupsPage() {
       </>}
       {selected&&<header className="hc-group-page-hero" style={{"--hc-group-accent":GROUP_COLORS[selected.accent_color]||GROUP_COLORS.orange} as CSSProperties}>
         <Link href="/hoopgroups" className="hc-group-back">← All HoopGroups</Link>
-        <div className="hc-group-cover"><span aria-hidden="true">{GROUP_ICONS[selected.icon_key]||"🏀"}</span><div><small>HOOPGROUPS / {selected.category} community</small><h1>{selected.name}</h1></div></div>
+        <div className="hc-group-cover"><span aria-hidden="true">{GROUP_ICONS[selected.icon_key]||"🏀"}</span><div><small>HOOPGROUPS / {selected.category} community</small><h1>{selected.name}</h1>{joined&&postSnapshot?.scope===scope&&postSnapshot?.activity?<small>{groupActivityCountText(language,"visible",formatNumber(postSnapshot.activity.memberCount))}{postSnapshot.activity.recentMembers!==null&&postSnapshot.activity.coverage!=="unavailable"?` · ${groupActivityCountText(language,postSnapshot.activity.coverage,formatNumber(postSnapshot.activity.recentMembers))}`:""}</small>:null}</div></div>
         <div className="hc-group-identity"><div><p>{selected.description}</p><div className="hc-group-meta"><span className="hc-group-membership">{selected.owner_id===userId?"Your group":joined?"Joined":"Explore group"}</span><span>{availableChannels.length} {availableChannels.length===1?"topic":"topics"}</span></div></div><div className="hc-group-actions"><button type="button" className={joined?"hc-group-secondary":"btn"} disabled={busy} onClick={()=>void (joined?leave():join())}>{joined?"Leave group":"Join group"}</button><button type="button" onClick={()=>void shareInvite()}>Copy invite</button></div></div>
       </header>}
       {isGroupPage&&!selected&&<section className="dashboard-card" role="status"><h2>Group unavailable</h2><p>This community may not exist or may require an invitation.</p><Link href="/hoopgroups">Browse HoopGroups</Link></section>}
