@@ -1,34 +1,93 @@
-name: Resolve pinned Apple sign-in dependencies (candidate)
+name: Apple QA Test-only password reset once
 on:
-  push:
-    branches: ["fix/appstore-native-apple-button"]
-    paths: [".github/workflows/appstore-apple-lock-resolve.yml"]
   workflow_dispatch:
-permissions:
-  contents: read
+    inputs:
+      confirm:
+        description: "Type RESET EXACT TEST A B"
+        type: string
+        required: true
+      expected_sha:
+        description: "Reviewed disposable branch SHA"
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: hoopcheck-apple-qa-password-reset-once
+  cancel-in-progress: false
 jobs:
-  resolve:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: apps/mobile
+  exact-test-reset:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository_id == '1398296057' && github.actor_id == '336123767' && github.ref == 'refs/heads/ops/apple-qa-password-reset-once-20261223' && github.run_attempt == '1' && inputs.confirm == 'RESET EXACT TEST A B' && inputs.expected_sha == github.sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: hoopcheck-apple-qa-password-reset-once
+    env:
+      EXPECTED_RUN: ${{ vars.QA_RESET_RUN_ID }}
+      VERIFIED_SHA: ${{ inputs.expected_sha }}
+      TEST_SERVICE: ${{ secrets.QA_TEST_SERVICE_ROLE }}
+      TEST_ANON: ${{ vars.QA_TEST_ANON_KEY }}
+      QA_A_PASSWORD: ${{ secrets.QA_A_PASSWORD }}
+      QA_B_PASSWORD: ${{ secrets.QA_B_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Resolve pinned SDK 54 dependencies without scripts
+      - name: Guard and reset two existing Test accounts only
+        shell: bash
         run: |
-          cp package-lock.json /tmp/hoopcheck-apple-original-lock.json
-          npm install --package-lock-only --ignore-scripts --save-exact expo-apple-authentication@8.0.8 expo-crypto@15.0.9
-          node - <<'NODE'
-          const fs=require('fs');
-          const old=JSON.parse(fs.readFileSync('/tmp/hoopcheck-apple-original-lock.json'));
-          const next=JSON.parse(fs.readFileSync('package-lock.json'));
-          const changes=Object.fromEntries(Object.entries(next.packages).filter(([key,value])=>JSON.stringify(old.packages[key])!==JSON.stringify(value)));
-          const removed=Object.keys(old.packages).filter(key=>!(key in next.packages));
-          console.log('HOOPCHECK_LOCK_DIFF='+JSON.stringify({changes,removed}));
+          set +x
+          node --input-type=module <<'NODE'
+          const origin = 'https://oibsppyngtbfaitlxlvl.supabase.co';
+          const expectedRef = 'oibsppyngtbfaitlxlvl';
+          const env = process.env;
+          const users = [
+            {id:'4b78d0fa-fa0e-425b-88b6-f4863eb3a7e1', email:'hc-apple-qa-a-03c7380a@example.invalid',password:env.QA_A_PASSWORD},
+            {id:'4fcf48c8-b809-4067-ba79-f945ad6c4a5c', email:'hc-apple-qa-b-03c7380a@example.invalid',password:env.QA_B_PASSWORD}
+          ];
+          let phase='guard', done=0;
+          const fail = () => { throw Error('guard failed'); };
+          const claim=(token)=>JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
+          async function request(path,{method='GET',key=env.TEST_SERVICE,bearer=key,body}={}) {
+            const result=await fetch(origin+path,{method,headers:{apikey:key,authorization:'Bearer '+bearer,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(12000)});
+            if(!result.ok) fail();
+            if(result.status===204) return null;
+            return await result.json();
+          }
+          try {
+            if(env.GITHUB_RUN_ATTEMPT!=='1' || env.GITHUB_RUN_ID!==env.EXPECTED_RUN || !env.EXPECTED_RUN || env.GITHUB_SHA!==env.VERIFIED_SHA) fail();
+            if(!env.TEST_SERVICE || !env.TEST_ANON) fail();
+            const anon=claim(env.TEST_ANON);
+            if(anon.ref!==expectedRef || anon.role!=='anon') fail();
+            if(env.TEST_SERVICE.startsWith('eyJ')) {
+              const admin=claim(env.TEST_SERVICE);
+              if(admin.ref!==expectedRef || admin.role!=='service_role') fail();
+            } else if(!env.TEST_SERVICE.startsWith('sb_secret_')) fail();
+            if(users.some(u=>!u.password || Buffer.byteLength(u.password)<12 || Buffer.byteLength(u.password)>72) || users[0].password===users[1].password) fail();
+            phase='exact owner and membership preflight';
+            for(const u of users) {
+              const before=await request('/auth/v1/admin/users/'+u.id);
+              if(before.id!==u.id || before.email!==u.email || !before.email_confirmed_at || before.role!=='authenticated' || before.is_anonymous===true) fail();
+            }
+            const filter=users.map(u=>u.id).join(',');
+            const membershipsPath='/rest/v1/apple_memberships?select=user_id&user_id=in.('+filter+')';
+            const memberships=await request(membershipsPath);
+            if(!Array.isArray(memberships)||memberships.length!==0) fail();
+            phase='password updates';
+            for(const u of users) {
+              const updated=await request('/auth/v1/admin/users/'+u.id,{method:'PUT',body:{password:u.password}});
+              if(updated.id!==u.id || updated.email!==u.email || !updated.email_confirmed_at) fail();
+              done++;
+            }
+            phase='verify exact signed identity and local logout';
+            for(const u of users) {
+              const session=await request('/auth/v1/token?grant_type=password',{method:'POST',key:env.TEST_ANON,body:{email:u.email,password:u.password}});
+              if(!session.access_token || session.user?.id!==u.id || session.user?.email!==u.email) fail();
+              const verified=await request('/auth/v1/user',{key:env.TEST_ANON,bearer:session.access_token});
+              if(verified.id!==u.id || verified.email!==u.email) fail();
+              await request('/auth/v1/logout?scope=local',{method:'POST',key:env.TEST_ANON,bearer:session.access_token});
+            }
+            phase='membership readback';
+            const after=await request(membershipsPath);
+            if(!Array.isArray(after)||after.length!==0) fail();
+            console.log('PASS: exact Test accounts A and B updated, signed in, verified, logged out; zero Apple membership grants.');
+          } catch {
+            console.error('STOP: '+phase+'; confirmed password updates='+done+'. Hold for reconciliation; do not retry.');
+            process.exitCode=1;
+          }
           NODE
-          npm ci --ignore-scripts
-          echo "Resolved lock verified; no credentials, build or deploy."
