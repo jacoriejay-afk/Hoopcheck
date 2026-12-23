@@ -82,11 +82,26 @@ export async function runStoryInspection(client,download,inspect=inspectVideoByt
  if(ack.error||ack.data!==true)throw Error("Inspection result not confirmed.");
  return result.state;
 }
+// Worker project pin, shared by the Story video workers. The isolated
+// media project is the default and the historical behavior: the origin
+// must equal the approved isolated URL exactly and name the isolated
+// project ref. Production is reachable only as a separate reviewed mode:
+// the production approval flag must be exactly "true", the origin must
+// equal the approved production URL exactly, and that URL must name the
+// known production project ref. Every other combination fails closed, and
+// no mode is selected by the origin alone.
+export function resolveStoryWorkerTarget(env){
+ const origin=env?.NEXT_PUBLIC_SUPABASE_URL;
+ const ref=typeof origin==="string"?(/^https:\/\/([a-z0-9-]+)\.supabase\.co$/.exec(origin)?.[1]??null):null;
+ if(typeof origin==="string"&&origin===env?.HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL&&ref==="oibsppyngtbfaitlxlvl")return Object.freeze({mode:"isolated",origin,ref});
+ if(env?.HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED==="true"&&typeof origin==="string"&&origin===env?.HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL&&ref==="ucbdceaieyenljcwlhnj")return Object.freeze({mode:"production",origin,ref});
+ throw Error("Unapproved worker project.");
+}
 async function main(){
  if(process.env.HOOPCHECK_VIDEO_STORY_INSPECTION_ENABLED!=="true"){console.log("story_inspection: disabled");return;}
  try{
-  const origin=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if(!origin||!key||origin!==process.env.HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL)throw Error("Unapproved worker project.");
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,{origin}=resolveStoryWorkerTarget(process.env);
+  if(!key)throw Error("Unapproved worker project.");
   const {createClient}=await import("@supabase/supabase-js");
   const client=createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const status=await runStoryInspection(client,lease=>fetchInspectionBytes(origin,key,lease));
