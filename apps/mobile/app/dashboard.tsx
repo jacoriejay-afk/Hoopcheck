@@ -56,6 +56,7 @@ export default function DashboardScreen() {
   const direction=nativeDirection(language);
   const [headerHeight,setHeaderHeight]=useState<number>();
   const scrollTop=headerHeight??(insets.top+homeChromeHeight);
+  const floatingHeader=Platform.OS==="ios";
   const [search, setSearch] = useState("");
   const activeChrome=useActiveScreen();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -131,8 +132,9 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.background }]}>
-      <SafeAreaView edges={["top"]} pointerEvents="box-none" style={[styles.pinnedHeader,{backgroundColor:theme.background}]}
+      <SafeAreaView edges={["top"]} pointerEvents="box-none" style={[styles.pinnedHeader,floatingHeader?styles.floatingHeader:{backgroundColor:theme.background}]}
         onLayout={({nativeEvent:{layout}})=>setHeaderHeight(previous=>previous===layout.height?previous:layout.height)}>
+          {floatingHeader?<View pointerEvents="none" accessible={false} style={{position:"absolute",top:0,left:0,right:0,height:insets.top,backgroundColor:theme.background}}/>:null}
           <GlassSurface navigation branded fixedBackdrop clearChrome court={false} edgeTracer={activeChrome?"header":false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
@@ -162,7 +164,7 @@ export default function DashboardScreen() {
               style={[styles.scrollEdge,{backgroundColor:theme.glassBorder},edgeScrollStyle]}/>:null}
           </GlassSurface>
       </SafeAreaView>
-      <DashboardScroll contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} onScroll={useScrollChrome?handleHomeScroll:undefined} scrollEventThrottle={useScrollChrome?16:undefined} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:8,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom)}]}>
+      <DashboardScroll contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} onScroll={useScrollChrome?handleHomeScroll:undefined} scrollEventThrottle={useScrollChrome?16:undefined} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>setMenuOpen(false)} scrollEnabled={!searchOpen} testID="dashboard-scroll" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(!currentAccount){retryAccount();return;}setRefreshing(true);setRefreshVersion(v=>v+1);}} tintColor={refreshMarkTint} colors={[refreshMarkTint??theme.accent]} progressBackgroundColor={refreshMarkTint??theme.surface}/>} style={styles.scrollViewport} contentContainerStyle={[styles.scroll,{paddingTop:8+(floatingHeader?scrollTop:0),paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom,"/dashboard")}]}>
         <View style={styles.content}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
           <View style={{ paddingHorizontal: 18, gap: 10 }}>
             {process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_CONTROLS_ACCEPTED==="true"&&currentAccount&&<PublicAnnouncement/>}
@@ -248,10 +250,11 @@ export default function DashboardScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   pinnedHeader: { zIndex:2,alignItems:"stretch",paddingHorizontal:12,paddingBottom:4 },
+  floatingHeader: { position:"absolute",top:0,left:0,right:0,backgroundColor:"transparent" },
   accountMenu: {position:"absolute",zIndex:5,width:260,maxWidth:"92%"},
   scrollViewport: { flex: 1 },
   scrollEdge: { position:"absolute",bottom:0,left:20,right:20,height:StyleSheet.hairlineWidth },
-  // The in-flow tab bar already owns the bottom safe area on Home.
+  // Floating Home chrome has measured top and explicit safe-area bottom clearance.
   scroll: { flexGrow: 1, paddingBottom: 24 },
   members: { gap: 20, paddingHorizontal: 18, paddingTop: 6 },
   content: { width: "100%", maxWidth: 640, alignSelf: "center", gap: 13 },

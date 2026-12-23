@@ -10,7 +10,7 @@ import {Button} from "../src/primitives";
 import {useActiveScreen} from "../src/native/useActiveScreen";
 
 const enabled=process.env.EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED==="true";
-export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBusy,onSaved}:{owner:string;edit?:boolean;disabled?:boolean;onDraft?:(draft:boolean)=>void;onBusy?:(busy:boolean)=>void;onSaved?:()=>void}){
+export function PrivateCoverPhoto({owner,edit=false,visible=true,disabled=false,onDraft,onBusy,onSaved}:{owner:string;edit?:boolean;visible?:boolean;disabled?:boolean;onDraft?:(draft:boolean)=>void;onBusy?:(busy:boolean)=>void;onSaved?:()=>void}){
   const t=useEntryTheme(),active=useActiveScreen();
   const [saved,setSaved]=useState<{owner:string;uri:string|null}|null>(null),[draft,setDraft]=useState<CoverPhotoSource|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
   const [anchor,setAnchor]=useState<CropAnchor>({x:.5,y:.5}),[previewWidth,setPreviewWidth]=useState(0);
@@ -22,11 +22,11 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
   },[owner,edit]);
   // A system photo picker briefly makes the app inactive. Never reset a draft
   // or invalidate the selection just because that native modal is visible.
-  useEffect(()=>{if(!enabled||!owner||!active||working.current)return;
+  useEffect(()=>{if(!enabled||!owner||!active||!visible||working.current)return;
     const gen=generation.current;let live=true;
     void change("read").then(uri=>{if(live&&gen===generation.current&&!working.current)setSaved({owner,uri});}).catch(()=>{if(live&&gen===generation.current&&!working.current&&edit)setMessage("Cover photo unavailable. Colors remain available.");});
     return()=>{live=false;};
-  },[owner,active,edit]);
+  },[owner,active,edit,visible]);
   useEffect(()=>{const {data}=supabase.auth.onAuthStateChange((event,session)=>{if(event==="SIGNED_OUT"||session?.user.id!==owner){generation.current++;working.current=false;setSaved(null);setDraft(null);setBusy(false);}});return()=>data.subscription.unsubscribe();},[owner]);
   useEffect(()=>{onDraft?.(Boolean(draft));},[draft,onDraft]);
   useEffect(()=>{onBusy?.(busy);},[busy,onBusy]);
@@ -46,7 +46,7 @@ export function PrivateCoverPhoto({owner,edit=false,disabled=false,onDraft,onBus
   }
   if(!enabled||!owner||(!active&&edit))return null;
   const uri=saved?.owner===owner?saved.uri:null;
-  if(!edit)return uri?<Image accessible={false} source={{uri}} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%",borderRadius:t.radius.card}]}/>:null;
+  if(!edit)return uri?<Image accessible={false} source={{uri}} resizeMode="cover" style={StyleSheet.absoluteFill}/>:null;
   const crop=draft?centerCrop(draft.width,draft.height,"cover",anchor):null;
   const scale=crop?previewWidth/crop.width:0;
   const reposition=(axis:"x"|"y",delta:number)=>setAnchor(previous=>({...previous,[axis]:Math.max(0,Math.min(1,previous[axis]+delta))}));

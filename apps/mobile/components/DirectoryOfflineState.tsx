@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useFocusedMinuteClock} from "../src/native/useFocusedMinuteClock";
 import {View} from "react-native";
 import {AppText as Text} from "./AppText";
 import {BrandMark} from "./BrandLockup";
@@ -18,12 +18,7 @@ export function DirectoryOfflineState({retry}:{retry:()=>void}){
 }
 export function DirectoryLastUpdated({savedAt}:{savedAt:number|null}){
   const theme=useEntryTheme(),{language}=useNativeLanguage();
-  const [now,setNow]=useState(()=>Date.now());
-  useEffect(()=>{
-    if(savedAt===null)return;
-    const clock=setInterval(()=>setNow(Date.now()),60000);
-    return ()=>clearInterval(clock);
-  },[savedAt]);
+  const now=useFocusedMinuteClock(savedAt!==null);
   if(savedAt===null||now-savedAt<5*60*1000)return null;
   const minutes=Math.round((savedAt-now)/60000),hours=Math.round(minutes/60);
   const relative=new Intl.RelativeTimeFormat(language,{numeric:"auto"}).format(Math.abs(minutes)<60?minutes:hours,Math.abs(minutes)<60?"minute":"hour");

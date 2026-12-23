@@ -1,5 +1,5 @@
 export type TipOffEdge="header"|"dock";
-export const tipOffSweepMs=6800;
+export const tipOffSweepMs=1400;
 
 export function tipOffTracerWidth(width:number) {
   return Number.isFinite(width)&&width>=44 ? Math.min(40,Math.round(width*.31)) : 0;

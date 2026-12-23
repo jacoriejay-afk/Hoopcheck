@@ -90,7 +90,7 @@ export function GlassSurface({
   const chromeLayers = branded && navigation && !solid && material !== "solid"
     && (Platform.OS !== "ios" || !reduceTransparency) && (fixedBackdrop || translucentContent);
   const reflection = chromeReflectionColors(dark, material);
-  const nativeGlassStyle = material === "tinted" ? "regular" : "clear";
+  const nativeGlassStyle = policy.style;
   const liveBackdrop = chromeCanSample && !opaque && Platform.OS === "ios";
   const nativeGlass = native && liveBackdrop
     && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();

@@ -89,7 +89,7 @@ test("floating detail chrome leaves space behind the glass while keeping the sta
   await act(async () => {
     tree.update(React.createElement(Header, { title: "Settings", onBack() {} }));
   });
-  assert.equal(tree.root.findByProps({ testID: "native-page-header" }).props.style.backgroundColor, "#fff");
+  assert.equal(tree.root.findByProps({ testID: "native-page-header" }).props.style.backgroundColor, "transparent");
   await act(async () => tree.unmount());
 });
 
@@ -122,4 +122,19 @@ test("Android retains the solid fallback behind the shared page header",async()=
   assert.equal(tree.root.findByType("GlassSurface").props.solid,true);
   assert.equal(tree.root.findByProps({testID:"native-page-header-backdrop"}).props.style.backgroundColor,"#fff");
   await act(async()=>tree.unmount());
+});
+
+test("Only explicit iOS scroll header overlay measures its height and keeps the status strip safe",async()=>{
+ const Header=component("OrangeIdentityHeader");let tree,measured=0;
+ await act(async()=>{tree=create(React.createElement(Header,{includeTopInset:true,floating:true,onHeight:h=>{measured=h;}}));});
+ const header=tree.root.findByProps({testID:"orange-identity-header"});
+ assert.equal(header.props.style.position,"absolute");assert.equal(header.props.style.backgroundColor,"transparent");assert.equal(header.props.pointerEvents,"box-none");
+ const safe=header.findAllByType("View").find(node=>node.props.style?.position==="absolute"&&node.props.style?.height===50);
+ assert.equal(safe.props.pointerEvents,"none");assert.equal(safe.props.style.backgroundColor,"#fff");
+ await act(async()=>header.props.onLayout({nativeEvent:{layout:{height:116}}}));assert.equal(measured,116);
+ await act(async()=>tree.unmount());
+ const Android=component("OrangeIdentityHeader",{platform:"android"});
+ await act(async()=>{tree=create(React.createElement(Android,{includeTopInset:true,floating:true}));});
+ assert.equal(tree.root.findByProps({testID:"orange-identity-header"}).props.style.position,undefined);
+ await act(async()=>tree.unmount());
 });

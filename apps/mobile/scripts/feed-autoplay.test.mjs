@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
-import {activeTimelineVideo} from "../src/native/feedPlaybackPolicy.ts";
+import {activeTimelineVideo,feedTrackAspectRatio,feedInlineVideoHeight} from "../src/native/feedPlaybackPolicy.ts";
 import {createHoopCamPreviewLifetime} from "../src/native/hoopCamPreviewLifetime.ts";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -82,4 +82,30 @@ test("other native media previews retain their existing transport controls", () 
   assert.match(video,/player\.audioMixingMode = "mixWithOthers"/);
   assert.match(video,/player\.showNowPlayingNotification = false/);
   assert.match(video,/nativeControls allowsFullscreen=\{!editingOverlay\} allowsPictureInPicture=\{false\}/);
+});
+
+test("native timeline heights follow track metadata and preserve bounded portrait, landscape and square frames",()=>{
+ const track=(width,height)=>({size:{width,height}});
+ const portrait=feedTrackAspectRatio([track(1080,1920),track(540,960)]);
+ assert.equal(portrait,9/16);assert.equal(feedInlineVideoHeight(390,portrait,293,844),693);
+ assert.equal(feedInlineVideoHeight(390,feedTrackAspectRatio([track(1920,1080)]),293,844),219);
+ assert.equal(feedInlineVideoHeight(390,feedTrackAspectRatio([track(1080,1080)]),293,844),390);
+ assert.equal(feedInlineVideoHeight(390,.2,293,844),776);
+ for(const tracks of [[],[track(0,1080)],[track(NaN,1080)],[track(1080,Infinity)],[track(1,10000)],[track(1080,1920),track(1920,1080)],[{size:null}]])assert.equal(feedTrackAspectRatio(tracks),undefined);
+ assert.equal(feedInlineVideoHeight(390,undefined,293,844),293);
+ assert.equal(feedInlineVideoHeight(0,portrait,293,844),293);
+ // Track metadata may be encoded rather than display-oriented on iOS. Never
+ // guess that landscape should be rotated, or change source containment.
+ assert.equal(feedTrackAspectRatio([track(1920,1080)]),16/9);
+});
+test("layout only observes one active signed timeline player and keeps private media containment",()=>{
+ const media=read("../components/FeedMedia.tsx"),video=read("../components/FeedVideo.tsx"),playback=read("../components/HoopFeedPlayback.tsx");
+ assert.match(media,/videoAspect\?\.identity===mediaIdentity\?videoAspect\.ratio:undefined/);
+ assert.match(media,/video&&inlineTimeline\?feedInlineVideoHeight/);
+ assert.match(media,/onAspectRatio=\{inlineTimeline&&aspect===undefined\?reportVideoAspect:undefined\}/);
+ assert.match(video,/onAspectRatio=\{props\.onAspectRatio\}/);
+ assert.match(playback,/if\(!active\|\|failed\|\|aspectReported\|\|!aspectCallback\.current\)return/);
+ assert.match(playback,/native\.addListener\("sourceLoad"/);assert.match(playback,/native\.addListener\("videoTrackChange"/);
+ assert.match(playback,/contentFit=\{fullscreen && fill \? "cover" : "contain"\}/);
+ assert.doesNotMatch(playback,/generateThumbnailsAsync/);
 });

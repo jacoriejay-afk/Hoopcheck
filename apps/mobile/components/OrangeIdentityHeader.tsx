@@ -17,10 +17,13 @@ import { nativeDirection } from "../src/native/languageCopy";
 export const orangeIdentity = { header: "#F54B0B", lightBackground: "#FCF6EF", headerInk: "#FFFFFF", subnav: "#AD3106", controlBackground: "#862408" } as const;
 
 /** Shared top chrome for the signed-in social destinations. */
-export function OrangeIdentityHeader({ includeTopInset = false, onBack, children }: {
+export function OrangeIdentityHeader({ includeTopInset = false, onBack, children, floating = false, onHeight }: {
   includeTopInset?: boolean;
   onBack?: () => void;
   children?: ReactNode;
+  /** Only screen-local measured scroll surfaces may opt in. */
+  floating?: boolean;
+  onHeight?: (height:number) => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -39,7 +42,11 @@ export function OrangeIdentityHeader({ includeTopInset = false, onBack, children
   const showWordmark = fittedMarkSize >= 24;
   const markSize = showWordmark ? Math.min(preferredMarkSize, fittedMarkSize) : Math.min(preferredMarkSize, Math.max(24, brandWidth || 24));
   const control = { minWidth: 44, minHeight: 44, alignItems: "center" as const, justifyContent: "center" as const };
-  return <View testID="orange-identity-header" style={{ backgroundColor: theme.background, paddingTop: includeTopInset ? insets.top : 0, paddingLeft: Math.max(12, insets.left), paddingRight: Math.max(12, insets.right) }}>
+  const overlay=floating&&Platform.OS==="ios";
+  return <View testID="orange-identity-header" pointerEvents={overlay?"box-none":undefined}
+    onLayout={overlay&&onHeight?event=>onHeight(event.nativeEvent.layout.height):undefined}
+    style={{ backgroundColor: Platform.OS==="ios"?"transparent":theme.background, paddingTop: includeTopInset ? insets.top : 0, paddingLeft: Math.max(12, insets.left), paddingRight: Math.max(12, insets.right),...(overlay?{position:"absolute",top:0,left:0,right:0,zIndex:2}:null) }}>
+    {overlay&&includeTopInset?<View pointerEvents="none" accessible={false} style={{position:"absolute",top:0,left:0,right:0,height:insets.top,backgroundColor:theme.background}}/>:null}
     <GlassSurface navigation branded fixedBackdrop clearChrome edgeTracer={active?"header":false} solid={Platform.OS==="android"} motionKey={pathname} style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", minHeight: 54, gap: 4, borderRadius:28, paddingHorizontal:8, width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center" }}>
       {onBack ? <CourtPress accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")} onPress={onBack} style={control}><Ionicons name={rtl?"chevron-forward":"chevron-back"} size={23} color={theme.chrome.ink}/></CourtPress> : null}
       <CourtPress accessibilityRole="button" testID="orange-header-home" accessibilityLabel={nativeNavigationText(language,"Home")} onPress={()=>router.navigate("/dashboard")} style={{minHeight:44,minWidth:44,justifyContent:"center",flex:1}}><View onLayout={measureBrand} style={{width:"100%",overflow:"hidden"}}>
