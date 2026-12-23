@@ -16,6 +16,7 @@ on:
           - protected-recovery-inventory
           - protected-fresh-storage-stage
           - protected-fresh-stage41-exact-cleanup
+          - protected-fresh-stage41-exact-cleanup-recovery
           - protected-fresh-qa-identities
           - live-upload
           - live-cleanup
@@ -379,4 +380,46 @@ jobs:
         env:
           REEL_FRESH_TEST_LEGACY_SERVICE_JWT: ${{ secrets.REEL_FRESH_TEST_LEGACY_SERVICE_JWT }}
         run: node ops/hoopreels-mux-smoke/fresh-storage-stage/stage41-exact-raw-cleanup-once.mjs
+
+
+  protected-fresh-stage41-exact-cleanup-recovery:
+    if: >-
+      inputs.mode == 'protected-fresh-stage41-exact-cleanup-recovery' &&
+      inputs.fence == '' &&
+      github.ref_protected == true &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1398296057' &&
+      github.repository_owner_id == '336123767' &&
+      github.actor_id == '336123767' &&
+      github.ref == 'refs/heads/ops/hoopreels-mux-smoke-20261215' &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: hoopcheck-reel-fresh-storage-stage
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ops/hoopreels-mux-smoke/fresh-storage-stage
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1c40af9aa9f1cc3b74af877b0498d268588519f6
+          path: verified
+          persist-credentials: false
+          sparse-checkout: |
+            lib/hoopreels
+            lib/server/isolated-worker-project.mjs
+          sparse-checkout-cone-mode: false
+      - name: Run exact Stage41 unclaimed recovery only (no Mux or upload)
+        env:
+          REEL_FRESH_TEST_LEGACY_SERVICE_JWT: ${{ secrets.REEL_FRESH_TEST_LEGACY_SERVICE_JWT }}
+        run: node ops/hoopreels-mux-smoke/fresh-storage-stage/stage41-exact-raw-cleanup-recovery-once.mjs
 
