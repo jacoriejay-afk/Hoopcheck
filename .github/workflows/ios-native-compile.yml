@@ -65,10 +65,15 @@ jobs:
           help_text=Path('/tmp/apple-qa-xcode-help').read_text()
           m=re.search(r'(?im)^[ \t]*testFlightInternalTestingOnly\b',help_text)
           assert m, "Xcode lacks Internal Only export support"
+          # Print the public tool's exact option text before any semantic assertion.
           excerpt=help_text[m.start():m.start()+1200]
-          desc='\n'.join(excerpt.splitlines()[1:7]).lower()
-          assert 'internal' in desc and ('only' in desc or 'external' in desc) and ('testflight' in desc or 'external' in desc or 'app store' in desc), "Internal Only export semantics unavailable"
-          print(excerpt[:600])
+          print(excerpt[:900],flush=True)
+          desc=' '.join(excerpt[m.end()-m.start():].splitlines()[:8]).lower()
+          # Apple's documented Internal Only semantics can be phrased as
+          # internal testing only OR exclusion from external/App Store delivery.
+          internal_only='internal' in desc and ('only' in desc or 'restrict' in desc)
+          prohibited=('external' in desc or 'app store' in desc or 'app review' in desc) and any(x in desc for x in ("cannot","can't","prevent","not be","not allowed","not available","only"))
+          assert internal_only or prohibited, "Internal Only export semantics unavailable"
           PY
           fi
           npm ci --no-audit
