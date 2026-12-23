@@ -21,7 +21,8 @@ test("Only visible authorized Feed cells and explicitly opened photos may start 
  assert.match(feed,/activeTimelineVideo\(displayPosts,visible\.ids,Platform\.OS!=="web"&&focused&&blocksVerified&&!reels/);
  assert.match(media,/data\.session\.user\.id !== userId/);
  assert.match(media,/authorizedFeedMediaGrant\(origin,project,token,postId,reference,controller\.signal,firstPartyJsonFetch\)/);
- assert.match(media,/<FeedVideo height=\{height\} uri=\{uri\} enabled=\{enabled\}/);
+ assert.match(media,/<FeedVideo height=\{frameHeight\} uri=\{uri\} enabled=\{enabled\}/);
+ assert.match(media,/const frameHeight=video&&inlineTimeline\?feedInlineVideoHeight\(measuredWidth,aspect,height,viewportHeight\):height/);
  assert.match(video,/if \(enabled && shouldAutoPlay && uri && readyUri\.current===uri && AppState\.currentState === "active"\) player\.play\(\)/);
  assert.match(video,/else player\.pause\(\)/);
 });

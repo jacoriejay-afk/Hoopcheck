@@ -37,7 +37,11 @@ test("overlapping route entries reserve one serial lifetime even before the firs
 test("legacy chat transport and directory clocks use focused foreground ownership",()=>{
  const read=name=>readFileSync(new URL(name,import.meta.url),"utf8");
  const chat=read("../app/messages.tsx"),offline=read("../components/OfflineBanner.tsx"),directory=read("../components/DirectoryOfflineState.tsx"),clock=read("../src/native/useFocusedMinuteClock.ts");
- assert.match(chat,/useFocusEffect\(useCallback\(\(\) => \{\n    if \(!userId\|\|offline\) return;/);
+ assert.match(chat,/useEffect\(\(\) => \{\n    if \(!focused\.current\|\|!userId\|\|offline\) return;/);
+ assert.match(chat,/focused\.current = true;setTransportFocusEpoch\(value=>value\+1\)/);
+ assert.match(chat,/focused\.current = false;transportStop\.current\?\.\(\);transportStop\.current=null/);
+ assert.match(chat,/transportStop\.current=stop/);
+ assert.match(chat,/\[transportFocusEpoch,threadScope,selectedRequestId,selectedPeer,userId,offline,load,loadThread\]/);
  assert.match(chat,/bindForegroundResource\(eligible/);assert.match(chat,/serialLegacyChatTransport\(eligible,serialActive/);
  assert.match(chat,/queue\.dispose\(\);clearInterval\(timer\)/);assert.match(chat,/Promise\.all\(leaving\.map\(value=>supabase\.removeChannel\(value\)\)\)/);
  assert.match(chat,/topicFree\(topic\)/);assert.match(chat,/if\(!active\(\)\)return;\s*if\(status==="SUBSCRIBED"\)/);

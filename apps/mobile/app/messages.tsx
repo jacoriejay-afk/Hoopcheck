@@ -203,6 +203,8 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   const generation = useRef(0);
   const authIdentity = useRef<string | null>(null);
   const focused = useRef(false);
+  const [transportFocusEpoch,setTransportFocusEpoch]=useState(0);
+  const transportStop=useRef<(()=>void)|null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Blur removes private inbox rows. A return with no verified inbox is loading, not empty.
@@ -270,10 +272,11 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   }, [threadHint,mode,setError]);
 
   useFocusEffect(useCallback(() => {
-    focused.current = true;
+    focused.current = true;setTransportFocusEpoch(value=>value+1);
     void load();
     return () => {
-      focused.current = false;consumedLink.current=null;linkedDestination.current=null;
+      focused.current = false;transportStop.current?.();transportStop.current=null;
+      consumedLink.current=null;linkedDestination.current=null;
       if (pendingMedia.current?.disposePreview) {discardPendingMedia();setRetryMedia(null);}
       if (reloadTimer.current !== null) clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
@@ -452,11 +455,11 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     return invalidateHistory;
   },[threadScope,selectedRequestId,userId,loading,loadThread,invalidateHistory]);
 
-  useFocusEffect(useCallback(() => {
-    if (!userId||offline) return;
+  useEffect(() => {
+    if (!focused.current||!userId||offline) return;
     const eligible=()=>focused.current&&authIdentity.current===userId&&(AppState.currentState==="active"||AppState.currentState===null);
     // Peer routes can retain mounted instances; own sockets and poll only while visible and foreground.
-    return bindForegroundResource(eligible,sync=>{
+    const stop=bindForegroundResource(eligible,sync=>{
       const appState=AppState.addEventListener("change",sync);
       return ()=>appState.remove();
     },()=>serialLegacyChatTransport(eligible,serialActive=>{
@@ -497,7 +500,9 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
         return Promise.all(leaving.map(value=>supabase.removeChannel(value))).then(()=>undefined);
       };
     }));
-  },[threadScope,selectedRequestId,selectedPeer,userId,offline,load,loadThread]));
+    transportStop.current=stop;
+    return ()=>{if(transportStop.current===stop)transportStop.current=null;stop();};
+  },[transportFocusEpoch,threadScope,selectedRequestId,selectedPeer,userId,offline,load,loadThread]);
 
   function noteDraftChange(next:string){
     setDraft(next);
