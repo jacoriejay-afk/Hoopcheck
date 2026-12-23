@@ -7,10 +7,11 @@ import type { Story } from "../apps/mobile/src/native/photoStories";
 
 type Props = {
   current: Story; segments: Story[]; previous: boolean; next: boolean; busy: boolean;
+  holdPaused?: boolean;
   close: () => void; move: (direction: -1 | 1, timestamp: number) => boolean; onViewed: (id: string) => void;
   children: ReactNode;
 };
-export default function HoopFeedStoryViewer({current,segments,previous,next,busy,close,move,onViewed,children}: Props) {
+export default function HoopFeedStoryViewer({current,segments,previous,next,busy,holdPaused,close,move,onViewed,children}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pausedByPress = useRef<{id:number;x:number;y:number}|null>(null);
   const [manualPause,setManualPause] = useState(false);
@@ -20,7 +21,7 @@ export default function HoopFeedStoryViewer({current,segments,previous,next,busy
   const [progress,setProgress] = useState(0);
   const elapsed = useRef(0);
   const video = Boolean(current.video_url);
-  const paused = manualPause || pressed || busy;
+  const paused = manualPause || pressed || busy || Boolean(holdPaused);
   const controls = useRef({close,move});
   useEffect(() => { controls.current = {close,move}; }, [close,move]);
   useEffect(() => {
