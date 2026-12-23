@@ -31,6 +31,7 @@ jobs:
       HOOPCHECK_APPLE_SANDBOX_QA_PROFILE: apple-sandbox-qa-ios
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
       EXPO_NO_CAPABILITY_SYNC: '1'
+      HOOPCHECK_APPLE_QA_TESTFLIGHT_INTERNAL_ONLY: 'true'
       EXPO_PUBLIC_QA_TEST_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
       EXPO_PUBLIC_QA_TEST_API_URL: https://hoopcheck-apple-sandbox-qa-03c7380a.vercel.app
       HOOPCHECK_APPROVED_APPLE_SANDBOX_API_ORIGIN: https://hoopcheck-apple-sandbox-qa-03c7380a.vercel.app
@@ -55,7 +56,21 @@ jobs:
           node-version: '22'
       - name: Verify build toolchain and install reviewed lockfile
         run: |
-          if [ '${{ inputs.metadata_only }}' != 'true' ]; then xcodebuild -version; fi
+          if [ '${{ inputs.metadata_only }}' != 'true' ]; then
+            xcodebuild -version
+            xcodebuild -help > /tmp/apple-qa-xcode-help 2>&1
+            python3 - <<'PY'
+          import re
+          from pathlib import Path
+          help_text=Path('/tmp/apple-qa-xcode-help').read_text()
+          m=re.search(r'(?im)^[ \t]*testFlightInternalTestingOnly\b',help_text)
+          assert m, "Xcode lacks Internal Only export support"
+          excerpt=help_text[m.start():m.start()+1200]
+          desc='\n'.join(excerpt.splitlines()[1:7]).lower()
+          assert 'internal' in desc and ('only' in desc or 'external' in desc) and ('testflight' in desc or 'external' in desc or 'app store' in desc), "Internal Only export semantics unavailable"
+          print(excerpt[:600])
+          PY
+          fi
           npm ci --no-audit
       - name: Typecheck the isolated entry and native bridge
         if: ${{ !inputs.metadata_only }}
@@ -86,7 +101,7 @@ jobs:
           from pathlib import Path
           cfg=json.loads(Path('/tmp/apple-qa-introspection.json').read_text())
           assert cfg['ios']['bundleIdentifier']=='online.hoopcheck.app'
-          assert str(cfg['ios']['buildNumber'])=='31.1'
+          assert str(cfg['ios']['buildNumber'])=='31.2'
           assert cfg['updates']['enabled'] is False
           mods=cfg['_internal']['modResults']['ios']
           info=mods['infoPlist']
@@ -149,7 +164,7 @@ jobs:
           root=roots[0]
           info=plistlib.loads((root/'Info.plist').read_bytes())
           assert info.get('CFBundleIdentifier')=='online.hoopcheck.app'
-          assert str(info.get('CFBundleVersion'))=='31.1'
+          assert str(info.get('CFBundleVersion'))=='31.2'
           assert info.get('HoopcheckAppleSandboxDeviceQA') is True
           assert not info.get('CFBundleURLTypes'), 'QA app unexpectedly has URL scheme'
           for path in Path('ios').glob('*/*.entitlements'):
