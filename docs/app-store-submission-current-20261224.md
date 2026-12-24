@@ -1,7 +1,7 @@
 # HoopCheck App Store submission readiness
 24 December 2026 • iOS 0.2.0, Build 32 • Apple app ID 6835366982
 
-**Decision: HOLD public submission.** Build 32 is valid in private TestFlight and the compatible iOS polish OTA is live. Submission of the first six in-app subscriptions is not yet testable on that distribution binary against the current live backend. Account deletion activation is also not confirmed. The App Store Connect sign-in session expired; do not treat unverified listing fields as missing. The November 26 Build 16 preparation guide is historical, not current approval or price evidence.
+**Decision: HOLD public submission.** Build 32 is valid in private TestFlight and the compatible iOS polish OTA is live. Submission of the first six in-app subscriptions is not yet testable on that distribution binary against the current live backend. Account deletion activation is also not confirmed. A read-only official EAS Metadata managed-credential fetch on 24 Dec verified the fields listed below. The browser session expired; fields outside the readback remain unverified, not necessarily missing. The November 26 Build 16 preparation guide is historical, not current approval or price evidence.
 
 ## Previously verified versus current gates
 | Area | Status and next step |
@@ -11,13 +11,42 @@
 | Native Apple Sign-In | Production configuration verified; existing security and relay settings preserved. |
 | Subscription catalog | Six existing Apple products, same group, last observed Prepare for Submission. Preserve actual StoreKit storefront prices, IDs and durations. No trial, no price edits. |
 | Apple sandbox | Previously verified genuine isolated Sandbox Pro purchase, same-owner Restore 1 / foreign 0 / failed 0; second account Restore 0 / foreign 1 / failed 0 and no membership; renewal observed. No real charge. Do not repeat. Normal expiry monitoring continues. This is not proof that the distributed app can be reviewed for purchases. |
-| Store listing | Existing historical draft in repository. Verify actual selected version name/description/keywords/category/support URL/copyright, country availability, rights, age rating, App Store screenshots and any optional promotional content in live dashboard. |
+| Store listing | Current en-US title, subtitle, description, keywords, promotional text, URLs and categories verified read-only (below). Confirm exact version/build selection, copyright, availability, rights and actual screenshots separately; review feature claims against launch status. |
 | App Privacy | Corrections previously approved/saved as draft; confirm collection/third-party disclosures; owner must attest accuracy and authorize publication. |
-| App Review access | Verify durable demo accounts, reviewer contact and precise notes; test current sign-in and relevant roles. Never provide owner admin or customer data. |
+| App Review access | Readback confirms reviewer contact, demo username/password and notes fields are present. Their contents were not copied; actual sign-in, account scope and access remain to be proven. Never provide owner admin or customer data. |
 | Review screenshots | Verify the current App Store Connect assets rather than assume missing. Repo has old Build 9 captures; Library contains marketing images and isolated QA screenshots, not established current clean Build 32 submission assets. Use genuine running-app captures. |
 | iPad | Build 32 supports iPad. If not already present, supply true 13-inch iPad screenshots (2064×2752 or 2048×2732 portrait, or landscape equivalents), as well as the required large iPhone screenshots. Do not upscale a phone capture to impersonate iPad. |
 | App deletion and UGC | Confirm functional account deletion request and fulfillment, Sign in with Apple token revocation, media erasure, and reporting/blocking/moderation before public review. |
 | Encryption/export, content rights, DSA | App config declares non-exempt encryption false; verify Apple dashboard determination and owner attestations. EU trader DSA previously In Review. Preserve licensing hold on external game-schedule ingestion. |
+
+## Current App Store Connect draft (read-only managed metadata readback, 24 Dec)
+
+| Field | Observed draft |
+|---|---|
+| en-US title | HoopCheck: Basketball Network |
+| en-US subtitle | Discover. Connect. Compete. |
+| Description, keywords, promotional text | Present; description mentions Player Market and schedule. Review these claims before submission; do not advertise disabled, unlicensed, or unavailable launch functionality. |
+| URLs | Privacy, support and marketing URLs populated. |
+| Categories | Sports (primary), Social Networking (secondary). |
+| Release mode | Manual; preserve. |
+| Reviewer access | Contact, demo username/password and notes fields present. This is not successful login evidence. Do not disclose account credentials in source or correspondence. |
+| Age rating override | `EIGHTEEN_PLUS`; legacy `SEVENTEEN_PLUS`. Preserve the owner-facing adult audience policy; review underlying answers for accuracy. |
+| Screenshots and first-IAP review assets | Not readable from this EAS Metadata check. Verify their actual status in App Store Connect. No new assets assumed necessary if compliant ones are present. |
+
+### Proposed age declaration correction (draft, not applied)
+
+Use Apple's [current age rating definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions) and actual submission source/feature settings. The higher age override does not replace truthful questionnaire answers. Do not reduce it.
+
+| Questionnaire item | Readback | Proposed next action |
+|---|---|---|
+| Messaging and Chat | `false` | Change to true after owner approval: existing direct and group messaging clearly meet Apple's definition. A disabled OS-push category or held in-app alert is irrelevant. |
+| Parental Controls | `true` | Proposed false, pending owner confirmation: exact source audit did not identify actual parent/guardian controls. Personal blocking/reporting, 18+ registration and iOS Screen Time are not the app's parent/guardian controls. |
+| Advertising | `true` | Proposed false only if owner confirms no paid promotional placements, sponsored inventory, or direct/native ads at launch; source audit found no paid ad inventory/SDK. Partner inquiries alone are not advertisements. |
+| Age Assurance | `true` | Retain pending confirmation that signup's 18+ DOB check satisfies Apple's stated age-assurance definition. No claim of identity verification or Declared Age Range API integration. |
+| Shared Location | Not exposed by EAS Metadata schema | Inspect in ASC directly. Feed permits users to share a manually entered real-world location; assess against Apple's current definition and affirm if applicable. Do not infer false from absence. |
+| Social Media | Not exposed by EAS Metadata schema | Inspect in ASC directly: HoopFeed user-content distribution, likes/Checks, comments and shares match Apple's definition. Proposed true if still available at launch. Separately verify any under-13/social-media restriction field against Apple's requirements; an 18+ self-declared age floor does not prove Declared Age Range API support. |
+
+The existing listing text must be aligned to actual launch behavior. Proposed safe wording, not published: “Explore basketball teams, leagues and player experiences. Create your basketball profile, discover community posts and connect with other members through HoopCheck. Membership access varies by role and plan.” Mention Player Market or schedule only to the extent genuinely available and licensed on the submitted configuration. Preserve already verified listing metadata unless owner approves a correction. No unsupported live scores, comprehensive schedules, guaranteed hiring, or unavailable features.
 
 ## Last verified Apple US storefront catalog (not the nominal web prices)
 
@@ -30,7 +59,7 @@
 | hoopcheck.premium.6month | 53.99 | 6 months | None |
 | hoopcheck.premium.annual | 101.99 | 1 year | None |
 
-All six were previously observed Prepare for Submission in group 22646690. The live ASC session is expired; verify without editing prices or trials. Use actual localized StoreKit metadata at runtime. Draft privacy corrections were previously approved/saved (21 types including Contacts; no tracking), not published; accuracy attestation and authorization remain required. Paid Apps Agreement, banking and W-9 were previously verified active. This document neither publishes disclosures nor authorizes production Apple IAP activation.
+All six were previously observed Prepare for Submission in group 22646690. The managed metadata readback did not independently inspect these subscription records; verify them without editing prices or trials. Use actual localized StoreKit metadata at runtime. Draft privacy corrections were previously approved/saved (21 types including Contacts; no tracking), not published; accuracy attestation and authorization remain required. Paid Apps Agreement, banking and W-9 were previously verified active. This document neither publishes disclosures nor authorizes production Apple IAP activation.
 
 ## Why billing is a genuine App Review blocker
 
@@ -61,4 +90,4 @@ For the exact environment, receipt and entitlement isolation contract, see [Appl
 - https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/
 - https://developer.apple.com/app-store/review/guidelines/
 
-No App Store Connect records changed. No new build or deployment, no charge, and no repeated sandbox purchase.
+The official managed readback was read-only. No App Store Connect records changed. No new build or deployment, no charge, and no repeated sandbox purchase.
