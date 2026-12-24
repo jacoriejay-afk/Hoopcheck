@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, SafeAreaView, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
@@ -29,6 +30,7 @@ export function useNativeCaptcha() {
   }, []);
   const requestToken = useCallback(async (): Promise<string | undefined> => {
     if (!enabled) return undefined;
+    if (nativeEnvironment().mode !== "ordinary") throw Error("Isolated security verification is unavailable.");
     if (active.current) throw new Error("A security check is already in progress.");
     const id = ++serial.current;
     return new Promise<string>((resolve, reject) => {

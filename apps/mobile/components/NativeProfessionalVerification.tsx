@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {View} from "react-native";
 import {File,Paths} from "expo-file-system";
@@ -58,7 +59,7 @@ export function NativeProfessionalVerification({owner,role,otherBusy=false}:{own
   },[active,offline,role,directory,query,team]);
 
   const run=useCallback(async (submission?:ReturnType<typeof professionalSubmission>, evidence?:ProfessionalEvidence|null)=>{
-    if(!active||offline||otherBusy||pending.current||picking.current)return;
+    if(nativeEnvironment().mode!=="ordinary"||!active||offline||otherBusy||pending.current||picking.current)return;
     if(supabaseConfigurationError){setMessage("Verification service is not available.");return;}
     const ctrl=new AbortController(),epoch=generation.current;
     pending.current=ctrl;setBusy(true);setMessage("");

@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../../src/lib/runtimeEnvironment";
 import { accountDeletionText } from "../../../../lib/mobile-copy/account-deletion-copy";
 import { BrandHeading } from "../../components/BrandHeading";
 import { nativeDirection } from "../../src/native/languageCopy";
@@ -36,7 +37,7 @@ function DeletionForm({ owner }: { owner: string }) {
   const [message, setMessage] = useState<"reauth"|"cancelled"|"recorded"|"unconfirmed"|null>(null);
   const [reference,setReference]=useState<string|null>(null);
   const submitting = useRef(false);
-  const enabled = process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED === "true";
+  const enabled = nativeEnvironment().mode === "ordinary" && process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED === "true";
   type RequestRecord = { id: string; status: string; scheduled_for: string };
   const [request, setRequest] = useState<RequestRecord | null>(null);
   const [statusError, setStatusError] = useState(false);
@@ -53,6 +54,7 @@ function DeletionForm({ owner }: { owner: string }) {
     return token;
   }
   async function ownRequest(path: string, init?: RequestInit) {
+    if(nativeEnvironment().mode!=="ordinary")throw Error("Isolated account deletion is unavailable.");
     const token = await ownToken();
     const origin = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim(), key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
     if (!origin || !key) throw Error("Service unavailable.");

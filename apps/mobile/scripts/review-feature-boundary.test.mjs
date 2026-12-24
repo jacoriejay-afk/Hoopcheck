@@ -116,3 +116,20 @@ test('actual publication journal refuses Review send/recovery before local keys 
  await assert.rejects(held.recoverNativePublicationDetails(qaApi,user,token({})),/isolated review/);
  assert.deepEqual([reads,writes,mutations],[0,0,0]);
 });
+
+test('the bypass-prone direct SDKs and native Expo readers are explicitly fenced before construction or send',()=>{
+ const contracts=[
+  ['../components/NativeClubClaim.tsx',/async function run\(submit:boolean\)\{\s*if\(nativeEnvironment\(\).mode!=="ordinary"\)return;[\s\S]*?const client=createClient/],
+  ['../components/NativeProfessionalVerification.tsx',/if\(nativeEnvironment\(\).mode!=="ordinary"\|\|!active[\s\S]*?const client=createClient/],
+  ['../app/sign-up.tsx',/if \(nativeEnvironment\(\).mode !== "ordinary"\) \{ setErrorMessage[\s\S]*?fetch\(new URL/],
+  ['../components/AppleSignIn.ios.tsx',/if \(nativeEnvironment\(\).mode !== "ordinary" \|\| disabled[\s\S]*?AppleAuthentication\.signInAsync/],
+  ['../app/account/delete.tsx',/const enabled = nativeEnvironment\(\).mode === "ordinary"[\s\S]*?async function ownRequest[\s\S]*?if\(nativeEnvironment\(\).mode!=="ordinary"\)throw/],
+  ['../components/NativeShareCard.tsx',/function endpoint[\s\S]*?if\(nativeEnvironment\(\).mode!=="ordinary"\)throw[\s\S]*?expoFetch/],
+  ['../components/PrivateCoverPhoto.tsx',/const enabled=nativeEnvironment\(\).mode==="ordinary"&&process.env/],
+  ['../components/chat/PrivateGroupMediaPanel.tsx',/const nativeFetch=[\s\S]*?if\(nativeEnvironment\(\).mode!=="ordinary"\)throw[\s\S]*?expoFetch/],
+  ['../app/feed.tsx',/if\(nativeEnvironment\(\).mode!=="ordinary"\|\|!checkPost[\s\S]*?await attachmentFetch/],
+  ['../components/NativeCaptcha.tsx',/if \(!enabled\) return undefined;\s*if \(nativeEnvironment\(\).mode !== "ordinary"\) throw/],
+  ['../src/native/telemetry.ts',/const dsn = nativeEnvironment\(\).mode === "ordinary" \?/],
+ ];
+ for(const [file,fence] of contracts)assert.match(readFileSync(new URL(file,import.meta.url),'utf8'),fence,file);
+});

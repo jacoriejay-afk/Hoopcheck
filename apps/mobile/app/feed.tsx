@@ -1,3 +1,4 @@
+import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
 import { scopedReadDeadline } from "../src/native/scopedReadDeadline";
 import { suspendForegroundHomeReset } from "../src/native/foregroundReturn";
 import { fetch as attachmentFetch } from "expo/fetch";
@@ -789,7 +790,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const checkRows=orderCommentThreads(checkPost&&comments.owner===uid?comments.values[checkPost]?.rows.filter(row=>!blockedCreators.ids.includes(row.author_id))??[]:[]);
   const commentMedia=useCommentAttachments(checkPost?scope+":"+checkPost:"",
     checkRows.map(row=>row.id),commentAttachmentsEnabled&&focused&&Boolean(checkPost),async(mode,ids,signal)=>{
-      if(!checkPost||signal.aborted)throw new Error();
+      if(nativeEnvironment().mode!=="ordinary"||!checkPost||signal.aborted)throw new Error();
       const bearer=await token();
       if(signal.aborted)throw new Error();
       const url=commentAttachmentUrl(origin,mode);

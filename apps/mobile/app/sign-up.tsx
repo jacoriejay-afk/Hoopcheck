@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import { BrandHeading } from "../components/BrandHeading";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
@@ -115,6 +116,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
 
   async function createAccount() {
     if (submitting.current) return;
+    if (nativeEnvironment().mode !== "ordinary") { setErrorMessage("New account registration is unavailable in the isolated review environment."); return; }
     setErrorMessage("");
     if (supabaseConfigurationError) { setErrorMessage(supabaseConfigurationError); return; }
     if (firstName.trim().length < 2 || lastName.trim().length < 2) { setErrorMessage(t("invalidName")); return; }

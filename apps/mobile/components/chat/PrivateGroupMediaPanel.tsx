@@ -1,3 +1,4 @@
+import {nativeEnvironment} from "../../src/lib/runtimeEnvironment";
 import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
 import {privateGroupMediaText} from "../../../../lib/mobile-copy/private-group-media-copy";
 import {useEffect,useRef,useState} from "react";
@@ -18,6 +19,7 @@ import {downloadPrivateGroupMedia,listPrivateGroupMedia,privateGroupMediaLimit,u
 
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()??"";
 const nativeFetch=(url:string,init:RequestInit)=>{
+ if(nativeEnvironment().mode!=="ordinary")throw Error("Isolated private media unavailable.");
  if(init.body!=null&&!(init.body instanceof ArrayBuffer))throw Error("Invalid media body.");
  return expoFetch(url,{...init,signal:init.signal??undefined,body:init.body instanceof ArrayBuffer?init.body:undefined});
 };
@@ -35,7 +37,7 @@ export function PrivateGroupMediaPanel({owner,group,message,mine}:{owner:string;
  const status=useAudioPlayerStatus(player);
  useEffect(()=>{mountedRef.current=true;return()=>{mountedRef.current=false;reqRef.current?.abort();discard(fileRef.current);};},[]);
  async function task(run:(signal:AbortSignal)=>Promise<void>){
-  if(!mountedRef.current||reqRef.current||!origin)return;
+  if(nativeEnvironment().mode!=="ordinary"||!mountedRef.current||reqRef.current||!origin)return;
   const c=new AbortController();reqRef.current=c;setBusy(true);setNotice("");
   const timeout=setTimeout(()=>c.abort(),25000);
   try{await run(c.signal);}catch{if(mountedRef.current&&reqRef.current===c)setNotice(text("retry"));}
