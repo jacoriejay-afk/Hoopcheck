@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useEntryTheme } from "../src/theme";
+import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
+import { nativeDirection } from "../src/native/languageCopy";
+import { useHaptics } from "../src/native/haptics";
 
 export function GroupMasthead({ eyebrow, title, description, emblem, variant }: {
   eyebrow: string; title: string; description?: string; emblem?: ReactNode; variant?: "fanCourt";
@@ -11,7 +14,8 @@ export function GroupMasthead({ eyebrow, title, description, emblem, variant }: 
   const type=useEditorialType();
   const fanCourt = variant === "fanCourt";
   const theme = useEntryTheme();
-  return <View style={{ overflow:"hidden", borderBottomWidth:StyleSheet.hairlineWidth, borderBottomColor:theme.border }}>
+  const {language}=useNativeLanguage(),direction=nativeDirection(language);
+  return <View style={{ direction,overflow:"hidden", borderBottomWidth:StyleSheet.hairlineWidth, borderBottomColor:theme.border }}>
     <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", end: -40, top: -54, width: 172, height: 172, borderRadius: 86, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center" }}>
       <View style={{ height: 106, width: 106, borderRadius: 53, borderWidth: 1, borderColor: theme.border }} />
     </View>
@@ -33,13 +37,14 @@ export function GroupMasthead({ eyebrow, title, description, emblem, variant }: 
 export function GroupSwitchLink({ label, detail, onPress }: { label: string; detail: string; onPress: () => void }) {
   const theme = useEntryTheme();
   const type=useEditorialType();
-  return <Pressable accessibilityRole="link" accessibilityLabel={label} accessibilityHint={detail} onPress={onPress}
-    style={({ pressed }) => ({ minHeight: 54, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 10, opacity: pressed ? .7 : 1 })}>
+  const {language}=useNativeLanguage(),direction=nativeDirection(language),haptic=useHaptics();
+  return <Pressable accessibilityRole="link" accessibilityLabel={label} accessibilityHint={detail} onPress={()=>{haptic("tab");onPress();}}
+    style={({ pressed }) => ({ minHeight: 54, paddingVertical: 7, paddingHorizontal:theme.spacing.sm, borderRadius:theme.radius.control, flexDirection: "row", direction, alignItems: "center", gap: 10, opacity: pressed ? .85 : 1, backgroundColor:pressed?theme.accentSurface:"transparent" })}>
     <Ionicons accessible={false} name="people-outline" size={20} color={theme.accentText} />
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Text style={{ color:theme.foreground,...type("action",label) }}>{label}</Text>
       <Text style={{ color:theme.muted,...type("label",detail) }}>{detail}</Text>
     </View>
-    <Text accessible={false} style={{ color: theme.accentText, fontSize: 18 }}>›</Text>
+    <Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} color={theme.accentText} size={18}/>
   </Pressable>;
 }

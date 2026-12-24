@@ -2,6 +2,15 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/isolated-oidc-edge-route-20261224": false,
+      "fix/isolated-oidc-nbf-provider-20261224": false,
+      "fix/group-count-only-member-activity-20261223": false,
+      "ops/isolated-owner-market-oidc-qa-20261224": false,
+      "fix/build32-loading-fan-truth-20261223": false,
+      "ops/isolated-owner-market-signed-qa-20261223": false,
+      "fix/owner-admin-operations-install-20261223": false,
+      "fix/build32-responsive-polish-20261223": false,
+      "fix/player-market-competition-division-20261223": false,
       "fix/build32-home-dm-live-contract-20261223": false,
       "fix/apple-paid-renewal-disclosure-20261223": false,
       "fix/apple-pkcs8-attribute-compatibility-20261223": false,

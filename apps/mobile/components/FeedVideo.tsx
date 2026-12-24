@@ -19,12 +19,12 @@ function configureFeedPlayback(player:VideoPlayer,loop:boolean,autoplay:boolean)
  * Replacing it on every viewability change caused a visible black flash and
  * rewound the stream when scrolling between reels.
  */
-type FeedVideoProps = { editingOverlay?:boolean;previewVolume?:number;height: number; uri: string | null; enabled: boolean; loop: boolean; autoplay?: boolean; onFailure: () => void; hoopFeedPlayer?: boolean };
+type FeedVideoProps = { editingOverlay?:boolean;previewVolume?:number;height: number; uri: string | null; enabled: boolean; loop: boolean; autoplay?: boolean; onFailure: () => void; hoopFeedPlayer?: boolean; onAspectRatio?:(ratio:number)=>void };
 
 export function FeedVideo(props: FeedVideoProps) {
   if (props.hoopFeedPlayer) {
     return props.uri && props.enabled ? <HoopFeedPlayback key={props.uri} uri={props.uri} height={props.height}
-      autoplay={props.loop || props.autoplay === true} loop={props.loop} onFailure={props.onFailure} /> : null;
+      autoplay={props.loop || props.autoplay === true} loop={props.loop} onAspectRatio={props.onAspectRatio} onFailure={props.onFailure} /> : null;
   }
   return <PreviewVideo {...props} />;
 }

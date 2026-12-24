@@ -10,7 +10,7 @@ test("Feed list measure and authorization are reconciled across account and mode
   assert.match(feed, /<FlashList<FeedPost> ref=\{feedList\} key=\{scope\}/);
   assert.match(feed, /const scope = JSON\.stringify\(\[uid \?\? "",reels,savedOnly,exploring,following,exploreSearch,exploreFilter,exploreTarget,focusedPost\?linkedId:null\]\)/);
   assert.match(feed, /visible\.scope===scope&&visible\.ids\.has\(post\.id\)/);
-  assert.match(feed, /following \? readFollowingFeedPage\(supabase, uid, cursor\)/);
+  assert.match(feed, /following \? readFollowingFeedPage\(supabase, uid, cursor,undefined,signal\)/);
   assert.match(feed, /const photoVisible=inView\|\|\(cell&&focused&&canRead&&blocksVerified&&focusedPost&&post\.id===linkedId\)/);
   assert.match(feed, /\{reels \? \(nativeCuratedReelsEnabled/);
 });

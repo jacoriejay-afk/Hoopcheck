@@ -1,8 +1,11 @@
 /** Shared client contract. No service credentials, persistence or direct table access.
  * The server transport remains unavailable until the private adapter is accepted. */
-export type MarketPlayer = { player_id:string; username:string|null; display_name:string|null; position:string|null; years_pro:number|null; available_from:string; expires_at:string };
+export type MarketDivision = "all" | "mens" | "womens";
+export const marketDivisions = ["all", "mens", "womens"] as const;
+export function marketDivision(value:unknown):MarketDivision{return value==="mens"||value==="womens"?value:"all";}
+export type MarketPlayer = { player_id:string; username:string|null; display_name:string|null; position:string|null; years_pro:number|null; available_from:string; expires_at:string; division?:Exclude<MarketDivision,"all">|null };
 export type MarketBoardPlayer = MarketPlayer & {saved_at:string};
-export type MarketJob = { id:string; team_name:string; country:string|null; title:string; position:string; description:string; deadline:string; recruiter_username?:string|null; recruiter_display_name?:string|null; recruiter_role?:string|null };
+export type MarketJob = { id:string; team_name:string; country:string|null; title:string; position:string; description:string; deadline:string; recruiter_username?:string|null; recruiter_display_name?:string|null; recruiter_role?:string|null; division?:Exclude<MarketDivision,"all">|null };
 export type MarketApplication = { id:string; opportunity_id:string; status:"submitted"|"viewed"|"shortlisted"|"withdrawn"|"closed"; submitted_at:string };
 export type MarketRecruiterTeam={team_id:string;team_name:string;country:string|null};
 export type MarketRecruiterJob={id:string;team_id:string;team_name:string;title:string;position:string;status:"draft"|"active"|"filled"|"closed";deadline:string};
@@ -11,9 +14,11 @@ export type MarketAlertPreference={enabled:boolean;position:string;country:strin
 export type MarketAlert=MarketJob & {match_reason:string};
 export type MarketOperation =
  | { action:"discover";position:string;region:string;offset:number }
+ | { action:"discover_division";position:string;region:string;offset:number;division:MarketDivision }
  | { action:"scout_players";position:string;region:string;availableBy:string|null;offset:number }
  | { action:"my_board";offset:number }
  | { action:"jobs";position:string;offset:number }
+ | { action:"jobs_division";position:string;offset:number;division:MarketDivision }
  | { action:"my_applications" }
  | { action:"set_availability";days:number;regions:string[];from:string|null }
  | { action:"apply";jobId:string;shareConsent:true }

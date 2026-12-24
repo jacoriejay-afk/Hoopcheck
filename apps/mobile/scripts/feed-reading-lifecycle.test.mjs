@@ -40,3 +40,17 @@ test("unavailable Reel links keep signed-in native chrome without opening the pl
  assert.match(hold,/testID="hoopreels-rollout-hold"/);
  assert.doesNotMatch(hold,/<FeedScreen|<CuratedReels/);
 });
+
+test("only ordinary measured iOS Feed reading chrome floats and every text entry follows app theme",()=>{
+const groups=readFileSync(new URL("../components/HoopGroupsChannels.tsx",import.meta.url),"utf8");
+ const eligibility=feed.match(/const mayFloatReadingHeader=([^;]+);/)?.[1]??"";
+ for(const required of ["Platform.OS===\"ios\"","timelineFullScreen","blocksVerified","!focusedPost","!immersive","!reels","!linkedId","!savedOnly","!exploring","!composerExpanded","!mediaMode","!commentPanel","!postTarget","!deleteIntent","!message","!loadError","params.compose!==\"1\""])assert.ok(eligibility.includes(required),required);
+ assert.ok(feed.includes('readingHeaderKey=`${scope}:${language}:${width}:${fontScale}:${timelineFullScreen?"reading":"other"}`'));
+ assert.match(feed,/floatingReadingHeader=mayFloatReadingHeader&&readingHeaderLayout\?\.key===readingHeaderKey/);
+ assert.match(feed,/testID="feed-reading-header-frame" pointerEvents=\{floatingReadingHeader\?"box-none":undefined\}/);
+ assert.match(feed,/onLayout=\{\(\{nativeEvent:\{layout\}\}\)=>setReadingHeaderLayout/);
+ assert.match(feed,/backgroundColor:floatingReadingHeader\?"transparent":theme.background/);
+ assert.match(feed,/backgroundColor:floatingReadingHeader\?theme.background:undefined/);
+ assert.match(feed,/paddingTop: 4\+readingHeaderInset/);
+ for(const source of [feed,groups])for(const line of source.split("\n").filter(row=>/<(?:Comment)?TextInput\b/.test(row)))assert.match(line,/keyboardAppearance=\{theme.dark\?"dark":"light"\}/);
+});

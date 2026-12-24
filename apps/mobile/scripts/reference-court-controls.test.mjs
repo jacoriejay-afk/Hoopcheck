@@ -13,13 +13,13 @@ const require=createRequire(import.meta.url);
 const source=readFileSync(new URL("../components/ReferenceCourt.tsx",import.meta.url),"utf8");
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 function fixture({language="en",dark=false,width=390,fontScale=1,role}={}){
- const calls=[];
+ const calls=[],feedback=[];
  const theme={dark,input:dark?"#151515":"#fff",border:"#555",accent:"#ff5400",accentText:"#bf3e00",muted:"#666",foreground:dark?"white":"black",button:"#f75a1f",onButton:"#111",accentSurface:"#fee9de",surface:"#ddd",type:{numbers:{}}};
  const native={Pressable:"Pressable",Text:"Text",TextInput:"TextInput",View:"View",useWindowDimensions:()=>({width,fontScale}),StyleSheet:{create:x=>x,hairlineWidth:.5,absoluteFill:{position:"absolute"}}};
  const stubs={
   "react-native":native,"react-native-svg":{default:"Svg",Path:"Path"},"./CourtCardPress":{CourtCardPress:"Card"},
   "./BrandHeading":{BrandHeading:"BrandHeading"},"@expo/vector-icons":{Ionicons:"Icon"},"expo-router":{useRouter:()=>({push:dest=>calls.push(dest)})},
-  "../src/native/asphaltHome":{asphaltHomeSurface}, "../src/theme":{useEntryTheme:()=>theme},"../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
+  "../src/native/asphaltHome":{asphaltHomeSurface},"../src/native/haptics":{useHaptics:()=>kind=>feedback.push(kind)}, "../src/theme":{useEntryTheme:()=>theme},"../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
   "../src/native/NativeLanguageProvider":{useNativeLanguage:()=>({language})},
   "../src/native/languageCopy":{nativeDirection:lang=>lang==="ar"||lang==="he"?"rtl":"ltr"},
   "../src/native/featureCopy":{nativeFeatureText:(_,value)=>value},
@@ -28,20 +28,21 @@ function fixture({language="en",dark=false,width=390,fontScale=1,role}={}){
   "../assets/courtside-arena.webp":1,
  };
  const exports={};vm.runInNewContext(code,{exports,require:key=>Object.hasOwn(stubs,key)?stubs[key]:require(key)});
- return {exports,theme,calls};
+ return {exports,theme,calls,feedback};
 }
 const render=async(Component,props)=>{let tree;await act(async()=>{tree=create(React.createElement(Component,props));});return tree;};
 const style=values=>Object.assign({},...values.filter(Boolean));
 
 test("Home and Directory share a focusable branded input with stable touch targets and mirrored RTL",async()=>{
  for(const [dark,language] of [[false,"en"],[true,"ar"]]){
-  const {exports,theme}=fixture({dark,language});let edits=[],sent=0,focus=0,blur=0,cleared=0;
+  const {exports,theme,feedback}=fixture({dark,language});let edits=[],sent=0,focus=0,blur=0,cleared=0;
   const props={value:"",onChange:x=>edits.push(x),onSubmit:()=>sent++,onFocus:()=>focus++,onBlur:()=>blur++};
   const tree=await render(exports.ReferenceSearchField,props);
   const field=()=>tree.root.findByType("TextInput");
   const shell=()=>tree.root.findByProps({testID:"court-search-field"});
   assert.equal(style(shell().props.style).backgroundColor,undefined);
   assert.equal(field().props.style.textAlign,language==="ar"?"right":"left");
+  assert.equal(field().props.keyboardAppearance,dark?"dark":"light");
   const action=tree.root.findByType("Pressable");
   assert.equal(action.props.style({pressed:false}).minHeight,44);
   assert.equal(action.findByType("Icon").props.name,language==="ar"?"arrow-back":"arrow-forward");
@@ -56,7 +57,7 @@ test("Home and Directory share a focusable branded input with stable touch targe
   assert.equal(tree.root.findAllByType("Pressable").length,0);
   await act(async()=>tree.update(React.createElement(exports.ReferenceSearchField,{...directory,value:"A"})));
   assert.equal(tree.root.findByType("Pressable").props.accessibilityLabel,"Clear search");
-  await act(async()=>tree.root.findByType("Pressable").props.onPress());assert.equal(cleared,1);
+  await act(async()=>tree.root.findByType("Pressable").props.onPress());assert.equal(cleared,1);assert.deepEqual(feedback,["tab","tab"]); // Physical buttons only; keyboard submit does not double-pulse.
   await act(async()=>tree.unmount());
  }
 });

@@ -83,6 +83,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/theme")) return { useEntryTheme: () => ({...theme,dark:darkTheme}) };
     if (name === "expo-linear-gradient") return { LinearGradient: "LinearGradient" };
     if (name.endsWith("/ReferenceCourt")) return compile("components/ReferenceCourt.tsx", imports);
+    if (name.endsWith("/native/haptics")) return {useHaptics:()=>()=>{}};
     if (name.endsWith("/featureCopy")) return { nativeFeatureText: (_, label) => label };
     if (name.endsWith("/native/playerProfiles")) return { canBrowsePlayers: () => false };
     if (name.endsWith("/HomeWelcomeBanner")) return {HomeWelcomeBanner:"HomeWelcomeBanner"};

@@ -74,5 +74,47 @@ await db.exec("UPDATE hoop_dm_private.conversations SET status='accepted' WHERE 
 assert.equal((await visible(b)).length,0);
 await insert(22,p);assert.equal(await counts(),3);
 await impersonate(b);await db.exec("SET ROLE authenticated");await assert.rejects(db.query("UPDATE public.notifications SET title='leak' WHERE id=$1",[uid(22)]));await db.query("UPDATE public.notifications SET read_at=now() WHERE id=$1",[uid(22)]);await db.exec("RESET ROLE");
+// Exact send ordering regression: the real signed starter RPC inserts first,
+// then clears a prior decline in the *same* transaction. The notice should
+// observe the final state, while an unchanged decline or a rollback stays dark.
+await db.exec("UPDATE hoop_dm_private.conversations SET status='pending' WHERE id='"+p+"'; INSERT INTO hoop_dm_private.participant_state VALUES('"+p+"','"+b+"',false,false,null,now())");
+const preRepend=await counts();
+await impersonate(a);
+await db.exec("BEGIN");
+await db.query("INSERT INTO hoop_dm_private.messages(id,conversation_id,sender_id,body) VALUES($1,$2,$3,$4)",[uid(23),p,a,"Fresh request"]);
+assert.equal(await counts(),preRepend,"No notice before commit");
+await db.query("UPDATE hoop_dm_private.participant_state SET declined_at=NULL WHERE conversation_id=$1 AND member_id=$2",[p,b]);
+await db.exec("COMMIT");
+assert.equal(await counts(),preRepend+1,"Fresh starter re-pends after clearing decline in same transaction");
+assert.equal((await visible(b)).filter(row=>row.id===uid(23)&&row.notification_type==="dm2_request").length,1);
+assert.equal((await visible(a)).filter(row=>row.id===uid(23)).length,0);
+assert.equal((await visible(x)).filter(row=>row.id===uid(23)).length,0);
+await db.query("UPDATE hoop_dm_private.participant_state SET declined_at=now() WHERE conversation_id=$1 AND member_id=$2",[p,b]);
+await insert(24,p); assert.equal(await counts(),preRepend+1,"Unchanged decline stays dark");
+await impersonate(a); await db.exec("BEGIN");
+await db.query("INSERT INTO hoop_dm_private.messages(id,conversation_id,sender_id,body) VALUES($1,$2,$3,$4)",[uid(25),p,a,"Rolled back request"]);
+await db.query("UPDATE hoop_dm_private.participant_state SET declined_at=NULL WHERE conversation_id=$1 AND member_id=$2",[p,b]);
+await db.exec("ROLLBACK");
+assert.equal(await counts(),preRepend+1,"Rolled-back source never emits a notice");
+// A deferred event must not outlive or replace its source; re-evaluate
+// bilateral privacy and sender session/assurance at execution time as well.
+async function deferredCase(n,change,cleanup=async()=>{},sender=a){
+ await impersonate(a);await db.exec("BEGIN");
+ await db.query("INSERT INTO hoop_dm_private.messages(id,conversation_id,sender_id,body) VALUES($1,$2,$3,$4)",[uid(n),c,sender,"Original source"]);
+ await change();
+ await db.exec("COMMIT");
+ assert.equal(await counts(),preRepend+1,"Rejected deferred source "+n+" emitted no notice");
+ await cleanup();
+}
+await deferredCase(26,()=>db.query("DELETE FROM hoop_dm_private.messages WHERE id=$1",[uid(26)]));
+await deferredCase(27,()=>db.query("UPDATE hoop_dm_private.messages SET body='Substituted text' WHERE id=$1",[uid(27)]));
+await deferredCase(28,()=>db.query("UPDATE hoop_dm_private.messages SET sender_id=$1 WHERE id=$2",[b,uid(28)]));
+await deferredCase(29,()=>db.query("INSERT INTO public.user_blocks VALUES($1,$2)",[b,a]),()=>db.exec("DELETE FROM public.user_blocks"));
+await deferredCase(30,()=>db.query("UPDATE public.test_accounts SET good=false WHERE id=$1",[b]),()=>db.query("UPDATE public.test_accounts SET good=true WHERE id=$1",[b]));
+await deferredCase(31,()=>db.query("UPDATE public.test_accounts SET session_ok=false WHERE id=$1",[a]),()=>db.query("UPDATE public.test_accounts SET session_ok=true WHERE id=$1",[a]));
+await deferredCase(32,()=>db.query("UPDATE public.test_accounts SET mfa_ok=false WHERE id=$1",[a]),()=>db.query("UPDATE public.test_accounts SET mfa_ok=true WHERE id=$1",[a]));
+await deferredCase(33,async()=>{},async()=>{},x);
+await deferredCase(34,()=>db.query("UPDATE hoop_dm_private.conversations SET status='pending',started_by=$1 WHERE id=$2",[b,c]),()=>db.query("UPDATE hoop_dm_private.conversations SET status='accepted',started_by=$1 WHERE id=$2",[a,c]));
+console.log("PASS fresh declined request re-pends at commit; rollback, deleted, mutated, foreign, blocked, frozen, session/MFA and changed conversation state do not emit");
 console.log("PASS dark default, accepted text/request exact generic recipient, duplicate/replay, self/foreign deny, recipient mute/archive/hidden/declined, bilateral block/freeze, session/MFA, master opt-out, hidden source, pending resolution, immutable read marker only");
 await db.close();

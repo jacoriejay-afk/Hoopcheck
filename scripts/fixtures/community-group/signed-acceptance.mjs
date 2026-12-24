@@ -5,6 +5,7 @@ import {constants} from "node:fs";
 import {open,readFile} from "node:fs/promises";
 import {spawnSync} from "node:child_process";
 import {join} from "node:path";
+import {verifyGroupCountOnly} from "./verify-count-only-signed-delta.mjs";
 import {verifyCommunityGroupSignedDelta} from "./verify-community-signed-delta.mjs";
 
 let stage="input", safeStatus="none", safeFailure="none";
@@ -35,7 +36,8 @@ try {
  const routes=new Map([
   ["/auth/v1/admin/users","POST"],["/auth/v1/token?grant_type=password","POST"],["/auth/v1/user","GET"],["/auth/v1/factors","POST"],
   ["/rest/v1/rpc/confirm_active_account_session","POST"],
-  ["/rest/v1/rpc/hoop_group_access_action","POST"]
+  ["/rest/v1/rpc/hoop_group_access_action","POST"],
+  ...(process.env.HOOPCHECK_GROUP_FIXTURE_MODE==="count-only"?[["/rest/v1/rpc/hoop_group_member_activity","POST"],["/rest/v1/hoop_group_members","POST"]]:[])
  ]);
  const sql=(source)=>{
   const r=spawnSync("docker",["exec","-i","supabase_db_"+project,"psql","-X","-qAt","-v","ON_ERROR_STOP=1","-U","postgres","-d","postgres"],
@@ -169,6 +171,11 @@ try {
   let valid=false;for(let i=0;i<12;i++){const c=await rpc(p,"confirm_active_account_session",{});if(c.status===200&&c.data===true){valid=true;break;}await new Promise(r=>setTimeout(r,750));}
   assert.ok(valid);
  }
+ const fixtureMode=process.env.HOOPCHECK_GROUP_FIXTURE_MODE??"access";
+ assert.ok(fixtureMode==="access"||fixtureMode==="count-only");
+ if(fixtureMode==="count-only"){
+  await verifyGroupCountOnly({sealed:true,origin,owner,member,outsider,low,workspace,checked,slice,sql,call,rpc});
+ } else {
  const group=randomUUID(),channel=randomUUID(),post=randomUUID();
  const denied=await rpc(owner,"hoop_group_access_action",{p_action:"create_private_group",p_target:group,p_name:"Pro Hooper"});
  assert.equal(denied.status,403);assert.equal(denied.data?.code,"42501");
@@ -186,6 +193,7 @@ try {
   },{group,channel,post});
  } finally {assert.equal(sql("UPDATE hoopcheck_group_access.config SET enabled=false WHERE singleton AND enabled RETURNING enabled;"),"f");}
  console.log("Scoped signed community HoopGroups fixture passed; not canonical production parity.");
+ }
 } catch {
  console.error("Synthetic signed private-group fixture stopped at "+stage+"; HTTP="+safeStatus+"; failure="+safeFailure+". No secret or payload logged.");
  process.exitCode=1;

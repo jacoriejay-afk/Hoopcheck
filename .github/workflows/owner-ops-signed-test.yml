@@ -1,0 +1,38 @@
+# REVIEW ONLY; do not publish/dispatch until exact Test-only permit broker and cleanup are reviewed.
+name: Isolated Owner HQ signed AAL2 acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      permit_id:
+        description: Exact isolated owner QA one-use permit UUID
+        required: true
+        type: string
+      reviewed_revision:
+        description: Exact reviewed current main commit SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: hoopcheck-owner-ops-isolated-once
+  cancel-in-progress: false
+jobs:
+  owner-test:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.reviewed_revision == github.sha && vars.HOOPCHECK_OWNER_OPS_QA_RUN_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: hoopcheck-owner-ops-isolated-once
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install exact reviewed lockfile without lifecycle scripts
+        run: npm ci --ignore-scripts --omit=dev
+      - name: One isolated signed owner test with exact retirement
+        env:
+          OWNER_QA_PERMIT_ID: ${{ inputs.permit_id }}
+          OWNER_QA_REVIEWED_REVISION: ${{ inputs.reviewed_revision }}
+          OWNER_QA_EXPECTED_PROJECT: oibsppyngtbfaitlxlvl
+          OWNER_QA_TEST_ORIGIN: https://oibsppyngtbfaitlxlvl.supabase.co
+        run: node scripts/owner-ops-signed-test-runner.mjs

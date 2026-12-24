@@ -19,7 +19,7 @@ BEGIN
   AND conname='conversations_participant_b_id_fkey' AND pg_get_constraintdef(oid)='FOREIGN KEY (participant_b_id) REFERENCES profiles(id) ON DELETE CASCADE')
  OR NOT EXISTS(SELECT FROM hoop_dm_private.notice_config WHERE singleton AND enabled IS FALSE)
  OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.notifications'::regclass AND conname='hoop_dm_notice_pair')
- OR NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid='hoop_dm_private.messages'::regclass AND tgname='enqueue_dm2_notice' AND NOT tgisinternal)
+ OR NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid='hoop_dm_private.messages'::regclass AND tgname='enqueue_dm2_notice' AND tgdeferrable AND tginitdeferred AND NOT tgisinternal)
  THEN RAISE EXCEPTION 'DM2 notice scope parity requires review'; END IF;
 END $guard$;
 -- This helper is NOT a public RPC. It operates only for exact existing committed

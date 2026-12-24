@@ -89,6 +89,11 @@ BEGIN
  OR auth.uid() IS DISTINCT FROM NEW.sender_id
  OR public.confirm_active_account_session() IS NOT TRUE OR hoopcheck_security.mfa_satisfied() IS NOT TRUE
  OR NEW.body !~ '[^[:space:]]' THEN RETURN NEW; END IF;
+ -- A queued constraint event is not proof that its source still exists
+ -- unchanged at commit. Re-read its full source identity, ignoring only the
+ -- independent read marker. No payload/identity substitution or re-creation.
+ IF NOT EXISTS(SELECT FROM hoop_dm_private.messages m WHERE m.id=NEW.id
+  AND (to_jsonb(m)-'read_at') IS NOT DISTINCT FROM (to_jsonb(NEW)-'read_at')) THEN RETURN NEW; END IF;
  SELECT * INTO c FROM hoop_dm_private.conversations WHERE id=NEW.conversation_id;
  IF NOT FOUND OR NEW.sender_id NOT IN(c.participant_a_id,c.participant_b_id) THEN RETURN NEW; END IF;
  recipient:=CASE WHEN c.participant_a_id=NEW.sender_id THEN c.participant_b_id ELSE c.participant_a_id END;
@@ -101,7 +106,13 @@ BEGIN
  RETURN NEW;
 END $f$;
 REVOKE ALL ON FUNCTION hoop_dm_private.enqueue_dm2_notice() FROM PUBLIC,anon,authenticated,service_role;
-CREATE TRIGGER enqueue_dm2_notice AFTER INSERT ON hoop_dm_private.messages FOR EACH ROW EXECUTE FUNCTION hoop_dm_private.enqueue_dm2_notice();
+-- Both signed send RPCs insert the message before atomically clearing the
+-- recipient's former declined_at for a fresh starter send. Inspect the final
+-- committed-in-transaction request state, not the transient pre-clear row.
+-- No notice survives rollback; the same signed actor, active session, MFA and
+-- complete recipient/source checks still run when the constraint is evaluated.
+CREATE CONSTRAINT TRIGGER enqueue_dm2_notice AFTER INSERT ON hoop_dm_private.messages
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hoop_dm_private.enqueue_dm2_notice();
 -- Existing notice owner FK and source visibility protect stale rows; exact disposal
 -- must be reviewed as part of D5/V9/retention prior to activation. No raw deletion here.
 -- No live enable, no push queue changes, no real provider traffic.

@@ -41,7 +41,7 @@ export function CourtPress({children, onPress, onPressIn, onPressOut, disabled, 
       else{pressScale.set(1);pressOpacity.set(1);}
       onPressOut?.(event);
     }}
-    onPress={onPress ? event=>{haptic("tab");onPress(event);} : undefined}>
+    onPress={onPress ? event=>{if(disabled)return;haptic("tab");onPress(event);} : undefined}>
     <Animated.View pointerEvents="none" style={[{alignItems:"center",justifyContent:"center"},animated]}>{children}</Animated.View>
   </Pressable>;
 }

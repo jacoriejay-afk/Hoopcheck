@@ -10,6 +10,7 @@ test("the shared instant pressable drives feedback from press-in shared values",
   assert.match(source, /pressScale\.set\(withTiming\(scale, \{ duration: motion\.pressFeedback/);
   assert.match(source, /pressScale\.set\(withSpring\(1, motion\.spring\)\)/);
   assert.match(source, /useMotionSetting\(\)/);
+  assert.match(source,/if \(!reduced && !disabled\) \{/);
   assert.match(source, /pressOpacity\.set\(reduced \? pressedOpacity : withTiming\(pressedOpacity/);
   const feed=read("../app/feed.tsx");
   assert.match(feed, /<InstantPressable key=\{value\} testID=\{`feed-tab-\$\{value\}`\} hapticKind="tab"/);
@@ -27,6 +28,7 @@ test("court press feedback no longer waits for a press-state re-render", () => {
   assert.match(source, /pressScale\.set\(withTiming\(motion\.tabIconPress/);
   assert.doesNotMatch(source, /\(\{pressed\}\)=>/);
   assert.doesNotMatch(source, /transitionProperty/);
+  assert.match(source,/onPress=\{onPress \? event=>\{if\(disabled\)return;haptic\("tab"\);onPress\(event\);\}/);
 });
 
 test("the check primitive paints optimistically before connectivity and commit", () => {

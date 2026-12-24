@@ -28,12 +28,12 @@ test("HoopChat starts with inbox and requires explicit, mode-scoped thread selec
 });
 test("Home sections have bounded waits and preserve caller identity checks", () => {
   const home = read("../components/HomeCourtside.tsx");
-  assert.match(home, /withHoopChatDeadline\(\(\) => supabase\.auth\.getSession\(\), 5000\)/);
+  assert.match(home, /readHome\(\(\) => supabase\.auth\.getSession\(\), 5000\)/);
   assert.match(home, /async function loadSection/); assert.match(home, /loadSection\("teams"/); assert.match(home, /loadSection\("games"/); assert.match(home, /loadSection\("posts"/);
-  assert.match(home, /withHoopChatDeadline\(\(\) => readBasketballSide/);
-  assert.match(home, /withHoopChatDeadline\(signal=>readHomeFeedPreview\(supabase,verifiedOwner,new Date\(\),signal\),7000,child\)/);
-  assert.match(home, /controller\.signal\.addEventListener\("abort",abort,\{once:true\}\)/);
-  assert.match(home, /controller\.signal\.removeEventListener\("abort",abort\)/);
+  assert.match(home, /readHome\(signal => readBasketballSide/);
+  assert.match(home, /readHome\(signal=>readHomeFeedPreview\(supabase,verifiedOwner,new Date\(\),signal\),7000\)/);
+  assert.match(home, /scopedReadDeadline\(task,controller.signal,ms\)/);
+  assert.match(home, /if \(!screenActive\) return/);
   assert.match(home, /if \(after\.error \|\| after\.data\.session\?\.user\.id !== uid \|\| after\.data\.session\?\.access_token !== token\) \{\s*setSnapshot\(null\);\s*controller\.abort\(\);\s*throw Error\("Home could not be verified"\)/);
   assert.match(home, /snapshot\?\.scope===scope/);
   assert.match(home, /current\?\.scope === scope \? current : empty/); assert.match(home, /after\.data\.session\?\.access_token !== token/); assert.match(home, /if \(controller\.signal\.aborted\) throw Error/);
@@ -77,7 +77,10 @@ test("HoopGroups resets local state across account changes and scopes private ch
   assert.match(groups, /if\(controller\.signal\.aborted\)throw Error\("Channel read canceled"\)/);
   assert.match(groups, /const draftOwner=member&&channel&&roleCanPost\?userId:undefined/);
   assert.match(groups, /useNativeDraft\("hoopgroups:draft:"\+\(channel\?\.id\?\?""\),draftOwner\)/);
-  assert.match(groups, /if\(alive\)setPostSnapshot\(\{channelId:channel!\.id,posts:/);assert.match(groups, /filter\(post=>!blocked\.has\(post\.author_id\)\)/);
+  assert.match(groups, /if\(!alive\|\|controller\.signal\.aborted\|\|current!==token\)throw Error\("Session changed\. Refresh the channel\."\);[\s\S]*?if\(alive\)setPostSnapshot\(\{channelId:channel!\.id,activity:null,posts:/);assert.match(groups, /filter\(post=>!blocked\.has\(post\.author_id\)\)/);
+  assert.match(groups, /return !signal\.aborted&&await safetyToken\(\)===token\?value:null;/);
+  assert.match(groups, /setPostSnapshot\(previous=>previous\?\.channelId===channel!\.id\?\{\.\.\.previous,activity:value\}:previous\)/);
+  assert.match(groups, /return\(\)=>\{alive=false;activityRefresh\.dispose\(\)/);
   assert.match(groups, /const managing=editing&&editingGroupId===selected\?\.id/);
   assert.match(groups, /if\(!selected \|\| !managing \|\| !userId/);
   const join = groups.slice(groups.indexOf("async function join()"), groups.indexOf("async function createGroup()"));
