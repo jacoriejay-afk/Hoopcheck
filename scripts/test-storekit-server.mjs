@@ -302,7 +302,7 @@ test('held billing routes preserve owner-bound private responses and fail closed
  for(const config of [{enabled:false,environment:null},null,{enabled:"false",environment:null},{enabled:true,environment:null},{enabled:true,environment:"invalid"}]){
   const row={plan:'premium',status:'active',access_status:'premium',current_period_end:'2099-01-01T00:00:00Z',cancel_at_period_end:false,billing_interval:'year',provider:'stripe'};
   const f=fixture({tables:{apple_billing_config:config,membership_entitlements:{...row,stripe_subscription_id:'PRIVATE'}}});
-  const actualMembership=compile('../lib/server/apple/membership.ts',name=>name==='server-only'?{}:name==='../../billing/membership'?parser:name==='./proofs'?proofs:name==='./service'?service:require(name));
+  const actualMembership=compile('../lib/server/apple/membership.ts',name=>name==='server-only'?{}:name==='../../billing/membership'?parser:name==='./proofs'?proofs:name==='./service'?service:name==='./review-admission'?reviewAdmission:require(name));
   const requestModes=[];
   const routeService={...service,appleRequest:async(request,requireEmail=true)=>{requestModes.push(requireEmail);assert.equal(new URL(request.url).searchParams.get('user'),other);return{scoped:f.db,db:f.db,user:{id:owner}};}};
   const imports=name=>name.endsWith('/apple/service')?routeService:name.endsWith('/apple/membership')?actualMembership:name.endsWith('/apple/http')?http:(()=>{throw Error(name);})();

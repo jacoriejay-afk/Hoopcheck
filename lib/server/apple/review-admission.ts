@@ -2,7 +2,7 @@ import { createAppleReviewContext, readReviewSession, type ReviewContext, type R
 
 type ReviewAdmission = Readonly<{ context: ReviewContext; owner: string; expiresAt: number }>;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const reviewPaths = new Set(["/api/mobile/purchases/config","/api/mobile/purchases/intent","/api/mobile/purchases/sync","/api/membership"]);
+const reviewPaths = new Set(["/api/mobile/purchases/config","/api/mobile/purchases/intent","/api/mobile/purchases/sync","/api/membership","/api/mobile/bootstrap"]);
 const MAX_REVIEW_DURATION = 14 * 24 * 60 * 60 * 1000;
 const deny = (): never => { throw Error("The isolated review account is unavailable."); };
 

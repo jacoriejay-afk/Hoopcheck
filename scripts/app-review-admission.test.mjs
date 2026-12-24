@@ -66,9 +66,9 @@ test('API URL builder and persistent namespace cannot silently re-point to produ
   assert.notEqual(core.reviewStorageKey(context,'auth-token'),'auth-token');
   for(const value of ['../account','token:user','a b'])assert.throws(()=>core.reviewStorageKey(context,value));
 });
-test('review account admission is limited to actual Apple/membership routes and same owner/session after verification',()=>{
+test('review account admission is limited to actual Apple/membership/bootstrap routes and same owner/session after verification',()=>{
   const a=admission.reviewAdmission(config,now);
-  for(const path of ['/api/mobile/purchases/config','/api/mobile/purchases/intent','/api/mobile/purchases/sync','/api/membership']){
+  for(const path of ['/api/mobile/purchases/config','/api/mobile/purchases/intent','/api/mobile/purchases/sync','/api/membership','/api/mobile/bootstrap']){
     const anchor=admission.reviewRequestSession(a,api+path,jwt(),now);
     assert.doesNotThrow(()=>admission.confirmReviewRequest(a,anchor,owner,jwt(),now));
     assert.throws(()=>admission.confirmReviewRequest(a,anchor,other,jwt(),now));

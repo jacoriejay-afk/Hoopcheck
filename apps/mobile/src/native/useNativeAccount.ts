@@ -1,3 +1,5 @@
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
+import { readReviewSession } from "../../../../lib/auth/apple-review-context";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { randomUUID } from "expo-crypto";
 import { fetch as accountFetch } from "expo/fetch";
@@ -12,7 +14,8 @@ import { awaitAbortable } from "./awaitAbortable";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core";
 import { requestNativeAccount, loadNativeAccountForSession, NativeAccountEndpointUnavailable, NativeAccountEndpointError, type NativeAccount, type BootstrapStage, type RecordBootstrapStage, type ResponseOriginFailure } from "./accountClient";
 const focusFreshnessMs = 15_000;
-const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
+const runtime = nativeEnvironment();
+const origin = runtime.apiOrigin?.trim() || "https://hoopcheck.online";
 function useAccountRequest() {
   const [account, setAccount] = useState<NativeAccount | null>(null);
   const [loading, setLoading] = useState(true);
@@ -123,7 +126,10 @@ function useAccountRequest() {
           controller.signal,
           () => readAccount(() => supabase.auth.getSession()),
           () => readAccount(() => supabase.auth.refreshSession()),
-          token => readAccount(() => requestNativeAccount(origin, token, controller.signal, accountFetch, recordStage, ref => serverReferences.push(ref), reason => { originFailure = reason; }), 15000),
+          token => readAccount(() => {
+            if(runtime.review && readReviewSession(runtime.review,token).owner!==owner)throw Error("Review account changed.");
+            return requestNativeAccount(origin, token, controller.signal, accountFetch, recordStage, ref => serverReferences.push(ref), reason => { originFailure = reason; });
+          }, 15000),
           recordStage,
         );
         verified = true;

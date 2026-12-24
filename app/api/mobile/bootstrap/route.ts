@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
+import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest } from "../../../../lib/server/apple/review-admission";
 export const dynamic = "force-dynamic";
 // Leave room for the native client's 15-second deadline and final session read.
 const REQUIRED_READ_LIMIT_MS = 9_000;
@@ -94,6 +96,16 @@ export async function GET(request: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
   if (!url || !key) return failure(reference, "configuration", "ACCOUNT_SERVICE_UNAVAILABLE", 503);
+  let review:ReturnType<typeof reviewAdmission>;
+  let reviewAnchor:ReturnType<typeof reviewRequestSession>|null=null;
+  try {
+    review=reviewAdmission(process.env);
+    if(review) {
+      // No foreign issuer, owner or alternate API host can reach Auth.
+      reviewAnchor=reviewRequestSession(review,request.url,match[1]);
+      if(url!==review.context.database && url!==review.context.database+"/")throw Error("Wrong review database");
+    }
+  } catch { return failure(reference,"review-admission","AUTH_INVALID",403); }
   const controller = new AbortController();
   const cancel = () => controller.abort();
   request.signal.addEventListener("abort", cancel, { once: true });
@@ -145,15 +157,28 @@ export async function GET(request: Request) {
         ...safeAuthErrorDiagnostics(authError),
       });
     }
+    if(review && reviewAnchor) {
+      stage="review-session-verification";
+      try {
+        confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
+        if(!auth.user.email_confirmed_at || auth.user.is_anonymous===true ||
+            assuranceForVerifiedUser(match[1],auth.user).required) throw Error("Review account unverified");
+        const active=await Promise.race([scoped.rpc("confirm_active_account_session"),requiredDeadline]);
+        if(active.error || active.data!==true || controller.signal.aborted) throw Error("Review session unavailable");
+        const billing=await Promise.race([scoped.from("apple_billing_config").select("enabled,environment").eq("singleton",true).maybeSingle(),requiredDeadline]);
+        if(billing.error || billing.data?.enabled!==true || billing.data.environment!=="Sandbox")throw Error("Review billing environment unavailable");
+        confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
+      } catch { return failure(reference,"review-session","AUTH_INVALID",403); }
+    }
     stage = "entitlement-reads-timeout";
     // Both gates need the same verified owner's profile in this request.
     // Reuse that scoped read; neither account status nor workspace access is cached.
     const profileRead = Promise.resolve(scoped.from("profiles").select("account_type,display_name,player_verified,moderation_status").eq("id", auth.user.id).maybeSingle());
-    const workspaceRead = mobileWorkspaceAccess(scoped, match[1], auth.user, profileRead, controller.signal)
+    const workspaceRead = review ? Promise.resolve(deniedWorkspaces) : mobileWorkspaceAccess(scoped, match[1], auth.user, profileRead, controller.signal)
       .catch(() => deniedWorkspaces);
     const [profile, subscription, role] = await Promise.race([Promise.all([
       profileRead,
-      scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
+      scoped.from("membership_entitlements").select(review?"plan,status,access_status,current_period_end,provider":"plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
       scoped.rpc("get_current_user_admin_role"),
     ]), requiredDeadline]);
     clearTimeout(timer);
@@ -168,6 +193,14 @@ export async function GET(request: Request) {
     if (subscription.error) return failure(reference, "membership-query", "ACCOUNT_ENTITLEMENTS_UNAVAILABLE", 503, subscription.error.code);
     if (role.error) return failure(reference, "role-query", "ACCOUNT_ROLE_UNAVAILABLE", 503, role.error.code);
     if (!profile.data) return failure(reference, "profile-missing", "ACCOUNT_PROFILE_MISSING", 409);
+    if(review && reviewAnchor) {
+      // Reviewer must be an ordinary account. No admin/ambassador workspace
+      // privilege or fabricated paid tier is available in the isolated entry.
+      try {
+        confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
+        if(role.data!==null || ["suspended","banned","removed"].includes(profile.data.moderation_status||"") || (subscription.data && (!("provider" in subscription.data) || subscription.data.provider!=="apple")))throw Error("Review account restricted");
+      } catch { return failure(reference,"review-entitlements","AUTH_INVALID",403); }
+    }
     const entitlements = getHoopCheckEntitlements({ accountType: profile.data.account_type, subscription: subscription.data, isAdmin: role.data === "admin", playerVerified: profile.data.player_verified === true });
     const workspaces = await workspaceWithinGrace(workspaceRead, controller, () => {
       console.warn("[mobile-bootstrap]", JSON.stringify({ reference, stage: "workspace-timeout", code: "WORKSPACE_GRANTS_UNAVAILABLE" }));

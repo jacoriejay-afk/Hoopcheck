@@ -1,10 +1,11 @@
+import { nativeEnvironment } from "./runtimeEnvironment.ts";
 import "react-native-url-polyfill/auto";
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { sessionIdOf } from "../../../../lib/auth/mfa-core";
 import { COMMENT_ATTACHMENT_RECEIPT_KEY, createCommentAttachmentReceiptStore } from "../../../../lib/social/comment-attachment-receipts";
 import { AppState, Platform } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as SecureStore from "expo-secure-store";
+import AsyncStorage from "./scopedAsyncStorage";
+import * as SecureStore from "./scopedSecureStore";
 import { createClient, processLock } from "@supabase/supabase-js";
 import { createAuthIntents, browserAuthIntentStore, browserAuthActionLock, guardAuthResponses, bindAuthIntents } from "../../../../lib/auth/auth-intents";
 import { serializeAuthStorage } from "../../../../lib/auth/serialized-storage";
@@ -12,8 +13,8 @@ import { validateSupabaseUrl } from "./supabase-url";
 import { readWithDeadline } from "../native/readDeadline";
 import { createForegroundAuthStorage } from "./foregroundAuthStorage";
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const supabaseUrl = nativeEnvironment().supabaseUrl;
+const supabaseKey = nativeEnvironment().supabaseKey;
 
 const projectUrl = supabaseUrl?.trim();
 const publishableKey = supabaseKey?.trim();
