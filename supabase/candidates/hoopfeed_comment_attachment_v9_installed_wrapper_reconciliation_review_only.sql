@@ -1,10 +1,15 @@
--- REVIEW ONLY, always rollback. Reconcile the exact already-installed pre-#1734
+-- REVIEW ONLY. Reconcile the exact already-installed pre-#1734
 -- wrapper with the reviewed #1734 source. Not part of the fresh-install chain.
 -- No grants, V9 flag changes, scheduler changes, jobs or export data changes.
--- Never execute against hosted data before approved isolated signed acceptance.
+-- This dormant definition correction is not V9 admission. No hosted execution
+-- authorized by this source. Rehearsal: replace terminal COMMIT with ROLLBACK.
+-- The separate exact current deployment review must precede any installation.
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='15s';
+SET LOCAL search_path='';
+-- Hold the existing two policy rows against concurrent gate changes.
+LOCK TABLE hoopcheck_export_private.policy,hoopcheck_export_private.comment_v9_worker_policy IN SHARE MODE;
 DO $guard$
 BEGIN
  IF NOT EXISTS (
@@ -15,6 +20,30 @@ BEGIN
    AND p.proconfig=ARRAY['search_path=""']
    AND p.proacl=ARRAY['postgres=X/postgres'::aclitem]
  ) THEN RAISE EXCEPTION 'Exact held pre-1734 V9 wrapper required'; END IF;
+
+ -- Pin the exact currently installed dependency bodies and the active V5
+ -- entry points. There must not be an alternate function calling this held
+ -- wrapper, or an effective client/service execution grant.
+ IF EXISTS (
+  SELECT 1 FROM (VALUES
+   ('hoopcheck_export_private.verified_owner()','3eebcb373696fc7e202bad329c647d68'),
+   ('hoopcheck_export_private.owner_action(text,uuid,bigint)','81485c8022914260ed76c429b8cd5af1'),
+   ('hoopcheck_export_private.comment_v9_owner_action(text,uuid,bigint)','6d816686de99ce5202c8f148c88a1c20'),
+   ('public.account_export_job(text,uuid,bigint)','822550b4020f83483bc780fe041bd401'),
+   ('public.run_account_export_worker()','331d590b8d2f1a09b730acc77af018e5')
+  ) AS e(signature,body_md5)
+  LEFT JOIN pg_catalog.pg_proc p ON p.oid=pg_catalog.to_regprocedure(e.signature)
+  WHERE pg_catalog.md5(p.prosrc) IS DISTINCT FROM e.body_md5
+ ) THEN RAISE EXCEPTION 'Unreviewed export dependency drift'; END IF;
+ IF EXISTS (
+  SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+  WHERE p.prokind IN ('f','p') AND n.nspname NOT IN ('pg_catalog','information_schema')
+   AND p.oid<>pg_catalog.to_regprocedure('public.account_export_job_v9(text,uuid,bigint,text)')
+   AND p.prosrc ILIKE '%account_export_job_v9%'
+ ) THEN RAISE EXCEPTION 'Unexpected held V9 wrapper caller'; END IF;
+ IF EXISTS (SELECT 1 FROM (VALUES ('anon'),('authenticated'),('service_role')) roles(role_name)
+  WHERE pg_catalog.has_function_privilege(roles.role_name,'public.account_export_job_v9(text,uuid,bigint,text)','EXECUTE'))
+ THEN RAISE EXCEPTION 'Unexpected held V9 wrapper access'; END IF;
  IF NOT EXISTS (SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v5-comment-checks')
  OR NOT EXISTS (SELECT 1 FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton AND NOT enabled)
  THEN RAISE EXCEPTION 'Existing V5 active, V9 dark required'; END IF;
@@ -60,5 +89,32 @@ BEGIN
    AND p.proconfig=ARRAY['search_path=""']
    AND p.proacl=ARRAY['postgres=X/postgres'::aclitem]
  ) THEN RAISE EXCEPTION 'V9 wrapper readback mismatch'; END IF;
+
+ -- Pin the exact currently installed dependency bodies and the active V5
+ -- entry points. There must not be an alternate function calling this held
+ -- wrapper, or an effective client/service execution grant.
+ IF EXISTS (
+  SELECT 1 FROM (VALUES
+   ('hoopcheck_export_private.verified_owner()','3eebcb373696fc7e202bad329c647d68'),
+   ('hoopcheck_export_private.owner_action(text,uuid,bigint)','81485c8022914260ed76c429b8cd5af1'),
+   ('hoopcheck_export_private.comment_v9_owner_action(text,uuid,bigint)','6d816686de99ce5202c8f148c88a1c20'),
+   ('public.account_export_job(text,uuid,bigint)','822550b4020f83483bc780fe041bd401'),
+   ('public.run_account_export_worker()','331d590b8d2f1a09b730acc77af018e5')
+  ) AS e(signature,body_md5)
+  LEFT JOIN pg_catalog.pg_proc p ON p.oid=pg_catalog.to_regprocedure(e.signature)
+  WHERE pg_catalog.md5(p.prosrc) IS DISTINCT FROM e.body_md5
+ ) THEN RAISE EXCEPTION 'Unreviewed export dependency drift'; END IF;
+ IF EXISTS (
+  SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+  WHERE p.prokind IN ('f','p') AND n.nspname NOT IN ('pg_catalog','information_schema')
+   AND p.oid<>pg_catalog.to_regprocedure('public.account_export_job_v9(text,uuid,bigint,text)')
+   AND p.prosrc ILIKE '%account_export_job_v9%'
+ ) THEN RAISE EXCEPTION 'Unexpected held V9 wrapper caller'; END IF;
+ IF EXISTS (SELECT 1 FROM (VALUES ('anon'),('authenticated'),('service_role')) roles(role_name)
+  WHERE pg_catalog.has_function_privilege(roles.role_name,'public.account_export_job_v9(text,uuid,bigint,text)','EXECUTE'))
+ THEN RAISE EXCEPTION 'Unexpected held V9 wrapper access'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v5-comment-checks')
+ OR NOT EXISTS (SELECT 1 FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton AND NOT enabled)
+ THEN RAISE EXCEPTION 'Existing V5 active, V9 dark required'; END IF;
 END $readback$;
-ROLLBACK;
+COMMIT;

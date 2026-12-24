@@ -4,7 +4,7 @@ import {preflight,productionOrigin} from "./check-reviewed-reel-production-pilot
 const env={HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED:"true",NEXT_PUBLIC_SUPABASE_URL:productionOrigin,
  SUPABASE_SERVICE_ROLE_KEY:"fixture-service",MUX_TOKEN_ID:"fixture-id",MUX_TOKEN_SECRET:"fixture-secret",
  HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID:"fixture-prod",HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME:"HoopCheck Production"};
-const data={organization_name:"HoopCheck",environment_id:"fixture-prod",environment_name:"HoopCheck Production",environment_type:"production",permissions:["video:read","video:write"]};
+const data={organization_name:"HoopCheck",environment_id:"fixture-prod",environment_name:"HoopCheck Production",environment_type:"production",permissions:["video:read","video:write","robots:read","robots:write"]};
 const fixture=(overrides={})=>{
  const calls=[];
  const args={env:{...env,...overrides.env},request:async(url,init)=>{
@@ -16,7 +16,7 @@ const fixture=(overrides={})=>{
  }};
  return {args,calls};
 };
-test("read-only production preflight confirms only Mux identity, private source bucket and empty catalog",async()=>{
+test("read-only production preflight confirms only Mux identity + Video and Robots scope, private source bucket and empty catalog",async()=>{
  const {args,calls}=fixture();
  assert.equal(await preflight(args),"preflight_ok_no_media_processed");
  assert.deepEqual(calls,[["mux","https://api.mux.com/system/v1/whoami","GET"],["supabase",productionOrigin],["bucket","hoopfeed-private-videos"],["rpc","read_durable_reel_catalog"]]);
@@ -27,7 +27,7 @@ test("unapproved, isolated, or incompletely configured preflight never reaches a
  }
 });
 test("test, wrong-organization, wrong-environment, read-only or redirected Mux credentials never reach Supabase",async()=>{
- for(const overrides of [{identity:{environment_type:"development"}},{identity:{environment_id:"different"}},{identity:{organization_name:"Other"}},{identity:{permissions:["video:read"]}},{response:{redirected:true}}]){
+ for(const overrides of [{identity:{environment_type:"development"}},{identity:{environment_id:"different"}},{identity:{organization_name:"Other"}},{identity:{permissions:["video:read"]}},{identity:{permissions:["video:read","video:write"]}},{identity:{permissions:["video:read","video:write","robots:read"]}},{response:{redirected:true}}]){
   const {args,calls}=fixture(overrides);await assert.rejects(preflight(args));assert.equal(calls.length,1);
  }
 });

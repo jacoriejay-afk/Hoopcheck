@@ -44,10 +44,22 @@ test("provider moderation requests bounded samples and deletion on flag; held ho
  const p=createReviewedReelProvider({env,fetcher:async(url,opts)=>{
   calls++;assert.equal(url,"https://api.mux.com/robots/v1/jobs/moderate");assert.equal(opts.method,"POST");assert.equal(opts.redirect,"error");
   const {parameters}=JSON.parse(opts.body);
-  assert.equal(parameters.asset_id,"asset_fixture");assert.equal(parameters.on_flagged.action,"delete_playback_ids");assert.equal(parameters.max_samples,13);
+  assert.equal(parameters.asset_id,"asset_fixture");assert.equal(parameters.on_flagged.action,"delete_playback_ids");assert.equal(parameters.max_samples,13);assert.equal(parameters.sampling_interval,5);assert.equal(parameters.include_transcript,true);
   return Response.json({data:{id:"moderation_fixture",workflow:"moderate",status:"pending",parameters}});
  }});
  assert.equal(await p.moderate("asset_fixture"),"moderation_fixture");assert.equal(calls,1);
+});
+
+test("mismatched moderation request receipt holds, never accepts weaker or higher-sample settings",async()=>{
+ const env={HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",MUX_TOKEN_ID:"fixture",MUX_TOKEN_SECRET:"fixture"};
+ for(const override of [{max_samples:14},{max_samples:1},{sampling_interval:10},{include_transcript:false}]){
+  let calls=0;
+  const provider=createReviewedReelProvider({env,fetcher:async(url,init)=>{
+   calls++;const {parameters}=JSON.parse(init.body);return Response.json({data:{id:"moderation_fixture",workflow:"moderate",status:"pending",parameters:{...parameters,...override}}});
+  }});
+  await assert.rejects(provider.moderate("asset_fixture"));
+  assert.equal(calls,1);
+ }
 });
 
 test("explicit resume recovers local download failure with original lease and no extra claim",async()=>{
