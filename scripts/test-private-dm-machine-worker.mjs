@@ -11,7 +11,7 @@ function harness(kind="photo",rendition=false){
  const {privateKey,publicKey}=generateKeyPairSync("ed25519");
  const approval={scope:"private-dm-local",policy_sha256:"a".repeat(64),model_sha256:"b".repeat(64),
  public_key_pem:publicKey.export({type:"spki",format:"pem"}),public_key_sha256:h(publicKey.export({type:"spki",format:"der"}))};
- const claim={state:"claimed",attachment_id:id(1),scan_id:id(2),owner_id:id(3),kind,
+ const claim={state:"claimed",evidence_contract:"immutable-dm-v2",attachment_id:id(1),scan_id:id(2),owner_id:id(3),kind,
  storage_path:id(4)+"/"+id(3)+"/"+id(1)+"/media.bin",source_id:id(5),source_version:"version-a",
  rendition_path:rendition?id(4)+"/"+id(3)+"/"+id(1)+"/rendition.bin":null,rendition_id:rendition?id(6):null,
  rendition_version:rendition?"version-b":null,size_bytes:4,expires_at:new Date(clock+300000).toISOString()};
@@ -99,7 +99,7 @@ test("isolated transport refuses every other project and defaults off",async()=>
 test("isolated transport reads effective role for every exact claim and finish",async()=>{
  const calls=[],dbFactory=opts=>{assert.equal(opts.ssl,"verify-full");return {
   begin:async fn=>fn({unsafe:async(q,params)=>{
-   calls.push([q,params]);if(q.startsWith("SELECT current_user"))return [{effective_role:"hoopcheck_dm_machine_moderator"}];
+   calls.push([q,params]);if(q.startsWith("SELECT current_user"))return [{effective_role:"hoopcheck_dm_immutable_moderator"}];
    if(q.includes("claim_dm_media_scan"))return [{claim:{state:"held"}}];
    if(q.includes("finish_dm_media_scan"))return [{finished:true}];
    return [];
@@ -109,7 +109,7 @@ test("isolated transport reads effective role for every exact claim and finish",
  assert.deepEqual(await t.claim(id(1)),{state:"held"});
  assert.equal(await t.finish({attachment_id:id(1),scan_id:id(2),decision:"held",evidence_sha256:"a".repeat(64)}),true);
  assert.equal(calls.filter(c=>c[0].startsWith("SELECT current_user")).length,2);
- assert.deepEqual(calls.at(-1)[1],[id(1),id(2),"a".repeat(64),"held"]);
+ assert.deepEqual(calls.at(-1)[1],[id(1),id(2),"a".repeat(64),"held","immutable-dm-v2"]);
 });
 test("wrong effective role blocks RPC before data access",async()=>{
  let invoked=false;
@@ -118,3 +118,5 @@ test("wrong effective role blocks RPC before data access",async()=>{
  if(q.includes("claim_dm_media_scan"))invoked=true;return []}}),end:async()=>{}})});
  await assert.rejects(t.claim(id(1)));assert.equal(invoked,false);
 });
+
+test("legacy claim without immutable contract never reaches private reader or classifier",async()=>{const t=harness();delete t.claim.evidence_contract;assert.equal(await t.run(),"held");assert.equal(t.logs.reads,0);assert.equal(t.logs.classify,0);assert.equal(t.logs.finish.length,0);});

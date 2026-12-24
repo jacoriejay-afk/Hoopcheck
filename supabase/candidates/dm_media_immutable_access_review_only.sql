@@ -108,11 +108,23 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $f$
  OR (a.rendition_path IS NOT NULL AND EXISTS(SELECT FROM hoop_dm_private.capture_media_object(a.rendition_path,a.sender_id,a.kind,NULL) r WHERE (r.object_id,r.object_version)=(s.rendition_id,s.rendition_version)))))
 $f$;
 
+-- The merged legacy #1805 CLI uses ordinary path reads and an unapproved public API.
+-- Keep its DB contract permanently inert on this candidate, even if its flag is stale.
 CREATE OR REPLACE FUNCTION hoop_dm_private.claim_dm_media_scan(p_attachment_id uuid)
+ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' AS $f$
+ SELECT jsonb_build_object('state','disabled')
+$f$;
+CREATE OR REPLACE FUNCTION hoop_dm_private.finish_dm_media_scan(p_attachment_id uuid,p_scan_id uuid,p_evidence_sha256 text,p_decision text)
+ RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $f$ SELECT false $f$;
+REVOKE ALL ON FUNCTION hoop_dm_private.claim_dm_media_scan(uuid),hoop_dm_private.finish_dm_media_scan(uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role,hoopcheck_dm_machine_moderator;
+CREATE ROLE hoopcheck_dm_immutable_moderator NOLOGIN NOINHERIT;
+GRANT USAGE ON SCHEMA hoop_dm_private TO hoopcheck_dm_immutable_moderator;
+
+CREATE FUNCTION hoop_dm_private.claim_dm_media_scan_v2(p_attachment_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE att hoop_dm_private.message_attachments;s hoop_dm_private.machine_scans;src record;rend record;rid uuid;rv text;now_at timestamptz;
 BEGIN
- IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_dm_machine_moderator' THEN RETURN NULL; END IF;
+ IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_dm_immutable_moderator' THEN RETURN NULL; END IF;
  PERFORM FROM hoop_dm_private.machine_config WHERE singleton AND enabled FOR SHARE;
  IF NOT FOUND THEN RETURN jsonb_build_object('state','disabled'); END IF;
  SELECT * INTO att FROM hoop_dm_private.message_attachments WHERE id=p_attachment_id AND moderation_state='pending' FOR UPDATE;
@@ -134,21 +146,22 @@ BEGIN
  VALUES(att.id,att.storage_path,src.object_id,src.object_version,rid,rv,now_at,now_at+interval '5 minutes')
  ON CONFLICT (attachment_id) DO NOTHING RETURNING * INTO s;
  IF NOT FOUND THEN RETURN jsonb_build_object('state','held'); END IF;
- RETURN jsonb_build_object('state','claimed','attachment_id',att.id,'scan_id',s.scan_id,'kind',att.kind,'owner_id',att.sender_id,
+ RETURN jsonb_build_object('state','claimed','evidence_contract','immutable-dm-v2','attachment_id',att.id,'scan_id',s.scan_id,'kind',att.kind,'owner_id',att.sender_id,
  'storage_path',att.storage_path,'source_id',s.source_id,'source_version',s.source_version,
  'rendition_path',att.rendition_path,'rendition_id',s.rendition_id,'rendition_version',s.rendition_version,
  'size_bytes',att.size_bytes,'duration_seconds',att.duration_seconds,'expires_at',s.expires_at);
 END $f$;
 
--- Preserve the machine-role-only signature; exact bound object identities and
--- the existing classifier evidence hash are mandatory. No worker or verdict
+-- The v2 machine-role-only signature refuses stale legacy finish calls.
+-- Exact bound object identities and the verified classifier receipt hash are mandatory. No worker or verdict
 -- fabrication is introduced here. Any actual classifier must cover both source
 -- and rendition and bind their byte digests into its evidence document.
-CREATE OR REPLACE FUNCTION hoop_dm_private.finish_dm_media_scan(p_attachment_id uuid,p_scan_id uuid,p_evidence_sha256 text,p_decision text)
+CREATE FUNCTION hoop_dm_private.finish_dm_media_scan_v2(p_attachment_id uuid,p_scan_id uuid,p_evidence_sha256 text,p_decision text,p_contract text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE s hoop_dm_private.machine_scans;att hoop_dm_private.message_attachments;
 BEGIN
- IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_dm_machine_moderator'
+ IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_dm_immutable_moderator'
+ OR p_contract IS DISTINCT FROM 'immutable-dm-v2'
  OR p_evidence_sha256 IS NULL OR p_evidence_sha256 !~ '^[a-f0-9]{64}$'
  OR p_decision IS NULL OR p_decision NOT IN('clean','held','rejected') THEN RETURN false; END IF;
  PERFORM FROM hoop_dm_private.machine_config WHERE singleton AND enabled FOR SHARE;
@@ -167,6 +180,10 @@ BEGIN
  UPDATE hoop_dm_private.message_attachments SET moderation_state=p_decision WHERE id=p_attachment_id;
  RETURN true;
 END $f$;
+
+REVOKE ALL ON FUNCTION hoop_dm_private.claim_dm_media_scan_v2(uuid),hoop_dm_private.finish_dm_media_scan_v2(uuid,uuid,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role,hoopcheck_dm_machine_moderator;
+GRANT EXECUTE ON FUNCTION hoop_dm_private.claim_dm_media_scan_v2(uuid),hoop_dm_private.finish_dm_media_scan_v2(uuid,uuid,text,text,text) TO hoopcheck_dm_immutable_moderator;
 
 CREATE OR REPLACE FUNCTION hoop_dm_private.media_read_ok(p_name text)
 RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $f$
