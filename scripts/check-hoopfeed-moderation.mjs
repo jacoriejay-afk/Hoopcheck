@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { compileFunction } from 'node:vm';
@@ -85,6 +86,7 @@ function fixture(secondResult, failure = null, options = {}) {
   const routeExports = {};
   loadRoute((id) => {
     if (screeningModules.has(id)) return screeningModules.get(id);
+    if(id === "node:crypto")return {createHash};
     if (id === 'next/server') return { NextResponse, after: task=>{assert.equal(typeof task,'function');if(options.schedulerThrows)throw Error('fixture scheduler failure');afterTasks.push(task);} };
     if (id === '@supabase/supabase-js') return { createClient: () => db };
     if (id.endsWith('/membership-tier')) return { getHoopCheckEntitlements: () => ({ canWriteHoopFeed: true }) };
@@ -264,6 +266,7 @@ test('quotes preserve source visibility and require moderated text and a live se
     const handler = {};
     loadRoute(id => {
       if (screeningModules.has(id)) return screeningModules.get(id);
+    if(id === "node:crypto")return {createHash};
       if(id === 'next/server') return {NextResponse, after:()=>assert.fail('quote must not schedule Story accounting')};
       if(id === '@supabase/supabase-js') return {createClient:(_,key)=>key === 'admin' ? admin : viewer};
       if(id.endsWith('/membership-tier')) return {getHoopCheckEntitlements:()=>({canWriteHoopFeed:true})};
@@ -295,4 +298,78 @@ test('recent-post screening outage fails closed before moderation or writes', as
   assert.equal((await response.json()).allowed,false);
   assert.deepEqual(events,[]);
   assert.deepEqual(rows,[]);
+});
+
+// Exercise the actual route with a mocked provider and two deliberately
+// distinct Supabase clients. The real crypto implementation, not a permissive
+// stub, binds the exact Unicode text and provider response.
+test('text comment receipt path uses same signed actor, actual clean provider digest, and no fallback on refusal',async()=>{
+ const actor='11111111-1111-4111-8111-111111111111',post='22222222-2222-4222-8222-222222222222',
+ claim='33333333-3333-4333-8333-333333333333',parent='44444444-4444-4444-8444-444444444444',comment='55555555-5555-4555-8555-555555555555';
+ const text='Great basket 🏀', textSha=createHash('sha256').update(text,'utf8').digest('hex');
+ const providerSha=createHash('sha256').update('modr-fixture\nomni-moderation-latest').digest('hex');
+ for(const scenario of ['approved','dark','claim-refused','flagged','missing-proof','record-refused','publish-unknown','foreign-source']){
+  const events=[];
+  const row={id:comment,post_id:post,author_id:actor,parent_id:parent,body:text,created_at:'2026-12-24T12:00:00Z'};
+  const viewer={
+   from(table){
+    assert.equal(table,'feed_posts');
+    const query={select:()=>query,eq:()=>query,or:()=>query,maybeSingle:async()=>({data:{id:post,post_kind:'discussion',shared_post_id:null,video_url:null}})};
+    return query;
+   },
+   rpc:async(name,args)=>{
+    if(name==='hoopfeed_begin_text_comment_moderation'){
+     events.push('signed-begin');assert.deepEqual(args,{p_post:post,p_parent:parent,p_text_sha:textSha});
+     return {data:scenario==='claim-refused'?null:claim,error:null};
+    }
+    assert.equal(name,'hoopfeed_publish_text_comment_receipt');events.push('signed-publish');assert.deepEqual(args,{p_claim:claim,p_text:text});
+    return {data:scenario==='publish-unknown'?null:scenario==='foreign-source'?{...row,author_id:post}:row,error:null};
+   }
+  };
+  const admin={
+   auth:{getUser:async token=>{assert.equal(token,'fixture-owner-bearer');return {data:{user:{id:actor,email_confirmed_at:'2026-11-27'}}};}},
+   rpc:async(name,args)=>{
+    assert.equal(name,'hoopfeed_record_text_comment_clean');events.push('service-record');
+    assert.deepEqual(args,{p_claim:claim,p_owner:actor,p_text_sha:textSha,p_provider_sha:providerSha});
+    return {data:scenario!=='record-refused',error:null};
+   },
+   from(table){
+    if(table==='feed_post_comments'){
+     const query={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:{id:parent}}),single:async()=>({data:row})};
+     return {...query,insert:(input)=>{events.push('legacy-insert');assert.deepEqual(input,{post_id:post,author_id:actor,body:text,parent_id:parent});return query;}};
+    }
+    const record=table==='profiles'?{account_type:'player',moderation_status:'active'}:{plan:'premium',status:'active'};
+    return {select:()=>({eq:()=>table==='admin_roles'?{data:[]}:{maybeSingle:async()=>({data:record})}})};
+   }
+  };
+  const handler={};
+  loadRoute(id=>{
+   if(screeningModules.has(id))return screeningModules.get(id);
+   if(id==='node:crypto')return {createHash};
+   if(id==='next/server')return {NextResponse,after:()=>assert.fail('text comment must not schedule Story accounting')};
+   if(id==='@supabase/supabase-js')return {createClient:(_,key,options)=>{if(key==='viewer'){assert.equal(options.global.headers.Authorization,'Bearer fixture-owner-bearer');return viewer;}assert.equal(key,'admin');return admin;}};
+   if(id.endsWith('/membership-tier'))return {getHoopCheckEntitlements:()=>({canWriteHoopFeed:true})};
+   if(id.endsWith('/auth/mfa-core'))return {assuranceForVerifiedUser:()=>({required:false})};
+   throw Error('Unexpected dependency '+id);
+  },handler,async(url,options)=>{
+   assert.equal(url,'https://api.openai.com/v1/moderations');events.push('provider');assert.deepEqual(JSON.parse(options.body).input,[{type:'text',text}]);
+   return Response.json({...(scenario==='missing-proof'?{}:{id:'modr-fixture',model:'omni-moderation-latest'}),results:[{flagged:scenario==='flagged'}]});
+  },{env:{NEXT_PUBLIC_SUPABASE_URL:'https://fixture.invalid',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'viewer',SUPABASE_SERVICE_ROLE_KEY:'admin',OPENAI_API_KEY:'fixture',HOOPCHECK_TEXT_COMMENT_RECEIPTS_ENABLED:scenario==='dark'?'false':'true'}});
+  const form=new FormData();form.set('kind','comment');form.set('post_id',post);form.set('parent_id',parent);form.set('text',text);
+  const response=await handler.POST(new Request('http://localhost/api/hoopfeed/moderate',{method:'POST',headers:{Authorization:'Bearer fixture-owner-bearer'},body:form}));
+  const result=await response.json();
+  assert.equal(result.allowed,['approved','dark'].includes(scenario),scenario);
+  if(scenario==='approved'||scenario==='dark')assert.deepEqual(result.comment,row);
+  const expected={
+   approved:['signed-begin','provider','service-record','signed-publish'],
+   dark:['provider','legacy-insert'],
+   'claim-refused':['signed-begin'],
+   flagged:['signed-begin','provider'],
+   'missing-proof':['signed-begin','provider'],
+   'record-refused':['signed-begin','provider','service-record'],
+   'publish-unknown':['signed-begin','provider','service-record','signed-publish'],
+   'foreign-source':['signed-begin','provider','service-record','signed-publish'],
+  };
+  assert.deepEqual(events,expected[scenario],scenario);
+ }
 });
