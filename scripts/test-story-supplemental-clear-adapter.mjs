@@ -131,3 +131,24 @@ test("existing claim/permit admission separates expiry from native identity and 
  assert.equal(await readExistingStoryClearAdmission({job:claim.job_id,permitId:id(8),now:()=>0,query}),null);
  assert.equal(await readExistingStoryClearAdmission({job:claim.job_id,permitId:permit,requested:21,now:()=>0,query}),null);
 });
+
+import {STORY_SUPPLEMENTAL_NATIVE_SQL as nativeSql} from "../lib/hoopfeed/story-supplemental-native-broker.mjs";
+import {bindStoryClearRoleStatement,validateStoryClearDbUrl,STORY_CLEAR_DB_LOGIN} from "./run-story-supplemental-clear-scan.mjs";
+test("dedicated isolated login refuses broad postgres and other hosts",()=>{
+ const ref="oibsppyngtbfaitlxlvl",host="db."+ref+".supabase.co";
+ assert.equal(validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+":fixture-only@"+host+"/postgres",ref).username,STORY_CLEAR_DB_LOGIN);
+ assert.throws(()=>validateStoryClearDbUrl("postgresql://postgres:fixture-only@"+host+"/postgres",ref));
+ assert.throws(()=>validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+":fixture-only@other.invalid/postgres",ref));
+ assert.throws(()=>validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+":fixture-only@db.ucbdceaieyenljcwlhnj.supabase.co/postgres","ucbdceaieyenljcwlhnj"));
+});
+test("clear routing cannot reach legacy claims/caption or unbound finish",()=>{
+ const pin={permit_id:id(777),source_sha256:"d".repeat(64)},role="hoopcheck_story_supplemental_executor",fin="hoopcheck_story_machine_moderator";
+ assert.equal(bindStoryClearRoleStatement(role,nativeSql.caption,[],pin),null);
+ assert.equal(bindStoryClearRoleStatement(fin,nativeSql.finish,Array(8).fill("fixture"),null),null);
+ assert.equal(bindStoryClearRoleStatement(role,"select claim_machine_story_scan($1)",[id(1)],pin),null);
+ const begin=bindStoryClearRoleStatement(role,nativeSql.begin,Array(4).fill("fixture"),pin);
+ assert.match(begin.statement,/begin_clear_scan_budgeted/);
+ const finish=bindStoryClearRoleStatement(fin,nativeSql.finish,Array(8).fill("fixture"),pin);
+ assert.match(finish.statement,/finish_clear_scan_receipt/);
+ assert.deepEqual(finish.params.slice(-2),[pin.permit_id,pin.source_sha256]);
+});

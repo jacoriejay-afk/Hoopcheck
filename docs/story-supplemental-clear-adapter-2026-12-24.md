@@ -118,3 +118,52 @@ Current production supplemental config is false and jobs/scans/permits/requests 
 An actual eligible isolated Story, exact approved source and output IDs/versions/digests, genuine owner/provider consent, approved provider within $0 limits and sufficient egress are prerequisites. Only a separately authorized trusted operator using the existing direct PostgreSQL role channels may prepare one real permit. In a single transaction on the **isolated** project, after validating the exact target and current approved output, enter the existing machine-moderator role and call the existing `claim_machine_story_scan(job)`. Read back its real generated `scan_id` and full exact claim; if unavailable, mismatched or audio-bearing, roll back. Return to the privileged issuer (not service_role, executor or runner), insert the existing supplemental_permits row with a generated permit UUID, exact returned scan/job/video SHA, cap within actual approved coverage, expiry no later than returned scan expiry and enabled true. Commit claim and permit together or roll both back; never guess a scan id, mint a permit in the runner, or reissue an ambiguous one-shot claim. Pass only resulting job+permit IDs to the protected isolated runner. If the trusted issuer transaction is unavailable, keep this path held rather than widening DB grants. No actual permit was issued here.
 
 Verification: disposable PGlite using the exact committed machine claim/finish and supplemental permit/check/begin/reserve/settle/stop functions plus exact technical/output functions. Real native clear broker and real worker used (only in-memory synthetic classifier response and fixture bytes). Missing/foreign permit no claim, atomic issuer rollback, exact issued scan recovery, expiry split, duplicate CAS denial without stopping active owner, shared-budget denial and exact one-use charge (51 MiB), direct legacy/service-role denial, completed five actual fixture reservation receipts → stopped clean_candidate, replay denied. No live calls, public approval/publication or media. Source test `story_supplemental_clear_existing_claim_isolated.mjs` lives in the private candidate tests and is run only with disposable PGlite.
+
+## Dedicated clear execution boundary (Dec 25, review only)
+
+The existing direct Postgres clear runner required a `postgres` DSN, while
+the machine role includes both legacy claim and finish and the old
+supplemental executor can reserve captions. A JavaScript statement allowlist
+cannot constrain a broad or compromised database credential.
+
+After the two existing review-only candidates above, the new
+`story_clear_dedicated_role_review_only.sql` candidate verifies exact
+function-body hashes, ownership, search paths and ACLs before creating one
+separate NOLOGIN/NOINHERIT Story clear role. The only executable aliases are
+exact current admission, one-use budgeted begin, currentness, image-only
+reserve/settle, exact started-permit stop and stopped-permit receipt-bound
+finish. No table privileges, legacy claim/caption/finish or direct internal
+begin; no broad membership or LOGIN role is created. Earlier clear-only
+admission/budget aliases are revoked from their old role, not re-exposed.
+
+Finish retains exact current job/output/version checks and one-use update,
+additionally requiring the exact enabled, started, stopped, unexpired
+silent permit, matching job/scan/source/video identity, and actual reserved
+receipt rows. A clear requires the settled image-only no-signal count within
+the inspected-duration tolerance; a flagged finish needs an actual review
+receipt. These are additional fences, **not** authentic provider evidence
+or publication authorization. A compromised operator could still fabricate
+unsigned provider responses; genuine reviewed provider-policy/consent and
+receipt authenticity remain separate hard gates.
+
+The native broker's former logical SQL selectors are translated by the
+isolated runner to these exact aliases only. Every physical transaction
+verifies the dedicated login has exactly one non-inherited, non-admin SET
+membership in the separate role, no privileged role attributes or legacy
+direct privileges, then checks the actual SET LOCAL ROLE result. A postgres
+DSN is rejected. No LOGIN, password, role grant, secret or live connection
+was made. Direct TLS isolated host remains exact; standard GitHub Linux
+runners are IPv4-only while Supabase direct hosts default to IPv6, so an
+owner-reviewed free compatible host/session-mode transport is still
+required. Do not loosen the pin, use postgres credentials, add paid IPv4
+routing, or expose the four unprotected scanner environments.
+
+The disconnected PG17 fixture
+`supabase/candidates/tests/story_clear_role_isolated.mjs` tested actual DB
+ACL/role denial (including disposable login against every old role),
+missing/wrong permit, restricted internal begin, one-use 51 MiB egress
+charge, partial-receipt/unstopped/foreign-source denial, rollback, then
+the real clear broker + worker with five in-memory fixture image receipts
+through the new isolated aliases, stopped clean_candidate and replay
+denial. No real media, provider call, deployment, login or spend occurred.
+Production and all activation switches remain held.
