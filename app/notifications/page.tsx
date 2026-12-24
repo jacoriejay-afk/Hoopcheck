@@ -61,11 +61,11 @@ export default function NotificationsPage(){
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
     let tagCheck:AbortController|undefined;
-    const clear=()=>{tagCheck?.abort();setTagAlert(null);generation.current++;owner.current=null;setPushPreference(null);setPushMessage("");setCheckPrefMessage(null);pushLock.current=null;setPushBusy(false);locked.current=false;setItems([]);setTotalUnread(null);setQuery("");setFilter("all");setHasMore(false);setLoadingOlder(false);setMarking(false);};
+    const clear=()=>{tagCheck?.abort();setTagAlert(null);generation.current++;owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setCheckPrefMessage(null);setItems([]);setTotalUnread(null);setQuery("");setFilter("all");setHasMore(false);setLoadingOlder(false);setMarking(false);};
     async function loadAlerts(){
       tagCheck?.abort();setTagAlert(null);
       const rev=++generation.current;
-      owner.current=null;setPushPreference(null);setPushMessage("");setCheckPrefMessage(null);pushLock.current=null;setPushBusy(false);locked.current=false;setMarking(false);setLoading(true);setErrorMessage("");setLoadFailed(false);setItems([]);setTotalUnread(null);setHasMore(false);setLoadingOlder(false);
+      owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setCheckPrefMessage(null);setMarking(false);setLoading(true);setErrorMessage("");setLoadFailed(false);setItems([]);setTotalUnread(null);setHasMore(false);setLoadingOlder(false);
       try{
         const result=await withAlertDeadline(async signal=>{
           const scope=await verifiedAlertSession(supabase,signal);
@@ -140,7 +140,7 @@ export default function NotificationsPage(){
   async function updatePush(enabled:boolean|null){
     const uid=owner.current,rev=generation.current;
     if(!pushEnabled||!uid||pushLock.current===rev)return;
-    pushLock.current=rev;setPushBusy(true);setPushMessage("");setCheckPrefMessage(null);
+    pushLock.current=rev;setPushBusy(true);setPushMessage("");
     try{
       const value=await withAlertDeadline(signal=>readChatPushPreference(supabase,uid,enabled,signal));
       if(rev!==generation.current||owner.current!==uid)return;

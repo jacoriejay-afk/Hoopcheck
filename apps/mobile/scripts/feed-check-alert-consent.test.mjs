@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from "node:fs";
 import {test} from 'node:test';
 import {setFeedCheckAlertConsent,notificationPath} from '../src/native/notifications.ts';
 import {feedCheckAlertCopy} from '../../../lib/mobile-copy/feed-check-alert-copy.ts';
@@ -33,4 +34,16 @@ test('all supported locales render generic copy and existing owner post route',(
  }
  assert.equal(notificationPath({target_type:'feed_post',target_id:uid}),'/feed?post='+uid);
  assert.equal(notificationPath({target_type:'feed_post',target_id:uid},'web'),'/feed#post-'+uid);
+});
+
+test('Check preference state resets with same owner-scoped private-alert cleanup',()=>{
+ const web=readFileSync(new URL('../../../app/notifications/page.tsx',import.meta.url),'utf8');
+ const native=readFileSync(new URL('../app/notifications.tsx',import.meta.url),'utf8');
+ assert.match(web,/owner\.current=null;setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\);locked\.current=false;setCheckPrefMessage\(null\)/);
+ assert.match(native,/owner\.current = null;setTagAlert\(null\);setPushPreference\(null\);setPushMessage\(""\);pushLock\.current=null;setPushBusy\(false\); setRows\(\[\]\);setCheckPrefMessage\(null\)/);
+ for(const screen of [web,native]){
+  const update=screen.slice(screen.indexOf('async function updateCheckAlerts'));
+  assert.match(update,/if\(rev!==generation\.current\|\|owner\.current!==uid/);
+  assert.match(update,/if\(pushLock\.current===rev\)\{pushLock\.current=null;if\(rev===generation\.current\)/);
+ }
 });

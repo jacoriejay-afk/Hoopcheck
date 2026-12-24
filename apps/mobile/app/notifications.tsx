@@ -199,7 +199,7 @@ export default function Notifications() {
       queuedPushRefresh.current = owner.current;
       flushPushRefresh();
     });
-    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");setCheckPrefMessage(null);pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
+    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]);setCheckPrefMessage(null); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
   }, [flushPushRefresh, load, setFilter, setQuery, setPushMessage]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -207,7 +207,7 @@ export default function Notifications() {
       const action = hoopChatAuthAction(event, owner.current, session?.user.id ?? null);
       if (action === "ignore") return;
       setTotalUnread(null);
-      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");setCheckPrefMessage(null);pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
+      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]);setCheckPrefMessage(null); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
       clearTimeout(timer);
       if (action === "clear") {
         setLoading(false); setRefreshing(false); setFailed(true); setError("Sign in to view your alerts.");
@@ -296,7 +296,7 @@ export default function Notifications() {
   async function updatePush(enabled:boolean|null){
     const uid=owner.current,rev=generation.current;
     if(!pushEnabled||offline||!uid||reading.current===rev||pushLock.current===rev)return;
-    pushLock.current=rev;setPushBusy(true);setPushMessage("");setCheckPrefMessage(null);
+    pushLock.current=rev;setPushBusy(true);setPushMessage("");
     try{
       const value=await withAlertDeadline(signal=>readChatPushPreference(supabase,uid,enabled,signal));
       if(rev!==generation.current||owner.current!==uid||!focused.current)return;
