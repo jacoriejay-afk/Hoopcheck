@@ -1,4 +1,5 @@
 import { BrandMoment } from "../components/BrandMoment";
+import {feedCheckAlertCopy} from "../../../lib/mobile-copy/feed-check-alert-copy";
 import {privateGroupNoticeCopy} from "../../../lib/mobile-copy/private-group-notification-copy";
 import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
 import { publishAlertsBadge } from "../src/native/NativeAlertsBadge";
@@ -35,9 +36,10 @@ import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { mentionLookupEnabled } from "../src/native/mentionSuggestions";
 import { ALERT_FILTERS, type AlertFilter } from "../../../lib/alerts/list";
 const tagOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
-import { refreshGroupAlertsForInbox,appendNotificationPage, markNotificationsRead, verifiedAlertSession, withAlertDeadline, noticeMatches, noticeSearchMatches, notificationPath, readNotifications, readUnreadNotificationCount, NOTIFICATION_PAGE_SIZE, type Notice } from "../src/native/notifications";
+import { refreshGroupAlertsForInbox,appendNotificationPage, markNotificationsRead, verifiedAlertSession, withAlertDeadline, noticeMatches, noticeSearchMatches, notificationPath, readNotifications, readUnreadNotificationCount, setFeedCheckAlertConsent, NOTIFICATION_PAGE_SIZE, type Notice } from "../src/native/notifications";
 
 const pushEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
+const checkAlertsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_FEED_CHECK_ALERTS_ENABLED==="true";
 const NO_NOTICES: Notice[] = [];
 const noticeKey = (item: Notice) => item.id;
 const NoticeSeparator = () => <View style={{height:2}} />;
@@ -48,7 +50,7 @@ const NoticeRow = memo(function NoticeRow({ item, language, busy, loadingOlder, 
   const theme=useEntryTheme();
   const ft=(label:string)=>nativeFeatureText(language,label);
       const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
-      const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
+      const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):item.notification_type==="feed_post_check"?feedCheckAlertCopy(language):null;
       const direction=alertDirection(language);
       const haptic=useHaptics();
       const swipe=useMemo(()=>Gesture.Pan().enabled(Platform.OS!=="web"&&!item.read_at&&!busy&&!loadingOlder&&!offline).activeOffsetX([-15,15]).failOffsetY([-10,10]).runOnJS(true).onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>60){haptic("tab");onOpen(item,false);}}),[item,busy,loadingOlder,offline,direction,onOpen,haptic]);
@@ -89,6 +91,8 @@ export default function Notifications() {
   const [pushPreference,setPushPreference]=useState<boolean|null>(null);
   const [pushBusy,setPushBusy]=useState(false);
   const [pushMessage,setPushMessage]=useState("");
+  const [checkPrefMessage,setCheckPrefMessage]=useState<"saved"|"unavailable"|null>(null);
+  const checkWords=feedCheckAlertCopy(language);
   const pushLock=useRef<number|null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -130,7 +134,7 @@ export default function Notifications() {
       setRefreshing(true);
     } else {
       owner.current = null;
-      setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");
+      setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");setCheckPrefMessage(null);
       setHasMore(false); setRows([]); setLoading(true); setRefreshing(false);
     }
     setError(""); setFailed(false);
@@ -160,7 +164,7 @@ export default function Notifications() {
     } catch (failure) {
       if (current === generation.current) {
         owner.current = null;
-        setRows([]); setHasMore(false); setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");
+        setRows([]); setHasMore(false); setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");setCheckPrefMessage(null);
         setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again.");
       }
     } finally {
@@ -195,7 +199,7 @@ export default function Notifications() {
       queuedPushRefresh.current = owner.current;
       flushPushRefresh();
     });
-    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
+    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]);setCheckPrefMessage(null); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
   }, [flushPushRefresh, load, setFilter, setQuery, setPushMessage]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -203,7 +207,7 @@ export default function Notifications() {
       const action = hoopChatAuthAction(event, owner.current, session?.user.id ?? null);
       if (action === "ignore") return;
       setTotalUnread(null);
-      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
+      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]);setCheckPrefMessage(null); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
       clearTimeout(timer);
       if (action === "clear") {
         setLoading(false); setRefreshing(false); setFailed(true); setError("Sign in to view your alerts.");
@@ -303,6 +307,18 @@ export default function Notifications() {
       if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current){setPushBusy(false);flushPushRefresh();}}
     }
   }
+  async function updateCheckAlerts(enabled:boolean){
+    const uid=owner.current,rev=generation.current;
+    if(!checkAlertsEnabled||offline||!uid||reading.current===rev||pushLock.current!==null||marking.current||paging.current)return;
+    pushLock.current=rev;setPushBusy(true);setCheckPrefMessage(null);
+    try{
+      await withAlertDeadline(signal=>setFeedCheckAlertConsent(supabase,uid,enabled,signal));
+      if(rev!==generation.current||owner.current!==uid||!focused.current)return;
+      setCheckPrefMessage("saved");
+      if(!enabled){setRows(previous=>previous.filter(n=>n.notification_type!=="feed_post_check"));setTotalUnread(null);publishAlertsBadge(uid);void refreshUnread(uid,rev);}
+    }catch{if(rev===generation.current&&owner.current===uid)setCheckPrefMessage("unavailable");}
+    finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current){setPushBusy(false);flushPushRefresh();}}}
+  }
   const items = offline ? NO_NOTICES : rows;
   const hasFilters = filter !== "all" || Boolean(query.trim());
   const unreadCount=offline?0:(totalUnread??items.filter(item=>!item.read_at).length);
@@ -357,6 +373,7 @@ export default function Notifications() {
         <Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,minWidth:44,maxWidth:stackActivityAction?"100%":"35%",flexBasis:stackActivityAction?"100%":undefined,justifyContent:"center",paddingHorizontal:6}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700",textAlign:"center"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable>
       </View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
+      {checkAlertsEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{checkWords.label}</Text><Button secondary disabled={pushBusy||refreshing} onPress={()=>void updateCheckAlerts(true)}>{checkWords.allow}</Button><Button secondary disabled={pushBusy||refreshing} onPress={()=>void updateCheckAlerts(false)}>{checkWords.disable}</Button>{checkPrefMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{checkWords[checkPrefMessage]}</Text>:null}</View>:null}
       {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Pressable accessibilityRole="button" accessibilityState={{expanded:pushSettingsOpen}} onPress={()=>setPushSettingsOpen(v=>!v)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,fontWeight:"700",flex:1}}>Private HoopChat push preference</Text><Ionicons name={pushSettingsOpen?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{pushSettingsOpen?<><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary onPress={()=>void Linking.openSettings().catch(()=>setPushMessage("Couldn’t open device settings. Open Settings and select HoopCheck."))}>Open device notification settings</Button>:null}{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</>:null}</View>:null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12, textAlign: "center" }}>{copy[value]}</Text></Pressable>)}</View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,borderBottomWidth:1,borderBottomColor:theme.border,paddingHorizontal:10}}>

@@ -76,6 +76,7 @@
       "fix/story-reaction-purity-20261223": false,
       "fix/private-chat-push-cadence-20261223": false,
       "docs/apple-review-readiness-20261224": false,
+      "draft/recipient-check-alerts-20261224": false,
       "main": false,
       "draft/reel-private-intake-boundary": false,
       "integrate/build31-stabilization-20261220": false,
