@@ -19,3 +19,28 @@ Run with COMMENT_ALERT_PGLITE pointing to the existing local PGlite dist/index.j
 - Compose #1786/#1803 notification allowlists in a single reviewed exact order. This candidate intentionally fails its catalog guard if the prior constraints/policy differ. Review all RLS/ACL, signed actual actor and recipient, exact source/session/MFA/provider eligibility and concurrent block/consent/deletion/expiry acceptance.
 - Extend D5/V9 source accounting and absence/export/retention to comment/reply consent and exact derivative maps (including other-recipient notices). Extend #1804 protected bounded receipt expiration worker. No claim or notification activation until this passes.
 - Native/web integration must expose truthful explicit category opt-in and localized generic comment/reply labels in a single authorized compatible client delivery. Until then no category enable. Backend-first candidate does not publish a UI update or change existing notification settings, chat push, groups, Check consent, or other categories. No new owner action requested during review.
+
+### Existing inbox client
+
+Both existing inboxes expose separate explicit Comment and Reply status, allow,
+and disable actions only when their platform's
+`NEXT_PUBLIC_HOOPCHECK_FEED_COMMENT_ALERTS_ENABLED` or
+`EXPO_PUBLIC_HOOPCHECK_FEED_COMMENT_ALERTS_ENABLED` is literally `true`.
+No startup/poll status request, no implicit value from device push or Check
+preferences, no actor identifier in the RPC. The existing verified owner bearer,
+deadline and account-generation fence are reused. A confirmed false immediately
+removes only that category from the loaded inbox and refreshes the existing
+unread badge; dark/unavailable or uncertain results cannot report enable success.
+An explicit Disable is available even when a category is currently dark.
+Generic notice title/body, category and loaded search use all 19 existing locales
+and the existing authorized post link; no new deep link or visual styling.
+
+Companion draft #1803 overlaps two inbox files. Its Check-only control,
+`FEED_CHECK_ALERTS_ENABLED` flag, independent consent RPC and exact
+`feed_post_check` presentation must survive alongside this draft's Comment and
+Reply controls, type union, reset/signed-account fences and common operation lock.
+Do not copy the companion migration or enable its flag in this PR. First review
+and integrate the exact #1803 Check boundary and #1804 signed text receipt,
+compose the #1786 notice allowlist with these reviewed constraints, and only
+then apply this candidate after signed retention/privacy/concurrency acceptance.
+No new OS push support is added.
