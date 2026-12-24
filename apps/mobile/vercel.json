@@ -2,6 +2,23 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/v9-dormant-wrapper-reconciliation-20261224": false,
+      "fix/zero-spend-video-boundary-20261224": false,
+      "fix/dm-media-emergency-hold-20261224": false,
+      "fix/isolated-oidc-edge-route-20261224": false,
+      "fix/isolated-oidc-nbf-provider-20261224": false,
+      "fix/group-count-only-member-activity-20261223": false,
+      "ops/isolated-owner-market-oidc-qa-20261224": false,
+      "fix/build32-loading-fan-truth-20261223": false,
+      "ops/isolated-owner-market-signed-qa-20261223": false,
+      "fix/owner-admin-operations-install-20261223": false,
+      "fix/build32-responsive-polish-20261223": false,
+      "fix/player-market-competition-division-20261223": false,
+      "fix/build32-home-dm-live-contract-20261223": false,
+      "fix/apple-paid-renewal-disclosure-20261223": false,
+      "fix/apple-pkcs8-attribute-compatibility-20261223": false,
+      "fix/story-video-scheduler-production-pin-20261223": false,
+      "fix/apple-pem-normalization-20261223": false,
       "ops/apple-sandbox-device-preflight-20261221": false,
       "test/account-deletion-finalization-refusal-20261222": false,
       "test/private-group-stage8-erasure-20261222": false,
@@ -55,9 +72,11 @@
       "fix/mobile-media-launch-reliability": false,
       "polish/connected-social-experience": false,
       "fix/story-reaction-purity-20261223": false,
+      "fix/private-chat-push-cadence-20261223": false,
+      "docs/apple-review-readiness-20261224": false,
       "main": false,
       "draft/reel-private-intake-boundary": false,
-    "integrate/build31-stabilization-20261220": false,
+      "integrate/build31-stabilization-20261220": false,
       "integrate/hoopchat-dm2-without-group-credits": false,
       "feat/hoopchat-perfection-mobile": false,
       "feat/hoopchat-perfection-backend": false,
@@ -338,7 +357,8 @@
       "fix/enable-reviewed-reels-mobile": false,
       "fix/home-courtside-presentable": false,
       "integrate/build31-interaction-corrections": false,
-      "fix/build32-feed-media-withdrawal": false
+      "fix/build32-feed-media-withdrawal": false,
+      "release/build32-ios-final-config-20261223": false
     }
   }
 }

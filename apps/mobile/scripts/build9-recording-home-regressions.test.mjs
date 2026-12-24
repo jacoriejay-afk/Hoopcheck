@@ -11,16 +11,16 @@ const fixture = (id, status, scheduled_at) => ({ id, status, scheduled_at, score
 
 test("Home header stays pinned below iPhone's top safe area", () => {
   assert.match(dash, /<SafeAreaView edges=\{\["left", "right"\]\}/);
-  const pinned = dash.indexOf('<SafeAreaView edges={["top"]} pointerEvents="box-none" style={[styles.pinnedHeader,{backgroundColor:theme.background}]}');
+  const pinned = dash.indexOf('<SafeAreaView edges={["top"]} pointerEvents="box-none" style={[styles.pinnedHeader,floatingHeader?styles.floatingHeader:{backgroundColor:theme.background}]}');
   const scroll = dash.indexOf('testID="dashboard-scroll"');
   const brand = dash.indexOf('<HomeBrandLockup size={width<360?28:width<400?34:37} />', pinned);
   const menu = dash.indexOf('accessibilityLabel="Open account menu"', pinned);
   assert.ok(pinned > 0 && brand > pinned && menu > pinned && brand < scroll && menu < scroll,
     "Header and account menu stay outside the scrolling content");
   assert.match(dash,/pinnedHeader: \{ zIndex:2,alignItems:"stretch"/);
-  assert.match(dash,/contentContainerStyle=\{\[styles\.scroll,\{paddingTop:8,paddingBottom:[^\n]+\}\]\}/);
+  assert.match(dash,/contentContainerStyle=\{\[styles\.scroll,\{paddingTop:8\+\(floatingHeader\?scrollTop:0\),paddingBottom:[^\n]+\}\]\}/);
   assert.match(dash,/accountMenu: \{position:"absolute",zIndex:5/);
-  assert.match(dash,/edges=\{\["top"\]\} pointerEvents="box-none" style=\{\[styles\.pinnedHeader,\{backgroundColor:theme\.background\}\]/);
+  assert.match(dash,/edges=\{\["top"\]\} pointerEvents="box-none" style=\{\[styles\.pinnedHeader,floatingHeader\?styles\.floatingHeader:\{backgroundColor:theme\.background\}\]/);
 });
 
 test("Home shows followed teams once, labels loading, and does not lose account scope checks", () => {
@@ -85,7 +85,7 @@ test("Home expires live provider receipts even without a new request, using the 
   assert.equal(selectHomePreviewGames([live], now).length, 1);
   assert.deepEqual(selectHomePreviewGames([live], now + 26 * 60_000), []);
   assert.match(home, /const active = useActiveScreen\(\)/);
-  assert.match(home, /if \(!active\) return;\s*setClockMs\(Date.now\(\)\)/);
+  assert.match(home, /if \(!active \|\| !gameAccess\) return;\s*setClockMs\(Date.now\(\)\)/);
   assert.match(home, /setInterval\(\(\) => setClockMs\(Date.now\(\)\), 30_000\)/);
   assert.match(home, /clearInterval\(ticker\)/);
   assert.match(home, /<GameFixtureCard game=\{game\}[^>]+nowMs=\{clockMs\}/);

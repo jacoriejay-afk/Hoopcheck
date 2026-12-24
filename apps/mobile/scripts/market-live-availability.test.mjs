@@ -11,7 +11,7 @@ function fixture({ session = activeSession, finalSession = session, authError = 
  let sessions = 0;
  let requests = 0;
  const query = {
-  select(fields){ assert.equal(fields,"id,account_type"); return this; },
+  select(fields){ assert.equal(fields,"id,account_type,preferred_basketball_side"); return this; },
   eq(field, value){ assert.equal(field,"id"); assert.equal(value,id); return this; },
   setHeader(name,value){ assert.equal(name,"Authorization"); assert.equal(value,"Bearer first-token"); return this; },
   abortSignal(signal){ assert.ok(signal instanceof AbortSignal); return this; },
@@ -80,4 +80,13 @@ test("Market refreshes owner-bound access when Membership returns and keeps dire
  assert.match(screen,/live=false;controller\?\.abort\(\)/);
  assert.match(screen,/marketMembershipNeedsReview\(access,verifiedAccount\).*retry=/);
  assert.match(screen,/router\.push\("\/players"\)/);
+});
+
+test("market division default reads only the authenticated owner's explicit preference",async()=>{
+ const women=await readMarketAccess(fixture({profile:{id,account_type:"player",preferred_basketball_side:"womens"}}),signal);
+ assert.deepEqual(women,{kind:"eligible",account:{id,role:"player",division:"womens"}});
+ const men=await readMarketAccess(fixture({profile:{id,account_type:"coach",preferred_basketball_side:"mens"}}),signal);
+ assert.deepEqual(men,{kind:"eligible",account:{id,role:"recruiter",division:"mens"}});
+ for(const preferred_basketball_side of [null,"female","",undefined])assert.deepEqual(await readMarketAccess(fixture({profile:{id,account_type:"player",preferred_basketball_side}}),signal),{kind:"eligible",account:{id,role:"player"}});
+ assert.deepEqual(await readMarketAccess(fixture({profile:{id,account_type:"player",preferred_basketball_side:"womens"},membership:{plan:"pro",status:"active"}}),signal),{kind:"premium-required",verifiedOwnerId:id});
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readProfileFeedPage, readFollowingFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, deleteOwnedFeedComment, sendFeedShare } from '../src/native/feedClient.ts';
+import { canRefreshPollAfterVote, withFeedMutationDeadline, readFeedPage, readHomeFeedPreview, readProfileFeedPage, readFollowingFeedPage, readExploreFeedPage, readSavedFeedPage, readSharedFeedPost, readReceivedFeedShares, readFeedComments, moderateFeedText, publishFeedPoll, validatedPollOptions, authorizedFeedMedia, toggleFeedCheck, readFeedChecks, repostFeedPost, readPollTotals, readFeedSaved, feedAction, deleteOwnedFeedPost, deleteOwnedFeedComment, sendFeedShare } from '../src/native/feedClient.ts';
 const uid = '11111111-1111-4111-8111-111111111111';
 const id = n => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
 const now = new Date('2026-11-18T12:00:00Z');
@@ -42,6 +42,49 @@ test('feed uses approved unexpired rows, deterministic keyset pages and viewer-o
   calls.length=0;
   await readFeedPage(db,uid,page.next,false,now);
   assert.ok(calls[0].url.searchParams.getAll('or')[1].includes(`id.lt.${id(19)}`));
+});
+test('Home preview projects text-only first-20 candidates and keeps Feed archive/expiry ordering',async()=>{
+  const calls=[];
+  const rows=Array.from({length:20},(_,i)=>({...post(i),video_url:i===2?'private/video.mp4':null}));
+  rows[1].expires_at='2026-11-18T11:00:00Z';
+  const db=signedClient(async(input,options)=>{
+    const url=new URL(String(input));calls.push({url,options});
+    return Response.json(url.pathname.endsWith('/feed_posts')?rows:[{post_id:id(0)}]);
+  });
+  const preview=await readHomeFeedPreview(db,uid,now);
+  assert.deepEqual(preview,[
+    {id:id(2),created_at:rows[2].created_at,body:'Fixture',hasVideo:true,profiles:{display_name:'Member'}},
+    {id:id(3),created_at:rows[3].created_at,body:'Fixture',hasVideo:false,profiles:{display_name:'Member'}},
+  ]);
+  assert.equal(calls.length,2);
+  const q=calls[0].url.searchParams;
+  assert.equal(q.get('status'),'eq.approved');assert.equal(q.get('or'),'(expires_at.is.null,expires_at.gt.2026-11-18T12:00:00.000Z)');
+  assert.equal(q.get('order'),'created_at.desc,id.desc');assert.equal(q.get('limit'),'20');
+  assert.equal(q.get('select'),'id,author_id,body,video_url,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey(display_name)');
+  assert.equal(calls[1].url.searchParams.get('user_id'),`eq.${uid}`);
+  assert.ok(calls[1].url.searchParams.get('post_id').includes(id(19)));
+  assert.ok(!calls[1].url.searchParams.get('post_id').includes(id(20)));
+  assert.ok(calls.every(call=>new Headers(call.options.headers).get('authorization')==='Bearer fixture-viewer'));
+  assert.ok(!JSON.stringify(preview).includes('private/video.mp4'));
+  await assert.rejects(readHomeFeedPreview(signedClient(async(input)=>String(input).includes('archives')?Response.json({message:'denied'},{status:403}):Response.json([post(1)])),uid,now),/Saved feed preferences unavailable/);
+});
+test('Home preview deadline aborts its scoped request and never starts archive read',async()=>{
+  const parent=new AbortController();let calls=0;let started;
+  const waiting=new Promise(resolve=>{started=resolve});
+  const db=signedClient(async(input,options)=>{
+    calls++;started();
+    return new Promise((_,reject)=>{
+      if(options.signal.aborted)return reject(new DOMException('Aborted','AbortError'));
+      options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});
+    });
+  });
+  const pending=readHomeFeedPreview(db,uid,now,parent.signal);
+  await waiting;parent.abort();
+  await assert.rejects(pending);
+  assert.equal(calls,1);
+  const stopped=new AbortController();stopped.abort();
+  await assert.rejects(readHomeFeedPreview(db,uid,now,stopped.signal));
+  assert.equal(calls,1);
 });
 test('invalid cursors and identities fail before querying; unavailable archives fail closed', async () => {
   let count=0;const db=signedClient(async()=>{count++;return Response.json([]);});
@@ -595,4 +638,27 @@ test("profile posts fail closed for hidden profile, block, wrong author, story o
   });
   await assert.rejects(readProfileFeedPage(db,uid,profile),/Profile/);
  }
+});
+
+test("superseded Feed page cancels transport and never continues archive reads even if fetch ignores abort",async()=>{
+  const parent=new AbortController();let release,started,calls=0,seen;
+  const entered=new Promise(resolve=>{started=resolve;});
+  const db=signedClient(async(input,options)=>{calls++;seen=options.signal;started();return new Promise(resolve=>{release=resolve;});});
+  const pending=readFeedPage(db,uid,undefined,false,now,parent.signal);
+  await entered;parent.abort();assert.equal(seen.aborted,true);
+  release(Response.json([post(1)]));await assert.rejects(pending);assert.equal(calls,1);
+});
+test("all Feed read modes accept cancellation before any transport begins",async()=>{
+ const parent=new AbortController();parent.abort();let calls=0;const db=signedClient(async()=>{calls++;return Response.json([]);});
+ for(const read of [()=>readFeedPage(db,uid,undefined,false,now,parent.signal),()=>readFollowingFeedPage(db,uid,undefined,now,parent.signal),()=>readExploreFeedPage(db,uid,"all","","posts",undefined,now,parent.signal),()=>readSavedFeedPage(db,uid,undefined,now,parent.signal),()=>readFeedSaved(db,uid,[id(1)],parent.signal)]) await assert.rejects(read());
+ assert.equal(calls,0);
+});
+
+test("superseded shared post never starts archive read after an uncooperative fetch",async()=>{
+ const parent=new AbortController();let release,started,calls=0,seen;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const db=signedClient(async(input,options)=>{calls++;seen=options.signal;started();return new Promise(resolve=>{release=resolve;});});
+ const pending=readSharedFeedPost(db,uid,id(1),now,parent.signal);
+ await entered;parent.abort();assert.equal(seen.aborted,true);
+ release(Response.json([post(1)]));await assert.rejects(pending);assert.equal(calls,1);
 });

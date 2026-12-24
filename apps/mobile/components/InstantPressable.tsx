@@ -55,7 +55,7 @@ export function InstantPressable({
       onPressIn?.(event);
     }}
     onPressOut={event => {
-      if (!reduced) {
+      if (!reduced && !disabled) {
         if (scale !== 1) pressScale.set(withSpring(1, motion.spring));
         if (pressedOpacity !== 1) pressOpacity.set(withSpring(1, motion.spring));
       } else { pressScale.set(1); pressOpacity.set(1); }

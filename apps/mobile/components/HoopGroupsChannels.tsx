@@ -1,3 +1,5 @@
+import {readGroupActivity,createGroupActivityRefresh,type GroupActivity} from "../src/native/groupActivity";
+import {groupActivityCountText} from "../../../lib/mobile-copy/group-activity-copy";
 import { canPostInGroupCategory } from "../../../lib/hoopgroups/posting-role";
 import {groupCommentUrl,readExactGroupComment,useCommentChecks} from "../src/native/commentActions";
 import {findReplyGif,ReplyGif} from "./ReplyGif";
@@ -128,7 +130,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const [handledInvite,setHandledInvite]=useState<string|null>(null);
   const [inviteUnavailable,setInviteUnavailable]=useState(false);
   const [channelId,setChannelId]=useState("");
-  const [postSnapshot,setPostSnapshot]=useState<{channelId:string;posts:Post[]}|null>(null);
+  const [postSnapshot,setPostSnapshot]=useState<{channelId:string;posts:Post[];activity?:GroupActivity|null}|null>(null);
   const list=useRef<ConversationListHandle>(null);
   const reduced=useMotionSetting();
   const jumpToVisiblePost = useCallback((id:string) => list.current?.scrollToKey("post:"+id,!reduced),[reduced]);
@@ -384,6 +386,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     if(!userId||offline||!member||!channel?.id){setPostSnapshot(null);setPostLoading(false);setPostError("");return;}
     let alive=true;
     let activeController:AbortController|null=null;
+    const activityRefresh=createGroupActivityRefresh();
     let running=false;
     let initial=true;
     let resumePending=false;
@@ -417,7 +420,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     }
     async function loadPosts(){
       if(!alive||running||!(AppState.currentState==="active"||AppState.currentState===null))return;
-      running=true;
+      running=true;activityRefresh.cancel();
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
       activeController=controller;
       const read = <T,>(task:()=>PromiseLike<T>) => awaitAbortable(task,controller.signal,"Channel read canceled");
@@ -477,7 +480,11 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         if(!alive||controller.signal.aborted||current!==token)throw Error("Session changed. Refresh the channel.");
         if(AppState.currentState!=="active"&&AppState.currentState!==null)return;
         if(alive)setUnreadSnapshot(counts?{channelId:channel!.id,counts}:null);
-        if(alive)setPostSnapshot({channelId:channel!.id,posts:[...(exact&&!blocked.has(exact.author_id)?[exact]:[]),...validated.filter(post=>!blocked.has(post.author_id)).filter(post=>post.moderation_status==="approved"||post.author_id===userId&&post.moderation_status==="pending").reverse()]});
+        if(alive)setPostSnapshot({channelId:channel!.id,activity:null,posts:[...(exact&&!blocked.has(exact.author_id)?[exact]:[]),...validated.filter(post=>!blocked.has(post.author_id)).filter(post=>post.moderation_status==="approved"||post.author_id===userId&&post.moderation_status==="pending").reverse()]});
+        if(process.env.EXPO_PUBLIC_HOOPGROUPS_MEMBER_COUNT_ENABLED==="true") activityRefresh.run(async signal=>{
+          const value=await readGroupActivity(supabase,channel!.space_id,"community","Bearer "+token,signal);
+          return !signal.aborted&&await safetyToken()===token?value:null;
+        },value=>{if(alive&&(AppState.currentState==="active"||AppState.currentState===null))setPostSnapshot(previous=>previous?.channelId===channel!.id?{...previous,activity:value}:previous);});
         startRealtime();
         setPostError("");
       }catch{if(alive){const refreshAfterCancel=controller.signal.aborted&&resumePending;stopRealtime();if(refreshAfterCancel)resumePending=true;setUnreadSnapshot(null);setPostError("Channel messages or block status could not be verified.");setPostSnapshot(null);}}
@@ -490,9 +497,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     const refreshTimer=setInterval(()=>void loadPosts(),25000);
     const appState=AppState.addEventListener("change",state=>{
       if(state==="active"){if(running)resumePending=true;else void loadPosts();}
-      else {stopRealtime();resumePending=false;activeController?.abort();setUnreadSnapshot(null);setPostSnapshot(null);}
+      else {activityRefresh.cancel();stopRealtime();resumePending=false;activeController?.abort();setUnreadSnapshot(null);setPostSnapshot(null);}
     });
-    return()=>{alive=false;stopRealtime();queue.dispose();clearInterval(refreshTimer);appState.remove();activeController?.abort();setPostSnapshot(null);};
+    return()=>{alive=false;activityRefresh.dispose();stopRealtime();queue.dispose();clearInterval(refreshTimer);appState.remove();activeController?.abort();setPostSnapshot(null);};
   },[userId,offline,member,channel?.id,revision,postRefresh,safetyToken,clearDraft]));
 
   async function join() {
@@ -833,7 +840,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     {offline?<Text accessibilityRole="alert" style={{color:theme.muted}}>Reconnect to see your groups.</Text>:null}
     {!userId&&!loading?<Text style={{color:theme.muted}}>Sign in to discover HoopGroups.</Text>:null}
     {showDirectory&&Boolean(userId)&&!offline?<>
-      <TextInput accessibilityLabel="Search HoopGroups" placeholder="Search group names and topics…" placeholderTextColor={theme.muted}
+      <TextInput accessibilityLabel="Search HoopGroups" placeholder="Search group names and topics…" placeholderTextColor={theme.muted} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent}
         value={query} maxLength={directoryEnabled?80:100} onChangeText={setQuery} returnKeyType="search"
         onSubmitEditing={directoryEnabled?()=>navigateDirectory("search"):undefined}
         style={{minHeight:46,paddingHorizontal:12,color:theme.foreground,backgroundColor:theme.input,
@@ -862,10 +869,10 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       {creating?<GlassCard style={{gap:9}}>
         <Text style={{color:theme.foreground,fontWeight:"900",fontSize:17}}>Create an independent group</Text>
         <Text style={{color:theme.muted,fontSize:12}}>Choose a name, description and basketball topic. You can own up to three groups.</Text>
-        <TextInput accessibilityLabel={ft("Group name")} placeholder={ft("Group name")} placeholderTextColor={theme.muted}
+        <TextInput accessibilityLabel={ft("Group name")} placeholder={ft("Group name")} placeholderTextColor={theme.muted} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent}
           maxLength={80} value={newName} onChangeText={setNewName}
           style={{color:theme.foreground,minHeight:44,backgroundColor:theme.input,borderRadius:10,paddingHorizontal:10}} />
-        <TextInput accessibilityLabel={ft("Group description")} placeholder="What is this group for?" placeholderTextColor={theme.muted}
+        <TextInput accessibilityLabel={ft("Group description")} placeholder="What is this group for?" placeholderTextColor={theme.muted} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent}
           maxLength={300} value={newDescription} onChangeText={setNewDescription} multiline
           style={{color:theme.foreground,minHeight:62,backgroundColor:theme.input,borderRadius:10,padding:10,textAlignVertical:"top"}} />
         <Text style={{color:theme.muted,fontSize:12}}>Basketball topic</Text>
@@ -903,6 +910,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Pressable>
         </View>
         {selected.description?<Text style={{color:theme.muted}}>{selected.description}</Text>:null}
+        {member&&postSnapshot?.channelId===channel?.id&&postSnapshot?.activity?<Text style={{color:theme.muted}}>{groupActivityCountText(language,"visible",formatNativeNumber(language,postSnapshot.activity.memberCount))}{postSnapshot.activity.recentMembers!==null&&postSnapshot.activity.coverage!=="unavailable"?` · ${groupActivityCountText(language,postSnapshot.activity.coverage,formatNativeNumber(language,postSnapshot.activity.recentMembers))}`:""}</Text>:null}
         {accessPanel}
         {selected?.owner_id===userId?<Pressable accessibilityRole="button"
           accessibilityLabel={managing?"Close group settings":"Manage group appearance"}
@@ -914,9 +922,9 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
         </Pressable>:null}
         {managing && selected?.owner_id===userId?<View style={{gap:10,paddingVertical:10,borderTopWidth:1,borderColor:theme.glassBorder}}>
           <Text style={{color:theme.foreground,fontWeight:"900"}}>{ft("Group appearance")}</Text>
-          <TextInput accessibilityLabel={ct("editName")} maxLength={80} value={editName} onChangeText={setEditName}
+          <TextInput accessibilityLabel={ct("editName")} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent} maxLength={80} value={editName} onChangeText={setEditName}
             style={{color:theme.foreground,backgroundColor:theme.input,minHeight:44,borderRadius:11,paddingHorizontal:10}} />
-          <TextInput accessibilityLabel={ct("editDescription")} maxLength={300} multiline value={editDescription}
+          <TextInput accessibilityLabel={ct("editDescription")} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent} maxLength={300} multiline value={editDescription}
             onChangeText={setEditDescription} style={{color:theme.foreground,backgroundColor:theme.input,minHeight:62,
               borderRadius:11,paddingHorizontal:10,paddingVertical:8,textAlignVertical:"top"}} />
           <Text style={{color:theme.muted,fontSize:12}}>Community color</Text>
@@ -965,7 +973,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </View>
         </>:null}
         {member&&managing&&selected.owner_id===userId&&availableChannels.length<12?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
-            <TextInput accessibilityLabel="New discussion channel" placeholder="New channel name" placeholderTextColor={theme.muted}
+            <TextInput accessibilityLabel="New discussion channel" placeholder="New channel name" placeholderTextColor={theme.muted} keyboardAppearance={theme.dark?"dark":"light"} selectionColor={theme.accent}
               maxLength={50} value={newChannel} onChangeText={setNewChannel}
               style={{flex:1,minHeight:44,color:theme.foreground,backgroundColor:theme.input,
                 borderRadius:11,paddingHorizontal:10}} />
@@ -1018,7 +1026,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Pressable>
         </View>
         {repliesEnabled&&replyId?<View style={{flexDirection:"row",alignItems:"center",gap:8}}><View style={{flex:1,minWidth:0,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}><Text numberOfLines={1} style={{color:theme.accentText,fontWeight:"700"}}>{replyParent?"Replying to "+discussionAuthor(replyParent):"Original message unavailable"}</Text>{replyParent?<Text numberOfLines={2} style={{color:theme.muted}}>{discussionExcerpt(replyParent)}</Text>:null}</View><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setReply("")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Clear reply</Text></Pressable></View>:null}
-        <TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={"Message in "+channel.name} multiline maxLength={1200} autoFocus
+        <TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={"Message in "+channel.name} selectionColor={theme.accent} multiline maxLength={1200} autoFocus
           editable={canCompose} value={draft} onChangeText={setDraft} placeholder={ft("What’s on your mind?")} placeholderTextColor={theme.muted}
           style={{backgroundColor:theme.input,color:theme.foreground,borderWidth:1,borderColor:theme.border,
             padding:9,minHeight:48,maxHeight:84,textAlignVertical:"top",borderRadius:14}} />

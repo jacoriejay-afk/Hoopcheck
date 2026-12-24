@@ -1,3 +1,4 @@
+import {dmMediaSendArguments,dmMediaGrant} from "./dm-media-transport";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {sameAuthSessionToken} from "../auth/mfa-core";
 import {dmArchiveMessage,dmArchiveThread,dmEntry,dmId,dmIsSelf,dmMessage,dmMessageBody,dmPeer,dmPeerState,dmPrivacy,dmRequest,dmRequestEntry,dmRequestRow,dmRows,dmThread,type DirectCursor,type DirectDmRequest,type DmInboxCursor,type DmPeerState,type DmPrivacy} from "./dm1-contract";
@@ -75,21 +76,20 @@ export function directMessagesClient(client:SupabaseClient,owner:string){
   },
   // WS9 media transport (WS9-A): the caller uploads staged files to the
   // private hoop-dm-media bucket first; this RPC creates the message row.
-  async sendMedia(thread:string,id:string,body:string,attachments:readonly Record<string,unknown>[],signal?:AbortSignal){
-   const trimmed=body.trim();
-   if(Array.from(trimmed).length>2000)throw Error("Enter up to 2,000 characters.");
-   if(!attachments.length)throw Error("Add a photo, video or voice message first.");
-   const result=dmMessage(await rpc("hoop_dm_send_media",{p_conversation_id:needId(thread),p_client_message_id:needId(id),p_body:trimmed,p_attachments:attachments},signal));
-   if(result.conversation_id!==thread||result.id!==id||result.sender_id!==owner)throw Error("Delivery could not be verified.");
+  async sendMedia(thread:string,id:string,body:string,attachments:readonly Record<string,unknown>[],signal?:AbortSignal,replyToId:string|null=null){
+   const args=dmMediaSendArguments(thread,owner,id,body,attachments,replyToId);
+   const result=dmMessage(await rpc("hoop_dm_send_media",args,signal));
+   const fields=["id","kind","storage_path","rendition_path","duration_seconds","width","height","size_bytes"] as const;
+   if(result.conversation_id!==thread||result.id!==id||result.sender_id!==owner||result.body!==args.p_body||result.reply_to_id!==replyToId||
+      result.attachments?.length!==attachments.length||attachments.some(expected=>!result.attachments?.some(actual=>fields.every(field=>actual[field]===expected[field]))))throw Error("Delivery could not be verified.");
    return result;
   },
-  // The only media read path: the access RPC authorizes this account and
-  // returns the attachment's private storage path. Callers mint a signed URL.
+  // A RETURNS TABLE RPC is a one-row array. Only exact, private server grants.
+  async mediaAccessPaths(attachment:string,signal?:AbortSignal){
+   return dmMediaGrant(await rpc("hoop_dm_media_access",{p_attachment_id:needId(attachment)},signal));
+  },
   async mediaAccessPath(attachment:string,signal?:AbortSignal){
-   const value=await rpc("hoop_dm_media_access",{p_attachment_id:needId(attachment)},signal);
-   const path=typeof value==="string"?value:(()=>{if(value&&typeof value==="object"&&!Array.isArray(value)){const row=value as Record<string,unknown>;return typeof row.storage_path==="string"?row.storage_path:typeof row.path==="string"?row.path:null;}return null;})();
-   if(!path||path.includes("..")||path.length>600)throw Error("Media is unavailable.");
-   return path;
+   return dmMediaGrant(await rpc("hoop_dm_media_access",{p_attachment_id:needId(attachment)},signal)).storage_path;
   },
   async touchPresence(signal?:AbortSignal){
    await rpc("hoop_dm_touch_presence",{},signal);

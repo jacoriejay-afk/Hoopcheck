@@ -17,8 +17,8 @@ import { supabase } from "../src/lib/supabase";
 import { visibleConnections, type PublicConnection } from "../src/native/connectionPresentation";
 import { readBasketballSide, readLiveGames } from "../src/native/liveGames";
 import { selectHomePreviewGames } from "../src/native/homeGamePreview";
-import { readFeedPage, type FeedPost } from "../src/native/feedClient";
-import { withHoopChatDeadline } from "../src/native/hoopChatLoad";
+import { readHomeFeedPreview, type HomeFeedPreviewPost } from "../src/native/feedClient";
+import { scopedReadDeadline } from "../src/native/scopedReadDeadline";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { Skeleton } from "./Motion";
@@ -31,7 +31,7 @@ import { nativeDirection } from "../src/native/languageCopy";
 
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
 type Games = Awaited<ReturnType<typeof readLiveGames>>;
-export type HomeData = { scope: string; teams: PublicConnection[] | null | undefined; games: Games | null | undefined; posts: FeedPost[] | null | undefined;
+export type HomeData = { scope: string; teams: PublicConnection[] | null | undefined; games: Games | null | undefined; posts: HomeFeedPreviewPost[] | null | undefined;
   logos: Record<string, { url: string | null; bg: string | null }>; };
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
   const theme=useEntryTheme();
@@ -74,12 +74,6 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
   const [revision,setRevision]=useState(0);
   const active = useActiveScreen();
   const [clockMs, setClockMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setClockMs(Date.now());
-    const ticker = setInterval(() => setClockMs(Date.now()), 30_000);
-    return () => clearInterval(ticker);
-  }, [active]);
   const cache=useHomeCourtCache();
   const {teams:savedTeams,remember:rememberTeams}=useSavedHomeTeams();
   const {offline}=useNetwork();
@@ -91,21 +85,30 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
   const uid=account?.user.id;
   const role=account?.user.accountType;
   const gameAccess=gameSchedulePublished&&Boolean(account?.features.canUseLiveGameHub || role==="player");
+  useEffect(() => {
+    if (!active || !gameAccess) return;
+    setClockMs(Date.now());
+    const ticker = setInterval(() => setClockMs(Date.now()), 30_000);
+    return () => clearInterval(ticker);
+  }, [active, gameAccess]);
+  const screenActive=active;
   const feedAccess=account?.features.canReadHoopFeed===true;
   const fullGames=account?.features.canUseLiveGameHub===true;
   const scope=`${uid}:${role}:${gameAccess}:${feedAccess}:${fullGames}`;
   useEffect(()=>{
     const listener=DeviceEventEmitter.addListener("hoopcheck:foreground-return",(result:{owner:string;window:string;returnedAt:number})=>{
       if(!uid||result.owner!==uid||(result.window!=="medium"&&result.window!=="long"))return;
-      setClockMs(result.returnedAt);
+      if(gameAccess)setClockMs(result.returnedAt);
       setRevision(v=>v+1);
     });
     return ()=>listener.remove();
-  },[uid]);
+  },[uid,gameAccess]);
   const safeTeams=canRenderSavedHomeTeams(phase,offline,!!account,error)?savedTeams:null;
   useFocusEffect(useCallback(() => {
     if (offline) { onRefreshFinished?.(); return; }
+    if (!screenActive) return;
     let active = true; const controller = new AbortController();
+    const readHome = <T,>(task:(signal:AbortSignal)=>PromiseLike<T>, ms:number) => scopedReadDeadline(task,controller.signal,ms);
     let refreshFinished=false;
     function finishRefresh(){if(active&&!refreshFinished){refreshFinished=true;onRefreshFinished?.();}}
     const timeout = setTimeout(() => controller.abort(), 21000);
@@ -115,7 +118,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
       if (!uid || !role) { clearTimeout(timeout); finishRefresh(); return; }
       const verifiedOwner=uid;
       try {
-        const before = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
+        const before = await readHome(() => supabase.auth.getSession(), 5000);
         if (before.error || before.data.session?.user.id !== uid) {
           if(active)setSnapshot(null);
           return;
@@ -135,13 +138,13 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         // Start all reads together and present a single owner-verified content snapshot.
         // Keep the last verified view during refresh; optional artwork never blocks content.
         const [teams,gameData,postData] = await Promise.all([
-          loadSection("teams", withHoopChatDeadline(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).setHeader("Authorization",`Bearer ${token}`).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
-          loadSection("games", gameAccess ? withHoopChatDeadline(() => readBasketballSide(supabase, uid).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token },undefined,undefined,undefined,true)), 9000) : Promise.resolve(null)),
-          loadSection("posts", feedAccess ? withHoopChatDeadline(() => readFeedPage(supabase, uid).then(page => page.posts.slice(0, 2)), 7000) : Promise.resolve(null)),
+          loadSection("teams", readHome(async signal => supabase.rpc("get_public_follow_list", { p_mode: "following", p_target_type: null, p_target_id: null, p_user_id: uid }).setHeader("Authorization",`Bearer ${token}`).abortSignal(signal).then(result => { if (result.error) throw Error("Teams unavailable"); return visibleConnections(result.data, role).filter(row => row.target_type === "team"); }), 7000)),
+          loadSection("games", gameAccess ? readHome(signal => readBasketballSide(supabase, uid, signal).then(side => readLiveGames(supabase, side, fullGames ? null : { origin, token },undefined,undefined,undefined,true,signal)), 9000) : Promise.resolve(null)),
+          loadSection("posts", feedAccess ? readHome(signal=>readHomeFeedPreview(supabase,verifiedOwner,new Date(),signal),7000) : Promise.resolve(null)),
         ]);
         if (!active) return;
         if (controller.signal.aborted) throw Error("Home request timed out");
-        const after = await withHoopChatDeadline(() => supabase.auth.getSession(), 5000);
+        const after = await readHome(() => supabase.auth.getSession(), 5000);
         if (!active) return;
         if (controller.signal.aborted) throw Error("Home request timed out");
         if (after.error || after.data.session?.user.id !== uid || after.data.session?.access_token !== token) {
@@ -164,12 +167,12 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         const ids = teams?.slice(0, 4).map(item => item.target_id) ?? [];
         if (ids.length) {
           try {
-            const [men, women] = await Promise.all([
-              supabase.from("teams").select("id,logo_url,logo_bg").in("id", ids).setHeader("Authorization",`Bearer ${token}`).abortSignal(controller.signal),
-              supabase.from("womens_teams").select("id,logo_url,logo_bg").in("id", ids).setHeader("Authorization",`Bearer ${token}`).abortSignal(controller.signal),
-            ]);
+            const [men, women] = await readHome(signal=>Promise.all([
+              supabase.from("teams").select("id,logo_url,logo_bg").in("id", ids).setHeader("Authorization",`Bearer ${token}`).abortSignal(signal),
+              supabase.from("womens_teams").select("id,logo_url,logo_bg").in("id", ids).setHeader("Authorization",`Bearer ${token}`).abortSignal(signal),
+            ]),7000);
             if (!active || controller.signal.aborted) return;
-            const artworkSession=await withHoopChatDeadline(()=>supabase.auth.getSession(),5000);
+            const artworkSession=await readHome(()=>supabase.auth.getSession(),5000);
             if(!active||controller.signal.aborted||artworkSession.error||artworkSession.data.session?.user.id!==uid||artworkSession.data.session?.access_token!==token)return;
             const logos: HomeData["logos"] = {};
             for (const response of [men, women]) if (!response.error) {
@@ -189,7 +192,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
     }
     void load();
     return () => { active = false; controller.abort(); clearTimeout(timeout); };
-  }, [uid, role, scope, revision, refreshVersion, onRefreshFinished, gameAccess, feedAccess, fullGames, cache, offline, rememberTeams]));
+  }, [screenActive, uid, role, scope, revision, refreshVersion, onRefreshFinished, gameAccess, feedAccess, fullGames, cache, offline, rememberTeams]));
   const data=account&&snapshot?.scope===scope?snapshot:null;
   const games = data?.games?.games;
   const teams = data?.teams;
@@ -264,7 +267,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
         })} onPress={()=>router.push({pathname:"/feed",params:{post:post.id}})}>
 
           <Text style={{color:t.muted,...t.type.caption}}>{post.profiles?.display_name||"HoopCheck member"} · {new Date(post.created_at).toLocaleDateString(language)}</Text>
-          <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.video_url?"Watch a community highlight":"View community media")}</Text>
+          <Text numberOfLines={3} style={{color:t.foreground,...t.type.body}}>{post.body||(post.hasVideo?"Watch a community highlight":"View community media")}</Text>
         </CourtCardPress>)}
       {data?.teams===null || (gameAccess && data?.games===null) || (feedAccess && data?.posts===null) ? <Button secondary onPress={()=>setRevision(v=>v+1)}>Retry unavailable content</Button> : null}
     </View>

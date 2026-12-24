@@ -1,5 +1,7 @@
 # HoopCheck — App Store release preparation
 
+> **Historical snapshot (26 November 2026, Build 16).** The build, prices, trial policy and PR state below are preserved as historical evidence only. For current launch and subscription gates, use [24 December 2026 App Store submission readiness](app-store-submission-current-20261224.md).
+
 **Status: HOLD — release preparation, not Apple certification.** Updated 2026-11-26. No production activation, additional signed build or public review submission is authorized by this document. The current tracker is [#1073](https://github.com/jacoriejay-afk/Hoopcheck/issues/1073).
 
 ## Actual distribution architecture

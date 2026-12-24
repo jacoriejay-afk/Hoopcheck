@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as contract from "../../../lib/hoopchat/dm1-contract.ts";
+import * as mediaTransport from "../../../lib/hoopchat/dm-media-transport.ts";
 import { sameAuthSessionToken } from "../../../lib/auth/mfa-core.ts";
 import { previewLabel } from "../../../lib/hoopchat/dm-presentation.ts";
 import {
@@ -36,7 +37,7 @@ const clientJs = ts.transpileModule(clientSource, {
 }).outputText;
 const clientExports = {};
 new Function("require", "exports", clientJs)(
-  (name) => name.endsWith("dm1-contract") ? contract : { sameAuthSessionToken },
+  (name) => name.endsWith("dm1-contract") ? contract : name.endsWith("dm-media-transport") ? mediaTransport : { sameAuthSessionToken },
   clientExports);
 
 function fixture() {
@@ -92,18 +93,18 @@ test("storage paths are conversation/sender/attachment scoped and validated", ()
 
 test("send-media args follow the WS9-A contract (client message id idempotency)", () => {
   const descriptor = {
-    kind: "photo", storage_path: dmMediaStoragePath(thread, owner, attachmentId, "photo.jpg"),
+    id: attachmentId, kind: "photo", storage_path: dmMediaStoragePath(thread, owner, attachmentId, "photo.jpg"),
     rendition_path: dmMediaRenditionPath(dmMediaStoragePath(thread, owner, attachmentId, "photo.jpg")),
     duration_seconds: null, width: 2048, height: 1024, size_bytes: 12345,
   };
   assert.deepEqual(buildSendMediaArgs({
-    conversationId: thread, clientMessageId: message, body: "", attachments: [descriptor],
+    conversationId: thread, owner, clientMessageId: message, body: "", attachments: [descriptor],
   }), {
-    p_conversation_id: thread, p_client_message_id: message, p_body: "",
+    p_conversation_id: thread, p_message_id: message, p_body: "", p_reply_to_id: null,
     p_attachments: [descriptor],
   });
   assert.throws(() => buildSendMediaArgs({
-    conversationId: thread, clientMessageId: message, body: "", attachments: [],
+    conversationId: thread, owner, clientMessageId: message, body: "", attachments: [],
   }));
 });
 
@@ -111,20 +112,44 @@ test("sendMedia calls hoop_dm_send_media and verifies the returned row", async (
   const f = fixture();
   const api = clientExports.directMessagesClient(f.client, owner);
   const descriptor = {
-    kind: "voice", storage_path: `${thread}/${owner}/${attachmentId}/voice.m4a`,
+    id: attachmentId, kind: "voice", storage_path: `${thread}/${owner}/${attachmentId}/voice.m4a`,
     rendition_path: null, duration_seconds: 42, width: null, height: null, size_bytes: 999,
   };
   f.setResponse({
     id: message, conversation_id: thread, sender_id: owner, body: "", created_at: date,
-    attachments: [{ id: attachmentId, ...descriptor }],
+    reply_to_id: null, check_count: 0, checked_by_me: false,
+    attachments: [descriptor],
   });
   const sent = await api.sendMedia(thread, message, "", [descriptor]);
   assert.equal(sent.id, message);
   assert.equal(sent.attachments[0].kind, "voice");
   assert.deepEqual(f.observed[0], ["hoop_dm_send_media", {
-    p_conversation_id: thread, p_client_message_id: message, p_body: "",
+    p_conversation_id: thread, p_message_id: message, p_body: "", p_reply_to_id: null,
     p_attachments: [descriptor],
   }]);
+});
+
+test("zero-second media duration is a valid exact receipt, null and malformed durations remain distinct", async () => {
+  const f = fixture(), api = clientExports.directMessagesClient(f.client, owner);
+  const descriptor = {
+    id: attachmentId, kind: "video", storage_path: `${thread}/${owner}/${attachmentId}/video.mp4`,
+    rendition_path: null, duration_seconds: 0, width: 160, height: 90, size_bytes: 999,
+  };
+  const response = {id: message, conversation_id: thread, sender_id: owner, body: "", created_at: date,
+    reply_to_id: null, check_count: 0, checked_by_me: false};
+  f.setResponse({...response, attachments:[descriptor]});
+  assert.equal((await api.sendMedia(thread, message, "", [descriptor])).attachments[0].duration_seconds, 0);
+  assert.equal(contract.dmMediaAttachment({...descriptor,duration_seconds:null}).duration_seconds,null);
+  assert.equal(contract.dmMediaAttachment({...descriptor,duration_seconds:-1}).duration_seconds,null);
+  assert.equal(contract.dmMediaAttachment({...descriptor,duration_seconds:NaN}).duration_seconds,null);
+  assert.equal(contract.dmMediaAttachment({...descriptor,width:0,height:0}).width,null);
+  assert.equal(contract.dmMediaAttachment({...descriptor,width:0,height:0}).height,null);
+  assert.equal(contract.dmAttachment(descriptor).duration_seconds,0);
+  assert.equal(contract.dmAttachment({...descriptor,duration_seconds:null}).duration_seconds,null);
+  assert.equal(contract.dmAttachment({...descriptor,duration_seconds:-1}).duration_seconds,null);
+  // An invalid or missing returned duration must not masquerade as the expected valid zero.
+  f.setResponse({...response,attachments:[{...descriptor,duration_seconds:-1}]});
+  await assert.rejects(()=>api.sendMedia(thread,message,"",[descriptor]),/Delivery could not be verified/);
 });
 
 test("media access goes through hoop_dm_media_access and never builds a public URL", async () => {
@@ -133,7 +158,7 @@ test("media access goes through hoop_dm_media_access and never builds a public U
   const fakeClient = {
     rpc: async (name, args) => {
       calls.push(["rpc", name, args]);
-      return { data: { storage_path: path }, error: null };
+      return { data: [{ storage_path: path, rendition_path: null }], error: null };
     },
     storage: {
       from: (bucket) => ({
@@ -156,7 +181,7 @@ test("media access goes through hoop_dm_media_access and never builds a public U
   // The dm1-client access helper parses the same RPC's path answer.
   const f = fixture();
   const api = clientExports.directMessagesClient(f.client, owner);
-  f.setResponse({ storage_path: path });
+  f.setResponse([{ storage_path: path, rendition_path: null }]);
   assert.equal(await api.mediaAccessPath(attachmentId), path);
   assert.deepEqual(f.observed[0], ["hoop_dm_media_access", { p_attachment_id: attachmentId }]);
 });
@@ -252,4 +277,24 @@ test("waveform normalization, playback rates and position memory", () => {
   assert.equal(memory.get(message), 12.5);
   memory.clear(message);
   assert.equal(memory.get(message), 0);
+});
+
+test("live media contract rejects malformed descriptors and preserves receipt-bound retry",async()=>{
+ const path=dmMediaStoragePath(thread,owner,attachmentId,"photo.jpg");
+ const descriptor={id:attachmentId,kind:"photo",storage_path:path,rendition_path:null,duration_seconds:null,width:200,height:200,size_bytes:512};
+ const f=fixture(),api=clientExports.directMessagesClient(f.client,owner);
+ await assert.rejects(()=>api.sendMedia(thread,message,"",[{...descriptor,id:null}]));
+ f.setResponse({id:message,conversation_id:thread,sender_id:owner,body:"",created_at:date,reply_to_id:null,attachments:[{...descriptor,size_bytes:513}]});
+ await assert.rejects(()=>api.sendMedia(thread,message,"",[descriptor]));
+ assert.equal(mediaTransport.checkedDmBytes(104857600,104857600,"video","video/mp4"),104857600);
+ assert.throws(()=>mediaTransport.checkedDmBytes(104857601,104857601,"video","video/mp4"));
+ assert.throws(()=>mediaTransport.checkedDmBytes(513,512,"photo","image/jpeg"));
+ assert.throws(()=>mediaTransport.checkedDmBytes(512,512,"video","image/jpeg"));
+ assert.throws(()=>mediaTransport.dmMediaGrant([{storage_path:path,rendition_path:"https://invalid"}]));
+ const ledger=mediaTransport.createDmUploadLedger();let sends=0;
+ await ledger.upload(path,async()=>{sends++});await ledger.upload(path,async()=>{sends++});
+ const rendition=dmMediaRenditionPath(path);
+ await assert.rejects(()=>ledger.upload(rendition,async()=>{sends++;throw Error("unknown");}),mediaTransport.DmMediaUploadUnconfirmed);
+ await assert.rejects(()=>ledger.upload(rendition,async()=>{sends++}),mediaTransport.DmMediaUploadUnconfirmed);
+ assert.equal(sends,2);assert.equal(ledger.uncertain(),true);
 });

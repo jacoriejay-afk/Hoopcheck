@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {preflight,scan} from './scan-production-reel-pilot.mjs';
+import {pilotFailureCode,preflight,scan} from './scan-production-reel-pilot.mjs';
 
 const scope={
  GITHUB_REF:'refs/heads/main',
@@ -21,7 +21,12 @@ test('wrong ref, Mux scope and mode cannot enter a worker', async()=>{
  for(const overrides of [{HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID:'test'},{HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME:'HoopCheck Test'}]){
   await assert.rejects(scan({...scope,...overrides},never,never,never),/MUX_ENVIRONMENT_MISMATCH/);
  }
- await assert.rejects(scan({...scope,MODE:'upload'},async()=>{},never,never),/Held/);
- await assert.rejects(scan({...scope,MODE:'moderation'},async()=>{},never,never),/Held/);
+ for(const MODE of ['upload','moderation']){
+  await assert.rejects(scan({...scope,MODE},async()=>{},never,never),error=>{
+   assert.equal(error.message,'PILOT_PROCESSING_REDIRECTED_TO_PRODUCTION_WORKER');
+   assert.equal(pilotFailureCode(error),'PILOT_PROCESSING_REDIRECTED_TO_PRODUCTION_WORKER');
+   return true;
+  });
+ }
  await assert.rejects(preflight({env:{...scope,HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED:'true',NEXT_PUBLIC_SUPABASE_URL:'https://example.invalid'},request:never,clientFactory:never}),/PREFLIGHT_ENV_INVALID/);
 });

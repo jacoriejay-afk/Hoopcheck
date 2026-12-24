@@ -6,20 +6,22 @@ import { act, create } from "react-test-renderer";
 import ts from "typescript";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-function component(name, { width = 320, fontScale = 1.7, language = "ar", platform = "ios" } = {}) {
-  const source = readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8");
-  const js = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS } }).outputText;
+function component(name, { source = name, width = 320, fontScale = 1.7, language = "ar", platform = "ios", feedback = [] } = {}) {
+  const input = readFileSync(new URL(`../components/${source}.tsx`, import.meta.url), "utf8");
+  const js = ts.transpileModule(input, { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS } }).outputText;
   const exports = {};
   const mock = {
     "react": React,
-    "react-native": { Platform: { OS:platform }, View: "View", Pressable: "Pressable", useWindowDimensions: () => ({ width, fontScale }) },
+    "react-native": { Platform: { OS:platform }, View: "View", Pressable: "Pressable", Text: "Text", StyleSheet:{hairlineWidth:1}, useWindowDimensions: () => ({ width, fontScale }) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ left: 15, right: 11, top: 50 }) },
     "@expo/vector-icons": { Ionicons: "Ionicons" },
     "expo-router": { useRouter: () => ({ navigate() {} }), usePathname: () => "/dashboard" },
     "../src/native/useActiveScreen": { useActiveScreen: () => true },
+    "../src/native/haptics":{useHaptics:()=>kind=>feedback.push(kind)},
+    "../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
     "../src/native/secondaryChrome": { chromeMaximumWidth: 638 },
     "../src/native/courtChrome": { courtChrome: { ink: "#fff" } },
-    "../src/theme": { useEntryTheme: () => ({ dark: false, chrome: {ink: "#171410"}, background: "#fff", spacing: { xs: 4, sm: 8 }, touch: { prominent: 50 }, courtside: { navigation: { touchTarget: 44, iconSize: 23 } } }) },
+    "../src/theme": { useEntryTheme: () => ({ dark: false, chrome: {ink: "#171410"}, background: "#fff", accentText:"#9f350f",accentSurface:"#fad7c3",foreground:"#171410",muted:"#615c66",border:"#ddd",radius:{control:22},spacing: { xs: 4, sm: 8 }, touch: { prominent: 50 }, courtside: { navigation: { touchTarget: 44, iconSize: 23 } } }) },
     "../src/native/NativeLanguageProvider": { useNativeLanguage: () => ({ language }) },
     "../src/native/navigationCopy": { nativeNavigationText: (_, key) => key },
     "../src/native/featureCopy": { nativeFeatureText: (_, key) => key },
@@ -89,12 +91,12 @@ test("floating detail chrome leaves space behind the glass while keeping the sta
   await act(async () => {
     tree.update(React.createElement(Header, { title: "Settings", onBack() {} }));
   });
-  assert.equal(tree.root.findByProps({ testID: "native-page-header" }).props.style.backgroundColor, "#fff");
+  assert.equal(tree.root.findByProps({ testID: "native-page-header" }).props.style.backgroundColor, "transparent");
   await act(async () => tree.unmount());
 });
 
 test("regular HoopFeed uses one clear Glass toolbar and preserves all 44pt RTL actions", async () => {
-  const Header=component("FeedReadingHeader");
+  const feedback=[];const Header=component("FeedReadingHeader",{feedback});
   let tree,back=0,expand=0;
   await act(async()=>{tree=create(React.createElement(Header,{backLabel:"Back",expandLabel:"Full screen",cameraAction:React.createElement("CameraAction"),onBack:()=>back++,onExpand:()=>expand++}));});
   const glass=tree.root.findByType("GlassSurface");
@@ -108,11 +110,11 @@ test("regular HoopFeed uses one clear Glass toolbar and preserves all 44pt RTL a
   assert.ok(glass.findByType("CameraAction"));
   const backButton=glass.findByProps({testID:"feed-reading-back"});
   assert.equal(backButton.findByType("Ionicons").props.name,"arrow-forward");
-  assert.equal(backButton.props.style.minWidth,44);
+  assert.equal(backButton.props.style({pressed:false}).minWidth,44);
   const expandButton=glass.findByProps({accessibilityLabel:"Full screen"});
-  assert.equal(expandButton.props.style.minHeight,44);
+  assert.equal(expandButton.props.style({pressed:false}).minHeight,44);
   backButton.props.onPress();expandButton.props.onPress();
-  assert.equal(back,1);assert.equal(expand,1);
+  assert.equal(back,1);assert.equal(expand,1);assert.deepEqual(feedback,["tab"]); // The expand caller already owns its haptic.
   await act(async()=>tree.unmount());
 });
 
@@ -122,4 +124,37 @@ test("Android retains the solid fallback behind the shared page header",async()=
   assert.equal(tree.root.findByType("GlassSurface").props.solid,true);
   assert.equal(tree.root.findByProps({testID:"native-page-header-backdrop"}).props.style.backgroundColor,"#fff");
   await act(async()=>tree.unmount());
+});
+
+test("Only explicit iOS scroll header overlay measures its height and keeps the status strip safe",async()=>{
+ const Header=component("OrangeIdentityHeader");let tree,measured=0;
+ await act(async()=>{tree=create(React.createElement(Header,{includeTopInset:true,floating:true,onHeight:h=>{measured=h;}}));});
+ const header=tree.root.findByProps({testID:"orange-identity-header"});
+ assert.equal(header.props.style.position,"absolute");assert.equal(header.props.style.backgroundColor,"transparent");assert.equal(header.props.pointerEvents,"box-none");
+ const safe=header.findAllByType("View").find(node=>node.props.style?.position==="absolute"&&node.props.style?.height===50);
+ assert.equal(safe.props.pointerEvents,"none");assert.equal(safe.props.style.backgroundColor,"#fff");
+ await act(async()=>header.props.onLayout({nativeEvent:{layout:{height:116}}}));assert.equal(measured,116);
+ await act(async()=>tree.unmount());
+ const Android=component("OrangeIdentityHeader",{platform:"android"});
+ await act(async()=>{tree=create(React.createElement(Android,{includeTopInset:true,floating:true}));});
+ assert.equal(tree.root.findByProps({testID:"orange-identity-header"}).props.style.position,undefined);
+ await act(async()=>tree.unmount());
+});
+
+test("shared detail Back gives one preference-routed haptic and preserves the 44pt hit target",async()=>{
+ const feedback=[],Header=component("NativePageHeader",{feedback});let tree,back=0;
+ await act(async()=>{tree=create(React.createElement(Header,{title:"Settings",onBack:()=>back++}));});
+ const control=tree.root.findByType("Pressable");assert.equal(control.props.style({pressed:false}).width,44);assert.equal(control.props.style({pressed:true}).opacity,.65);
+ await act(async()=>control.props.onPress());assert.equal(back,1);assert.deepEqual(feedback,["tab"]);
+ await act(async()=>tree.unmount());
+});
+test("group switch row mirrors chevron and direction and uses a single lightweight selection haptic",async()=>{
+ for(const language of ["en","ar"]){const feedback=[],Link=component("GroupSwitchLink",{source:"GroupCourtside",language,feedback});let tree,opened=0;
+  await act(async()=>{tree=create(React.createElement(Link,{label:"Groups",detail:"Browse",onPress:()=>opened++}));});
+  const row=tree.root.findByType("Pressable");assert.equal(row.props.style({pressed:false}).direction,language==="ar"?"rtl":"ltr");
+  assert.equal(row.props.style({pressed:false}).minHeight,54);assert.equal(row.props.style({pressed:true}).backgroundColor,"#fad7c3");
+  assert.equal(row.findAllByType("Ionicons").at(-1).props.name,language==="ar"?"chevron-back":"chevron-forward");
+  await act(async()=>row.props.onPress());assert.equal(opened,1);assert.deepEqual(feedback,["tab"]);
+  await act(async()=>tree.unmount());
+ }
 });

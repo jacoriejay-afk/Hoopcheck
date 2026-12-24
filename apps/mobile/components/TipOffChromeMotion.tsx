@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState, Platform, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import { usePathname } from "expo-router";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
 import { tipOffOrange } from "../src/native/tipOffPalette";
 import { tipOffEdgeSample, tipOffTracerWidth, tipOffSweepMs, type TipOffEdge } from "../src/motion/tipOffEdge";
@@ -16,9 +17,10 @@ export function TipOffChromeClock({children}: {children: ReactNode}) {
 
 function IOSChromeClock({children}: {children: ReactNode}) {
   const reduced=useMotionSetting();
+  const pathname=usePathname();
   const [foreground,setForeground]=useState(()=>AppState.currentState!=="background"&&AppState.currentState!=="inactive");
   const [active,setActive]=useState(0);
-  const phase=useSharedValue(0);
+  const phase=useSharedValue(1);
   const setSubscriber=useCallback(()=>{
     setActive(count=>count+1);
     return ()=>setActive(count=>Math.max(0,count-1));
@@ -31,10 +33,12 @@ function IOSChromeClock({children}: {children: ReactNode}) {
   const running=foreground&&!reduced&&active>0;
   useEffect(()=>{
     if(!running)return;
+    // One sweep when the active route settles. No idle UI-runtime loop.
+    cancelAnimation(phase);
     phase.set(0);
-    phase.set(withRepeat(withTiming(1,{duration:tipOffSweepMs,easing:Easing.linear}),-1,false));
-    return ()=>{cancelAnimation(phase);phase.set(0);};
-  },[phase,running]);
+    phase.set(withTiming(1,{duration:tipOffSweepMs,easing:Easing.out(Easing.cubic)}));
+    return ()=>{cancelAnimation(phase);phase.set(1);};
+  },[phase,running,pathname]);
   return <Clock.Provider value={value}>{children}</Clock.Provider>;
 }
 
@@ -57,8 +61,10 @@ function MotionTracer({clock,edge,radius,dark}: {clock:ChromeClock;edge:TipOffEd
   const radiusPx=typeof radius==="number"?radius:height/2;
   useEffect(()=>measurable ? setSubscriber() : undefined,[measurable,setSubscriber]);
   const motion=useAnimatedStyle(()=>{
-    const sample=tipOffEdgeSample(phase.get(),width,height,radiusPx,edge);
-    return {opacity:sample.opacity*(dark ? .86 : .72),transform:[{translateX:sample.x-strip/2},{translateY:sample.y-1.25},{rotateZ:sample.angle+"deg"},{scaleX:sample.scale}]};
+    const progress=phase.get();
+    const sample=tipOffEdgeSample(progress,width,height,radiusPx,edge);
+    const alpha=progress>0&&progress<1?Math.sin(Math.PI*progress):0;
+    return {opacity:alpha*sample.opacity*(dark ? .86 : .72),transform:[{translateX:sample.x-strip/2},{translateY:sample.y-1.25},{rotateZ:sample.angle+"deg"},{scaleX:sample.scale}]};
   });
   return <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
     testID={`tip-off-${edge}-live-tracer`} onLayout={measure}

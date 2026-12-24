@@ -12,7 +12,7 @@ const env={
  SUPABASE_SERVICE_ROLE_KEY:"fixture-service",MUX_TOKEN_ID:"fixture-mux-id",MUX_TOKEN_SECRET:sensitive
 };
 const identity={organization_name:"HoopCheck",environment_id:"82rt25",environment_name:"Production",
- environment_type:"production",permissions:["video:read","video:write"]};
+ environment_type:"production",permissions:["video:read","video:write","robots:read","robots:write"]};
 const fixture=(overrides={})=>{
  const calls=[];
  const args={env:{...env,...overrides.env},
@@ -75,6 +75,8 @@ const cases=[
   ["wrong Mux response "+name,"MUX_ENVIRONMENT_MISMATCH",{identity:{[name]:sensitive}},1]),
  ["Mux missing write","MUX_VIDEO_PERMISSIONS_INVALID",{identity:{permissions:["video:read"]}},1],
  ["Mux missing read","MUX_VIDEO_PERMISSIONS_INVALID",{identity:{permissions:["video:write"]}},1],
+ ["Mux missing Robots","MUX_ROBOTS_PERMISSIONS_INVALID",{identity:{permissions:["video:read","video:write"]}},1],
+ ["Mux missing Robots write","MUX_ROBOTS_PERMISSIONS_INVALID",{identity:{permissions:["video:read","video:write","robots:read"]}},1],
  ["Storage 401","SUPABASE_SERVICE_ROLE_AUTH_FAILED",{bucket:{error:{status:"401",message:sensitive}}},2],
  ["Storage 403","SUPABASE_SERVICE_ROLE_AUTH_FAILED",{bucketThrows:{statusCode:"403"}},2],
  ["catalog 401","SUPABASE_SERVICE_ROLE_AUTH_FAILED",{catalog:{status:401,error:{message:sensitive}}},3],

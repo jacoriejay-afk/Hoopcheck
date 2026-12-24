@@ -9,6 +9,15 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36
+          }
+        }
+      ],
       "expo-router",
       [
         "expo-secure-store",
@@ -70,6 +79,9 @@
       "usesAppleSignIn": true,
       "infoPlist": {
         "NSPhotoLibraryAddUsageDescription": "Allow HoopCheck to add photos to your library when you choose to save them."
+      },
+      "entitlements": {
+        "aps-environment": "production"
       }
     },
     "android": {

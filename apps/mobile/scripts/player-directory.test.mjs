@@ -50,3 +50,28 @@ test('invalid handles, short names and bad paging never query the database', asy
   assert.equal(calls, 0);
   assert.equal(playerDirectoryNameTerm('  John   Smith! '), 'John Smith');
 });
+
+test('aborted directory transport settles even when native fetch ignores cancellation; re-entry succeeds', async () => {
+  const controller = new AbortController();
+  let calls = 0, observed, release, entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const client = fixture(async (input, options) => {
+    calls++;
+    if (calls === 1) {
+      observed = options.signal;
+      entered();
+      return new Promise(resolve => { release = resolve; });
+    }
+    return Response.json([{ id: uuid(2), display_name: 'Current' }]);
+  });
+  const old = readPlayerDirectory(client, 'Previous', 0, 30, {}, controller.signal);
+  await started;
+  controller.abort();
+  assert.equal(observed.aborted, true);
+  assert.ok((await old).error);
+  assert.equal((await readPlayerDirectory(client, 'New search', 0, 30)).data[0].id, uuid(2));
+  release(Response.json([{ id: uuid(1) }]));
+  assert.equal(calls, 2);
+  assert.ok((await readPlayerDirectory(client, 'Already cancelled', 0, 30, {}, controller.signal)).error);
+  assert.equal(calls, 2);
+});

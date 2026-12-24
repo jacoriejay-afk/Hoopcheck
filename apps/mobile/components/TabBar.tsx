@@ -56,7 +56,7 @@ function DockGlyph({ icon, active, current, reduced, quiet, ink }: {
 }
 
 // Animate the glyph and selection capsule, never the tab's hitbox or glass layers.
-function TipOffTabPress({ children, animate, ...props }: Omit<PressableProps,"children" | "onPressIn" | "onPressOut"> & { children: ReactNode; animate: boolean }) {
+function TipOffTabPress({ children, animate, onLongPress, ...props }: Omit<PressableProps,"children" | "onPressIn" | "onPressOut"> & { children: ReactNode; animate: boolean }) {
   const scale=useSharedValue(1);
   useEffect(()=>{
     if(!animate){cancelAnimation(scale);scale.set(1);}
@@ -65,6 +65,7 @@ function TipOffTabPress({ children, animate, ...props }: Omit<PressableProps,"ch
   const visual=useAnimatedStyle(()=>({transform:[{scale:scale.get()}]}));
   return <Pressable {...props}
     onPressIn={()=>{if(animate)scale.set(withTiming(.92,{duration:motion.pressFeedback,easing:motion.easeOut}));}}
+    onLongPress={onLongPress?event=>{if(animate)scale.set(withTiming(.86,{duration:motion.pressFeedback,easing:motion.easeOut}));onLongPress(event);}:undefined}
     onPressOut={()=>{if(animate)scale.set(withSpring(1,{...motion.spring,overshootClamping:true}));}}>
     <Animated.View pointerEvents="none" style={[{alignItems:"center",justifyContent:"center",gap:2},animate?visual:undefined]}>{children}</Animated.View>
   </Pressable>;
@@ -176,7 +177,7 @@ export const TabBar=memo(function TabBar(){
           </TipOffTabPress>;
   }
   return <View testID="native-tab-bar" pointerEvents="box-none" style={{
-    ...(floating?{position:"absolute",bottom:0,left:0,right:0,zIndex:3}:{backgroundColor:theme.background}),
+    ...(floating?{position:"absolute",bottom:0,left:0,right:0,zIndex:3}:{backgroundColor:Platform.OS==="ios"?"transparent":theme.background}),
     paddingHorizontal:android?Math.max(insets.left,insets.right):Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+mainDockBottomGap,paddingTop:android?0:4,
     ...(android?{backgroundColor:theme.chrome.gradient[0],borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}:null),
   }}>
@@ -184,8 +185,8 @@ export const TabBar=memo(function TabBar(){
     <View testID="native-tab-bar-content" pointerEvents="box-none" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),gap:split?8:0,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
       {split?<View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
         style={[StyleSheet.absoluteFillObject,{flexDirection:"row",direction:nativeDirection(language),gap:8}]}>
-        <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4,backgroundColor:Platform.OS==="ios"&&floating?theme.background:undefined}}>{null}</GlassSurface>
-        <GlassSurface navigation branded fixedBackdrop clearChrome testID="tip-off-profile-glass" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1,backgroundColor:Platform.OS==="ios"&&floating?theme.background:undefined}}>{null}</GlassSurface>
+        <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4}}>{null}</GlassSurface>
+        <GlassSurface navigation branded fixedBackdrop clearChrome testID="tip-off-profile-glass" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:1}}>{null}</GlassSurface>
       </View>:null}
       <View pointerEvents="box-none" style={{flex:split?4:1,flexDirection:"row",direction:nativeDirection(language),paddingVertical:4,paddingHorizontal:split?5:0}}>
         {tabs.filter(item=>!split||item.id!=="profile").map(renderTab)}
