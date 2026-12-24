@@ -1,4 +1,5 @@
 import { after, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { acknowledgePhotoStory } from "../../../../lib/hoopfeed/photo-story-ack";
 import { canPinPermanentProfilePost } from "../../../../lib/hoopfeed/profile-pins";
 import {isLegacyGifOnlyReply} from "../../../../apps/mobile/src/native/replyGifs";
@@ -120,7 +121,10 @@ async function moderate(text: string, image: File | null) {
     return { allowed: false, status: 502, message: "Safety moderation returned no valid result. Your content was not published." };
   }
   if (result.flagged) return { allowed: false, status: 400, message: "This content was blocked by HoopFeed safety moderation. Remove sexual/nude, violent, hateful, abusive, or otherwise prohibited content and try again." };
-  return { allowed: true, status: 200, message: "ok" };
+  const providerReceipt = typeof data.id === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(data.id) &&
+    typeof data.model === "string" && /^[A-Za-z0-9._-]{1,160}$/.test(data.model)
+    ? createHash("sha256").update(data.id + "\n" + data.model).digest("hex") : null;
+  return { allowed: true, status: 200, message: "ok", providerReceipt };
 }
 
 export async function POST(request: Request) {
@@ -484,9 +488,47 @@ export async function POST(request: Request) {
           return NextResponse.json({ allowed: false, message: "Reply target not found in this post." }, { status: 400 });
         }
       }
+      // Opt-in only after the reviewed DB claim/receipt functions, deletion scope,
+      // signed acceptance and bounded expiry worker are live. Never fall back
+      // to service-role insert on failure/unknown outcome for an eligible post.
+      let textClaim: string | null = null;
+      let textSha: string | null = null;
+      if (process.env.HOOPCHECK_TEXT_COMMENT_RECEIPTS_ENABLED === "true") {
+        if (!viewerDb) return NextResponse.json({ allowed:false,message:"Sign in is required." },{status:401});
+        const {data: target,error: targetError}=await viewerDb.from("feed_posts")
+          .select("id,post_kind,shared_post_id,video_url").eq("id",actionPostId).maybeSingle();
+        if(targetError||!target||target.id!==actionPostId||typeof target.post_kind!=="string"||
+          !(target.shared_post_id===null||typeof target.shared_post_id==="string")||
+          !(target.video_url===null||typeof target.video_url==="string"))
+          return NextResponse.json({allowed:false,message:"Post unavailable."},{status:404});
+        // Existing other approved post/comment functionality is unchanged.
+        if(target.post_kind==="discussion"&&target.shared_post_id===null&&target.video_url===null){
+          textSha=createHash("sha256").update(text,"utf8").digest("hex");
+          const {data: claim,error: claimError}=await viewerDb.rpc("hoopfeed_begin_text_comment_moderation",{
+            p_post:actionPostId,p_parent:parentId||null,p_text_sha:textSha,
+          });
+          if(claimError||typeof claim!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(claim))
+            return NextResponse.json({allowed:false,message:"Comment authorization unavailable. Please try again."},{status:409});
+          textClaim=claim;
+        }
+      }
       const decision = await moderate(text, null);
       if (!decision.allowed) return NextResponse.json({ allowed: false, message: decision.message }, { status: decision.status });
       if (!(await canInteractWithPost(actionPostId))) return NextResponse.json({ allowed: false, message: "Post unavailable." }, { status: 404 });
+      if(textClaim!==null){
+        if(!viewerDb||!textSha||!("providerReceipt" in decision)||!decision.providerReceipt)
+          return NextResponse.json({allowed:false,message:"Safety moderation receipt unavailable."},{status:502});
+        const {data: recorded,error: receiptError}=await db.rpc("hoopfeed_record_text_comment_clean",{
+          p_claim:textClaim,p_owner:user.id,p_text_sha:textSha,p_provider_sha:decision.providerReceipt,
+        });
+        if(receiptError||recorded!==true)return NextResponse.json({allowed:false,message:"Safety moderation receipt unavailable."},{status:409});
+        // Use the actual same verified bearer. The returned JSON is the exact
+        // consumed source row; no privileged fallback or retry on unknown result.
+        const {data: comment,error: publishError}=await viewerDb.rpc("hoopfeed_publish_text_comment_receipt",{p_claim:textClaim,p_text:text});
+        if(publishError||!comment||typeof comment!=="object"||comment.author_id!==user.id||comment.post_id!==actionPostId||comment.parent_id!==(parentId||null)||comment.body!==text||typeof comment.id!=="string")
+          return NextResponse.json({allowed:false,message:"Could not confirm publication. Refresh HoopFeed before retrying."},{status:409});
+        return NextResponse.json({allowed:true,comment});
+      }
       const { data: publishedComment, error } = await db.from("feed_post_comments").insert({
         post_id: actionPostId,
         author_id: user.id,
