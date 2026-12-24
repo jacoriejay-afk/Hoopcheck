@@ -6,19 +6,19 @@ import {runInNewContext} from "node:vm";
 const screen=readFileSync(new URL("../app/notifications.tsx",import.meta.url),"utf8");
 const source=screen.slice(screen.indexOf("  async function markAll()"),screen.indexOf("  async function updatePush("));
 const ownerId="owner",item={id:"item",target_type:"feed_post",read_at:null};
-function fixture({late=false,failed=false}={}){
- const events=[],generation={current:1},owner={current:ownerId};
- let rows=[item],total=5;
+function fixture({late=false,failed=false,preferenceInFlight=false}={}){
+ const events=[],generation={current:1},owner={current:ownerId},pushLock={current:preferenceInFlight?1:null};
+ let rows=[item],total=5,writes=0;
  const run=runInNewContext(stripTypeScriptTypes(source)+"\n({markAll,openNotice})",{
-  Error,generation,owner,reading:{current:null},marking:{current:false},paging:{current:false},failed:false,offline:false,
+  Error,generation,owner,reading:{current:null},marking:{current:false},paging:{current:false},pushLock,failed:false,offline:false,
   setBusy:()=>{},setError:value=>{if(value)events.push(["error",value]);},setRows:update=>{rows=update(rows);},setTotalUnread:value=>{total=value;},
   requireOnline:async()=>{},withAlertDeadline:async task=>task(new AbortController().signal),verifiedAlertSession:async()=>({}),supabase:{},
-  markNotificationsRead:async()=>{if(failed)throw Error("unconfirmed");if(late){generation.current++;owner.current=null;}return {ids:["item"],readAt:"2026-12-20"};},
+  markNotificationsRead:async()=>{writes++;if(failed)throw Error("unconfirmed");if(late){generation.current++;owner.current=null;}return {ids:["item"],readAt:"2026-12-20"};},
   refreshUnread:(...args)=>{events.push(["screenCount",...args]);},publishAlertsBadge:(...args)=>{events.push(["badge",...args]);},
   flushPushRefresh:()=>{},notificationPath:()=>"/feed?post=item",privateNativeGroupNotificationsEnabled:true,
   nativeDestination:path=>path,haptic:()=>{},router:{push:path=>events.push(["navigate",path])}
  });
- return {...run,events,get rows(){return rows;},get total(){return total;}};
+ return {...run,events,pushLock,get rows(){return rows;},get total(){return total;},get writes(){return writes;}};
 }
 test("confirmed unread navigation hands the count to the persistent badge before leaving",async()=>{
  const f=fixture();await f.openNotice(item);
@@ -39,6 +39,18 @@ test("staying on Alerts obtains an exact count; unconfirmed and private group na
  assert.deepEqual(bad.events,[["error","unconfirmed"]]);assert.equal(bad.rows[0].read_at,null);
  const group=fixture();await group.openNotice({...item,target_type:"private_group_event"});assert.deepEqual(group.events,[["navigate","/feed?post=item"]]);
  const read=fixture();await read.openNotice({...item,read_at:"existing"});assert.deepEqual(read.events,[["navigate","/feed?post=item"]]);
+});
+test("an in-flight preference mutation blocks mark-all and notice navigation until the same inbox lock is released",async()=>{
+ for(const all of [true,false]){
+  const f=fixture({preferenceInFlight:true});
+  if(all)await f.markAll();else await f.openNotice(item);
+  assert.equal(f.writes,0);assert.deepEqual(f.events,[]);assert.equal(f.rows[0].read_at,null);assert.equal(f.total,5);
+  assert.equal(f.pushLock.current,1);
+  f.pushLock.current=null;
+  if(all)await f.markAll();else await f.openNotice(item);
+  assert.equal(f.writes,1);assert.equal(f.rows[0].read_at,"2026-12-20");assert.equal(f.total,null);
+  assert.deepEqual(f.events,all?[["screenCount",ownerId,1,true]]:[["badge",ownerId],["navigate","/feed?post=item"]]);
+ }
 });
 const refreshSource=screen.slice(screen.indexOf("  const refreshUnread=useCallback"),screen.indexOf("  const load = useCallback"));
 test("exact unread refresh still validates the session and invalidates after confirmed-read blur or failure",async()=>{
