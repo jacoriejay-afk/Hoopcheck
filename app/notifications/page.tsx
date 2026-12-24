@@ -1,10 +1,11 @@
 "use client";
 
+import {feedCheckAlertCopy} from "../../lib/mobile-copy/feed-check-alert-copy";
 import {privateGroupNoticeCopy} from "../../lib/mobile-copy/private-group-notification-copy";
 import {privateWebGroupNotificationsEnabled} from "../../lib/hoopgroups/private-group-web-flags";
 import {readChatPushPreference} from "../../apps/mobile/src/native/chatPush";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {refreshGroupAlertsForInbox,readNotifications,readUnreadNotificationCount,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath,appendNotificationPage,NOTIFICATION_PAGE_SIZE} from "../../apps/mobile/src/native/notifications";
+import {refreshGroupAlertsForInbox,readNotifications,readUnreadNotificationCount,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath,appendNotificationPage,NOTIFICATION_PAGE_SIZE,setFeedCheckAlertConsent} from "../../apps/mobile/src/native/notifications";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { identityTagRequest } from "../../apps/mobile/src/native/identityTags";
@@ -20,9 +21,10 @@ import { useLanguage } from "../../components/LanguageProvider";
 import { ALERT_FILTERS, matchesAlertFilter, matchesAlertSearch, type AlertFilter } from "../../lib/alerts/list";
 import "./notifications-threads.css";
 
-type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion"|"private_group_event"|"fan_career"|"follow_event"|"contact_request";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message"|"private_group_message"|"player_team_change"|"new_follower"|"new_contact_request";title:string;body:string;read_at:string|null;created_at:string};
+type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion"|"private_group_event"|"fan_career"|"follow_event"|"contact_request"|"feed_post";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message"|"private_group_message"|"player_team_change"|"new_follower"|"new_contact_request"|"feed_post_check";title:string;body:string;read_at:string|null;created_at:string};
 
 const pushEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
+const checkAlertsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_FEED_CHECK_ALERTS_ENABLED==="true";
 export default function NotificationsPage(){
   const router=useRouter();
   const {language,t,formatDate,formatNumber}=useLanguage();
@@ -33,6 +35,8 @@ export default function NotificationsPage(){
   const unreadRevision=useRef(0);
   const [pushPreference,setPushPreference]=useState<boolean|null>(null),[pushBusy,setPushBusy]=useState(false),[pushMessage,setPushMessage]=useState("");
   const pushLock=useRef<number|null>(null);
+  const [checkPrefMessage,setCheckPrefMessage]=useState<"saved"|"unavailable"|null>(null);
+  const checkWords=feedCheckAlertCopy(language);
 
   const [tagAlert,setTagAlert]=useState<{owner:string;count:number}|null>(null);
   const generation=useRef(0),owner=useRef<string|null>(null),locked=useRef(false);
@@ -57,11 +61,11 @@ export default function NotificationsPage(){
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
     let tagCheck:AbortController|undefined;
-    const clear=()=>{tagCheck?.abort();setTagAlert(null);generation.current++;owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setItems([]);setTotalUnread(null);setQuery("");setFilter("all");setHasMore(false);setLoadingOlder(false);setMarking(false);};
+    const clear=()=>{tagCheck?.abort();setTagAlert(null);generation.current++;owner.current=null;setPushPreference(null);setPushMessage("");setCheckPrefMessage(null);pushLock.current=null;setPushBusy(false);locked.current=false;setItems([]);setTotalUnread(null);setQuery("");setFilter("all");setHasMore(false);setLoadingOlder(false);setMarking(false);};
     async function loadAlerts(){
       tagCheck?.abort();setTagAlert(null);
       const rev=++generation.current;
-      owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setMarking(false);setLoading(true);setErrorMessage("");setLoadFailed(false);setItems([]);setTotalUnread(null);setHasMore(false);setLoadingOlder(false);
+      owner.current=null;setPushPreference(null);setPushMessage("");setCheckPrefMessage(null);pushLock.current=null;setPushBusy(false);locked.current=false;setMarking(false);setLoading(true);setErrorMessage("");setLoadFailed(false);setItems([]);setTotalUnread(null);setHasMore(false);setLoadingOlder(false);
       try{
         const result=await withAlertDeadline(async signal=>{
           const scope=await verifiedAlertSession(supabase,signal);
@@ -136,13 +140,25 @@ export default function NotificationsPage(){
   async function updatePush(enabled:boolean|null){
     const uid=owner.current,rev=generation.current;
     if(!pushEnabled||!uid||pushLock.current===rev)return;
-    pushLock.current=rev;setPushBusy(true);setPushMessage("");
+    pushLock.current=rev;setPushBusy(true);setPushMessage("");setCheckPrefMessage(null);
     try{
       const value=await withAlertDeadline(signal=>readChatPushPreference(supabase,uid,enabled,signal));
       if(rev!==generation.current||owner.current!==uid)return;
       setPushPreference(value);setPushMessage(enabled===null?"Preference checked.":value?"Preference saved. Device registration and provider acceptance are required for delivery.":"Push disabled and registered devices revoked.");
     }catch{if(rev===generation.current&&owner.current===uid){setPushPreference(null);setPushMessage("Push preference could not be verified.");}}
     finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current) setPushBusy(false);}}
+  }
+  async function updateCheckAlerts(enabled:boolean){
+    const uid=owner.current,rev=generation.current;
+    if(!checkAlertsEnabled||!uid||pushLock.current!==null||locked.current||loading||loadFailed)return;
+    pushLock.current=rev;setPushBusy(true);setCheckPrefMessage(null);
+    try{
+      await withAlertDeadline(signal=>setFeedCheckAlertConsent(supabase,uid,enabled,signal));
+      if(rev!==generation.current||owner.current!==uid)return;
+      setCheckPrefMessage("saved");
+      if(!enabled){setItems(previous=>previous.filter(n=>n.notification_type!=="feed_post_check"));setTotalUnread(null);window.dispatchEvent(new Event("hoopcheck:alerts-changed"));void refreshUnread(uid,rev);}
+    }catch{if(rev===generation.current&&owner.current===uid)setCheckPrefMessage("unavailable");}
+    finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current)setPushBusy(false);}}
   }
   const unreadCount=totalUnread??items.filter(n=>!n.read_at).length;
   const searched=items.filter(n=>matchesAlertSearch(n,query));
@@ -165,13 +181,14 @@ export default function NotificationsPage(){
     </aside>}
     {section==="messages"&&<><div className="hc-notifications-messages-link"><span>PRIVATE HOOPCHAT</span><Link href="/messages">{settingsAlertText(language,"openChat")}</Link></div><HoopChatInbox /></>}
     {section==="alerts"&&errorMessage&&<div role="alert" className="hc-smooth-inbox-error"><span>{errorMessage}</span> {loadFailed&&<button type="button" onClick={()=>setRetryKey(v=>v+1)}>{emptyCopy.retry}</button>}</div>}
+    {checkAlertsEnabled&&section==="alerts"&&!loading&&!loadFailed&&<section className="dashboard-card" aria-label={checkWords.label}><strong>{checkWords.label}</strong><button type="button" disabled={pushBusy} onClick={()=>void updateCheckAlerts(true)}>{checkWords.allow}</button><button type="button" disabled={pushBusy} onClick={()=>void updateCheckAlerts(false)}>{checkWords.disable}</button>{checkPrefMessage&&<p role="status">{checkWords[checkPrefMessage]}</p>}</section>}
     {pushEnabled&&section==="alerts"&&!loading&&!loadFailed&&<section className="dashboard-card" aria-label="Private HoopChat push preference"><strong>Private HoopChat push preference</strong><p>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</p><button type="button" disabled={pushBusy} onClick={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</button>{pushMessage&&<p role="status">{pushMessage}</p>}</section>}
     {section==="alerts"&&!loading&&!loadFailed&&<><div className="hc-alert-search"><label htmlFor="alert-search">{ft("Search loaded alerts")}</label><div><input id="alert-search" type="search" value={query} maxLength={120} placeholder={ft("Search loaded alerts")} onChange={event=>setQuery(event.target.value)} />{query&&<button type="button" onClick={()=>setQuery("")}>{ft("Clear")}</button>}</div><small role="status">{loadedAlertLabel(language)}: {formatNumber(filtered.length)}{hasMore?` · ${emptyCopy.searchOlder}`:""}</small></div>
     <nav className="hc-smooth-inbox-tabs hc-alerts-filters" aria-label={ft("Alerts")}>{ALERT_FILTERS.map(([key])=><button key={key} type="button" aria-pressed={filter===key} className={filter===key?"is-active":""} onClick={()=>setFilter(key)}>{emptyCopy[key]}<span>{formatNumber(searched.filter(n=>matchesAlertFilter(n,key)).length)}</span></button>)}</nav></>}
     {section==="alerts"&&!loading&&!loadFailed&&<section className="hc-alert-list" aria-label={ft("Alerts")}>
       {filtered.length ? filtered.map(n => {
         const href=notificationPath(n,"web",privateWebGroupNotificationsEnabled);
-        const noticeWords=n.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
+        const noticeWords=n.target_type==="private_group_event"?privateGroupNoticeCopy(language):n.notification_type==="feed_post_check"?feedCheckAlertCopy(language):null;
         const meta: Record<string, {icon: "message-square" | "star" | "external-link" | "shield-check" | "users" | "whistle" | "bell" }> = {
           new_follower: {icon: "users"},
           new_contact_request: {icon: "users"},
