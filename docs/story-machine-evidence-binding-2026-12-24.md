@@ -1,0 +1,25 @@
+# Machine approval evidence binding — review only
+
+Owner requirement is automated safety moderation, not mandatory staff approval. Existing signed owner publication remains intentional. Production source and ACL readback show the current machine role can only claim and finish a scan; clear visual/audio maps to **clean_candidate**, never approval. The existing approved_current contract requires genuine reviewer_id and affirmative review. The owner publication RPC is authenticated-only, checks auth.uid(), active session, MFA, membership, current exact reviewed media and writes a 24-hour immutable follower-only publication. No worker may impersonate the owner or a moderator.
+
+The current sources do not supply the missing authoritative provider receipt:
+- Local scanner returns incomplete (technical signal evidence only).
+- Mux limited-clear result and caption coverage are not complete policy coverage; captions only demonstrate speech evidence.
+- Supplemental reservations settle individual requests as no_signal or review, with receipt hashes but no final authenticated policy attestation; no_signal is not clear.
+- machine_scans stores a canonical evidence SHA but no proof resolving an authentic provider identity, receipt authenticity, policy version, visual and audio coverage scope, or revocation. A digest alone proves integrity of bytes, not authenticity or completeness.
+
+The adjacent candidate SQL is a metadata-only review diagnostic for a single exact job. It joins existing source/transcode/scan identities and digests, calls the actual output_current predicate, checks switches, valid claim completion and negative/revoked human review, and always returns a held state (no IDs/media URLs, no new RPC, no writes, no grants, no classifier). Even an otherwise fully bound clean_candidate produces held_provider_evidence_not_authenticated. This is deliberately not a machine-approval function; do not turn that state into a boolean approval.
+
+## Required future durable provider evidence (not installed or implemented)
+
+A separately reviewed provider adapter must independently authenticate the provider through its documented, pinned identity endpoint/transport in the correct environment and verify an exact completed provider assessment. If the provider does not supply signed receipts, the trusted server-side adapter must authenticate the actual response, validate its association to the exact authenticated request and record canonical response bytes/digest and authenticated verifier provenance. An untrusted caller's JSON, hash or asserted "verified" flag is never sufficient.
+
+The smallest durable record must carry:
+- immutable environment/project, provider organization + environment + assessment/job identity, reviewed adapter and moderation policy revision; exact authorized invocation/reservation, request digest and provider receipt reference/digest, authenticated verifier identity and completion timestamps;
+- exact owner/job/scan ID, claim fence; source, processed video and thumbnail object IDs, versions and SHA-256 digests, audio presence and exact inspected duration, and the machine scan's canonical evidence digest;
+- explicit complete policy category and visual coverage proof for the actual media duration including required visual, text/OCR and thumbnail scope; exact complete audio coverage including applicable speech and non-speech policy checks, or verified absent audio matching the inspected source; no ambiguous coverage or provider errors, no partial sampling labeled complete;
+- append-only one-to-one evidence key for the scan and unique authenticated provider receipt, revocation state/time, expiry/consumption checks and independent readback. Persist minimum necessary hashes/metadata, not raw clip, private transcript or third-party secrets in logs.
+
+The future approval transaction must use dedicated narrowly scoped verifier/finalizer authority, mutually exclusive exact permit, recheck source/output and every digest/version under transaction locks, compare evidence to the already finished clean_candidate and reject held/flagged, incomplete, stale, conflicting, duplicate, revoked or changed-policy assessments. Prior human negative/revoked review is a hard deny. No caller-writable receipt, no UUID-only matching, no service impersonation and no environment boolean substituting for trusted provenance. Default-dark until full coverage is proved with genuine authorized isolated evidence. Only after implementation and independent review can immutable machine approval satisfy a shared approved_current/status branch and feed the same existing signed owner publication and visibility/expiry checks. Retain existing human review exception path and revocation handling. A scheduler can process technical steps but has no signed owner's session or durable publication consent; it must never publish on behalf of a user.
+
+No provider calls, media uploads, production changes, approval records, publication, or configuration switches are introduced by this review source.
