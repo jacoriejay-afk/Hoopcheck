@@ -4,16 +4,16 @@
 //
 // What it does, in order:
 //   1. Resolves the pinned worker target (isolated by default;
-//      production only with the exact production approval flag and URL,
-//      via resolveStoryWorkerTarget — the same pin as every Story
-//      worker).
+//      production target is refused unconditionally in this runner,
+//      via resolveStoryWorkerTarget — the same pin as every Story worker).
 //   2. Reads an existing exact independently issued permit+scan under the
 //      supplemental executor role. It never creates or replaces a claim.
 //   3. Builds the clear broker over three role-bound direct-Postgres
 //      channels (supplemental executor / stopper / machine moderator),
 //      each transaction re-verifying its effective role and restricted
 //      to its exact statement allowlist.
-//   4. Runs runStorySupplementalClearWorker: exact Storage bytes,
+//   4. Runs runStorySupplementalClearWorker: atomic shared egress budget
+//      + one-use begin before exact Storage bytes,
 //      permit-bound OpenAI omni-moderation review of the full frame set
 //      (+ complete transcript where one is supplied), stop, then the
 //      finish — `clear` only on the complete coverage set, otherwise
@@ -43,7 +43,7 @@ import {extractStoryReviewFrames} from "../lib/hoopfeed/story-supplemental-revie
 import {STORY_SUPPLEMENTAL_NATIVE_SQL as sql} from "../lib/hoopfeed/story-supplemental-native-broker.mjs";
 import {createStorySupplementalClearBroker} from "../lib/hoopfeed/story-supplemental-clear-broker.mjs";
 import {runStorySupplementalClearWorker} from "../lib/hoopfeed/story-supplemental-clear-worker.mjs";
-import {STORY_CLEAR_ADMISSION_SQL,readExistingStoryClearAdmission} from "../lib/hoopfeed/story-supplemental-clear-admission.mjs";
+import {STORY_CLEAR_ADMISSION_SQL,STORY_CLEAR_BUDGET_BEGIN_SQL,readExistingStoryClearAdmission} from "../lib/hoopfeed/story-supplemental-clear-admission.mjs";
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ROLE_SQL=Object.freeze({
  hoopcheck_story_supplemental_executor:Object.freeze([sql.begin,sql.check,sql.reserve,sql.settle]),
@@ -68,7 +68,10 @@ function createRoleChannels(dbUrl,ref,pin){
  const query=role=>async(statement,params)=>{
   const allowed=pin===null?(role==="hoopcheck_story_supplemental_executor"?[STORY_CLEAR_ADMISSION_SQL]:[]):ROLE_SQL[role];
   if(!allowed?.includes(statement))return {rows:[{accepted:false}]};
-  return {rows:await withRole(role,tx=>tx.unsafe(statement,params))};
+  // Only the executor's exact begin statement is substituted. No fallback
+  // if the shared budget wrapper is absent or denies admission.
+  const boundStatement=pin!==null&&role==="hoopcheck_story_supplemental_executor"&&statement===sql.begin?STORY_CLEAR_BUDGET_BEGIN_SQL:statement;
+  return {rows:await withRole(role,tx=>tx.unsafe(boundStatement,params))};
  };
  return {
   executorQuery:query("hoopcheck_story_supplemental_executor"),
@@ -91,9 +94,9 @@ async function main(){
    typeof apiKey!=="string"||!apiKey||apiKey.length>512||/\s/.test(apiKey)||!key)throw Error("Invalid clear scan request.");
   const target=resolveStoryWorkerTarget(process.env);
   if(!storyWorkerKeyMatches(target,key))throw Error("Unapproved clear scan project key.");
-  // Production path must stay held until separate exact egress allowance and
-  // provider/permission approval. The reviewed technical budget covers only
-  // inspection/transcode, not this supplemental content scan. No workaround.
+  // Production path must stay held until authoritative org-wide egress allowance and
+  // provider/permission approval. The shared local reservation covers the bounded Storage read only, not
+  // provider charges or permission. No workaround.
   if(target.mode!=="isolated"){console.log("story_clear_scan: held (isolated only)");return;}
   const channels=createRoleChannels(process.env.HOOPCHECK_STORY_CLEAR_SCAN_DB_URL,target.ref,null);
   const admission=await readExistingStoryClearAdmission({job,permitId,requested:maxRequests,query:channels.executorQuery});

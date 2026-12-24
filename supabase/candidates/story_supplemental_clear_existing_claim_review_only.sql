@@ -45,4 +45,47 @@ BEGIN
 END $f$;
 REVOKE ALL ON FUNCTION hoopcheck_story_inspection.read_existing_supplemental_clear_claim(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_machine_moderator,hoopcheck_story_supplemental_stopper;
 GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.read_existing_supplemental_clear_claim(uuid,uuid) TO hoopcheck_story_supplemental_executor;
+-- Gate supplemental egress through the same shared app ledger as technical
+-- reads: no second independent headroom bucket and no release of ambiguous
+-- reservations. The operator must install technical_budget_review_only first.
+-- Provider moderation allowance/consent remains separate and production CLI is held.
+DO $guard$ BEGIN
+ IF to_regclass('hoopcheck_story_inspection.technical_budget_config') IS NULL
+ OR to_regclass('hoopcheck_story_inspection.technical_budget_months') IS NULL
+ OR EXISTS (SELECT FROM hoopcheck_story_inspection.supplemental_permits WHERE started_at IS NOT NULL AND NOT stopped AND expires_at>clock_timestamp())
+ THEN RAISE EXCEPTION 'Story shared budget missing or active attempt exists; do not install'; END IF;
+END $guard$;
+CREATE FUNCTION hoopcheck_story_inspection.begin_supplemental_clear_budgeted(p_permit uuid,p_job uuid,p_scan uuid,p_sha text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE cfg hoopcheck_story_inspection.technical_budget_config%ROWTYPE; mo date; t timestamptz; used bigint;
+ -- One bounded read of source-output MP4 (50 MiB) and thumbnail (1 MiB).
+ -- App admission envelope, not an org-wide provider invoice guarantee.
+ egress CONSTANT bigint:=53477376;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'hoopcheck_story_supplemental_executor' THEN RETURN false; END IF;
+ SELECT * INTO cfg FROM hoopcheck_story_inspection.technical_budget_config WHERE singleton FOR UPDATE;
+ IF NOT FOUND THEN RETURN false; END IF;
+ t:=clock_timestamp();mo:=(date_trunc('month',t AT TIME ZONE 'UTC'))::date;
+ IF (date_trunc('month',(t+interval '15 minutes') AT TIME ZONE 'UTC'))::date<>mo
+ OR NOT cfg.enabled OR cfg.approved_month IS DISTINCT FROM mo OR cfg.verified_at IS NULL OR cfg.verified_at>t
+ OR cfg.verified_until IS NULL OR cfg.verified_until<t+interval '10 minutes'
+ OR cfg.verified_until>cfg.verified_at+interval '24 hours' OR cfg.allowance_evidence_sha256 IS NULL THEN RETURN false; END IF;
+ INSERT INTO hoopcheck_story_inspection.technical_budget_months(month) VALUES(mo) ON CONFLICT DO NOTHING;
+ SELECT reserved_egress_bytes INTO STRICT used FROM hoopcheck_story_inspection.technical_budget_months WHERE month=mo FOR UPDATE;
+ IF used+egress>cfg.max_monthly_egress_bytes THEN RETURN false; END IF;
+ -- The original atomic begin acquires its independently reviewed locks and
+ -- refuses duplicate/missing/expired/foreign permits. Same transaction as
+ -- budget admission, no reservation for a failed begin. No output allocation.
+ IF NOT hoopcheck_story_inspection.begin_supplemental_attempt(p_permit,p_job,p_scan,p_sha) THEN RETURN false; END IF;
+ -- This runner is silent-only; roll back begin if the current scan contradicts it.
+ IF NOT EXISTS(SELECT FROM hoopcheck_story_inspection.machine_scans WHERE job_id=p_job AND scan_id=p_scan AND NOT audio) THEN
+  RAISE EXCEPTION 'Unapproved supplemental audio; rollback admission';
+ END IF;
+ UPDATE hoopcheck_story_inspection.technical_budget_months SET reserved_egress_bytes=reserved_egress_bytes+egress WHERE month=mo;
+ RETURN true;
+END $f$;
+REVOKE ALL ON FUNCTION hoopcheck_story_inspection.begin_supplemental_clear_budgeted(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role,hoopcheck_story_machine_moderator,hoopcheck_story_supplemental_stopper;
+GRANT EXECUTE ON FUNCTION hoopcheck_story_inspection.begin_supplemental_clear_budgeted(uuid,uuid,uuid,text) TO hoopcheck_story_supplemental_executor;
+-- No executable direct legacy begin for executor after this candidate installs.
+REVOKE EXECUTE ON FUNCTION hoopcheck_story_inspection.begin_supplemental_attempt(uuid,uuid,uuid,text) FROM hoopcheck_story_supplemental_executor;
 COMMIT;

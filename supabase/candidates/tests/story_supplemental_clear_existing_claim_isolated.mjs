@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
-import {readExistingStoryClearAdmission,STORY_CLEAR_ADMISSION_SQL} from "../../../lib/hoopfeed/story-supplemental-clear-admission.mjs";
+import {readExistingStoryClearAdmission,STORY_CLEAR_ADMISSION_SQL,STORY_CLEAR_BUDGET_BEGIN_SQL} from "../../../lib/hoopfeed/story-supplemental-clear-admission.mjs";
 import {createStorySupplementalClearBroker} from "../../../lib/hoopfeed/story-supplemental-clear-broker.mjs";
 import {runStorySupplementalClearWorker} from "../../../lib/hoopfeed/story-supplemental-clear-worker.mjs";
 import {STORY_SUPPLEMENTAL_NATIVE_SQL as statements} from "../../../lib/hoopfeed/story-supplemental-native-broker.mjs";
@@ -44,8 +44,9 @@ try{
  assert.ok(start>=0&&end>start);await db.exec(reviewBody.slice(start,end));
  for(const f of ["20261222120400_hoop_story_video_automated_moderation.sql","20261222120500_hoop_story_supplemental_reservations.sql"])
   await db.exec(await readFile(new URL("../../migrations/"+f,import.meta.url),"utf8"));
+ await db.exec(await readFile(new URL("../story_technical_budget_review_only.sql",import.meta.url),"utf8"));
  await db.exec(await readFile(new URL("../story_supplemental_clear_existing_claim_review_only.sql",import.meta.url),"utf8"));
- const executor=asRole(executorRole),stopper=asRole(stopperRole),machine=asRole(machineRole);
+ const directExecutor=asRole(executorRole),executor=(s,p)=>directExecutor(s===statements.begin?STORY_CLEAR_BUDGET_BEGIN_SQL:s,p),stopper=asRole(stopperRole),machine=asRole(machineRole);
  const read=()=>readExistingStoryClearAdmission({job,permitId:permit,query:executor});
  assert.equal(await read(),null);assert.equal(await count("machine_scans"),0);
  await db.exec(`UPDATE public.hoop_story_video_jobs SET inspection_state='verified',inspected_object='${src}',inspected_version='s1',inspected_sha256='${sh}',inspected_duration_ms=1000,inspected_width=160,inspected_height=90,inspected_audio=false WHERE id='${job}';
@@ -80,17 +81,27 @@ try{
  const opts={claim:admission.claim,approval:admission.approval,apiKey:"mock-only",inspect:async()=>({state:"verified",sha256:vh,audio:false,duration_ms:1000}),
  extract:async()=>Array(4).fill(thumbnail),reviewTransport:async url=>{providerCalls++;const r=new Response(JSON.stringify({results:[{flagged:false}]}),{status:200,headers:{"Content-Type":"application/json"}});Object.defineProperty(r,"url",{value:url});return r;}};
  const broker=makeBroker();assert.equal(await broker.assertScanCurrent(admission.identity),true);
+ // No local byte allowance: begin remains unconsumed and no reads occur.
+ assert.equal(await broker.begin(admission.identity),false);
+ await assert.rejects(directExecutor(statements.begin,[permit,job,claim.scan_id,vh]));
+ await assert.rejects(asRole("service_role")(STORY_CLEAR_BUDGET_BEGIN_SQL,[permit,job,claim.scan_id,vh]));
+ const enableBudget=cap=>q("UPDATE hoopcheck_story_inspection.technical_budget_config SET enabled=true,approved_month=(date_trunc('month',now() AT TIME ZONE 'UTC'))::date,verified_at=now()-interval '1 minute',verified_until=now()+interval '1 hour',allowance_evidence_sha256=$1,max_monthly_egress_bytes=$2,max_lifetime_output_bytes=1000000",[sh,cap]);
+ await enableBudget(53477375);assert.equal(await broker.begin(admission.identity),false);
+ assert.equal(await read()!==null,true);
+ await enableBudget(106954752);
+ const budgetUsed=async()=>Number((await q("SELECT coalesce(sum(reserved_egress_bytes),0) n FROM hoopcheck_story_inspection.technical_budget_months"))[0].n);
+ assert.equal(await budgetUsed(),0);
  // Simulate a racing duplicate AFTER another attempt owns the permit.
  // Explicit failed begin must not stop the owner's permit or read any bytes.
- assert.equal(await broker.begin(admission.identity),true);
+ assert.equal(await broker.begin(admission.identity),true);assert.equal(await budgetUsed(),53477376);
  const duplicate=await runStorySupplementalClearWorker({...opts,broker:makeBroker()});
- assert.equal(duplicate.state,"not_admitted");assert.equal(reads,0);assert.equal(providerCalls,0);
+ assert.equal(duplicate.state,"not_admitted");assert.equal(reads,0);assert.equal(providerCalls,0);assert.equal(await budgetUsed(),53477376);
  assert.equal((await q("SELECT stopped FROM hoopcheck_story_inspection.supplemental_permits WHERE permit_id=$1",[permit]))[0].stopped,false);
  assert.equal(await read(),null); // started permit cannot be recovered/replayed
  // Restore disposable fixture-only pre-admission state to exercise one exact
  // full successful run on the real broker/role/permit/receipt functions.
  await q("UPDATE hoopcheck_story_inspection.supplemental_permits SET started_at=NULL WHERE permit_id=$1",[permit]);
- const outcome=await runStorySupplementalClearWorker({...opts,broker:makeBroker()});assert.equal(outcome.state,"stopped_clear");assert.equal(outcome.publication_authorized,false);
+ const outcome=await runStorySupplementalClearWorker({...opts,broker:makeBroker()});assert.equal(outcome.state,"stopped_clear");assert.equal(outcome.publication_authorized,false);assert.equal(await budgetUsed(),106954752);
  assert.equal(reads,1);assert.equal(providerCalls,5);assert.equal(await count("supplemental_requests"),5);
  assert.equal((await q("SELECT decision FROM hoopcheck_story_inspection.machine_scans WHERE job_id=$1",[job]))[0].decision,"clean_candidate");
  assert.equal((await q("SELECT stopped FROM hoopcheck_story_inspection.supplemental_permits WHERE permit_id=$1",[permit]))[0].stopped,true);
