@@ -35,6 +35,8 @@
 
 ### Proposed age declaration correction (draft, not applied)
 
+All proposed declaration and listing changes require the owner’s explicit accuracy confirmation and authorization before any App Store Connect edit.
+
 Use Apple's [current age rating definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions) and actual submission source/feature settings. The higher age override does not replace truthful questionnaire answers. Do not reduce it.
 
 | Questionnaire item | Readback | Proposed next action |

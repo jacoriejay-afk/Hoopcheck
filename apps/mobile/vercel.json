@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "fix/zero-spend-video-boundary-20261224": false,
+      "fix/dm-media-emergency-hold-20261224": false,
       "fix/isolated-oidc-edge-route-20261224": false,
       "fix/isolated-oidc-nbf-provider-20261224": false,
       "fix/group-count-only-member-activity-20261223": false,
