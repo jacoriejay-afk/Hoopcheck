@@ -42,7 +42,7 @@ import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
 import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { AppState, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, BackHandler, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
@@ -350,6 +350,16 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   const selected = visibleThreads.find(item => item.id === selectedId) || visibleThreads[0];
   const opened = Boolean(selected && selected.id === openedId && openedMode === mode);
   useNativeChromeHidden(!embedded&&opened);
+  // Mirror the Sheet pattern: while a conversation is open, Android hardware
+  // back closes it to the inbox instead of popping the whole /messages route.
+  useEffect(() => {
+    if (!opened || Platform.OS !== "android") return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      setForwardSelection(null); setOpenedId("");
+      return true; // Never pop the underlying screen while a conversation is open.
+    });
+    return () => listener.remove();
+  }, [opened]);
   useEffect(() => { setOpenedId(""); setSearch(""); setForwardSelection(null); }, [mode]);
   // Drafts stay in the existing bounded, in-memory, account-partitioned provider.
   // A closed or nonaccepted thread cannot read or write its draft.
