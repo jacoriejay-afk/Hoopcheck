@@ -15,7 +15,18 @@ const must=v=>{if(!v)throw Error("held")};
 const record=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const exactKeys=(obj,keys)=>record(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
 const audience=s=>ORIGIN+"/functions/v1/"+s.slug;
-const route=s=>audience(s);
+// The provider's gateway strips /functions/v1 before routing to the Edge handler.
+// The internal request authority is a runtime transport detail, not an authentication claim.
+// Only the exact function root is admitted; external canonical audience and managed project checks below remain unchanged.
+function routeMatches(s,url){
+ if(url===audience(s))return true;
+ try{
+ const u=new URL(url);
+ return (u.protocol==="https:"||u.protocol==="http:")&&!u.username&&!u.password&&!u.search&&!u.hash&&
+ url===u.origin+"/"+s.slug;
+ }catch{return false}
+}
+const jsonMediaType=value=>typeof value==="string"&&/^application\/json(?:;\s*charset\s*=\s*utf-8)?$/i.test(value);
 const validBody=b=>record(b)&&UUID.test(b.permit)&&RUN.test(b.run)&&SHA.test(b.revision)&&PROOF.test(b.proof)&&typeof b.action==="string";
 export function binds(c,s,b,now){
  if(!record(c)||!validBody(b)||!Number.isInteger(now))return false;
@@ -94,7 +105,7 @@ export function handler(scope,{env=Deno.env.get}={}){
  return async req=>{
  let stage="route";const mark=value=>{stage=value};
  try{
- must(req.method==="POST"&&req.url===route(scope)&&req.headers.get("content-type")==="application/json"&&req.body);
+ must(req.method==="POST"&&routeMatches(scope,req.url)&&jsonMediaType(req.headers.get("content-type"))&&req.body);
  stage="body";const b=await readJson(new Response(req.body,{status:200,headers:{"content-length":req.headers.get("content-length")||"0"}}),20000);
  must(validBody(b)&&actionShape(scope,b));await verifyToken(req,scope,b,mark);
  stage="review";
