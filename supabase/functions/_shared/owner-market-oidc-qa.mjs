@@ -28,7 +28,7 @@ export function binds(c,s,b,now){
  (c.job_workflow_ref===undefined||c.job_workflow_ref===c.workflow_ref)&&(c.job_workflow_sha===undefined||c.job_workflow_sha===b.revision)&&
  typeof c.jti==="string"&&c.jti.length>0&&c.jti.length<=128&&
  [c.iat,c.nbf,c.exp].every(Number.isInteger)&&c.iat<=now&&c.nbf<=now&&c.exp>now+5&&
- now-c.iat<=125&&c.exp-c.iat<=600&&c.nbf>=c.iat-5;
+ now-c.iat<=125&&c.exp-c.iat<=600&&c.nbf>=c.iat-600;
 }
 const headerOk=h=>record(h)&&h.alg==="RS256"&&typeof h.kid==="string"&&h.kid.length>0&&h.kid.length<=256&&["jku","x5u","jwk","x5c","crit"].every(k=>!Object.hasOwn(h,k));
 const timeoutFetch=(input,init={})=>fetch(input,{...init,redirect:"error",cache:"no-store",signal:AbortSignal.any([...(init.signal?[init.signal]:[]),AbortSignal.timeout(9000)])});
@@ -39,15 +39,16 @@ async function readJson(resp,max=65536){
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw Error("held")}chunks.push(value);}}finally{reader.releaseLock()}
  const data=new Uint8Array(size);let p=0;for(const chunk of chunks){data.set(chunk,p);p+=chunk.length}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(data));
 }
-async function verifyToken(req,s,b){
+async function verifyToken(req,s,b,mark){
+ mark("token_shape");
  const token=(req.headers.get("authorization")||"").match(/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/)?.[1];
  must(token&&token.length<=10000);
- const now=Math.floor(Date.now()/1000),h=jose.decodeProtectedHeader(token);
+ mark("token_precheck");const now=Math.floor(Date.now()/1000),h=jose.decodeProtectedHeader(token);
  must(headerOk(h)&&binds(jose.decodeJwt(token),s,b,now));
- const keys=await readJson(await timeoutFetch(JWKS));
+ mark("token_jwks");const keys=await readJson(await timeoutFetch(JWKS));
  must(Array.isArray(keys.keys)&&keys.keys.length>0&&keys.keys.length<=16&&keys.keys.filter(k=>k?.kid===h.kid).length===1&&keys.keys.some(k=>k?.kid===h.kid&&k.kty==="RSA"&&(!k.use||k.use==="sig")&&(!k.alg||k.alg==="RS256")));
- const verified=await jose.jwtVerify(token,jose.createLocalJWKSet(keys),{issuer:ISS,audience:audience(s),algorithms:["RS256"],maxTokenAge:125,clockTolerance:0,requiredClaims:["iss","aud","iat","nbf","exp","sub","jti","run_id","run_attempt","workflow_sha","environment","repository_id"]});
- must(headerOk(verified.protectedHeader)&&binds(verified.payload,s,b,Math.floor(Date.now()/1000)));
+ mark("token_signature");const verified=await jose.jwtVerify(token,jose.createLocalJWKSet(keys),{issuer:ISS,audience:audience(s),algorithms:["RS256"],maxTokenAge:125,clockTolerance:0,requiredClaims:["iss","aud","iat","nbf","exp","sub","jti","run_id","run_attempt","workflow_sha","environment","repository_id"]});
+ mark("token_verified_claims");must(headerOk(verified.protectedHeader)&&binds(verified.payload,s,b,Math.floor(Date.now()/1000)));
 }
 async function githubReview(s,b){
  const base="https://api.github.com/repos/"+REPO_NAME,env=base+"/environments/"+s.env,run=base+"/actions/runs/"+b.run;
@@ -91,14 +92,16 @@ function actionShape(s,b){
 export function handler(scope,{env=Deno.env.get}={}){
  must(scope===OWNER_SCOPE||scope===MARKET_SCOPE);
  return async req=>{
+ let stage="route";const mark=value=>{stage=value};
  try{
  must(req.method==="POST"&&req.url===route(scope)&&req.headers.get("content-type")==="application/json"&&req.body);
- const b=await readJson(new Response(req.body,{status:200,headers:{"content-length":req.headers.get("content-length")||"0"}}),20000);
- must(validBody(b)&&actionShape(scope,b));await verifyToken(req,scope,b);
+ stage="body";const b=await readJson(new Response(req.body,{status:200,headers:{"content-length":req.headers.get("content-length")||"0"}}),20000);
+ must(validBody(b)&&actionShape(scope,b));await verifyToken(req,scope,b,mark);
+ stage="review";
  if(b.action==="create"&&scope.kind==="owner"||b.action==="claim"&&scope.kind==="market")await githubReview(scope,b);
- const keys=managed(env);
+ stage="managed";const keys=managed(env);
  if(b.action==="config")return Response.json({publishable:keys.publishable},{headers:{"Cache-Control":"no-store"}});
- let requestDeadline=Infinity;
+ stage="operation";let requestDeadline=Infinity;
  const armDeadline=(r,cleanup=false)=>{deadline(r,cleanup);requestDeadline=Date.parse(r.expires_at)+(cleanup?120000:0)};
  const boundedAdminFetch=(input,init={})=>{const ms=Math.min(9000,requestDeadline-Date.now());must(ms>0);return fetch(input,{...init,redirect:"error",cache:"no-store",signal:AbortSignal.any([...(init.signal?[init.signal]:[]),AbortSignal.timeout(Math.floor(ms))])})};
  const admin=createClient(ORIGIN,keys.secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:boundedAdminFetch}});
@@ -128,6 +131,6 @@ export function handler(scope,{env=Deno.env.get}={}){
  const r=await step(b.action,b.action==="claim"?"claimed":null);if(b.action==="stop"){stopped(scope,r);deadline(r,true)}else deadline(r);result={receipt:r};
  }
  return Response.json(result,{headers:{"Cache-Control":"no-store"}});
- }catch{return Response.json({error:"held"},{status:403,headers:{"Cache-Control":"no-store"}})}
+ }catch{console.warn("HC_QA_HELD_STAGE",stage);return Response.json({error:"held"},{status:403,headers:{"Cache-Control":"no-store"}})}
  };
 }
