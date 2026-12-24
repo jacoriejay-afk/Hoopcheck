@@ -21,6 +21,7 @@ function environment(overrides={}){
   HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID:"FixtureProdEnv",HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME:"HoopCheck Production",
   HOOPREELS_PRODUCTION_PREFLIGHT_APPROVED:"true",HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",
   HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",HOOPREELS_DIRECT_MUX_BUDGET_APPROVED:"true",
+  HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"100",
   NEXT_PUBLIC_SUPABASE_URL:productionProjectOrigin,HOOPCHECK_APPROVED_REEL_MEDIA_PROJECT_URL:productionProjectOrigin,
   SUPABASE_SERVICE_ROLE_KEY:key,...overrides};
 }
@@ -276,16 +277,27 @@ test("moderation pre-call check refuses before any provider call when the job es
  assert.equal(d.calls.filter(x=>x==="spend_record_moderation").length,0);
 });
 
+test("moderation reservation includes the full actual sample cap; the old one-cent estimate cannot authorize a job",async()=>{
+ const d=fixture(bytes,{env:{HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"0.03"}});
+ assert.equal(await runProductionReviewedReel(d.options),"transferred");
+ assert.equal(d.state.spend,0.01);
+ assert.equal(await runProductionReviewedReel({...d.options,mode:"moderation"}),"held");
+ assert.equal(d.calls.filter(x=>x==="provider_moderate").length,0);
+ assert.equal(d.calls.filter(x=>x==="spend_reserve_moderation").length,0);
+});
+
 test("configured cap below the next submission estimate holds pre-claim; invalid or over-ceiling caps hold everything",async()=>{
  const low=fixture(bytes,{env:{HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"0.10"}});
  low.state.spend=0.09;
  assert.equal(await runProductionReviewedReel(low.options),"held");
  assert.equal(low.calls.filter(x=>x==="claim").length,0);
  assert.equal(low.calls.filter(x=>x==="provider_create").length,0);
- for(const cap of ["0","250","100.01","abc","-5"]){
-  const d=fixture(bytes,{env:{HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:cap}});
-  assert.equal(await runProductionReviewedReel(d.options),"held");
-  assert.equal(d.calls.length,0);
+ for(const cap of [undefined,"","0","250","100.01","abc","-5"]){
+  for(const mode of ["upload","resume","moderation"]){
+   const d=fixture(bytes,{env:{HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:cap}});
+   assert.equal(await runProductionReviewedReel({...d.options,mode}),"held");
+   assert.equal(d.calls.length,0);
+  }
  }
  const exact=fixture(bytes,{env:{HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"50"}});
  assert.equal(await runProductionReviewedReel(exact.options),"transferred");
@@ -336,8 +348,9 @@ test("a failed spend record after a completed transfer is a reconciliation hold,
  assert.equal(d.calls.filter(x=>x==="provider_create").length,1);
 });
 
-test("spend configuration surface: approved default, ceiling and conservative estimates",()=>{
- assert.equal(productionMonthlyCapUsd({}),100);
+test("spend configuration requires a positive explicit cap; zero/unset never implies paid budget",()=>{
+ assert.equal(productionMonthlyCapUsd({}),null);
+ assert.equal(productionMonthlyCapUsd({HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:""}),null);
  assert.equal(productionMonthlyCapUsd({HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"50"}),50);
  assert.equal(productionMonthlyCapUsd({HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"100"}),100);
  assert.equal(productionMonthlyCapUsd({HOOPREELS_PRODUCTION_MONTHLY_CAP_USD:"100.01"}),null);
@@ -347,7 +360,7 @@ test("spend configuration surface: approved default, ceiling and conservative es
  assert.equal(estimateProductionSubmissionUsd(),0.01);
  assert.equal(estimateProductionSubmissionUsd(30000),0.01);
  assert.equal(estimateProductionSubmissionUsd(61000),null);
- assert.equal(estimateProductionModerationUsd(),0.01);
+ assert.equal(estimateProductionModerationUsd(),0.02);
 });
 
 test("rate table matches Mux published pay-as-you-go rates and accrual math is conservative",()=>{
@@ -360,16 +373,17 @@ test("rate table matches Mux published pay-as-you-go rates and accrual math is c
  assert.equal(productionMuxRateTable.deliveryPerMinuteUsd,0.001);
  assert.equal(productionMuxRateTable.deliveryFreeMinutesPerMonth,100000);
  assert.equal(productionMuxRateTable.robotsModerationPerSampleUsd,0.001);
- assert.equal(productionMuxRateTable.robotsSamplingIntervalSeconds,10);
- // Robots samples at the 10-second sampling assumption.
- assert.equal(productionRobotsSamples(60000),6);
- assert.equal(productionRobotsSamples(10000),1);
- assert.equal(productionRobotsSamples(5000),1);
+ assert.equal(productionMuxRateTable.robotsSamplingIntervalSeconds,5);
+ assert.equal(productionMuxRateTable.robotsMaxSamples,13);
+ // Bound the actual request, including a possible endpoint sample.
+ assert.equal(productionRobotsSamples(60000),13);
+ assert.equal(productionRobotsSamples(10000),3);
+ assert.equal(productionRobotsSamples(5000),2);
  assert.equal(productionRobotsSamples(61000),null);
  // Accrual math: estimates round up to the cent, so the ledger never
  // understates; delivery is priced only on read-back / usage sync.
  assert.equal(estimateProductionSubmissionUsd(60000),0.01);
- assert.equal(estimateProductionModerationUsd(60000),0.01);
+ assert.equal(estimateProductionModerationUsd(60000),0.02);
  assert.equal(estimateProductionDeliveryUsd(1000),1);
  assert.equal(estimateProductionDeliveryUsd(500),0.5);
  assert.equal(estimateProductionDeliveryUsd(-1),null);
@@ -469,15 +483,17 @@ test("production binding matches only the production project and its own service
 });
 
 test("production Mux identity accepts only the approved production environment",async()=>{
- const data={organization_name:"HoopCheck",environment_id:"FixtureProdEnv",environment_name:"HoopCheck Production",environment_type:"production",permissions:["video:read","video:write"]};
- const run=(overrides={},response={})=>verifyProductionMuxIdentity({
+ const data={organization_name:"HoopCheck",environment_id:"FixtureProdEnv",environment_name:"HoopCheck Production",environment_type:"production",permissions:["video:read","video:write","robots:read","robots:write"]};
+ const run=(overrides={},response={},requireRobots=true)=>verifyProductionMuxIdentity({
+  requireRobots,
   authorizedEnvironmentId:"FixtureProdEnv",authorizedEnvironmentName:"HoopCheck Production",
   authorization:"Basic "+Buffer.from("syntheticToken:syntheticSecret").toString("base64"),
   request:async(url,init)=>{assert.equal(url,"https://api.mux.com/system/v1/whoami");assert.equal(init.redirect,"error");
    return {ok:true,redirected:false,url,...response};},
   parse:async()=>({data:{...data,...overrides}})});
  assert.equal(await run(),"FixtureProdEnv");
- for(const overrides of [{environment_type:"development"},{environment_name:"HoopCheck Test"},{environment_id:"different"},{organization_name:"Other"},{permissions:["video:read"]}])
+ assert.equal(await run({permissions:["video:read","video:write"]},{},false),"FixtureProdEnv");
+ for(const overrides of [{environment_type:"development"},{environment_name:"HoopCheck Test"},{environment_id:"different"},{organization_name:"Other"},{permissions:["video:read"]},{permissions:["video:read","video:write"]},{permissions:["video:read","video:write","robots:read"]}])
   await assert.rejects(run(overrides));
  await assert.rejects(run({},{redirected:true}));
  await assert.rejects(verifyProductionMuxIdentity({authorizedEnvironmentId:"FixtureProdEnv",authorizedEnvironmentName:"HoopCheck Test",authorization:"Basic e30=",request:async()=>{throw Error("must not be called");}}));

@@ -58,6 +58,8 @@ export async function preflight({env=process.env,request=fetch,clientFactory,par
   hold("MUX_ENVIRONMENT_MISMATCH");
  if(!Array.isArray(data.permissions)||!data.permissions.includes("video:read")||!data.permissions.includes("video:write"))
   hold("MUX_VIDEO_PERMISSIONS_INVALID");
+ if(!["robots:read","robots:write"].every(permission=>data.permissions.includes(permission)))
+  hold("MUX_ROBOTS_PERMISSIONS_INVALID");
 
  const create=clientFactory??(await import("@supabase/supabase-js")).createClient;
  const client=create(productionOrigin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});

@@ -1,6 +1,7 @@
 // This is a read-only credential and private-bucket preflight. It cannot claim
 // a Reel, upload media, consume the database budget, or enable publication.
 import {pathToFileURL} from "node:url";
+import {verifyProductionMuxIdentity} from "../lib/hoopreels/production-mux-identity.mjs";
 import {boundedJson} from "../lib/hoopreels/mux-ingest.mjs";
 export const productionOrigin="https://ucbdceaieyenljcwlhnj.supabase.co";
 const configured=(value)=>typeof value==="string"&&value.length>0&&value.length<16384&&!/\s/.test(value);
@@ -12,16 +13,11 @@ export async function preflight({env=process.env,request=fetch,clientFactory,par
  const environmentId=env.HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_ID,environmentName=env.HOOPREELS_PRODUCTION_MUX_ENVIRONMENT_NAME;
  if(![key,muxId,muxSecret,environmentId].every(configured)||!label(environmentName)||environmentName==="HoopCheck Test")
   throw Error("Production Reel credentials not configured");
- const identity=await request("https://api.mux.com/system/v1/whoami",{
-  method:"GET",headers:{Authorization:"Basic "+Buffer.from(muxId+":"+muxSecret).toString("base64"),Accept:"application/json"},
-  redirect:"error",signal:AbortSignal.timeout(10000)
- });
- if(!identity.ok||identity.redirected||(identity.url&&identity.url!=="https://api.mux.com/system/v1/whoami"))throw Error("Production Mux identity unavailable");
- const {data}=await parse(identity);
- if(data?.organization_name!=="HoopCheck"||data.environment_id!==environmentId||
-    data.environment_name!==environmentName||data.environment_type!=="production"||
-    !Array.isArray(data.permissions)||!data.permissions.includes("video:read")||!data.permissions.includes("video:write"))
-  throw Error("Expected production Mux environment and Video permissions not confirmed");
+ // Same production environment + scope proof as the real worker. A Video-
+ // only token cannot authorize an upload that would be stranded unmoderated.
+ // Identity proves environment/scope, not the organization's billing plan.
+ await verifyProductionMuxIdentity({authorizedEnvironmentId:environmentId,authorizedEnvironmentName:environmentName,
+  authorization:"Basic "+Buffer.from(muxId+":"+muxSecret).toString("base64"),request,parse});
  const create=clientFactory??(await import("@supabase/supabase-js")).createClient;
  const client=create(productionOrigin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  const bucket=await client.storage.getBucket("hoopfeed-private-videos");
