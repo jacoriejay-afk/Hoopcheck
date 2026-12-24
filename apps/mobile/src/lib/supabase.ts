@@ -1,4 +1,5 @@
 import { nativeEnvironment } from "./runtimeEnvironment.ts";
+import { createReviewSupabaseFetch, blockedReviewRealtimeTransport } from "./reviewSupabaseFetch";
 import "react-native-url-polyfill/auto";
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { sessionIdOf } from "../../../../lib/auth/mfa-core";
@@ -13,8 +14,9 @@ import { validateSupabaseUrl } from "./supabase-url";
 import { readWithDeadline } from "../native/readDeadline";
 import { createForegroundAuthStorage } from "./foregroundAuthStorage";
 
-const supabaseUrl = nativeEnvironment().supabaseUrl;
-const supabaseKey = nativeEnvironment().supabaseKey;
+const runtime = nativeEnvironment();
+const supabaseUrl = runtime.supabaseUrl;
+const supabaseKey = runtime.supabaseKey;
 
 const projectUrl = supabaseUrl?.trim();
 const publishableKey = supabaseKey?.trim();
@@ -47,7 +49,8 @@ export const supabase = createClient(
   supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!,
   supabaseConfigurationError ? "placeholder-publishable-key" : publishableKey!,
   {
-    global: { fetch: guardAuthResponses(supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!, authIntents) },
+    global: { fetch: guardAuthResponses(supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!, authIntents, runtime.review ? createReviewSupabaseFetch(runtime) : undefined) },
+    ...(runtime.review ? {realtime:{transport:blockedReviewRealtimeTransport()}} : {}),
     auth: {
       storage: Platform.OS === "web" ? webStorage : secureStorage,
       storageKey: sessionKey,

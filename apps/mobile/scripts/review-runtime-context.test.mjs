@@ -81,7 +81,7 @@ test('actual embedded source entry contains no Review selection and core routes 
  const active=source('../src/lib/runtimeEnvironment.ts');
  assert.doesNotMatch(active,/selectReviewBeforeImport\(/);assert.match(active,/const runtime = createNativeRuntimeLatch\(\{/);
  assert.match(active,/process\.env\.EXPO_PUBLIC_SUPABASE_URL/);
- assert.match(source('../src/lib/supabase.ts'),/nativeEnvironment\(\)\.supabaseUrl/);
+ assert.match(source('../src/lib/supabase.ts'),/const runtime = nativeEnvironment\(\);[\s\S]*const supabaseUrl = runtime\.supabaseUrl/);
  assert.match(source('../src/lib/supabase.ts'),/scopedSecureStore/);
  assert.match(source('../src/native/storekit.tsx'),/runtime\.review \? reviewStoreRequest\(runtime\.review\)/);
  assert.match(source('../src/native/useNativeAccount.ts'),/readReviewSession\(runtime\.review,token\)/);

@@ -176,9 +176,14 @@ export async function GET(request: Request) {
     const profileRead = Promise.resolve(scoped.from("profiles").select("account_type,display_name,player_verified,moderation_status").eq("id", auth.user.id).maybeSingle());
     const workspaceRead = review ? Promise.resolve(deniedWorkspaces) : mobileWorkspaceAccess(scoped, match[1], auth.user, profileRead, controller.signal)
       .catch(() => deniedWorkspaces);
+    // Keep the selects separately literal: Supabase's select parser cannot
+    // infer a conditional string union. Review alone needs the provider field.
+    const subscriptionRead = review
+      ? scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end,provider").eq("user_id", auth.user.id).maybeSingle()
+      : scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle();
     const [profile, subscription, role] = await Promise.race([Promise.all([
       profileRead,
-      scoped.from("membership_entitlements").select(review?"plan,status,access_status,current_period_end,provider":"plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle(),
+      subscriptionRead,
       scoped.rpc("get_current_user_admin_role"),
     ]), requiredDeadline]);
     clearTimeout(timer);
