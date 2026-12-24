@@ -2,8 +2,10 @@ import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, SafeAreaView, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { NATIVE_CAPTCHA_URL, parseNativeCaptchaMessage } from "../src/native/captchaMessage";
+import { nativeCaptchaUrl, parseNativeCaptchaMessage } from "../src/native/captchaMessage";
 
+const runtime = nativeEnvironment();
+const challengeUrl = nativeCaptchaUrl(runtime.review);
 const enabled = process.env.EXPO_PUBLIC_AUTH_CAPTCHA_ENABLED === "true";
 type Attempt = { id: number; resolve: (token: string) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 
@@ -30,7 +32,6 @@ export function useNativeCaptcha() {
   }, []);
   const requestToken = useCallback(async (): Promise<string | undefined> => {
     if (!enabled) return undefined;
-    if (nativeEnvironment().mode !== "ordinary") throw Error("Isolated security verification is unavailable.");
     if (active.current) throw new Error("A security check is already in progress.");
     const id = ++serial.current;
     return new Promise<string>((resolve, reject) => {
@@ -48,7 +49,7 @@ export function useNativeCaptcha() {
             <Text style={{ color: "#ffffff" }}>Cancel</Text>
           </Pressable>
         </View>
-        <WebView key={visibleId} source={{ uri: NATIVE_CAPTCHA_URL }}
+        <WebView key={visibleId} source={{ uri: challengeUrl }}
           originWhitelist={["*"]}
           javaScriptEnabled domStorageEnabled
           allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
@@ -56,7 +57,7 @@ export function useNativeCaptcha() {
           javaScriptCanOpenWindowsAutomatically={false}
           onOpenWindow={() => finish(visibleId)}
           onShouldStartLoadWithRequest={request => {
-            if (request.url === NATIVE_CAPTCHA_URL) return true;
+            if (request.url === challengeUrl) return true;
             if (request.isTopFrame === false) {
               if (request.url === "about:blank" || request.url === "about:srcdoc") return true;
               try { return new URL(request.url).origin === "https://challenges.cloudflare.com"; } catch { return false; }
@@ -64,16 +65,16 @@ export function useNativeCaptcha() {
             return false;
           }}
           onNavigationStateChange={navigation => {
-            if (navigation.url !== NATIVE_CAPTCHA_URL && navigation.url !== "about:blank") finish(visibleId);
+            if (navigation.url !== challengeUrl && navigation.url !== "about:blank") finish(visibleId);
           }}
           onMessage={event => {
             if (active.current?.id !== visibleId) return;
-            const message = parseNativeCaptchaMessage(event.nativeEvent.url, event.nativeEvent.data);
+            const message = parseNativeCaptchaMessage(event.nativeEvent.url, event.nativeEvent.data, runtime.review);
             if (!message) return;
             finish(visibleId, message.status === "token" ? message.token : undefined);
           }}
           onError={() => finish(visibleId)}
-          onHttpError={event => { if (event.nativeEvent.url === NATIVE_CAPTCHA_URL) finish(visibleId); }}
+          onHttpError={event => { if (event.nativeEvent.url === challengeUrl) finish(visibleId); }}
           onContentProcessDidTerminate={() => finish(visibleId)}
           onRenderProcessGone={() => finish(visibleId)}
         />

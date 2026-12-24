@@ -128,7 +128,7 @@ test('the bypass-prone direct SDKs and native Expo readers are explicitly fenced
   ['../components/PrivateCoverPhoto.tsx',/const enabled=nativeEnvironment\(\).mode==="ordinary"&&process.env/],
   ['../components/chat/PrivateGroupMediaPanel.tsx',/const nativeFetch=[\s\S]*?if\(nativeEnvironment\(\).mode!=="ordinary"\)throw[\s\S]*?expoFetch/],
   ['../app/feed.tsx',/if\(nativeEnvironment\(\).mode!=="ordinary"\|\|!checkPost[\s\S]*?await attachmentFetch/],
-  ['../components/NativeCaptcha.tsx',/if \(!enabled\) return undefined;\s*if \(nativeEnvironment\(\).mode !== "ordinary"\) throw/],
+  ['../components/NativeCaptcha.tsx',/const runtime = nativeEnvironment\(\);\s*const challengeUrl = nativeCaptchaUrl\(runtime.review\)/],
   ['../src/native/telemetry.ts',/const dsn = nativeEnvironment\(\).mode === "ordinary" \?/],
  ];
  for(const [file,fence] of contracts)assert.match(readFileSync(new URL(file,import.meta.url),'utf8'),fence,file);
