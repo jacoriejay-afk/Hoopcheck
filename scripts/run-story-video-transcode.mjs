@@ -6,7 +6,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
-import {validateInspectionLease,fetchInspectionBytes,inspectVideoBytes,resolveStoryWorkerTarget} from "./run-story-video-inspection.mjs";
+import {validateInspectionLease,fetchInspectionBytes,inspectVideoBytes,resolveStoryWorkerTarget,storyWorkerKeyMatches} from "./run-story-video-inspection.mjs";
+import {storyDecoderEnv} from "../lib/hoopfeed/story-decoder-env.mjs";
 const exec=promisify(execFile),digest=b=>createHash("sha256").update(b).digest("hex"),MAX=50*1024*1024;
 export function validateTranscodeLease(v){
  const j=validateInspectionLease(v),prefix="story-processed/"+j.owner_id+"/"+j.id+"/"+j.fence+"/";
@@ -21,13 +22,13 @@ export async function transcodeVideo(bytes,lease,{binary="ffmpeg"}={}){
  const demux=format==="mov"?["-enable_drefs","0","-use_absolute_path","0"]:[];
  try{
   await writeFile(src,bytes,{mode:0o600});
-  await exec(binary,["-nostdin","-v","error","-xerror","-protocol_whitelist","file,pipe","-f",format,...demux,"-threads","2","-i",src,"-map","0:v:0","-map","0:a:0?","-map_metadata","-1","-map_chapters","-1","-vf","scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,fps=30,setsar=1","-c:v","libx264","-preset","fast","-crf","24","-maxrate","4M","-bufsize","8M","-pix_fmt","yuv420p","-threads","2","-c:a","aac","-b:a","128k","-ac","2","-ar","48000","-movflags","+faststart","-t","60","-fs",String(MAX),video],{timeout:150000,maxBuffer:128*1024});
+  await exec(binary,["-nostdin","-v","error","-xerror","-protocol_whitelist","file,pipe","-f",format,...demux,"-threads","2","-i",src,"-map","0:v:0","-map","0:a:0?","-map_metadata","-1","-map_chapters","-1","-vf","scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,fps=30,setsar=1","-c:v","libx264","-preset","fast","-crf","24","-maxrate","4M","-bufsize","8M","-pix_fmt","yuv420p","-threads","2","-c:a","aac","-b:a","128k","-ac","2","-ar","48000","-movflags","+faststart","-t","60","-fs",String(MAX),video],{timeout:150000,maxBuffer:128*1024,env:storyDecoderEnv()});
   if((await stat(video)).size>MAX)throw Error("Output too large.");
   const encoded=await readFile(video);
   const facts=await inspectVideoBytes(encoded,"video/mp4");
   // Permit normal frame/audio rounding, not material truncation or lost audio.
   if(Math.abs(facts.duration_ms-j.duration_ms)>250||facts.audio!==j.audio)throw Error("Transcode duration or audio changed.");
-  await exec(binary,["-nostdin","-v","error","-xerror","-protocol_whitelist","file,pipe","-f","mov","-enable_drefs","0","-use_absolute_path","0","-i",video,"-map","0:v:0","-frames:v","1","-vf","scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2","-map_metadata","-1","-q:v","3","-threads","1",thumb],{timeout:15000,maxBuffer:128*1024});
+  await exec(binary,["-nostdin","-v","error","-xerror","-protocol_whitelist","file,pipe","-f","mov","-enable_drefs","0","-use_absolute_path","0","-i",video,"-map","0:v:0","-frames:v","1","-vf","scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2","-map_metadata","-1","-q:v","3","-threads","1",thumb],{timeout:15000,maxBuffer:128*1024,env:storyDecoderEnv()});
   if((await stat(thumb)).size>1048576)throw Error("Thumbnail too large.");
   const thumbnail=await readFile(thumb);
   if(thumbnail.length<4||thumbnail[0]!==255||thumbnail[1]!==216||thumbnail.at(-2)!==255||thumbnail.at(-1)!==217)throw Error("Invalid thumbnail.");
@@ -49,8 +50,8 @@ export async function verifyStoryOutput(origin,key,path,bytes,type,request=fetch
  finally{reader.releaseLock();}
  if(size!==bytes.length||hash.digest("hex")!==digest(bytes))throw Error("Private output readback mismatch.");
 }
-export async function runStoryTranscode(client,download,store,transcode=transcodeVideo){
- const claim=await client.rpc("claim_story_video_transcode");
+export async function runStoryTranscode(client,download,store,transcode=transcodeVideo,{budgeted=false}={}){
+ const claim=budgeted?await client.rpc("claim_story_video_transcode_budgeted"):await client.rpc("claim_story_video_transcode");
  if(claim.error)throw Error("Transcode claim unavailable.");
  if(["disabled","idle"].includes(claim.data?.state))return claim.data.state;
  const j=validateTranscodeLease(claim.data),bytes=await download(j);
@@ -74,8 +75,8 @@ export function verifyStoryTranscodeBucket(bucket){
 async function main(){
  if(process.env.HOOPCHECK_VIDEO_TRANSCODE_ENABLED!=="true"){console.log("story_transcode: disabled");return;}
  try{
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,{origin}=resolveStoryWorkerTarget(process.env);
-  if(!key)throw Error("Unapproved media project.");
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,target=resolveStoryWorkerTarget(process.env),{origin}=target;
+  if(!storyWorkerKeyMatches(target,key))throw Error("Unapproved media project.");
   const {createClient}=await import("@supabase/supabase-js");
   const client=createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const bucket=await client.storage.getBucket("hoopfeed-private-videos");
@@ -85,7 +86,7 @@ async function main(){
    const r=await client.storage.from("hoopfeed-private-videos").upload(path,bytes,{contentType:type,upsert:false,cacheControl:"0"});
    if(r.error||r.data?.path!==path)throw Error("Private output upload unavailable.");
    await verifyStoryOutput(origin,key,path,bytes,type);
-  });
+  },undefined,{budgeted:target.mode==="production"});
   console.log("story_transcode: "+status);
  }catch{console.error("story_transcode: unavailable");process.exitCode=1;}
 }

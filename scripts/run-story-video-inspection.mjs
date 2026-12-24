@@ -7,6 +7,9 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
+import {isolatedWorkerBindingMatches} from "../lib/server/isolated-worker-project.mjs";
+import {productionWorkerBindingMatches} from "../lib/server/production-worker-project.mjs";
+import {storyDecoderEnv} from "../lib/hoopfeed/story-decoder-env.mjs";
 const exec=promisify(execFile);
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const kinds={"video/mp4":"mp4","video/webm":"webm","video/quicktime":"mov"};
@@ -44,13 +47,13 @@ export async function inspectVideoBytes(bytes,contentType,{probeBinary="ffprobe"
  try{
   await writeFile(input,bytes,{mode:0o600});
   let result;
-  try{result=await exec(probeBinary,["-v","error","-protocol_whitelist","file,pipe","-f",inputFormat,...demuxOptions,"-i",input,"-show_streams","-show_format","-of","json"],{timeout:12000,maxBuffer:256*1024,windowsHide:true});}
+  try{result=await exec(probeBinary,["-v","error","-protocol_whitelist","file,pipe","-f",inputFormat,...demuxOptions,"-i",input,"-show_streams","-show_format","-of","json"],{timeout:12000,maxBuffer:256*1024,windowsHide:true,env:storyDecoderEnv()});}
   catch(e){if(e?.code==="ENOENT"||e?.killed||e?.signal)throw Error("Video inspector unavailable.");throw invalid();}
   let probe;try{probe=JSON.parse(result.stdout);}catch{throw invalid();}
   const facts=validateVideoProbe(probe,contentType,bytes.length);
   // Decode the complete bounded file, including every audio packet. Probe
   // metadata alone cannot detect all corrupt/truncated content.
-  try{await exec(decodeBinary,["-nostdin","-v","error","-xerror","-protocol_whitelist","file,pipe","-f",inputFormat,...demuxOptions,"-threads","2","-i",input,"-map","0:v:0","-map","0:a:0?","-t","61","-f","null","-"],{timeout:90000,maxBuffer:128*1024,windowsHide:true});}
+  try{await exec(decodeBinary,["-nostdin","-v","error","-xerror","-protocol_whitelist","file,pipe","-f",inputFormat,...demuxOptions,"-threads","2","-i",input,"-map","0:v:0","-map","0:a:0?","-t","61","-f","null","-"],{timeout:90000,maxBuffer:128*1024,windowsHide:true,env:storyDecoderEnv()});}
   catch(e){if(e?.code==="ENOENT"||e?.killed||e?.signal)throw Error("Video decoder unavailable.");throw invalid();}
   return {state:"verified",sha256:createHash("sha256").update(bytes).digest("hex"),...facts};
  }finally{await rm(directory,{recursive:true,force:true});}
@@ -69,8 +72,8 @@ export async function fetchInspectionBytes(origin,key,lease,request=fetch){
  if(size!==job.size_bytes)throw Error("Staged byte length changed.");
  return Buffer.concat(chunks,size);
 }
-export async function runStoryInspection(client,download,inspect=inspectVideoBytes){
- const claim=await client.rpc("claim_story_video_inspection");
+export async function runStoryInspection(client,download,inspect=inspectVideoBytes,{budgeted=false}={}){
+ const claim=budgeted?await client.rpc("claim_story_video_inspection_budgeted"):await client.rpc("claim_story_video_inspection");
  if(claim.error)throw Error("Inspection claim unavailable.");
  if(["disabled","idle"].includes(claim.data?.state))return claim.data.state;
  const lease=validateInspectionLease(claim.data);
@@ -97,14 +100,19 @@ export function resolveStoryWorkerTarget(env){
  if(env?.HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED==="true"&&typeof origin==="string"&&origin===env?.HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL&&ref==="ucbdceaieyenljcwlhnj")return Object.freeze({mode:"production",origin,ref});
  throw Error("Unapproved worker project.");
 }
+// Parse only the existing exact project-bound service-role JWT contract. Supabase verifies signatures.
+export function storyWorkerKeyMatches(target,key){
+ return target?.mode==="isolated"?isolatedWorkerBindingMatches(target.origin,target.ref,key):
+ target?.mode==="production"?productionWorkerBindingMatches(target.origin,target.ref,key):false;
+}
 async function main(){
  if(process.env.HOOPCHECK_VIDEO_STORY_INSPECTION_ENABLED!=="true"){console.log("story_inspection: disabled");return;}
  try{
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,{origin}=resolveStoryWorkerTarget(process.env);
-  if(!key)throw Error("Unapproved worker project.");
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,target=resolveStoryWorkerTarget(process.env),{origin}=target;
+  if(!storyWorkerKeyMatches(target,key))throw Error("Unapproved worker project.");
   const {createClient}=await import("@supabase/supabase-js");
   const client=createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
-  const status=await runStoryInspection(client,lease=>fetchInspectionBytes(origin,key,lease));
+  const status=await runStoryInspection(client,lease=>fetchInspectionBytes(origin,key,lease),undefined,{budgeted:target.mode==="production"});
   console.log("story_inspection: "+status);
  }catch{console.error("story_inspection: unavailable");process.exitCode=1;}
 }

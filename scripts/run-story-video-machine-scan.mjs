@@ -21,8 +21,9 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
-import {inspectVideoBytes,InvalidVideo,resolveStoryWorkerTarget} from "./run-story-video-inspection.mjs";
+import {inspectVideoBytes,InvalidVideo,resolveStoryWorkerTarget,storyWorkerKeyMatches} from "./run-story-video-inspection.mjs";
 import {extractStoryReviewFrames} from "../lib/hoopfeed/story-supplemental-review.mjs";
+import {storyDecoderEnv} from "../lib/hoopfeed/story-decoder-env.mjs";
 const exec=promisify(execFile);
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,hex=/^[a-f0-9]{64}$/;
 const MAX=50*1024*1024,MAX_THUMB=1048576,ANALYZER="hoopcheck-story-local-scan/1";
@@ -82,13 +83,13 @@ export async function analyzeStoryMedia(video,thumbnail,claim,{inspect=inspectVi
   await writeFile(src,video,{mode:0o600});
   const base=["-nostdin","-v","info","-xerror","-protocol_whitelist","file,pipe","-f","mov","-enable_drefs","0","-use_absolute_path","0","-threads","2","-i",src];
   let visualText;
-  try{visualText=(await exec(binary,[...base,"-map","0:v:0","-an","-vf","blackdetect=d=0.5:pix_th=0.98,freezedetect=n=0.003:d=1","-f","null","-"],{timeout:60000,maxBuffer:512*1024,windowsHide:true})).stderr;}
+  try{visualText=(await exec(binary,[...base,"-map","0:v:0","-an","-vf","blackdetect=d=0.5:pix_th=0.98,freezedetect=n=0.003:d=1","-f","null","-"],{timeout:60000,maxBuffer:512*1024,windowsHide:true,env:storyDecoderEnv()})).stderr;}
   catch(e){if(e?.code==="ENOENT"||e?.killed||e?.signal)return {ok:false,reason:"analyzer_unavailable",signals:null};return {ok:false,reason:"signal_pass_failed",signals:null};}
   const black=parseTimedEvents(visualText,"black"),freeze=parseTimedEvents(visualText,"freeze");
   const signals={frames:frames.length,black_segments:black.events,black_seconds:black.seconds,freeze_segments:freeze.events,freeze_seconds:freeze.seconds,silence_seconds:null,silence_events:null,mean_volume_db:null,max_volume_db:null};
   if(claim.audio){
    let audioText;
-   try{audioText=(await exec(binary,[...base,"-map","0:a:0","-vn","-af","silencedetect=noise=-50dB:d=0.5,volumedetect","-f","null","-"],{timeout:60000,maxBuffer:512*1024,windowsHide:true})).stderr;}
+   try{audioText=(await exec(binary,[...base,"-map","0:a:0","-vn","-af","silencedetect=noise=-50dB:d=0.5,volumedetect","-f","null","-"],{timeout:60000,maxBuffer:512*1024,windowsHide:true,env:storyDecoderEnv()})).stderr;}
    catch(e){if(e?.code==="ENOENT"||e?.killed||e?.signal)return {ok:false,reason:"analyzer_unavailable",signals:null};return {ok:false,reason:"signal_pass_failed",signals:null};}
    const silence=parseTimedEvents(audioText,"silence");
    const mean=audioText.match(/mean_volume:\s*(-?[0-9.]+|-inf) dB/),max=audioText.match(/max_volume:\s*(-?[0-9.]+|-inf) dB/);
@@ -150,7 +151,7 @@ export async function runStoryMachineScan(jobId,{transport,download,analyze=anal
 // back before the call. The database password never leaves this process.
 export function validateMachineScanDbUrl(value,ref){
  const url=new URL(value??"");
- if(!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||(url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.hash||decodeURIComponent(url.username)!=="postgres"||!url.password)throw Error("Unapproved machine scan database.");
+ if(!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||(url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.search||url.hash||decodeURIComponent(url.username)!=="postgres"||!url.password)throw Error("Unapproved machine scan database.");
  return url;
 }
 async function createMachineTransport(dbUrl,ref){
@@ -177,6 +178,10 @@ async function main(){
   const job=process.argv[2],key=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(typeof job!=="string"||!uuid.test(job)||!key)throw Error("Invalid machine scan request.");
   const target=resolveStoryWorkerTarget(process.env);
+  if(!storyWorkerKeyMatches(target,key))throw Error("Unapproved machine scan key.");
+  // This diagnostic cannot produce genuine content-policy approval and has
+  // no approved production egress budget. Never consume live scan leases.
+  if(target.mode==="production"){console.log("story_machine_scan: held");return;}
   transport=await createMachineTransport(process.env.HOOPCHECK_STORY_MACHINE_SCAN_DB_URL,target.ref);
   const status=await runStoryMachineScan(job,{transport,download:claim=>fetchScanMedia(target.origin,key,claim)});
   console.log("story_machine_scan: "+status);
