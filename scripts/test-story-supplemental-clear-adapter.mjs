@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {runStorySupplementalClearWorker} from '../lib/hoopfeed/story-supplemental-clear-worker.mjs';
+import {decideStoryClearFinish,validateStoryClearTranscript} from '../lib/hoopfeed/story-supplemental-clear-adapter.mjs';
+import {createStorySupplementalClearBroker} from '../lib/hoopfeed/story-supplemental-clear-broker.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const video=Buffer.from('synthetic'),thumbnail=Buffer.from([255,216,255,217]);
+function transport(flagged=false,throws=false){
+ return async(url)=>{
+  if(throws)throw Error('provider down');
+  const r=new Response(JSON.stringify({results:[{flagged}]}),{status:200,headers:{'Content-Type':'application/json'}});
+  Object.defineProperty(r,'url',{value:url});return r;
+ };
+}
+function setup({audio=false,transcript=null,flagged=false,throws=false,frames=4}={}){
+ const events=[];
+ const claim={state:'claimed',job_id:id(1),scan_id:id(2),fence:id(3),video_id:id(4),thumbnail_id:id(5),source_sha256:'a'.repeat(64),video_sha256:sha(video),thumbnail_sha256:sha(thumbnail),video_version:'v1',thumbnail_version:'v2',audio,duration_ms:1000,expires_at:new Date(5000).toISOString()};
+ const approval={scope:'story-supplemental-review',job_id:claim.job_id,scan_id:claim.scan_id,video_sha256:claim.video_sha256,permit_id:id(6),max_requests:20,expires_at:claim.expires_at};
+ const broker={begin:async()=>true,assertScanCurrent:async()=>true,readExact:async()=>({video,thumbnail}),readTranscript:async()=>transcript,
+  querySupplemental:async()=>({rows:[{accepted:true}]}),stop:async()=>true,
+  finishMachineScan:async x=>{events.push(['finish',x.visual,x.audio]);return true;},
+  finishMachineScanClear:async x=>{events.push(['finishClear',x.visual,x.audio]);return true;}};
+ const opts={claim,approval,broker,apiKey:'mock-only',now:()=>0,inspect:async()=>({state:'verified',sha256:sha(video),audio,duration_ms:1000}),extract:async()=>Array(frames).fill(thumbnail),reviewTransport:transport(flagged,throws)};
+ return {opts,events,claim};
+}
+const fullTranscript=claim=>({state:'verified',video_sha256:claim.video_sha256,scan_id:claim.scan_id,evidence_sha256:'b'.repeat(64),segments:[{start_ms:0,end_ms:1000,text:'Basketball',language_supported:true}]});
+
+test('(a) complete coverage + unflagged silent story clears via the clear finish only',async()=>{
+ const {opts,events}=setup();
+ const r=await runStorySupplementalClearWorker(opts);
+ assert.equal(r.state,'stopped_clear');assert.equal(r.publication_authorized,false);
+ assert.deepEqual(events,[['finishClear','clear','no_audio']]);
+});
+test('(b) audio-bearing story with NO transcript is held, never cleared',async()=>{
+ const {opts,events}=setup({audio:true,transcript:null});
+ const r=await runStorySupplementalClearWorker(opts);
+ assert.equal(r.state,'stopped_held');
+ assert.deepEqual(events,[['finish','incomplete','incomplete']]);
+});
+test('(b) audio-bearing story with an INCOMPLETE transcript is held, never cleared',async()=>{
+ const {opts,events,claim}=setup({audio:true});
+ const partial={...fullTranscript(claim),segments:[{start_ms:0,end_ms:500,text:'Basketball',language_supported:true}]};
+ opts.broker.readTranscript=async()=>partial;
+ const r=await runStorySupplementalClearWorker(opts);
+ assert.equal(r.state,'stopped_held');
+ assert.deepEqual(events,[['finish','incomplete','incomplete']]);
+});
+test('(b) missing frame coverage is held, never cleared, and never finished without evidence',async()=>{
+ // A coverage failure before any provider proof exists produces no
+ // evidence digest, so — exactly as in the capped composition — the
+ // worker makes NO finish call at all: it must not attest evidence it
+ // does not have. The claim is left to expire on the held side.
+ const {opts,events}=setup({frames:3});
+ const r=await runStorySupplementalClearWorker(opts);
+ assert.equal(r.state,'stopped_held');
+ assert.deepEqual(events,[]);
+});
+test('(c) flagged provider verdict lands in the flagged lane via the capped finish',async()=>{
+ const {opts,events}=setup({flagged:true});
+ const r=await runStorySupplementalClearWorker(opts);
+ assert.equal(r.state,'stopped_flagged');
+ assert.deepEqual(events,[['finish','flagged','no_audio']]);
+});
+test('(d) provider error is held, never cleared',async()=>{
+ const {opts,events}=setup({throws:true});
+ const r=await runStorySupplementalClearWorker(opts);
+ assert.equal(r.state,'stopped_held');
+ assert.deepEqual(events,[['finish','incomplete','no_audio']]);
+});
+test('(e) audio-bearing story with a complete unflagged transcript clears both axes',async()=>{
+ const {opts,events,claim}=setup({audio:true});
+ opts.broker.readTranscript=async()=>fullTranscript(claim);
+ const r=await runStorySupplementalClearWorker(opts);
+ assert.equal(r.state,'stopped_clear');assert.equal(r.publication_authorized,false);
+ assert.deepEqual(events,[['finishClear','clear','clear']]);
+});
+test('(e) flagged transcript segment flags the audio axis, never clears',async()=>{
+ const {opts,events,claim}=setup({audio:true});
+ opts.broker.readTranscript=async()=>fullTranscript(claim);
+ let n=0;opts.reviewTransport=async(url)=>{n++;const r=new Response(JSON.stringify({results:[{flagged:n>5}]}),{status:200,headers:{'Content-Type':'application/json'}});Object.defineProperty(r,'url',{value:url});return r;};
+ const r=await runStorySupplementalClearWorker(opts);
+ assert.equal(r.state,'stopped_flagged');
+ assert.deepEqual(events,[['finish','incomplete','flagged']]);
+});
+test('decision: any coverage shortfall refuses clear even on a clear-shaped verdict',()=>{
+ const claim={audio:false};
+ const good={state:'clear_candidate',visual:'clear',audio:'no_audio',evidence_sha256:'c'.repeat(64),publication_authorized:false,coverage:{provider:'omni-moderation-latest',frames_expected:4,frames_classified:4,thumbnail_classified:true,transcript_required:false,transcript_complete:null,transcript_segments_expected:0,transcript_segments_classified:0}};
+ assert.equal(decideStoryClearFinish(good,claim).clear,true);
+ assert.equal(decideStoryClearFinish({...good,coverage:{...good.coverage,frames_classified:3}},claim).clear,false);
+ assert.equal(decideStoryClearFinish({...good,coverage:{...good.coverage,thumbnail_classified:false}},claim).clear,false);
+ assert.equal(decideStoryClearFinish({...good,publication_authorized:true},claim).clear,false);
+ const audioClaim={audio:true};
+ const audioGood={...good,audio:'clear',coverage:{...good.coverage,transcript_required:true,transcript_complete:true,transcript_segments_expected:2,transcript_segments_classified:2}};
+ assert.equal(decideStoryClearFinish(audioGood,audioClaim).clear,true);
+ assert.equal(decideStoryClearFinish({...audioGood,coverage:{...audioGood.coverage,transcript_complete:false}},audioClaim).clear,false);
+ assert.equal(decideStoryClearFinish({...audioGood,coverage:{...audioGood.coverage,transcript_segments_classified:1}},audioClaim).clear,false);
+});
+test('transcript validator: partial coverage and gaps are not complete',()=>{
+ const claim={video_sha256:'a'.repeat(64),scan_id:id(2),duration_ms:1000};
+ const t={state:'verified',video_sha256:claim.video_sha256,scan_id:claim.scan_id,evidence_sha256:'b'.repeat(64),segments:[{start_ms:0,end_ms:1000,text:'Hi',language_supported:true}]};
+ assert.equal(validateStoryClearTranscript(t,claim).complete,true);
+ assert.equal(validateStoryClearTranscript({...t,segments:[{start_ms:0,end_ms:400,text:'Hi',language_supported:true}]},claim).complete,false);
+ assert.equal(validateStoryClearTranscript({...t,segments:[{start_ms:0,end_ms:1000,text:'Hi',language_supported:false}]},claim),null);
+ assert.equal(validateStoryClearTranscript(null,claim),null);
+});
+test('broker: clear finish is pair-bound, identity-bound, and the capped finish still rejects clear',async()=>{
+ const identity={permit_id:id(6),job_id:id(1),scan_id:id(2),fence:id(3),video_sha256:'a'.repeat(64),thumbnail_sha256:'d'.repeat(64),source_sha256:'e'.repeat(64)};
+ const calls=[];
+ const q=tag=>async(statement,params)=>{calls.push([tag,params]);return {rows:[{accepted:true}]};};
+ const broker=createStorySupplementalClearBroker({identity,executorQuery:q('executor'),stopperQuery:q('stopper'),machineQuery:q('machine'),readExact:async()=>null,readTranscript:async()=>null,assertRoleBinding:async()=>true});
+ const receipt={...identity,evidence_sha256:'c'.repeat(64),visual:'clear',audio:'no_audio'};
+ assert.equal(await broker.finishMachineScanClear(receipt),true);
+ assert.deepEqual(calls.at(-1)[1].slice(-2),['clear','no_audio']);
+ assert.equal(await broker.finishMachineScanClear({...receipt,audio:'incomplete'}),false);
+ assert.equal(await broker.finishMachineScanClear({...receipt,visual:'flagged',audio:'flagged'}),false);
+ assert.equal(await broker.finishMachineScanClear({...receipt,job_id:id(9)}),false);
+ assert.equal(await broker.finishMachineScan(receipt),false);
+ assert.equal(calls.filter(([t])=>t==='machine').length,1);
+});
+
+import {readExistingStoryClearAdmission,STORY_CLEAR_ADMISSION_SQL} from "../lib/hoopfeed/story-supplemental-clear-admission.mjs";
+test("existing claim/permit admission separates expiry from native identity and never claims",async()=>{
+ const {claim}=setup();const owner=id(9),prefix="story-processed/"+owner+"/"+claim.job_id+"/"+claim.fence+"/", permit=id(6);
+ const raw={permit_id:permit,permit_expires_at:new Date(4000).toISOString(),max_requests:20,claim:{...claim,video_path:prefix+"video.mp4",thumbnail_path:prefix+"thumbnail.jpg"}};
+ const seen=[];const query=async(sql,params)=>{seen.push([sql,params]);return {rows:[{admission:raw}]};};
+ const admission=await readExistingStoryClearAdmission({job:claim.job_id,permitId:permit,now:()=>0,query});
+ assert.ok(admission);assert.equal(Object.hasOwn(admission.identity,"expires_at"),false);assert.equal(admission.pin.expires_at,raw.permit_expires_at);
+ assert.equal(admission.approval.expires_at,raw.permit_expires_at);assert.deepEqual(seen,[[STORY_CLEAR_ADMISSION_SQL,[claim.job_id,permit]]]);
+ assert.equal(await readExistingStoryClearAdmission({job:claim.job_id,permitId:id(8),now:()=>0,query}),null);
+ assert.equal(await readExistingStoryClearAdmission({job:claim.job_id,permitId:permit,requested:21,now:()=>0,query}),null);
+});
