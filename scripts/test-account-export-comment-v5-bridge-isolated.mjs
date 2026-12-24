@@ -110,6 +110,15 @@ test("v9 routes from real v5 with older ready artifacts preserved and no dormant
   await db.exec("SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false);");
   assert.equal(await testWorker(),"disabled");
   await db.exec("SET ROLE service_role");await assert.rejects(testWorker(),/permission denied/);await db.exec("RESET ROLE;");
+  // Before the lane fence, enabling the shared media flag admits the old
+  // V5 record job (even with no approved bucket); prove the actual defect
+  // inside a synthetic rolled-back transaction, never against hosted data.
+  await db.exec("BEGIN; UPDATE hoopcheck_export_private.media_policy SET enabled=true,max_objects=100,max_file_bytes=1000000; SET LOCAL ROLE service_role;");
+  assert.equal((await db.query("SELECT public.prepare_account_export_media($1) AS value",[job])).rows[0].value.status,"prepared");
+  await db.exec("ROLLBACK; RESET ROLE;");
+  assert.equal((await db.query("SELECT count(*)::int n FROM hoopcheck_export_private.media_inventory WHERE job_id=$1",[job])).rows[0].n,0);
+  await assert.rejects(db.exec(cutoverSection(1)),/V9-only legacy media lane fence not installed/);
+  await db.exec(loadSql("hoopfeed_comment_attachment_v9_legacy_media_lane_fence_review_only"));
   await db.exec(cutoverSection(1));
   const call=(action,id,idx=0,scope="owned-records-v9-comment-media")=>db.query("SELECT public.account_export_job_v9($1,$2,$3,$4) AS value",[action,id,idx,scope]).then(r=>r.rows[0].value);
   await jwt(owner);
@@ -142,6 +151,23 @@ test("v9 routes from real v5 with older ready artifacts preserved and no dormant
   await db.exec("RESET ROLE;");
   await db.exec(cutoverSection(3));
   assert.equal(await read("SELECT hoopcheck_comment_attachment_private.inline_allowed() AS value"),true);
+  // A separate V5 record artifact is still downloadable after V9 cutover,
+  // but none of the generic original-media RPCs may target that V5 job.
+  const olderRecord="aaaaaaaa-aaaa-4aaa-8aaa-000000000092";
+  await db.query("INSERT INTO hoopcheck_export_private.jobs(id,owner_id,scope_version,state,expires_at,row_count,created_at) VALUES($1,$2,'owned-records-v5-comment-checks','ready',now()+interval '1 hour',1,now()-interval '2 days')",[olderRecord,foreign]);
+  await db.query("INSERT INTO hoopcheck_export_private.records(job_id,ordinal,section,payload) VALUES($1,1,'profile','{\"synthetic\":true}')",[olderRecord]);
+  const v5Expiry=await read("SELECT expires_at::text AS value FROM hoopcheck_export_private.jobs WHERE id='"+olderRecord+"'");
+  await jwt(foreign);
+  const oldRecordDownload=(await db.query("SELECT public.account_export_job('download',$1) AS value",[olderRecord])).rows[0].value;
+  assert.equal(oldRecordDownload.scope,"owned-records-v5-comment-checks");
+  assert.deepEqual(oldRecordDownload.rows,[{ordinal:1,section:"profile",data:{synthetic:true}}]);
+  await assert.rejects(db.query("SELECT public.account_export_media_manifest($1)",[olderRecord]),/Export media unavailable/);
+  await db.exec("RESET ROLE; SET ROLE service_role; SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false);");
+  await assert.rejects(db.query("SELECT public.prepare_account_export_media($1)",[olderRecord]),/Export media unavailable/);
+  assert.equal((await db.query("SELECT public.prepare_next_account_export_media() AS value")).rows[0].value.status,"idle");
+  await db.exec("RESET ROLE;");
+  assert.equal((await db.query("SELECT count(*)::int n FROM hoopcheck_export_private.media_inventory WHERE job_id=$1",[olderRecord])).rows[0].n,0);
+
   // An expired abandoned attempt may be removed; an equally old retained
   // attachment remains bound and eligible for an exact ready owner export.
   await db.exec("UPDATE hoopcheck_comment_attachment_private.journal SET expires_at=now()-interval '1 minute';");
@@ -195,9 +221,73 @@ test("v9 routes from real v5 with older ready artifacts preserved and no dormant
   assert.equal(own.length,1);assert.equal(own[0].payload.comment_id,"aaaaaaaa-aaaa-4aaa-8aaa-000000000201");
   assert.deepEqual(Object.keys(own[0].payload).sort(),["attachment_id","comment_id","media_type","post_id"]);
   assert.ok(!JSON.stringify(rows).includes("FOREIGN_"));
+
+  // Legacy-original media is available only for ready V9 jobs after the
+  // separate release gate. Discovery never approves; exact per-item,
+  // bucket, owner, version checks are retained even when flags are enabled.
+  await db.exec("RESET ROLE;");
+  await db.exec("INSERT INTO hoopcheck_export_private.media_bucket_policy VALUES('feed-images',true)");
+  const legacyObject="aaaaaaaa-aaaa-4aaa-8aaa-0000000002fe";
+  await db.query("INSERT INTO storage.objects(id,bucket_id,name,owner,owner_id,version,metadata) VALUES($1,'feed-images',$3,$2::uuid,($2::uuid)::text,'fixture-v1',$4)",[legacyObject,owner,owner+"/synthetic.jpg",JSON.stringify({size:8})]);
+  await db.exec("SET ROLE service_role; SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false);");
+  assert.equal((await db.query("SELECT public.prepare_next_account_export_media() AS value")).rows[0].value.status,"prepared");
+  await db.exec("RESET ROLE;");
+  const legacyItem=(await db.query("SELECT id FROM hoopcheck_export_private.media_items WHERE job_id=$1 AND object_id=$2",[next,legacyObject])).rows[0].id;
+  assert.equal((await db.query("SELECT count(*)::int n FROM hoopcheck_export_private.media_inventory WHERE job_id=$1",[olderRecord])).rows[0].n,0);
+  await jwt(owner);
+  const readManifest=jobId=>db.query("SELECT public.account_export_media_manifest($1) AS value",[jobId]).then(r=>r.rows[0].value);
+  assert.deepEqual((await readManifest(next)).items,[]);
+  await db.exec("RESET ROLE;");
+  await db.query("UPDATE hoopcheck_export_private.media_items SET decision='approved',reviewed_at=now() WHERE id=$1",[legacyItem]);
+  await jwt(owner);
+  assert.deepEqual((await readManifest(next)).items,[{id:legacyItem,bytes:8}]);
+  await jwt(foreign);
+  await assert.rejects(readManifest(next),/Export media unavailable/);
+  assert.deepEqual((await db.query("SELECT public.account_export_job('download',$1) AS value",[olderRecord])).rows[0].value,oldRecordDownload);
+  await db.exec("RESET ROLE;");
+  assert.equal(await read("SELECT expires_at::text AS value FROM hoopcheck_export_private.jobs WHERE id='"+olderRecord+"'"),v5Expiry);
+  await db.exec("SET ROLE service_role; SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false);");
+  const legacyResolve=who=>db.query("SELECT public.resolve_account_export_media($1,$2,$3) AS value",[who,next,legacyItem]).then(r=>r.rows[0].value);
+  assert.equal((await legacyResolve(owner)).version,"fixture-v1");
+  await assert.rejects(legacyResolve(foreign),/Export media unavailable/);
+  // Even a synthetically injected, exact approved V5 locator cannot be
+  // resolved by a V9-only release. This proves denial independently of an
+  // empty inventory, and independent of the V9 release switch.
+  await db.exec("RESET ROLE;");
+  const olderItem="aaaaaaaa-aaaa-4aaa-8aaa-0000000002fd";
+  await db.query("INSERT INTO hoopcheck_export_private.media_inventory(job_id,discovered_count,state) VALUES($1,1,'prepared')",[olderRecord]);
+  await db.query("INSERT INTO hoopcheck_export_private.media_items(id,job_id,object_id,bucket_id,object_path,object_version,byte_count,decision,reviewed_at) SELECT $1,$2,o.id,o.bucket_id,o.name,o.version,(o.metadata->>'size')::bigint,'approved',now() FROM storage.objects o WHERE o.name='other/private.jpg'",[olderItem,olderRecord]);
+  await jwt(foreign);await assert.rejects(readManifest(olderRecord),/Export media unavailable/);
+  await db.exec("RESET ROLE; SET ROLE service_role; SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false);");
+  const olderResolve=()=>db.query("SELECT public.resolve_account_export_media($1,$2,$3)",[foreign,olderRecord,olderItem]);
+  await assert.rejects(olderResolve(),/Export media unavailable/);
+  await db.exec("RESET ROLE; UPDATE hoopcheck_export_private.comment_v9_release_policy SET enabled=false;");
+  await jwt(foreign);
+  await assert.rejects(readManifest(olderRecord),/Export media unavailable/);
+  assert.deepEqual((await db.query("SELECT public.account_export_job('download',$1) AS value",[olderRecord])).rows[0].value,oldRecordDownload);
+  await db.exec("RESET ROLE; SET ROLE service_role; SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false);");
+  await assert.rejects(olderResolve(),/Export media unavailable/);
+
+  await jwt(owner);await assert.rejects(readManifest(next),/Export media unavailable/);
+  await db.exec("RESET ROLE; UPDATE hoopcheck_export_private.comment_v9_release_policy SET enabled=true; UPDATE hoopcheck_export_private.media_bucket_policy SET enabled=false;");
+  await jwt(owner);assert.deepEqual((await readManifest(next)).items,[]);
+  await db.exec("RESET ROLE; UPDATE hoopcheck_export_private.media_bucket_policy SET enabled=true;");
+  await db.query("UPDATE storage.objects SET version='changed' WHERE id=$1",[legacyObject]);
+  await jwt(owner);assert.deepEqual((await readManifest(next)).items,[]);
+  await db.exec("RESET ROLE; SET ROLE service_role; SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false);");
+  await assert.rejects(legacyResolve(owner),/Export media unavailable/);
+  await jwt(owner);
   assert.equal((await call("cancel",next)).state,"cancelled");
   await db.exec("RESET ROLE");
   assert.equal(await resolve(owner),null);
   assert.equal((await db.query("SELECT count(*)::int AS n FROM hoopcheck_export_private.inline_comment_items WHERE job_id=$1",[next])).rows[0].n,0);
+  // V5 natural expiry remains the original owner-action mechanism. Move only
+  // the disconnected synthetic expiry clock; no production expiry change.
+  await db.query("UPDATE hoopcheck_export_private.jobs SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[olderRecord]);
+  await jwt(foreign);
+  assert.equal((await db.query("SELECT public.account_export_job('status',$1) AS value",[olderRecord])).rows[0].value.state,"expired");
+  await db.exec("RESET ROLE;");
+  assert.equal((await db.query("SELECT count(*)::int n FROM hoopcheck_export_private.records WHERE job_id=$1",[olderRecord])).rows[0].n,0);
+  assert.equal((await db.query("SELECT count(*)::int n FROM hoopcheck_export_private.media_inventory WHERE job_id=$1",[olderRecord])).rows[0].n,0);
  }finally{await db.close();}
 });
