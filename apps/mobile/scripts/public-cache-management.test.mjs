@@ -14,7 +14,7 @@ function loadCache(storage) {
       new Function('require','exports',helperCode)(name=>assert.fail('Unexpected cache writer dependency '+name),helper);
       return helper;
     }
-    assert.equal(id, '@react-native-async-storage/async-storage');
+    assert.equal(id, '../lib/scopedAsyncStorage');
     return { default: storage };
   }, exports);
   return exports;

@@ -5,7 +5,7 @@ import { LanguagePicker, type AppLanguage } from "../components/LanguagePicker";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { rememberSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { rememberCareerSignup } from "../src/native/careerSignup";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { useDevicePreferences } from "../src/native/preferences";
 import { Input, Button } from "../src/primitives";

@@ -46,8 +46,12 @@ export function createNativeRuntimeLatch(defaults: RawNativeConfig, reviewConfig
   });
 }
 
+export const reviewStoragePrefix = "hoopcheck.apple-review.";
 export function nativeScopedStorageKey(runtime: NativeRuntimeEnvironment, key: string, secure: boolean): string {
-  if (runtime.mode === "ordinary") return key;
+  if (runtime.mode === "ordinary") {
+    if (typeof key === "string" && key.startsWith(reviewStoragePrefix)) throw Error("Reserved review storage namespace.");
+    return key;
+  }
   if (!runtime.review || typeof key !== "string" || key.length === 0 || key.length > 512) throw Error("Review storage context unavailable.");
   if (!secure) return runtime.review.storageNamespace + ":" + key;
   // SecureStore excludes colons and other characters. Encoding is injective

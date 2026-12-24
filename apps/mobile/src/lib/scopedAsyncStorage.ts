@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { nativeEnvironment } from "./runtimeEnvironment.ts";
-import { nativeScopedStorageKey } from "./runtimeEnvironmentCore.ts";
+import { nativeScopedStorageKey, reviewStoragePrefix } from "./runtimeEnvironmentCore.ts";
 const keyFor=(key:string)=>nativeScopedStorageKey(nativeEnvironment(),key,false);
 // Existing callers use only these three methods; deliberately do not expose
 // a raw-storage clear or unscoped bulk operation that could cross contexts.
@@ -12,7 +12,7 @@ export default Object.freeze({
   getAllKeys:async()=>{
     const runtime=nativeEnvironment();
     const keys=await AsyncStorage.getAllKeys();
-    if(runtime.mode==="ordinary")return keys;
+    if(runtime.mode==="ordinary")return keys.filter(key=>!key.startsWith(reviewStoragePrefix));
     if(!runtime.review)throw Error("Review storage context unavailable.");
     const prefix=runtime.review.storageNamespace+":";
     return keys.filter(key=>key.startsWith(prefix)).map(key=>key.slice(prefix.length));

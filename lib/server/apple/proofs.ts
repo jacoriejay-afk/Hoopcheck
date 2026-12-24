@@ -130,13 +130,14 @@ export function checkedTransaction(value: JWSTransactionDecodedPayload, environm
   if(value.price!==undefined && (!Number.isSafeInteger(value.price) || value.price<0)) throw new AppleBillingError("apple_price",400,"Apple purchase terms could not be verified.");
   if(value.currency!==undefined && !/^[A-Z]{3}$/.test(value.currency)) throw new AppleBillingError("apple_price",400,"Apple purchase terms could not be verified.");
   // Sandbox renewal/trial clocks are accelerated per tester. The signed dates
-  // still bound actual access; exact seven-day product metadata is checked on
-  // device. Production receipts must retain the real seven-day trial.
+  // still bound actual access. The catalog offers no trial (trialDays is 0);
+  // the seven-day term below is the legacy monthly trial term a FREE_TRIAL
+  // receipt must still match exactly to be accepted.
   const trialDuration=value.expiresDate!-value.purchaseDate!;
   const validTrialDuration=environment===Environment.SANDBOX
     ? trialDuration>0 && trialDuration<=605100000
     : Math.abs(trialDuration-604800000)<=300000;
-  if(value.offerDiscountType===OfferDiscountType.FREE_TRIAL && (value.offerType!==OfferType.INTRODUCTORY_OFFER || product.trialDays!==7 || value.price!==0 || !validTrialDuration)) throw new AppleBillingError("apple_trial",400,"Apple trial terms do not match this membership.");
+  if(value.offerDiscountType===OfferDiscountType.FREE_TRIAL && (value.offerType!==OfferType.INTRODUCTORY_OFFER || product.months!==1 || value.price!==0 || !validTrialDuration)) throw new AppleBillingError("apple_trial",400,"Apple trial terms do not match this membership.");
   return value as JWSTransactionDecodedPayload & {transactionId:string;originalTransactionId:string;appAccountToken:string;productId:string;purchaseDate:number;expiresDate:number;signedDate:number};
 }
 export function appleServices(config=appleConfiguration()) {

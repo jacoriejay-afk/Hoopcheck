@@ -1,5 +1,5 @@
 import { setGlassPreference, setThemePreference } from "./themePreference";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../lib/scopedAsyncStorage";
 import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from "react";
 import { readWithDeadline } from "./readDeadline";
 import { createPreferenceWriter, defaultPreferences, restorePreferences, type Preferences } from "./preferenceStore";

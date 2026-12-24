@@ -6,7 +6,7 @@ import { useNativeCaptcha } from "../components/NativeCaptcha";
 import AppleSignIn from "../components/AppleSignIn";
 import { consumeSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { consumeCareerSignup } from "../src/native/careerSignup";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { rememberRecoveryEmail, takeSwitchEmail } from "../src/native/recoveryEmail";
 import { takeDestination } from "../src/native/pendingDestination";

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import ts from 'typescript';
-import { createNativeRuntimeLatch, nativeScopedStorageKey } from '../src/lib/runtimeEnvironmentCore.ts';
+import { createNativeRuntimeLatch, nativeScopedStorageKey, reviewStoragePrefix } from '../src/lib/runtimeEnvironmentCore.ts';
 import { REVIEW_SUPABASE_ORIGIN } from '../../../lib/auth/apple-review-context.ts';
 const normal={supabaseUrl:' https://ordinary.test ',supabaseKey:'ordinary-key',apiOrigin:' https://hoopcheck.online/ '};
 const api='https://review.example.test',reviewKey='sb_publishable_disconnected_fixture';
@@ -52,12 +52,15 @@ test('core AsyncStorage wrapper hides ordinary keys and isolates removal, while 
   getAllKeys:async()=>[...raw.keys()],multiRemove:async keys=>keys.forEach(k=>raw.delete(k))};
  function adapter(runtime){return compile('../src/lib/scopedAsyncStorage.ts',{
   '@react-native-async-storage/async-storage':{default:backend},'./runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},
-  './runtimeEnvironmentCore.ts':{nativeScopedStorageKey},
+  './runtimeEnvironmentCore.ts':{nativeScopedStorageKey, reviewStoragePrefix},
  }).default}
  const prod=adapter(ordinary),qa=adapter(review);
  assert.equal(await prod.getItem('cache:owner-a'),'prod');assert.equal(await qa.getItem('cache:owner-a'),null);
  await qa.setItem('cache:owner-a','review');await qa.setItem('cache:owner-b','other');
  assert.deepEqual(await qa.getAllKeys(),['cache:owner-a','cache:owner-b']);
+ assert.deepEqual(await prod.getAllKeys(),['cache:owner-a','foreign']);
+ assert.throws(()=>prod.getItem(nativeScopedStorageKey(review,'cache:owner-a',false)),/Reserved review/);
+ assert.throws(()=>prod.multiRemove([nativeScopedStorageKey(review,'cache:owner-a',false)]),/Reserved review/);
  await qa.multiRemove(['cache:owner-a','foreign']);
  assert.equal(await prod.getItem('cache:owner-a'),'prod');assert.equal(await prod.getItem('foreign'),'unchanged');
  assert.equal(await qa.getItem('cache:owner-b'),'other');
@@ -69,11 +72,12 @@ test('core SecureStore wrapper never returns ordinary Auth data to a Review clie
  const backend={getItemAsync:async(k,o)=>{observed=o;return raw.get(k)??null},setItemAsync:async(k,v,o)=>{observed=o;raw.set(k,v)},
   deleteItemAsync:async(k,o)=>{observed=o;raw.delete(k)},isAvailableAsync:async()=>true,WHEN_UNLOCKED_THIS_DEVICE_ONLY:'device-only'};
  function adapter(runtime){return compile('../src/lib/scopedSecureStore.ts',{'expo-secure-store':backend,
-  './runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},'./runtimeEnvironmentCore.ts':{nativeScopedStorageKey}})}
+  './runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},'./runtimeEnvironmentCore.ts':{nativeScopedStorageKey, reviewStoragePrefix}})}
  const prod=adapter(ordinary),qa=adapter(review);
  assert.equal(await qa.getItemAsync('sb-auth-token',options),null);assert.equal(observed,options);
  await qa.setItemAsync('sb-auth-token','review',options);assert.equal(await qa.getItemAsync('sb-auth-token',options),'review');
  assert.equal(await prod.getItemAsync('sb-auth-token',options),'ordinary');
+ assert.throws(()=>prod.getItemAsync(nativeScopedStorageKey(review,'sb-auth-token',true),options),/Reserved review/);
  await qa.deleteItemAsync('sb-auth-token',options);assert.equal(await prod.getItemAsync('sb-auth-token',options),'ordinary');
 });
 test('actual embedded source entry contains no Review selection and core routes use the same runtime',()=>{
@@ -85,4 +89,19 @@ test('actual embedded source entry contains no Review selection and core routes 
  assert.match(source('../src/lib/supabase.ts'),/scopedSecureStore/);
  assert.match(source('../src/native/storekit.tsx'),/runtime\.review \? reviewStoreRequest\(runtime\.review\)/);
  assert.match(source('../src/native/useNativeAccount.ts'),/readReviewSession\(runtime\.review,token\)/);
+});
+
+// Prohibit new direct native storage consumers; these are the only platform adapters.
+test('all actual native storage consumers use scoped wrappers and review push cannot register on the production Expo project',()=>{
+ const root=new URL('../',import.meta.url);
+ const walk=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(x=>x.isDirectory()?walk(new URL(x.name+'/',dir)):[new URL(x.name,dir)]);
+ for(const path of ['src/','app/','components/'])for(const file of walk(new URL(path,root))){
+  if(!/\.tsx?$/.test(file.pathname)||/scoped(?:AsyncStorage|SecureStore)\.ts$/.test(file.pathname))continue;
+  assert.doesNotMatch(readFileSync(file,'utf8'),/from\s+['"](?:@react-native-async-storage\/async-storage|expo-secure-store)['"]/,file.pathname);
+ }
+ const chat=readFileSync(new URL('../src/native/nativeChatPush.tsx',import.meta.url),'utf8');
+ const admin=readFileSync(new URL('../src/native/adminPushDevice.ts',import.meta.url),'utf8');
+ assert.match(chat,/const accepted = nativeEnvironment\(\).mode === "ordinary" &&/);
+ assert.match(admin,/adminPushSupported=nativeEnvironment\(\).mode === "ordinary" &&/);
+ assert.match(admin,/async function session[\s\S]*?if\(nativeEnvironment\(\).mode !== 'ordinary'\)throw/);
 });

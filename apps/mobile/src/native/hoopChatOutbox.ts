@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../lib/scopedAsyncStorage";
 import {randomUUID} from "expo-crypto";
 import {createChatOutbox} from "./hoopChatOutboxCore";
 const locks=new Set<string>();
