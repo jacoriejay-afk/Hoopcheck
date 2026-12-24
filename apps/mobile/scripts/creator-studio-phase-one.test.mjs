@@ -35,8 +35,14 @@ test("Reel consent is the one plain line everywhere, and the queue copy states t
  for(const surface of [native,web]){
   assert.match(surface,/I own this video or have permission to post it\./);
   assert.doesNotMatch(surface,/Confirm media rights and processing consent|necessary rights and consent to video processing|approved permanent HoopFeed videos|does not guarantee playback/);
-  assert.match(surface,/Video processing isn’t live yet/);
  }
+ // Web states the live gate: processing and automated moderation publish a
+ // cleared Reel automatically. The native mirror still carries the held copy
+ // until its own copy update ships (see PR #1778).
+ assert.match(web,/Submitting sends it for automated review/);
+ assert.match(web,/published automatically/);
+ assert.doesNotMatch(web,/Video processing isn’t live yet/);
+ assert.match(native,/Video processing isn’t live yet/);
  // The queue's primary action carries primary styling; loading the library does not.
  assert.match(native,/<Button disabled=\{busy\|\|creating\|\|draftBusy\} onPress=\{\(\)=>\{setDraft\(null\)/);
  assert.match(native,/<Button secondary disabled=\{!canRead\|\|busy\|\|creating\}/);
