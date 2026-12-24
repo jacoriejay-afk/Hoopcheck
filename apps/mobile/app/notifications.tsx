@@ -1,4 +1,6 @@
 import { BrandMoment } from "../components/BrandMoment";
+import {FEED_COMMENT_ALERT_KINDS,feedCommentAlertCopy,feedCommentNoticeCopy,feedCommentNoticeKind,type FeedCommentAlertKind} from "../../../lib/mobile-copy/feed-comment-alert-copy";
+import {updateFeedCommentAlertConsent} from "../src/native/feedCommentAlertConsent";
 import {privateGroupNoticeCopy} from "../../../lib/mobile-copy/private-group-notification-copy";
 import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
 import { publishAlertsBadge } from "../src/native/NativeAlertsBadge";
@@ -37,6 +39,7 @@ import { ALERT_FILTERS, type AlertFilter } from "../../../lib/alerts/list";
 const tagOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 import { refreshGroupAlertsForInbox,appendNotificationPage, markNotificationsRead, verifiedAlertSession, withAlertDeadline, noticeMatches, noticeSearchMatches, notificationPath, readNotifications, readUnreadNotificationCount, NOTIFICATION_PAGE_SIZE, type Notice } from "../src/native/notifications";
 
+const commentAlertsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_FEED_COMMENT_ALERTS_ENABLED==="true";
 const pushEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
 const NO_NOTICES: Notice[] = [];
 const noticeKey = (item: Notice) => item.id;
@@ -48,16 +51,16 @@ const NoticeRow = memo(function NoticeRow({ item, language, busy, loadingOlder, 
   const theme=useEntryTheme();
   const ft=(label:string)=>nativeFeatureText(language,label);
       const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
-      const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
+      const noticeWords=item.target_type==="private_group_event"?privateGroupNoticeCopy(language):feedCommentNoticeCopy(language,item);
       const direction=alertDirection(language);
       const haptic=useHaptics();
       const swipe=useMemo(()=>Gesture.Pan().enabled(Platform.OS!=="web"&&!item.read_at&&!busy&&!loadingOlder&&!offline).activeOffsetX([-15,15]).failOffsetY([-10,10]).runOnJS(true).onEnd(({translationX},success)=>{if(success&&translationX*(direction==="rtl"?-1:1)>60){haptic("tab");onOpen(item,false);}}),[item,busy,loadingOlder,offline,direction,onOpen,haptic]);
       return <GestureDetector gesture={swipe} touchAction="pan-y"><View style={{paddingHorizontal:6,borderStartWidth:item.read_at?0:3,borderStartColor:item.read_at?theme.border:theme.accent,backgroundColor:"transparent",borderBottomWidth:1,borderBottomColor:theme.border}}><InstantPressable accessibilityRole={path ? "link" : undefined} disabled={!path || busy || loadingOlder} accessibilityState={path ? { disabled: busy || loadingOlder } : undefined} onPress={() => void onOpen(item)} scale={1} pressedOpacity={.7} wrapperStyle={{ gap: 4 }} style={{ minHeight: 61, paddingHorizontal: 8, paddingVertical: 10 }}>
-        <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={item.read_at?"notifications-outline":"notifications"} size={16} color={theme.accent}/><Text style={{ color: theme.accent, fontWeight: "700",fontSize:11 }}>{item.read_at ? "" : "● "}{alertCategory(language,item.notification_type,item.target_type)}</Text></View>
+        <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Ionicons name={item.read_at?"notifications-outline":"notifications"} size={16} color={theme.accent}/><Text style={{ color: theme.accent, fontWeight: "700",fontSize:11 }}>{item.read_at ? "" : "● "}{feedCommentNoticeCopy(language,item)?.label??alertCategory(language,item.notification_type,item.target_type)}</Text></View>
         <Text style={{ color: theme.foreground, writingDirection:"auto", fontSize: 16, fontWeight: item.read_at ? "600" : "800" }}>{noticeWords?.title??item.title}</Text>
         <Text style={{ color: theme.foreground,writingDirection:"auto" }}>{noticeWords?.body??item.body}</Text>
         <Text style={{ color: theme.muted }}>{formatNativeDate(language,item.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
-      </InstantPressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`${ft("Mark as read")}: ${item.title}`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void onOpen(item, false)} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>{ft("Mark as read")}</Text></Pressable> : null}</View></GestureDetector>;
+      </InstantPressable>{!item.read_at ? <Pressable accessibilityRole="button" accessibilityLabel={`${ft("Mark as read")}: ${noticeWords?.title??item.title}`} disabled={busy || loadingOlder || offline} accessibilityState={{disabled:busy || loadingOlder || offline}} onPress={() => void onOpen(item, false)} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} style={{ minHeight:44, alignSelf:"flex-end", justifyContent:"center", paddingHorizontal:8 }}><Text style={{ color:theme.accent, fontWeight:"700", fontSize:12 }}>{ft("Mark as read")}</Text></Pressable> : null}</View></GestureDetector>;
 });
 export default function Notifications() {
   const {language}=useNativeLanguage();
@@ -90,6 +93,8 @@ export default function Notifications() {
   const [pushBusy,setPushBusy]=useState(false);
   const [pushMessage,setPushMessage]=useState("");
   const pushLock=useRef<number|null>(null);
+  const [commentPreferences,setCommentPreferences]=useState<Partial<Record<FeedCommentAlertKind,boolean>>>({});
+  const [commentPreferenceErrors,setCommentPreferenceErrors]=useState<Partial<Record<FeedCommentAlertKind,boolean>>>({});
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -127,11 +132,11 @@ export default function Notifications() {
     reading.current = current;
     queuedPushRefresh.current = null;
     if (previousOwner) {
-      setRefreshing(true);
+      setCommentPreferences({});setCommentPreferenceErrors({});setRefreshing(true);
     } else {
       owner.current = null;
       setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");
-      setHasMore(false); setRows([]); setLoading(true); setRefreshing(false);
+      setHasMore(false); setRows([]); setCommentPreferences({});setCommentPreferenceErrors({});setLoading(true); setRefreshing(false);
     }
     setError(""); setFailed(false);
     try {
@@ -161,7 +166,7 @@ export default function Notifications() {
       if (current === generation.current) {
         owner.current = null;
         setRows([]); setHasMore(false); setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");
-        setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again.");
+        setCommentPreferences({});setCommentPreferenceErrors({});setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again.");
       }
     } finally {
       if (reading.current === current) reading.current = null;
@@ -195,7 +200,7 @@ export default function Notifications() {
       queuedPushRefresh.current = owner.current;
       flushPushRefresh();
     });
-    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
+    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;setCommentPreferences({});setCommentPreferenceErrors({});paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
   }, [flushPushRefresh, load, setFilter, setQuery, setPushMessage]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -203,7 +208,7 @@ export default function Notifications() {
       const action = hoopChatAuthAction(event, owner.current, session?.user.id ?? null);
       if (action === "ignore") return;
       setTotalUnread(null);
-      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
+      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;setCommentPreferences({});setCommentPreferenceErrors({});paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
       clearTimeout(timer);
       if (action === "clear") {
         setLoading(false); setRefreshing(false); setFailed(true); setError("Sign in to view your alerts.");
@@ -217,7 +222,7 @@ export default function Notifications() {
   async function loadOlder() {
     const cursor = rows[rows.length - 1];
     const userId = owner.current;
-    if (!cursor || !userId || !hasMore || loading || reading.current === generation.current || paging.current || marking.current || failed || offline) return;
+    if (!cursor || !userId || !hasMore || loading || reading.current === generation.current || paging.current || marking.current || failed || offline || pushLock.current!==null) return;
     const current = generation.current;
     paging.current = true; setLoadingOlder(true); setError("");
     try {
@@ -238,7 +243,7 @@ export default function Notifications() {
     }
   }
   async function markAll() {
-    if (reading.current === generation.current || marking.current || paging.current || failed || offline || !owner.current) return;
+    if (reading.current === generation.current || marking.current || paging.current || failed || offline || !owner.current || pushLock.current!==null) return;
     marking.current = true; setBusy(true); setError("");
     const current = generation.current;
     const userId = owner.current;
@@ -262,7 +267,7 @@ export default function Notifications() {
   }
   async function openNotice(item: Notice, navigate = true) {
     const path = notificationPath(item,"native",privateNativeGroupNotificationsEnabled);
-    if ((navigate && !path) || (!navigate && item.read_at) || reading.current === generation.current || marking.current || paging.current || !owner.current || offline) return;
+    if ((navigate && !path) || (!navigate && item.read_at) || reading.current === generation.current || marking.current || paging.current || !owner.current || offline || pushLock.current!==null) return;
     const current = generation.current; const userId = owner.current;
     marking.current = true; setBusy(true); setError("");
     let navigated=false;
@@ -303,10 +308,22 @@ export default function Notifications() {
       if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current){setPushBusy(false);flushPushRefresh();}}
     }
   }
+  async function updateCommentPreference(kind:FeedCommentAlertKind,enabled:boolean|null){
+    const uid=owner.current,rev=generation.current;
+    if(!commentAlertsEnabled||offline||!uid||!focused.current||reading.current===rev||pushLock.current!==null||marking.current||paging.current)return;
+    pushLock.current=rev;setPushBusy(true);setCommentPreferenceErrors(p=>({...p,[kind]:false}));
+    try{
+      const value=await withAlertDeadline(signal=>updateFeedCommentAlertConsent(supabase,uid,kind,enabled,signal));
+      if(rev!==generation.current||owner.current!==uid||!focused.current)return;
+      setCommentPreferences(p=>({...p,[kind]:value}));
+      if(value===false){setRows(p=>p.filter(n=>feedCommentNoticeKind(n)!==kind));setTotalUnread(null);publishAlertsBadge(uid);void refreshUnread(uid,rev);}
+    }catch{if(rev===generation.current&&owner.current===uid&&focused.current){setCommentPreferences(p=>({...p,[kind]:undefined}));setCommentPreferenceErrors(p=>({...p,[kind]:true}));}}
+    finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current){setPushBusy(false);flushPushRefresh();}}}
+  }
   const items = offline ? NO_NOTICES : rows;
   const hasFilters = filter !== "all" || Boolean(query.trim());
   const unreadCount=offline?0:(totalUnread??items.filter(item=>!item.read_at).length);
-  const visibleItems = useMemo(() => items.filter(item => noticeMatches(item, filter) && noticeSearchMatches(item, query)), [items, filter, query]);
+  const visibleItems = useMemo(() => items.filter(item => noticeMatches(item, filter) && noticeSearchMatches({...item,...feedCommentNoticeCopy(language,item)}, query)), [items, filter, query,language]);
   const handleNotice=useRef(openNotice);
   useLayoutEffect(()=>{handleNotice.current=openNotice;},[openNotice]);
   const dispatchNotice=useCallback((item:Notice,navigate?:boolean)=>void handleNotice.current(item,navigate),[]);
@@ -316,7 +333,7 @@ export default function Notifications() {
     const cursor=rows.at(-1);
     const uid=owner.current;
     // Don't scan more of an inbox just because a local filter has few matches.
-    if(!focused.current||!uid||section!=="activity"||filter!=="all"||query.trim()||!cursor||!hasMore||loading||busy||paging.current||marking.current||failed||offline)return;
+    if(!focused.current||!uid||section!=="activity"||filter!=="all"||query.trim()||!cursor||!hasMore||loading||busy||paging.current||marking.current||failed||offline||pushLock.current!==null)return;
     const key=JSON.stringify([generation.current,uid,cursor.id]);
     if(autoPage.current===key)return;
     autoPage.current=key;
@@ -357,6 +374,7 @@ export default function Notifications() {
         <Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,minWidth:44,maxWidth:stackActivityAction?"100%":"35%",flexBasis:stackActivityAction?"100%":undefined,justifyContent:"center",paddingHorizontal:6}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700",textAlign:"center"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable>
       </View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
+      {commentAlertsEnabled&&!loading&&!failed&&!offline?FEED_COMMENT_ALERT_KINDS.map(kind=>{const words=feedCommentAlertCopy(language,kind),value=commentPreferences[kind];return <View key={kind} style={{gap:6}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{words.label}</Text><Button secondary disabled={pushBusy||refreshing||busy||loadingOlder} onPress={()=>void updateCommentPreference(kind,null)}>{words.check}</Button><Button secondary disabled={pushBusy||refreshing||busy||loadingOlder} onPress={()=>void updateCommentPreference(kind,true)}>{words.allow}</Button><Button secondary disabled={pushBusy||refreshing||busy||loadingOlder} onPress={()=>void updateCommentPreference(kind,false)}>{words.disable}</Button>{commentPreferenceErrors[kind]?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{words.unavailable}</Text>:value!==undefined?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{value?words.enabled:words.disabled}</Text>:null}</View>;}):null}
       {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Pressable accessibilityRole="button" accessibilityState={{expanded:pushSettingsOpen}} onPress={()=>setPushSettingsOpen(v=>!v)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,fontWeight:"700",flex:1}}>Private HoopChat push preference</Text><Ionicons name={pushSettingsOpen?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{pushSettingsOpen?<><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary onPress={()=>void Linking.openSettings().catch(()=>setPushMessage("Couldn’t open device settings. Open Settings and select HoopCheck."))}>Open device notification settings</Button>:null}{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</>:null}</View>:null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12, textAlign: "center" }}>{copy[value]}</Text></Pressable>)}</View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,borderBottomWidth:1,borderBottomColor:theme.border,paddingHorizontal:10}}>

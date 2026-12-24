@@ -1,5 +1,7 @@
 "use client";
 
+import {FEED_COMMENT_ALERT_KINDS,feedCommentAlertCopy,feedCommentNoticeCopy,feedCommentNoticeKind,type FeedCommentAlertKind} from "../../lib/mobile-copy/feed-comment-alert-copy";
+import {updateFeedCommentAlertConsent} from "../../apps/mobile/src/native/feedCommentAlertConsent";
 import {privateGroupNoticeCopy} from "../../lib/mobile-copy/private-group-notification-copy";
 import {privateWebGroupNotificationsEnabled} from "../../lib/hoopgroups/private-group-web-flags";
 import {readChatPushPreference} from "../../apps/mobile/src/native/chatPush";
@@ -20,8 +22,9 @@ import { useLanguage } from "../../components/LanguageProvider";
 import { ALERT_FILTERS, matchesAlertFilter, matchesAlertSearch, type AlertFilter } from "../../lib/alerts/list";
 import "./notifications-threads.css";
 
-type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion"|"private_group_event"|"fan_career"|"follow_event"|"contact_request";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message"|"private_group_message"|"player_team_change"|"new_follower"|"new_contact_request";title:string;body:string;read_at:string|null;created_at:string};
+type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion"|"private_group_event"|"fan_career"|"follow_event"|"contact_request"|"feed_post";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message"|"private_group_message"|"player_team_change"|"new_follower"|"new_contact_request"|"feed_post_comment"|"feed_post_reply";title:string;body:string;read_at:string|null;created_at:string};
 
+const commentAlertsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_FEED_COMMENT_ALERTS_ENABLED==="true";
 const pushEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
 export default function NotificationsPage(){
   const router=useRouter();
@@ -33,6 +36,8 @@ export default function NotificationsPage(){
   const unreadRevision=useRef(0);
   const [pushPreference,setPushPreference]=useState<boolean|null>(null),[pushBusy,setPushBusy]=useState(false),[pushMessage,setPushMessage]=useState("");
   const pushLock=useRef<number|null>(null);
+  const [commentPreferences,setCommentPreferences]=useState<Partial<Record<FeedCommentAlertKind,boolean>>>({});
+  const [commentPreferenceErrors,setCommentPreferenceErrors]=useState<Partial<Record<FeedCommentAlertKind,boolean>>>({});
 
   const [tagAlert,setTagAlert]=useState<{owner:string;count:number}|null>(null);
   const generation=useRef(0),owner=useRef<string|null>(null),locked=useRef(false);
@@ -57,11 +62,11 @@ export default function NotificationsPage(){
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
     let tagCheck:AbortController|undefined;
-    const clear=()=>{tagCheck?.abort();setTagAlert(null);generation.current++;owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setItems([]);setTotalUnread(null);setQuery("");setFilter("all");setHasMore(false);setLoadingOlder(false);setMarking(false);};
+    const clear=()=>{tagCheck?.abort();setTagAlert(null);generation.current++;owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setItems([]);setCommentPreferences({});setCommentPreferenceErrors({});setTotalUnread(null);setQuery("");setFilter("all");setHasMore(false);setLoadingOlder(false);setMarking(false);};
     async function loadAlerts(){
       tagCheck?.abort();setTagAlert(null);
       const rev=++generation.current;
-      owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setMarking(false);setLoading(true);setErrorMessage("");setLoadFailed(false);setItems([]);setTotalUnread(null);setHasMore(false);setLoadingOlder(false);
+      owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setMarking(false);setLoading(true);setErrorMessage("");setLoadFailed(false);setItems([]);setCommentPreferences({});setCommentPreferenceErrors({});setTotalUnread(null);setHasMore(false);setLoadingOlder(false);
       try{
         const result=await withAlertDeadline(async signal=>{
           const scope=await verifiedAlertSession(supabase,signal);
@@ -98,7 +103,7 @@ export default function NotificationsPage(){
   },[retryKey,refreshUnread]);
   async function loadOlder(){
     const uid=owner.current,rev=generation.current,cursor=items[items.length-1];
-    if(!uid||!cursor||!hasMore||locked.current||loadFailed||loading)return;
+    if(!uid||!cursor||!hasMore||locked.current||loadFailed||loading||pushLock.current!==null)return;
     locked.current=true;setLoadingOlder(true);setErrorMessage("");
     try{
       const older=await withAlertDeadline(async signal=>{
@@ -114,7 +119,7 @@ export default function NotificationsPage(){
   }
   async function markRead(notificationId?:string, destination?:string){
     const uid=owner.current,rev=generation.current;
-    if(locked.current||loadFailed||!uid)return;
+    if(locked.current||loadFailed||!uid||pushLock.current!==null)return;
     locked.current=true;setMarking(true);setErrorMessage("");
     try{
       const result=await withAlertDeadline(async signal=>{
@@ -144,8 +149,20 @@ export default function NotificationsPage(){
     }catch{if(rev===generation.current&&owner.current===uid){setPushPreference(null);setPushMessage("Push preference could not be verified.");}}
     finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current) setPushBusy(false);}}
   }
+  async function updateCommentPreference(kind:FeedCommentAlertKind,enabled:boolean|null){
+    const uid=owner.current,rev=generation.current;
+    if(!commentAlertsEnabled||!uid||pushLock.current!==null||locked.current||loading||loadFailed)return;
+    pushLock.current=rev;setPushBusy(true);setCommentPreferenceErrors(p=>({...p,[kind]:false}));
+    try{
+      const value=await withAlertDeadline(signal=>updateFeedCommentAlertConsent(supabase,uid,kind,enabled,signal));
+      if(rev!==generation.current||owner.current!==uid)return;
+      setCommentPreferences(p=>({...p,[kind]:value}));
+      if(value===false){setItems(p=>p.filter(n=>feedCommentNoticeKind(n)!==kind));setTotalUnread(null);window.dispatchEvent(new Event("hoopcheck:alerts-changed"));void refreshUnread(uid,rev);}
+    }catch{if(rev===generation.current&&owner.current===uid){setCommentPreferences(p=>({...p,[kind]:undefined}));setCommentPreferenceErrors(p=>({...p,[kind]:true}));}}
+    finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current)setPushBusy(false);}}
+  }
   const unreadCount=totalUnread??items.filter(n=>!n.read_at).length;
-  const searched=items.filter(n=>matchesAlertSearch(n,query));
+  const searched=items.filter(n=>matchesAlertSearch({...n,...feedCommentNoticeCopy(language,n)},query));
   const filtered=searched.filter(n=>matchesAlertFilter(n,filter));
   const hasFilters=filter!=="all"||Boolean(query.trim());
   return <main className="page-shell hc-notifications-page" dir={alertDirection(language)}><div className="page-container">
@@ -165,13 +182,14 @@ export default function NotificationsPage(){
     </aside>}
     {section==="messages"&&<><div className="hc-notifications-messages-link"><span>PRIVATE HOOPCHAT</span><Link href="/messages">{settingsAlertText(language,"openChat")}</Link></div><HoopChatInbox /></>}
     {section==="alerts"&&errorMessage&&<div role="alert" className="hc-smooth-inbox-error"><span>{errorMessage}</span> {loadFailed&&<button type="button" onClick={()=>setRetryKey(v=>v+1)}>{emptyCopy.retry}</button>}</div>}
+    {commentAlertsEnabled&&section==="alerts"&&!loading&&!loadFailed&&FEED_COMMENT_ALERT_KINDS.map(kind=>{const words=feedCommentAlertCopy(language,kind),value=commentPreferences[kind];return <section key={kind} className="dashboard-card" aria-label={words.label}><strong>{words.label}</strong><button type="button" disabled={pushBusy||marking||loadingOlder} onClick={()=>void updateCommentPreference(kind,null)}>{words.check}</button><button type="button" disabled={pushBusy||marking||loadingOlder} onClick={()=>void updateCommentPreference(kind,true)}>{words.allow}</button><button type="button" disabled={pushBusy||marking||loadingOlder} onClick={()=>void updateCommentPreference(kind,false)}>{words.disable}</button>{commentPreferenceErrors[kind]?<p role="status">{words.unavailable}</p>:value!==undefined?<p role="status">{value?words.enabled:words.disabled}</p>:null}</section>;})}
     {pushEnabled&&section==="alerts"&&!loading&&!loadFailed&&<section className="dashboard-card" aria-label="Private HoopChat push preference"><strong>Private HoopChat push preference</strong><p>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</p><button type="button" disabled={pushBusy} onClick={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</button>{pushMessage&&<p role="status">{pushMessage}</p>}</section>}
     {section==="alerts"&&!loading&&!loadFailed&&<><div className="hc-alert-search"><label htmlFor="alert-search">{ft("Search loaded alerts")}</label><div><input id="alert-search" type="search" value={query} maxLength={120} placeholder={ft("Search loaded alerts")} onChange={event=>setQuery(event.target.value)} />{query&&<button type="button" onClick={()=>setQuery("")}>{ft("Clear")}</button>}</div><small role="status">{loadedAlertLabel(language)}: {formatNumber(filtered.length)}{hasMore?` · ${emptyCopy.searchOlder}`:""}</small></div>
     <nav className="hc-smooth-inbox-tabs hc-alerts-filters" aria-label={ft("Alerts")}>{ALERT_FILTERS.map(([key])=><button key={key} type="button" aria-pressed={filter===key} className={filter===key?"is-active":""} onClick={()=>setFilter(key)}>{emptyCopy[key]}<span>{formatNumber(searched.filter(n=>matchesAlertFilter(n,key)).length)}</span></button>)}</nav></>}
     {section==="alerts"&&!loading&&!loadFailed&&<section className="hc-alert-list" aria-label={ft("Alerts")}>
       {filtered.length ? filtered.map(n => {
         const href=notificationPath(n,"web",privateWebGroupNotificationsEnabled);
-        const noticeWords=n.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
+        const noticeWords=n.target_type==="private_group_event"?privateGroupNoticeCopy(language):feedCommentNoticeCopy(language,n);
         const meta: Record<string, {icon: "message-square" | "star" | "external-link" | "shield-check" | "users" | "whistle" | "bell" }> = {
           new_follower: {icon: "users"},
           new_contact_request: {icon: "users"},
@@ -189,7 +207,7 @@ export default function NotificationsPage(){
         };
         const item = meta[n.notification_type] || meta.update;
         const details=<>
-            <span className={"hc-alert-type hc-alert-type--" + n.notification_type}><HoopIcon name={item.icon} size={14} />{alertCategory(language,n.notification_type,n.target_type)} · {formatDate(n.created_at,{dateStyle:"medium",timeStyle:"short"})}</span>
+            <span className={"hc-alert-type hc-alert-type--" + n.notification_type}><HoopIcon name={item.icon} size={14} />{feedCommentNoticeCopy(language,n)?.label??alertCategory(language,n.notification_type,n.target_type)} · {formatDate(n.created_at,{dateStyle:"medium",timeStyle:"short"})}</span>
             <strong dir="auto">{noticeWords?.title??n.title}</strong><small dir="auto">{noticeWords?.body??n.body}</small>
         </>;
         return <article key={n.id} className={"hc-alert-card " + (!n.read_at ? "unread" : "")}>
