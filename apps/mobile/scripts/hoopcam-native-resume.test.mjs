@@ -36,6 +36,9 @@ function native(options={}){
   function mocked(key){
    if(key==="react"||key==="react/jsx-runtime")return require(key);
    if(key==="react-native")return rn;
+   if(key==="@react-native-async-storage/async-storage")return {getItem:async()=>null,setItem:async()=>{}};
+   if(key.endsWith("/hoopCamHintPolicy"))return local("src/native/hoopCamHintPolicy.ts");
+   if(key.endsWith("/hoopcam-tightening-copy"))return {hoopCamTighteningText:(_,id)=>id};
    if(key==="expo-camera")return {CameraView:Camera,useCameraPermissions:()=>[grant,getPermission,getPermission],useMicrophonePermissions:()=>[grant,getMicrophone,getMicrophone]};
    if(key==="expo-router")return {useFocusEffect:fn=>React.useEffect(fn,[fn])};
    if(key==="react-native-safe-area-context")return {SafeAreaProvider:"ModalSafeArea",SafeAreaView:"SafeArea"};
@@ -79,7 +82,7 @@ test("native entry stays in camera when idle backgrounded; rear lights bind only
   assert.equal(f.hasLocalSafeArea(),true,"modal measures its own safe area");
   act(()=>f.camera().props.onCameraReady());
   f.press("flashOff");assert.equal(f.camera().props.flash,"on");
-  f.press("torchOff");assert.equal(f.camera().props.enableTorch,true);assert.equal(f.camera().props.flash,"off");
+  f.press("more");f.press("torchOff");assert.equal(f.camera().props.enableTorch,true);assert.equal(f.camera().props.flash,"off");
   const stale=f.camera().props.onCameraReady;
   f.change("inactive");assert.equal(f.camera(),undefined);f.change("background");
   assert.equal(f.counts().closed,0);
@@ -179,5 +182,23 @@ test("actual camera pinch coalesces high-frequency changes and preserves final z
   f.runFrames();assert.equal(f.camera().props.zoom,final);
   act(()=>{f.gesture().props.onResponderGrant(pinch(100));f.gesture().props.onResponderMove(pinch(200));});
   f.change("background");f.runFrames();f.change("active");assert.equal(f.camera().props.zoom,final);
+ }finally{f.unmount();}
+});
+
+
+test("actual zoom pills use bounded normalized stops without remount or stale pinch updates",()=>{
+ const f=native();
+ const pinch=distance=>({nativeEvent:{pageX:0,pageY:0,touches:[{pageX:0,pageY:0},{pageX:distance,pageY:0}]}});
+ try{
+  assert.equal(f.button("zoomIn · 1").props.disabled,true);
+  act(()=>f.camera().props.onCameraReady());
+  f.press("zoomIn · 1");assert.equal(f.camera().props.zoom,.15);
+  f.press("zoomIn · 2");assert.equal(f.camera().props.zoom,.30);
+  act(()=>{f.gesture().props.onResponderGrant(pinch(100));f.gesture().props.onResponderMove(pinch(200));});
+  assert.equal(f.frameCount(),1);
+  f.press("zoomReset");f.runFrames();assert.equal(f.camera().props.zoom,0);
+  assert.equal(f.counts().version,1);
+  f.change("background");
+  assert.equal(f.camera(),undefined);
  }finally{f.unmount();}
 });

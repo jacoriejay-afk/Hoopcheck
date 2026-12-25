@@ -77,7 +77,7 @@ test("local photo review keeps the same editor mounted and checks access before 
   const composer=read("components/MediaPostComposer.tsx");
   assert.match(composer,/const showCameraEditor=!cameraPhotoReview&&!cameraPhotoSuspended/);
   assert.match(composer,/<HoopCamPhotoCanvas key=\{editPhoto.uri\}/);
-  assert.match(composer,/if\(action==="draft"\)await token\(\)/);
+  assert.match(composer,/void token\(\)\.then\(\(\)=>\{if\(current!==generation.current\|\|captureScope.current.revision!==scope\|\|!captureScope.current.enabled\)throw Error\("Account changed."\);return cameraPhotoSaveDraft\(photos\[0\]\)/);
   assert.match(composer,/setEditorSource\(editPhoto\);\s*setPhotos\(\[edited\]\);\s*setCameraPhotoReview\(true\)/);
   assert.match(composer,/return <>\{nativeCameraEditor\}/);
   assert.match(composer,/if\(editorSource\)setPhotos\(\[editorSource\]\);setCameraPhotoReview\(false\)/);
@@ -86,7 +86,7 @@ test("local photo review keeps the same editor mounted and checks access before 
 test("a confirmed HoopCam Story renders an owner-scoped receipt after clearing the draft",()=>{
   const composer=read("components/MediaPostComposer.tsx");
   const upload=composer.slice(composer.indexOf("async function publishCameraStory"),composer.indexOf("async function publish()"));
-  assert.match(upload,/await publishPhotoStory\([\s\S]*?if\(sameOwner\(\)\)\{setPhotos\(\[\]\);setPreviousCameraPhoto\(null\);setCameraDestinationSheet\(null\);setStoryPublished\(\{owner:userId,audience\}\);\}/);
+  assert.match(upload,/await publishPhotoStory\([\s\S]*?if\(sameOwner\(\)\)\{setPhotos\(\[\]\);setPreviousCameraPhoto\(null\);setStoryPublished\(\{owner:userId,audience\}\);\}/);
   assert.match(upload,/working\.current\|\|unconfirmed\|\|storyUnconfirmed\|\|storyPublished/);
   const receiptAt=composer.indexOf("if(cameraPhoto&&storyPublished?.owner===userId)");
   const reviewAt=composer.indexOf("if(cameraPhoto&&photos[0])");

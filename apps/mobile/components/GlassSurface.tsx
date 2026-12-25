@@ -6,7 +6,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { useMotionSetting } from "../src/motion/Provider";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEntryTheme } from "../src/theme";
-import { chromeReflectionColors, courtChromeOpacity } from "../src/native/courtChrome";
+import { chromeReflectionColors, courtChromeOpacity, legacyClearChromeFloor } from "../src/native/courtChrome";
 import { glassMaterial } from "../src/native/glassPreference";
 import { TipOffChromeTracer } from "./TipOffChromeMotion";
 import type { TipOffEdge } from "../src/motion/tipOffEdge";
@@ -97,13 +97,15 @@ export function GlassSurface({
   return <View testID={testID} style={[{
     borderRadius: navigation ? theme.glass.navigationRadius : theme.radius.card, borderCurve: "continuous", overflow: clearChrome && nativeGlass ? "visible" : "hidden",
     backgroundColor: opaque ? fill : "transparent",
-    borderWidth: theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
+    borderWidth: clearChrome && liveBackdrop ? StyleSheet.hairlineWidth : theme.glass.borderWidth, borderColor: opaque ? theme.border : theme.glassBorder,
   }, court ? {borderColor:theme.chrome.border} : null, style]}>
     {nativeGlass ? <GlassView pointerEvents="none" accessible={false}
       glassEffectStyle={nativeGlassStyle} tintColor={tint} colorScheme={dark ? "dark" : "light"}
       style={[StyleSheet.absoluteFill, { borderRadius: shape, borderCurve: "continuous" }]} /> :
       liveBackdrop ? <BlurView pointerEvents="none" accessible={false}
         intensity={intensity ?? theme.glass.blurIntensity} tint={dark ? "dark" : "light"} style={StyleSheet.absoluteFill} /> : null}
+    {clearChrome && liveBackdrop && !nativeGlass ? <View testID="legacy-ios-clear-chrome-floor" pointerEvents="none" accessible={false}
+      importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFillObject,{backgroundColor:legacyClearChromeFloor(courtColors[0],theme.dark)}]} /> : null}
     {webChrome && !opaque ? <View testID="web-clear-chrome-backdrop" pointerEvents="none" accessible={false}
       style={[StyleSheet.absoluteFill, {
         backgroundColor: dark ? "rgba(23,24,28,.32)" : "rgba(250,247,242,.38)",

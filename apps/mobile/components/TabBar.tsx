@@ -1,7 +1,7 @@
 import { nativeCuratedReelsEnabled } from "../src/native/nativeReelCatalog";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { canBrowsePlayers } from "../src/native/playerProfiles";
-import { chromeMaximumWidth } from "../src/native/secondaryChrome";
+import { chromeMaximumWidth, iosChromeGutter } from "../src/native/secondaryChrome";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
 import { usePathname, useRouter } from "expo-router";
@@ -64,8 +64,8 @@ function TipOffTabPress({ children, animate, onLongPress, ...props }: Omit<Press
   },[animate,scale]);
   const visual=useAnimatedStyle(()=>({transform:[{scale:scale.get()}]}));
   return <Pressable {...props}
-    onPressIn={()=>{if(animate)scale.set(withTiming(.92,{duration:motion.pressFeedback,easing:motion.easeOut}));}}
-    onLongPress={onLongPress?event=>{if(animate)scale.set(withTiming(.86,{duration:motion.pressFeedback,easing:motion.easeOut}));onLongPress(event);}:undefined}
+    onPressIn={()=>{if(animate)scale.set(withTiming(motion.tabIconPress,{duration:motion.pressFeedback,easing:motion.easeOut}));}}
+    onLongPress={onLongPress?event=>{if(animate)scale.set(withTiming(motion.dockHoldScale,{duration:motion.pressFeedback,easing:motion.easeOut}));onLongPress(event);}:undefined}
     onPressOut={()=>{if(animate)scale.set(withSpring(1,{...motion.spring,overshootClamping:true}));}}>
     <Animated.View pointerEvents="none" style={[{alignItems:"center",justifyContent:"center",gap:2},animate?visual:undefined]}>{children}</Animated.View>
   </Pressable>;
@@ -159,7 +159,7 @@ export const TabBar=memo(function TabBar(){
               else router.navigate(mainDockRoutes[item.id]);
             }}
             android_ripple={android?{color:theme.glassBrandTint,borderless:false}:undefined}
-            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,paddingVertical:android?3:0,alignItems:"center",justifyContent:"center",borderRadius:24,overflow:android?"hidden":"visible",opacity:pressed&&!android ? .75 : 1})}>
+            style={({pressed})=>({flex:1,minWidth:0,minHeight:54,paddingVertical:android?3:0,alignItems:"center",justifyContent:"center",borderRadius:24,overflow:android?"hidden":"visible",opacity:pressed&&!android ? (Platform.OS === "ios" ? .85 : .75) : 1})}>
             <View style={{width:item.id==="camera"?44:android?54:40,height:item.id==="camera"?44:android?30:38,borderRadius:item.id==="camera"&&android?14:22,
               backgroundColor:cameraAccent?cameraFill:current?theme.chrome.selected:"transparent",
               borderWidth:!android&&(current||cameraAccent)?StyleSheet.hairlineWidth:0,
@@ -178,7 +178,7 @@ export const TabBar=memo(function TabBar(){
   }
   return <View testID="native-tab-bar" pointerEvents="box-none" style={{
     ...(floating?{position:"absolute",bottom:0,left:0,right:0,zIndex:3}:{backgroundColor:Platform.OS==="ios"?"transparent":theme.background}),
-    paddingHorizontal:android?Math.max(insets.left,insets.right):Math.max(12,insets.left,insets.right),paddingBottom: insets.bottom+mainDockBottomGap,paddingTop:android?0:4,
+    paddingHorizontal:android?Math.max(insets.left,insets.right):iosChromeGutter(insets.left,insets.right),paddingBottom: insets.bottom+mainDockBottomGap,paddingTop:android?0:4,
     ...(android?{backgroundColor:theme.chrome.gradient[0],borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}:null),
   }}>
     {floating&&Platform.OS==="web"?<View testID="web-dock-backdrop" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFillObject,{backgroundColor:theme.background,opacity:.82}]}/>:null}
