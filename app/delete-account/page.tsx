@@ -20,7 +20,7 @@ export default function AccountDeletionPage() {
       <p>If you cannot access your account, contact <a href="mailto:HoopCheck@outlook.com?subject=HoopCheck%20account%20deletion">HoopCheck@outlook.com</a> for assistance verifying your account. Never send passwords, codes, payment details or identity documents by email.</p>
       <h2>What happens next</h2>
       <p>A submitted request is not a completed deletion. The Privacy Request Center shows request status. Account data and user-uploaded files are removed or de-identified when deletion is fulfilled, subject to applicable law and lawful retention exceptions.</p>
-      <p>Limited payment, security, fraud-prevention, dispute or legal records may be retained where permitted or required. See the Privacy Policy for details.</p>
+      <p>Limited payment, security, fraud-prevention, dispute or legal records may be retained where permitted or required. The minimum necessary billing, tax, commission and dispute records are kept for seven years after the close of the financial period of the transaction, stored separately from your deleted account identity. See the Privacy Policy for details.</p>
       <h2>Subscriptions</h2>
       <p>Account deletion and subscription cancellation are separate. Cancellation is not a condition for requesting deletion. Manage Stripe subscriptions through HoopCheck billing controls, Apple subscriptions through Apple, and Google Play subscriptions through Google Play where applicable.</p>
       <div className="legal-footer">
