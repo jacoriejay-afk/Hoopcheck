@@ -94,8 +94,12 @@ test("Home expires live provider receipts even without a new request, using the 
 });
 
 test("Home reserves verified court space and keeps the scroll viewport above tabs",()=>{
-  assert.match(home,/if\(loading&&!account\)return <View testID="home-court-placeholder"/);
-  assert.match(home,/<Skeleton compact rows=\{1\} label=\{copy\("Loading your court…"/);
+  assert.match(home,/if\(loading&&!account&&!offline\)return <View testID="home-court-placeholder"/);
+  assert.match(home,/accessibilityLabel=\{copy\("Loading your court…"\)\}/);
+  const pending=home.slice(home.indexOf('testID="home-court-placeholder"'),home.indexOf('if(!account&&safeTeams!==null)'));
+  assert.ok(pending.indexOf('title="From HoopFeed"')<pending.indexOf('{teamsRail}'));
+  assert.match(pending,/<MyCourtActionSlots fontScale=\{fontScale\}/);
+  assert.doesNotMatch(pending,/onPress=|<MyCourtActions /);
   assert.doesNotMatch(home,/accessibilityLabel="Search basketball directory"/);
   const tabs=readFileSync(new URL("../components/TabBar.tsx",import.meta.url),"utf8");
   assert.match(tabs,/paddingBottom: insets.bottom/); assert.match(tabs,/const floating=usesFloatingMainDock\(path,Platform.OS\)/); assert.match(tabs,/floating\?\{position:"absolute",bottom:0/);
