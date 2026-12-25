@@ -8,6 +8,7 @@ import { FeedCommentAttachmentComposer } from "../components/FeedCommentAttachme
 import { socialAuthorDestination } from "../../../lib/social/social-profile-route";
 import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
+import { chromeHorizontalInset } from "../src/native/secondaryChrome";
 import {Share} from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { Sheet } from "../components/Sheet";
@@ -1124,7 +1125,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     </View> : <View key={readingHeaderKey} testID="feed-reading-header-frame" pointerEvents={floatingReadingHeader?"box-none":undefined}
       onLayout={({nativeEvent:{layout}})=>setReadingHeaderLayout(previous=>previous?.key===readingHeaderKey&&previous.height===layout.height?previous:{key:readingHeaderKey,height:layout.height})}
       style={floatingReadingHeader?{position:"absolute",top:0,left:0,right:0,zIndex:2}:undefined}>{!timelineFullScreen?<OrangeIdentityHeader/>:null}
-    <View pointerEvents={floatingReadingHeader?"box-none":undefined} style={{paddingHorizontal:timelineFullScreen?8:13,paddingTop:timelineFullScreen?2:7,backgroundColor:floatingReadingHeader?"transparent":theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
+    <View pointerEvents={floatingReadingHeader?"box-none":undefined} style={{paddingHorizontal:timelineFullScreen?(Platform.OS==="ios"?chromeHorizontalInset:8):13,paddingTop:timelineFullScreen?2:7,backgroundColor:floatingReadingHeader?"transparent":theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
       {timelineFullScreen?<FeedReadingHeader backLabel={ft("Back")} expandLabel={ft("Full screen")}
         onBack={()=>{if(router.canGoBack())router.back();else router.replace("/dashboard");}}
         onExpand={()=>{haptic("tab");setImmersive(true);}}/>:
@@ -1173,6 +1174,15 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
         {!immersive && !focusedPost && !photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesHeld/></View> : null}
         {!immersive && !focusedPost && uid && focused && canRead && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Pressable accessibilityRole="button" onPress={()=>setReceivedScope(scope)} style={{alignSelf:"flex-start",minHeight:44,justifyContent:"center",paddingHorizontal:14,borderRadius:22,backgroundColor:theme.chip}}><Text style={{color:theme.accentText,fontWeight:"600"}}>{ft("Shared posts")}</Text></Pressable></View>:null}
         {!immersive && !focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
+        {/* Reserve the header footprint while the existing block-list gate verifies. No private data or actionable controls are rendered here. */}
+        {uid&&focused&&canRead&&!blocksVerified&&!blockedCreators.failed?<View accessibilityRole="progressbar" accessibilityLabel={ft("Loading…")} accessibilityState={{busy:true}} style={{paddingHorizontal:14,gap:3}}>
+          <View style={{minHeight:photoStoriesEnabled?152:64,paddingVertical:8,gap:12}}>
+            <View style={{width:100,height:12,borderRadius:6,backgroundColor:theme.elevatedSurface}}/>
+            {photoStoriesEnabled?<View style={{flexDirection:"row",gap:12}}>{[0,1,2].map(index=><View key={index} style={{width:76,alignItems:"center",gap:5}}><View style={{width:56,height:56,borderRadius:28,backgroundColor:theme.elevatedSurface}}/><View style={{width:48,height:10,borderRadius:5,backgroundColor:theme.elevatedSurface}}/></View>)}</View>:null}
+          </View>
+          <View style={{minHeight:52,justifyContent:"center"}}><View style={{height:44,width:120,borderRadius:22,backgroundColor:theme.elevatedSurface}}/></View>
+          {identityTagsEnabled&&mentionLookupEnabled?<View style={{minHeight:52,justifyContent:"center"}}><View style={{height:44,borderRadius:12,backgroundColor:theme.elevatedSurface}}/></View>:null}
+        </View>:null}
         {listTopics.length?<View style={{paddingHorizontal:14,gap:6}}><BrandHeading accessibilityRole="header">HoopPulse</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>Topics repeated in your loaded feed</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{listTopics.map(({topic,count})=><InstantPressable key={topic} accessibilityRole="button" accessibilityLabel={`${topic}, ${count} loaded posts`} onPress={()=>openTopic(topic)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:22,backgroundColor:theme.elevatedSurface}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{topic} · {count}</Text></InstantPressable>)}</ScrollView></View>:null}
         {!composerExpanded ? <View testID="feed-social-composer" style={{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,marginTop:2,marginBottom:4,flexDirection:"row",alignItems:"center",gap:4,paddingVertical:4,paddingHorizontal:14}}>
           <Pressable accessibilityRole="button" accessibilityLabel={feedLabel("createPost")} disabled={!canWrite} onPress={()=>openPostTarget(false)} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}><ProfileAvatar name={account.user.displayName || "HoopCheck member"} size={36}/><View style={{flex:1,paddingHorizontal:9,paddingVertical:7}}><Text style={{color:canWrite?theme.foreground:theme.muted,...type("action",feedCopy("prompt"))}}>{feedCopy("prompt")}</Text></View></Pressable>

@@ -89,7 +89,7 @@ export default function LeagueDetailScreen() {
     let alive = true;
     async function load() {
       setLoading(true);
-      if (!id) { setError(true); setLoading(false); return; }
+      if (!id) { setError(true); setLoading(false); setRefreshing(false); return; }
       const { data, error: queryError } = await read(`leagues:profile:${id}`, () => supabase.from("leagues").select("id,name,country,level,season,logo_url,website").eq("id", id).eq("active", true).eq("basketball_type", "mens").maybeSingle());
       if (!alive) return;
       if (queryError || !data) { setError(true); setLeague(null); } else { setError(false); setLeague(data as League); }
@@ -109,7 +109,7 @@ export default function LeagueDetailScreen() {
         <OfflineBanner savedAt={savedAt} />
         {currentLeague ? <Reveal key={currentLeague.id}><EntityHero name={currentLeague.name} country={currentLeague.country} kind="leagues" label="LEAGUE PROFILE" path={`/leagues/${currentLeague.id}`} logoUrl={currentLeague.logo_url}
               logoHint={currentLeague.logo_url?"League logo URL on record":"League badge placeholder"} /></Reveal> : null}
-        {loading ? <Skeleton profile={!currentLeague} compact={Boolean(currentLeague)} /> : !currentLeague ? (
+        {loading && !currentLeague ? <Skeleton profile /> : !currentLeague ? (
           <View style={styles.empty}><Text style={styles.title}>League unavailable</Text><Text style={styles.body}>This league may have been removed or is not currently listed.</Text></View>
         ) : (
           <>

@@ -77,8 +77,9 @@ export function CourtCardPress({ children, feedbackRadius = 0, onPress, onPressI
             StyleSheet.absoluteFillObject,
             {
               borderRadius: feedbackRadius || flat?.borderRadius || 0,
+              ...(Platform.OS==="ios" ? { borderCurve:flat?.borderCurve??"continuous" } : null),
               backgroundColor: theme.accentText,
-              opacity: pressed && !disabled ? .14 : 0,
+              opacity: pressed && !disabled ? (Platform.OS === "ios" && !reduceMotion ? .10 : .14) : 0,
             },
             !reduceMotion ? fade : undefined,
           ]}
