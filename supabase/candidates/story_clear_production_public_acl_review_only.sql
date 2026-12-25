@@ -7,6 +7,8 @@
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
+-- Fingerprint pg_get_function_identity_arguments in this exact context:
+-- extension types are schema-qualified when extensions is not on search_path.
 SET LOCAL search_path=public,pg_catalog;
 DO $guard$
 DECLARE target record; observed record; n integer; fp text; default_fp text;
@@ -49,7 +51,7 @@ BEGIN
  SELECT count(*),md5(jsonb_agg(jsonb_build_array(n.nspname,p.proname,pg_get_function_identity_arguments(p.oid),pg_get_userbyid(p.proowner),coalesce(p.proacl,acldefault('f',p.proowner))::text,n.nspacl::text) ORDER BY n.nspname,p.proname,pg_get_function_identity_arguments(p.oid))::text)
  INTO n,fp FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND left(n.nspname,3)<>'pg_' AND EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE');
  SELECT md5(jsonb_agg(jsonb_build_array(pg_get_userbyid(d.defaclrole),coalesce(n.nspname,''),d.defaclobjtype::text,d.defaclacl::text) ORDER BY pg_get_userbyid(d.defaclrole),coalesce(n.nspname,''),d.defaclobjtype)::text) INTO default_fp FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace;
- IF n<>140 OR fp IS DISTINCT FROM 'e3eff148c5c68702d0a374ef561ac9e1' OR default_fp IS DISTINCT FROM 'ff15822edbd1bf55b147e0e3ef3b679f' THEN RAISE EXCEPTION 'Story PUBLIC baseline drift';END IF;
+ IF n<>140 OR fp IS DISTINCT FROM '2aa9f31af3d0e86f00dbc99516d1319d' OR default_fp IS DISTINCT FROM 'ff15822edbd1bf55b147e0e3ef3b679f' THEN RAISE EXCEPTION 'Story PUBLIC baseline drift';END IF;
 END $guard$;
 REVOKE EXECUTE ON FUNCTION public.can_view_player_feed_post(uuid),
  public.check_profile_text_safety(),
@@ -88,7 +90,7 @@ BEGIN
  SELECT count(*),md5(jsonb_agg(jsonb_build_array(n.nspname,p.proname,pg_get_function_identity_arguments(p.oid),pg_get_userbyid(p.proowner),coalesce(p.proacl,acldefault('f',p.proowner))::text,n.nspacl::text) ORDER BY n.nspname,p.proname,pg_get_function_identity_arguments(p.oid))::text)
  INTO n,fp FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND left(n.nspname,3)<>'pg_' AND EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE');
  SELECT md5(jsonb_agg(jsonb_build_array(pg_get_userbyid(d.defaclrole),coalesce(n.nspname,''),d.defaclobjtype::text,d.defaclacl::text) ORDER BY pg_get_userbyid(d.defaclrole),coalesce(n.nspname,''),d.defaclobjtype)::text) INTO default_fp FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace;
- IF n<>134 OR fp IS DISTINCT FROM 'ef78805e1309d3f163f257dfcb712ae4' OR default_fp IS DISTINCT FROM 'ff15822edbd1bf55b147e0e3ef3b679f' THEN RAISE EXCEPTION 'Story PUBLIC exact post baseline drift';END IF;
+ IF n<>134 OR fp IS DISTINCT FROM '982e0c1ec97f316b54824979e3710054' OR default_fp IS DISTINCT FROM 'ff15822edbd1bf55b147e0e3ef3b679f' THEN RAISE EXCEPTION 'Story PUBLIC exact post baseline drift';END IF;
  IF EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND left(n.nspname,3)<>'pg_'
   AND EXISTS(SELECT FROM aclexplode(coalesce(n.nspacl,acldefault('n',n.nspowner))) a WHERE a.grantee=0 AND a.privilege_type='USAGE')
   AND EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
