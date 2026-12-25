@@ -41,8 +41,8 @@ test("late intents and changed navigation, account or clock do not act on stale 
  }
 });
 
-test("only the affected owner receives a medium/long refresh; short returns preserve the UI",()=>{
- for(const [ms,refresh] of [[2*60_000,false],[20*60_000,true],[6*60*60_000,true]]){
+test("only the affected owner refreshes; inside-window returns preserve the UI, at-window returns recompute",()=>{
+ for(const [ms,refresh] of [[60_000,false],[2*60_000,true],[20*60_000,true],[6*60*60_000,true]]){
   const next=createForegroundReturn();next("background",noon,context);
   const event=next("active",noon+ms,context);
   assert.equal(shouldRefreshOnForeground(event,context.owner),refresh);
@@ -59,7 +59,8 @@ test("native entry point waits for settled navigation, keeps links first, and pr
  assert.doesNotMatch(layout,/backgroundTimestampKey/);
  assert.match(layout,/Linking\.addEventListener\("url"[\s\S]*?cancelRefresh\?/);
  assert.match(layout,/afterStartupFrame\(requestAnimationFrame, cancelAnimationFrame,[\s\S]*?sameForegroundScope\(current, snapshot\(\)\)[\s\S]*?DeviceEventEmitter\.emit\(FOREGROUND_RETURN_EVENT, event\)/);
- assert.match(layout,/destination \?\? "\/dashboard"/);
+ assert.match(layout,/const destination = takeDestination\(\);\n    if \(destination\) \{ router\.replace\(destination as "\/dashboard"\); return; \}/);
+ assert.match(layout,/router\.replace\("\/dashboard"\)/);
  assert.doesNotMatch(layout,/last-primary-route|shouldReturnHomeOnForeground/);
  assert.match(lock,/lockScreenRequired\([^\n]+\) \|\| securityPending/);
  assert.match(lock,/security.phase === "challenge"[^\n]*<MfaChallenge/);
@@ -69,15 +70,15 @@ test("native entry point waits for settled navigation, keeps links first, and pr
 
 const feed = {owner:"synthetic",pathname:"/feed",routeVersion:1};
 for (const [name, ms, change, expected] of [
-  ["preserves route at 29,999ms",29999,{},false],
-  ["returns Home at 30 seconds",30000,{},true],
-  ["returns Home after 30 seconds",30001,{},true],
+  ["preserves route at 119,999ms",119999,{},false],
+  ["returns Home at exactly two minutes",120000,{},true],
+  ["returns Home after two minutes",120001,{},true],
   ["rejects backwards wall clock",-1,{},false],
   ["rejects invalid clock",Infinity,{},false],
-  ["rejects owner switch",45000,{owner:"another-synthetic"},false],
-  ["yields to link or route revision",45000,{routeVersion:2},false],
-  ["yields to a pending intent or suspension",45000,{blocked:true},false],
-  ["does not repeat after route already changed",45000,{pathname:"/dashboard"},false],
+  ["rejects owner switch",125000,{owner:"another-synthetic"},false],
+  ["yields to link or route revision",125000,{routeVersion:2},false],
+  ["yields to a pending intent",125000,{blocked:true},false],
+  ["does not repeat after route already changed",125000,{pathname:"/dashboard"},false],
 ]) test(name,()=>{
   const count=createForegroundHomeReset();
   assert.equal(count("background",100,feed),false);
@@ -85,12 +86,25 @@ for (const [name, ms, change, expected] of [
   assert.equal(count("active",200000,feed),false);
 });
 
-for(const pathname of ["/messages","/account/privacy-center","/account/highlight-camera","/auth/recovery","/dashboard","/"])
-  test("preserves restricted or already-Home route "+pathname,()=>{
+for(const pathname of ["/messages","/account/privacy-center","/account/highlight-camera","/membership","/teams/abc123","/players/xyz-9"])
+  test("reset is universal, including "+pathname,()=>{
     const count=createForegroundHomeReset(), scope={...feed,pathname};
     count("background",0,scope);
-    assert.equal(count("active",50000,scope),false);
+    assert.equal(count("active",130000,scope),true);
   });
+
+for(const pathname of ["/auth/recovery","/sign-in","/"])
+  test("reset still refuses auth or root route "+pathname,()=>{
+    const count=createForegroundHomeReset(), scope={...feed,pathname};
+    count("background",0,scope);
+    assert.equal(count("active",130000,scope),false);
+  });
+
+test("reset on Home itself is the fresh-start refresh",()=>{
+  const count=createForegroundHomeReset(), scope={...feed,pathname:"/dashboard"};
+  count("background",0,scope);
+  assert.equal(count("active",130000,scope),true);
+});
 
 test("inactive is not background, and duplicate background does not reset the timer",()=>{
   const count=createForegroundHomeReset();
@@ -98,15 +112,15 @@ test("inactive is not background, and duplicate background does not reset the ti
   assert.equal(count("active",60000,feed),false);
   count("inactive",100,feed);
   count("background",50000,feed);
-  assert.equal(count("active",79999,feed),false);
-  count("background",80000,feed);
-  count("background",90000,feed);
-  assert.equal(count("active",110000,feed),true);
+  assert.equal(count("active",50000+119999,feed),false);
+  count("background",180000,feed);
+  count("background",190000,feed);
+  assert.equal(count("active",300000,feed),true);
 });
 test("scope blocked at background cannot later reset",()=>{
   const count=createForegroundHomeReset();
   count("background",0,{...feed,blocked:true});
-  assert.equal(count("active",50000,feed),false);
+  assert.equal(count("active",130000,feed),false);
 });
 test("draft suspension survives overlapping screens",()=>{
   const a=suspendForegroundHomeReset(), b=suspendForegroundHomeReset();
@@ -124,7 +138,23 @@ test("quiet revalidation windows remain unchanged",()=>{
 test("root keeps pending/delivered links and settles the navigation frame before reset",()=>{
   const root=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
   assert.match(root,/blocked: hasPendingDestination\(\)/);
-  assert.match(root,/paramsKey !== "\{\}" \|\| foregroundHomeResetSuspended\(\)/);
+  // The reset decision is no longer blocked by route params or by the draft
+  // suspension: drafts live in the persisted store above the navigator.
+  assert.doesNotMatch(root,/paramsKey !== "\{\}" \|\| foregroundHomeResetSuspended\(\)/);
+  assert.doesNotMatch(root,/foregroundHomeResetSuspended/);
   assert.match(root,/Linking\.addEventListener\("url",[\s\S]*?routeVersion: resumeState\.current\.routeVersion \+ 1[\s\S]*?cancelRefresh\?\.\(\)/);
-  assert.match(root,/cancelRefresh = afterStartupFrame[\s\S]*?sameForegroundScope\(resetScope, homeScope\(snapshot\(\)\)\)[\s\S]*?navigation\.resetRoot\(/);
+  assert.match(root,/cancelRefresh = afterStartupFrame[\s\S]*?sameForegroundScope\(current, snapshot\(\)\)[\s\S]*?navigation\.resetRoot\(/);
+  // The reset path also emits the return event, so badges and unread
+  // recompute on a fresh start instead of carrying stale counts.
+  assert.match(root,/navigation\.resetRoot\(\{ index: 0, routes: \[\{ name: "dashboard" \}\] \}\);[\s\S]*?DeviceEventEmitter\.emit\(FOREGROUND_RETURN_EVENT, event\)/);
+});
+
+test("root persists navigation on background and restores it only at the session gate",()=>{
+  const root=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
+  assert.match(root,/state === "background" && !resumeRecordWritten && current\.owner[\s\S]*?writeResumeRecord\(AsyncStorage, current\.owner, now, rootState\)/);
+  assert.match(root,/takeResumeRecord\(AsyncStorage, userId, Date\.now\(\), navigation\.getRootState\(\)\?\.routeNames \?\? \[\]\)/);
+  assert.match(root,/if \(restored && navigation\.isReady\(\)\) \{ navigation\.resetRoot\(restored\); return; \}/);
+  assert.match(root,/previous !== session\.userId\) void clearResumeRecord\(AsyncStorage, previous\)/);
+  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+  assert.doesNotMatch(feed,/suspendForegroundHomeReset/);
 });

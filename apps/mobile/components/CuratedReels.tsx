@@ -58,6 +58,7 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, onStep, sele
   const [holding,setHolding]=useState(false);
   const haptic=useHaptics();
   const [firstFrame,setFirstFrame]=useState(false);
+  const backgroundedRef=useRef(false);
 
   // Observe preload errors quietly: only the user's selected reel can fail the active UI.
   useEffect(() => {
@@ -86,7 +87,17 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, onStep, sele
     applyReelPlayerBuffer(player,selected);
     synchronize();
     signal?.addEventListener("abort",silence,{once:true});
-    const app = AppState.addEventListener("change", synchronize);
+    const app = AppState.addEventListener("change", state => {
+      if (state === "background") { backgroundedRef.current = true; synchronize(); return; }
+      if (state === "active" && backgroundedRef.current) {
+        backgroundedRef.current = false;
+        // Resume paused after a real background episode: playback restarts
+        // only from the viewer's tap toggle, never automatically on return.
+        if (playing) setPlaying(false); else silence();
+        return;
+      }
+      synchronize();
+    });
     const deadlineTimer = setTimeout(synchronize, Math.max(0, authorizationDeadline - Date.now()));
     return () => { clearTimeout(deadlineTimer); app.remove(); signal?.removeEventListener("abort",silence); silence(); };
   }, [player, selected, playing, holding, muted, reel.source.expiresAt, authorizationDeadline, signal]);

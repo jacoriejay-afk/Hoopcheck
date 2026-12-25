@@ -45,7 +45,7 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
  const [replay,setReplay]=useState(0);
  const [foreground,setForeground]=useState(()=>AppState.currentState==="active"||Platform.OS==="web"&&AppState.currentState==null);
  const [expired,setExpired]=useState(()=>storyExpiryRemaining(current.expires_at,Date.now())===0);
- const elapsed=useRef(0),navigated=useRef(false),holdRef=useRef(false),dragRef=useRef(false);
+ const elapsed=useRef(0),navigated=useRef(false),holdRef=useRef(false),dragRef=useRef(false),backgrounded=useRef(false);
  const replayGeneration=useRef(0);
  const progress=useSharedValue(0),travelX=useSharedValue(0),travelY=useSharedValue(0),reveal=useSharedValue(1);
  const progressStyle=useAnimatedStyle(()=>({width:`${progress.get()*100}%` as const}));
@@ -53,6 +53,10 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
  useEffect(()=>{
   const sub=AppState.addEventListener("change",state=>{
    const active=state==="active";
+   if(state==="background")backgrounded.current=true;
+   // Resume paused after a real background episode: the story stays on the
+   // same segment and restarts only from the viewer's own play control.
+   else if(active&&backgrounded.current){backgrounded.current=false;setPaused(true);}
    if(!active){
     setReady(false);setHeld(false);setDragging(false);holdRef.current=false;dragRef.current=false;
     cancelAnimation(travelX);cancelAnimation(travelY);travelX.set(0);travelY.set(0);
