@@ -119,3 +119,69 @@ test('broker: clear finish is pair-bound, identity-bound, and the capped finish 
  assert.equal(await broker.finishMachineScan(receipt),false);
  assert.equal(calls.filter(([t])=>t==='machine').length,1);
 });
+
+import {readExistingStoryClearAdmission,STORY_CLEAR_ADMISSION_SQL} from "../lib/hoopfeed/story-supplemental-clear-admission.mjs";
+test("existing claim/permit admission separates expiry from native identity and never claims",async()=>{
+ const {claim}=setup();const owner=id(9),prefix="story-processed/"+owner+"/"+claim.job_id+"/"+claim.fence+"/", permit=id(6);
+ const raw={permit_id:permit,permit_expires_at:new Date(4000).toISOString(),max_requests:20,claim:{...claim,video_path:prefix+"video.mp4",thumbnail_path:prefix+"thumbnail.jpg"}};
+ const seen=[];const query=async(sql,params)=>{seen.push([sql,params]);return {rows:[{admission:raw}]};};
+ const admission=await readExistingStoryClearAdmission({job:claim.job_id,permitId:permit,now:()=>0,query});
+ assert.ok(admission);assert.equal(Object.hasOwn(admission.identity,"expires_at"),false);assert.equal(admission.pin.expires_at,raw.permit_expires_at);
+ assert.equal(admission.approval.expires_at,raw.permit_expires_at);assert.deepEqual(seen,[[STORY_CLEAR_ADMISSION_SQL,[claim.job_id,permit]]]);
+ assert.equal(await readExistingStoryClearAdmission({job:claim.job_id,permitId:id(8),now:()=>0,query}),null);
+ assert.equal(await readExistingStoryClearAdmission({job:claim.job_id,permitId:permit,requested:21,now:()=>0,query}),null);
+});
+
+import {STORY_SUPPLEMENTAL_NATIVE_SQL as nativeSql} from "../lib/hoopfeed/story-supplemental-native-broker.mjs";
+import {X509Certificate} from "node:crypto";
+import {bindStoryClearRoleStatement,validateStoryClearDbUrl,storyClearConnectionOptions,STORY_CLEAR_DB_LOGIN} from "./run-story-supplemental-clear-scan.mjs";
+test("dedicated isolated session pooler and TLS identity are pinned",()=>{
+ const ref="oibsppyngtbfaitlxlvl",host="aws-1-ap-northeast-2.pooler.supabase.com",user=STORY_CLEAR_DB_LOGIN+"."+ref;
+ const base="postgresql://"+user+":fixture%40only@"+host+":5432/postgres";
+ assert.equal(validateStoryClearDbUrl(base,ref).username,user);
+ const opts=storyClearConnectionOptions(base,ref);
+ assert.equal(opts.user,user); assert.equal(opts.password,"fixture@only");
+ assert.equal(opts.port,5432);assert.equal(opts.host,host);
+ assert.equal(opts.ssl.servername,host);assert.equal(opts.ssl.rejectUnauthorized,true);
+ assert.equal(new X509Certificate(opts.ssl.ca).fingerprint256,"80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA");
+ for(const bad of [base.replace(user,"postgres."+ref),base.replace(user,STORY_CLEAR_DB_LOGIN),base.replace(user,STORY_CLEAR_DB_LOGIN+".ucbdceaieyenljcwlhnj"),
+  base.replace(host,"other.invalid"),base.replace(host,"aws-0-ap-northeast-2.pooler.supabase.com"),base.replace(host,"db."+ref+".supabase.co"),
+  base.replace(":5432",":6543"),base.replace(":5432",""),base.replace(":fixture%40only",""),base.replace("%40","%zz"),
+  base+"?sslmode=disable",base+"#fragment",base.replace("postgresql:","https:")]){
+  assert.throws(()=>validateStoryClearDbUrl(bad,ref),/Unapproved dedicated Story clear database/);
+ }
+ assert.throws(()=>validateStoryClearDbUrl(base,"ucbdceaieyenljcwlhnj"));
+ assert.throws(()=>validateStoryClearDbUrl("not-a-url",ref),/Unapproved dedicated Story clear database/);
+});
+test("clear routing cannot reach legacy claims/caption or unbound finish",()=>{
+ const pin={permit_id:id(777),source_sha256:"d".repeat(64)},role="hoopcheck_story_supplemental_executor",fin="hoopcheck_story_machine_moderator";
+ assert.equal(bindStoryClearRoleStatement(role,nativeSql.caption,[],pin),null);
+ assert.equal(bindStoryClearRoleStatement(fin,nativeSql.finish,Array(8).fill("fixture"),null),null);
+ assert.equal(bindStoryClearRoleStatement(role,"select claim_machine_story_scan($1)",[id(1)],pin),null);
+ const begin=bindStoryClearRoleStatement(role,nativeSql.begin,Array(4).fill("fixture"),pin);
+ assert.match(begin.statement,/begin_clear_scan_budgeted/);
+ const finish=bindStoryClearRoleStatement(fin,nativeSql.finish,Array(8).fill("fixture"),pin);
+ assert.match(finish.statement,/finish_clear_scan_receipt/);
+ assert.deepEqual(finish.params.slice(-2),[pin.permit_id,pin.source_sha256]);
+});
+
+import {validateMachineScanDbUrl} from './run-story-video-machine-scan.mjs';
+import {readFileSync} from 'node:fs';
+test('merged legacy scanner login cannot cross into the dedicated clear lane',()=>{
+ const ref='oibsppyngtbfaitlxlvl',legacy=`postgresql://hoopcheck_story_scan_login:fixture-only@db.${ref}.supabase.co:5432/postgres`,dedicated=`postgresql://${STORY_CLEAR_DB_LOGIN}.${ref}:fixture-only@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres`;
+ assert.equal(validateMachineScanDbUrl(legacy,ref).username,'hoopcheck_story_scan_login');
+ assert.throws(()=>validateStoryClearDbUrl(legacy,ref));
+ assert.throws(()=>validateStoryClearDbUrl(dedicated.replace(STORY_CLEAR_DB_LOGIN,'hoopcheck_story_scan_login'),ref));
+ assert.throws(()=>validateMachineScanDbUrl(dedicated,ref));
+});
+test('hosted clear workflow has only the default-dark isolated gate and exact protected secret path',()=>{
+ const workflow=readFileSync(new URL('../.github/workflows/story-supplemental-clear-scan-worker.yml',import.meta.url),'utf8');
+ assert.match(workflow,/workflow_dispatch:/);
+ assert.match(workflow,/github\.ref == 'refs\/heads\/main'/);
+ assert.match(workflow,/vars\.HOOPCHECK_STORY_CLEAR_SCAN_ISOLATED_RUN_ENABLED == 'true'/);
+ assert.match(workflow,/environment: hoopcheck-story-clear-isolated/);
+ assert.match(workflow,/NEXT_PUBLIC_SUPABASE_URL: 'https:\/\/oibsppyngtbfaitlxlvl\.supabase\.co'/);
+ assert.match(workflow,/HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED: 'false'/);
+ assert.match(workflow,/HOOPCHECK_STORY_CLEAR_SCAN_DB_URL: \$\{\{ secrets\.STORY_CLEAR_SCAN_DB_URL \}\}/);
+ assert.doesNotMatch(workflow,/inputs\.target|ucbdceaieyenljcwlhnj|hoopcheck-story-clear-production|schedule:|PRODUCTION_RUN_ENABLED/);
+});

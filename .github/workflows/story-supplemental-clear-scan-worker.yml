@@ -1,59 +1,19 @@
 name: Story supplemental clear scan worker
-# One explicit clear-adapter scan of ONE Story video job per dispatch —
-# the hosted form of scripts/run-story-supplemental-clear-scan.mjs
-# (PR #1806), mirroring the DM media scan worker's manual pattern (one
-# job per invocation, no scheduler, no loop) and the Story video
-# worker's exact project pin. There is deliberately NO schedule
-# trigger: the machine-scan claim is one-shot per job, ever, so nothing
-# may enumerate or retry jobs automatically.
-#
-# Layered no-ops keep every dispatch inert until each layer is opted in:
-#   1. Dispatch layer - production additionally requires the repo
-#      variable HOOPCHECK_STORY_CLEAR_SCAN_PRODUCTION_RUN_ENABLED
-#      = 'true'.
-#   2. Worker layer - the runner exits as a no-op ("story_clear_scan:
-#      disabled") unless HOOPCHECK_STORY_CLEAR_SCAN_ENABLED is exactly
-#      'true' (set in the job env below) AND the target project's
-#      database gates are open: hoopcheck_story_inspection
-#      .machine_config.enabled is true and .supplemental_config.enabled
-#      is true, with an owner-created supplemental_permits row bound to
-#      the exact job/scan (the runner claims nothing without all three).
-#   3. Target layer - the runner resolves an exact project pin via
-#      resolveStoryWorkerTarget: isolated by default; production only
-#      when HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED is exactly 'true'
-#      AND the origin equals the approved production URL exactly.
-#
-# Preflight rule (one-shot contract): before dispatching against a REAL
-# job, dispatch once with freshly generated random UUIDs as BOTH job_id
-# and permit_id. A correct setup finishes green and prints
-# "story_clear_scan: unavailable" (no such job; nothing is claimed and
-# nothing is burned). If the step FAILS instead, the environment is
-# misconfigured — fix it before any real job is named, because a real
-# claim cannot be repeated. Also dispatch the preflight with the target
-# environment fully configured (secrets present): the runner validates
-# OPENAI_API_KEY and SUPABASE_SERVICE_ROLE_KEY before claiming, so a
-# missing key fails the preflight rather than burning a real claim.
-#
-# Audio-bearing Stories always finish "held": this runner wires no
-# transcript source, so the adapter cannot see a complete coverage set
-# for them — fail-closed, by design.
+# Default-dark, isolated-only, manual one-job runner. The existing exact
+# signed claim and independently issued permit must already exist. No claim,
+# permit, provider approval or publication can be created by this workflow.
+# A future explicit owner-approved isolated activation requires the exact
+# role/credentials, a current budget + existing permit, and the protected
+# environment review. Never dispatch this to production.
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: Story clear scan target project
-        type: choice
-        required: true
-        default: isolated
-        options:
-          - isolated
-          - production
       job_id:
-        description: Story video job UUID to scan once (preflight - use a fresh random UUID)
+        description: Exact existing isolated Story video job UUID
         type: string
         required: true
       permit_id:
-        description: Supplemental permit UUID bound to the job's scan (preflight - use a fresh random UUID)
+        description: Existing exact independently issued supplemental permit UUID
         type: string
         required: true
       max_requests:
@@ -64,17 +24,16 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: story-clear-scan-${{ inputs.target }}
+  group: story-clear-scan-isolated
   cancel-in-progress: false
 jobs:
   scan:
     if: >-
       github.ref == 'refs/heads/main' &&
-      (inputs.target == 'isolated' ||
-       vars.HOOPCHECK_STORY_CLEAR_SCAN_PRODUCTION_RUN_ENABLED == 'true')
+      vars.HOOPCHECK_STORY_CLEAR_SCAN_ISOLATED_RUN_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ inputs.target == 'isolated' && 'hoopcheck-story-clear-isolated' || 'hoopcheck-story-clear-production' }}
+    environment: hoopcheck-story-clear-isolated
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,10 +57,9 @@ jobs:
       - name: Scan one Story video job
         env:
           HOOPCHECK_STORY_CLEAR_SCAN_ENABLED: 'true'
-          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
           HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
-          HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL: 'https://ucbdceaieyenljcwlhnj.supabase.co'
-          HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED: ${{ inputs.target == 'production' && vars.HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED || 'false' }}
+          HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED: 'false'
           HOOPCHECK_STORY_CLEAR_SCAN_DB_URL: ${{ secrets.STORY_CLEAR_SCAN_DB_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STORY_CLEAR_SCAN_SERVICE_ROLE_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

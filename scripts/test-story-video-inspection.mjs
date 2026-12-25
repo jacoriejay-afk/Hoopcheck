@@ -35,3 +35,41 @@ test("worker uses exact private path, bounded bytes, durable fence, and never ca
  await assert.rejects(runStoryInspection(client,async()=>Buffer.from("abc"),async()=>{throw Error("decoder missing");}),/decoder missing/);
  assert.equal(await runStoryInspection(client,async()=>Buffer.from("abc"),async()=>{throw new InvalidVideo();}),"rejected");
 });
+
+import {resolveStoryWorkerTarget,storyWorkerKeyMatches} from "./run-story-video-inspection.mjs";
+import {runStoryTranscode} from "./run-story-video-transcode.mjs";
+import {storyDecoderEnv} from "../lib/hoopfeed/story-decoder-env.mjs";
+const isolated="oibsppyngtbfaitlxlvl",production="ucbdceaieyenljcwlhnj";
+const origin=ref=>"https://"+ref+".supabase.co";
+// Unsigned offline fixture only; remote Supabase verifies real signatures.
+const key=(ref,role="service_role")=>"e30."+Buffer.from(JSON.stringify({ref,role})).toString("base64url")+".fixture";
+const iso=resolveStoryWorkerTarget({NEXT_PUBLIC_SUPABASE_URL:origin(isolated),HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL:origin(isolated)});
+const prod=resolveStoryWorkerTarget({NEXT_PUBLIC_SUPABASE_URL:origin(production),HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL:origin(production),HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED:"true"});
+test("exact key belongs to selected project before any worker requests",()=>{
+ assert.equal(storyWorkerKeyMatches(iso,key(isolated)),true);
+ assert.equal(storyWorkerKeyMatches(prod,key(production)),true);
+ for(const [target,credential] of [[iso,key(production)],[prod,key(isolated)],[prod,key(production,"anon")],[iso,"opaque"],[null,key(isolated)]])
+  assert.equal(storyWorkerKeyMatches(target,credential),false);
+});
+test("production technical path claims through the budget only, never fallback",async()=>{
+ for(const state of ["disabled","idle"]){
+  const calls=[],client={rpc:async name=>{calls.push(name);return {data:{state}}}},no=()=>{throw Error("no I/O")};
+  assert.equal(await runStoryInspection(client,no,undefined,{budgeted:true}),state);
+  assert.equal(await runStoryTranscode(client,no,no,undefined,{budgeted:true}),state);
+  assert.deepEqual(calls,["claim_story_video_inspection_budgeted","claim_story_video_transcode_budgeted"]);
+ }
+ const calls=[],client={rpc:async name=>{calls.push(name);return {error:{message:"missing budgeted RPC"}}}},no=()=>{throw Error("no I/O")};
+ await assert.rejects(runStoryInspection(client,no,undefined,{budgeted:true}));
+ await assert.rejects(runStoryTranscode(client,no,no,undefined,{budgeted:true}));
+ assert.deepEqual(calls,["claim_story_video_inspection_budgeted","claim_story_video_transcode_budgeted"]);
+});
+test("isolated existing acceptance keeps legacy contract, no production fallback",async()=>{
+ const calls=[],client={rpc:async name=>{calls.push(name);return {data:{state:"idle"}}}},no=()=>{throw Error("no I/O")};
+ await runStoryInspection(client,no);await runStoryTranscode(client,no,no);
+ assert.deepEqual(calls,["claim_story_video_inspection","claim_story_video_transcode"]);
+});
+test("decoder env contains just path and known locale; no credential variables",()=>{
+ const env=storyDecoderEnv({PATH:"/usr/bin",SUPABASE_SERVICE_ROLE_KEY:"fixture",HOOK_SECRET:"fixture",HOOPCHECK_STORY_MACHINE_SCAN_DB_URL:"fixture",LANG:"other"});
+ assert.deepEqual(env,{PATH:"/usr/bin",LANG:"C",LC_ALL:"C"});
+ assert.deepEqual(storyDecoderEnv({}),{PATH:"/usr/bin:/bin",LANG:"C",LC_ALL:"C"});
+});
