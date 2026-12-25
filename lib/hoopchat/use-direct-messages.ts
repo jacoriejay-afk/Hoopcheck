@@ -1,15 +1,18 @@
-import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {directMessagesClient} from "./dm1-client";
 import {dmId,dmIsSelf,dmMessageBody,mergeDirectMessages,type DirectCursor,type DirectDmRequest,type DirectEntry,type DirectMessage,type DirectPeer,type DirectRequest,type DirectThread,type DmPeerState,type DmPrivacy} from "./dm1-contract";
 import {createDmOutbox,createKvOutboxStorage,createMemoryOutboxStorage,type DmKvStore,type DmOutbox,type OutboxEntry} from "./dm-outbox";
 import {applyOnNextVisit,mergeInboxStable} from "./dm-presentation";
 type Pending=Pick<DirectMessage,"id"|"body"> & {status:"sending"|"failed";thread:string};
-type ControllerArgs={client:SupabaseClient;owner:string;online:boolean;active:boolean;requestsEnabled?:boolean;makeId:()=>string;legacy:(id:string)=>void;v2?:boolean;kv?:DmKvStore;onConfirmedSend?:()=>void};
+type NativeTextDraftAccess={subscribe:(listener:()=>void)=>()=>void;read:(threadId:string)=>string;write:(threadId:string,body:string)=>boolean};
+const noDraftSubscription=()=>()=>{};
+const emptyDraft=()=>"";
+type ControllerArgs={client:SupabaseClient;owner:string;online:boolean;active:boolean;requestsEnabled?:boolean;makeId:()=>string;legacy:(id:string)=>void;v2?:boolean;kv?:DmKvStore;onConfirmedSend?:()=>void;nativeTextDrafts?:NativeTextDraftAccess};
 const note=(error:unknown)=>error instanceof Error?error.message:"Direct messages could not be reached. Try again.";
 
-/** Caller must key this view to its authenticated account. Native uses the memory-only adapter until secure durable storage is accepted. */
-export function useDirectMessages({client,owner,online,active,requestsEnabled=false,makeId,legacy,v2=false,kv,onConfirmedSend}:ControllerArgs){
+/** Caller must key this view to its authenticated account. Native uses the memory-only outbox; optional owner-scoped text drafts never include outbox entries. */
+export function useDirectMessages({client,owner,online,active,requestsEnabled=false,makeId,legacy,v2=false,kv,onConfirmedSend,nativeTextDrafts}:ControllerArgs){
  const api=useMemo(()=>directMessagesClient(client,owner),[client,owner]);
  const [threads,setThreads]=useState<DirectThread[]>([]),[selected,setSelected]=useState("");
  const [rows,setRows]=useState<DirectMessage[]>([]),[older,setOlder]=useState(false),[hasEarlier,setHasEarlier]=useState(false);
@@ -21,6 +24,17 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
  const [freshThread,setFreshThread]=useState<DirectThread|null>(null);
  const freshThreadRef=useRef<DirectThread|null>(null),pageCursor=useRef<{last_message_at:string|null;id:string}[]>([]),threadPages=useRef<DirectThread[]>([]);
  const [drafts,setDrafts]=useState<Record<string,string>>({}),[pending,setPending]=useState<Record<string,Pending>>({});
+ const currentDraft=useCallback(()=>nativeTextDrafts?.read(selected)??"",[nativeTextDrafts,selected]);
+ const externalDraft=useSyncExternalStore(nativeTextDrafts?.subscribe??noDraftSubscription,currentDraft,emptyDraft);
+ function readDraft(id:string){return nativeTextDrafts?nativeTextDrafts.read(id):drafts[id]??"";}
+ const clearNativeAfterReceipt=useCallback((id:string,body:string)=>{
+  if(nativeTextDrafts&&nativeTextDrafts.read(id).trim()===body)nativeTextDrafts.write(id,"");
+ },[nativeTextDrafts]);
+ function clearDraftFor(id:string,body:string){
+  if(nativeTextDrafts)clearNativeAfterReceipt(id,body);
+  else setDrafts(value=>({...value,[id]:value[id]?.trim()===body?"":value[id]}));
+ }
+
  const [requests,setRequests]=useState<DirectRequest[]>([]),[requestError,setRequestError]=useState("");
  const [requestsV2,setRequestsV2]=useState<DirectDmRequest[]>([]),[requestCountV2,setRequestCountV2]=useState(0);
  const [privacy,setPrivacy]=useState<DmPrivacy|null>(null),[peerState,setPeerState]=useState<DmPeerState|null>(null);
@@ -172,20 +186,23 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   if(id&&!threadPages.current.some(row=>row.id===id&&!dmIsSelf(owner,row.peer.id)))return;
   openThread(id);void refresh();
  }
- function edit(body:string){if(selectedLive.current)setDrafts(d=>({...d,[selectedLive.current]:body.slice(0,2000)}));}
+ function edit(body:string){const id=selectedLive.current;if(!id)return;if(nativeTextDrafts)nativeTextDrafts.write(id,body.slice(0,2000));else setDrafts(d=>({...d,[id]:body.slice(0,2000)}));}
  async function send(retry=false){
   if(v2){
    const id=selectedLive.current;if(!id||!thread||thread.id!==id)return;
    if(retry){await retryOutbox(id);return;}
    if(!thread.can_send)return;
-   let body:string;try{body=dmMessageBody(drafts[id]??"");}catch(failure){setError(note(failure));return;}
+   let body:string;try{body=dmMessageBody(readDraft(id));}catch(failure){setError(note(failure));return;}
    const box=outboxRef.current;if(!box||mutating.current)return;
+   // While a matching local entry is awaiting delivery, never enqueue the
+   // same restored text again. The native draft clears only on receipt.
+   if(nativeTextDrafts&&box.list(id).some(entry=>entry.body===body))return;
    mutating.current=true;setBusy(true);
    try{
     await box.enqueue({threadId:id,id:makeId(),body,replyToId:replyTo?.id??null});
     if(outboxRef.current!==box)return;
     setOutboxEntries(box.list());if(selectedLive.current===id)setReplyToState(null);
-    setDrafts(value=>({...value,[id]:value[id]?.trim()===body?"":value[id]}));setError("");
+    if(!nativeTextDrafts)clearDraftFor(id,body);setError("");
     if(online)void flushOutbox();
    }catch(failure){if(outboxRef.current===box)setError(note(failure));}
    finally{mutating.current=false;setBusy(false);}
@@ -196,14 +213,14 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   const previous=pendingRef.current.get(id);
   if(previous?.status==="failed"&&(!retry||previous.thread!==id))return;
   let body:string;
-  try{body=dmMessageBody(retry&&previous?previous.body:drafts[id]??"");}catch(failure){setError(note(failure));return;}
+  try{body=dmMessageBody(retry&&previous?previous.body:readDraft(id));}catch(failure){setError(note(failure));return;}
   const current:Pending={thread:id,id:retry&&previous?previous.id:makeId(),body,status:"sending"};
   pendingRef.current.set(id,current);setPending(value=>({...value,[id]:current}));mutating.current=true;setBusy(true);setError("");
   try{
    const message=await api.send(id,current.id,body,signal);
    if(signal.aborted||message.id!==current.id||message.sender_id!==owner||message.body!==body)throw Error("Delivery couldn’t be confirmed. Retry the same message.");
    pendingRef.current.delete(id);setPending(value=>{const next={...value};delete next[id];return next;});
-   setDrafts(value=>({...value,[id]:value[id]?.trim()===body?"":value[id]}));
+   clearDraftFor(id,body);
    if(selectedLive.current===id){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);}
    void refresh();
    return true;
@@ -228,11 +245,11 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   await box.flush(async entry=>{
    if(signal.aborted)throw Error("Session ended.");
    const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);
-   if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");if(!signal.aborted){try{onConfirmedSend?.();}catch{/* Notification offer cannot invalidate delivery. */}}
+   if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");clearNativeAfterReceipt(entry.threadId,entry.body);if(!signal.aborted){try{onConfirmedSend?.();}catch{/* Notification offer cannot invalidate delivery. */}}
    if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);}
   });
   if(outboxRef.current===box)setOutboxEntries(box.list());
- },[api,v2,owner,onConfirmedSend]);
+ },[api,v2,owner,onConfirmedSend,clearNativeAfterReceipt]);
  useEffect(()=>{
   if(!v2)return;
   let live=true;
@@ -320,7 +337,7 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   catch(failure){if(!signal.aborted)setError(note(failure));return false;}
  }
  function setReplyTo(message:DirectMessage|null){setReplyToState(message);}
- async function retryOutbox(threadId:string){const box=outboxRef.current;const signal=alive.current?.signal;if(!box||!signal||signal.aborted)return;await box.retry(threadId,async entry=>{if(signal.aborted)throw Error("Session ended.");const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");if(!signal.aborted){try{onConfirmedSend?.();}catch{/* Notification offer cannot invalidate delivery. */}}if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);}});if(outboxRef.current===box)setOutboxEntries(box.list());}
+ async function retryOutbox(threadId:string){const box=outboxRef.current;const signal=alive.current?.signal;if(!box||!signal||signal.aborted)return;await box.retry(threadId,async entry=>{if(signal.aborted)throw Error("Session ended.");const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");clearNativeAfterReceipt(entry.threadId,entry.body);if(!signal.aborted){try{onConfirmedSend?.();}catch{/* Notification offer cannot invalidate delivery. */}}if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);}});if(outboxRef.current===box)setOutboxEntries(box.list());}
  function search(value:string){setPeers([]);setSearching(false);setSearchError("");setQuery(value.slice(0,64));}
- return {requestsV2:active?requestsV2:[],requestCountV2:active?requestCountV2:0,privacy,peerState,replyTo,setReplyTo,entryStatus,outboxEntries,leaveOffIndex,acceptRequest,declineRequest,blockRequest,setThreadState,savePrivacy,toggleCheck,hideMessage,hidingMessageId,reportMessage,retryOutbox,reloadRequestsV2,flushOutbox,requests:active&&online?requests:[],offer:active&&online?offer:null,requestError,requestNotice,reloadRequests,respond,cancelRequest:()=>setOffer(null),sendRequest:()=>offer&&void begin(offer.id,offer,true),threads:online&&active?threads:[],thread,selected,rows:online&&active?rows:[],unread:online&&active?unread:0,moreInbox,olderInbox:pageDepth>0,loadOlderInbox,loadNewerInbox,pending:v2?(outboxEntries.find(entry=>entry.threadId===selected)?{id:outboxEntries.find(entry=>entry.threadId===selected)!.id,body:outboxEntries.find(entry=>entry.threadId===selected)!.body,status:(outboxEntries.find(entry=>entry.threadId===selected)!.state==="failed"?"failed":"sending") as "sending"|"failed",thread:selected}:null):pending[selected]??null,busy,error,loading,draft:drafts[selected]??"",older,hasEarlier,query,peers:online&&active?peers:[],searching,searchError,search,edit,choose,begin,loadEarlier,send,safety,refresh};
+ return {requestsV2:active?requestsV2:[],requestCountV2:active?requestCountV2:0,privacy,peerState,replyTo,setReplyTo,entryStatus,outboxEntries,leaveOffIndex,acceptRequest,declineRequest,blockRequest,setThreadState,savePrivacy,toggleCheck,hideMessage,hidingMessageId,reportMessage,retryOutbox,reloadRequestsV2,flushOutbox,requests:active&&online?requests:[],offer:active&&online?offer:null,requestError,requestNotice,reloadRequests,respond,cancelRequest:()=>setOffer(null),sendRequest:()=>offer&&void begin(offer.id,offer,true),threads:online&&active?threads:[],thread,selected,rows:online&&active?rows:[],unread:online&&active?unread:0,moreInbox,olderInbox:pageDepth>0,loadOlderInbox,loadNewerInbox,pending:v2?(outboxEntries.find(entry=>entry.threadId===selected)?{id:outboxEntries.find(entry=>entry.threadId===selected)!.id,body:outboxEntries.find(entry=>entry.threadId===selected)!.body,status:(outboxEntries.find(entry=>entry.threadId===selected)!.state==="failed"?"failed":"sending") as "sending"|"failed",thread:selected}:null):pending[selected]??null,busy,error,loading,draft:nativeTextDrafts?(v2&&outboxEntries.some(entry=>entry.threadId===selected&&entry.body===externalDraft.trim())?"":externalDraft):drafts[selected]??"",clearDraftFor,older,hasEarlier,query,peers:online&&active?peers:[],searching,searchError,search,edit,choose,begin,loadEarlier,send,safety,refresh};
 }

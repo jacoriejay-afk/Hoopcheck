@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import {checkedDmBytes,createDmUploadLedger,dmMediaSendArguments} from "../../../../lib/hoopchat/dm-media-transport";
 import {useEffect,useRef,useState} from "react";
 import {Modal,Pressable,ScrollView,View,useWindowDimensions} from "react-native";
@@ -155,6 +156,7 @@ export function DmVoiceRecorder({theme,disabled,onStage,onError}:{
 }){
  const recorder=useAudioRecorder({...RecordingPresets.HIGH_QUALITY,isMeteringEnabled:true});
  const state=useAudioRecorderState(recorder,100);
+ useForegroundHomeResetProtection(state.isRecording);
  const samplesRef=useRef<number[]>([]),lockedRef=useRef(false),finishingRef=useRef(false);
  const [locked,setLocked]=useState(false);
  const seconds=Math.floor((state.durationMillis??0)/1000);

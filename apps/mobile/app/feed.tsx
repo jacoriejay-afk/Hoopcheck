@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import { scopedReadDeadline } from "../src/native/scopedReadDeadline";
 import { fetch as attachmentFetch } from "expo/fetch";
 import { sameAuthSessionToken } from "../../../lib/auth/mfa-core";
@@ -258,6 +259,17 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   useLayoutEffect(() => { viewer.current = { uid, canRead, scope, focused }; }, [uid, canRead, scope, focused]);
   const [storyOwner, setStoryOwner] = useState<string | null>(null);
   const [initialStoryId,setInitialStoryId]=useState<string|undefined>(undefined);
+  // In-memory logical selectors only. All signed URLs and player grants are
+  // discarded by the existing foreground gates and freshly reauthorized.
+  const [storyResume,setStoryResume]=useState<{owner:string;id:string;offset?:number}|null>(null);
+  const [reelResume,setReelResume]=useState<{owner:string;entry:string|null;id:string;offset?:number}|null>(null);
+  const rememberStorySelection=useCallback((id:string)=>{if(uid&&viewer.current.uid===uid&&isFeedId(id))setStoryResume(old=>old?.owner===uid&&old.id===id?old:{owner:uid,id});},[uid]);
+  const rememberReelSelection=useCallback((id:string)=>{if(uid&&viewer.current.uid===uid&&isFeedId(id))setReelResume(old=>old?.owner===uid&&old.entry===(requestedReel??null)&&old.id===id?old:{owner:uid,entry:requestedReel??null,id});},[uid,requestedReel]);
+  const rememberStoryOffset=useCallback((id:string,offset:number)=>{if(viewer.current.uid===uid&&Number.isFinite(offset)&&offset>=0)setStoryResume(old=>old&&old.owner===uid&&old.id===id?{...old,offset}:old);},[uid]);
+  const rememberReelOffset=useCallback((id:string,offset:number)=>{if(viewer.current.uid===uid&&Number.isFinite(offset)&&offset>=0)setReelResume(old=>old&&old.owner===uid&&old.entry===(requestedReel??null)&&old.id===id?{...old,offset}:old);},[uid,requestedReel]);
+
+
+  useEffect(()=>{setStoryResume(null);setReelResume(null);},[uid]);
   const [storyRailRevision,setStoryRailRevision]=useState(0);
   const storyEntry=useRef<string|null>(null);
   useFocusEffect(refreshOnFocus);
@@ -345,9 +357,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const [reply, setReply] = useState<{ owner: string; postId: string; id: string; name: string } | null>(null);
   const [autoOpened, setAutoOpened] = useState<string | undefined>(undefined);
   const [commentPanel, setCommentPanel] = useState<{scope:string;postId:string}|null>(null);
-  // No home-reset suspension for in-progress feed work: drafts live in the
-  // persisted draft store above the navigator, so the after-window reset to
-  // Home can proceed without destroying the user's text.
+  // Text drafts persist; unsent media, polls, locations and unsettled mutations
+  // do not. Never discard them just to return Home.
+  useForegroundHomeResetProtection(Boolean(mediaMode||pollEnabled||location.trim()||deleting||pending.post||pending["publication-recovery"]||Object.keys(outboundComments).length||(commentPanel&&draftStorageStatus==="write-error")));
   const commentEpoch = useRef(0);
   const commentRequests = useRef(new Map<string, {offset:number}>());
   useLayoutEffect(() => {
@@ -656,7 +668,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     closePostTarget();
     if(destination==="feed"){openFeedComposer(request.media);return;}
     if(destination==="story"){
-      if(Platform.OS==="web"){setInitialStoryId(undefined);setStoryOwner(uid);return;}
+      if(Platform.OS==="web"){setStoryResume(null);setInitialStoryId(undefined);setStoryOwner(uid);return;}
       cameraReturn.current=true;
       router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1",story:"1"}});
       return;
@@ -703,7 +715,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     const key=uid+":"+entry;if(storyEntry.current===key)return;storyEntry.current=key;
     setFollowingOwner(null);
     setReels(false);setSavedMode({owner:uid,enabled:false});setExplore({owner:uid,active:false,search:"",applied:"",filter:"all",target:"posts"});
-    setInitialStoryId(isFeedId(entry)?entry:undefined);setStoryOwner(uid);
+    setStoryResume(null);setInitialStoryId(isFeedId(entry)?entry:undefined);setStoryOwner(uid);
     router.setParams({stories:undefined});
   },[params.stories,uid,canRead,blocksVerified,linkedId,initialReels,router]);
   // Preserve the mounted list layout behind an opaque privacy cover during block revalidation.
@@ -959,6 +971,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     setExplore({owner:uid,active:true,search:"",applied:"",filter:"all",target:"posts"});
   };
   function exitReels(){
+    setReelResume(null);
     if(requestedReel){router.replace({pathname:"/feed",params:{post:requestedReel}});return;}
     if(initialReels){
       if(router.canGoBack())router.back();
@@ -1147,7 +1160,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     {(savedOnly||exploring)&&!immersive && !focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}
     {process.env.EXPO_PUBLIC_HOOPCHECK_BOOKMARK_COLLECTIONS_ENABLED === "true" && savedOnly && blocksVerified &&
       <Button secondary onPress={() => setCollections({scope})}>Manage saved collections</Button>}
-    {photoStoriesEnabled && uid && storyOwner===uid && focused && canRead && blocksVerified && !reels ? <PhotoStories key={uid} uid={uid} initialStoryId={initialStoryId} canWrite={canWrite} blockedIds={blockedCreators.ids} onClose={()=>{setStoryOwner(null);setInitialStoryId(undefined);setStoryRailRevision(value=>value+1);}} onBlock={async id=>{await blockAccount(id);}} /> : null}
+    {photoStoriesEnabled && uid && storyOwner===uid && focused && canRead && blocksVerified && !reels ? <PhotoStories key={uid} uid={uid} initialStoryId={storyResume?.owner===uid?storyResume.id:initialStoryId} resumePaused={storyResume?.owner===uid} resumeOffset={storyResume?.owner===uid?storyResume.offset:undefined} onResumePosition={rememberStoryOffset} onSelection={rememberStorySelection} canWrite={canWrite} blockedIds={blockedCreators.ids} onClose={()=>{setStoryResume(null);setStoryOwner(null);setInitialStoryId(undefined);setStoryRailRevision(value=>value+1);}} onBlock={async id=>{await blockAccount(id);}} /> : null}
     {exploring ? <View style={{paddingHorizontal:14,paddingVertical:4,gap:6}} testID="hoopfeed-explore">
       <Pressable accessibilityRole="button" accessibilityState={{expanded:exploreToolsOpen}} onPress={()=>setExploreToolsOpen(value=>!value)} style={{flexDirection:"row",alignItems:"center",gap:8,minHeight:44}}><Ionicons name="search-outline" size={20} color={theme.accentText}/><Text style={{color:theme.foreground,flex:1}}>{explore.applied||ft("Explore")}</Text><Ionicons name={exploreToolsOpen?"chevron-up":"options-outline"} size={20} color={theme.muted}/></Pressable>
       {exploreToolsOpen?<View style={{gap:6}}>
@@ -1159,7 +1172,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     </View>:null}
     {message || loadError ? <Text accessibilityLiveRegion="polite"
       style={{ color: theme.muted, paddingHorizontal: 18, marginTop: 4 }}>{loadError ? social("feedError") : message}</Text> : null}
-    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} canWrite={canWrite} origin={origin} requestedReel={requestedReel} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={exitReels} /> : <ScrollView testID="hoopreels-provider-hold" style={{flex:1,backgroundColor:theme.surface}} contentContainerStyle={{flexGrow:1,alignItems:"center",justifyContent:"center",gap:16,padding:24,paddingBottom:100}}>
+    {reels ? (nativeCuratedReelsEnabled && uid && focused && blocksVerified && hiddenReels.owner === uid && mutedCreators.owner === uid ? <CuratedReels key={uid} owner={uid} canWrite={canWrite} origin={origin} requestedReel={requestedReel} resumeReel={reelResume?.owner===uid&&reelResume.entry===(requestedReel??null)?reelResume.id:undefined} resumeOffset={reelResume?.owner===uid&&reelResume.entry===(requestedReel??null)?reelResume.offset:undefined} onResumePosition={rememberReelOffset} onSelection={rememberReelSelection} hiddenIds={hiddenReels.ids} excludedAuthors={[...blockedCreators.ids, ...mutedCreators.ids]} onHide={id=>void hideReel(id)} onHideCreator={id=>void hideCreator(id)} onBlock={id=>void blockAccount(id)} onReport={id=>router.push({pathname:"/account/support",params:{reportReel:id}})} onBack={exitReels} /> : <ScrollView testID="hoopreels-provider-hold" style={{flex:1,backgroundColor:theme.surface}} contentContainerStyle={{flexGrow:1,alignItems:"center",justifyContent:"center",gap:16,padding:24,paddingBottom:100}}>
       <Ionicons name="play-circle-outline" size={64} color={theme.accent} />
       <CommunityWordmark reels size={22} />
       <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, textAlign: "center" }}>{!nativeCuratedReelsEnabled ? "HoopReels playback isn’t available in this build yet." : blockedCreators.owner === uid && blockedCreators.failed ? reelEditorText(language,"verifyPlayback") : reelViewerText(language,"loading")}</Text>
@@ -1167,7 +1180,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       <Button secondary onPress={() => setReels(false)}>{reelViewerText(language,"openFeed")}</Button>
     </ScrollView>) : <View style={{flex:1}}><View style={{flex:1,opacity:preserveCoveredTimeline?0:1}} pointerEvents={preserveCoveredTimeline?"none":"auto"} accessibilityElementsHidden={preserveCoveredTimeline} importantForAccessibility={preserveCoveredTimeline?"no-hide-descendants":"auto"}><FlashList<FeedPost> ref={feedList} key={scope} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} style={{ flex: 1 }} data={visibleTimelineRows} keyExtractor={post => post.id} getItemType={post=>post.video_url?"video":post.image_url||post.image_urls?.length?"photos":post.post_kind==="poll"?"poll":"text"} contentContainerStyle={{ paddingTop: 4+readingHeaderInset, paddingBottom: edgeToEdge?24:32+(usesFloatingMainDock("/feed",Platform.OS)?mainDockScrollClearance:0) }} ItemSeparatorComponent={()=> <View style={{height:1,backgroundColor:theme.border}}/>} keyboardShouldPersistTaps="handled" drawDistance={260} maxItemsInRecyclePool={20} viewabilityConfig={viewability} onViewableItemsChanged={viewChanged} onScrollBeginDrag={armLookahead} onEndReached={lookAhead} onEndReachedThreshold={0.5}
       ListHeaderComponent={!immersive && !focusedPost && !reels && !savedOnly && !exploring ? <View style={{ marginBottom: 2, gap: 3 }}><BrandedRefreshFeedback refreshing={refreshing} label={ft("Loading…")}/>
-        {!immersive && !focusedPost && photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesRail key={uid} uid={uid} ownerName={account.user.displayName} canWrite={canWrite} blockedIds={blockedCreators.ids} refreshVersion={storyRailRevision} onCreate={()=>{cameraReturn.current=true;router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1",story:"1"}});}} onOpen={id=>{setInitialStoryId(id);setStoryOwner(uid);}}/></View> : null}
+        {!immersive && !focusedPost && photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesRail key={uid} uid={uid} ownerName={account.user.displayName} canWrite={canWrite} blockedIds={blockedCreators.ids} refreshVersion={storyRailRevision} onCreate={()=>{cameraReturn.current=true;router.push({pathname:"/account/highlight-camera",params:{capture:"1",fromFeed:"1",story:"1"}});}} onOpen={id=>{setStoryResume(null);setInitialStoryId(id);setStoryOwner(uid);}}/></View> : null}
         {!immersive && !focusedPost && !photoStoriesEnabled && !reels && !savedOnly && !exploring && uid && focused && canRead && blocksVerified ? <View style={{paddingHorizontal:14,paddingVertical:4}}><HoopStoriesHeld/></View> : null}
         {!immersive && !focusedPost && uid && focused && canRead && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Pressable accessibilityRole="button" onPress={()=>setReceivedScope(scope)} style={{alignSelf:"flex-start",minHeight:44,justifyContent:"center",paddingHorizontal:14,borderRadius:22,backgroundColor:theme.chip}}><Text style={{color:theme.accentText,fontWeight:"600"}}>{ft("Shared posts")}</Text></Pressable></View>:null}
         {!immersive && !focusedPost && identityTagsEnabled && mentionLookupEnabled && uid && focused && blocksVerified && !reels?<View style={{paddingHorizontal:14,paddingVertical:4}}><Button secondary onPress={()=>setTagPanel({scope})}>Tag requests &amp; tagged posts</Button></View>:null}

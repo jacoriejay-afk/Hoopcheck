@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import { useNetwork } from "../../src/native/network";
 import { ProfileOptionPicker } from "../../components/ProfileOptionPicker";
 import { countryChoices, countryFlag } from "../../src/countryFlag";
@@ -65,6 +66,7 @@ export default function ProfileEditorScreen() {
   const [coverDraft, setCoverDraft] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [coverBusy, setCoverBusy] = useState(false);
+ useForegroundHomeResetProtection(Boolean(photoDraft||coverDraft||avatarBusy||coverBusy||unitsBusy));
   const [coverRevision,setCoverRevision]=useState(0);
   const mediaBusy = avatarBusy || coverBusy;
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
