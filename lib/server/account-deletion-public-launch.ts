@@ -90,7 +90,7 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   capture_completion_contact:completion.capture_completion_contact,
   freeze_account_writes:async(l,k)=>{valid(await scope.freezeAllWrites(l,k),"full_account_write_freeze_verified");await boundary(l,true);return confirmed("full_account_write_freeze_verified");},
   revoke_sessions:async(l)=>{const r=await blockAndRevokeApprovedSessions(admin,l,scope.guards,undefined,{allowReviewedCatalogRevocation:catalogAllowed});valid(r,"auth_sessions_absent_and_login_blocked");return r;},
-  preserve_lawful_billing_records:async(l,k)=>{valid(await scope.preserveBilling(l,k),"lawful_billing_retention_verified");return confirmed("lawful_billing_retention_verified");},
+  preserve_lawful_billing_records:async(l,k)=>{valid(await scope.preserveBilling(l,k),"lawful_billing_retention_proof_verified");return confirmed("lawful_billing_retention_proof_verified");},
   revoke_apple_authorizations:async(l)=>revokeDeletionAppleAuthorizations(admin,l,(envelope,owner,subject)=>revokeAppleAuthorization(envelope,owner,subject,scope.apple.encryptionKey,scope.apple.config,scope.apple.fetcher),()=>boundary(l,true)),
   remove_user_media:async(l,k)=>{
    await feedMediaCleanupGate(l,"erasure_ready");
