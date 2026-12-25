@@ -14,6 +14,8 @@ import {Ionicons} from "@expo/vector-icons";
 import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
 import {loadPrivateReelDraft} from "../src/native/privateReelDraft";
+import {cameraEditorText} from "../../../lib/mobile-copy/camera-editor-copy";
+import {readPrivatePhotoDraftSummary} from "../src/native/privateHoopCamPhotoDraft";
 import {useMfaSession} from "../src/native/mfa";
 import {deletePrivateHoopCamDraft,readPrivateHoopCamDraftSummaries,withPrivateHoopCamDraftClip,type PrivateHoopCamDraftItem} from "../src/native/privateHoopCamDraft";
 
@@ -26,17 +28,19 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft,onNewDraft}:{owner
  const copy=(key:Parameters<typeof creatorMixedText>[1])=>creatorMixedText(language,key);
  const ready=security.phase==="ready"&&security.owner===owner;
  const [shelf,setShelf]=useState<Shelf|null>(null);
+ const [photo,setPhoto]=useState<{owner:string;uri:string;savedAtMs:number|null;readAt:number}|null>(null);
+ const [photoStatus,setPhotoStatus]=useState<"pending"|"ready"|"failed">("pending");
  const [earlier,setEarlier]=useState(false);
  const [earlierStatus,setEarlierStatus]=useState<"pending"|"ready"|"failed">("pending");
  const [covers,setCovers]=useState<Record<string,VideoThumbnail>>({});
  const [busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[error,setError]=useState("");
  const currentScope=useRef<Scope|null>(null);
  useFocusEffect(useCallback(()=>{
-  setShelf(null);setCovers({});setEarlier(false);setEarlierStatus("pending");setBusy(false);setError("");
+  setShelf(null);setCovers({});setEarlier(false);setEarlierStatus("pending");setPhoto(null);setPhotoStatus("pending");setBusy(false);setError("");
   if(!ready)return;
   const scope:Scope={owner,active:true,busy:false};currentScope.current=scope;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==owner){scope.active=false;setShelf(null);setCovers({});setEarlier(false);setEarlierStatus("pending");}
+   if(session?.user.id!==owner){scope.active=false;setShelf(null);setCovers({});setEarlier(false);setEarlierStatus("pending");setPhoto(null);setPhotoStatus("pending");}
   });
   const current=()=>scope.active&&currentScope.current===scope;
   void readPrivateHoopCamDraftSummaries(owner,current).then(
@@ -63,9 +67,13 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft,onNewDraft}:{owner
    },
    ()=>{if(current())setShelf({owner,drafts:[],unavailable:true,readAt:Date.now()});}
   );
+  if(Platform.OS!=="web")void readPrivatePhotoDraftSummary(owner,current).then(summary=>{
+   if(current()){setPhoto(summary?{owner,...summary,readAt:Date.now()}:null);setPhotoStatus("ready");}
+  },()=>{if(current()){setPhoto(null);setPhotoStatus("failed");}});
+  else if(current())setPhotoStatus("ready");
   if(Platform.OS!=="web")void loadPrivateReelDraft(owner,current).then(draft=>{if(current()){setEarlier(Boolean(draft));setEarlierStatus("ready");}},()=>{if(current()){setEarlierStatus("failed");console.warn("An earlier Reel draft could not be checked.");}});
   else if(current())setEarlierStatus("ready");
-  return()=>{scope.active=false;if(currentScope.current===scope)currentScope.current=null;subscription.unsubscribe();};
+  return()=>{scope.active=false;if(currentScope.current===scope){currentScope.current=null;setPhoto(null);setPhotoStatus("pending");}subscription.unsubscribe();};
  },[owner,ready,refresh]));
  function confirmDelete(id:string){
   const scope=currentScope.current;if(!scope||!scope.active||scope.owner!==owner||scope.busy)return;
@@ -84,6 +92,9 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft,onNewDraft}:{owner
  }
  if(!ready)return null;
  const local=shelf?.owner===owner?shelf:null;
+ const savedPhoto=photo?.owner===owner&&currentScope.current?.active===true&&currentScope.current.owner===owner?photo:null;
+ const photoTitle=copy("draft")+" · "+cameraEditorText(language,"photo");
+ const photoEdited=savedPhoto?.savedAtMs?formatNativeRelativeTime(language,savedPhoto.savedAtMs,savedPhoto.readAt):"";
  return <View style={{gap:t.spacing.sm}}>
   <BrandHeading size="section" accessibilityRole="header">{copy("drafts")}</BrandHeading>
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>
@@ -91,6 +102,10 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft,onNewDraft}:{owner
     <Ionicons accessible={false} name="add" size={28} color={t.accentText}/><Text style={{color:t.foreground,...t.type.caption,textAlign:"center",fontWeight:"700"}}>{copy("newDraft")}</Text>
    </Pressable>}
    {earlier?<Pressable accessibilityRole="button" accessibilityLabel="Earlier draft" disabled={!openEarlierDraft} onPress={openEarlierDraft} style={{width:tileWidth,aspectRatio:.73,borderRadius:16,justifyContent:"center",alignItems:"center",backgroundColor:t.elevatedSurface,padding:8,gap:6}}><Ionicons accessible={false} name="film-outline" size={26} color={t.muted}/><Text style={{...t.type.caption,color:t.foreground,textAlign:"center"}}>Earlier draft</Text></Pressable>:null}
+   {savedPhoto?<Pressable accessibilityRole="button" accessibilityLabel={cameraEditorText(language,"resumeDraft")+" · "+cameraEditorText(language,"photo")} disabled={busy||!onNewDraft} onPress={()=>{const scope=currentScope.current;if(scope?.active&&scope.owner===owner&&!scope.busy&&onNewDraft)router.push({pathname:"/account/highlight-camera",params:{photoDraft:"1"}});}} style={{width:tileWidth,aspectRatio:.73,borderRadius:16,overflow:"hidden",backgroundColor:t.elevatedSurface,padding:t.spacing.sm,justifyContent:"flex-end"}}>
+    <Image alt="" source={{uri:savedPhoto.uri}} cachePolicy="none" contentFit="cover" style={{position:"absolute",top:0,left:0,width:"100%",height:"100%"}}/>
+    <View style={{backgroundColor:t.surface,padding:t.spacing.xs,borderRadius:t.radius.control}}><Text numberOfLines={1} style={{...t.type.caption,color:t.foreground,fontWeight:"700"}}>{photoTitle}</Text>{photoEdited?<Text style={{...t.type.caption,color:t.muted}}>{copy("edited")} {photoEdited}</Text>:null}</View>
+   </Pressable>:null}
    {local?.drafts.map(draft=>{
      const seconds=draft.durationMs?Math.ceil(draft.durationMs/1000):null;
      const label=draft.unavailable?"Unavailable":copy("draft");
@@ -108,7 +123,7 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft,onNewDraft}:{owner
      </View>;
    })}
   </View>
-  {!earlier&&!local?.drafts.length&&(!local||earlierStatus!=="ready"||local.unavailable)?<Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.muted}}>{!local||earlierStatus==="pending"?"Opening saved drafts…":local.unavailable||earlierStatus==="failed"?"Saved drafts couldn’t be read.":""}</Text>:null}
+  {!earlier&&!savedPhoto&&!local?.drafts.length&&(!local||earlierStatus!=="ready"||photoStatus!=="ready"||local.unavailable)?<Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.muted}}>{!local||earlierStatus==="pending"||photoStatus==="pending"?"Opening saved drafts…":local.unavailable||earlierStatus==="failed"||photoStatus==="failed"?"Saved drafts couldn’t be read.":""}</Text>:null}
   {error?<Text accessibilityRole="alert" style={{...t.type.body,color:t.foreground}}>{error}</Text>:null}
  </View>;
 }
