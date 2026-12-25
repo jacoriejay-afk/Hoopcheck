@@ -8,6 +8,7 @@ import { FeedCommentAttachmentComposer } from "../components/FeedCommentAttachme
 import { socialAuthorDestination } from "../../../lib/social/social-profile-route";
 import {prefetchPlayerProfile} from "../src/native/playerProfilePrefetch";
 import { mainDockScrollClearance, usesFloatingMainDock } from "../src/native/mainDock";
+import { chromeHorizontalInset } from "../src/native/secondaryChrome";
 import {Share} from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { Sheet } from "../components/Sheet";
@@ -1124,7 +1125,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
     </View> : <View key={readingHeaderKey} testID="feed-reading-header-frame" pointerEvents={floatingReadingHeader?"box-none":undefined}
       onLayout={({nativeEvent:{layout}})=>setReadingHeaderLayout(previous=>previous?.key===readingHeaderKey&&previous.height===layout.height?previous:{key:readingHeaderKey,height:layout.height})}
       style={floatingReadingHeader?{position:"absolute",top:0,left:0,right:0,zIndex:2}:undefined}>{!timelineFullScreen?<OrangeIdentityHeader/>:null}
-    <View pointerEvents={floatingReadingHeader?"box-none":undefined} style={{paddingHorizontal:timelineFullScreen?8:13,paddingTop:timelineFullScreen?2:7,backgroundColor:floatingReadingHeader?"transparent":theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
+    <View pointerEvents={floatingReadingHeader?"box-none":undefined} style={{paddingHorizontal:timelineFullScreen?(Platform.OS==="ios"?chromeHorizontalInset:8):13,paddingTop:timelineFullScreen?2:7,backgroundColor:floatingReadingHeader?"transparent":theme.background,borderBottomWidth:1,borderBottomColor:theme.border}}>
       {timelineFullScreen?<FeedReadingHeader backLabel={ft("Back")} expandLabel={ft("Full screen")}
         onBack={()=>{if(router.canGoBack())router.back();else router.replace("/dashboard");}}
         onExpand={()=>{haptic("tab");setImmersive(true);}}/>:
