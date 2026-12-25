@@ -159,7 +159,8 @@ async function assertReadyForAuthDeletion(lease: Lease): Promise<void> {
 // already run, in order: Reel record scrub, export-copy removal with
 // retained-review minimization, preference erasure, private-row erasure
 // (notifications, feed bookmarks/archives, group memberships), owner
-// residuals and shared-group succession/erasure. What remains is the fixed
+// residuals, shared-group succession/erasure and feed-comment erasure.
+// What remains is the fixed
 // owner-linked surface from the reviewed cascade-clear contract
 // (hoopcheck_deletion_private.known_shared_cascade_clear) plus the
 // owner-only rows the known-absence proof requires. The mapping is fixed
@@ -381,8 +382,9 @@ const verifyFullErasure: Effect = async (lease, key) => {
   // Step 10 (scope portion). Independent residual proof, re-derived through
   // this scope's own client after the composer's proofs: known-absence,
   // owner residuals, shared groups, exports, private rows and provider
-  // catalog must all be absent, and every fixed remaining-row surface must
-  // read back empty for the exact subject. Retained records (minimized
+  // catalog must all be absent, every fixed remaining-row surface must
+  // read back empty for the exact subject, and no feed or fan-feed comment
+  // may still carry the subject as its author. Retained records (minimized
   // reviews, billing/tax, moderation evidence, security logs, minimized
   // completion log) are deliberately NOT asserted absent: the only review
   // check is that no review still carries the subject as its author, which
@@ -403,6 +405,10 @@ const verifyFullErasure: Effect = async (lease, key) => {
   if (await countRows(admin, "reviews", "author_id", lease.ownerId) !== 0)
     throw fail("Erasable rows remain.");
   if (await countRows(admin, "womens_team_reviews", "author_id", lease.ownerId) !== 0)
+    throw fail("Erasable rows remain.");
+  if (await countRows(admin, "feed_post_comments", "author_id", lease.ownerId) !== 0)
+    throw fail("Erasable rows remain.");
+  if (await countRows(admin, "fan_feed_comments", "author_id", lease.ownerId) !== 0)
     throw fail("Erasable rows remain.");
   await assertLease(lease);
   return {confirmed: true as const, receipt: "full_non_arena_erasure_verified"};
