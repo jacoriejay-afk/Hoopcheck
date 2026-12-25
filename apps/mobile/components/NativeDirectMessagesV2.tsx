@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,useCallback} from "react";
-import {Pressable,View} from "react-native";
+import {BackHandler,Platform,Pressable,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {useRouter} from "expo-router";
 import {randomUUID} from "expo-crypto";
@@ -53,6 +53,16 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  },[peer,online,active,owner,begin]);
  useEffect(()=>{setSafety(null);setReason("");setNotice("");},[dm.selected]);
  useEffect(()=>{if(dm.thread)setView("inbox");},[dm.thread]);
+ // Mirror the Sheet pattern: while a conversation is open, Android hardware
+ // back closes it to the inbox instead of popping the whole /messages route.
+ const closeThread=useRef(()=>{});
+ useEffect(()=>{closeThread.current=()=>{dm.choose("");};});
+ const threadOpen=Boolean(dm.thread);
+ useEffect(()=>{
+  if(!threadOpen||Platform.OS!=="android")return;
+  const listener=BackHandler.addEventListener("hardwareBackPress",()=>{closeThread.current();return true;});
+  return ()=>listener.remove();
+ },[threadOpen]);
  const line={color:theme.foreground},muted={color:theme.muted};
  const inThread=Boolean(dm.thread);
  const title=!online?"Direct Messages":inThread?dm.thread!.peer.display_name:view==="requests"?"Message requests":view==="settings"?"Message settings":"Direct Messages";

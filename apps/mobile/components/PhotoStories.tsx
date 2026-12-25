@@ -100,9 +100,8 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  },[uid]);
  useEffect(()=>{
   alive.current=true;void refresh();
-  const timer=setInterval(()=>setNow(Date.now()),1000);
   const sub=AppState.addEventListener("change",state=>{if(state==="background")close();});
-  return()=>{alive.current=false;controller.current?.abort();clearInterval(timer);sub.remove();};
+  return()=>{alive.current=false;controller.current?.abort();sub.remove();};
  },[refresh,close]);
  async function pick(camera:boolean){
   if(!alive.current||locked.current||!canWrite||uncertain)return;
@@ -242,7 +241,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
   setSelected(null);
  },[close]);
  const move=(direction:-1|1)=>{
-  haptic("tab");
+  haptic("tab");setNow(Date.now());
   const target=direction===1?nextId:previousId;
   if(!target&&Platform.OS!=="web"){close();return;}
   setSelected(target);
@@ -263,7 +262,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  if(current||chatTicket)return <Modal visible={!chatTicket} presentationStyle="fullScreen" statusBarTranslucent navigationBarTranslucent
   animationType={reduced?"none":"fade"} onDismiss={chatTicket?openChat:undefined}
   onRequestClose={()=>{if(!chatTicket&&!busy){if(confirming)cancelRemoval();else returnToRail();}}}><SafeAreaProvider initialMetrics={initialWindowMetrics}>
-  {current?<HoopStoryViewer key={`${uid}:${current.id}`} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail} screenInsets={screenInsets}
+  {current?<HoopStoryViewer key={`${uid}:${current.id}`} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail} screenInsets={screenInsets}
    removal={confirming?{cancel:cancelRemoval,confirm:()=>void remove(current)}:undefined}
    renderPrivateReply={nativeStoryReplyReviewEnabled&&current.author_id!==uid?active=><PrivateStoryReplyComposer active={active} cache={replyDrafts} scope={{owner:uid,author:current.author_id,story:current.id,expiresAt:current.expires_at}}/>:undefined}>
    {current.author_id===uid?<View style={{gap:8}}>

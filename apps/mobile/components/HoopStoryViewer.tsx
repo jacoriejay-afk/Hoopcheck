@@ -32,9 +32,9 @@ function StoryIcon({name,label,action,disabled=false}:{name:keyof typeof Ionicon
  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{disabled}} onPress={action}
   style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:"rgba(20,20,20,.78)",opacity:disabled ? .4 : 1}}><Ionicons name={name} size={23} color="#fff"/></Pressable>;
 }
-type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;now:number;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode;screenInsets:EdgeInsets;removal?:{cancel:()=>void;confirm:()=>void};renderPrivateReply?:(active:boolean)=>ReactNode};
+type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode;screenInsets:EdgeInsets;removal?:{cancel:()=>void;confirm:()=>void};renderPrivateReply?:(active:boolean)=>ReactNode};
 
-export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy,now,canGoBack,move,moveAccount,onClose,children,screenInsets,removal,renderPrivateReply}:Props) {
+export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy,canGoBack,move,moveAccount,onClose,children,screenInsets,removal,renderPrivateReply}:Props) {
  const reduced=useMotionSetting(),theme=useEntryTheme(),{language}=useNativeLanguage(),{height}=useWindowDimensions();
  const rtl=nativeDirection(language)==="rtl";
  const insets = useSafeAreaInsets();
@@ -67,6 +67,17 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
   const deadline=setTimeout(()=>setExpired(true),storyExpiryRemaining(current.expires_at,Date.now()));
   return ()=>clearTimeout(deadline);
  },[current.expires_at]);
+ // The age label keeps its own clock inside the viewer — a single setTimeout
+ // to the next label boundary — so the parent rail never re-renders on a timer.
+ const [labelNow,setLabelNow]=useState(()=>Date.now());
+ useEffect(()=>{
+  const ageSeconds=(labelNow-Date.parse(current.created_at))/1000;
+  if(!Number.isFinite(ageSeconds))return;
+  const unit=ageSeconds>=86400?86400:ageSeconds>=3600?3600:60;
+  const wait=Math.max(250,(unit-Math.abs(ageSeconds)%unit)*1000);
+  const timer=setTimeout(()=>setLabelNow(Date.now()),wait);
+  return ()=>clearTimeout(timer);
+ },[current.created_at,labelNow]);
  const playbackPaused=paused||held||dragging||tools||busy||!foreground||expired;
  const playing=ready&&!playbackPaused;
  const activeIndex=segments.findIndex(row=>row.id===current.id);
@@ -156,7 +167,7 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
  const videoControls=useMemo(()=>video?{playing:!playbackPaused,expiresAt:current.expires_at,muted,onReady:markReady,onProgress:onVideoProgress,onEnd:finish}:undefined,
   [video,playbackPaused,current.expires_at,muted,markReady,onVideoProgress,finish]);
  const safeToMount=foreground&&!expired;
- const age=formatNativeRelativeTime(language,current.created_at,now);
+ const age=formatNativeRelativeTime(language,current.created_at,labelNow);
  const name=current.author_id===uid?"Your Story":current.profiles?.display_name||"HoopCheck member";
  if(expired)return <View accessibilityViewIsModal style={{flex:1,backgroundColor:"#090909",justifyContent:"center",alignItems:"center",gap:12}}><Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>This Story has expired.</Text><StoryIcon name="close" label="Close Story" action={onClose}/></View>;
  return <View accessibilityViewIsModal testID="hoopstories-viewer" style={{flex:1,backgroundColor:"#090909"}}>
