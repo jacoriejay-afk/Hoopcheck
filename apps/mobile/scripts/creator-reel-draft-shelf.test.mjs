@@ -112,7 +112,8 @@ test("Creator Studio routes exact draft selection to the editor; deletion needs 
  assert.match(capture,/restorePrivateHoopCamDraft\(owner,valid,selectedDraftId\)/);
  assert.match(shelf,/Alert.alert\("Delete this video draft\?"/);
  assert.match(shelf,/deletePrivateHoopCamDraft\(owner,current,id\)/);
- assert.doesNotMatch(shelf,/\.uri|publish\(/);
+ // Only the separately owner-fenced local photo thumbnail may use a file URI; video URIs remain inaccessible.
+ assert.doesNotMatch(shelf.replace('source={{uri:savedPhoto.uri}} cachePolicy="none"',""),/\.uri|publish\(/);
 });
 
 test("restore collision never deletes a pre-existing working clip or changes the saved draft",async()=>{

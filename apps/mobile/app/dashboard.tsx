@@ -1,6 +1,7 @@
 import { Volume01Shortcut } from "../components/Volume01Rewards";
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { frontPageBottomPadding } from "../src/native/mainDock";
+import { chromeHorizontalInset } from "../src/native/secondaryChrome";
 import { BrandedRefreshFeedback, refreshMarkTint } from "../components/BrandedRefreshFeedback";
 import { CourtPress } from "../components/CourtPress";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -249,7 +250,7 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  pinnedHeader: { zIndex:2,alignItems:"stretch",paddingHorizontal:12,paddingBottom:4 },
+  pinnedHeader: { zIndex:2,alignItems:"stretch",paddingHorizontal:chromeHorizontalInset,paddingBottom:4 },
   floatingHeader: { position:"absolute",top:0,left:0,right:0,backgroundColor:"transparent" },
   accountMenu: {position:"absolute",zIndex:5,width:260,maxWidth:"92%"},
   scrollViewport: { flex: 1 },

@@ -25,7 +25,7 @@ import type {HoopCamPhotoCanvasProps} from "./HoopCamPhotoCanvas.types";
 
 type Tool="filter"|"draw"|"text"|"sticker"|"crop"|null;
 const tools:{id:Exclude<Tool,null>;icon:ComponentProps<typeof Ionicons>["name"];label:string}[]=[{id:"filter",icon:"color-palette-outline",label:"Looks"},{id:"draw",icon:"brush-outline",label:"Draw"},{id:"text",icon:"text-outline",label:"Text"},{id:"sticker",icon:"happy-outline",label:"Stickers"},{id:"crop",icon:"crop-outline",label:"Crop"}];
-export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onCommit,canSaveDraft}:HoopCamPhotoCanvasProps){
+export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onCommit}:HoopCamPhotoCanvasProps){
  const {language}=useNativeLanguage(),ct=(k:CameraEditorKey)=>cameraEditorText(language,k),st=(k:StudioCopyKey)=>hoopCamStudioText(language,k);
  const t=useEntryTheme(),insets=useSafeAreaInsets(),haptic=useHaptics();
  const [edit,setEdit]=useState<PhotoEdit>(emptyPhotoEdit),[tool,setTool]=useState<Tool>(null),[ink,setInk]=useState<HoopCamStroke["color"]>("orange");
@@ -152,7 +152,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
   </GlassSurface>:null}
   <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(8,insets.bottom),gap:6}}>
    {error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{error}</Text>:null}
-   <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8}}>{canSaveDraft?<Button secondary disabled={blocked} onPress={()=>void exportEdit("draft")}>{ct("saveDraft")}</Button>:null}<View style={{flexGrow:1,flexBasis:96}}><Button disabled={blocked} onPress={()=>void exportEdit("next")}>{exporting?st("preparing"):st("next")}</Button></View></View>
+   <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8}}><View style={{flexGrow:1,flexBasis:96}}><Button disabled={blocked} onPress={()=>void exportEdit("next")}>{exporting?st("preparing"):st("next")}</Button></View></View>
   </GlassSurface>
   </View>
  </View>;

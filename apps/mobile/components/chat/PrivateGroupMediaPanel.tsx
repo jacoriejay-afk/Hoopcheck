@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
 import {privateGroupMediaText} from "../../../../lib/mobile-copy/private-group-media-copy";
 import {useEffect,useRef,useState} from "react";
@@ -28,6 +29,7 @@ export function PrivateGroupMediaPanel({owner,group,message,mine}:{owner:string;
  const [asset,setAsset]=useState<PrivateGroupMedia|null>(null);
  const [audio,setAudio]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
+ useForegroundHomeResetProtection(Boolean(draft||busy));
  const [notice,setNotice]=useState("");
  const reqRef=useRef<AbortController|null>(null),fileRef=useRef<File|null>(null),mountedRef=useRef(true);
  const theme=useEntryTheme();

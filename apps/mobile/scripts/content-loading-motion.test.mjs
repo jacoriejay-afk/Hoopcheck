@@ -16,10 +16,13 @@ test("content placeholder shapes use one UI opacity value and never invent numbe
 });
 
 test("visible skeletons replace only existing initial loading branches",()=>{
- for(const [path,variant] of [["components/TeamDirectoryScreen.tsx","teams"],["components/LeagueDirectoryScreen.tsx","leagues"],
+ for(const [path,variant] of [["components/TeamDirectoryScreen.tsx","teams"],
  ["app/players.tsx","players"],["app/players/[id].tsx","profile"]]){
   assert.match(src(path),new RegExp(`loading \\? <ContentLoadingPlaceholder variant="${variant}"`));
  }
+ const leagues=src("components/LeagueDirectoryScreen.tsx");
+ assert.match(leagues,/data=\{visibleItems\}/);
+ assert.match(leagues,/ListEmptyComponent=\{\(loading\|\|loadedScope!==currentScope&&!error\) \? <ContentLoadingPlaceholder variant="leagues"/);
  const games=src("app/fan-live.tsx");
  assert.match(games,/scheduleView === "checking" \? <ContentLoadingPlaceholder variant="fixtures"/);
  assert.match(games,/scheduleView === "unavailable"|scheduleView==="stale"/);

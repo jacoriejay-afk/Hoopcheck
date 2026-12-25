@@ -11,6 +11,19 @@ import {
   type CourtActionId, type CourtFeatures,
 } from "../src/native/myCourtActions";
 
+// Pending rows reserve the maximum four-slot footprint without disclosing
+// an account role, a feature choice, or an actionable route.
+export function MyCourtActionSlots({ fontScale }: { fontScale: number }) {
+  const theme=useEntryTheme();
+  return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    style={{flexDirection:"row",flexWrap:"wrap",columnGap:10,rowGap:3,paddingVertical:2}}>
+    {[0,1,2,3].map(i=><View key={i} style={{flexBasis:fontScale>1.25?"100%":"47%",flexGrow:1,minWidth:0,minHeight:52,
+      alignItems:"center",flexDirection:"row",gap:7,paddingHorizontal:8,paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface}}>
+      <View style={{width:22,height:22,borderRadius:5,backgroundColor:theme.border}}/>
+      <View style={{flex:1,height:12,maxWidth:96,borderRadius:6,backgroundColor:theme.border}}/>
+    </View>)}
+  </View>;
+}
 const actionIcons: Record<CourtActionId, ArenaIconName> = { teams:"teams", live:"live", clubgroups:"groups", chat:"chat", feed:"feed", players:"account", leagues:"leagues", hoopgroups:"groups", verification:"verification", "pre-sign":"pre-sign" };
 
 /**
@@ -83,7 +96,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         <Text style={{ color: theme.accent, fontSize: 12, fontWeight: "800" }}>{editing ? "Done" : "Edit"}</Text>
       </Pressable>
     </View>
-    <View style={{flexDirection:"row",flexWrap:"wrap",columnGap:10,rowGap:3,paddingVertical:2}}>
+    {!ready ? <MyCourtActionSlots fontScale={fontScale}/> : <View style={{flexDirection:"row",flexWrap:"wrap",columnGap:10,rowGap:3,paddingVertical:2}}>
       {cards.map((action,index)=><Pressable key={action.id} accessibilityRole="link" accessibilityLabel={action.label} onPress={()=>router.push(action.href)}
         style={({pressed})=>({flexBasis:fontScale>1.25?"100%":"47%",flexGrow:1,minWidth:0,minHeight:52,
           flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:8,paddingVertical:6,
@@ -92,7 +105,7 @@ export function MyCourtActions({ userId, role, feedEnabled }: {
         <ArenaIcon name={actionIcons[action.id]} size={22} color={theme.accentText}/>
         <Text style={{flex:1,minWidth:0,color:theme.foreground,...theme.type.button,fontSize:13}}>{action.label}</Text>
       </Pressable>)}
-    </View>
+    </View>}
     {editing ? <Reveal><View style={{ gap: 8, paddingTop: 4 }}>
       <Text style={{ color: theme.muted, fontSize: 12 }}>
         Pick up to four shortcuts, then arrange them in your preferred order. Saved on this device; membership rules still apply.

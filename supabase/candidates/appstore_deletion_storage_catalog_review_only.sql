@@ -24,11 +24,26 @@ BEGIN
 END $legacy$;
 REVOKE ALL ON FUNCTION hoopcheck_deletion_private.legacy_group_attachment_owner(uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
+-- Exact journal linkage is likewise the only ownership proof for comment
+-- media: the object must be the attachment journal's admitted object for
+-- this owner under the attachment system's own key derivation
+-- (hoopfeed_comment_attachment_privacy_review_only.sql). A UUID-looking
+-- path or the owner path prefix alone never proves ownership.
+CREATE FUNCTION hoopcheck_deletion_private.comment_attachment_owner(p_id uuid,p_path text,p_owner uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $comment$
+BEGIN
+ IF to_regclass('hoopcheck_comment_attachment_private.journal') IS NULL THEN RETURN false; END IF;
+ RETURN EXISTS(SELECT 1 FROM hoopcheck_comment_attachment_private.journal j
+  WHERE j.owner=p_owner AND j.object_id=p_id
+   AND hoopcheck_comment_attachment_private.privacy_object_key(j.owner,j.object_id,j.media_type)=p_path);
+END $comment$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.comment_attachment_owner(uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION hoopcheck_deletion_private.read_approved_deletion_storage(
  p_request uuid,p_owner uuid,p_fence uuid,p_action text,p_bucket text DEFAULT NULL,p_path text DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $storage$
 DECLARE scoped_policy text; found_object jsonb; found_count integer;
- allowed constant text[]:=ARRAY['fan-group-images','feed-images','feed-videos','hoopfeed-private-images','hoopfeed-private-videos','hoopchat-attachments','hoopchat-group-private','player-verification-documents','profile-avatars','profile-claim-proofs','profile-private-covers'];
+ allowed constant text[]:=ARRAY['fan-group-images','feed-images','feed-videos','hoopfeed-private-images','hoopfeed-private-videos','hoopchat-attachments','hoopchat-group-private','hoopfeed-private-comment-media','player-verification-documents','profile-avatars','profile-claim-proofs','profile-private-covers'];
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role'
  OR p_request IS NULL OR p_owner IS NULL OR p_fence IS NULL
@@ -51,6 +66,10 @@ BEGIN
  IF to_regclass('hoopcheck_private_group.media') IS NULL
  AND EXISTS(SELECT FROM storage.buckets WHERE id='hoopchat-group-private')
  THEN RAISE EXCEPTION 'Private group Storage ownership catalog unavailable'; END IF;
+
+ IF to_regclass('hoopcheck_comment_attachment_private.journal') IS NULL
+ AND EXISTS(SELECT FROM storage.buckets WHERE id='hoopfeed-private-comment-media')
+ THEN RAISE EXCEPTION 'Comment attachment Storage ownership catalog unavailable'; END IF;
 
  IF p_action='object' AND NOT EXISTS(
   SELECT 1 FROM storage.buckets b WHERE b.id=p_bucket AND b.type::text='STANDARD' AND b.versioning_status='DISABLED'
@@ -78,11 +97,13 @@ BEGIN
   SELECT 1 FROM storage.objects o LEFT JOIN storage.buckets b ON b.id=o.bucket_id
   WHERE (o.owner_id=p_owner::text OR o.owner=p_owner
     OR (o.bucket_id='hoopchat-group-private' AND pg_catalog.split_part(o.name,'/',1)=p_owner::text)
+    OR (o.bucket_id='hoopfeed-private-comment-media' AND pg_catalog.split_part(o.name,'/',1)=p_owner::text)
     OR (o.bucket_id='hoopchat-attachments' AND EXISTS(
       SELECT FROM public.player_contact_messages m WHERE m.attachment_path=o.name AND m.sender_id=p_owner))
     OR (p_action='object' AND o.bucket_id=p_bucket AND o.name=p_path))
   AND ((o.owner_id IS NULL AND o.owner IS NULL AND NOT (
-      o.bucket_id='hoopchat-group-private' AND hoopcheck_deletion_private.legacy_group_attachment_owner(o.id,o.name,p_owner)))
+      (o.bucket_id='hoopchat-group-private' AND hoopcheck_deletion_private.legacy_group_attachment_owner(o.id,o.name,p_owner))
+      OR (o.bucket_id='hoopfeed-private-comment-media' AND hoopcheck_deletion_private.comment_attachment_owner(o.id,o.name,p_owner))))
     OR (o.bucket_id='hoopchat-attachments' AND EXISTS(
       SELECT FROM public.player_contact_messages m WHERE m.attachment_path=o.name AND m.sender_id IS DISTINCT FROM p_owner))
     OR (o.owner_id IS NOT NULL AND o.owner_id<>p_owner::text)
@@ -91,6 +112,10 @@ BEGIN
       pg_catalog.split_part(o.name,'/',1) IS DISTINCT FROM p_owner::text OR
       (o.owner_id IS DISTINCT FROM p_owner::text AND NOT (
        o.owner_id IS NULL AND o.owner IS NULL AND hoopcheck_deletion_private.legacy_group_attachment_owner(o.id,o.name,p_owner)))))
+    OR (o.bucket_id='hoopfeed-private-comment-media' AND (
+      pg_catalog.split_part(o.name,'/',1) IS DISTINCT FROM p_owner::text OR
+      (o.owner_id IS DISTINCT FROM p_owner::text AND NOT (
+       o.owner_id IS NULL AND o.owner IS NULL AND hoopcheck_deletion_private.comment_attachment_owner(o.id,o.name,p_owner)))))
     OR (o.bucket_id IN ('hoopchat-attachments','hoopchat-group-private') AND b.public IS DISTINCT FROM false)
     OR o.bucket_id IS NULL OR NOT (o.bucket_id=ANY(allowed)) OR o.name IS NULL
     OR b.type::text IS DISTINCT FROM 'STANDARD' OR b.versioning_status IS DISTINCT FROM 'DISABLED'
@@ -102,6 +127,7 @@ BEGIN
   -- Never substitute the prior stage's receipt or claim backup erasure.
   IF EXISTS(SELECT FROM storage.objects o WHERE o.owner_id=p_owner::text OR o.owner=p_owner
     OR (o.bucket_id='hoopchat-group-private' AND pg_catalog.split_part(o.name,'/',1)=p_owner::text)
+    OR (o.bucket_id='hoopfeed-private-comment-media' AND pg_catalog.split_part(o.name,'/',1)=p_owner::text)
     OR (o.bucket_id='hoopchat-attachments' AND EXISTS(
      SELECT FROM public.player_contact_messages m WHERE m.attachment_path=o.name AND m.sender_id=p_owner))) THEN
    RETURN jsonb_build_object('requestId',p_request,'ownerId',p_owner,'policyVersion',scoped_policy,'action',p_action,'absent',false);
@@ -133,7 +159,9 @@ BEGIN
   FROM storage.objects o
   WHERE (o.owner_id=p_owner::text OR o.owner=p_owner OR
    (o.bucket_id='hoopchat-group-private' AND o.owner_id IS NULL AND o.owner IS NULL
-    AND pg_catalog.split_part(o.name,'/',1)=p_owner::text AND hoopcheck_deletion_private.legacy_group_attachment_owner(o.id,o.name,p_owner)))
+    AND pg_catalog.split_part(o.name,'/',1)=p_owner::text AND hoopcheck_deletion_private.legacy_group_attachment_owner(o.id,o.name,p_owner)) OR
+   (o.bucket_id='hoopfeed-private-comment-media' AND o.owner_id IS NULL AND o.owner IS NULL
+    AND pg_catalog.split_part(o.name,'/',1)=p_owner::text AND hoopcheck_deletion_private.comment_attachment_owner(o.id,o.name,p_owner)))
   AND (p_action='plan' OR (o.bucket_id=p_bucket AND o.name=p_path))
   ORDER BY o.id LIMIT 10001
  ) q;

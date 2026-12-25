@@ -2,7 +2,19 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
-      "review/story-production-reviewer-rules-20261225": false,
+      "review/mobile-state-resume-final-20261225": false,
+      "feat/state-restoration-resume-window-20261225": false,
+      "review/consolidated-launch-ui-20261225": false,
+      "review/hoopcam-tightening-20261225": false,
+      "fix/native-route-focus-loading-20261225": false,
+      "fix/public-route-loading-stability-20261225": false,
+      "fix/stable-home-loading-20261225": false,
+      "fix/stable-social-loading-20261225": false,
+      "review/creator-photo-draft-shelf-20261225": false,
+      "review/creator-studio-mixed-20261225": false,
+      "review/home-courtside-identity-20261225": false,
+      "review/ios-chrome-polish-20261225": false,
+      "review/main-screen-visual-polish-20261225": false,
       "review/story-production-expired-cli-cleanup-20261225": false,
       "review/story-production-credential-bootstrap-once-20261225": false,
       "review/story-production-public-acl-20261225": false,
@@ -367,7 +379,8 @@
       "fix/home-courtside-presentable": false,
       "integrate/build31-interaction-corrections": false,
       "fix/build32-feed-media-withdrawal": false,
-      "release/build32-ios-final-config-20261223": false
+      "release/build32-ios-final-config-20261223": false,
+      "review/story-production-reviewer-rules-20261225": false
     }
   }
 }

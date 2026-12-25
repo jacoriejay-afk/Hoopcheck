@@ -41,7 +41,7 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, now } = {}) {
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, appearanceReady = true, appearanceError = "", now } = {}) {
   const calls = { push: [], replace: [], reset: [], foregroundReturns: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   const stateListeners = new Set();
@@ -147,7 +147,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => { calls.splashHold++; }, setOptions: () => {}, hideAsync: async () => { calls.splashHide++; } };
     if (name.endsWith("/native/storekit")) return { StoreKitProvider: "StoreKitProvider" };
     if (name.endsWith("/native/mfa")) return { MfaSessionProvider: "MfaSessionProvider" };
-    if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences" };
+    if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences", useDevicePreferences: () => ({ ready: appearanceReady, restoreError: appearanceError }) };
     if (name.endsWith("/native/drafts")) return { NativeDraftProvider: "NativeDraftProvider" };
     if (name.endsWith("/native/HomeCourtCache")) return { HomeCourtCacheProvider: "HomeCourtCacheProvider" };
     if (name.endsWith("/native/NativeAlertsBadge")) return { NativeAlertsBadgeProvider: "NativeAlertsBadgeProvider" };
@@ -363,6 +363,18 @@ test("the actual entry lays out before fonts and hands off without opening the a
   }
 });
 
+test("native appearance restore waits for themed frame but never opens unresolved auth", () => {
+  for (const [appearanceReady, appearanceError, expectedHide] of [[false, "", 0], [true, "", 1], [false, "unavailable", 1]]) {
+    const f=screen("app/_layout.tsx",{platform:"ios",fontsLoaded:false,appearanceReady,appearanceError,segments:["account"],pathname:"/account",state:[{ready:false,userId:null,error:null},true]});
+    assert.equal(f.nodes.find(node=>node.type==="AppLock").props.authReady,false);
+    f.effects[0]();
+    f.advanceFrame();f.advanceFrame();
+    assert.equal(f.calls.splashHide,expectedHide);
+    f.effects.at(-1)();
+    assert.deepEqual(f.calls.replace,[]);
+  }
+});
+
 test("layout does not interrupt callback exchange, but retains protected-route redirects", async () => {
   for (const [segments, signedIn, expected] of [
     [["auth", "callback"], true, []], [["auth", "callback"], false, []],
@@ -391,14 +403,14 @@ test("cold native Home never waits for saved-route storage and honors a pending 
   }
 });
 
-test("native warm windows notify on a protected route, and incoming links win", async () => {
+test("native warm windows preserve short stack, reset normal routes and honor incoming links", async () => {
   const state = [{ready:true,userId:"first",error:null}];
   const resumeStorage = new Map([["hoopcheck:last-primary-route:first","/feed"]]);
   let clock = new Date(2026,11,19,9).getTime();
   const options = {state,resumeStorage,now:()=>clock};
   const warm = screen("app/_layout.tsx",{...options,segments:["messages"]});
   warm.effects.forEach(effect=>effect());
-  for (const [absence,window] of [[2*60_000,"short"],[5*60_000+1,"medium"],[6*60*60_000,"long"]]) {
+  for (const [absence,window] of [[119999,"short"],[5*60_000+1,"medium"],[6*60*60_000,"long"]]) {
     warm.appState("background");
     clock += absence;
     warm.appState("active");
@@ -406,7 +418,7 @@ test("native warm windows notify on a protected route, and incoming links win", 
     assert.equal(warm.calls.foregroundReturns.at(-1)[0],"hoopcheck:foreground-return");
     assert.equal(warm.calls.foregroundReturns.at(-1)[1].window,window);
     assert.equal(warm.calls.foregroundReturns.at(-1)[1].owner,"first");
-    assert.deepEqual(warm.calls.reset,[]);
+    assert.equal(warm.calls.reset.length,absence>=120000?warm.calls.foregroundReturns.length-1:0);
     assert.deepEqual(warm.calls.replace,[]);
     assert.deepEqual(warm.calls.push,[]);
   }
@@ -421,7 +433,7 @@ test("native warm windows notify on a protected route, and incoming links win", 
   assert.deepEqual(cold.calls.replace,["/dashboard"]);
 });
 
-test("passive native Feed returns home at 30 seconds only after pending link checks", () => {
+test("normal native Feed returns home at 120 seconds only after pending link checks", () => {
   const state=[{ready:true,userId:"first",error:null}];
   const warm=(params={})=>{
     let clock=100_000;
@@ -432,25 +444,25 @@ test("passive native Feed returns home at 30 seconds only after pending link che
   };
   {
     const {f,resume}=warm();
-    resume(29_999);f.advanceFrame();f.advanceFrame();
+    resume(119_999);f.advanceFrame();f.advanceFrame();
     assert.deepEqual(f.calls.reset,[]);
     assert.equal(f.calls.foregroundReturns.at(-1)[1].window,"short");
-    resume(30_000);f.advanceFrame();
+    resume(120_000);f.advanceFrame();
     assert.deepEqual(f.calls.reset,[]);
     f.advanceFrame();
     assert.deepEqual(f.calls.reset,[{index:0,routes:[{name:"dashboard"}]}]);
-    assert.equal(f.calls.foregroundReturns.length,1);
+    assert.equal(f.calls.foregroundReturns.length,2);
   }
   {
     const {f,resume}=warm();
-    resume(30_000);f.advanceFrame();f.incomingLink();f.advanceFrame();
+    resume(120_000);f.advanceFrame();f.incomingLink();f.advanceFrame();
     assert.deepEqual(f.calls.reset,[]);
     assert.deepEqual(f.calls.foregroundReturns,[]);
   }
   {
     const {f,resume}=warm({post:"8cb74936-34e8-492a-b777-b6fa355308c6"});
-    resume(30_000);f.advanceFrame();f.advanceFrame();
-    assert.deepEqual(f.calls.reset,[],"explicit destination params win");
+    resume(120_000);f.advanceFrame();f.advanceFrame();
+    assert.deepEqual(f.calls.reset,[{index:0,routes:[{name:"dashboard"}]}],"a settled parameter is not a pending incoming destination");
   }
 });
 

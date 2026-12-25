@@ -15,7 +15,7 @@ function harness({enabled=true,fail=false,changedOwner=false}={}){
  const run=new Function("ctx","with(ctx){"+command+";return submitVideoStory;}");
  const submit=run({hoopCamStoriesAvailable:enabled,lock:{current:false},generation:{current:1},current:()=>asOwner.current,
   canWriteFeed:true,brandedRef:{current:receipt},consent:true,storyUploads:{current:new WeakMap()},randomUUID:()=>id,
-  router:{navigate:path=>routes.push(path)},setBusy(){},setMessage:v=>messages.push(v),setConfirmedStoryReceipt:value=>confirmed.push(value),hoopCamPreviewLifetime:{hold(){return ()=>{};}},
+  router:{navigate:path=>routes.push(path)},setBusy(){},setStoryPendingReceipt(){},setMessage:v=>messages.push(v),setConfirmedStoryReceipt:value=>confirmed.push(value),hoopCamPreviewLifetime:{hold(){return ()=>{};}},
   uploadAbort:{current:null},mounted:{current:true},setTimeout,clearTimeout,AbortController,process:{env:{}},
   authorizeFeed:async()=>({token:"owner-token",video:{type:"video/mp4",size:20,durationMs:4200}}),
   validateStoryVideoInput,owner:"owner",uploadVideoFile(){},firstPartyMediaFetch(){},
