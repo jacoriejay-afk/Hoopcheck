@@ -20,7 +20,7 @@ test("both native create entry points use HoopCam without relaxing the destinati
  const choose=feed.slice(feed.indexOf("function choosePostTarget"),feed.indexOf("async function shareComment"));
  assert.match(choose,/postDestinationState\(destination,destinationAccess\)!=="ready"\)return/);
  assert.match(choose,/destination==="story"[\s\S]*highlight-camera[\s\S]*story:"1"/);
- assert.match(choose,/if\(Platform\.OS==="web"\)\{setInitialStoryId\(undefined\);setStoryOwner\(uid\);return;\}/);
+ assert.match(choose,/if\(Platform\.OS==="web"\)\{setStoryResume\(null\);setInitialStoryId\(undefined\);setStoryOwner\(uid\);return;\}/);
  assert.match(feed,/onCreate=\{\(\)=>\{cameraReturn\.current=true;router\.push\(\{pathname:"\/account\/highlight-camera",params:\{capture:"1",fromFeed:"1",story:"1"\}/);
 });
 

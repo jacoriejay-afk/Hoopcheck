@@ -22,12 +22,12 @@ test("destination sheet preserves the eligibility boundaries",()=>{
 });
 test("the native chooser starts the existing workflows without sending a request or overwriting a draft",()=>{
  const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
- const choose=feed.slice(feed.indexOf("function choosePostTarget"),feed.indexOf("function choosePostTarget")+850);
+ const choose=feed.slice(feed.indexOf("function choosePostTarget"),feed.indexOf("async function shareComment"));
  assert.match(choose,/request.scope!==scope/);
  assert.match(choose,/postDestinationState\(destination,destinationAccess\)!=="ready"/);
  assert.match(choose,/closePostTarget\(\);/);
  assert.match(choose,/openFeedComposer\(request.media\)/);
- assert.match(choose,/if\(Platform\.OS==="web"\)\{setInitialStoryId\(undefined\);setStoryOwner\(uid\);return;\}/);
+ assert.match(choose,/if\(Platform\.OS==="web"\)\{setStoryResume\(null\);setInitialStoryId\(undefined\);setStoryOwner\(uid\);return;\}/);
  assert.match(choose,/highlight-camera[\s\S]*story:"1"/);
  assert.match(choose,/router.push\("\/account\/creator-studio"\)/);
  assert.doesNotMatch(choose,/publish|upload|setDraft/);

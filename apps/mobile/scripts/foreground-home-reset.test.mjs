@@ -42,7 +42,7 @@ test("late intents and changed navigation, account or clock do not act on stale 
 });
 
 test("only the affected owner refreshes; inside-window returns preserve the UI, at-window returns recompute",()=>{
- for(const [ms,refresh] of [[60_000,false],[2*60_000,true],[20*60_000,true],[6*60*60_000,true]]){
+ for(const [ms,refresh] of [[60_000,false],[119999,false],[120000,true],[20*60_000,true],[6*60*60_000,true]]){
   const next=createForegroundReturn();next("background",noon,context);
   const event=next("active",noon+ms,context);
   assert.equal(shouldRefreshOnForeground(event,context.owner),refresh);
@@ -59,8 +59,8 @@ test("native entry point waits for settled navigation, keeps links first, and pr
  assert.doesNotMatch(layout,/backgroundTimestampKey/);
  assert.match(layout,/Linking\.addEventListener\("url"[\s\S]*?cancelRefresh\?/);
  assert.match(layout,/afterStartupFrame\(requestAnimationFrame, cancelAnimationFrame,[\s\S]*?sameForegroundScope\(current, snapshot\(\)\)[\s\S]*?DeviceEventEmitter\.emit\(FOREGROUND_RETURN_EVENT, event\)/);
- assert.match(layout,/const destination = takeDestination\(\);\n    if \(destination\) \{ router\.replace\(destination as "\/dashboard"\); return; \}/);
- assert.match(layout,/router\.replace\("\/dashboard"\)/);
+ assert.match(layout,/destination \?\? "\/dashboard"/);
+ assert.doesNotMatch(layout,/resumeRecord|takeResumeRecord|writeResumeRecord|AsyncStorage/);
  assert.doesNotMatch(layout,/last-primary-route|shouldReturnHomeOnForeground/);
  assert.match(lock,/lockScreenRequired\([^\n]+\) \|\| securityPending/);
  assert.match(lock,/security.phase === "challenge"[^\n]*<MfaChallenge/);
@@ -87,7 +87,7 @@ for (const [name, ms, change, expected] of [
 });
 
 for(const pathname of ["/messages","/account/privacy-center","/account/highlight-camera","/membership","/teams/abc123","/players/xyz-9"])
-  test("reset is universal, including "+pathname,()=>{
+  test("normal route returns Home, including "+pathname,()=>{
     const count=createForegroundHomeReset(), scope={...feed,pathname};
     count("background",0,scope);
     assert.equal(count("active",130000,scope),true);
@@ -138,23 +138,31 @@ test("quiet revalidation windows remain unchanged",()=>{
 test("root keeps pending/delivered links and settles the navigation frame before reset",()=>{
   const root=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
   assert.match(root,/blocked: hasPendingDestination\(\)/);
-  // The reset decision is no longer blocked by route params or by the draft
-  // suspension: drafts live in the persisted store above the navigator.
   assert.doesNotMatch(root,/paramsKey !== "\{\}" \|\| foregroundHomeResetSuspended\(\)/);
-  assert.doesNotMatch(root,/foregroundHomeResetSuspended/);
+  assert.match(root,/blocked: current.blocked \|\| foregroundHomeResetSuspended\(\)/);
   assert.match(root,/Linking\.addEventListener\("url",[\s\S]*?routeVersion: resumeState\.current\.routeVersion \+ 1[\s\S]*?cancelRefresh\?\.\(\)/);
-  assert.match(root,/cancelRefresh = afterStartupFrame[\s\S]*?sameForegroundScope\(current, snapshot\(\)\)[\s\S]*?navigation\.resetRoot\(/);
+  assert.match(root,/cancelRefresh = afterStartupFrame[\s\S]*?sameForegroundScope\(resetScope, homeScope\(snapshot\(\)\)\)[\s\S]*?navigation\.resetRoot\(/);
   // The reset path also emits the return event, so badges and unread
   // recompute on a fresh start instead of carrying stale counts.
   assert.match(root,/navigation\.resetRoot\(\{ index: 0, routes: \[\{ name: "dashboard" \}\] \}\);[\s\S]*?DeviceEventEmitter\.emit\(FOREGROUND_RETURN_EVENT, event\)/);
 });
 
-test("root persists navigation on background and restores it only at the session gate",()=>{
+test("genuine cold launch never persists or loads navigation; only active work can veto warm reset",()=>{
   const root=readFileSync(new URL("../app/_layout.tsx",import.meta.url),"utf8");
-  assert.match(root,/state === "background" && !resumeRecordWritten && current\.owner[\s\S]*?writeResumeRecord\(AsyncStorage, current\.owner, now, rootState\)/);
-  assert.match(root,/takeResumeRecord\(AsyncStorage, userId, Date\.now\(\), navigation\.getRootState\(\)\?\.routeNames \?\? \[\]\)/);
-  assert.match(root,/if \(restored && navigation\.isReady\(\)\) \{ navigation\.resetRoot\(restored\); return; \}/);
-  assert.match(root,/previous !== session\.userId\) void clearResumeRecord\(AsyncStorage, previous\)/);
+  assert.doesNotMatch(root,/resumeRecord|takeResumeRecord|writeResumeRecord|AsyncStorage/);
+  assert.match(root,/destination \?\? "\/dashboard"/);
   const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
-  assert.doesNotMatch(feed,/suspendForegroundHomeReset/);
+  const cam=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
+  const dm=readFileSync(new URL("../components/chat/DmConversation.tsx",import.meta.url),"utf8");
+  assert.match(feed,/useForegroundHomeResetProtection\(Boolean\(mediaMode\|\|pollEnabled/);
+  assert.match(cam,/useForegroundHomeResetProtection\(Boolean\(photo\|\|uri\|\|branded\|\|busy/);
+  assert.match(dm,/useForegroundHomeResetProtection\(Boolean\(staged.length\|\|mediaBusy\|\|planLocked\|\|retryHeld/);
+  const hook=readFileSync(new URL("../src/native/useForegroundHomeResetProtection.ts",import.meta.url),"utf8");
+  assert.match(hook,/useFocusEffect\(useCallback\(\(\)=>protect\?suspendForegroundHomeReset\(\):undefined/);
+});
+test("midnight does not cause short-resume revalidation",()=>{
+  const next=createForegroundReturn(), before=new Date(2026,11,25,23,59).getTime();
+  next("background",before,context);
+  const event=next("active",before+60000,context);
+  assert.equal(event.window,"long");assert.equal(shouldRefreshOnForeground(event,context.owner),false);
 });

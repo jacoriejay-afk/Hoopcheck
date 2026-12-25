@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {HoopCamEditorToolRail} from "./HoopCamEditorToolRail";
 import {ReelDraftPublishGate} from "./ReelDraftPublishGate";
 import { nativeNavigationText } from "../src/native/navigationCopy";
@@ -143,6 +144,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  const storyUploads=useRef(new WeakMap<HighlightRenderReceipt,{id:string;confirmed:boolean}>());
  const [storyPendingReceipt,setStoryPendingReceipt]=useState<HighlightRenderReceipt|null>(null);
  const [confirmedStoryReceipt,setConfirmedStoryReceipt]=useState<HighlightRenderReceipt|null>(null);
+ useForegroundHomeResetProtection(Boolean(photo||uri||branded||busy||open!==null||pendingPublication||storyPendingReceipt||confirmedStoryReceipt));
  const uploadAbort=useRef<AbortController|null>(null);
  const entryAbort=useRef<AbortController|null>(null);
  const draft=useRef<string|null>(null),focused=useRef(false),generation=useRef(0),captureEpoch=useRef(createCaptureEpoch()),lock=useRef(false),invalidated=useRef(false),mounted=useRef(true);

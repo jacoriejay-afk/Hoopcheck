@@ -42,13 +42,13 @@ export function createForegroundReturn() {
 export function shouldRefreshOnForeground(event: ForegroundReturn, owner: string | null) {
   // A return past the resume window is a fresh start even when the absence is
   // under the medium tier: quiet listeners (badges, unread) must recompute.
-  return Boolean(owner && event.owner === owner && (event.window === "medium" || event.window === "long" ||
-    event.returnedAt - event.leftAt >= RESUME_WINDOW_MS));
+  return Boolean(owner && event.owner === owner && (event.returnedAt - event.leftAt >= RESUME_WINDOW_MS));
 }
 
 // The single resume rule (owner spec, Dec 25, 2026): under two minutes in the
 // background restores the exact screen; at two minutes or longer the return
-// resets to Home from every screen, as a fresh session start.
+// resets to Home from normal routes, as a fresh session start; an actual
+// in-progress destructive flow can veto the reset.
 export const RESUME_WINDOW_MS = 120_000;
 export function createForegroundHomeReset() {
   let background: { since:number; scope:ForegroundScope } | null = null;
@@ -57,17 +57,14 @@ export function createForegroundHomeReset() {
     if (state!=="active") return false;
     const episode=background;
     background=null;
-    // No route allow-list and no params block: the reset is universal. The
-    // guards that remain are the scope guards in sameForegroundScope — a
-    // signed-in owner, no pending destination, not an auth route or the root,
-    // and the exact same route (owner, pathname, route version) on return.
+    // No broad route allow-list or params block. Pending intents, authentication
+    // and registered unsaved/in-flight workflow guards still take priority.
     return Boolean(episode&&Number.isFinite(episode.since)&&Number.isFinite(now)&&episode.since>=0&&
       now-episode.since>=RESUME_WINDOW_MS&&sameForegroundScope(episode.scope,scope));
   };
 }
-// Retained for future destructive-flow use only. The reset path no longer
-// consults suspensions: drafts live in the draft store above the navigator,
-// so a reset can never destroy in-progress work.
+// Only active unsaved/in-flight work which cannot safely be persisted can
+// suspend an automatic Home reset. These tokens are never stored on disk.
 const homeResetSuspensions=new Set<object>();
 export function suspendForegroundHomeReset(){
   const key={};homeResetSuspensions.add(key);return ()=>{homeResetSuspensions.delete(key);};

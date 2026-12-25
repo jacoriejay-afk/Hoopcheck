@@ -1,3 +1,4 @@
+import {boundedResumePosition} from "../src/native/mediaResumePosition";
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {AppState,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,type PanResponderInstance} from "react-native";
 import Animated,{cancelAnimation,Easing,useAnimatedStyle,useSharedValue,withTiming} from "react-native-reanimated";
@@ -32,28 +33,33 @@ function StoryIcon({name,label,action,disabled=false}:{name:keyof typeof Ionicon
  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{disabled}} onPress={action}
   style={{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:"rgba(20,20,20,.78)",opacity:disabled ? .4 : 1}}><Ionicons name={name} size={23} color="#fff"/></Pressable>;
 }
-type Props={message:string;uid:string;current:Story;segments:readonly Story[];busy:boolean;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode;screenInsets:EdgeInsets;removal?:{cancel:()=>void;confirm:()=>void};renderPrivateReply?:(active:boolean)=>ReactNode};
+type Props={message:string;uid:string;current:Story;initialPaused?:boolean;initialPosition?:number;onResumePosition?:(id:string,offset:number)=>void;segments:readonly Story[];busy:boolean;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode;screenInsets:EdgeInsets;removal?:{cancel:()=>void;confirm:()=>void};renderPrivateReply?:(active:boolean)=>ReactNode};
 
-export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy,canGoBack,move,moveAccount,onClose,children,screenInsets,removal,renderPrivateReply}:Props) {
+export function HoopStoryViewer({message,uid,current,initialPaused=false,initialPosition=0,onResumePosition,segments,busy:operationBusy,canGoBack,move,moveAccount,onClose,children,screenInsets,removal,renderPrivateReply}:Props) {
  const reduced=useMotionSetting(),theme=useEntryTheme(),{language}=useNativeLanguage(),{height}=useWindowDimensions();
  const rtl=nativeDirection(language)==="rtl";
  const insets = useSafeAreaInsets();
  const paddingTop = Math.max(insets.top, screenInsets.top) + 8;
  const paddingBottom = Math.max(insets.bottom, screenInsets.bottom) + 8;
  const busy = operationBusy || Boolean(removal);
- const [ready,setReady]=useState(false),[paused,setPaused]=useState(false),[held,setHeld]=useState(false),[dragging,setDragging]=useState(false),[tools,setTools]=useState(false),[muted,setMuted]=useState(true);
+ const [ready,setReady]=useState(false),[paused,setPaused]=useState(initialPaused),[held,setHeld]=useState(false),[dragging,setDragging]=useState(false),[tools,setTools]=useState(false),[muted,setMuted]=useState(true);
  const [replay,setReplay]=useState(0);
  const [foreground,setForeground]=useState(()=>AppState.currentState==="active"||Platform.OS==="web"&&AppState.currentState==null);
  const [expired,setExpired]=useState(()=>storyExpiryRemaining(current.expires_at,Date.now())===0);
- const elapsed=useRef(0),navigated=useRef(false),holdRef=useRef(false),dragRef=useRef(false),backgrounded=useRef(false);
+ const initialPhoto=boundedResumePosition(initialPosition,STORY_PHOTO_DURATION_MS/1000)??0;
+ const elapsed=useRef(initialPhoto*1000),videoPosition=useRef(initialPosition),navigated=useRef(false),holdRef=useRef(false),dragRef=useRef(false),backgrounded=useRef(false);
  const replayGeneration=useRef(0);
- const progress=useSharedValue(0),travelX=useSharedValue(0),travelY=useSharedValue(0),reveal=useSharedValue(1);
+ const progress=useSharedValue(storyFraction(initialPhoto*1000,STORY_PHOTO_DURATION_MS)),travelX=useSharedValue(0),travelY=useSharedValue(0),reveal=useSharedValue(1);
  const progressStyle=useAnimatedStyle(()=>({width:`${progress.get()*100}%` as const}));
  const mediaStyle=useAnimatedStyle(()=>({opacity:reveal.get(),transform:[{translateX:travelX.get()},{translateY:travelY.get()}]}));
  useEffect(()=>{
   const sub=AppState.addEventListener("change",state=>{
    const active=state==="active";
-   if(state==="background")backgrounded.current=true;
+   if(!active&&!backgrounded.current){
+    const position=current.video_url?videoPosition.current:progress.get()*STORY_PHOTO_DURATION_MS/1000;
+    if(Number.isFinite(position)&&position>=0)onResumePosition?.(current.id,position);
+   }
+   if(state==="background"){backgrounded.current=true;setPaused(true);}
    // Resume paused after a real background episode: the story stays on the
    // same segment and restarts only from the viewer's own play control.
    else if(active&&backgrounded.current){backgrounded.current=false;setPaused(true);}
@@ -65,7 +71,7 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
    if(!storyExpiryRemaining(current.expires_at,Date.now()))setExpired(true);
   });
   return ()=>sub.remove();
- },[current.expires_at,travelX,travelY]);
+ },[current.expires_at,current.video_url,current.id,onResumePosition,progress,travelX,travelY]);
  useEffect(()=>{
   // Expiration is wall-clock based; a paused/background clip never gets extra time.
   const deadline=setTimeout(()=>setExpired(true),storyExpiryRemaining(current.expires_at,Date.now()));
@@ -113,6 +119,7 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
     (AppState.currentState==="active"||Platform.OS==="web"&&AppState.currentState==null))advance(1);
  },[advance]);
  const onVideoProgress=useCallback((fraction:number)=>{progress.set(fraction);},[progress]);
+ const onVideoPosition=useCallback((seconds:number)=>{videoPosition.current=seconds;},[]);
  useEffect(()=>{
   if(video||!playing)return;
   const started=performance.now(),initial=elapsed.current;
@@ -168,8 +175,8 @@ export function HoopStoryViewer({message,uid,current,segments,busy:operationBusy
  const registration=requestAnimationFrame(()=>setSwipeHandlers(responder.panHandlers));
  return ()=>cancelAnimationFrame(registration);
  },[mayNavigate,reduced,resetDrag,rtl,travelX,travelY]);
- const videoControls=useMemo(()=>video?{playing:!playbackPaused,expiresAt:current.expires_at,muted,onReady:markReady,onProgress:onVideoProgress,onEnd:finish}:undefined,
-  [video,playbackPaused,current.expires_at,muted,markReady,onVideoProgress,finish]);
+ const videoControls=useMemo(()=>video?{playing:!playbackPaused,expiresAt:current.expires_at,muted,initialPosition,onPosition:onVideoPosition,onReady:markReady,onProgress:onVideoProgress,onEnd:finish}:undefined,
+  [video,playbackPaused,current.expires_at,muted,initialPosition,onVideoPosition,markReady,onVideoProgress,finish]);
  const safeToMount=foreground&&!expired;
  const age=formatNativeRelativeTime(language,current.created_at,labelNow);
  const name=current.author_id===uid?"Your Story":current.profiles?.display_name||"HoopCheck member";

@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import { membershipAccessText } from "../../../lib/mobile-copy/membership-access-copy";
 import { accountStatusText, type AccountStatusKey } from "../../../lib/mobile-copy/account-status-copy";
 import { billingNoticeText, type BillingNotice } from "../../../lib/mobile-copy/billing-status-copy";
@@ -44,6 +45,7 @@ export default function MembershipScreen() {
   const [products, setProducts] = useState<StoreProduct[]>([]), [membership, setMembership] = useState<EffectiveMembership | null>(null);
   const [openingApple, setOpeningApple] = useState(false);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState<AccountStatusKey | "">("");
+  useForegroundHomeResetProtection(busy);
   const [billingMonths,setBillingMonths]=useState<1|6|12>(1);
   const [prepared, setPrepared] = useState<PreparedPurchase | null>(null);
   const [playRows, setPlayRows] = useState<PlayCatalogRow[]>([]), [playNotice, setPlayNotice] = useState<BillingNotice>("");

@@ -1,3 +1,5 @@
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
+import {useNativeThreadDraftAccess} from "../src/native/drafts";
 import {useEffect,useRef,useState,useCallback} from "react";
 import {BackHandler,KeyboardAvoidingView,Linking,Platform,Pressable,ScrollView,TextInput,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
@@ -38,7 +40,9 @@ function LegacyNativeDirectMessages({peer}:{peer?:string}){
 function DirectView({owner,online,active,offline,peer}:{owner:string;online:boolean;active:boolean;offline:boolean;peer?:string}){
  const theme=useEntryTheme(),router=useRouter();
  const legacy=useCallback((id:string)=>router.replace({pathname:"/messages",params:{thread:id}}),[router]);
- const dm=useDirectMessages({client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy});
+ const nativeTextDrafts=useNativeThreadDraftAccess(owner);
+ const dm=useDirectMessages({nativeTextDrafts,client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy});
+ useForegroundHomeResetProtection(Boolean(dm.busy||dm.pending||dm.outboxEntries.length));
  const send=async (retry=false)=>{if(await dm.send(retry))offerChatPushAfterFirstValue(owner);};
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const selectedFromProfile=useRef<string|null>(null);

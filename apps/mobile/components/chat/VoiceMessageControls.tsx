@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import {
@@ -28,6 +29,7 @@ export function VoiceMessageControls({ disabled, onSend, onError, labels }: {
   const theme = useEntryTheme();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const state = useAudioRecorderState(recorder);
+ useForegroundHomeResetProtection(state.isRecording);
   const sessionRef = useRef(createVoiceSession({
     requestPermission: async () => (await requestRecordingPermissionsAsync()).granted,
     start: async () => {
