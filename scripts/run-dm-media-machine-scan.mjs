@@ -317,18 +317,21 @@ export async function runDmMediaScan(attachmentId,{transport,download,classify,a
 }
 // Direct-Postgres machine-role transport, mirroring the Story machine
 // scanner's transport: the connection is pinned to db.<ref>.supabase.co
-// for the resolved target, and every claim/finish runs in its own
+// for the resolved target and authenticates as the restricted login
+// hoopcheck_dm_scan_login (migration 20261225090000), whose only
+// privilege is membership in hoopcheck_dm_machine_moderator, and every
+// claim/finish runs in its own
 // transaction under SET LOCAL ROLE with the effective role read back
 // before the call. The database password never leaves this process.
 export function validateDmMediaScanDbUrl(value,ref){
  const url=new URL(value??"");
- if(!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||(url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.hash||decodeURIComponent(url.username)!=="postgres"||!url.password)throw Error("Unapproved DM media scan database.");
+ if(!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||(url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.hash||decodeURIComponent(url.username)!=="hoopcheck_dm_scan_login"||!url.password)throw Error("Unapproved DM media scan database.");
  return url;
 }
 async function createDmMediaTransport(dbUrl,ref){
  const url=validateDmMediaScanDbUrl(dbUrl,ref);
  const {default:postgres}=await import("postgres");
- const db=postgres({host:url.hostname,port:5432,database:"postgres",user:"postgres",password:decodeURIComponent(url.password),ssl:"verify-full",max:1,prepare:false,connect_timeout:5,idle_timeout:10});
+ const db=postgres({host:url.hostname,port:5432,database:"postgres",user:decodeURIComponent(url.username),password:decodeURIComponent(url.password),ssl:"verify-full",max:1,prepare:false,connect_timeout:5,idle_timeout:10});
  const asMachine=fn=>db.begin(async tx=>{
   await tx.unsafe("SET LOCAL statement_timeout = '20s'");
   await tx.unsafe("SET LOCAL ROLE hoopcheck_dm_machine_moderator");

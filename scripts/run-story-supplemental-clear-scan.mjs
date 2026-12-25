@@ -52,7 +52,7 @@ function createRoleChannels(dbUrl,ref,pin){
  const url=validateMachineScanDbUrl(dbUrl,ref);
  async function withRole(role,fn){
   const {default:postgres}=await import("postgres");
-  const conn=postgres({host:url.hostname,port:5432,database:"postgres",user:"postgres",password:decodeURIComponent(url.password),ssl:"verify-full",max:1,prepare:false,connect_timeout:5,idle_timeout:10});
+  const conn=postgres({host:url.hostname,port:5432,database:"postgres",user:decodeURIComponent(url.username),password:decodeURIComponent(url.password),ssl:"verify-full",max:1,prepare:false,connect_timeout:5,idle_timeout:10});
   try{
    return await conn.begin(async tx=>{
     await tx.unsafe("SET LOCAL statement_timeout = '20s'");
