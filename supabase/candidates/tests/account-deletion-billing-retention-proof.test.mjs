@@ -168,6 +168,34 @@ test('F5 retention proof: empty, unreconciled, reconciled, drift, legal hold, sc
     const wBad = await preserve(R4, O4, F4, []);
     assert.equal(wBad.streams.stripe.status, 'unreconciled', 'malformed evidence never reconciles');
     assert.equal((await proof(R4, O4, F4)).verified, false);
+
+    // Case 7: mixed streams — the p_reconciliation contract the evidence
+    // wiring (lib/server/account-deletion-billing-evidence.ts) feeds. With
+    // genuine-shaped evidence for every provider stream plus an ambassador
+    // balance, all four streams verify, Play included: the SQL accepts Play
+    // evidence through the same contract as Stripe/Apple. Without Play
+    // evidence — the production posture while no Play provider check
+    // exists — the Play stream stays unreconciled and the proof refuses,
+    // even when every other stream is reconciled.
+    const R5 = '10000000-0000-4000-8000-000000000005', O5 = '20000000-0000-4000-8000-000000000005', F5 = '30000000-0000-4000-8000-000000000005';
+    await seed(R5, O5, F5);
+    await db.query(`insert into public.subscriptions values ('40000000-0000-4000-8000-000000000005',$1,'sub_mixed','2024-03-01T00:00:00Z')`, [O5]);
+    await db.query(`insert into hoopcheck_billing.apple_transactions values ($1,'txn_mixed','orig_mixed',4990,'USD','2024-05-01T00:00:00Z')`, [O5]);
+    await db.query(`insert into public.play_memberships values ('50000000-0000-4000-8000-000000000005',$1,'play_mixed','2024-04-01T00:00:00Z')`, [O5]);
+    await db.query(`insert into public.ambassador_grants values ('60000000-0000-4000-8000-000000000005',$1,null,'2024-02-01T00:00:00Z')`, [O5]);
+    await db.query(`insert into public.ambassador_commissions values ('70000000-0000-4000-8000-000000000005','60000000-0000-4000-8000-000000000005',null,'in_mixed',250,'USD','2024-06-01T00:00:00Z')`, []);
+    const wMixedParked = await preserve(R5, O5, F5, { stripe: { status: 'reconciled', evidence_ref: 'stripe-recon:mixed' }, apple: { status: 'reconciled', evidence_ref: 'apple-recon:mixed' } });
+    assert.equal(wMixedParked.streams.play.status, 'unreconciled', 'no Play evidence: Play parks even with other streams reconciled');
+    assert.equal(wMixedParked.streams.ambassador.status, 'reconciled', 'ambassador reconciles internally');
+    assert.equal((await proof(R5, O5, F5)).verified, false, 'proof refuses while Play is unreconciled');
+    assert.equal(await count(`select count(*)::int as n from ${proofs} where request_id=$1`, [R5]), 0);
+    const wMixed = await preserve(R5, O5, F5, { stripe: { status: 'reconciled', evidence_ref: 'stripe-recon:mixed' }, apple: { status: 'reconciled', evidence_ref: 'apple-recon:mixed' }, play: { status: 'reconciled', evidence_ref: 'play-recon:mixed' } });
+    assert.equal(wMixed.streams.play.status, 'reconciled');
+    const p7 = await proof(R5, O5, F5);
+    assert.equal(p7.verified, true, 'all four streams verified on full evidence');
+    assert.equal(p7.streams.play.status, 'preserved_reconciled');
+    assert.equal(p7.streams.ambassador.status, 'preserved_reconciled');
+    assert.equal(p7.streams.stripe.status, 'preserved_reconciled');
   } finally {
     await db.close();
   }
