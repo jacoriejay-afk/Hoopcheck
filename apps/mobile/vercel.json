@@ -2,6 +2,9 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "review/story-production-public-acl-20261225": false,
+      "review/story-supplemental-production-hold-20261225": false,
+      "review/story-production-credential-source-integration-20261225": false,
       "review/story-production-credential-boundary-20261225": false,
       "review/story-test-credential-bootstrap-once-20261225": false,
       "fix/v9-dormant-wrapper-reconciliation-20261224": false,
