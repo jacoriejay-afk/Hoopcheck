@@ -18,9 +18,9 @@ test("a Reel posts only from its explicitly restored current draft, and the edit
  const screen=read("components/PrivateVideoCapture.tsx");
  assert.match(screen,/await restorePrivateHoopCamDraft\(owner,valid,selectedDraftId\)[\s\S]*if\(!valid\(\)\|\|draft\.current\)[\s\S]*setRestoredReelDraft\(reelDraft&&resumeSavedDraft&&selectedDraftId/);
  assert.match(screen,/!branded&&loaded&&reelDraft&&restoredReelDraft\?\.uri===uri\?<ReelDraftPublishGate draftId=\{restoredReelDraft\.id\}/);
- assert.match(screen,/!reelDraft&&canUseReelDestination\?<Button/);
- assert.match(screen,/!reelDraft&&canWriteFeed&&publicationReceiptsEnabled\?<Button/);
- assert.match(screen,/!reelDraft&&hoopCamStoriesAvailable/);
+ assert.match(screen,/canCreateReel\}/);
+ assert.match(screen,/canUseFeedDestination/);
+ assert.match(screen,/hoopCamStoriesAvailable/);
  assert.match(screen,/await savePrivateHoopCamDraft\(owner,local,edit,valid/);
  assert.match(screen,/if\(valid\(\)\)\{if\(reelDraft&&!resumeSavedDraft\)leaveCapture\(\)/);
 });

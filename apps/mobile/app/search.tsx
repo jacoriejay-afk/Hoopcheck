@@ -1,4 +1,5 @@
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
+import { searchLoadingPresentation } from "../src/native/directoryRouteLoading";
 import {mergeCachedSearchGroups,publicCachedSearchGroups} from "../src/native/searchPartialResults";
 import {DIRECTORY_PUBLIC_MAX_AGE} from "../src/native/directoryPerfStore";
 import {DirectoryLastUpdated,DirectoryOfflineState} from "../components/DirectoryOfflineState";
@@ -84,7 +85,8 @@ export default function SearchScreen() {
   const filtersKey = JSON.stringify([country, verifiedOnly, kind]);
   const [pageState, setPageState] = useState<{key:string; offsets:Partial<Record<SearchKind,number>>}>({key:"",offsets:{}});
   const [retryId,setRetryId] = useState(0);
-  const [failed,setFailed] = useState(false);
+  const [failureKey,setFailureKey] = useState<string|null>(null);
+  const [settledKey,setSettledKey] = useState<string|null>(null);
   const publicResults = useRef(new Map<string, { groups: SearchGroup[]; checkedAt: number }>());
   const query = cleanDirectorySearch(term);
   const showMarketShortcut = !term.trim() || /^(?:(?:player|hoop)[ -]?)?market$/i.test(term.trim());
@@ -95,6 +97,7 @@ export default function SearchScreen() {
   const selectedKind = kind === "players" && !includePlayers ? "all" : kind;
   useEffect(()=>{if (!includePlayers && kind === "players") setKind("all");},[includePlayers,kind]);
   const { offline, revision, directoryRevision } = useNetwork();
+  const requestKey=JSON.stringify([scope,resultKey,revision,directoryRevision,retryId,selectedKind]);
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   useEffect(() => { if (typeof q === "string") { setTerm(q); setCountry(routeCountry); setVerifiedOnly(false); setKind("all"); setFiltersOpen(false); setCountryTerm(""); } }, [q, routeCountry]);
   useEffect(() => { publicResults.current.clear(); setCountries([]);setResult(null); }, [directoryRevision]);
@@ -109,13 +112,13 @@ export default function SearchScreen() {
   }, [focused, filtersOpen, offline, revision, scope]);
   useEffect(() => {
     if (!focused) return;
-    if (query.length < 2) { setLoading(false); return; }
-    if(offline&&term.trim().startsWith("@")){setLoading(false);setResult(null);return;}
+    if (query.length < 2) { setLoading(false);setSettledKey(requestKey);return; }
+    if(offline&&term.trim().startsWith("@")){setLoading(false);setResult(null);setSettledKey(requestKey);return;}
     const cached = !offline&&!includePlayers ? publicResults.current.get(resultKey) : undefined;
     if (cached && Date.now() - cached.checkedAt < publicSearchMaxAge) {
       setResult({ term, scope, filtersKey, offsets, groups: cached.groups });
       setLoading(false);
-      setFailed(false);
+      setFailureKey(null);setSettledKey(requestKey);
       return;
     }
     const controller = new AbortController();
@@ -131,10 +134,10 @@ export default function SearchScreen() {
       }else if(saved&&cached.length){
         setResult({term,scope,filtersKey,offsets,groups:cached,savedAt:saved.fetchedAt});
         setLoading(false);
-        setFailed(false);
+        setFailureKey(null);
       }
     };
-    setLoading(!offline);setFailed(false);
+    setLoading(!offline);setFailureKey(null);
     const disk=term.trim().startsWith("@")||selectedKind==="players"?Promise.resolve(null):openDirectorySearchCache().catch(()=>null);
     void disk.then(async store=>{
       const row=await store?.read<SearchGroup[]>(resultKey);
@@ -142,7 +145,7 @@ export default function SearchScreen() {
       saved=row;
       show();
     }).catch(()=>{});
-    if(offline)return()=>controller.abort();
+    if(offline){setSettledKey(requestKey);return()=>controller.abort();}
     const timer = setTimeout(() => {
       void searchDirectory(supabase, term, includePlayers, offsets, controller.signal, { country, verifiedOnly }, selectedKind).then(groups => {
         if (controller.signal.aborted) return;
@@ -161,12 +164,13 @@ export default function SearchScreen() {
         if((selectedKind==="all"||selectedKind==="teams"||selectedKind==="women")&&publicTeams.length&&publicTeams.every(group=>!group.failed))void disk.then(store=>{if(!controller.signal.aborted)store?.save(resultKey,publicTeams);});
         show();
       }).catch(() => {
-        if (!controller.signal.aborted && !saved) { setResult(null); setFailed(true); }
-      }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        if (!controller.signal.aborted && !saved) { setResult(null);setFailureKey(requestKey); }
+      }).finally(() => { if (!controller.signal.aborted) {setLoading(false);setSettledKey(requestKey);} });
     }, motion.searchDelay);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [focused, query, resultKey, term, offline, revision, directoryRevision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind]);
+  }, [focused, query, resultKey, term, offline, revision, directoryRevision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind,requestKey]);
   const currentResult=result?.term === term && result.scope === scope && result.filtersKey === filtersKey && result.offsets === offsets ? result : null;
+  const presentation=searchLoadingPresentation({requestKey,settledKey,failureKey,loading,hasMatchingResult:currentResult!==null});
   const savedAt=currentResult?.savedAt;
   useEffect(()=>{
     if(savedAt===undefined)return;
@@ -268,7 +272,10 @@ export default function SearchScreen() {
       {!term.trim() ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
       {!term.trim() ? <View style={{ gap: 7 }}><BrandHeading accessibilityRole="header">{state("explore")}</BrandHeading><ExploreLinks compact hideCoreDirectories /></View> : null}
       <DirectoryLastUpdated savedAt={currentResult?.savedAt??null}/>
-      {offline ? (groups.length?null:<DirectoryOfflineState retry={retrySearch}/>) : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>{state("short")}</Text> : null) : loading ? <Skeleton compact rows={3} label={state("loading")} /> : failed ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>{state("error")}</Text><Button secondary onPress={retrySearch}>{state("retry")}</Button></View> : result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <View style={{gap:6}}>{visibleGroups.length>0 && visibleGroups.every(group=>!group.hasMore && (offsets[group.kind]??0)===0) ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{ color: theme.muted }}>{state("empty")}</Text></View> : null}
+      {/* Keep a compact, stable status line for exact current rows instead of
+          inserting a full skeleton above already usable results. */}
+      {!offline&&query.length>=2&&currentResult?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,...theme.type.caption,minHeight:20}}>{presentation==="refresh"?state("loading"):""}</Text>:null}
+      {offline ? (groups.length?null:<DirectoryOfflineState retry={retrySearch}/>) : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>{state("short")}</Text> : null) : presentation==="initial" ? <Skeleton compact rows={3} label={state("loading")} /> : presentation==="error" ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>{state("error")}</Text><Button secondary onPress={retrySearch}>{state("retry")}</Button></View> : presentation==="settled" && result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <View style={{gap:6}}>{visibleGroups.length>0 && visibleGroups.every(group=>!group.hasMore && (offsets[group.kind]??0)===0) ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{ color: theme.muted }}>{state("empty")}</Text></View> : null}
       </View>}
     />
   </SafeAreaView>;

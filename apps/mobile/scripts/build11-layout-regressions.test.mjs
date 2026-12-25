@@ -60,7 +60,7 @@ test("Build 11 keeps nav tabs accessible and preserves iOS split glass and an in
   const glass=read("../components/GlassSurface.tsx");
   assert.match(nav,/<GlassSurface navigation branded/);
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/paddingHorizontal:android\?Math\.max\(insets\.left,insets\.right\):Math\.max\(12,insets\.left,insets\.right\)/);
+  assert.match(nav,/paddingHorizontal:android\?Math\.max\(insets\.left,insets\.right\):iosChromeGutter\(insets\.left,insets\.right\)/);
   assert.match(nav,/<GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome"/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/current\?theme.chrome.selected/);

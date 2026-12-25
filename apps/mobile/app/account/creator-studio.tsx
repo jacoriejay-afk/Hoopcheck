@@ -1,8 +1,16 @@
 import {Component,lazy,Suspense,useEffect,useState,type ReactNode} from "react";
-import {useLocalSearchParams,useRouter} from "expo-router";
-import {Modal,Platform,ScrollView,View} from "react-native";
+import {Stack,useLocalSearchParams,useRouter} from "expo-router";
+import {Modal,Platform,Pressable,ScrollView,View} from "react-native";
 import {SafeAreaView,useSafeAreaInsets} from "react-native-safe-area-context";
 import {AppText as Text} from "../../components/AppText";
+import {BrandHeading} from "../../components/BrandHeading";
+import {CreatorShowcasePreview} from "../../components/CreatorShowcasePreview";
+import {Ionicons} from "@expo/vector-icons";
+import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
+import {nativeDirection} from "../../src/native/languageCopy";
+import {nativeFeatureText} from "../../src/native/featureCopy";
+import {creatorMixedText} from "../../src/native/creatorMixedCopy";
+import {studioOrange} from "../../src/native/creatorStudioPhaseOne";
 import {CreatorPublishedReels} from "../../components/CreatorPublishedReels";
 import {CreatorReelDraftShelf} from "../../components/CreatorReelDraftShelf";
 import {Button} from "../../src/primitives";
@@ -32,12 +40,16 @@ class StudioSectionBoundary extends Component<{children:ReactNode;fallback:React
 export default function CreatorStudioScreen(){
  const t=useEntryTheme(),router=useRouter(),insets=useSafeAreaInsets(),active=useActiveScreen();
  const {account}=useNativeAccount(),{offline}=useNetwork(),security=useMfaSession();
+ const {language}=useNativeLanguage();
+ const copy=(key:Parameters<typeof creatorMixedText>[1])=>creatorMixedText(language,key);
+ const ft=(label:string)=>nativeFeatureText(language,label);
+ const [section,setSection]=useState<"showcase"|"reels">("reels");
  const localOwner=security.phase==="ready"?security.owner:null;
  const {post}=useLocalSearchParams<{post?:string|string[]}>();
  const linkedReel=reelSourceHint(post);
  const [selection,setSelection]=useState<string|null>(linkedReel);
  const [earlier,setEarlier]=useState(false);
- useEffect(()=>{setSelection(linkedReel);setEarlier(false);},[linkedReel,localOwner]);
+ useEffect(()=>{setSelection(linkedReel);setEarlier(false);if(linkedReel)setSection("reels");},[linkedReel,localOwner]);
  const [retry,setRetry]=useState(0);
  const canCreate=Boolean(account&&active&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,account.hasPaidMembership===true)&&highlightRendererAvailable());
   const owner=account?.user.id, player=account?.user.accountType==="player";
@@ -76,21 +88,47 @@ export default function CreatorStudioScreen(){
     return()=>{controller.abort();clearTimeout(timer);sub.unsubscribe();};
   },[owner,player,offline,active,accessRevision]);
 
- const pilot=Boolean(owner&&active&&!offline&&player&&pilotReelOwner===owner);
- const canManageReels=Boolean(owner&&active&&!offline&&((nativeReelSubmissionsEnabled&&(player||creatorReelOwner===owner))||pilot));
+ const pilot=Boolean(owner&&localOwner===owner&&active&&!offline&&player&&pilotReelOwner===owner);
+ const canManageReels=Boolean(owner&&localOwner===owner&&active&&!offline&&((nativeReelSubmissionsEnabled&&(player||creatorReelOwner===owner))||pilot));
  const closeDetail=()=>{setRetry(v=>v+1);setSelection(null);setEarlier(false);if(linkedReel)router.replace("/account/creator-studio");};
+ const canOpenCapture=canCreate&&!offline&&localOwner===owner&&Boolean(owner);
+ const startCapture=(upload=false)=>{
+  if(!canOpenCapture)return;
+  if(upload)router.push({pathname:"/account/highlight-camera",params:{capture:"1",reelDraft:"1",upload:"1"}});
+  else router.push({pathname:"/account/highlight-camera",params:{capture:"1",reelDraft:"1"}});
+ };
+ const ink=t.dark?"#FFFFFF":"#111111",paper=t.dark?"#111111":"#FFFFFF";
+ const createAction=(upload:boolean)=><Pressable key={String(upload)} accessibilityRole="button" accessibilityLabel={copy(upload?"upload":"record")}
+   disabled={!canOpenCapture} accessibilityState={{disabled:!canOpenCapture}} onPress={()=>startCapture(upload)}
+   style={({pressed})=>({minHeight:48,flexGrow:1,flexBasis:130,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,paddingHorizontal:10,paddingVertical:12,borderRadius:16,backgroundColor:upload?"transparent":"#111111",borderColor:"#111111",borderWidth:1,opacity:!canOpenCapture?.52:pressed?.84:1})}>
+   <Ionicons accessible={false} name={upload?"cloud-upload-outline":"videocam-outline"} color={upload?"#111111":"#FFFFFF"} size={20}/>
+   <Text style={{fontWeight:"800",flexShrink:1,color:upload?"#111111":"#FFFFFF"}}>{copy(upload?"upload":"record")}</Text>
+  </Pressable>;
  return <View style={{flex:1,backgroundColor:t.background}}>
-  <ScrollView contentContainerStyle={{padding:t.spacing.lg,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom),gap:t.spacing.xl,maxWidth:680,width:"100%",alignSelf:"center"}}>
-   <Button accessibilityLabel="Create a Reel draft in HoopCam" disabled={!canCreate} onPress={()=>{
-     if(canCreate)router.push({pathname:"/account/highlight-camera",params:{capture:"1",reelDraft:"1"}});
-   }}>Create</Button>
+  <Stack.Screen options={{title:copy("title")}}/>
+  <ScrollView contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom),gap:16,maxWidth:680,width:"100%",alignSelf:"center"}}>
+   <BrandHeading size="hero" tone={ink} accessibilityRole="header">{copy("mark")}</BrandHeading>
+   <CreatorShowcasePreview owner={localOwner} active={active} offline={offline} showcase={section==="showcase"} checkingOwner={security.phase==="loading"}/>
+   <View accessibilityRole="tablist" style={{flexDirection:"row",backgroundColor:paper,borderRadius:16,borderColor:t.border,borderWidth:1,padding:4,gap:4}}>
+    {(["showcase","reels"] as const).map(value=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:section===value}} onPress={()=>setSection(value)}
+      style={({pressed})=>({flex:1,minWidth:0,minHeight:48,borderRadius:12,alignItems:"center",justifyContent:"center",padding:8,backgroundColor:section===value?studioOrange:paper,opacity:pressed?.84:1})}>
+      <BrandHeading size="label" tone={section===value?"#111111":ink} style={{textAlign:"center"}}>{copy(value)}</BrandHeading>
+     </Pressable>)}
+   </View>
+   {section==="reels"?<>
+   <View style={{borderRadius:16,backgroundColor:studioOrange,padding:16,gap:12}}>
+    <BrandHeading size="page" tone="#111111" accessibilityRole="header">{copy("create")}</BrandHeading>
+    <Text style={{color:"#111111",...t.type.body,fontWeight:"600"}}>{copy("promise")}</Text>
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:10}}>{createAction(false)}{createAction(true)}</View>
+   </View>
    {offline?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Offline. Your saved drafts are still on this device.</Text>:null}
-   <StudioSectionBoundary key={"reels:"+localOwner+":"+retry} fallback={<View style={{gap:t.spacing.sm}}><Text style={{color:t.foreground}}>Your Reels couldn’t load.</Text><Button secondary onPress={()=>setRetry(v=>v+1)}>Retry Reels</Button></View>}>
-    <CreatorPublishedReels owner={localOwner} active={active} offline={offline} canRead={account?.features.canReadHoopFeed===true} canManage={canManageReels} pilot={pilot} onDetails={setSelection}/>
+   <StudioSectionBoundary key={"drafts:"+localOwner+":"+retry} fallback={<View style={{gap:t.spacing.sm}}><Button secondary onPress={()=>setRetry(v=>v+1)}>{ft("Try again")}</Button></View>}>
+    {localOwner?<CreatorReelDraftShelf key={localOwner} owner={localOwner} onNewDraft={canOpenCapture?()=>startCapture():undefined} openEarlierDraft={canManageReels?()=>setEarlier(true):undefined}/>:<Text style={{color:t.muted}}>Verify your account to open private drafts.</Text>}
    </StudioSectionBoundary>
-   <StudioSectionBoundary key={"drafts:"+localOwner+":"+retry} fallback={<View style={{gap:t.spacing.sm}}><Text style={{color:t.foreground}}>Your drafts couldn’t load.</Text><Button secondary onPress={()=>setRetry(v=>v+1)}>Retry drafts</Button></View>}>
-    {localOwner?<CreatorReelDraftShelf key={localOwner} owner={localOwner} openEarlierDraft={canManageReels?()=>setEarlier(true):undefined}/>:<Text style={{color:t.muted}}>Verify your account to open private drafts.</Text>}
+   <StudioSectionBoundary key={"reels:"+localOwner+":"+retry} fallback={<View style={{gap:t.spacing.sm}}><Button secondary onPress={()=>setRetry(v=>v+1)}>{ft("Try again")}</Button></View>}>
+    <CreatorPublishedReels owner={localOwner} active={active} offline={offline} canRead={localOwner===owner&&account?.features.canReadHoopFeed===true} canManage={canManageReels} pilot={pilot} onDetails={setSelection}/>
    </StudioSectionBoundary>
+   </>:null}
   </ScrollView>
   {(selection||earlier)&&canManageReels?<Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={closeDetail}>
    <SafeAreaView style={{flex:1,backgroundColor:t.background}}>
