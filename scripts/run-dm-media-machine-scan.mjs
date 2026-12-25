@@ -287,18 +287,14 @@ export async function runDmMediaScan(attachmentId,{transport,download,classify,a
  if(finished!==true)throw Error("DM media scan finish not confirmed.");
  return analysis.decision;
 }
-// Direct-Postgres machine-role transport, mirroring the Story machine
-// scanner's transport: the connection is pinned to db.<ref>.supabase.co
-// for the resolved target, and every claim/finish runs in its own
-// transaction under SET LOCAL ROLE with the effective role read back
-// before the call. The database password never leaves this process.
-export function validateDmMediaScanDbUrl(value,ref){
- const url=new URL(value??"");
- if(!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||(url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.hash||decodeURIComponent(url.username)!=="postgres"||!url.password)throw Error("Unapproved DM media scan database.");
- return url;
+// Neither #1818's legacy restricted login nor the old administrator login is
+// an approved private immutable-v2 transport. Refuse *every* DB URL here;
+// the separate v2 worker owns the only reviewed, isolated session-pooler URL.
+// Retained export allows offline regression callers to verify fail-closed.
+export function validateDmMediaScanDbUrl(){
+ throw Error("Unapproved DM media scan database: legacy transport held.");
 }
-// Retain the pinned URL validator solely for mock contract tests. This
-// executable intentionally has no live DB, Storage, or classifier path.
+// This executable intentionally has no live DB, Storage, or classifier path.
 async function main(){
  if(process.env.HOOPCHECK_DM_MEDIA_SCAN_ENABLED!=="true"){console.log("dm_media_scan: disabled");return;}
  console.log("dm_media_scan: held (legacy path-only provider prototype; immutable-v2 approval required)");

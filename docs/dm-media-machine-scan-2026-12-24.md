@@ -2,6 +2,8 @@
 
 **Legacy prototype held.** The merged #1805 implementation does not satisfy private immutable-v2 Storage identity, approved local/full-policy classifier or audio requirements. This candidate disables its executable CLI (old enable flags cannot start it), leaves test-only injected helpers, and retires its legacy database claim/finish boundary. The following original design is retained solely as historical and regression evidence. See [immutable private-media boundary](dm-media-immutable-boundary-2026-12-24.md). Do not configure or call the public provider for private DM data. No production hold has been removed.
 
+**Dec 25 reconciliation: #1818 added a legacy LOGIN role named `hoopcheck_dm_scan_login` for the retired machine moderator. It does not provide immutable-v2 object identity, an approved local classifier, or exact retention. Do not install/provision the legacy scanner login or enter either legacy DM_MEDIA_SCAN_DB_URL. This candidate refuses all URLs in the historical validator and its CLI remains held, even with the historical production enable flag. The instructions below are historical only and must not be executed. Existing merged migration bytes are preserved; if the legacy role is present later, review its exact state independently rather than rotate or reuse it.**
+
 Worker: `scripts/run-dm-media-machine-scan.mjs`
 Contract tests: `scripts/test-dm-media-machine-scan.mjs` (`npm run test:dm-media-scan`)
 Migration contract it serves: `supabase/migrations/20261223120000_dm_media_transport.sql` §7
