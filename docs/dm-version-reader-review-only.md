@@ -92,3 +92,54 @@ claim failure on drift/replay/expiry, unauthenticated/nonparticipant/pending
 client denial, no cross-object read, exact final cleanup and unchanged Test
 dark switches. Do not claim complete DM acceptance from transport-only proof.
 Classifier policy/model/key and D5/V9 retirement remain independent blockers.
+
+## Gateway header correction and issuer path (review only)
+
+The raw authenticated Storage API needs a separate project API key at its gateway
+([JWT signing keys](https://supabase.com/docs/guides/auth/signing-keys),
+[API keys](https://supabase.com/docs/guides/api/api-keys)). The reader now requires
+an explicitly supplied `projectOrigin` equal to the pinned Test origin and a
+Test `publishableApiKey` with the new `sb_publishable_` format. It sends that key
+only as `apikey` on the two fixed-origin, redirect-denied INFO/GET requests; the
+scoped JWT remains the authorization credential. Missing/wrong-origin/legacy
+JWT/secret-shaped input fails before the broker is called. The shape check is
+not proof of which project owns the key; the trusted host must source the exact
+Test publishable key from the provider, and the gateway must validate it. No
+actual API key, configuration, provider request or default networking is added.
+
+A possible later issuer avoids exporting or importing any project signing key:
+Supabase [Custom Access Token Hooks](https://supabase.com/docs/guides/auth/auth-hooks/custom-access-token-hook)
+are available on the Free plan and run before provider signing. Its current
+[Auth source](https://github.com/supabase/auth/blob/master/internal/tokens/service.go)
+validates hook output (including a string-valued role claim) and signs it with
+the configured key; the hosted custom-role path and its exact prerequisites
+remain unproven. A distinct, non-member reader Auth principal (not the sender)
+would use a separately reviewed active session. A Postgres hook would leave all
+other users' claims unchanged, never derive authorization from user metadata,
+and atomically transition a privately reserved exact scan/slot/reader-session
+permit once to issued, returning a bounded scope, independent permit ID/jti and
+expiry at most 60 seconds. The signer, role/grants, live-claim and receipt-bound
+RLS, per-session and owner checks, hook coexistence/configuration, revocation,
+provider acceptance, and closed-state behavior must be reviewed together.
+No hook, session, claim, reader role, signing key, token, policy, permit or
+credential is provided here. This is a design alternative only; the existing
+reader deliberately retains its current sender-subject contract and rejects a
+distinct-principal token until all of those coordinated checks are implemented.
+
+The least-privilege future reader role must never inherit anon, authenticated,
+service_role or the DB executor. Provider SET-only membership would be scoped to
+the exact reader role and no write privilege, with its own restrictive
+live-claim/version/owner/permit policy. The existing emergency restrictive
+policy for anon/authenticated remains untouched. Successful independent
+post-read confirmation retires the reservation; a short in-memory token cannot
+promise that a network adversary cannot replay an earlier request before
+expiry. This is not a release proof or authority to open private media.
+
+No signed fixture is authorized by this source correction. A separate isolated
+transport-only fixture bucket, if reviewed and approved, could demonstrate the
+provider's version-specific behavior without altering the DM bucket/hold: two
+known tiny synthetic PNG variants at one exact path using a bounded signed Test
+actor, current exact version INFO/GET, wrong-version denial, replacement old
+version denial, exact-version delete through the documented Storage API, and
+independent absence. That would establish provider transport semantics only,
+not the DM custom role/claim/issuer or the production retention contract.

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createIsolatedDmVersionReader as create} from "../lib/hoopchat/private-dm-version-reader.mjs";
 const now=1700000000000;
+const testOrigin="https://oibsppyngtbfaitlxlvl.supabase.co";
+const mockPublishable="sb_publishable_mock_not_a_real_key_1234567890";
 const owner="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", attachment="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
  scan="cccccccc-cccc-4ccc-8ccc-cccccccccccc", obj="dddddddd-dddd-4ddd-8ddd-dddddddddddd",
  permit="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", thread="ffffffff-ffff-4fff-8fff-ffffffffffff";
@@ -9,11 +11,11 @@ const scope={bucket:"hoop-dm-media",attachment_id:attachment,scan_id:scan,owner_
 const state={...scope,state:"claimed",archived_at:null,is_delete_marker:false,is_versioned:false,public:false,size:4,mime:"image/png",etag:'"fixture"'};
 function token(overrides={}){return "e30."+Buffer.from(JSON.stringify({role:"hoopcheck_dm_immutable_storage_reader",iss:"https://oibsppyngtbfaitlxlvl.supabase.co/auth/v1",aud:"authenticated",jti:permit,sub:owner,iat:now/1000,exp:now/1000+30,dm_claim:scope,...overrides})).toString("base64url")+".testsignature"}
 const info={id:obj,name:scope.path,version:scope.version,bucket_id:scope.bucket,size:4,content_type:"image/png",content_encoding:null,etag:state.etag,archived_at:null,is_delete_marker:false,is_versioned:false};
-function fixture({jwt=token(),proof=state,after=state,providerInfo=info,body=Buffer.from("demo"),headers={},status=200,redirected=false,clock=()=>now}={}){
+function fixture({jwt=token(),proof=state,after=state,providerInfo=info,body=Buffer.from("demo"),headers={},status=200,redirected=false,clock=()=>now,key=mockPublishable,origin=testOrigin}={}){
  let authorizations=0,confirmations=0,requests=[];
- const reader=create({enabled:true,now:clock,authorizeExact:async()=>{authorizations++;return {permit_id:permit,bearer:jwt,proof}},
+ const reader=create({enabled:true,projectOrigin:origin,publishableApiKey:key,now:clock,authorizeExact:async()=>{authorizations++;return {permit_id:permit,bearer:jwt,proof}},
  confirmExact:async()=>{confirmations++;return after},fetchImpl:async(u,opts)=>{
-   requests.push({u,method:opts.method,redirect:opts.redirect,headerNames:Object.keys(opts.headers)});
+   requests.push({u,method:opts.method,redirect:opts.redirect,headerNames:Object.keys(opts.headers),publishableMatches:opts.headers.apikey===mockPublishable,bearerMatches:opts.headers.Authorization==="Bearer "+jwt});
    if(redirected&&!u.includes("/info/"))return {status:200,redirected:true};
    const r=u.includes("/info/")?new Response(JSON.stringify(providerInfo),{headers:{"Content-Type":"application/json"}}):
     new Response(body,{status,headers:{"Content-Type":"image/png","Content-Length":"4",ETag:state.etag,...headers}});
@@ -22,10 +24,16 @@ function fixture({jwt=token(),proof=state,after=state,providerInfo=info,body=Buf
  return {reader,requests,counts:()=>({authorizations,confirmations})};
 }
 test("enabled, explicit dependencies required",()=>{assert.equal(create(),null);assert.equal(create({enabled:true}),null)});
+test("publishable gateway key and exact Test project binding required before authorization",()=>{
+ for(const key of [null,"", "sb_secret_mock_not_a_real_key_1234567890",token(),"sb_publishable_bad\nheader","sb_publishable_short"]) {
+  const f=fixture({key});assert.equal(f.reader,null);assert.deepEqual(f.counts(),{authorizations:0,confirmations:0});assert.equal(f.requests.length,0);
+ }
+ for(const origin of [null,"https://production.invalid",testOrigin+"/",testOrigin+"@other.invalid"]){const f=fixture({origin});assert.equal(f.reader,null);assert.equal(f.requests.length,0)}
+});
 test("exact authenticated info and GET, then catalog confirmation; one use",async()=>{
  const f=fixture(),v=await f.reader(scope);assert.equal(v.bytes.toString(),"demo");assert.deepEqual(f.counts(),{authorizations:1,confirmations:1});
  assert.equal(f.requests.length,2);
- for(const r of f.requests){const u=new URL(r.u);assert.equal(u.origin,"https://oibsppyngtbfaitlxlvl.supabase.co");assert.equal(u.searchParams.get("versionId"),"v-a");assert.equal(r.redirect,"error");assert.equal(r.method,"GET")}
+ for(const r of f.requests){const u=new URL(r.u);assert.equal(u.origin,"https://oibsppyngtbfaitlxlvl.supabase.co");assert.equal(u.searchParams.get("versionId"),"v-a");assert.equal(r.redirect,"error");assert.equal(r.method,"GET");assert.deepEqual(r.headerNames,["apikey","Authorization","Accept-Encoding"]);assert.equal(r.publishableMatches,true);assert.equal(r.bearerMatches,true)}
  assert.equal(await f.reader(scope),null);assert.equal(f.counts().authorizations,1);
 });
 test("scope and claim rejected before authorization",async()=>{
