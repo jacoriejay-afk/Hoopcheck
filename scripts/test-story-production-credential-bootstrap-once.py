@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Offline-only contract tests; no network, actual token, provider, or worker."""
+import ctypes, datetime as dt, importlib.util, pathlib, unittest
+from unittest.mock import patch
+p=pathlib.Path(__file__).with_name("story-production-credential-bootstrap-once.py")
+spec=importlib.util.spec_from_file_location("story_credential_bootstrap",p)
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+NOW=dt.datetime(2026,12,25,6,0,0,tzinfo=dt.timezone.utc)
+def context():
+    return {"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":m.REPO,"GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":"refs/heads/main","GITHUB_ACTOR":m.OWNER,"GITHUB_TRIGGERING_ACTOR":m.OWNER,"GITHUB_RUN_ATTEMPT":"1","GITHUB_WORKFLOW_REF":m.WORKFLOW,"GITHUB_SHA":"a"*40,"GITHUB_WORKFLOW_SHA":"a"*40,"STORY_PROD_BOOTSTRAP_SHA":"a"*40,"GITHUB_RUN_ID":"12345","STORY_PROD_BOOTSTRAP_RUN_ID":"12345","STORY_PROD_BOOTSTRAP_PROTECTION_CONFIRMED_RUN_ID":"12345","STORY_PROD_BOOTSTRAP_ENV_ID":"54321","STORY_PROD_BOOTSTRAP_EXPIRES_UTC":"2026-12-25T06:10:00Z"}
+class FakeGitHub:
+    def __init__(self,put_status=201,readback=True):
+        self.put_status=put_status;self.readback=readback;self.puts=0;self.calls=[]
+    def github(self,path,method="GET",body=None,allowed=(200,)):
+        self.calls.append((path,method))
+        if method=="PUT":
+            self.puts+=1
+            assert path==m.TARGET_PATH+"/secrets/"+m.TARGET_SECRET
+            assert body=={"encrypted_value":"sealed-synthetic","key_id":"fake-id"}
+            return self.put_status,None
+        if path==m.TARGET_PATH+"/secrets":
+            names=["OPENAI_API_KEY","STORY_CLEAR_SCAN_SERVICE_ROLE_KEY"]
+            if self.puts and self.readback:names.append(m.TARGET_SECRET)
+            return 200,{"total_count":len(names),"secrets":[{"name":x} for x in names]}
+        if path==m.TARGET_PATH+"/secrets/public-key":return 200,{"key_id":"fake-id","key":"synthetic"}
+        if path==m.TARGET_PATH+"/secrets/"+m.TARGET_SECRET:
+            return (200,{"name":m.TARGET_SECRET}) if self.puts and self.readback else (404,None)
+        raise AssertionError("unexpected API call")
+
+class ContextTest(unittest.TestCase):
+    def test_exact_owner(self):
+        self.assertEqual(m.context(context(),NOW)[0],"a"*40)
+    def test_wrong_branch(self):
+        e=context();e["GITHUB_REF"]="refs/heads/other"
+        with self.assertRaisesRegex(m.Held,"WRONG_CONTEXT"):m.context(e,NOW)
+    def test_replay(self):
+        e=context();e["GITHUB_RUN_ATTEMPT"]="2"
+        with self.assertRaisesRegex(m.Held,"WRONG_CONTEXT"):m.context(e,NOW)
+    def test_wrong_run(self):
+        e=context();e["GITHUB_RUN_ID"]="54321"
+        with self.assertRaisesRegex(m.Held,"WRONG_RUN_PIN"):m.context(e,NOW)
+    def test_ui_confirmation_mandatory(self):
+        e=context();e.pop("STORY_PROD_BOOTSTRAP_PROTECTION_CONFIRMED_RUN_ID")
+        with self.assertRaisesRegex(m.Held,"OWNER_UI_PROTECTION_CONFIRMATION_MISSING"):m.context(e,NOW)
+    def test_wrong_workflow_sha(self):
+        e=context();e["GITHUB_WORKFLOW_SHA"]="b"*40
+        with self.assertRaisesRegex(m.Held,"WRONG_SHA"):m.context(e,NOW)
+    def test_expired(self):
+        e=context();e["STORY_PROD_BOOTSTRAP_EXPIRES_UTC"]="2026-12-25T05:59:59Z"
+        with self.assertRaisesRegex(m.Held,"EXPIRED_OR_WIDE_WINDOW"):m.context(e,NOW)
+    def test_missing_secret_fail_closed(self):
+        e={}
+        with self.assertRaisesRegex(m.Held,"PRODUCTION_PAT_MISSING"):m.credentials(e)
+        self.assertEqual(e,{})
+    def test_classic_pat_rejected(self):
+        e={m.SB_SECRET:"sbp_unscoped",m.GH_SECRET:"github_pat_synthetic"}
+        with self.assertRaisesRegex(m.Held,"NOT_FINE_GRAINED"):m.credentials(e)
+        self.assertEqual(e,{})
+    def test_missing_github_pat(self):
+        e={m.SB_SECRET:"sbp_fc_synthetic"}
+        with self.assertRaisesRegex(m.Held,"GITHUB_PAT_MISSING"):m.credentials(e)
+        self.assertEqual(e,{})
+    def test_production_api_path_rejected(self):
+        api=m.Api("synthetic","synthetic")
+        with self.assertRaisesRegex(m.Held,"SUPABASE_PATH_UNAPPROVED"):api.supabase("/v1/projects/other")
+    def test_bad_login_proof_rejected(self):
+        bad=(f"{m.LOGIN}|{m.LOGIN}|t|f|t\n{m.LOGIN}|{m.ROLE}|on|170012\n").encode()
+        with self.assertRaisesRegex(m.Held,"RESTRICTED_LOGIN_PROOF_FAILED"):m.login_proof(bad)
+
+class TransportTest(unittest.TestCase):
+    def future(self):return dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=5)
+    @patch.object(m,"seal",return_value="sealed-synthetic")
+    def test_create_201_and_readback(self,_seal):
+        api=FakeGitHub();state={"attempted":False}
+        m.secret_transfer(api,None,b"synthetic",state,self.future())
+        self.assertEqual(api.puts,1);self.assertTrue(state["attempted"])
+    @patch.object(m,"seal",return_value="sealed-synthetic")
+    def test_readback_failure_no_retry(self,_seal):
+        api=FakeGitHub(readback=False);state={"attempted":False}
+        with self.assertRaisesRegex(m.Held,"TRANSFER_READBACK_HELD"):m.secret_transfer(api,None,b"synthetic",state,self.future())
+        self.assertEqual(api.puts,1);self.assertTrue(state["attempted"])
+    @patch.object(m,"seal",return_value="sealed-synthetic")
+    def test_204_update_held_no_retry(self,_seal):
+        api=FakeGitHub(put_status=204);state={"attempted":False}
+        with self.assertRaisesRegex(m.Held,"TRANSFER_UNEXPECTED_UPDATE_HELD"):m.secret_transfer(api,None,b"synthetic",state,self.future())
+        self.assertEqual(api.puts,1);self.assertTrue(state["attempted"])
+    @patch.object(m,"seal",return_value="sealed-synthetic")
+    def test_expiry_after_key_before_put(self,_seal):
+        api=FakeGitHub();state={"attempted":False}
+        with self.assertRaisesRegex(m.Held,"OWNER_WINDOW_EXPIRED"):m.secret_transfer(api,None,b"synthetic",state,dt.datetime.now(dt.timezone.utc)-dt.timedelta(seconds=1))
+        self.assertEqual(api.puts,0);self.assertFalse(state["attempted"])
+    @patch.object(m,"seal",return_value="sealed-synthetic")
+    def test_put_requires_full_http_expiry_margin(self,_seal):
+        api=FakeGitHub();state={"attempted":False}
+        with self.assertRaisesRegex(m.Held,"OWNER_WINDOW_EXPIRED"):m.secret_transfer(api,None,b"synthetic",state,dt.datetime.now(dt.timezone.utc)+dt.timedelta(seconds=21))
+        self.assertEqual(api.puts,0);self.assertFalse(state["attempted"])
+    def test_libsodium_sealed_box_roundtrip(self):
+        lib=m.sodium()
+        lib.crypto_box_keypair.argtypes=[ctypes.c_void_p,ctypes.c_void_p]
+        lib.crypto_box_keypair.restype=ctypes.c_int
+        pk=ctypes.create_string_buffer(32);sk=ctypes.create_string_buffer(32)
+        self.assertEqual(lib.crypto_box_keypair(pk,sk),0)
+        raw=b"synthetic credential fixture only"
+        ct=m.base64.b64decode(m.seal(lib,m.base64.b64encode(pk.raw).decode("ascii"),raw))
+        lib.crypto_box_seal_open.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_ulonglong,ctypes.c_void_p,ctypes.c_void_p]
+        lib.crypto_box_seal_open.restype=ctypes.c_int
+        out=ctypes.create_string_buffer(len(raw));cbuf=ctypes.create_string_buffer(ct,len(ct))
+        self.assertEqual(lib.crypto_box_seal_open(out,cbuf,len(ct),pk,sk),0);self.assertEqual(out.raw,raw)
+
+class ExecuteFailureTest(unittest.TestCase):
+    ID={"rolname":m.ADMIN,"oid":"4321","until_epoch":"synthetic"}
+    MARKER="hoopcheck-story-production-credential-bootstrap:12345:"+"a"*40
+    OWN={"exists":True,"own":True,"can_login":True}
+    class Api:
+        def owner(self):pass
+        def supabase(self,path,method,body,allowed):
+            assert path=="/cli/login-role" and method=="POST" and body=={"read_only":False}
+            return 201,{"role":m.ADMIN,"password":"synthetic","ttl_seconds":300}
+    def future(self):return dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=10)
+    def pg_ok(self,argv,env=None,payload=b"",timeout=25):
+        if "SET ROLE postgres; SELECT session_user,current_user,current_database(),current_setting('server_version_num');" in argv:return 0,f"{m.ADMIN}|postgres|postgres|170012\n".encode()
+        if m.proof_sql(self.MARKER) in argv:return 0,f"{m.LOGIN}|{m.LOGIN}|t|t|t\nt\n{m.LOGIN}|{m.ROLE}|on|170012\n".encode()
+        return 0,b""
+    def test_unknown_transfer_keeps_role_and_cleans_ephemeral_scope(self):
+        calls=[]
+        def pg(argv,env=None,payload=b"",timeout=25):
+            calls.append(argv);return self.pg_ok(argv,env,payload,timeout)
+        def uncertain(api,lib,dsn,state,expiry):
+            state["attempted"]=True;raise m.Held("TRANSFER_READBACK_HELD")
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer",side_effect=uncertain),patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login") as disable:
+            with self.assertRaisesRegex(m.Held,"TRANSFER_READBACK_HELD"):m.execute(self.Api(),"/dev/null",None,54321,self.future(),self.MARKER)
+            disable.assert_not_called();admin.assert_called_once();source.assert_called_once()
+    def test_unknown_mint_reconcile_no_delete_or_retry(self):
+        api=self.Api()
+        with patch.object(api,"supabase",side_effect=m.Held("API_OUTCOME_UNKNOWN")) as mint,patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight"),patch.object(m,"reconcile_unknown_mint",return_value="UNKNOWN_MINT_HELD") as rec,patch.object(m,"cleanup_admin") as delete,patch.object(m,"cleanup_source",return_value=True) as src:
+            with self.assertRaisesRegex(m.Held,"API_OUTCOME_UNKNOWN"):m.execute(api,"/dev/null",None,54321,self.future(),self.MARKER)
+            mint.assert_called_once();rec.assert_called_once();delete.assert_not_called();src.assert_called_once()
+    def test_ambiguous_create_requires_marker_reconciliation(self):
+        def pg(argv,env=None,payload=b"",timeout=25):
+            if any("\\password" in a for a in argv):return -1,b""
+            return self.pg_ok(argv,env,payload,timeout)
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer") as transfer,patch.object(m,"reconcile_untransferred_login",return_value="ATTRIBUTION_HELD") as rec,patch.object(m,"cleanup_admin",side_effect=RuntimeError("synthetic")) as admin,patch.object(m,"cleanup_source",return_value=True) as source:
+            with self.assertRaisesRegex(m.Held,"ROLE_CREATION_ACK_UNKNOWN_NO_REPLAY"):m.execute(self.Api(),"/dev/null",None,54321,self.future(),self.MARKER)
+            transfer.assert_not_called();rec.assert_called_once();admin.assert_called_once();source.assert_called_once()
+    def test_unattributable_role_not_disabled(self):
+        with patch.object(m,"state_of_login",return_value={"exists":True,"own":False,"can_login":True}),patch.object(m,"run") as run:
+            self.assertEqual(m.reconcile_untransferred_login(self.Api(),self.MARKER,"synthetic","/dev/null",10**9),"LOGIN_ATTRIBUTION_UNCONFIRMED_NO_CHANGE");run.assert_not_called()
+    def test_plural_delete_rejects_drifted_role(self):
+        api=self.Api()
+        with patch.object(m,"cli_identity",return_value=[dict(self.ID,oid="9999")]),patch.object(api,"supabase") as delete:
+            self.assertFalse(m.cleanup_admin(api,self.ID));delete.assert_not_called()
+    def test_global_role_proof_false_is_held(self):
+        output=f"{m.LOGIN}|{m.LOGIN}|t|t|t\nf\n{m.LOGIN}|{m.ROLE}|on|170012\n".encode()
+        with self.assertRaisesRegex(m.Held,"GLOBAL_ROLE_PRIVILEGE_PROOF_FAILED"):m.login_proof(output)
+class ProductionBoundaryTest(unittest.TestCase):
+    def test_exact_production_scope(self):
+        self.assertEqual(m.REF,"ucbdceaieyenljcwlhnj")
+        self.assertEqual(m.HOST,"aws-0-ap-northeast-2.pooler.supabase.com")
+        self.assertEqual(m.TARGET_ENV,"hoopcheck-story-clear-production")
+        self.assertEqual(m.TARGET_ID,32034815946)
+        self.assertEqual(m.SOURCE_ENV,"hoopcheck-story-production-credential-bootstrap-once")
+        self.assertEqual(len(m.ALIASES),7)
+        self.assertEqual(len(m.LEGACY_FUNCTION_GUARDS),11)
+        self.assertEqual(len(m.SIX_APP_FUNCTIONS),6)
+        self.assertEqual(m.RAW_INACCESSIBLE_FUNC_COUNT,134)
+        self.assertEqual(m.RAW_INACCESSIBLE_FUNC_MD5,"982e0c1ec97f316b54824979e3710054")
+        self.assertEqual(m.CORRECTED_ACL_SOURCE_SHA256,"1a8d2c0468db92a462567589340d029a0038db988e012e45d78df36fcc1322a2")
+        self.assertEqual(m.BOUNDARY_SOURCE_SHA256,"9b00d46a6d42078d18d5b4dc9c08961abfc8ee51e00745690c9996e1b52d1f54")
+    def test_preflight_refuses_unmerged_corrected_source(self):
+        from unittest.mock import MagicMock
+        bad=MagicMock()
+        bad.is_file.return_value=False
+        e=context()
+        with patch.object(m,"context",return_value=("a"*40,54321,NOW)),patch.object(m,"run",return_value=(0,("a"*40+"\n").encode())),patch.object(m.pathlib,"Path",return_value=bad),patch.object(m,"credentials") as auth:
+            with self.assertRaisesRegex(m.Held,"CORRECTED_ACL_SOURCE_MISMATCH"):
+                m.tool_preflight(e)
+            auth.assert_not_called()
+    def test_hold_sources_and_flags(self):
+        q=m.DARK_QUERY
+        for t in ("config","transcode_config","review_config","machine_config","publication_config"):
+            self.assertIn("hoopcheck_story_inspection."+t+" WHERE singleton AND enabled",q)
+        self.assertIn("supplemental_config WHERE singleton AND NOT enabled",q)
+        self.assertIn("story_production_credential_only_hold",q)
+        self.assertIn("allowance_evidence_sha256 IS NULL",q)
+        self.assertIn("max_monthly_egress_bytes=0",q)
+        self.assertIn("NOT EXISTS(SELECT FROM hoopcheck_story_inspection.supplemental_permits)",q)
+        self.assertIn("NOT EXISTS(SELECT FROM hoopcheck_story_inspection.supplemental_requests)",q)
+        self.assertIn("extensions.gtrgm_out(extensions.gtrgm)",q)
+        self.assertIn("extensions.gtrgm_same(extensions.gtrgm,extensions.gtrgm,internal)",q)
+    def test_no_login_or_credential_before_boundary(self):
+        api=ExecuteFailureTest.Api()
+        with patch.object(api,"supabase") as mint,patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",side_effect=m.Held("PRODUCTION_NOT_EXACT_HELD_BOUNDARY")),patch.object(m,"cleanup_source",return_value=True),patch.object(m,"run") as run:
+            with self.assertRaisesRegex(m.Held,"PRODUCTION_NOT_EXACT_HELD_BOUNDARY"):
+                m.execute(api,"/dev/null",None,54321,dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=5),ExecuteFailureTest.MARKER)
+            mint.assert_not_called();run.assert_not_called()
+    def test_postcreate_drift_refuses_transfer(self):
+        api=ExecuteFailureTest.Api(); fixture=ExecuteFailureTest()
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight"),patch.object(m,"verify_new_cli_identity",return_value=fixture.ID),patch.object(m,"cli_identity",return_value=[fixture.ID]),patch.object(m,"state_of_login",return_value=fixture.OWN),patch.object(m,"read_db",return_value=[{"ready":False}]),patch.object(m,"run",side_effect=fixture.pg_ok),patch.object(m,"secret_transfer") as transfer,patch.object(m,"reconcile_untransferred_login",return_value="ATTRIBUTION_HELD") as disable,patch.object(m,"cleanup_admin",return_value=True),patch.object(m,"cleanup_source",return_value=True):
+            with self.assertRaisesRegex(m.Held,"PRODUCTION_POST_CREATE_BOUNDARY_DRIFT"):
+                m.execute(api,"/dev/null",None,54321,fixture.future(),fixture.MARKER)
+            transfer.assert_not_called();disable.assert_called_once()
+
+if __name__=="__main__":unittest.main()
+
