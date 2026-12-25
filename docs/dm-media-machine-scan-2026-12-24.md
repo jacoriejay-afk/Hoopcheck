@@ -1,4 +1,8 @@
-# DM media machine-moderation scanner — design and activation (2026-12-24)
+# DM media machine-moderation scanner — historical prototype (2026-12-24)
+
+**Legacy prototype held.** The merged #1805 implementation does not satisfy private immutable-v2 Storage identity, approved local/full-policy classifier or audio requirements. This candidate disables its executable CLI (old enable flags cannot start it), leaves test-only injected helpers, and retires its legacy database claim/finish boundary. The following original design is retained solely as historical and regression evidence. See [immutable private-media boundary](dm-media-immutable-boundary-2026-12-24.md). Do not configure or call the public provider for private DM data. No production hold has been removed.
+
+**Dec 25 reconciliation: #1818 added a legacy LOGIN role named `hoopcheck_dm_scan_login` for the retired machine moderator. It does not provide immutable-v2 object identity, an approved local classifier, or exact retention. Do not install/provision the legacy scanner login or enter either legacy DM_MEDIA_SCAN_DB_URL. This candidate refuses all URLs in the historical validator and its CLI remains held, even with the historical production enable flag. The instructions below are historical only and must not be executed. Existing merged migration bytes are preserved; if the legacy role is present later, review its exact state independently rather than rotate or reuse it.**
 
 Worker: `scripts/run-dm-media-machine-scan.mjs`
 Contract tests: `scripts/test-dm-media-machine-scan.mjs` (`npm run test:dm-media-scan`)
@@ -127,8 +131,7 @@ the following happen, isolated first:
    `HOOPCHECK_DM_MEDIA_SCAN_ENABLED=true`,
    `NEXT_PUBLIC_SUPABASE_URL` + `HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL`
    (isolated), `HOOPCHECK_DM_MEDIA_SCAN_DB_URL` (direct Postgres URL for
-   `db.oibsppyngtbfaitlxlvl.supabase.co`, user `hoopcheck_dm_scan_login` —
-   the restricted scanner login, migration 20261225090000), `SUPABASE_SERVICE_ROLE_KEY`
+   `db.oibsppyngtbfaitlxlvl.supabase.co`), `SUPABASE_SERVICE_ROLE_KEY`
    (isolated project's key, storage reads), `OPENAI_API_KEY`.
 3. Seed one attachment of each kind in isolated (photo, silent video,
    video with audio, voice) through the real send path; run the worker

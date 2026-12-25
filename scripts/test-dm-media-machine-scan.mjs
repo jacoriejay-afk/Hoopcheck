@@ -47,10 +47,25 @@ test("worker target pin: isolated default, production only behind the exact DM a
  assert.equal(resolveDmMediaScanTarget({...prod,HOOPCHECK_DM_MEDIA_SCAN_PRODUCTION_APPROVED:"true"}).mode,"production");
  assert.throws(()=>resolveDmMediaScanTarget({NEXT_PUBLIC_SUPABASE_URL:"https://abcdefghijklmnopqrst.supabase.co",HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL:"https://abcdefghijklmnopqrst.supabase.co"}),/Unapproved worker project/);
 });
-test("machine database URL is pinned to the target project host",()=>{
- assert.equal(validateDmMediaScanDbUrl("postgres://hoopcheck_dm_scan_login:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","oibsppyngtbfaitlxlvl").hostname,"db.oibsppyngtbfaitlxlvl.supabase.co");
- for(const bad of ["postgres://postgres:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres","postgres://postgres:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","postgres://admin:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","postgres://postgres:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/other","https://db.oibsppyngtbfaitlxlvl.supabase.co/postgres"])
+test("legacy database URL validator refuses admin, #1818 login, v2 and production",()=>{
+ for(const bad of [
+  "postgres://postgres:fixture@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres",
+  "postgres://hoopcheck_dm_scan_login:fixture@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres",
+  "postgres://hoopcheck_dm_scan_login:fixture@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres",
+  "postgres://postgres:fixture@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres",
+  "postgres://hoopcheck_dm_immutable_scan_login.oibsppyngtbfaitlxlvl:fixture@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres",
+  "https://db.oibsppyngtbfaitlxlvl.supabase.co/postgres"])
   assert.throws(()=>validateDmMediaScanDbUrl(bad,"oibsppyngtbfaitlxlvl"),/Unapproved DM media scan database/);
+});
+test("legacy CLI holds even with both historical flags and #1818-shaped dummy settings",()=>{
+ const script=new URL("./run-dm-media-machine-scan.mjs",import.meta.url);
+ const output=execFileSync(process.execPath,[script.pathname,att],{env:{
+  HOOPCHECK_DM_MEDIA_SCAN_ENABLED:"true",HOOPCHECK_DM_MEDIA_SCAN_PRODUCTION_APPROVED:"true",
+  NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co",
+  HOOPCHECK_DM_MEDIA_SCAN_DB_URL:"postgres://hoopcheck_dm_scan_login:fixture@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres",
+  SUPABASE_SERVICE_ROLE_KEY:"synthetic",OPENAI_API_KEY:"synthetic"
+ },encoding:"utf8",timeout:3000});
+ assert.equal(output.trim(),"dm_media_scan: held (legacy path-only provider prototype; immutable-v2 approval required)");
 });
 test("evidence digest is canonical, stable and decision-sensitive",()=>{
  const c=claimFor("photo"),a={decision:"clean",reason:null,content_sha256:sha(Buffer.from("x")),content_bytes:1,rendition_sha256:null,probe:null,signals:null,units:[],coverage:{provider:"omni-moderation-latest"}};
@@ -224,4 +239,11 @@ test("real voice note finishes held with acoustic signals recorded",{skip:!ffmpe
 test("real corrupt bytes finish held as undecodable",{skip:!ffmpegOk&&"ffmpeg unavailable"},async()=>{
  const a=await analyzeDmMedia(claimFor("video"),{primary:Buffer.from("this is not a video at all"),rendition:null},{classify:cleanClassify});
  assert.equal(a.decision,"held");assert.equal(a.reason,"decode_failed");
+});
+
+test("legacy fixtures cannot accept an immutable v2 claim or default to live I/O",async()=>{
+ const c=claimFor("photo",{evidence_contract:"immutable-dm-v2",source_id:att,source_version:"v1"});
+ assert.throws(()=>validateDmMediaScanClaim(c,att),/Invalid DM media scan claim/);
+ assert.throws(()=>createOpenAiClassifier({apiKey:"sk-fixture"}),/Invalid moderation classifier/);
+ await assert.rejects(fetchDmMedia("https://fixture.invalid","token",claimFor("photo")),/Legacy private media transport held/);
 });
