@@ -36,6 +36,7 @@
 //   OPENAI_API_KEY                      (the house moderation key)
 // Usage: node scripts/run-story-supplemental-clear-scan.mjs <jobId> <permitId> [maxRequests]
 import {pathToFileURL} from "node:url";
+import {readFileSync} from "node:fs";
 import {inspectVideoBytes,resolveStoryWorkerTarget,storyWorkerKeyMatches} from "./run-story-video-inspection.mjs";
 import {fetchScanMedia} from "./run-story-video-machine-scan.mjs";
 import {extractStoryReviewFrames} from "../lib/hoopfeed/story-supplemental-review.mjs";
@@ -49,18 +50,30 @@ const ROLE_SQL=Object.freeze({
  hoopcheck_story_supplemental_stopper:Object.freeze([sql.stop]),
  hoopcheck_story_machine_moderator:Object.freeze([sql.finish])
 });
-// Hosted login is intentionally NOT provisioned by this change. The exact
-// direct isolated host is retained; GitHub's normal IPv4-only runner requires
-// a separately verified zero-cost, session-mode transport before any use.
-// No pooler fallback, postgres password, production route or role mint.
+// Hosted login intentionally NOT provisioned. Supabase Connect confirms this
+// exact shared session pooler for the isolated project (free IPv4). The
+// project-qualified username routes Supavisor; PostgreSQL must still report
+// the bare, dedicated login below. No direct/transaction/production fallback.
 export const STORY_CLEAR_DB_ROLE="hoopcheck_story_clear_scan_executor";
 export const STORY_CLEAR_DB_LOGIN="hoopcheck_story_clear_scan_login";
+const STORY_CLEAR_TEST_REF="oibsppyngtbfaitlxlvl";
+const STORY_CLEAR_POOLER_HOST="aws-1-ap-northeast-2.pooler.supabase.com";
 export function validateStoryClearDbUrl(value,ref){
- const url=new URL(value??"");
- if(ref!=="oibsppyngtbfaitlxlvl"||!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||
-  (url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.search||url.hash||decodeURIComponent(url.username)!==STORY_CLEAR_DB_LOGIN||!url.password)
-  throw Error("Unapproved dedicated Story clear database.");
+ const denied=()=>Error("Unapproved dedicated Story clear database.");
+ let url;
+ try {url=new URL(value??"");decodeURIComponent(url.password);} catch {throw denied();}
+ if(ref!==STORY_CLEAR_TEST_REF||!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!==STORY_CLEAR_POOLER_HOST||
+  url.port!=="5432"||url.pathname!=="/postgres"||url.search||url.hash||url.username!==STORY_CLEAR_DB_LOGIN+"."+ref||!url.password)
+  throw denied();
  return url;
+}
+export function storyClearConnectionOptions(value,ref){
+ const url=validateStoryClearDbUrl(value,ref);
+ // Official Supabase Root 2021 CA. Postgres.js passes these options to TLS;
+ // explicit SNI and rejectUnauthorized preserve host/name and chain checks.
+ const ca=readFileSync(new URL("./certs/supabase-prod-ca-2021.crt",import.meta.url),"utf8");
+ return {host:url.hostname,port:5432,database:"postgres",user:url.username,password:decodeURIComponent(url.password),
+  ssl:{ca,servername:STORY_CLEAR_POOLER_HOST,rejectUnauthorized:true},max:1,prepare:false,connect_timeout:5,idle_timeout:10};
 }
 // The old strings are local protocol selectors only; none reaches the DB.
 const names=Object.freeze({
@@ -92,10 +105,10 @@ export const STORY_CLEAR_LOGIN_CHECK_SQL=`SELECT session_user AS login_role,curr
  NOT EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hoopcheck_story_inspection' AND p.proname IN ('claim_machine_story_scan','reserve_supplemental_caption','finish_machine_story_scan','begin_supplemental_attempt','begin_clear_scan_internal','finish_clear_scan_receipt') AND has_function_privilege(r.oid,p.oid,'EXECUTE'))) AS no_direct_privileges
  FROM pg_roles r WHERE r.rolname=session_user`;
 function createRoleChannels(dbUrl,ref,pin){
- const url=validateStoryClearDbUrl(dbUrl,ref);
+ const options=storyClearConnectionOptions(dbUrl,ref);
  async function withRole(fn){
   const {default:postgres}=await import("postgres");
-  const conn=postgres({host:url.hostname,port:5432,database:"postgres",user:STORY_CLEAR_DB_LOGIN,password:decodeURIComponent(url.password),ssl:"verify-full",max:1,prepare:false,connect_timeout:5,idle_timeout:10});
+  const conn=postgres(options);
   try{
    return await conn.begin(async tx=>{
     await tx.unsafe("SET LOCAL statement_timeout = '20s'");

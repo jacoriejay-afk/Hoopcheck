@@ -133,13 +133,25 @@ test("existing claim/permit admission separates expiry from native identity and 
 });
 
 import {STORY_SUPPLEMENTAL_NATIVE_SQL as nativeSql} from "../lib/hoopfeed/story-supplemental-native-broker.mjs";
-import {bindStoryClearRoleStatement,validateStoryClearDbUrl,STORY_CLEAR_DB_LOGIN} from "./run-story-supplemental-clear-scan.mjs";
-test("dedicated isolated login refuses broad postgres and other hosts",()=>{
- const ref="oibsppyngtbfaitlxlvl",host="db."+ref+".supabase.co";
- assert.equal(validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+":fixture-only@"+host+"/postgres",ref).username,STORY_CLEAR_DB_LOGIN);
- assert.throws(()=>validateStoryClearDbUrl("postgresql://postgres:fixture-only@"+host+"/postgres",ref));
- assert.throws(()=>validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+":fixture-only@other.invalid/postgres",ref));
- assert.throws(()=>validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+":fixture-only@db.ucbdceaieyenljcwlhnj.supabase.co/postgres","ucbdceaieyenljcwlhnj"));
+import {X509Certificate} from "node:crypto";
+import {bindStoryClearRoleStatement,validateStoryClearDbUrl,storyClearConnectionOptions,STORY_CLEAR_DB_LOGIN} from "./run-story-supplemental-clear-scan.mjs";
+test("dedicated isolated session pooler and TLS identity are pinned",()=>{
+ const ref="oibsppyngtbfaitlxlvl",host="aws-1-ap-northeast-2.pooler.supabase.com",user=STORY_CLEAR_DB_LOGIN+"."+ref;
+ const base="postgresql://"+user+":fixture%40only@"+host+":5432/postgres";
+ assert.equal(validateStoryClearDbUrl(base,ref).username,user);
+ const opts=storyClearConnectionOptions(base,ref);
+ assert.equal(opts.user,user); assert.equal(opts.password,"fixture@only");
+ assert.equal(opts.port,5432);assert.equal(opts.host,host);
+ assert.equal(opts.ssl.servername,host);assert.equal(opts.ssl.rejectUnauthorized,true);
+ assert.equal(new X509Certificate(opts.ssl.ca).fingerprint256,"80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA");
+ for(const bad of [base.replace(user,"postgres."+ref),base.replace(user,STORY_CLEAR_DB_LOGIN),base.replace(user,STORY_CLEAR_DB_LOGIN+".ucbdceaieyenljcwlhnj"),
+  base.replace(host,"other.invalid"),base.replace(host,"aws-0-ap-northeast-2.pooler.supabase.com"),base.replace(host,"db."+ref+".supabase.co"),
+  base.replace(":5432",":6543"),base.replace(":5432",""),base.replace(":fixture%40only",""),base.replace("%40","%zz"),
+  base+"?sslmode=disable",base+"#fragment",base.replace("postgresql:","https:")]){
+  assert.throws(()=>validateStoryClearDbUrl(bad,ref),/Unapproved dedicated Story clear database/);
+ }
+ assert.throws(()=>validateStoryClearDbUrl(base,"ucbdceaieyenljcwlhnj"));
+ assert.throws(()=>validateStoryClearDbUrl("not-a-url",ref),/Unapproved dedicated Story clear database/);
 });
 test("clear routing cannot reach legacy claims/caption or unbound finish",()=>{
  const pin={permit_id:id(777),source_sha256:"d".repeat(64)},role="hoopcheck_story_supplemental_executor",fin="hoopcheck_story_machine_moderator";

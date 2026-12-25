@@ -41,9 +41,9 @@ try{
  // Creating a disposable LOGIN only in the disconnected fixture verifies the
  // actual role membership boundary; production provisioning remains held.
  await db.exec("CREATE ROLE "+STORY_CLEAR_DB_LOGIN+" LOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION; GRANT "+role+" TO "+STORY_CLEAR_DB_LOGIN);
- assert.equal(validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+":fixture-only@db.oibsppyngtbfaitlxlvl.supabase.co/postgres","oibsppyngtbfaitlxlvl").username,STORY_CLEAR_DB_LOGIN);
- assert.throws(()=>validateStoryClearDbUrl("postgresql://postgres:fixture-only@db.oibsppyngtbfaitlxlvl.supabase.co/postgres","oibsppyngtbfaitlxlvl"));
- assert.throws(()=>validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+":fixture-only@db.ucbdceaieyenljcwlhnj.supabase.co/postgres","ucbdceaieyenljcwlhnj"));
+ assert.equal(validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+".oibsppyngtbfaitlxlvl:fixture-only@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres","oibsppyngtbfaitlxlvl").username,STORY_CLEAR_DB_LOGIN+".oibsppyngtbfaitlxlvl");
+ assert.throws(()=>validateStoryClearDbUrl("postgresql://postgres.oibsppyngtbfaitlxlvl:fixture-only@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres","oibsppyngtbfaitlxlvl"));
+ assert.throws(()=>validateStoryClearDbUrl("postgresql://"+STORY_CLEAR_DB_LOGIN+".ucbdceaieyenljcwlhnj:fixture-only@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres","ucbdceaieyenljcwlhnj"));
  for(const [oldName,newName,oldSig,newSig] of names){
   const actual=await q("select has_function_privilege($1,$2,'EXECUTE') as allowed;",[role,ns+newName+"("+newSig+")"]);
   assert.equal(actual[0].allowed,newName!=="begin_clear_scan_internal");

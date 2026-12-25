@@ -152,11 +152,25 @@ verifies the dedicated login has exactly one non-inherited, non-admin SET
 membership in the separate role, no privileged role attributes or legacy
 direct privileges, then checks the actual SET LOCAL ROLE result. A postgres
 DSN is rejected. No LOGIN, password, role grant, secret or live connection
-was made. Direct TLS isolated host remains exact; standard GitHub Linux
-runners are IPv4-only while Supabase direct hosts default to IPv6, so an
-owner-reviewed free compatible host/session-mode transport is still
-required. Do not loosen the pin, use postgres credentials, add paid IPv4
-routing, or expose the four unprotected scanner environments.
+was made. The isolated Supabase Connect dashboard confirms the free IPv4 shared
+session pooler `aws-1-ap-northeast-2.pooler.supabase.com:5432` for exactly
+`oibsppyngtbfaitlxlvl`. The dedicated routing username is
+`hoopcheck_story_clear_scan_login.oibsppyngtbfaitlxlvl`. PostgreSQL still
+must independently report the bare dedicated login. The runner uses the
+official Supabase Root 2021 CA and explicit TLS hostname/chain verification,
+rejecting unqualified users, dashboard cluster mismatch, alternate ports,
+transaction mode, URL TLS options, direct hosts and any production route.
+No broad postgres credentials, paid IPv4 routing or secret exposure.
+See [Supabase connection guidance](https://supabase.com/docs/guides/database/connecting-to-postgres)
+and [TLS guidance](https://supabase.com/docs/guides/database/psql).
+The reviewed public CA is available at
+https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt.
+Its SHA256 certificate fingerprint is `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`.
+Actual provisioned role and live TLS/read-only login acceptance remain
+prerequisites; no login has been created. Production has a distinct
+pooler but remains unconditionally refused and needs a separate reviewed
+least-privilege production role and policy. The four unprotected scanner
+environments must not receive these credentials.
 
 The disconnected PG17 fixture
 `supabase/candidates/tests/story_clear_role_isolated.mjs` tested actual DB
