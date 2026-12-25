@@ -1,9 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode, type SetStateAction } from "react";
+import { Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
 import { supabase } from "../lib/supabase";
-import { createDraftStore } from "./draftStore";
+import { createDraftStore, type DraftStorage } from "./draftStore";
 const Context = createContext<ReturnType<typeof createDraftStore> | null>(null);
+// Drafts persist per owner in SecureStore (mirroring the feed comment
+// drafts), so they survive process death and the after-window Home reset.
+// Web keeps the memory-only store; SecureStore is native-only.
+const draftPersistence: DraftStorage | undefined = Platform.OS === "web" ? undefined : {
+  read: key => SecureStore.getItemAsync(key, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
+  write: (key, value) => SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
+  remove: key => SecureStore.deleteItemAsync(key, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
+};
 export function NativeDraftProvider({ children }: { children: ReactNode }) {
-  const store = useMemo(() => createDraftStore(), []);
+  const store = useMemo(() => createDraftStore(draftPersistence), []);
   useEffect(() => {
     // Session identity only partitions drafts; this never grants feature access.
     const { data } = supabase.auth.onAuthStateChange((_event, session) => store.switchUser(session?.user.id ?? null));

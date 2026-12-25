@@ -39,7 +39,9 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createForegroundHomeReset, createForegroundReturn, foregroundHomeResetSuspended, FOREGROUND_RETURN_EVENT, sameForegroundScope } from "../src/native/foregroundReturn";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createForegroundHomeReset, createForegroundReturn, FOREGROUND_RETURN_EVENT, sameForegroundScope } from "../src/native/foregroundReturn";
+import { clearResumeRecord, takeResumeRecord, writeResumeRecord } from "../src/native/resumeState";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -115,11 +117,10 @@ function RootLayout() {
   useEffect(() => {
     if (Platform.OS === "web") return;
     let cancelRefresh: (() => void) | undefined;
+    let resumeRecordWritten = false;
     const classifyReturn = createForegroundReturn();
     const classifyHomeReset = createForegroundHomeReset();
     const snapshot = () => ({ ...resumeState.current, blocked: hasPendingDestination() });
-    const homeScope = (current: ReturnType<typeof snapshot>) => ({ ...current,
-      blocked: current.blocked || current.paramsKey !== "{}" || foregroundHomeResetSuspended() });
     const inbound = Linking.addEventListener("url", () => {
       // Expo Router alone owns link delivery. A return must not disturb the stack.
       resumeState.current = { ...resumeState.current, routeVersion: resumeState.current.routeVersion + 1 };
@@ -129,17 +130,27 @@ function RootLayout() {
       if (state === "background" || state === "inactive") cancelRefresh?.();
       const current = snapshot();
       const now = Date.now();
+      if (state === "background" && !resumeRecordWritten && current.owner && navigation.isReady()) {
+        // Persist the navigation state for OS-kill survival. Only a real
+        // background transition writes a record, and only the first one of
+        // an episode, matching the classifiers' episode start.
+        resumeRecordWritten = true;
+        const rootState = navigation.getRootState();
+        if (rootState) void writeResumeRecord(AsyncStorage, current.owner, now, rootState);
+      }
+      if (state === "active") resumeRecordWritten = false;
       const event = classifyReturn(state, now, current);
-      const resetScope = homeScope(current);
-      const shouldResetHome = classifyHomeReset(state, now, resetScope);
+      const shouldResetHome = classifyHomeReset(state, now, current);
       if (!event && !shouldResetHome) return;
       // Present the existing screen immediately; optional quiet revalidation
       // happens only after native navigation and incoming intents have settled.
       cancelRefresh = afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
         if (AppState.currentState === "active" && sameForegroundScope(current, snapshot())) {
-          if (shouldResetHome && sameForegroundScope(resetScope, homeScope(snapshot())) &&
-              navigation.isReady() && navigation.getRootState()?.routeNames.includes("dashboard")) {
+          if (shouldResetHome && navigation.isReady() && navigation.getRootState()?.routeNames.includes("dashboard")) {
             navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] });
+            // A fresh start recomputes quiet state (badges, unread) as well:
+            // the return event fires on the reset path too.
+            if (event) DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
             return;
           }
           if (event) DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
@@ -166,8 +177,32 @@ function RootLayout() {
     if (!sessionReady || session.error || session.pendingSocialSignup || !session.userId || pathname !== "/") return;
     // A verified pending destination takes priority over the cold Home entry.
     const destination = takeDestination();
-    router.replace((destination ?? "/dashboard") as "/dashboard");
-  }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
+    if (destination) { router.replace(destination as "/dashboard"); return; }
+    const userId = session.userId;
+    let cancelled = false;
+    void (async () => {
+      // A navigation state persisted at background time restores inside the
+      // resume window (OS-kill survival); an expired, foreign or invalid
+      // record is discarded and the launch is a fresh start on Home.
+      const restored = navigation.isReady()
+        ? await takeResumeRecord(AsyncStorage, userId, Date.now(), navigation.getRootState()?.routeNames ?? [])
+        : null;
+      if (cancelled) return;
+      if (restored && navigation.isReady()) { navigation.resetRoot(restored); return; }
+      router.replace("/dashboard");
+    })();
+    return () => { cancelled = true; };
+  }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId, navigation]);
+
+  const resumeRecordOwner = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessionReady) return;
+    const previous = resumeRecordOwner.current;
+    // Sign-out or an account switch retires the previous owner's record, so a
+    // persisted stack can never surface under a different identity.
+    if (previous && previous !== session.userId) void clearResumeRecord(AsyncStorage, previous);
+    resumeRecordOwner.current = session.userId;
+  }, [sessionReady, session.userId]);
 
   useEffect(() => {
     if (!sessionReady) return;
