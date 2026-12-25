@@ -6,6 +6,7 @@ No credential value is written to disk, logs, arguments, artifacts, or outputs.
 import argparse, base64, ctypes, datetime as dt, hashlib, json, os, pathlib, re, resource, secrets, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 REPO="jacoriejay-afk/Hoopcheck"
 OWNER="jacoriejay-afk"
+OWNER_ID=336123767
 SOURCE_ENV="hoopcheck-story-production-credential-bootstrap-once"
 TARGET_ENV="hoopcheck-story-clear-production"
 TARGET_ID=32034815946
@@ -297,7 +298,7 @@ class Api:
         return self._call(GBASE+path,self.gh,method,body,allowed,True)
     def owner(self):
         _,data=self._call("https://api.github.com/user",self.gh,"GET",None,(200,),True)
-        require(isinstance(data,dict) and data.get("login")==OWNER,"GITHUB_OWNER_MISMATCH")
+        require(isinstance(data,dict) and data.get("login")==OWNER and type(data.get("id")) is int and data["id"]==OWNER_ID,"GITHUB_OWNER_MISMATCH")
 
 def read_db(api,q):
     _,v=api.supabase("/database/query/read-only","POST",{"query":q},(201,))
@@ -315,13 +316,27 @@ def env_check(api,path,name,eid):
     # GitHub may omit bypass state on a particular API version; owner must verify it in UI
     # before approval. If explicitly exposed, a permissive value is rejected here too.
     require(v.get("can_admins_bypass",False) is False,"ADMIN_BYPASS_VISIBLE")  # Missing API field requires the mandatory run-ID UI confirmation checked by context().
-    rules=v.get("protection_rules",[])
+    # REST API 2026-03-10 documents branch_policy as its own protection rule.
+    # Exactly the two reviewed rules; never accept missing, unknown, duplicate or wait rules.
+    rules=v.get("protection_rules")
+    require(isinstance(rules,list) and len(rules)==2 and all(isinstance(r,dict) for r in rules),"PROTECTION_RULE_SET_MISMATCH")
     rr=[r for r in rules if r.get("type")=="required_reviewers"]
-    require(len(rules)==1 and len(rr)==1 and rr[0].get("prevent_self_review",False) is False and [x.get("reviewer",{}).get("login") for x in rr[0].get("reviewers",[])]==[OWNER],"REVIEWER_MISMATCH")
-    require((v.get("deployment_branch_policy") or {}).get("custom_branch_policies") is True,"BRANCH_POLICY_MISMATCH")
+    br=[r for r in rules if r.get("type")=="branch_policy"]
+    require(len(rr)==1 and len(br)==1,"PROTECTION_RULE_SET_MISMATCH")
+    require(all(type(r.get("id")) is int and r["id"]>0 and isinstance(r.get("node_id"),str) and bool(r["node_id"]) for r in rules) and rr[0]["id"]!=br[0]["id"],"PROTECTION_RULE_METADATA_INVALID")
+    reviewers=rr[0].get("reviewers")
+    require(rr[0].get("prevent_self_review") is False and isinstance(reviewers,list) and len(reviewers)==1 and isinstance(reviewers[0],dict),"REVIEWER_MISMATCH")
+    reviewer=reviewers[0].get("reviewer")
+    require(reviewers[0].get("type")=="User" and isinstance(reviewer,dict) and reviewer.get("login")==OWNER and type(reviewer.get("id")) is int and reviewer["id"]==OWNER_ID and reviewer.get("type")=="User","REVIEWER_MISMATCH")
+    policy=v.get("deployment_branch_policy")
+    require(isinstance(policy,dict) and policy.get("custom_branch_policies") is True and policy.get("protected_branches") is False,"BRANCH_POLICY_MISMATCH")
     _,bp=api.github(path+"/deployment-branch-policies")
-    b=bp.get("branch_policies",[]) if isinstance(bp,dict) else []
-    require(len(b)==1 and b[0].get("name")=="main" and b[0].get("type","branch")=="branch","MAIN_ONLY_POLICY_MISMATCH")
+    b=bp.get("branch_policies") if isinstance(bp,dict) else None
+    # The exact API docs' list example omits type. Only that documented absence
+    # is allowed with mandatory per-run owner/UI confirmation of one branch, zero
+    # tags; if type is provided, it must explicitly be branch.
+    require(isinstance(b,list) and type(bp.get("total_count")) is int and bp["total_count"]==1 and len(b)==1 and isinstance(b[0],dict) and b[0].get("name")=="main" and ("type" not in b[0] or b[0]["type"]=="branch") and type(b[0].get("id")) is int and b[0]["id"]>0 and isinstance(b[0].get("node_id"),str) and bool(b[0]["node_id"]),"MAIN_ONLY_POLICY_MISMATCH")
+
 def names(api,path):
     _,v=api.github(path+"/secrets")
     require(isinstance(v,dict) and isinstance(v.get("secrets"),list),"SECRET_INVENTORY_INVALID")

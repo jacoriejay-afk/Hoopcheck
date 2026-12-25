@@ -27,6 +27,83 @@ class FakeGitHub:
             return (200,{"name":m.TARGET_SECRET}) if self.puts and self.readback else (404,None)
         raise AssertionError("unexpected API call")
 
+class EnvironmentProtectionTest(unittest.TestCase):
+    # Shape adapted from the official version-pinned REST examples. IDs of
+    # deployment rules are synthetic; owner numeric identity is the reviewed one.
+    def fixture(self,name=m.SOURCE_ENV,eid=32117367780):
+        return {"id":eid,"name":name,"can_admins_bypass":False,
+                "protection_rules":[
+                    {"id":3755,"node_id":"fixture-review","type":"required_reviewers",
+                     "prevent_self_review":False,"reviewers":[{"type":"User",
+                         "reviewer":{"login":m.OWNER,"id":m.OWNER_ID,"type":"User","node_id":"fixture-owner"}}]},
+                    {"id":3756,"node_id":"fixture-branch","type":"branch_policy"}],
+                "deployment_branch_policy":{"protected_branches":False,"custom_branch_policies":True}}
+    def branches(self):
+        return {"total_count":1,"branch_policies":[{"id":361472,"node_id":"fixture-main","name":"main"}]}
+    def verify(self,v,bp=None,name=m.SOURCE_ENV,eid=32117367780,path=m.SOURCE_PATH):
+        with patch.object(m.Api,"github",side_effect=[(200,v),(200,self.branches() if bp is None else bp)]) as api:
+            m.env_check(m.Api("synthetic","synthetic"),path,name,eid)
+            self.assertEqual(api.call_count,2)
+    def reject(self,v,bp=None,code=".*"):
+        with self.assertRaisesRegex(m.Held,code):
+            self.verify(v,bp)
+    def test_official_two_rule_source_and_target(self):
+        self.verify(self.fixture())
+        self.verify(self.fixture(m.TARGET_ENV,m.TARGET_ID),name=m.TARGET_ENV,eid=m.TARGET_ID,path=m.TARGET_PATH)
+    def test_rule_order_independent(self):
+        v=self.fixture();v["protection_rules"].reverse();self.verify(v)
+    def test_explicit_branch_type(self):
+        b=self.branches();b["branch_policies"][0]["type"]="branch";self.verify(self.fixture(),b)
+    def test_no_rule_or_duplicate_or_unknown_or_wait_or_malformed(self):
+        for replacement in [[],None,{},[None,{}], [{"type":"required_reviewers"}],
+                            [self.fixture()["protection_rules"][0]]*2,
+                            [self.fixture()["protection_rules"][1]]*2,
+                            [self.fixture()["protection_rules"][0],{"type":"wait_timer","wait_timer":0}],
+                            [self.fixture()["protection_rules"][0],{"type":"custom"}],
+                            self.fixture()["protection_rules"]+[{"type":"wait_timer","wait_timer":0}]]:
+            with self.subTest(rules=replacement):
+                v=self.fixture();v["protection_rules"]=replacement;self.reject(v,code="PROTECTION_RULE_SET_MISMATCH")
+    def test_rule_id_and_node_drift(self):
+        for field,value in [("id",3756),("id",True),("id","3755"),("id",0),("node_id",""),("node_id",None)]:
+            with self.subTest(field=field,value=value):
+                v=self.fixture();v["protection_rules"][0][field]=value;self.reject(v,code="PROTECTION_RULE_METADATA_INVALID")
+    def test_review_drift(self):
+        for field,value in [("prevent_self_review",True),("prevent_self_review",None),("prevent_self_review",0),
+                            ("reviewers",[]),("reviewers",None),("reviewers",[None]),
+                            ("reviewers",[{"type":"Team","reviewer":{"login":m.OWNER,"id":m.OWNER_ID,"type":"User"}}]),
+                            ("reviewers",[{"type":"User","reviewer":None}]),
+                            ("reviewers",[{"type":"User","reviewer":{"login":m.OWNER,"id":m.OWNER_ID+1,"type":"User"}}]),
+                            ("reviewers",[{"type":"User","reviewer":{"login":m.OWNER,"id":str(m.OWNER_ID),"type":"User"}}]),
+                            ("reviewers",[{"type":"User","reviewer":{"login":"other","id":m.OWNER_ID,"type":"User"}}]),
+                            ("reviewers",[{"type":"User","reviewer":{"login":m.OWNER,"id":m.OWNER_ID,"type":"Team"}}]),
+                            ("reviewers",self.fixture()["protection_rules"][0]["reviewers"]*2)]:
+            with self.subTest(field=field,value=value):
+                v=self.fixture();v["protection_rules"][0][field]=value;self.reject(v,code="REVIEWER_MISMATCH")
+        v=self.fixture();del v["protection_rules"][0]["prevent_self_review"];self.reject(v,code="REVIEWER_MISMATCH")
+    def test_branch_policy_shape_drift(self):
+        for policy in [None,{},{"protected_branches":True,"custom_branch_policies":True},{"protected_branches":False,"custom_branch_policies":False},{"protected_branches":False,"custom_branch_policies":1}]:
+            with self.subTest(policy=policy):
+                v=self.fixture();v["deployment_branch_policy"]=policy;self.reject(v,code="BRANCH_POLICY_MISMATCH")
+    def test_branch_count_name_type_or_metadata_drift(self):
+        for field,value in [("name","*"),("name","other"),("type","tag"),("type",None),("type","unknown"),("id",False),("node_id","")]:
+            with self.subTest(field=field,value=value):
+                b=self.branches();b["branch_policies"][0][field]=value;self.reject(self.fixture(),b,code="MAIN_ONLY_POLICY_MISMATCH")
+        for b in [{},{"total_count":2,"branch_policies":self.branches()["branch_policies"]},
+                  {"total_count":True,"branch_policies":self.branches()["branch_policies"]},
+                  {"total_count":1,"branch_policies":[None]},
+                  {"total_count":1,"branch_policies":self.branches()["branch_policies"]*2}]:
+            with self.subTest(b=b):self.reject(self.fixture(),b,code="MAIN_ONLY_POLICY_MISMATCH")
+    def test_wrong_environment_or_bypass(self):
+        for field,value in [("name",m.TARGET_ENV),("id",m.TARGET_ID),("can_admins_bypass",True)]:
+            with self.subTest(field=field,value=value):
+                v=self.fixture();v[field]=value;self.reject(v)
+    def test_authenticated_owner_numeric_identity(self):
+        with patch.object(m.Api,"_call",return_value=(200,{"login":m.OWNER,"id":m.OWNER_ID,"type":"User"})):
+            m.Api("synthetic","synthetic").owner()
+        for body in [{"login":m.OWNER},{"login":m.OWNER,"id":str(m.OWNER_ID)},{"login":m.OWNER,"id":m.OWNER_ID+1},{"login":"other","id":m.OWNER_ID}]:
+            with self.subTest(body=body),patch.object(m.Api,"_call",return_value=(200,body)),self.assertRaisesRegex(m.Held,"GITHUB_OWNER_MISMATCH"):
+                m.Api("synthetic","synthetic").owner()
+
 class ContextTest(unittest.TestCase):
     def test_exact_owner(self):
         self.assertEqual(m.context(context(),NOW)[0],"a"*40)
