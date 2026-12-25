@@ -36,6 +36,7 @@
 //   only; it never asserts absence of retained records.
 import {createClient, type SupabaseClient} from "@supabase/supabase-js";
 import {createDeletionStorageCatalog} from "./account-deletion-storage-catalog.ts";
+import {gatherBillingReconciliation} from "./account-deletion-billing-evidence.ts";
 import {createReelCleanupProvider} from "../hoopreels/provider-cleanup.mjs";
 import type {DeletionLease} from "./account-deletion-orchestrator.ts";
 import type {ProductionDeletionScope} from "./account-deletion-production-adapter.ts";
@@ -298,12 +299,27 @@ const preserveBilling: Effect = async (lease, key) => {
   if (inventory.complete_retention_proof !== false || inventory.provider_reconciliation_required !== true)
     throw fail("Billing retention proof incomplete.");
   // F5: preserve the minimized billing/tax records into the restricted
-  // retention store and record per-stream reconciliation status. The scope
-  // performs no provider reconciliation itself, so it passes none; streams
-  // with records stay unreconciled until reconciliation evidence exists,
-  // and the proof below refuses. The writer is idempotent and digest-bound,
-  // so a retry after a partial failure never duplicates retained records.
-  const preservedResult = await admin.rpc("deletion_billing_retention_preserve", {...policyBindings(lease), p_reconciliation: null});
+  // retention store and record per-stream reconciliation status. Provider
+  // evidence is gathered fresh for this exact account by the billing
+  // evidence module (account-deletion-billing-evidence.ts): a stream is
+  // passed as reconciled only on genuine terminal provider state read in
+  // this invocation, and any stream that cannot be evidenced — no bound
+  // credential, provider unreachable, non-terminal or unknown objects, and
+  // every non-empty Play stream while no Play provider check exists — is
+  // simply absent, which the writer records as unreconciled and the proof
+  // below refuses. Gathering is read-only, so the writer's idempotence and
+  // this retry change nothing durable on a failed tick. The writer is
+  // idempotent and digest-bound, so a retry after a partial failure never
+  // duplicates retained records.
+  const totals = (group: string, groupFields: readonly string[]) =>
+    groupFields.reduce((sum, field) => sum + (inventory[group] as Record<string, number>)[field], 0);
+  const reconciliation = await gatherBillingReconciliation(admin, lease.ownerId, {
+    stripe: totals("stripe", fields.stripe),
+    apple: totals("apple", fields.apple),
+    play: totals("play", fields.play),
+    ambassador: totals("ambassador", fields.ambassador),
+  }).catch(() => null);
+  const preservedResult = await admin.rpc("deletion_billing_retention_preserve", {...policyBindings(lease), p_reconciliation: reconciliation});
   if (preservedResult.error || !preservedResult.data || typeof preservedResult.data !== "object" || Array.isArray(preservedResult.data))
     throw fail("Billing retention proof unavailable.");
   const preserved = preservedResult.data as Record<string, unknown>;
