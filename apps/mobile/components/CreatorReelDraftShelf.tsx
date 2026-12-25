@@ -1,6 +1,11 @@
 import {useCallback,useRef,useState} from "react";
-import {Alert,Platform,Pressable,View} from "react-native";
+import {Alert,Platform,Pressable,View,useWindowDimensions} from "react-native";
 import {useFocusEffect,useRouter} from "expo-router";
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {nativeFeatureText} from "../src/native/featureCopy";
+import {creatorMixedText,creatorGridWidth} from "../src/native/creatorMixedCopy";
+import {formatNativeRelativeTime,formatNativeNumber} from "../src/native/languageFormat";
+import {BrandHeading} from "./BrandHeading";
 import {AppText as Text} from "./AppText";
 import {Button} from "../src/primitives";
 import {Image} from "expo-image";
@@ -12,10 +17,13 @@ import {loadPrivateReelDraft} from "../src/native/privateReelDraft";
 import {useMfaSession} from "../src/native/mfa";
 import {deletePrivateHoopCamDraft,readPrivateHoopCamDraftSummaries,withPrivateHoopCamDraftClip,type PrivateHoopCamDraftItem} from "../src/native/privateHoopCamDraft";
 
-type Shelf={owner:string;drafts:PrivateHoopCamDraftItem[];unavailable:boolean};
+type Shelf={owner:string;drafts:PrivateHoopCamDraftItem[];unavailable:boolean;readAt:number};
 type Scope={owner:string;active:boolean;busy:boolean};
-export function CreatorReelDraftShelf({owner,openEarlierDraft}:{owner:string;openEarlierDraft?:()=>void}){
+export function CreatorReelDraftShelf({owner,openEarlierDraft,onNewDraft}:{owner:string;openEarlierDraft?:()=>void;onNewDraft?:()=>void}){
  const t=useEntryTheme(),router=useRouter(),security=useMfaSession();
+ const {language}=useNativeLanguage();
+ const {width,fontScale}=useWindowDimensions(),tileWidth=creatorGridWidth(width,fontScale);
+ const copy=(key:Parameters<typeof creatorMixedText>[1])=>creatorMixedText(language,key);
  const ready=security.phase==="ready"&&security.owner===owner;
  const [shelf,setShelf]=useState<Shelf|null>(null);
  const [earlier,setEarlier]=useState(false);
@@ -34,7 +42,7 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft}:{owner:string;ope
   void readPrivateHoopCamDraftSummaries(owner,current).then(
    async drafts=>{
     if(!current())return;
-    setShelf({owner,drafts,unavailable:false});
+    setShelf({owner,drafts,unavailable:false,readAt:Date.now()});
     if(Platform.OS==="web")return;
     for(const draft of drafts){
      if(!current())break;
@@ -53,7 +61,7 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft}:{owner:string;ope
      finally{(player as ReturnType<typeof createVideoPlayer>|null)?.release();}
     }
    },
-   ()=>{if(current())setShelf({owner,drafts:[],unavailable:true});}
+   ()=>{if(current())setShelf({owner,drafts:[],unavailable:true,readAt:Date.now()});}
   );
   if(Platform.OS!=="web")void loadPrivateReelDraft(owner,current).then(draft=>{if(current()){setEarlier(Boolean(draft));setEarlierStatus("ready");}},()=>{if(current()){setEarlierStatus("failed");console.warn("An earlier Reel draft could not be checked.");}});
   else if(current())setEarlierStatus("ready");
@@ -77,25 +85,30 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft}:{owner:string;ope
  if(!ready)return null;
  const local=shelf?.owner===owner?shelf:null;
  return <View style={{gap:t.spacing.sm}}>
-  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Drafts</Text>
+  <BrandHeading size="section" accessibilityRole="header">{copy("drafts")}</BrandHeading>
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>
-   {earlier?<View style={{width:"30%"}}><Button secondary disabled={!openEarlierDraft} onPress={openEarlierDraft}>Earlier draft</Button></View>:null}
+   {<Pressable accessibilityRole="button" accessibilityLabel={copy("newDraft")} disabled={!onNewDraft||busy} accessibilityState={{disabled:!onNewDraft||busy}} onPress={onNewDraft} style={{width:tileWidth,aspectRatio:.73,borderRadius:16,borderStyle:"dashed",borderColor:t.accentText,borderWidth:1,justifyContent:"center",alignItems:"center",gap:6,padding:8,opacity:onNewDraft&&!busy?1:.55}}>
+    <Ionicons accessible={false} name="add" size={28} color={t.accentText}/><Text style={{color:t.foreground,...t.type.caption,textAlign:"center",fontWeight:"700"}}>{copy("newDraft")}</Text>
+   </Pressable>}
+   {earlier?<Pressable accessibilityRole="button" accessibilityLabel="Earlier draft" disabled={!openEarlierDraft} onPress={openEarlierDraft} style={{width:tileWidth,aspectRatio:.73,borderRadius:16,justifyContent:"center",alignItems:"center",backgroundColor:t.elevatedSurface,padding:8,gap:6}}><Ionicons accessible={false} name="film-outline" size={26} color={t.muted}/><Text style={{...t.type.caption,color:t.foreground,textAlign:"center"}}>Earlier draft</Text></Pressable>:null}
    {local?.drafts.map(draft=>{
      const seconds=draft.durationMs?Math.ceil(draft.durationMs/1000):null;
-     const label=draft.unavailable?"Unavailable":"Draft";
-     const duration=seconds===null?"":`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`;
-     return <View key={draft.id} style={{width:"30%",gap:t.spacing.xs}}>
+     const label=draft.unavailable?"Unavailable":copy("draft");
+     const duration=seconds===null?"":formatNativeNumber(language,Math.floor(seconds/60))+":"+formatNativeNumber(language,seconds%60,{minimumIntegerDigits:2,useGrouping:false});
+     const edited=draft.savedAtMs===null?"":formatNativeRelativeTime(language,draft.savedAtMs,local.readAt);
+     return <View key={draft.id} style={{width:tileWidth,gap:t.spacing.xs}}>
       <Pressable accessibilityRole="button" accessibilityLabel={draft.unavailable?"Unavailable video draft":`Open draft ${duration}`}
        disabled={busy||draft.unavailable===true} onPress={()=>router.push({pathname:"/account/highlight-camera",params:{draft:"1",draftId:draft.id,reelDraft:"1"}})}
-       style={{aspectRatio:0.73,padding:t.spacing.sm,justifyContent:"flex-end",backgroundColor:t.elevatedSurface,borderRadius:t.radius.card,overflow:"hidden"}}>
-       {covers[draft.id]?<Image source={covers[draft.id]} contentFit="cover" cachePolicy="none" style={{position:"absolute",top:0,left:0,width:"100%",height:"100%"}}/>:<View style={{flex:1,justifyContent:"center",alignItems:"center"}}><Ionicons name="film-outline" size={26} color={t.muted}/></View>}
-       <View style={{backgroundColor:t.surface,padding:t.spacing.xs,borderRadius:t.radius.control}}><Text numberOfLines={1} style={{color:t.foreground,...t.type.caption,fontWeight:"700"}}>{label}</Text>{duration?<Text style={{color:t.muted,...t.type.caption}}>{duration}</Text>:null}</View>
+       style={{aspectRatio:0.73,padding:t.spacing.sm,justifyContent:"flex-end",backgroundColor:t.elevatedSurface,borderRadius:16,overflow:"hidden"}}>
+       {covers[draft.id]?<Image alt="" source={covers[draft.id]} contentFit="cover" cachePolicy="none" style={{position:"absolute",top:0,left:0,width:"100%",height:"100%"}}/>:<View style={{flex:1,justifyContent:"center",alignItems:"center"}}><Ionicons name="film-outline" size={26} color={t.muted}/></View>}
+       <View style={{backgroundColor:t.surface,padding:t.spacing.xs,borderRadius:t.radius.control}}><Text numberOfLines={1} style={{color:t.foreground,...t.type.caption,fontWeight:"700"}}>{label}</Text>{edited?<Text style={{color:t.muted,...t.type.caption}}>{copy("edited")} {edited}</Text>:null}</View>
+       {duration?<View style={{position:"absolute",top:6,end:6,borderRadius:8,paddingHorizontal:5,paddingVertical:3,backgroundColor:"#111111"}}><Text style={{color:"#FFFFFF",...t.type.caption,fontWeight:"700"}}>{duration}</Text></View>:null}
       </Pressable>
-      <Button secondary disabled={busy} accessibilityLabel="Delete this draft" onPress={()=>confirmDelete(draft.id)}>Delete</Button>
+      <Button secondary disabled={busy} accessibilityLabel="Delete this draft" onPress={()=>confirmDelete(draft.id)}>{nativeFeatureText(language,"Delete")}</Button>
      </View>;
    })}
   </View>
-  {!earlier&&!local?.drafts.length?<Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.muted}}>{!local||earlierStatus==="pending"?"Opening saved drafts…":local.unavailable||earlierStatus==="failed"?"Saved drafts couldn’t be read.":"No drafts yet."}</Text>:null}
+  {!earlier&&!local?.drafts.length&&(!local||earlierStatus!=="ready"||local.unavailable)?<Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.muted}}>{!local||earlierStatus==="pending"?"Opening saved drafts…":local.unavailable||earlierStatus==="failed"?"Saved drafts couldn’t be read.":""}</Text>:null}
   {error?<Text accessibilityRole="alert" style={{...t.type.body,color:t.foreground}}>{error}</Text>:null}
  </View>;
 }

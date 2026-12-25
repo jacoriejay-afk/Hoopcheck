@@ -1,9 +1,14 @@
 import {useLayoutEffect,useEffect,useRef,useState} from "react";
-import {Platform,Pressable,View} from "react-native";
+import {Platform,Pressable,View,useWindowDimensions} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {Image} from "expo-image";
 import {useRouter} from "expo-router";
 import * as SecureStore from "expo-secure-store";
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {nativeFeatureText} from "../src/native/featureCopy";
+import {creatorMixedText,creatorGridWidth} from "../src/native/creatorMixedCopy";
+import {formatNativeNumber} from "../src/native/languageFormat";
+import {BrandHeading} from "./BrandHeading";
 import {AppText as Text} from "./AppText";
 import {awaitAbortable} from "../src/native/awaitAbortable";
 import {useEntryTheme} from "../src/theme";
@@ -26,6 +31,11 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
  owner:string|null;active:boolean;offline:boolean;canRead:boolean;canManage:boolean;pilot:boolean;onDetails:(id:string)=>void;
 }){
  const t=useEntryTheme(),router=useRouter();
+ const {language}=useNativeLanguage();
+ const {width,fontScale}=useWindowDimensions(),tileWidth=creatorGridWidth(width,fontScale);
+ const copy=(key:Parameters<typeof creatorMixedText>[1])=>creatorMixedText(language,key);
+ const [expandedFor,setExpandedFor]=useState<string|null>(null);
+ const expanded=Boolean(owner&&expandedFor===owner);
  const [cache,setCache]=useState<Shelf|null>(null),[shelf,setShelf]=useState<Shelf|null>(null);
  const [notice,setNotice]=useState(""),[refresh,setRefresh]=useState(0);
  const [settledScope,setSettledScope]=useState<string|null>(null);
@@ -105,22 +115,26 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
  },[owner,active,allowed,canManage,pilot,refresh,readScope]);
  const fresh=shelf?.owner===owner&&!offline;
  const visible=active&&owner?(fresh?shelf.rows:cache?.owner===owner?cache.rows:[]).filter(r=>offline||(r.status==="Published"?allowed:canManage)):[];
+ const trueEmpty=visible.length===0&&!offline&&(allowed||canManage)&&settledScope===readScope&&!notice;
  return <View style={{gap:t.spacing.sm}}>
-  <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Your Reels</Text>
-  {notice&&!offline&&(allowed||canManage)?<View style={{gap:t.spacing.xs}}><Text accessibilityRole="alert" style={{color:t.muted}}>{notice}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>Retry</Button></View>:null}
+  <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}>
+   <BrandHeading accessibilityRole="header" size="section">{copy("yourReels")}</BrandHeading>
+   {visible.length>6?<Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setExpandedFor(expanded?null:owner)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accentText,fontWeight:"700"}}>{copy(expanded?"less":"seeAll")}</Text></Pressable>:null}
+  </View>
+  {notice&&!offline&&(allowed||canManage)?<View style={{gap:t.spacing.xs}}><Text accessibilityRole="alert" style={{color:t.muted}}>{notice}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>{nativeFeatureText(language,"Try again")}</Button></View>:null}
   {active&&fresh&&canManage&&shelf.sources?.map(source=><Button key={source.id} secondary onPress={()=>onDetails(source.id)}>{"Submit to Reels · "+source.caption}</Button>)}
-  {visible.length===0?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{offline?"No saved Reel statuses.":!(allowed||canManage)?"Reel statuses are unavailable.":settledScope===readScope?"No Reels to show yet.":notice?"Reel statuses couldn’t be checked.":"Loading Reel statuses…"}</Text>:null}
+  {trueEmpty?<View style={{width:tileWidth,aspectRatio:.73,borderRadius:16,borderStyle:"dashed",borderWidth:1,borderColor:t.border,alignItems:"center",justifyContent:"center",gap:8,padding:9}}><Ionicons accessible={false} name="film-outline" color={t.muted} size={26}/><Text style={{...t.type.caption,color:t.foreground,textAlign:"center"}}>{copy("firstReel")}</Text></View>:visible.length===0?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{offline?"No saved Reel statuses.":!(allowed||canManage)?"Reel statuses are unavailable.":settledScope===readScope?"No Reels to show yet.":notice?"Reel statuses couldn’t be checked.":"Loading Reel statuses…"}</Text>:null}
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>
-   {visible.map(row=>{
+   {(expanded?visible:visible.slice(0,6)).map(row=>{
     const playback=fresh&&row.status==="Published"&&allowed;
     const inspect=fresh&&row.status!=="Published"&&canManage;
     const open=()=>{if(playback)router.push({pathname:"/reels",params:{post:row.id}});else if(inspect)onDetails(row.id);};
     return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.caption||"Reel, "+row.status} disabled={!playback&&!inspect} onPress={open}
-      style={{width:"30%",flexGrow:0,aspectRatio:0.73,overflow:"hidden",justifyContent:"flex-end",backgroundColor:t.elevatedSurface,borderRadius:t.radius.card}}>
-      {row.poster&&!offline&&(row.posterExpiresAt??0)>now?<Image source={{uri:row.poster}} contentFit="cover" cachePolicy="none" style={{position:"absolute",width:"100%",height:"100%"}}/>:
+      style={{width:tileWidth,flexGrow:0,aspectRatio:0.73,overflow:"hidden",justifyContent:"flex-end",backgroundColor:t.elevatedSurface,borderRadius:16}}>
+      {row.poster&&!offline&&(row.posterExpiresAt??0)>now?<Image alt="" source={{uri:row.poster}} contentFit="cover" cachePolicy="none" style={{position:"absolute",width:"100%",height:"100%"}}/>:
        <View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="film-outline" size={26} color={t.muted}/></View>}
       <View style={{backgroundColor:t.surface,padding:t.spacing.sm}}><Text style={{color:t.foreground,...t.type.caption,fontWeight:"700"}}>{row.status}</Text>
-       {typeof row.checks==="number"?<Text style={{color:t.muted,...t.type.caption}}>{row.checks} {row.checks===1?"Check":"Checks"}</Text>:null}</View>
+       {typeof row.checks==="number"?<Text style={{color:t.muted,...t.type.caption}}>{formatNativeNumber(language,row.checks)} {row.checks===1?"Check":"Checks"}</Text>:null}</View>
     </Pressable>;
    })}
   </View>
