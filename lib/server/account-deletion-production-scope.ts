@@ -337,8 +337,10 @@ const preserveBilling: Effect = async (lease, key) => {
         Number.isInteger(entry.retained) && (entry.retained as number) >= 0;
     }))
     throw fail("Billing retention proof is incomplete.");
-  if (proof.verified !== true || !streamKeys.every((stream) =>
-    ["preserved_reconciled", "empty_attested"].includes(String((proofStreams as Record<string, unknown>)[stream].status))))
+  if (proof.verified !== true || !streamKeys.every((stream) => {
+    const entry = (proofStreams as Record<string, unknown>)[stream] as Record<string, unknown>;
+    return ["preserved_reconciled", "empty_attested"].includes(String(entry.status));
+  }))
     throw fail("Billing inventory is not a verified lawful retention and provider reconciliation proof.");
   await assertFrozen(lease);
   return {confirmed: true as const, receipt: "lawful_billing_retention_proof_verified"};
