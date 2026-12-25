@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { publicRouteSnapshotVisible } from "../src/native/publicRouteRefresh.ts";
+import { visibleDirectoryDetail } from "../src/native/directoryDetailTransition.ts";
+const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+test("public snapshots are kept only for the exact same online active scope and successful read",()=>{
+  const s=JSON.stringify(["coach-a",1]);
+  assert.equal(publicRouteSnapshotVisible(s,s,true,false,false),true);
+  assert.equal(publicRouteSnapshotVisible(s,null,true,false,false),false);
+  assert.equal(publicRouteSnapshotVisible(s,JSON.stringify(["coach-b",1]),true,false,false),false);
+  assert.equal(publicRouteSnapshotVisible(s,JSON.stringify(["coach-a",2]),true,false,false),false);
+  assert.equal(publicRouteSnapshotVisible(s,s,false,false,false),false);
+  assert.equal(publicRouteSnapshotVisible(s,s,true,true,false),false);
+  assert.equal(publicRouteSnapshotVisible(s,s,true,false,true),false);
+});
+test("network retains verified anonymous list only on same scope refresh and fails closed",()=>{
+  const s=read("app/account/network.tsx");
+  assert.match(s,/publicRouteSnapshotVisible\(listScope,loadedScopeRef.current,focused,offline,false\)/);
+  assert.match(s,/const listScope = JSON.stringify\(\[kind, revision\]\)/);
+  assert.match(s,/loadedScopeRef.current=null;setLoadedScope\(null\);setRows\(\[\]\);setError\(true\)/);
+  assert.match(s,/if \(live && !controller.signal.aborted\)/);
+  assert.match(s,/data=\{listReady \? visible : \[\]\}/);
+  assert.match(s,/setDetail\(null\)/);
+  assert.match(s,/readPublicShowcase\(origin, kind, selectedId, controller.signal\)/);
+  assert.match(s,/canBrowsePlayers\(account.user.accountType\)/);
+});
+test("public coach shell stays mounted on same scope while dependent reads require current verification",()=>{
+  const s=read("app/coaches/[id].tsx");
+  assert.match(s,/loading&&!currentCoach\?<Skeleton profile/);
+  assert.match(s,/const coachReady=verifiedRead===requestScope&&focused&&!offline/);
+  assert.match(s,/setVerifiedRead\(requestScope\)/);
+  assert.match(s,/if\(!coachReady\|\|!coach\|\|offline\)/g);
+  assert.match(s,/sameReviewSession\(before.data.session,after.data.session\)/);
+  assert.match(s,/coachReady&&reviewReceiptScope===reviewScope\?reviewAccess:null/);
+  assert.match(s,/reviewScope=JSON.stringify\(\[requestScope,authRevision\]\)/);
+  assert.match(s,/team&&team.id===currentCoach.current_team_id/);
+  assert.ok(s.indexOf("Current team</Text>")<s.indexOf("Write a coach review"));
+});
+test("league families retain public exact-entity detail and avoid replacing rows with a full placeholder",()=>{
+  const men=read("app/leagues/[id].tsx"),women=read("app/womens/leagues/[id].tsx");
+  const row={id:"a"};
+  assert.equal(visibleDirectoryDetail("a",row),row);
+  assert.equal(visibleDirectoryDetail("b",row),null);
+  assert.equal(visibleDirectoryDetail("a",row,true),null);
+  assert.match(men,/loading && !currentLeague \? <Skeleton profile/);
+  assert.match(men,/receipt\?\.scope===scope/);
+  assert.match(men,/after.data.session\?\.access_token!==token/);
+  assert.match(women,/if \(resultsId.current!==id\)/);
+  assert.match(women,/data=\{visible && resultsId.current===id \? teams : \[\]\}/);
+  assert.match(women,/resultsId.current=undefined;setFailed\(true\);setLeague\(null\);setTeams\(\[\]\);setMore\(false\)/);
+  assert.match(women,/Promise.all\(\[/);
+});
