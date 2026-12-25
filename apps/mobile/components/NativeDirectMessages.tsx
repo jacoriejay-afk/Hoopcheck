@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,useCallback} from "react";
-import {KeyboardAvoidingView,Linking,Platform,Pressable,ScrollView,TextInput,View} from "react-native";
+import {BackHandler,KeyboardAvoidingView,Linking,Platform,Pressable,ScrollView,TextInput,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {useRouter} from "expo-router";
 import {randomUUID} from "expo-crypto";
@@ -51,6 +51,16 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
   void begin(peer);
  },[peer,online,active,selfPeer,begin]);
  useEffect(()=>{setSafety(null);setReason("");setNotice("");},[dm.selected]);
+ // Mirror the Sheet pattern: while a conversation is open, Android hardware
+ // back closes it to the inbox instead of popping the whole /messages route.
+ const closeThread=useRef(()=>{});
+ useEffect(()=>{closeThread.current=()=>{dm.choose("");};});
+ const threadOpen=Boolean(dm.thread);
+ useEffect(()=>{
+  if(!threadOpen||Platform.OS!=="android")return;
+  const listener=BackHandler.addEventListener("hardwareBackPress",()=>{closeThread.current();return true;});
+  return ()=>listener.remove();
+ },[threadOpen]);
  const line={color:theme.foreground},muted={color:theme.muted};
  const status=dmConversationStatus({self:!dm.thread&&selfPeer,online,offline,readOnly:dm.thread?.can_send===false,error:dm.error,notice,requestNotice:dm.requestNotice});
  function bubble(message:DirectMessage){const own=message.sender_id===owner;return <View key={message.id} style={{alignSelf:own?"flex-end":"flex-start",maxWidth:"90%",backgroundColor:own?theme.accentSurface:theme.surface,borderRadius:16,padding:12,gap:5}}>
