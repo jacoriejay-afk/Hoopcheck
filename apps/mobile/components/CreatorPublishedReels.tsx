@@ -3,7 +3,7 @@ import {Platform,Pressable,View,useWindowDimensions} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {Image} from "expo-image";
 import {useRouter} from "expo-router";
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../src/lib/scopedSecureStore";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {nativeFeatureText} from "../src/native/featureCopy";
 import {creatorMixedText,creatorGridWidth} from "../src/native/creatorMixedCopy";

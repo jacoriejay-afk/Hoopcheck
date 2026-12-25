@@ -9,22 +9,27 @@ function compile(path, imports, schedule = setTimeout) {
   return compiled.exports;
 }
 const membership = compile('../lib/membership-tier.ts', () => { throw new Error('Unexpected import'); });
+const reviewContext=compile('../lib/auth/apple-review-context.ts',()=>{throw Error('Unexpected import')});
+const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>{assert.equal(name,'../../auth/apple-review-context');return reviewContext});
+const mfaCore=compile('../lib/auth/mfa-core.ts',()=>{throw Error('Unexpected import')});
 const id = '11111111-1111-4111-8111-111111111111';
 function fixture(options = {}) {
   const calls = [];
-  const user = { id, email: 'private@example.test', user_metadata: { account_type: 'admin', isAdmin: true } };
+  const user = { id, email: 'private@example.test', email_confirmed_at:new Date().toISOString(), is_anonymous:false, user_metadata: { account_type: 'admin', isAdmin: true } };
   const db = {
     auth: { getUser: async token => { calls.push(['getUser', token]); if (options.authGate) await options.authGate(); return { data: { user }, error: options.authError ?? (options.invalid ? new Error('Rejected token') : null) }; } },
     from(table) { const chain = { select(columns) { calls.push(['select',table,columns]); return chain; }, eq(key,value) { calls.push(['eq',table,key,value]); return chain; }, async maybeSingle() {
       if (table === "profiles" && options.profileGate) await options.profileGate();
-      return { data: table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.postgrestError ?? (options.queryError ? new Error('private database error') : null) };
+      return { data: table === 'apple_billing_config' ? (options.reviewDbConfig||{enabled:true,environment:'Sandbox'}) : table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.postgrestError ?? (options.queryError ? new Error('private database error') : null) };
     } }; return chain; },
-    rpc: async name => { calls.push(['rpc',name]); return { data: options.role ?? null, error: options.roleError ? new Error('Role unavailable') : null }; },
+    rpc: async name => { calls.push(['rpc',name]); if(name==='confirm_active_account_session')return {data:options.activeReviewSession!==false,error:null}; return { data: options.role ?? null, error: options.roleError ? new Error('Role unavailable') : null }; },
   };
   const { GET } = compile('../app/api/mobile/bootstrap/route.ts', name => {
     if (name === 'next/server') return { NextResponse: { json: (body, init) => Response.json(body, init) } };
     if (name === '@supabase/supabase-js') return { createClient: (...args) => { calls.push(['client',...args]); return db; } };
     if (name === '../../../../lib/membership-tier') return membership;
+    if (name === '../../../../lib/auth/mfa-core') return mfaCore;
+    if (name === '../../../../lib/server/apple/review-admission') return reviewAdmission;
     if (name === '../../../../lib/ambassador/mobile-access') return { mobileWorkspaceAccess: async (_scoped, _bearer, _owner, profileRead, signal) => {
       calls.push(["workspace"]);
       if (options.verifySharedProfile) options.verifySharedProfile(await profileRead);
@@ -33,10 +38,10 @@ function fixture(options = {}) {
     } };
     throw new Error(`Unexpected import ${name}`);
   }, options.schedule);
-  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fixture.supabase.co';
+  process.env.NEXT_PUBLIC_SUPABASE_URL = options.database || 'https://fixture.supabase.co';
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'fixture-publishable';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'never-use-this-secret';
-  return { calls, get: authorization => GET(new Request('https://fixture.example/api/mobile/bootstrap', { headers: authorization ? { authorization } : {} })) };
+  return { calls, get: authorization => GET(new Request((options.api||'https://fixture.example')+'/api/mobile/bootstrap', { headers: authorization ? { authorization } : {} })) };
 }
 test('anonymous and malformed auth cannot start database reads', async () => {
   for (const header of [undefined, 'Basic fixture', 'Bearer token extra', 'Bearer ' + 'x'.repeat(16385)]) {
@@ -226,4 +231,35 @@ test("a hanging optional workspace cannot block verified membership or grant wor
   assert.equal(body.entitlements.tier, "pro");
   assert.deepEqual(body.workspaces, { owner: false, ambassador: false });
   assert.equal(signal.aborted, true);
+});
+
+test("isolated review bootstrap enforces genuine account admission and returns actual scoped projection",async()=>{
+  const now=Date.now(),api="https://review.example.test";
+  const config={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:id,
+    HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,
+    HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview"};
+  const previous=Object.fromEntries([...Object.keys(config),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
+  delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,config);
+  const fixtureOptions={database:reviewContext.REVIEW_SUPABASE_ORIGIN,api};
+  const claims={iss:reviewContext.REVIEW_SUPABASE_ORIGIN+"/auth/v1",sub:id,session_id:"22222222-2222-4222-8222-222222222222",
+    aud:"authenticated",role:"authenticated",is_anonymous:false,aal:"aal1",iat:Math.floor(now/1000)-1,exp:Math.floor(now/1000)+1000};
+  const token=(extra={})=>"Bearer head."+Buffer.from(JSON.stringify({...claims,...extra})).toString("base64url")+".signature";
+  try {
+    for(const bad of [token({iss:reviewContext.PRODUCTION_SUPABASE_ORIGIN+"/auth/v1"}),token({sub:"33333333-3333-4333-8333-333333333333"})]){
+      const f=fixture(fixtureOptions);assert.equal((await f.get(bad)).status,403);assert.deepEqual(f.calls,[]);
+    }
+    const stale=fixture({...fixtureOptions,activeReviewSession:false});assert.equal((await stale.get(token())).status,403);
+    assert.equal(stale.calls.some(c=>c[0]==="select"),false);
+    const staff=fixture({...fixtureOptions,role:"admin"});assert.equal((await staff.get(token())).status,403);
+    const wrongDb=fixture({...fixtureOptions,reviewDbConfig:{enabled:true,environment:"Production"}});assert.equal((await wrongDb.get(token())).status,403);
+    const wrongSource=fixture({...fixtureOptions,subscription:{plan:"premium",provider:"manual",status:"active"}});assert.equal((await wrongSource.get(token())).status,403);
+    const free=fixture(fixtureOptions);const freeResponse=await free.get(token());assert.equal(freeResponse.status,200);
+    assert.equal((await freeResponse.json()).entitlements.tier,"free");assert.equal(free.calls.some(c=>c[0]==="workspace"),false);
+    const pro=fixture({...fixtureOptions,subscription:{plan:"pro",provider:"apple",status:"active",current_period_end:new Date(now+3600000).toISOString()}});
+    const proResponse=await pro.get(token());assert.equal(proResponse.status,200);
+    const body=await proResponse.json();assert.equal(body.entitlements.tier,"pro");
+    assert.deepEqual(body.workspaces,{owner:false,ambassador:false});
+    assert.ok(pro.calls.some(c=>JSON.stringify(c)===JSON.stringify(["eq","membership_entitlements","user_id",id])));
+    assert.equal(pro.calls.some(c=>c[0]==="workspace"),false);
+  }finally{for(const[k,v]of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v;}
 });

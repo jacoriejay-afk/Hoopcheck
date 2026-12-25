@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../lib/scopedAsyncStorage";
 import { useEffect, useRef, useState } from "react";
 import { chatAppearanceKey, defaultChatAppearance, readChatAppearance, type ChatAppearance } from "./chatAppearance";
 

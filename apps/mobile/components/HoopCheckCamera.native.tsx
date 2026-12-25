@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import {HOOPCAM_HINT_CAPTURES,readHoopCamHintCount,recordHoopCamHintCapture} from "../src/native/hoopCamHintPolicy";
 import {hoopCamTighteningText} from "../../../lib/mobile-copy/hoopcam-tightening-copy";
 import { capturePermissionAction } from "../src/native/capturePermissionAction";

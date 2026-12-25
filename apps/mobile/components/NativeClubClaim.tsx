@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import {useEffect,useRef,useState} from "react";
 import {Platform} from "react-native";
 import {AppText as Text} from "./AppText";
@@ -27,7 +28,7 @@ export function NativeClubClaim({teamId,directory}:{teamId:string;directory:"men
   else if(account||security.owner!==eligibleOwner||security.phase!=="ready")setEligibleOwner(null);
  },[account,security.owner,security.phase,eligibleOwner]);
  const owner=security.owner;
- if(!ENABLED||Platform.OS==="web"||supabaseConfigurationError||security.phase!=="ready"||!owner||owner!==eligibleOwner||!uuid.test(teamId)||directory==="women"&&!SCOPED)return null;
+ if(nativeEnvironment().mode!=="ordinary"||!ENABLED||Platform.OS==="web"||supabaseConfigurationError||security.phase!=="ready"||!owner||owner!==eligibleOwner||!uuid.test(teamId)||directory==="women"&&!SCOPED)return null;
  return <ClaimPanel key={owner+":"+directory+":"+teamId} owner={owner} teamId={teamId} directory={directory}/>;
 }
 function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directory:"men"|"women"}){
@@ -71,6 +72,7 @@ function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directo
   finally{try{if(copy?.exists)copy.delete();}catch{/* app-created cache only */}if(epoch===generation.current){locked.current=false;if(alive.current)setBusy(false);}}
  }
  async function run(submit:boolean){
+  if(nativeEnvironment().mode!=="ordinary")return;
   if(!active||offline||locked.current||submit&&uncertain)return;
   const normalized=officialClaimEmail(email),chosen=evidence;
   if(submit&&(!normalized||!chosen)){setMessage("Official organization email and a valid supporting document are both required.");return;}
