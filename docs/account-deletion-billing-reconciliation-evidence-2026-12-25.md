@@ -54,20 +54,46 @@ gathering (each is independently fail-closed).
   or any error → unreconciled.
 - **Ambassador** — unchanged. The gatherer never touches it; the preserve
   function reconciles it internally against the internal ledger sums.
-- **Google Play** — **never reconciled by this wiring, deliberately.** There
-  is no Play developer account (organization creation is held for a D-U-N-S
-  number) and no Play credential exists anywhere, so no genuine provider
-  check is possible today. The gatherer performs the one verification that
-  IS possible — a local ledger recount of the seven Play inventory tables
-  against the inventory total — and still returns the stream unreconciled
+- **Google Play** — reconciled only through the genuine Play Developer API
+  client (added 2026-12-25, WS70), and **not exercisable today**: there is
+  no Play developer account (organization creation is held for a D-U-N-S
+  number) and no Play credential exists in any worker environment, so the
+  client is never built and the stream behaves exactly as it did before
+  the client existed. When configured, the client opens each of the
+  account's sealed purchase-token envelopes from
+  `public.play_purchase_claims` (the token vault's AES-256-GCM envelope,
+  opened server-side by a mirror of `lib/server/play/token-vault.ts` —
+  that module is Next server-only and the worker runs in plain Node; the
+  raw token never leaves the client), then reads
+  `purchases.subscriptionsv2` for the token and the `orders` resource for
+  its latest order, mirroring `lib/server/play/production-verification.ts`
+  (same RS256 JWT bearer exchange against
+  `https://oauth2.googleapis.com/token`, scope
+  `https://www.googleapis.com/auth/androidpublisher`, same strict
+  response handling). The payload's obfuscated external account id must
+  equal the claim's recorded `account_id`, and the license-test marker
+  must match the worker's bound environment (present for the isolated
+  project's test purchases, absent for production). A purchase is
+  terminal only when its state is `SUBSCRIPTION_STATE_EXPIRED` or
+  `SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED`, or
+  `SUBSCRIPTION_STATE_CANCELED` with every line-item expiry lapsed
+  (cancellation stops renewal but the entitlement runs to expiry), AND
+  its latest order is settled (`PROCESSED` / `CANCELED` / `REFUNDED` /
+  `PARTIALLY_REFUNDED`). Active, grace-period, on-hold, paused or pending
+  subscriptions, a `PENDING` order, an unknown state, an unsealable
+  envelope, an environment mismatch, or any provider error → unreconciled.
+  While unconfigured — and for accounts whose Play rows are non-purchase
+  bookkeeping only (intents, regions: no claimed purchase exists for
+  Google to verify) — the gatherer performs the one verification that IS
+  possible, the local ledger recount of the seven Play inventory tables
+  against the inventory total, and still returns the stream unreconciled
   (outcome `provider_unavailable` when the ledger is consistent,
-  `ledger_diverged` when it is not). No attestation is synthesized. The
-  candidate SQL already accepts Play evidence through the same
-  `p_reconciliation` contract (proven by rehearsal Case 7), so a future
-  genuine Play source needs no schema change — but until one exists, a
-  non-empty Play stream parks at step 5. That is the honest posture, not a
-  defect to be dressed up: in practice the Play stream is empty for every
-  account today because Play billing was never activated.
+  `ledger_diverged` when it is not). No attestation is synthesized under
+  any configuration. That is the honest posture, not a defect to be
+  dressed up: in practice the Play stream is empty for every account
+  today because Play billing was never activated, and the client cannot
+  be exercised until a Play developer account and a read-only service
+  account exist (the D-U-N-S gate).
 
 ## Credential homes
 
@@ -78,7 +104,7 @@ importing the module reads nothing.
 | --- | --- | --- |
 | Stripe | `STRIPE_SECRET_KEY` | Key mode must match the worker's bound project: production project → live key, isolated project → test key (via `lib/stripe-key-mode.ts`). A restricted `rk_` key with read access to subscriptions, invoices, charges, disputes suffices. |
 | Apple | `APPLE_IAP_ENABLED`, `APPLE_IAP_ENVIRONMENT`, `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID`, `APPLE_IAP_PRIVATE_KEY` | The existing App Store Server API configuration (same contract as `lib/server/apple/proofs.ts`). The private key must be stored as a plain PEM. |
-| Play | — | None exist. See above. |
+| Play | `HOOPCHECK_PLAY_SERVICE_ACCOUNT_EMAIL`, `HOOPCHECK_PLAY_SERVICE_ACCOUNT_PRIVATE_KEY`, `HOOPCHECK_PLAY_TOKEN_ENCRYPTION_KEY`, `HOOPCHECK_PLAY_TOKEN_INDEX_KEY` | The existing Play verification and token-vault contracts (`lib/server/play/production-verification.ts`, `lib/server/play/token-vault.ts`). Service-account email must be a `*.iam.gserviceaccount.com` address with read-only androidpublisher access; the private key a ≥2048-bit RSA PEM; the vault keys the distinct 64-hex encryption/index pair the claims were sealed under. Project binding decides the purchase environment exactly like Stripe: production project → production purchases, isolated project → license-test purchases. The package is the pinned `PLAY_PACKAGE` constant (`online.hoopcheck.app`), never env-supplied. **None of these exist in any environment today** — no Play developer account exists to issue them (D-U-N-S gate). |
 
 **Owner actions required before this wiring can evidence anything in a live
 environment** (none performed by the implementing change; secrets move only
@@ -95,17 +121,35 @@ session):
    (the F5 fixture workflow from PR #1820), extend its scope step to also run
    `scripts/test-account-deletion-billing-evidence.mjs` so the evidence
    contract suite runs in CI alongside the scope suite.
+3. Play (future — only once a Play developer account exists, which is held
+   for the D-U-N-S number): create a service account in that Play account
+   with read-only access to the androidpublisher API, add
+   `HOOPCHECK_PLAY_SERVICE_ACCOUNT_EMAIL` /
+   `HOOPCHECK_PLAY_SERVICE_ACCOUNT_PRIVATE_KEY` and the token-vault pair
+   `HOOPCHECK_PLAY_TOKEN_ENCRYPTION_KEY` /
+   `HOOPCHECK_PLAY_TOKEN_INDEX_KEY` to both `hoopcheck-privacy-*` GitHub
+   environments, and map the four names into the worker step env of
+   `.github/workflows/account-deletion-private-worker.yml`. Until then the
+   Play client is never built and a non-empty Play stream stays
+   unreconciled, exactly as before the client existed. No service account
+   or key is created by any code change — provisioning is an owner action
+   in the Play Console and Google Cloud, in the owner's hands only.
 
 ## Tests
 
-- `scripts/test-account-deletion-billing-evidence.mjs` — 11 cases against the
+- `scripts/test-account-deletion-billing-evidence.mjs` — 14 cases against the
   gatherer factory with provider doubles substituted only at the
   client-interface boundary (the production module has no test path):
   stripe reconciled / unreachable / non-terminal / open dispute / customer
   resolution chain; apple reconciled / unknown transaction / non-terminal /
-  environment mismatch; play consistent-vs-diverged ledger, never reconciled;
-  ambassador untouched; unconfigured providers short-circuit before any read;
-  mixed streams reconcile independently; the Supabase ledger reader's shapes
+  environment mismatch; play unconfigured (consistent-vs-diverged ledger,
+  never reconciled), play reconciled on fully terminal provider state with
+  a digest ref, play unreconciled on live / not-yet-lapsed / unknown /
+  unverifiable provider state and on a pending order, play with a
+  configured client but no claimed purchases keeping the fail-closed
+  recount outcome; ambassador untouched; unconfigured providers
+  short-circuit before any read; mixed streams reconcile independently;
+  the Supabase ledger reader's shapes (including the Play claims mapping)
   and fail-closed errors.
 - Rehearsal Case 7 (`supabase/candidates/tests/account-deletion-billing-retention-proof.test.mjs`)
   — the SQL contract end to end: full evidence incl. Play verifies all four

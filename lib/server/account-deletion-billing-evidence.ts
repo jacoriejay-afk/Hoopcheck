@@ -25,16 +25,19 @@
 //   as its evidence_ref.
 // - The ambassador stream is deliberately NOT gathered here: the preserve
 //   function reconciles it internally against the internal ledger sums.
-// - Google Play is deliberately NEVER reconciled here. There is no Play
-//   developer account (organization creation is held for a D-U-N-S number)
-//   and no Play credential exists anywhere, so no genuine provider check is
-//   possible today. The gatherer performs the one verification that IS
-//   possible — the local ledger recount against the inventory total — and
-//   still returns the stream unreconciled, with the outcome recorded as
-//   "provider_unavailable" (ledger consistent) or "ledger_diverged". A
-//   future genuine Play source can feed the same p_reconciliation contract
-//   without a schema change; until then a non-empty Play stream parks at
-//   step 5 by design, never by a synthesized attestation.
+// - Google Play reconciles only through the genuine Play Developer API
+//   client below (androidpublisher subscriptionsv2 + orders), and only
+//   when every claimed purchase for the account verifies terminal. There
+//   is no Play developer account today (organization creation is held for
+//   a D-U-N-S number) and no Play credential exists in any worker
+//   environment, so in practice that client is never built: the gatherer
+//   then performs the one verification that IS possible — the local
+//   ledger recount against the inventory total — and still returns the
+//   stream unreconciled, with the outcome recorded as
+//   "provider_unavailable" (ledger consistent) or "ledger_diverged".
+//   Evidence is never synthesized from the ledger under any
+//   configuration; a non-empty Play stream parks at step 5 until the
+//   genuine check can run, never by an attestation invented locally.
 //
 // Credential homes (read lazily from the worker's private runtime env at
 // each invocation; importing this module reads nothing and calls nothing):
@@ -53,12 +56,25 @@
 //   response envelope and both signed payloads are verified against the
 //   pinned Apple trust roots in lib/server/apple/certs before any status
 //   is believed.
-// - Play: none exist. See above.
-import {createHash, X509Certificate} from "node:crypto";
+// - Play: the Google Play Developer API service account and the
+//   purchase-token vault keys — HOOPCHECK_PLAY_SERVICE_ACCOUNT_EMAIL /
+//   HOOPCHECK_PLAY_SERVICE_ACCOUNT_PRIVATE_KEY (the existing Play
+//   verification contract, lib/server/play/production-verification.ts) and
+//   HOOPCHECK_PLAY_TOKEN_ENCRYPTION_KEY /
+//   HOOPCHECK_PLAY_TOKEN_INDEX_KEY (lib/server/play/token-vault.ts) —
+//   bound to the worker's project exactly like Stripe: the production
+//   project evidences production purchases, the isolated project
+//   license-test purchases. The package is the pinned PLAY_PACKAGE
+//   constant (lib/billing/play-products.ts), never env-supplied. None of
+//   these credentials exist in any environment today (no Play developer
+//   account — see above), so the client is never built and the stream
+//   behaves exactly as it did before the client existed.
+import {createDecipheriv, createHash, createHmac, createPrivateKey, sign, timingSafeEqual, X509Certificate} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {APPLE_APP_ID, APPLE_BUNDLE_ID} from "../billing/apple-products.ts";
+import {PLAY_PACKAGE} from "../billing/play-products.ts";
 import {getStripeKeyMode} from "../stripe-key-mode.ts";
 
 export type BillingStream = "stripe" | "apple" | "play" | "ambassador";
@@ -100,6 +116,33 @@ export interface AppleEvidenceClient {
   subscriptionStatus(originalTransactionId: string, ownerId: string): Promise<{status: number} | null>;
 }
 
+// One Play purchase claim from the local ledger: the sealed purchase-token
+// envelope and its keyed fingerprint (raw purchase tokens never reach the
+// database — lib/server/play/token-vault.ts). The production client opens
+// the envelope server-side; the raw token never leaves it.
+export interface PlayPurchaseClaim {
+  fingerprint: string;
+  credentialEnvelope: string;
+  credentialVersion: number;
+  environment: string;
+  accountId: string;
+}
+
+export interface PlayEvidenceClient {
+  readonly environment: string;
+  // Verified Play subscription state for one claimed purchase, bound to
+  // the exact account (the subscriptionsv2 payload's obfuscated external
+  // account id must equal the claim's recorded account id), or null when
+  // Google cannot verify it (unsealable credential, unknown token,
+  // identity mismatch, outage). state is the raw subscriptionState;
+  // expiryTime is the latest line-item expiry (RFC 3339) or null.
+  subscriptionState(claim: PlayPurchaseClaim, ownerId: string): Promise<{state: string; latestOrderId: string | null; expiryTime: string | null} | null>;
+  // Verified order state (PENDING / PROCESSED / CANCELED /
+  // PARTIALLY_REFUNDED / REFUNDED) for one order id, or null when it
+  // cannot be verified.
+  orderState(orderId: string): Promise<{state: string} | null>;
+}
+
 export interface BillingLedgerReader {
   // The account's Stripe linkage from the local ledger, or null on any
   // read failure. checkoutSessionIds covers trial-only accounts that never
@@ -112,11 +155,15 @@ export interface BillingLedgerReader {
   // null on any read failure. Used only for the local consistency check;
   // it can never reconcile the stream (see the header).
   playRowCount(ownerId: string): Promise<number | null>;
+  // The account's Play purchase claims (sealed token envelopes), or null
+  // on any read failure.
+  playLinks(ownerId: string): Promise<PlayPurchaseClaim[] | null>;
 }
 
 export interface BillingEvidenceDeps {
   stripeClient: StripeEvidenceClient | null;
   appleClient: AppleEvidenceClient | null;
+  playClient: PlayEvidenceClient | null;
   ledger: BillingLedgerReader;
 }
 
@@ -199,15 +246,62 @@ async function gatherApple(
   };
 }
 
+const TERMINAL_PLAY_ORDERS = new Set(["PROCESSED", "CANCELED", "REFUNDED", "PARTIALLY_REFUNDED"]);
+const NONTERMINAL_PLAY_SUBSCRIPTIONS = new Set([
+  "SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
+  "SUBSCRIPTION_STATE_ON_HOLD", "SUBSCRIPTION_STATE_PAUSED", "SUBSCRIPTION_STATE_PENDING",
+]);
+
 async function gatherPlay(
   deps: BillingEvidenceDeps, ownerId: string, total: number,
-): Promise<string> {
-  // No Play provider check exists (see header). The local ledger recount
-  // is the only verification possible; either way the stream stays
-  // unreconciled — the outcome string records which case held.
-  const count = await deps.ledger.playRowCount(ownerId).catch(() => null);
-  if (count === null) return "ledger_unavailable";
-  return count === total ? "provider_unavailable" : "ledger_diverged";
+): Promise<{status: "reconciled"; evidence_ref: string} | string> {
+  const client = deps.playClient ?? null;
+  if (!client) {
+    // No Play provider client is configured in this runtime (no Play
+    // developer account or credential exists — see the header). The local
+    // ledger recount is the only verification possible; either way the
+    // stream stays unreconciled — the outcome string records which case
+    // held. No attestation is synthesized from the ledger.
+    const count = await deps.ledger.playRowCount(ownerId).catch(() => null);
+    if (count === null) return "ledger_unavailable";
+    return count === total ? "provider_unavailable" : "ledger_diverged";
+  }
+  const links = await deps.ledger.playLinks(ownerId).catch(() => null);
+  if (!links) return "ledger_unavailable";
+  if (links.length === 0) {
+    // The stream's rows are non-purchase bookkeeping only (intents,
+    // regions): no claimed purchase exists for Google to verify, and the
+    // ledger alone is never evidence. Keep the fail-closed recount
+    // outcome rather than attesting from it.
+    const count = await deps.ledger.playRowCount(ownerId).catch(() => null);
+    if (count === null) return "ledger_unavailable";
+    return count === total ? "provider_unavailable" : "ledger_diverged";
+  }
+  if (links.some((link) => link.environment !== client.environment)) return "environment_mismatch";
+  const claims = [...new Map(links.map((link) => [link.fingerprint, link])).values()]
+    .sort((a, b) => (a.fingerprint < b.fingerprint ? -1 : 1));
+  const verified: Array<{fingerprint: string; state: string; expiryTime: string | null; orderId: string; orderState: string}> = [];
+  for (const claim of claims) {
+    const subscription = await client.subscriptionState(claim, ownerId).catch(() => null);
+    if (!subscription) return "transaction_unknown";
+    if (subscription.state === "SUBSCRIPTION_STATE_CANCELED") {
+      // Canceled stops renewal but the entitlement runs to expiry; only a
+      // lapsed expiry is terminal.
+      if (!subscription.expiryTime || !Number.isFinite(Date.parse(subscription.expiryTime)) || Date.parse(subscription.expiryTime) > Date.now())
+        return "subscription_not_terminal";
+    } else if (subscription.state !== "SUBSCRIPTION_STATE_EXPIRED" && subscription.state !== "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED") {
+      return NONTERMINAL_PLAY_SUBSCRIPTIONS.has(subscription.state) ? "subscription_not_terminal" : "transaction_unknown";
+    }
+    if (!subscription.latestOrderId) return "provider_incomplete";
+    const order = await client.orderState(subscription.latestOrderId).catch(() => null);
+    if (!order) return "provider_incomplete";
+    if (!TERMINAL_PLAY_ORDERS.has(order.state)) return "order_not_terminal";
+    verified.push({fingerprint: claim.fingerprint, state: subscription.state, expiryTime: subscription.expiryTime, orderId: subscription.latestOrderId, orderState: order.state});
+  }
+  return {
+    status: "reconciled",
+    evidence_ref: digestRef("play", {environment: client.environment, claims: verified}),
+  };
 }
 
 export function createBillingEvidenceGatherer(deps: BillingEvidenceDeps) {
@@ -232,7 +326,9 @@ export function createBillingEvidenceGatherer(deps: BillingEvidenceDeps) {
       else { reconciliation.apple = result; outcomes.apple = "reconciled"; }
     }
     if (totals.play > 0) {
-      outcomes.play = await gatherPlay(deps, ownerId, totals.play).catch(() => "ledger_unavailable");
+      const result = await gatherPlay(deps, ownerId, totals.play).catch(() => "provider_incomplete" as const);
+      if (typeof result === "string") outcomes.play = result;
+      else { reconciliation.play = result; outcomes.play = "reconciled"; }
     }
     if (totals.ambassador > 0) outcomes.ambassador = "internal_ledger";
     return {reconciliation, outcomes};
@@ -431,6 +527,177 @@ async function buildAppleClient(env: NodeJS.ProcessEnv): Promise<AppleEvidenceCl
   };
 }
 
+// ---------------------------------------------------------------------------
+// Google Play Developer API client (androidpublisher). Mirrors
+// lib/server/play/production-verification.ts — the same RS256 JWT bearer
+// exchange, the same subscriptionsv2 read, the same strict response
+// handling — and the token-vault open from lib/server/play/token-vault.ts,
+// re-implemented here because both modules are Next server-only and the
+// deletion worker runs in plain Node. Fail-closed throughout: any missing
+// or malformed credential, any unsealable envelope, any unverifiable
+// response resolves to null, which the gatherer records as unreconciled.
+// The client exists so the Play stream reconciles the day a Play
+// developer account and service account exist; until the env contract in
+// the header is provisioned it is simply never built.
+// ---------------------------------------------------------------------------
+
+const PLAY_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const PLAY_API_ORIGIN = "https://androidpublisher.googleapis.com";
+const PLAY_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
+const PLAY_MAX_BODY = 256 * 1024;
+
+const playRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+async function playReadJson(url: string, init: RequestInit): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(url, {...init, signal: controller.signal, redirect: "error", cache: "no-store"});
+    if (!response.ok || response.redirected || !response.body || Number(response.headers.get("content-length")) > PLAY_MAX_BODY)
+      throw new Error("Google Play evidence unavailable.");
+    const reader = response.body.getReader();
+    let size = 0;
+    const chunks: Uint8Array[] = [];
+    try {
+      for (;;) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > PLAY_MAX_BODY) { await reader.cancel(); throw new Error("Google Play evidence unavailable."); }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    return JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(bytes)) as unknown;
+  } finally { clearTimeout(timer); }
+}
+
+// Mirror of the token-vault open (lib/server/play/token-vault.ts): the
+// envelope is AES-256-GCM under the vault encryption key, AAD-bound to
+// package, scope, owner and fingerprint, and the opened token must
+// reproduce the keyed fingerprint under the index key. Any deviation
+// returns null — the claim is unverifiable, never guessed. The raw token
+// exists only inside the production client that opened it.
+function openPlayToken(
+  claim: PlayPurchaseClaim, ownerId: string, scope: string,
+  encryptionKey: Buffer, indexKey: Buffer,
+): string | null {
+  try {
+    if (claim.credentialVersion !== 1 || !/^[0-9a-f]{64}$/.test(claim.fingerprint) || claim.credentialEnvelope.length > 5600) return null;
+    const parts = claim.credentialEnvelope.split(".");
+    if (parts.length !== 4 || parts[0] !== "v1") return null;
+    const decode = (value: string): Buffer | null => {
+      if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
+      const data = Buffer.from(value, "base64url");
+      return data.toString("base64url") === value ? data : null;
+    };
+    const iv = decode(parts[1]), tag = decode(parts[2]), data = decode(parts[3]);
+    if (!iv || !tag || !data || iv.length !== 12 || tag.length !== 16 || data.length < 16 || data.length > 4096) return null;
+    const aad = Buffer.from(JSON.stringify(["hoopcheck-play-v1", PLAY_PACKAGE, scope, ownerId.toLowerCase(), claim.fingerprint]));
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey, iv);
+    decipher.setAAD(aad);
+    decipher.setAuthTag(tag);
+    const token = new TextDecoder("utf-8", {fatal: true}).decode(Buffer.concat([decipher.update(data), decipher.final()]));
+    if (!/^[A-Za-z0-9._~-]{16,4096}$/.test(token)) return null;
+    const fingerprint = createHmac("sha256", indexKey).update(JSON.stringify(["hoopcheck-play-index-v1", PLAY_PACKAGE, scope, token])).digest("hex");
+    if (!timingSafeEqual(Buffer.from(fingerprint, "hex"), Buffer.from(claim.fingerprint, "hex"))) return null;
+    return token;
+  } catch {
+    return null;
+  }
+}
+
+async function buildPlayClient(env: NodeJS.ProcessEnv): Promise<PlayEvidenceClient | null> {
+  // Deployment binding, exactly like the Stripe client: the worker's bound
+  // project decides which Play environment is genuine here (production
+  // project = production purchases, isolated project = license-test
+  // purchases). Any other binding is not evidence.
+  const ref = env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF;
+  const environment = ref === "ucbdceaieyenljcwlhnj" ? "production" : ref === "oibsppyngtbfaitlxlvl" ? "test" : null;
+  if (!environment) return null;
+  const email = env.HOOPCHECK_PLAY_SERVICE_ACCOUNT_EMAIL;
+  const pem = (env.HOOPCHECK_PLAY_SERVICE_ACCOUNT_PRIVATE_KEY || "").trim().replace(/\\n/g, "\n");
+  const encHex = env.HOOPCHECK_PLAY_TOKEN_ENCRYPTION_KEY || "", idxHex = env.HOOPCHECK_PLAY_TOKEN_INDEX_KEY || "";
+  if (!email || email.length > 254 || !/^[a-z0-9._-]+@[a-z0-9.-]+\.iam\.gserviceaccount\.com$/i.test(email)) return null;
+  if (!pem.startsWith("-----BEGIN PRIVATE KEY-----") || !pem.endsWith("-----END PRIVATE KEY-----")) return null;
+  if (!/^[0-9a-f]{64}$/i.test(encHex) || !/^[0-9a-f]{64}$/i.test(idxHex)) return null;
+  const encryptionKey = Buffer.from(encHex, "hex"), indexKey = Buffer.from(idxHex, "hex");
+  if (timingSafeEqual(encryptionKey, indexKey)) return null;
+  let privateKey: ReturnType<typeof createPrivateKey>;
+  try {
+    privateKey = createPrivateKey(pem);
+    if (privateKey.asymmetricKeyType !== "rsa" || (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) return null;
+  } catch { return null; }
+
+  async function accessToken(): Promise<string | null> {
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      if (!Number.isSafeInteger(now) || now <= 0) return null;
+      const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+      const input = b64({alg: "RS256", typ: "JWT"}) + "." + b64({iss: email, scope: PLAY_SCOPE, aud: PLAY_TOKEN_URL, iat: now, exp: now + 300});
+      const assertion = input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
+      const result = await playReadJson(PLAY_TOKEN_URL, {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: new URLSearchParams({grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion}).toString(),
+      });
+      if (!playRecord(result) || typeof result.access_token !== "string"
+        || !/^[A-Za-z0-9._~+\/-]{1,8192}={0,2}$/.test(result.access_token)
+        || typeof result.token_type !== "string" || result.token_type.toLowerCase() !== "bearer"
+        || typeof result.expires_in !== "number" || !Number.isSafeInteger(result.expires_in) || result.expires_in <= 0) return null;
+      return result.access_token;
+    } catch { return null; }
+  }
+
+  async function apiGet(path: string): Promise<unknown> {
+    const auth = await accessToken();
+    if (!auth) return null;
+    try {
+      return await playReadJson(PLAY_API_ORIGIN + path, {method: "GET", headers: {Authorization: "Bearer " + auth, Accept: "application/json"}});
+    } catch { return null; }
+  }
+
+  return {
+    environment,
+    async subscriptionState(claim, ownerId) {
+      try {
+        const token = openPlayToken(claim, ownerId, environment, encryptionKey, indexKey);
+        if (!token) return null;
+        const payload = await apiGet("/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/purchases/subscriptionsv2/tokens/" + encodeURIComponent(token));
+        if (!playRecord(payload) || payload.packageName !== PLAY_PACKAGE) return null;
+        // Identity binding, mirroring the shared classifier
+        // (lib/billing/play-subscription.ts): the payload's obfuscated
+        // external account id must equal the claim's recorded account id,
+        // and the license-test marker must match the bound environment
+        // (present in test, absent in production).
+        if (!playRecord(payload.externalAccountIdentifiers) || payload.externalAccountIdentifiers.obfuscatedExternalAccountId !== claim.accountId) return null;
+        if (environment === "production" ? Object.hasOwn(payload, "testPurchase") : !playRecord(payload.testPurchase)) return null;
+        if (typeof payload.subscriptionState !== "string" || !Array.isArray(payload.lineItems) || payload.lineItems.length < 1 || payload.lineItems.length > 50) return null;
+        let expiryTime: string | null = null;
+        for (const item of payload.lineItems) {
+          if (!playRecord(item) || typeof item.expiryTime !== "string" || !Number.isFinite(Date.parse(item.expiryTime))) return null;
+          if (expiryTime === null || Date.parse(item.expiryTime) > Date.parse(expiryTime)) expiryTime = item.expiryTime;
+        }
+        return {
+          state: payload.subscriptionState,
+          latestOrderId: typeof payload.latestOrderId === "string" && payload.latestOrderId.length > 0 ? payload.latestOrderId : null,
+          expiryTime,
+        };
+      } catch { return null; }
+    },
+    async orderState(orderId) {
+      try {
+        if (!/^[A-Za-z0-9._~-]{1,256}$/.test(orderId)) return null;
+        const payload = await apiGet("/androidpublisher/v3/applications/" + PLAY_PACKAGE + "/orders/" + encodeURIComponent(orderId));
+        if (!playRecord(payload) || payload.orderId !== orderId || typeof payload.state !== "string") return null;
+        return {state: payload.state};
+      } catch { return null; }
+    },
+  };
+}
+
 const PLAY_TABLES: Array<[table: string, column: string]> = [
   ["play_memberships", "user_id"],
   ["play_purchase_claims", "owner_id"],
@@ -480,6 +747,22 @@ export function createSupabaseBillingLedgerReader(admin: SupabaseClient): Billin
       }
       return total;
     },
+    async playLinks(ownerId) {
+      const result = await admin.from("play_purchase_claims")
+        .select("fingerprint,credential_envelope,credential_version,environment,account_id").eq("owner_id", ownerId).limit(101);
+      if (result.error || !Array.isArray(result.data) || result.data.length > 100) return null;
+      const links: PlayPurchaseClaim[] = [];
+      for (const row of result.data) {
+        const value = row as {fingerprint?: unknown; credential_envelope?: unknown; credential_version?: unknown; environment?: unknown; account_id?: unknown};
+        if (typeof value.fingerprint !== "string" || !/^[0-9a-f]{64}$/.test(value.fingerprint)
+          || typeof value.credential_envelope !== "string" || value.credential_envelope.length === 0
+          || value.credential_version !== 1
+          || typeof value.environment !== "string"
+          || typeof value.account_id !== "string" || !/^[0-9a-f]{64}$/.test(value.account_id)) return null;
+        links.push({fingerprint: value.fingerprint, credentialEnvelope: value.credential_envelope, credentialVersion: 1, environment: value.environment, accountId: value.account_id});
+      }
+      return links;
+    },
   };
 }
 
@@ -493,6 +776,7 @@ export async function gatherBillingReconciliation(
   const deps: BillingEvidenceDeps = {
     stripeClient: await buildStripeClient(process.env).catch(() => null),
     appleClient: await buildAppleClient(process.env).catch(() => null),
+    playClient: await buildPlayClient(process.env).catch(() => null),
     ledger: createSupabaseBillingLedgerReader(admin),
   };
   const {reconciliation} = await createBillingEvidenceGatherer(deps)(ownerId, totals);
