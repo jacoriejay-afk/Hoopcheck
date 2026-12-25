@@ -3,7 +3,7 @@ import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { GlassSurface } from "../components/GlassSurface";
 import { useEffect, useRef, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";

@@ -272,7 +272,10 @@ test('production bootstrap hook explicitly selects Expo fetch, retaining the fai
  const {readFile}=await import('node:fs/promises');
  const source=await readFile(new URL('../src/native/useNativeAccount.ts',import.meta.url),'utf8');
  assert.match(source,/import \{ fetch as accountFetch \} from "expo\/fetch"/);
- assert.match(source,/requestNativeAccount\(origin, token, controller\.signal, accountFetch, recordStage/);
+ assert.match(source,/guardedAccountFetch:typeof accountFetch=runtime\.review\?async/);
+ assert.match(source,/\}:accountFetch;/);
+ assert.match(source,/reviewCohortHeaders\(context,token,accountFetch/);
+ assert.match(source,/requestNativeAccount\(origin, token, controller\.signal, guardedAccountFetch, recordStage/);
  const canonical='https://sandbox.example/api/mobile/bootstrap';
  for(const [url,redirected,expected] of [[canonical,false,true],[canonical+'?unexpected=1',false,false],[canonical,true,false]]){
   const response=Response.json(input);Object.defineProperties(response,{url:{value:url},redirected:{value:redirected}});

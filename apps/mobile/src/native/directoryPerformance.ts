@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../lib/scopedAsyncStorage";
 import {Platform} from "react-native";
 import {supabase} from "../lib/supabase";
 import {createDirectoryHandoff,createDirectoryStore,type SavedDirectoryData} from "./directoryPerfStore";

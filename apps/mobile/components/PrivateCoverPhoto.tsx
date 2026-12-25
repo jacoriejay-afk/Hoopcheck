@@ -1,3 +1,4 @@
+import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
 import {useEffect,useRef,useState} from "react";
 import {Image,StyleSheet,Text,View} from "react-native";
 import {fetch as expoFetch} from "expo/fetch";
@@ -9,7 +10,7 @@ import {useEntryTheme} from "../src/theme";
 import {Button} from "../src/primitives";
 import {useActiveScreen} from "../src/native/useActiveScreen";
 
-const enabled=process.env.EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED==="true";
+const enabled=nativeEnvironment().mode==="ordinary"&&process.env.EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED==="true";
 export function PrivateCoverPhoto({owner,edit=false,visible=true,disabled=false,onDraft,onBusy,onSaved}:{owner:string;edit?:boolean;visible?:boolean;disabled?:boolean;onDraft?:(draft:boolean)=>void;onBusy?:(busy:boolean)=>void;onSaved?:()=>void}){
   const t=useEntryTheme(),active=useActiveScreen();
   const [saved,setSaved]=useState<{owner:string;uri:string|null}|null>(null),[draft,setDraft]=useState<CoverPhotoSource|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");

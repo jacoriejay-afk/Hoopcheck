@@ -41,7 +41,7 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, appearanceReady = true, appearanceError = "", now } = {}) {
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, appearanceReady = true, appearanceError = "", now, reviewContext = null } = {}) {
   const calls = { push: [], replace: [], reset: [], foregroundReturns: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   const stateListeners = new Set();
@@ -99,6 +99,8 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
     if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
     if (name.endsWith("/ArenaBrand")) return { ArenaBrand: "ArenaBrand" };
+    if (name.endsWith("/lib/runtimeEnvironment")) return { nativeEnvironment: () => ({mode:reviewContext?"apple-review":"ordinary",review:reviewContext}) };
+    if (name.endsWith("/auth/apple-review-context")) return compile("../../lib/auth/apple-review-context.ts",dependency=>{throw Error("Unexpected context dependency "+dependency)});
     if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
     if (name.endsWith("/AppleSignIn")) return { __esModule: true, default: "AppleSignIn" };
     if (name.endsWith("/native/startupWelcome")) return {StartupWelcomeContext:{Provider:"StartupWelcomeProvider"}};
@@ -141,7 +143,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/native/signup-membership")) return compile("src/native/signup-membership.ts", require);
     if (name.endsWith("/native/careerSignup")) return compile("src/native/careerSignup.ts", require);
     if (name.endsWith("/native/socialSignup")) return compile("src/native/socialSignup.ts", require);
-    if (name === "@react-native-async-storage/async-storage") return { __esModule: true, default: { getItem: async key => storage.get(key) ?? null, setItem: async (key, value) => { storage.set(key, value); }, removeItem: async key => { storage.delete(key); } } };
+    if (name === "../src/lib/scopedAsyncStorage") return { __esModule: true, default: { getItem: async key => storage.get(key) ?? null, setItem: async (key, value) => { storage.set(key, value); }, removeItem: async key => { storage.delete(key); } } };
     if (name === "react-native-gesture-handler") return { GestureHandlerRootView: "GestureHandlerRootView" };
     if (name === "@gorhom/bottom-sheet") return { BottomSheetModalProvider: "BottomSheetModalProvider" };
     if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => { calls.splashHold++; }, setOptions: () => {}, hideAsync: async () => { calls.splashHide++; } };
@@ -700,4 +702,17 @@ test("only a newly created email account sees the optional membership route; exa
     await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
     assert.deepEqual(f.calls.replace,expected?[expected]:[]);
   }
+});
+
+// The isolated password sign-in path must not invoke raw profile/production services.
+test("review password sign-in navigates to the guarded bootstrap only for its signed Test owner",async()=>{
+ const owner="11111111-1111-4111-8111-111111111111",session="22222222-2222-4222-8222-222222222222";
+ const issuer="https://oibsppyngtbfaitlxlvl.supabase.co/auth/v1",clock=Math.floor(Date.now()/1000);
+ const reviewContext={issuer};
+ const makeToken=(iss,sub=owner)=>"head."+Buffer.from(JSON.stringify({iss,sub,session_id:session,role:"authenticated",aud:"authenticated",is_anonymous:false,aal:"aal1",iat:clock-10,exp:clock+100})).toString("base64url")+".fixture";
+ for(const [token,expected] of [[makeToken(issuer),true],[makeToken("https://ucbdceaieyenljcwlhnj.supabase.co/auth/v1"),false],[makeToken(issuer,session),false]]){
+  let raw=0;const f=screen("app/sign-in.tsx",{state:["test@example.com","fixture-password"],reviewContext,supabase:{from:()=>{raw++;throw Error("raw profile prohibited")},auth:{signInWithPassword:async()=>({data:{user:{id:owner}},error:null}),getSession:async()=>({data:{session:{user:{id:owner},access_token:token}},error:null})}}});
+  await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
+  assert.equal(raw,0);assert.deepEqual(f.calls.replace,expected?["/dashboard"]:[]);assert.equal(f.calls.freshSignIns,expected?1:0);
+ }
 });
