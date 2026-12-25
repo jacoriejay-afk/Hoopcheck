@@ -60,6 +60,7 @@ async function verify(browser,theme,role){
    if(table==='get_public_follow_list'){assert.equal(req.method(),'POST');assert.deepEqual(req.postDataJSON(),{p_mode:'following',p_target_type:null,p_target_id:null,p_user_id:uid});return json([]);}
    if(table==='get_own_review_count'){assert.equal(role,'player');assert.equal(req.method(),'POST');assert.deepEqual(req.postDataJSON(),{p_expected_owner:uid});assert.equal(req.headers().authorization,'Bearer '+token);return json({owner_id:uid,count:3});}
   if(table==='get_follow_count'){assert.equal(role,'player','Only player accounts query follower counts');assert.equal(req.method(),'POST');const body=req.postDataJSON();assert.ok(body.p_target_id===uid||body.p_target_id===player,'Only own or verified visible player follower counts are permitted');assert.deepEqual(body,{p_target_type:'player',p_target_id:body.p_target_id});assert.equal(req.headers().authorization,'Bearer '+token);return json(body.p_target_id===uid?3:12);}
+   if(url.pathname==='/rest/v1/rpc/get_public_following_count'){assert.equal(role,'player');assert.equal(req.method(),'POST');assert.equal(req.headers().authorization,'Bearer '+token);const body=req.postDataJSON();assert.ok(body.p_user_id===player||body.p_user_id===uid);assert.deepEqual(body,{p_user_id:body.p_user_id});return json(body.p_user_id===player?7:1);}
    if(table==='reviews'){assert.equal(req.method(),'GET');assert.equal(url.searchParams.has('author_id'),false,'No raw review-author filters');return json([]);}
    if(['player_career_stops','team_roster_spots','get_public_player_profile','is_player_country_public','player_contact_requests'].includes(table))assert.notEqual(role,'fan','Fan must not query player research');
    if(table==='player_career_stops'){assert.equal(url.searchParams.get('team_id'),'eq.'+team);assert.equal(url.searchParams.get('is_public'),'eq.true');assert.equal(req.headers().authorization,'Bearer '+token);return json([{player_id:player,team_name:'Research Club',seasons:'2025–26',team_id:team,is_public:true},{player_id:hidden,team_name:'Research Club',seasons:'PRIVATE',team_id:team,is_public:false}]);}
@@ -82,7 +83,7 @@ async function verify(browser,theme,role){
    assert.equal(await page.getByRole('tab',{name:'Roster',exact:true}).count(),0);
    assert.equal(calls.filter(path=>/player_career_stops|team_roster_spots/.test(path)).length,0);
    await page.goto(base+'/players/'+player);await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
-   await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Professional player verified',{exact:true}).scrollIntoViewIfNeeded();await require('./compact-layout.cjs').capture(page,{path:`${output}/verification-${theme}.png`,fullPage:true});
+   assert.equal(await page.getByRole('tab',{name:'Overview',exact:true}).count(),0);await page.getByLabel('Verified player',{exact:true}).scrollIntoViewIfNeeded();await page.getByLabel('7 Following',{exact:true}).waitFor();await require('./compact-layout.cjs').capture(page,{path:`${output}/verification-${theme}.png`,fullPage:true});
   }
   const ownerIdentity=page.waitForResponse(response=>new URL(response.url()).pathname==='/rest/v1/profiles'&&response.request().method()==='GET'&&response.ok());
   await page.goto(base+'/account');await ownerIdentity;
@@ -90,7 +91,7 @@ async function verify(browser,theme,role){
   assert.equal(await page.getByText('Included',{exact:true}).count(),role==='fan'?1:0);
   if(role==='fan')assert.equal(calls.filter(path=>/player_career_stops|team_roster_spots|get_public_player_profile/.test(path)).length,0);
   await require('./compact-layout.cjs').capture(page,{path:`${output}/membership-${role}-${theme}.png`,fullPage:true});
-  if(role==='fan')assert.equal(calls.filter(path=>path.includes('/rest/v1/rpc/get_follow_count')).length,0);
+  if(role==='fan')assert.equal(calls.filter(path=>['/rest/v1/rpc/get_follow_count','/rest/v1/rpc/get_public_following_count'].includes(path)).length,0);
   assert.deepEqual(errors,[]);assert.equal(calls.filter(path=>path==='/rest/v1/profiles').length,1,'Only the exact owner-avatar lookup is allowed');
   console.log(`PASS ${theme} ${role}: retired roster absent, private profile denial, canonical verification, server membership preview`);
  }finally{await context.close();}
