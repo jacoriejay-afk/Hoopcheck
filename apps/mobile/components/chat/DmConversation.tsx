@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {KeyboardAvoidingView,Linking,Platform,Pressable,TextInput,View} from "react-native";
 import {FlashList,type FlashListRef} from "@shopify/flash-list";
@@ -56,6 +57,7 @@ function ScopedDmConversation({dm,owner,theme,client}:DmConversationProps){
  const stagedMessageId=useRef<string|null>(null);
  const sendingMedia=useRef(false),sendPlan=useRef<{id:string;body:string;replyToId:string|null;items:DmStagedMedia[];ledger:ReturnType<typeof createDmUploadLedger>}|null>(null);
  const [planLocked,setPlanLocked]=useState(false),[retryHeld,setRetryHeld]=useState(false);
+ useForegroundHomeResetProtection(Boolean(staged.length||mediaBusy||planLocked||retryHeld));
  const scopeAlive=useRef(true);
  useEffect(()=>{scopeAlive.current=true;return()=>{scopeAlive.current=false;};},[]);
  const conversationMedia=useMemo(()=>{
@@ -88,7 +90,7 @@ function ScopedDmConversation({dm,owner,theme,client}:DmConversationProps){
   try{
    await sendStagedDmMedia({client,api:mediaApi,conversationId:thread.id,senderId:owner,clientMessageId:plan.id,body:plan.body,items:plan.items,replyToId:plan.replyToId,ledger:plan.ledger});
    stagedMessageId.current=null;sendPlan.current=null;
-   if(scopeAlive.current){setPlanLocked(false);setRetryHeld(false);setStaged([]);dm.edit("");dm.setReplyTo(null);void dm.refresh();}
+   if(scopeAlive.current){setPlanLocked(false);setRetryHeld(false);setStaged([]);dm.clearDraftFor(thread.id,plan.body);dm.setReplyTo(null);void dm.refresh();}
   }catch(failure){
    if(scopeAlive.current){
     setRetryHeld(failure instanceof DmMediaUploadUnconfirmed||plan.ledger.uncertain());

@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import { accountDeletionText } from "../../../../lib/mobile-copy/account-deletion-copy";
 import { BrandHeading } from "../../components/BrandHeading";
 import { nativeDirection } from "../../src/native/languageCopy";
@@ -33,6 +34,7 @@ function DeletionForm({ owner }: { owner: string }) {
   const [mode, setMode] = useState<"as_soon_as_possible" | "after_30_days">("as_soon_as_possible");
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
+ useForegroundHomeResetProtection(busy);
   const [message, setMessage] = useState<"reauth"|"cancelled"|"recorded"|"unconfirmed"|null>(null);
   const [reference,setReference]=useState<string|null>(null);
   const submitting = useRef(false);

@@ -1,3 +1,5 @@
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
+import {useNativeThreadDraftAccess} from "../src/native/drafts";
 import {useEffect,useRef,useState,useCallback} from "react";
 import {BackHandler,Platform,Pressable,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
@@ -40,7 +42,9 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const theme=useEntryTheme(),router=useRouter();
  const legacy=useCallback((id:string)=>router.replace({pathname:"/messages",params:{thread:id}}),[router]);
  const onConfirmedSend=useCallback(()=>offerChatPushAfterFirstValue(owner),[owner]);
- const dm=useDirectMessages({client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy,v2:true,onConfirmedSend});
+ const nativeTextDrafts=useNativeThreadDraftAccess(owner);
+ const dm=useDirectMessages({nativeTextDrafts,client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy,v2:true,onConfirmedSend});
+ useForegroundHomeResetProtection(Boolean(dm.busy||dm.pending||dm.outboxEntries.length));
  useDmPresence(supabase,owner,active&&online);
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const [view,setView]=useState<SubView>("inbox");

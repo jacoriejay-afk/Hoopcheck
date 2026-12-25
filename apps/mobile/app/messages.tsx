@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {NativeDirectMessages,nativeBasicDmEnabled} from "../components/NativeDirectMessages";
 import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
@@ -183,6 +184,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   },[]);
   useEffect(()=>discardPendingMedia,[discardPendingMedia]);
   const [retryMedia,setRetryMedia]=useState<{owner:string;thread:string;preview?:string;attempted:boolean}|null>(null);
+ useForegroundHomeResetProtection(Boolean(sending||retryMedia||storyPhoto));
   const [messageActions,setMessageActions]=useState<{scope:string;id:string}|null>(null);
   const [settingsScope,setSettingsScope] = useState("");
   const [jumpVisible,setJumpVisible] = useState(false);

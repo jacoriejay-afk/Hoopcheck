@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode, type SetStateAction } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { supabase } from "../lib/supabase";
 import { createDraftStore, type DraftStorage } from "./draftStore";
@@ -17,7 +17,8 @@ export function NativeDraftProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Session identity only partitions drafts; this never grants feature access.
     const { data } = supabase.auth.onAuthStateChange((_event, session) => store.switchUser(session?.user.id ?? null));
-    return () => { data.subscription.unsubscribe(); store.switchUser(null); };
+    const app=Platform.OS==="web"?null:AppState.addEventListener("change",state=>{if(state==="inactive"||state==="background")void store.flush();});
+    return () => { app?.remove();data.subscription.unsubscribe(); store.switchUser(null); };
   }, [store]);
   return <Context.Provider value={store}>{children}</Context.Provider>;
 }
@@ -50,4 +51,11 @@ export function useNativeArenaFeedDraft(){
   if(!body.trim()||body.length>2000||store.read(uid,key).trim())return false;
   return store.write(uid,key,body);
  },[store]);
+}
+
+/** Only locally entered unsent text. No outbox entries, messages, or media. */
+export function useNativeThreadDraftAccess(owner:string){
+  const store=useContext(Context);
+  if(!store)throw new Error("Native draft provider is missing");
+  return useMemo(()=>({subscribe:store.subscribe,read:(id:string)=>store.read(owner,"private:dm:"+id),write:(id:string,body:string)=>store.write(owner,"private:dm:"+id,body)}),[store,owner]);
 }

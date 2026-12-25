@@ -1,3 +1,4 @@
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import {useState} from "react";
 import {Platform} from "react-native";
 import {HoopCheckCamera} from "../HoopCheckCamera";
@@ -12,6 +13,7 @@ import type {Photo} from "../../src/native/mediaTypes";
 export function ChatCameraPhoto({disabled,onPhoto}:{disabled:boolean;onPhoto:(photo:Photo)=>boolean}){
   const {language}=useNativeLanguage();
   const [open,setOpen]=useState(false);
+ useForegroundHomeResetProtection(open);
   if(!nativeCameraEnabled||Platform.OS==="web")return null;
   return <>
     <Button secondary disabled={disabled} onPress={()=>setOpen(true)}>{cameraEditorText(language,"takePhoto")}</Button>

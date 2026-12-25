@@ -49,7 +49,7 @@ test("Legacy Reels cannot read or mount raw storage video while the provider is 
   assert.match(route, /const requested=selection\.kind==="post"\?selection\.id:null;/);
   assert.match(route, /nativeCuratedReelsEnabled\s*\? <FeedScreen key=\{requested\?\?"catalog"\} initialReels requestedReel=\{requested\} \/>\s*:\s*<ReelsUnavailable \/>/,
     "Disabled rollout stays at an honest status-only destination without a media request");
-  assert.match(viewer, /linkedReelOrder\(eligibleCuratedReels\(state\.posts, hiddenIds, excludedAuthors, now\), requestedReel\)/,
+  assert.match(viewer, /linkedReelOrder\(eligibleCuratedReels\(state\.posts, hiddenIds, excludedAuthors, now\), requestedTarget\)/,
     "The requested Reel cannot bypass the already verified and owner-filtered catalog");
   assert.match(feed,/\["all","following","explore","saved","reels"\] as const\)\.map/);
 });
