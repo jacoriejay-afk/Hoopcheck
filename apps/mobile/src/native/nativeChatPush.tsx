@@ -3,7 +3,7 @@ import { Alert, AppState, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { randomUUID } from "expo-crypto";
-import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "expo-secure-store";
+import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "../lib/scopedSecureStore";
 import { supabase } from "../lib/supabase";
 import { useNetwork } from "./network";
 import {adminPushSupported,revokeAdminPushBeforeSignOut} from "./adminPushDevice";
@@ -12,7 +12,8 @@ import { verifiedAlertSession, withAlertDeadline } from "./notifications";
 import { createFirstValuePushGate, devicePushPreference } from "./firstValueChatPush";
 import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, isGenericChatPush, reconcileChatPush } from "./chatPushLifecycle";
 
-const accepted = process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
+import {nativeEnvironment} from "../lib/runtimeEnvironment";
+const accepted = nativeEnvironment().mode === "ordinary" && process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
   process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true";
 export const chatPushDeviceSettingsAvailable = accepted && (Platform.OS === "ios" || Platform.OS === "android");
 const firstValueKey = "hoopcheck.chat-push.first-value.v1";
@@ -52,7 +53,7 @@ export function subscribeChatPushRefresh(refresh: (owner: string) => void) {
 }
 
 export async function revokeNativeChatPushBeforeSignOut() {
-  if (Platform.OS === "web") return undefined;
+  if (nativeEnvironment().mode !== "ordinary" || Platform.OS === "web") return undefined;
   const resume = suspendRegistration?.();
   if(adminPushSupported)await revokeAdminPushBeforeSignOut();
   if (!accepted) return resume;

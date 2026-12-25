@@ -3,7 +3,7 @@ import {Platform,Pressable,View} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {Image} from "expo-image";
 import {useRouter} from "expo-router";
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../src/lib/scopedSecureStore";
 import {AppText as Text} from "./AppText";
 import {awaitAbortable} from "../src/native/awaitAbortable";
 import {useEntryTheme} from "../src/theme";

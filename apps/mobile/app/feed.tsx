@@ -1,3 +1,4 @@
+import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
 import { scopedReadDeadline } from "../src/native/scopedReadDeadline";
 import { suspendForegroundHomeReset } from "../src/native/foregroundReturn";
 import { fetch as attachmentFetch } from "expo/fetch";
@@ -64,7 +65,7 @@ import {createPublicationRecoveryGate, matchesRecoveredTextDraft, type ReservedT
 import {feedRecoveryStatus,feedRecoveryText} from "../../../lib/mobile-copy/feed-recovery-copy";
 import { CommunityWordmark } from "../components/BrandLockup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { Keyboard, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, Platform, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -797,7 +798,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const checkRows=orderCommentThreads(checkPost&&comments.owner===uid?comments.values[checkPost]?.rows.filter(row=>!blockedCreators.ids.includes(row.author_id))??[]:[]);
   const commentMedia=useCommentAttachments(checkPost?scope+":"+checkPost:"",
     checkRows.map(row=>row.id),commentAttachmentsEnabled&&focused&&Boolean(checkPost),async(mode,ids,signal)=>{
-      if(!checkPost||signal.aborted)throw new Error();
+      if(nativeEnvironment().mode!=="ordinary"||!checkPost||signal.aborted)throw new Error();
       const bearer=await token();
       if(signal.aborted)throw new Error();
       const url=commentAttachmentUrl(origin,mode);

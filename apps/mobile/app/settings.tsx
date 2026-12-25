@@ -23,7 +23,7 @@ import { GlassAppearancePicker } from "../components/glass-appearance-picker";
 import { BottomBarSetting } from "../components/bottom-bar-setting";
 import { AlternateIcons } from "../components/AlternateIcons";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { accountPickerKey } from "../../../lib/auth/remembered-accounts";
 import { loadSwitchEmails, settleSwitchPicker, type SwitchPicker } from "../src/native/accountSwitchPicker";
 import { rememberSwitchEmail } from "../src/native/recoveryEmail";

@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../lib/scopedAsyncStorage";
 import {createPublicCacheWrites} from "./publicCacheWrites";
 
 const prefix = "hoopcheck:public-cache:v1:";
