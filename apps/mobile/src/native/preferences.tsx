@@ -20,6 +20,9 @@ export function DevicePreferences({ children }: { children: ReactNode }) {
       const next = restorePreferences(await readWithDeadline(() => AsyncStorage.getItem(key)));
       if (current !== generation.current) return;
       writer.current = createPreferenceWriter(next, value => AsyncStorage.setItem(key, JSON.stringify(value)));
+      // Publish the restored appearance before exposing preference readiness.
+      setThemePreference(next.theme);
+      setGlassPreference(next.glass ?? "system");
       setPreferences(next); setReady(true);
     } catch {
       if (current === generation.current) setRestoreError("Couldn’t restore device settings. Your saved security settings have not been changed.");
@@ -29,13 +32,15 @@ export function DevicePreferences({ children }: { children: ReactNode }) {
     void retryRestore();
     return () => { generation.current++; writer.current = null; };
   }, [retryRestore]);
-  useEffect(() => { if (ready) setThemePreference(preferences.theme); }, [ready, preferences.theme]);
-  useEffect(() => { if (ready) setGlassPreference(preferences.glass ?? "system"); }, [ready, preferences.glass]);
   async function update(value: Partial<Preferences>) {
     if (!writer.current) throw new Error("Device preferences are not ready");
     const currentWriter = writer.current;
     const next = await currentWriter.update(value);
-    if (writer.current === currentWriter) setPreferences(next);
+    if (writer.current === currentWriter) {
+      setThemePreference(next.theme);
+      setGlassPreference(next.glass ?? "system");
+      setPreferences(next);
+    }
   }
   return <Context.Provider value={{ preferences, ready, restoreError, retryRestore, update }}>{children}</Context.Provider>;
 }

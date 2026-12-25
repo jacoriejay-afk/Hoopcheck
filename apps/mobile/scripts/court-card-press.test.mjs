@@ -65,7 +65,8 @@ test("card overlay uses the shared duration without affecting the single touch t
   assert.equal(layer.accessibilityElementsHidden, true);
   assert.equal(layer.style[0].position, "absolute");
   assert.equal(layer.style[1].borderRadius, 12);
-  assert.ok(layer.style[1].opacity > 0);
+  assert.equal(layer.style[1].opacity,.10);
+  assert.equal(layer.style[1].borderCurve,"continuous");
   assert.equal(layer.style[2].transitionProperty, "opacity");
   assert.equal(layer.style[2].transitionDuration, "90ms");
   assert.deepEqual(feedback, [], "a press-in does not send haptics");

@@ -42,6 +42,12 @@ export function nativeStatusBarStyle(_pathname:string,darkTheme:boolean):"light"
   return darkTheme?"light":"dark";
 }
 export const chromeMaximumWidth=638;
+export const chromeHorizontalInset=12;
+
+/** Match the iOS glass header and dock even with asymmetric landscape safe areas. */
+export function iosChromeGutter(left: number, right: number) {
+  return Math.max(chromeHorizontalInset,left,right);
+}
 
 /** Native detail headers stay in flow so the passport and directory actions remain visible. */
 export function usesFloatingDetailHeader(_route: string, _platform: string) {

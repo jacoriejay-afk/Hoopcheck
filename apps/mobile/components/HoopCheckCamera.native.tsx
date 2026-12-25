@@ -1,3 +1,6 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {HOOPCAM_HINT_CAPTURES,readHoopCamHintCount,recordHoopCamHintCapture} from "../src/native/hoopCamHintPolicy";
+import {hoopCamTighteningText} from "../../../lib/mobile-copy/hoopcam-tightening-copy";
 import { capturePermissionAction } from "../src/native/capturePermissionAction";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy";
 import { useMotionSetting } from "../src/motion/Provider";
@@ -25,7 +28,7 @@ import { createCameraRecordingLease, nativeCameraCaptureGate, type NativeCameraO
 import { createFramePreview } from "../src/native/framePreview";
 import { pinchZoom, touchDistance, isDoubleTap, isGallerySwipe } from "../src/native/hoopCamGestures";
 
-type Props = { onClose:()=>void; onCapture:(capture:NativeCapture)=>boolean; videoOnly?:boolean; photoOnly?:boolean; verification?:boolean;onOpenGallery?:()=>Promise<void>;onOpenDrafts?:()=>void };
+type Props = { onClose:()=>void; onCapture:(capture:NativeCapture)=>boolean; videoOnly?:boolean; photoOnly?:boolean; verification?:boolean;onOpenGallery?:()=>Promise<void>;onOpenDrafts?:()=>void;hintOwner?:string };
 function CameraControl({label,onPress,disabled=false,selected=false}:{label:string;onPress:()=>void;disabled?:boolean;selected?:boolean}) {
   return <Pressable accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress}
     style={({pressed})=>({minHeight:44,paddingHorizontal:16,justifyContent:"center",borderRadius:22,
@@ -74,7 +77,7 @@ function createCameraInteractionLock(){
  let locked=false;
  return {isLocked:()=>locked,lock:()=>{locked=true;},unlock:()=>{locked=false;}};
 }
-export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=false,verification=false,onOpenGallery,onOpenDrafts}:Props) {
+export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=false,verification=false,onOpenGallery,onOpenDrafts,hintOwner}:Props) {
   const haptic=useHaptics();
   const reduceCameraMotion=useMotionSetting();
   const {height}=useWindowDimensions();
@@ -102,6 +105,12 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   const [zoom,setZoom] = useState(0);
   const [timer,setTimer] = useState(0);
   const [audio,setAudio] = useState(false);
+  const [moreOpen,setMoreOpen]=useState(false);
+  const [hintRead,setHintRead]=useState<{owner:string;count:number}|null>(null);
+  useEffect(()=>{if(!combined||!hintOwner)return;let active=true;void readHoopCamHintCount(AsyncStorage,hintOwner).then(count=>{if(active)setHintRead({owner:hintOwner,count});});return()=>{active=false;};},[combined,hintOwner]);
+  const showHint=!!hintOwner&&hintRead?.owner===hintOwner&&hintRead.count<HOOPCAM_HINT_CAPTURES;
+  function markCapture(){if(combined&&hintOwner)void recordHoopCamHintCapture(AsyncStorage,hintOwner);}
+
   const [ready,setReady] = useState(false);
   const [previewRevision,setPreviewRevision]=useState(0),[previewFailed,setPreviewFailed]=useState(false);
   const [suspended,setSuspended]=useState(()=>AppState.currentState!=="active");
@@ -199,7 +208,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
         resumePreview();return;
       }
       if(state!=="background"&&state!=="inactive")return;
-      cancelZoom();needsPreviewRecovery.current=true;setSuspended(true);setReady(false);setTorch(false);
+      cancelZoom();needsPreviewRecovery.current=true;setSuspended(true);setReady(false);setTorch(false);setMoreOpen(false);
       if(shutter.current.pending&&!recordingLease.current){
         shutter.current.pending=false;setPendingVideo(false);returnToPhoto();
       }
@@ -252,7 +261,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       if(!raw||!isCameraCacheFile(raw)||!stillCurrent())throw Error("Photo capture was interrupted.");
       const photo=await preparePhoto(picture);prepared=photo.uri;
       if(stillCurrent())accepted=captureRef.current({kind:"photo",photo});
-      if(accepted)alive.current=false;
+      if(accepted){markCapture();alive.current=false;}
       else if(alive.current&&!closing.current)setMessage(ct("captureRetry"));
     }catch{if(alive.current&&!closing.current)setMessage(ct("photoFailed"));}
     finally {
@@ -269,13 +278,13 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   }
   function photo() {
     if(!alive.current||closing.current||AppState.currentState!=="active"||captureLock.current.isLocked()||!ready||!cameraCycle.current.canCapture(previewRevision)||!camera.current)return;
-    cancelZoom();feedback();captureLock.current.lock();setBusy(true);setMessage(timer?seconds("photoCountdown",timer):ct("capturingPhoto"));
+    cancelZoom();feedback();captureLock.current.lock();setBusy(true);setMessage(timer?seconds("photoCountdown",timer):"");setMoreOpen(false);
     if(timer){
       let remaining=timer;
       const tick=()=>{
         delay.current=null;
         if(!alive.current||!captureLock.current.isLocked())return;
-        if(remaining<=0){setMessage(ct("capturingPhoto"));void take();return;}
+        if(remaining<=0){setMessage("");void take();return;}
         setMessage(seconds("photoCountdown",remaining));
         remaining--;
         delay.current=setTimeout(tick,1000);
@@ -292,7 +301,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     if(!operation){setMessage(ct("captureRetry"));return false;}
     videoOperation.current=operation;
     cancelZoom();feedback();captureLock.current.lock();held.current=fromHold;interrupted.current=false;recordingStalled.current=false;
-    setBusy(true);setStopping(false);setRecording(true);setMessage("");
+    setBusy(true);setStopping(false);setRecording(true);setMessage("");setMoreOpen(false);
     const lease=createCameraRecordingLease(()=>{if(camera.current===view)view.stopRecording();},()=>{
       if(recordingLease.current!==lease)return;
       // A watchdog is not proof native settled. Keep the lease, old view,
@@ -314,7 +323,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
       if(!raw||!alive.current||closing.current||interrupted.current||!operation.canAdopt()||AppState.currentState!=="active"||camera.current!==view||recordingLease.current!==lease)throw Error("Recording was interrupted.");
       const video=prepareCameraVideo(raw);
       accepted=captureRef.current({kind:"video",video});
-      if(accepted)alive.current=false;
+      if(accepted){markCapture();alive.current=false;}
       else if(alive.current)setMessage(ct("captureRetry"));
     }catch{if(alive.current&&!closing.current&&recordingLease.current===lease)setMessage(ct("videoFailed"));}
     finally{
@@ -418,25 +427,40 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
         <CameraControl label={ct("closeCamera")} onPress={cancel}/>
         {message?<Text accessibilityLiveRegion="polite" style={{color:"#fff"}}>{message}</Text>:null}
       </ScrollView></SafeAreaView>:<>
-        {!galleryPicking&&(!suspended||keepSuspendedView)?<CameraView key={previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={nativeMode} flash={facing==="back"&&mode==="picture"&&!recording&&!torch?flash:"off"} enableTorch={!suspended&&!verification&&facing==="back"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} onCameraReady={()=>{if(alive.current&&!needsPreviewRecovery.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewFailed(false);if(combined&&mode==="video"&&shutter.current.pending){const gesture=shutter.current;gesture.pending=false;setPendingVideo(false);if(gesture.down||gesture.locked){const started=startVideo(!gesture.locked,true);void started.then(success=>{if(success===false&&alive.current&&!closing.current){gesture.locked=false;setRecordLocked(false);returnToPhoto();}});}else returnToPhoto();}}}} onMountError={()=>{if(alive.current&&!needsPreviewRecovery.current&&cameraCycle.current.fail(previewRevision)){if(shutter.current.pending){shutter.current.pending=false;shutter.current.locked=false;setPendingVideo(false);setRecordLocked(false);returnToPhoto();}setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />:null}
+        {!galleryPicking&&(!suspended||keepSuspendedView)?<CameraView key={previewRevision} ref={camera} style={StyleSheet.absoluteFill} facing={facing} mode={nativeMode} animateShutter={!reduceCameraMotion} flash={facing==="back"&&mode==="picture"&&!recording&&!torch?flash:"off"} enableTorch={!suspended&&!verification&&facing==="back"&&torch} zoom={zoom} mute={!audio||!microphone?.granted} onCameraReady={()=>{if(alive.current&&!needsPreviewRecovery.current&&cameraCycle.current.ready(previewRevision)){setReady(true);setPreviewFailed(false);if(combined&&mode==="video"&&shutter.current.pending){const gesture=shutter.current;gesture.pending=false;setPendingVideo(false);if(gesture.down||gesture.locked){const started=startVideo(!gesture.locked,true);void started.then(success=>{if(success===false&&alive.current&&!closing.current){gesture.locked=false;setRecordLocked(false);returnToPhoto();}});}else returnToPhoto();}}}} onMountError={()=>{if(alive.current&&!needsPreviewRecovery.current&&cameraCycle.current.fail(previewRevision)){if(shutter.current.pending){shutter.current.pending=false;shutter.current.locked=false;setPendingVideo(false);setRecordLocked(false);returnToPhoto();}setReady(false);setPreviewFailed(true);setMessage(ct("cameraPreviewFailed"));}}} />:null}
         {!verification?<View testID="hoopcam-gesture-surface" style={StyleSheet.absoluteFill} onStartShouldSetResponder={()=>!captureLock.current.isLocked()} onMoveShouldSetResponder={()=>!captureLock.current.isLocked()} onResponderGrant={beginGesture} onResponderMove={moveGesture} onResponderRelease={endGesture} onResponderTerminate={()=>{cancelZoom();gesture.current.lastTap=0;gesture.current.multi=true;}}/>:null}
         <SafeAreaView pointerEvents="box-none" style={{flex:1,justifyContent:"space-between"}}>
           <Animated.View pointerEvents="box-none" entering={!reduceCameraMotion&&Platform.OS==="ios"?cameraChromeEntrance:undefined} style={{flexDirection:"row",direction:nativeDirection(language),alignItems:"center",justifyContent:"space-between",padding:shortViewport?6:12,gap:6}}>
             <IconControl name="close" label={ct("closeCamera")} onPress={()=>{feedback();cancel();}}/>
             <GlassSurface navigation darkChrome solid={verification} style={{borderRadius:22,paddingHorizontal:15,paddingVertical:8,flexShrink:1}}><Text accessibilityRole="header" style={{color:"#fff",fontSize:verification?17:20,fontFamily:verification?tokens.type.ui.fontFamily:"HoopCheckDisplay",textAlign:"center"}}>{verification?socialAccessText(language,"verification"):"HoopCam"}</Text></GlassSurface>
-            <IconControl name="camera-reverse-outline" label={ct("flipCamera")} onPress={()=>{feedback();flip();}} disabled={busy}/>
+            {combined?<View style={{width:48}}/>:<IconControl name="camera-reverse-outline" label={ct("flipCamera")} onPress={()=>{feedback();flip();}} disabled={busy}/>}
           </Animated.View>
           <View pointerEvents="box-none" style={{alignSelf:shortViewport?"center":"flex-end",maxWidth:"100%",paddingHorizontal:12}}><GlassSurface navigation darkChrome solid={verification} style={{borderRadius:30,padding:4,gap:shortViewport?4:6,flexDirection:shortViewport?"row":"column",flexWrap:shortViewport?"wrap":"nowrap",justifyContent:"center",direction:nativeDirection(language)}}>
-            <IconControl name="remove" label={ct("zoomOut")} onPress={()=>{cancelZoom();feedback();setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10));}} disabled={busy||zoom===0}/>
+            {combined?<><IconControl name={flash==="off"?"flash-off-outline":"flash-outline"} label={ct(flash==="off"?"flashOff":flash==="auto"?"flashAuto":"flashOn")} onPress={()=>{feedback();setTorch(false);setFlash(f=>f==="off"?"on":f==="on"?"auto":"off");}} disabled={!ready||busy||facing==="front"} selected={flash!=="off"}/>
+            <IconControl name="camera-reverse-outline" label={ct("flipCamera")} onPress={()=>{feedback();flip();}} disabled={busy}/>
+            <IconControl name="ellipsis-horizontal" label={hoopCamTighteningText(language,"more")} onPress={()=>{feedback();setMoreOpen(previous=>!previous);}} disabled={busy||pendingVideo||audioPending} selected={moreOpen}/>
+            {moreOpen?<View style={{gap:4,flexDirection:shortViewport?"row":"column",flexWrap:"wrap"}}>
+              <IconControl name="timer-outline" label={timer?seconds("timerSeconds",timer):ct("timerOff")} onPress={()=>{feedback();setTimer(t=>t===0?3:t===3?10:0);}} disabled={busy} selected={timer>0}/>
+              <IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy||pendingVideo||audioPending} selected={audio}/>
+              {facing==="back"?<IconControl name={torch?"flashlight":"flashlight-outline"} label={ct(torch?"torchOn":"torchOff")} onPress={()=>{if(!ready||captureLock.current.isLocked()||AppState.currentState!=="active")return;feedback();setFlash("off");setTorch(v=>!v);}} disabled={!ready||busy} selected={torch}/>:null}
+            </View>:null}</>:<>            <IconControl name="remove" label={ct("zoomOut")} onPress={()=>{cancelZoom();feedback();setZoom(z=>Math.max(0,Math.round((z-.1)*10)/10));}} disabled={busy||zoom===0}/>
             <IconControl name="add" label={ct("zoomIn")} onPress={()=>{cancelZoom();feedback();setZoom(z=>Math.min(1,Math.round((z+.1)*10)/10));}} disabled={busy||zoom===1}/>
             {!verification&&facing==="back"?<IconControl name={torch?"flashlight":"flashlight-outline"} label={ct(torch?"torchOn":"torchOff")} onPress={()=>{if(!ready||captureLock.current.isLocked()||AppState.currentState!=="active")return;feedback();setFlash("off");setTorch(v=>!v);}} disabled={!ready||busy} selected={torch}/>:null}
             {mode==="picture"?<>
               <IconControl name={flash==="off"?"flash-off-outline":"flash-outline"} label={ct(flash==="off"?"flashOff":flash==="auto"?"flashAuto":"flashOn")} onPress={()=>{feedback();setTorch(false);setFlash(f=>f==="off"?"on":f==="on"?"auto":"off");}} disabled={!ready||busy||facing==="front"} selected={flash!=="off"}/>
               <IconControl name="timer-outline" label={timer?seconds("timerSeconds",timer):ct("timerOff")} onPress={()=>{feedback();setTimer(t=>t===0?3:t===3?10:0);}} disabled={busy} selected={timer>0}/>
             </>:null}{!photoOnly?<IconControl name={audio?"mic-outline":"mic-off-outline"} label={ct(audio?"audioOn":"audioOff")} onPress={()=>{feedback();void toggleAudio();}} disabled={busy||pendingVideo||audioPending} selected={audio}/>:null}
+</>}
           </GlassSurface></View>
           <View pointerEvents="box-none" style={{alignItems:"center",gap:shortViewport?5:12,paddingHorizontal:16,paddingBottom:shortViewport?6:16}}>
-            {combined&&!busy&&!pendingVideo?<Text style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:8,paddingVertical:4}}>{nativeFeatureText(language,"Tap for photo · Hold for video · Slide right to lock")}</Text>:null}
+            {combined&&showHint&&!busy&&!pendingVideo?<Text style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:8,paddingVertical:4}}>{nativeFeatureText(language,"Tap for photo · Hold for video · Slide right to lock")}</Text>:null}
+            {combined?<View style={{flexDirection:"row",gap:4}}>
+              {/* Expo Camera exposes a normalized zoom fraction, not physical focal lengths. */}
+              {([0,.15,.30] as const).map((stop,index)=>{
+                const selected=Math.abs(zoom-stop)<.005,disabled=!ready||busy||pendingVideo||audioPending;
+                return <Pressable key={stop} accessibilityRole="button" accessibilityLabel={index===0?hoopCamTighteningText(language,"zoomReset"):ct("zoomIn")+" · "+index} accessibilityState={{selected,disabled}} disabled={disabled} onPress={()=>{if(!ready||AppState.currentState!=="active"||captureLock.current.isLocked()||audioRequest.current||closing.current||shutter.current.pending)return;cancelZoom();feedback();setZoom(stop);}} style={{minWidth:48,minHeight:44,borderRadius:22,backgroundColor:selected?"#FFFFFFE8":"#1010109C",alignItems:"center",justifyContent:"center",opacity:disabled?.45:1}}><View accessible={false} style={{width:7+index*4,height:7+index*4,borderRadius:8,backgroundColor:selected?"#121212":"#fff"}}/></Pressable>;
+              })}
+            </View>:null}
             <View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:shortViewport?4:8}}>
             <View style={{flexDirection:"row",width:96,justifyContent:"flex-end"}}>
             {combined&&onOpenDrafts?<IconControl name="folder-open-outline" label={ct("resumeDraft")} disabled={busy||pendingVideo} onPress={onOpenDrafts}/>:null}
@@ -453,7 +477,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
              onTouchCancel={()=>endShutter(true)}
              onPress={()=>{if(pressWasHold.current)return;if(recordingLease.current){stop();return;}if(shutter.current.pending&&shutter.current.locked){endShutter(true);return;}if(combined||mode==="picture")photo();else void startVideo();}}
              onLongPress={!photoOnly?()=>{if(!recordingLease.current){pressWasHold.current=true;if(combined)startCombinedVideo();else if(mode==="video")void startVideo(true);}}:undefined}
-             delayLongPress={180} onPressOut={()=>endShutter()} style={({pressed})=>({width:shutterSize,height:shutterSize,borderRadius:shutterSize/2,borderWidth:5,borderColor:recording?"transparent":"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:pressed?.94:1}]})}>
+             delayLongPress={180} onPressOut={()=>endShutter()} style={({pressed})=>({width:shutterSize,height:shutterSize,borderRadius:shutterSize/2,borderWidth:5,borderColor:recording?"transparent":"#fff",backgroundColor:"#0006",opacity:!ready?.5:1,alignItems:"center",justifyContent:"center",transform:[{scale:(pressed&&mode==="video"&&!combined)?.94:1}]})}>
               {recording?<RecordingRing size={shutterSize} stopping={stopping}/>:null}
               <View style={{width:recording?30:shutterSize-20,height:recording?30:shutterSize-20,borderRadius:recording?7:(shutterSize-20)/2,backgroundColor:recording||pendingVideo||!combined&&mode==="video"?tokens.brand.orange:"#fff"}}/>
             </Pressable><View accessible={false} pointerEvents="none" style={{width:96,alignItems:"flex-start",paddingLeft:12}}>{combined&&(recording||pendingVideo)?<Ionicons name={recordLocked?"lock-closed-outline":"lock-open-outline"} color={recordLocked?tokens.brand.orange:"#fff"} size={23}/>:null}</View></View>

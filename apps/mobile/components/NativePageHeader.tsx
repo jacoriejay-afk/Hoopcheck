@@ -2,7 +2,7 @@ import { memo, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { chromeMaximumWidth } from "../src/native/secondaryChrome";
+import { chromeMaximumWidth, iosChromeGutter } from "../src/native/secondaryChrome";
 import { BrandHeading } from "./BrandHeading";
 import { BrandLogo } from "./BrandLogo";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -27,8 +27,9 @@ export const NativePageHeader = memo(function NativePageHeader({ title, onBack, 
   const insets = useSafeAreaInsets();
   const navigation = theme.courtside.navigation;
   const ink = theme.chrome.ink;
+  const iosGutter = Platform.OS==="ios" ? iosChromeGutter(insets.left,insets.right) : undefined;
   return <View testID="native-page-header" pointerEvents={overlay ? "box-none" : undefined} style={{ paddingTop: insets.top + theme.spacing.xs, paddingBottom: theme.spacing.xs,
-    paddingLeft: Math.max(theme.spacing.sm, insets.left), paddingRight: Math.max(theme.spacing.sm, insets.right), backgroundColor: overlay || Platform.OS==="ios" ? "transparent" : theme.background }}>
+    paddingLeft: iosGutter ?? Math.max(theme.spacing.sm, insets.left), paddingRight: iosGutter ?? Math.max(theme.spacing.sm, insets.right), backgroundColor: overlay || Platform.OS==="ios" ? "transparent" : theme.background }}>
     {overlay ? <View pointerEvents="none" accessible={false} style={{position:"absolute",top:0,left:0,right:0,height:insets.top,backgroundColor: theme.background}}/> : null}
     <View testID="native-page-header-backdrop" style={{width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center",borderRadius:24,backgroundColor:Platform.OS==="ios"?"transparent":theme.background}}>
     <GlassSurface navigation branded fixedBackdrop clearChrome edgeTracer={active?"header":false} solid={Platform.OS==="android"} style={{ minHeight: theme.touch.prominent, width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center",...(Platform.OS==="android"?{borderWidth:0,borderRadius:0}:{borderRadius:24}),

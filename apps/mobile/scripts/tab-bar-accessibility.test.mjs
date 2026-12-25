@@ -1,11 +1,11 @@
 import {createFeedDockRetapBus} from "../src/native/feedTabRetap.ts";
 import {tipOffFinish} from "../src/native/tipOffPalette.ts";
 import {hoopCamDockState} from "../src/native/hoopCamDockState.ts";
-import {chromeMaximumWidth} from "../src/native/secondaryChrome.ts";
+import {chromeMaximumWidth,iosChromeGutter} from "../src/native/secondaryChrome.ts";
 import {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap} from "../src/native/mainDock.ts";
 import {effectiveDockLayout} from "../src/native/main-dock-preference.ts";
 import {nativeDirection} from "../src/native/languageCopy.ts";
-import {chromeReflectionColors,courtChrome,courtChromeOpacity} from "../src/native/courtChrome.ts";
+import {chromeReflectionColors,courtChrome,courtChromeOpacity,legacyClearChromeFloor} from "../src/native/courtChrome.ts";
 import {messagingCopy} from "../../../lib/mobile-copy/messaging-copy.ts";
 import {nativeNavigationText} from "../src/native/navigationCopy.ts";
 import assert from 'node:assert/strict';
@@ -52,8 +52,8 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/highlightExport': {highlightRendererAvailable:()=>renderer},
     '../src/native/privateVideoCapture': {privateCaptureAllowed:(_p,role,os,enabled,_flags,paid)=>Boolean(role)&&os!=="web"&&enabled&&paid},
     '../src/native/nativeChromeVisibility': {useIsNativeChromeHidden:()=>hidden},
-    '../src/native/secondaryChrome': {chromeMaximumWidth},
-    '../src/native/courtChrome': {chromeReflectionColors,courtChrome,courtChromeOpacity},
+    '../src/native/secondaryChrome': {chromeMaximumWidth,iosChromeGutter},
+    '../src/native/courtChrome': {chromeReflectionColors,courtChrome,courtChromeOpacity,legacyClearChromeFloor},
     'expo-blur': { BlurView: 'BlurView' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     'expo-glass-effect': { GlassView: 'GlassView', isGlassEffectAPIAvailable: () => supportedGlass, isLiquidGlassAvailable: () => supportedGlass },
@@ -87,7 +87,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
       cancelAnimation: () => {}, withSpring: value => { animations.push(["spring",value]);return value; }, withTiming: value => { animations.push(["timing",value]);return value; }, withSequence: (...values) => values[values.length - 1],
     },
     '../src/motion/Provider': { useMotionSetting: () => reduceMotion },
-    '../src/motion/config': { motion: { shortFade: 0, spring: {} } },
+    '../src/motion/config': { motion: { shortFade: 0, spring: {},tabIconPress:.97,dockHoldScale:.94 } },
     '../src/native/feedTabRetap': {feedDockRetap},
     '../src/native/haptics': { useHaptics: () => value => feedback.push(value) },
     '../src/theme': { useEntryTheme: () => ({ courtside: { navigation: { radius: 24, height: 56, iconSize: 24, safeBottom: 9, tabHeight: 52, indicatorHeight: 2, horizontalInset: 9, tabPadding: 5, tabGap: 2 } }, spacing: {lg:16,xs:4}, radius: {control:10}, glass: {navigationRadius:24,blurIntensity:55,material:finish}, navigationShadow: {shadowOpacity:.09}, mode: 'light', finish: tipOffFinish(false,platform), chrome: { gradient: ['#FFFAF1','#ECE4D8'], ink: '#171410', quiet: '#5D554A', border: '#B1A797', selected: 'rgba(72,49,32,0.08)' }, surface: '#fff', background: '#fff', border: '#ddd', muted: '#333', foreground: '#000', accent: '#f60', button: '#f60', onButton: '#000', accentSurface: '#fee', glassFill: 'rgba(255,255,255,.6)', glassBorder: '#eee', dark: false, type: { ui: { fontFamily: 'System' }, navigationLabel: {fontSize:11,lineHeight:15} } }) },
@@ -247,6 +247,7 @@ test("supported iOS uses adaptive Liquid Glass over an actual floating backdrop 
       assert.equal(dock.props.style.opacity,undefined);
       assert.equal(dock.findAllByProps({testID:"web-dock-backdrop"}).length,0);
       assert.equal(glass.length,reduceTransparency?0:2);
+      assert.equal(dock.findAllByProps({testID:"legacy-ios-clear-chrome-floor"}).length,0,"Native and opaque accessibility material must not gain a face wash");
       if(!reduceTransparency){
         assert.ok(glass.every(view=>view.props.glassEffectStyle==="regular"));
         const rims=dock.findAllByType("LinearGradient");
@@ -281,6 +282,14 @@ test("iOS can explicitly choose tinted or solid; older iOS still uses blur", asy
       assert.equal(views.length,entry.native,entry.finish);
       assert.equal(tree.root.findAllByType("BlurView").length,entry.blur,entry.finish);
       if(entry.style)assert.ok(views.every(view=>view.props.glassEffectStyle===entry.style));
+      const floors=tree.root.findAllByProps({testID:"legacy-ios-clear-chrome-floor"});
+      assert.equal(floors.length,entry.blur);
+      for(const floor of floors){
+        assert.equal(floor.props.pointerEvents,"none");
+        assert.equal(floor.props.accessible,false);
+        assert.equal(floor.props.importantForAccessibility,"no-hide-descendants");
+        assert.equal(floor.props.style[1].backgroundColor,legacyClearChromeFloor("#FFFAF1",false));
+      }
       if(entry.finish==="solid"){
         const wrapper=tree.root.findAllByType("View").find(node=>node.props.testID==="court-bottom-chrome");
         assert.notEqual(wrapper.props.style[0].backgroundColor,"transparent");
@@ -303,7 +312,7 @@ test("iOS press compresses and springs back without delaying navigation or alter
       await act(async()=>tab.props.onPress());
       assert.deepEqual(navigations,["/search"]);
       assert.deepEqual(feedback,["tab"]);
-      assert.deepEqual(animations,platform==="ios"&&!reduceMotion?[["timing",.92],["spring",1]]:[]);
+      assert.deepEqual(animations,platform==="ios"&&!reduceMotion?[["timing",.97],["spring",1]]:[]);
       assert.equal(tree.root.findAllByType("GlassView").length,platform==="ios"?2:0);
     }finally{await act(async()=>tree.unmount());}
   }
@@ -336,7 +345,7 @@ test("Quick Court has one extra hold response only during non-reduced iOS touch"
   try{const tab=tree.root.findAllByType("Pressable").find(node=>node.props.testID==="orange-dock-home");
    await act(async()=>tab.props.onPressIn());await act(async()=>tab.props.onLongPress({}));await act(async()=>tab.props.onPressOut());
    assert.deepEqual(navigations,[]);assert.ok(tree.root.findByType("Sheet"));
-   assert.deepEqual(animations,reduced?[]:[["timing",.92],["timing",.86],["spring",1]]);
+   assert.deepEqual(animations,reduced?[]:[["timing",.97],["timing",.94],["spring",1]]);
   }finally{await act(async()=>tree.unmount());}
  }
 });
