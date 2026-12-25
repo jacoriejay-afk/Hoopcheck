@@ -127,7 +127,8 @@ the following happen, isolated first:
    `HOOPCHECK_DM_MEDIA_SCAN_ENABLED=true`,
    `NEXT_PUBLIC_SUPABASE_URL` + `HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL`
    (isolated), `HOOPCHECK_DM_MEDIA_SCAN_DB_URL` (direct Postgres URL for
-   `db.oibsppyngtbfaitlxlvl.supabase.co`), `SUPABASE_SERVICE_ROLE_KEY`
+   `db.oibsppyngtbfaitlxlvl.supabase.co`, user `hoopcheck_dm_scan_login` —
+   the restricted scanner login, migration 20261225090000), `SUPABASE_SERVICE_ROLE_KEY`
    (isolated project's key, storage reads), `OPENAI_API_KEY`.
 3. Seed one attachment of each kind in isolated (photo, silent video,
    video with audio, voice) through the real send path; run the worker
