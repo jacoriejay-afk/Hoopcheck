@@ -11,6 +11,8 @@ on:
       - 'scripts/test-private-chat-push-worker.mjs'
       - '.github/workflows/private-chat-push-fixture.yml'
       - '.github/workflows/private-chat-push-worker.yml'
+      - 'supabase/migrations/20261222110300_private_chat_push_foundation.sql'
+      - 'supabase/migrations/20261222110400_private_chat_push_expo_receipts.sql'
 permissions:
   contents: read
 jobs:

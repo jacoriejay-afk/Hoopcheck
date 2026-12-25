@@ -22,6 +22,17 @@ const policy="SELECT enabled,scope_version,download_ttl::text,retry_delay::text,
 const owner="11111111-1111-4111-8111-111111111111";
 const id="aaaaaaaa-aaaa-4aaa-8aaa-000000000099";
 const format=async db=>(await db.query(policy)).rows[0];
+// The V9 cutover statements live in exactly one reviewed artifact; this
+// rehearsal executes that artifact section by section at the points where
+// the statements were formerly inline, so the rehearsal proves the
+// artifact itself, not a copy. Only the artifact's transaction wrapper
+// lines (BEGIN;/COMMIT;/SET LOCAL) are stripped per section.
+const cutoverRaw=readFileSync(fileURLToPath(new URL("supabase/candidates/hoopfeed_comment_attachment_v9_cutover_review_only.sql",root)),"utf8");
+const cutoverParts=cutoverRaw.split(/^-- ==== CUTOVER SECTION \d+:.*$/m);
+assert.equal(cutoverParts.length,4,"cutover artifact must carry exactly three sections");
+const stripTx=text=>text.split("\n")
+ .filter(line=>!/^\s*(BEGIN;|COMMIT;|SET LOCAL .*;)\s*$/.test(line)).join("\n");
+const cutoverSection=n=>stripTx(n===1?cutoverParts[0]+cutoverParts[1]:cutoverParts[n]);
 
 test("v9 routes from real v5 with older ready artifacts preserved and no dormant dependencies",async()=>{
  const db=new PGlite();
@@ -99,7 +110,7 @@ test("v9 routes from real v5 with older ready artifacts preserved and no dormant
   await db.exec("SELECT set_config('request.jwt.claims','{\"role\":\"service_role\"}',false);");
   assert.equal(await testWorker(),"disabled");
   await db.exec("SET ROLE service_role");await assert.rejects(testWorker(),/permission denied/);await db.exec("RESET ROLE;");
-  await db.exec("GRANT EXECUTE ON FUNCTION public.account_export_job_v9(text,uuid,bigint,text) TO authenticated;");
+  await db.exec(cutoverSection(1));
   const call=(action,id,idx=0,scope="owned-records-v9-comment-media")=>db.query("SELECT public.account_export_job_v9($1,$2,$3,$4) AS value",[action,id,idx,scope]).then(r=>r.rows[0].value);
   await jwt(owner);
   assert.equal((await db.query("SELECT public.account_export_job('download',$1) AS value",[job])).rows[0].value.scope,"owned-records-v5-comment-checks");
@@ -112,7 +123,10 @@ test("v9 routes from real v5 with older ready artifacts preserved and no dormant
   await assert.rejects(call("status",job),/Export disabled/);
   await jwt(owner);
   // Execute cancel only at the end of the old-lane sequence, below.
-  await db.exec("RESET ROLE; UPDATE hoopcheck_export_private.policy SET max_attempts=2; UPDATE hoopcheck_export_private.comment_v9_worker_policy SET enabled=true; UPDATE hoopcheck_export_private.inline_comment_policy SET enabled=true,accepted_scope='owned-records-v9-comment-media',max_objects=200;");
+  // max_attempts=2 is a fixture-only retry tweak of the main policy; the
+  // lane admission policies come from cutover section 2 of the artifact.
+  await db.exec("RESET ROLE; UPDATE hoopcheck_export_private.policy SET max_attempts=2;");
+  await db.exec(cutoverSection(2));
   await jwt(owner);
   assert.equal((await call("request",id)).id,job);
   assert.equal((await call("status",job)).scope,"owned-records-v5-comment-checks");
@@ -125,11 +139,8 @@ test("v9 routes from real v5 with older ready artifacts preserved and no dormant
   await db.exec("RESET ROLE;");
   await jwt(owner);
   await assert.rejects(call("request",id),/Export disabled/,"new jobs fail closed before signed and legacy media proof");
-  await db.exec(`RESET ROLE;
-   UPDATE hoopcheck_export_private.comment_v9_legacy_media_policy SET enabled=true;
-   UPDATE hoopcheck_export_private.media_policy SET enabled=true,max_objects=100,max_file_bytes=1000000;
-   UPDATE hoopcheck_export_private.comment_v9_release_policy SET enabled=true,signed_transport_accepted=true,client_compatibility_accepted=true;
-   GRANT EXECUTE ON FUNCTION public.account_export_inline_comment_manifest(uuid,uuid),public.account_export_inline_comment_download(uuid,uuid) TO authenticated;`);
+  await db.exec("RESET ROLE;");
+  await db.exec(cutoverSection(3));
   assert.equal(await read("SELECT hoopcheck_comment_attachment_private.inline_allowed() AS value"),true);
   // An expired abandoned attempt may be removed; an equally old retained
   // attachment remains bound and eligible for an exact ready owner export.

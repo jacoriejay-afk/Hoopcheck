@@ -123,10 +123,11 @@ export async function purchaseIntent(scoped:SupabaseClient,db:SupabaseClient,use
   for(const membership of refreshed.data??[]){
     if(membership.status==="billing_retry" || ["active","trialing"].includes(membership.status) && Date.parse(membership.current_period_end)>Date.now()) throw new AppleBillingError("apple_already_subscribed",409,"Manage your existing Apple membership to change plans.");
   }
-  // Current Apple catalog is paid-only in Sandbox and Production. Keep a
-  // signed negative for monthly purchases without reserving a trial.
+  // Current Apple catalog is paid-only in Sandbox and Production (every
+  // product's trialDays is 0). Keep a signed negative for monthly purchases
+  // without reserving a trial.
   const allowIntroductoryOffer=false,trialEligibility="ineligible";
-  const introductorySignature=product.trialDays ? services.introductorySignature(product.id,false,identity.id) : null;
+  const introductorySignature=product.months===1 ? services.introductorySignature(product.id,false,identity.id) : null;
   if(await playPreventsNewCheckout(db,user))throw new AppleBillingError("apple_purchase_unavailable",409,"Manage your existing Google Play subscription before starting Apple billing.");
   return{owner:user,productId:product.id,environment:services.environment,appTransactionID:identity.id,allowIntroductoryOffer,introductorySignature,trialEligibility};
 }
