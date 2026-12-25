@@ -21,5 +21,5 @@ test("profile reporting validates current profile and exact viewer before sendin
   assert.match(report,/JSON\.stringify\(\{ profileId: player\.id, reason \}\)/);
 });
 test("loaded own player profile offers direct editor without changing browse entitlement",()=>{
-  assert.match(source,/player\.id === viewerId && accountType === "player" \? <Button secondary onPress=\{\(\) => router\.push\("\/account\/edit"\)\}>Edit my profile/);
+  assert.match(source,/player\.id === viewerId && accountType === "player" \? <View style=\{\{flex:1\}\}><Button onPress=\{\(\) => router\.push\("\/account\/edit"\)\}>Edit Profile<\/Button>/);
 });
