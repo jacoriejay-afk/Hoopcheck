@@ -30,7 +30,7 @@ test("visible skeletons replace only existing initial loading branches",()=>{
 
 test("profile reveal animates only authoritative display; refreshes do not replay",()=>{
  const profile=src("components/NativePlayerSocialStats.tsx"),route=src("app/players/[id].tsx");
- assert.match(profile,/snapshot\?\.scope === scope \? profileCountRows\(snapshot.counts,own\) : \[\]/);
+ assert.match(profile,/snapshot\?\.scope === scope \? profileStatCells\(snapshot.counts,own\) : \[\]/);
  assert.match(profile,/entering=\{revealInitial&&!reduced\?statEntry:undefined\}/);
  assert.match(profile,/row\.value\.toLocaleString\("en-US"\)/);
  assert.match(profile,/accessibilityLabel=\{row\.value\+" "\+row\.label\}/);

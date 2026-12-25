@@ -56,7 +56,7 @@ test("all five requested screens use the shared design language", () => {
   assert.doesNotMatch(player, /LinearGradient/);
   assert.match(player, /fontFamily: "HoopCheckDisplay"[^\n]*color: theme.foreground/);
   assert.match(player, /hero: \{backgroundColor: theme.background,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:theme.border/);
-  assert.match(player, /<BrandHeading accessibilityRole="header" size="hero" accessibilityLabel=\{name\}>\{name\}/);
+  assert.match(player, /<BrandHeading accessibilityRole="header" size="hero" accessibilityLabel=\{name\} numberOfLines=\{2\} adjustsFontSizeToFit[^>]*>\{name\}/);
   assert.match(player, /ProfileAvatar/);
 });
 
