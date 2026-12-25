@@ -23,7 +23,9 @@ test("New signature mastheads use one static opaque panel, with no additional li
     assert.equal([...src.matchAll(/<TipOffPanel\b/g)].length,1,path);
   }
   const home=read("../components/HomeWelcomeBanner.tsx");
-  assert.doesNotMatch(home,/<TipOffPanel\b|BlurView|GlassView|withRepeat|useSharedValue/);
+  assert.doesNotMatch(home,/<TipOffPanel\b|BlurView|GlassView|withRepeat/);
+  assert.equal([...home.matchAll(/useSharedValue\(1\)/g)].length,1,"One finite greeting settle, never card motion");
+  assert.match(home,/if\(!memberReady\|\|!active\|\|played.current\)return/);
   assert.match(home,/minHeight:44,justifyContent:"center",borderBottomWidth:StyleSheet.hairlineWidth/);
   assert.match(home,/accessibilityRole="header" accessibilityLabel=\{label\}/);
   const src=read("../components/TipOffPanel.tsx");

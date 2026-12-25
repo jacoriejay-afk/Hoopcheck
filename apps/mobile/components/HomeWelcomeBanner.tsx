@@ -1,5 +1,8 @@
-import Animated, { FadeInDown } from "react-native-reanimated";
+import { useLayoutEffect,useRef } from "react";
+import Animated, { cancelAnimation, FadeInDown, useAnimatedStyle,useSharedValue,withTiming } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
+import { motion } from "../src/motion/config";
+import { useActiveScreen } from "../src/native/useActiveScreen";
 import { Image, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -40,6 +43,25 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
   const {width,fontScale}=useWindowDimensions();
   const title=nativeText(language,"welcomeHome");
   const displayName=member?.name.trim();
+  const memberReady=Boolean(member);
+  const reduced=useMotionSetting();
+  const active=useActiveScreen();
+  const played=useRef(false);
+  const arrival=useSharedValue(1);
+  useLayoutEffect(()=>{
+    // One short greeting settle on the first verified, active Home entry.
+    // Refreshes, same-screen updates, refocus and account switches never re-arm it.
+    if(!memberReady||!active||played.current)return;
+    played.current=true;
+    if(reduced||Platform.OS!=="ios")return;
+    arrival.set(0);
+    arrival.set(withTiming(1,{...motion.timing,duration:180}));
+    return ()=>{cancelAnimation(arrival);arrival.set(1);};
+  },[memberReady,active,reduced,arrival]);
+  const arrivalStyle=useAnimatedStyle(()=>{
+    const progress=arrival.get();
+    return {opacity:.94+.06*progress,transform:[{translateY:3*(1-progress)}]};
+  });
   const mark=theme.dark?darkMark:lightMark;
   if (!member && !pending) {
     const palette=theme.dark?welcomeGlass.dark:welcomeGlass.light;
@@ -69,8 +91,13 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
   }
   const greeting = nativeText(language,"welcomeBack");
   const date=new Date().toLocaleDateString(language,{weekday:"short",month:"short",day:"numeric"});
-  const label=[greeting,displayName,date].filter(Boolean).join(" · ");
-  return <View testID="home-welcome-banner" style={{direction,minHeight:44,justifyContent:"center",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border}}>
-    <Text numberOfLines={1} accessibilityRole="header" accessibilityLabel={label} style={{...theme.type.body,color:theme.foreground}}>{label}</Text>
+  const identity=[greeting,displayName].filter(Boolean).join(" · ");
+  const label=[identity,date].filter(Boolean).join(" · ");
+  const stack=width/fontScale<340;
+  return <View testID="home-welcome-banner" style={{direction,minHeight:44,justifyContent:"center",borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,paddingVertical:theme.spacing.xs}}>
+    <Animated.View style={[{flexDirection:stack?"column":"row",flexWrap:"wrap",alignItems:stack?"flex-start":"baseline",columnGap:theme.spacing.sm,rowGap:2},!reduced&&active&&Platform.OS==="ios"?arrivalStyle:undefined]}>
+      <Text accessibilityRole="header" accessibilityLabel={label} style={{...theme.type.body,fontWeight:"700",color:theme.foreground,minWidth:0,maxWidth:"100%",flexShrink:1,flexGrow:stack?0:1}}>{identity}</Text>
+      <Text accessible={false} importantForAccessibility="no" style={{...theme.type.caption,color:theme.muted,maxWidth:"100%",flexShrink:1}}>{date}</Text>
+    </Animated.View>
   </View>;
 }

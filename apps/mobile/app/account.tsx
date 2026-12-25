@@ -22,6 +22,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { PremiumBadgeCase } from "../components/PremiumProfileBadges";
 import { TierLine } from "../components/TierLine";
 import { countLabel } from "../src/native/countFormat";
+import { formatNativeNumber } from "../src/native/languageFormat";
+import { profileStatsLayout } from "../src/native/profileStatsLayout";
 import { FoundingMemberBadge } from "../components/FoundingMemberBadge";
 import { CreatorProfileTag } from "../components/CreatorProfileTag";
 import { PrivateCoverPhoto } from "../components/PrivateCoverPhoto";
@@ -93,10 +95,10 @@ export default function AccountScreen() {
   const headerInset=floatingHeader?(headerHeight??insets.top+54):0;
   const {width,fontScale}=useWindowDimensions();
   const stackProfileActions=width<340||fontScale>=1.45;
-  const statBasis=fontScale >= 1.45 || width<340 ? "50%" : "25%";
   const {language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);
   const theme = useEntryTheme();
+  const statLayout=profileStatsLayout(Math.min(width-insets.left-insets.right,680)-2*theme.spacing.lg,fontScale);
   const router = useRouter();
   const { account, loading, error, retry } = useNativeAccount();
   // An account refresh can replace the rows with a loader. Keep only the
@@ -293,17 +295,21 @@ export default function AccountScreen() {
               </CourtCardPress> : null}
             </View>
             {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.canRead===Boolean(account.features.canReadHoopFeed)?
-              <View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
+              <View accessibilityLabel="Account activity" style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,borderCurve:"continuous",backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
                 {([
                   {label:"Posts",singular:"Post",value:stats.posts,open:account.features.canReadHoopFeed?()=>setOpenPostsFor(account.user.id):undefined},
                   {label:"Followers",singular:"Follower",value:stats.followers,open:()=>router.push({pathname:"/connections",params:{view:"followers"}})},
                   {label:"Following",singular:"Following",value:stats.people,open:()=>router.push("/connections")},
                   {label:"Reviews",singular:"Review",value:stats.reviews},
-                ]).map(item=>{
-                  const statLabel=item.value===null?item.label:countLabel(item.value,item.singular,item.label);
-                  const content=<><Text style={{...type("numbers",String(item.value??"—")),fontSize:30,lineHeight:36,color:theme.foreground}}>{item.value??"—"}</Text><Text numberOfLines={1} maxFontSizeMultiplier={1.6} style={{...type("label",item.label),color:theme.muted,textAlign:"center"}}>{statLabel}</Text></>;
-                  const style={flexGrow:1,flexBasis:statBasis as "50%"|"25%",minWidth:0,alignItems:"center" as const,gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:2,borderEndWidth:StyleSheet.hairlineWidth,borderEndColor:theme.border};
-                  return item.open&&item.value!==null?<CourtCardPress key={item.label} accessibilityRole="link" accessibilityLabel={statLabel} onPress={item.open} style={style}>{content}</CourtCardPress>:<View key={item.label} style={style}>{content}</View>;
+                ]).map((item,index)=>{
+                  const statLabel=ft(item.value===null?item.label:countLabel(item.value,item.singular,item.label));
+                  const statValue=item.value===null?"—":formatNativeNumber(language,item.value);
+                  const announced=item.value===null?statLabel:`${statValue} ${statLabel}`;
+                  const content=<><Text style={{...type("numbers",statValue),color:theme.foreground,maxWidth:"100%",textAlign:"center"}}>{statValue}</Text><Text style={{...type("label",statLabel),color:theme.muted,maxWidth:"100%",textAlign:"center"}}>{statLabel}</Text></>;
+                  const style={flexGrow:1,flexBasis:statLayout.basis as "100%"|"50%"|"25%",minWidth:0,minHeight:52,alignItems:"center" as const,justifyContent:"center" as const,gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:theme.spacing.xs,
+                    borderEndWidth:(index+1)%statLayout.columns===0?0:StyleSheet.hairlineWidth,borderEndColor:theme.border,
+                    borderTopWidth:index>=statLayout.columns?StyleSheet.hairlineWidth:0,borderTopColor:theme.border};
+                  return item.open&&item.value!==null?<CourtCardPress key={item.label} accessibilityRole="link" accessibilityLabel={announced} onPress={item.open} style={style}>{content}</CourtCardPress>:<View key={item.label} accessible accessibilityLabel={announced} style={style}>{content}</View>;
                 })}
               </View>:null}
             {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.teams!==null?<AccountRow icon="basketball-outline" title="Teams followed" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>:null}
