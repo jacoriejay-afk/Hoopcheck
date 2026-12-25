@@ -4,6 +4,7 @@
 // machine moderation, signed-delivery access RPC, cleanup, typing, presence.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import {DM_IMMUTABLE_LOGIN_CHECK_SQL} from '../../../lib/hoopchat/private-dm-machine-worker.mjs';
 const { PGlite } = await import(process.env.DM_PGLITE || '@electric-sql/pglite');
 const db = new PGlite();
 const A='00000000-0000-4000-8000-000000000001';
@@ -67,6 +68,46 @@ assert.equal(await value("select count(*)::int from information_schema.columns w
 await db.exec(policy);
 assert.equal(await value("select media_enabled from hoop_dm_private.config where singleton"),false);
 assert.equal(await value("select count(*)::int from pg_policies where policyname='hoop_dm_media_emergency_hold' and permissive='RESTRICTIVE'"),1);
+// Disposable fixture only — no hosted role creation/password. Prove role and
+// grants with real PostgreSQL 17 session semantics, not a mocked role row.
+await db.exec(`CREATE ROLE hoopcheck_dm_immutable_scan_login LOGIN NOINHERIT;
+ CREATE ROLE dm_extra_fixture NOLOGIN;
+ GRANT hoopcheck_dm_immutable_moderator TO hoopcheck_dm_immutable_scan_login WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;`);
+// PGlite exposes one embedded session; SET SESSION AUTHORIZATION permanently
+// changes its internal session identity even on rollback. Exercise the exact
+// privilege predicate with the fixture's effective login via SET LOCAL ROLE.
+// Mock transport separately checks real session_user/effective identity echoes.
+const loginCheck=async()=>(await query(DM_IMMUTABLE_LOGIN_CHECK_SQL.replace(/\bsession_user\b/g,'current_user')))[0];
+const expectedLogin={login_role:'hoopcheck_dm_immutable_scan_login',effective_role:'hoopcheck_dm_immutable_scan_login',
+ limited_login:true,exact_membership:true,no_direct_rpc:true,no_direct_rows:true,exact_executor_rpcs:true};
+const asLogin=async fn=>{
+ await db.exec('BEGIN; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
+ try{await fn();}finally{await db.exec('ROLLBACK');}
+};
+const deniedInTransaction=async fn=>{
+ await db.exec('SAVEPOINT check_denial');
+ await denied(fn);
+ await db.exec('ROLLBACK TO SAVEPOINT check_denial; RELEASE SAVEPOINT check_denial');
+};
+await asLogin(async()=>{
+ assert.deepEqual(await loginCheck(),expectedLogin);
+ await deniedInTransaction(()=>query("select * from storage.objects"));
+ await deniedInTransaction(()=>value("select hoop_dm_private.claim_dm_media_scan_v2($1)",aid()));
+ await db.exec('SET LOCAL ROLE hoopcheck_dm_immutable_moderator');
+ await deniedInTransaction(()=>query("select * from hoop_dm_private.message_attachments"));
+ await deniedInTransaction(()=>query("select * from storage.objects"));
+ await deniedInTransaction(()=>value("select hoop_dm_private.claim_dm_media_scan($1)",aid()));
+});
+await db.exec('GRANT dm_extra_fixture TO hoopcheck_dm_immutable_scan_login WITH INHERIT FALSE, SET TRUE, ADMIN FALSE');
+await asLogin(async()=>assert.equal((await loginCheck()).exact_membership,false));
+await db.exec('REVOKE dm_extra_fixture FROM hoopcheck_dm_immutable_scan_login; GRANT SELECT(id) ON storage.objects TO hoopcheck_dm_immutable_scan_login;');
+await asLogin(async()=>assert.equal((await loginCheck()).no_direct_rows,false));
+await db.exec('REVOKE SELECT(id) ON storage.objects FROM hoopcheck_dm_immutable_scan_login; GRANT EXECUTE ON FUNCTION hoop_dm_private.claim_dm_media_scan(uuid) TO hoopcheck_dm_immutable_moderator;');
+await asLogin(async()=>assert.equal((await loginCheck()).exact_executor_rpcs,false));
+await db.exec('REVOKE EXECUTE ON FUNCTION hoop_dm_private.claim_dm_media_scan(uuid) FROM hoopcheck_dm_immutable_moderator');
+await asLogin(async()=>assert.deepEqual(await loginCheck(),expectedLogin));
+console.log('PASS exact isolated custom LOGIN/SET-only role and no direct data or legacy RPC grants.');
+
 // Disposable fixture only: simulate future explicitly approved release of the hold
 // so corrected positive and negative media boundaries are exercised independently.
 // This statement is never in the candidate; do not execute against hosted DB.

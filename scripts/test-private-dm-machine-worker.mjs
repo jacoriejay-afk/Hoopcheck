@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {runPrivateDmMediaScan,openIsolatedDmScanTransport} from "../lib/hoopchat/private-dm-machine-worker.mjs";
+import {runPrivateDmMediaScan,openIsolatedDmScanTransport,DM_IMMUTABLE_LOGIN_CHECK_SQL,DM_IMMUTABLE_SCAN_LOGIN,DM_IMMUTABLE_SCAN_ROLE,DM_ISOLATED_SCAN_DB_HOST,DM_ISOLATED_SCAN_DB_USER} from "../lib/hoopchat/private-dm-machine-worker.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex");
 const id=n=>"00000000-0000-0000-0000-"+String(n).padStart(12,"0");
 const clock=Date.parse("2026-12-24T14:00:00Z");
@@ -89,33 +89,58 @@ test("owned classifier byte copies wiped even on error",async()=>{
  assert.equal(await t.run(),"held");assert.ok(ref);assert.deepEqual([...ref],[0,0,0,0]);assert.equal(t.logs.finish.length,0);
 });
 
-test("isolated transport refuses every other project and defaults off",async()=>{
+const isolatedUrl="postgresql://"+DM_ISOLATED_SCAN_DB_USER+":fixture@"+DM_ISOLATED_SCAN_DB_HOST+":5432/postgres";
+const exactLogin={login_role:DM_IMMUTABLE_SCAN_LOGIN,effective_role:DM_IMMUTABLE_SCAN_LOGIN,limited_login:true,
+ exact_membership:true,no_direct_rpc:true,no_direct_rows:true,exact_executor_rpcs:true};
+test("isolated transport refuses every other host/role, direct/transaction and defaults off",async()=>{
  let calls=0;const factory=()=>{calls++;throw Error("unexpected")};
  assert.equal(await openIsolatedDmScanTransport("irrelevant",{dbFactory:factory}),null);
- await assert.rejects(openIsolatedDmScanTransport("postgres://postgres:fake@db.ucbdceaieyenljcwlhnj.supabase.co/postgres",{enabled:true,dbFactory:factory}));
- await assert.rejects(openIsolatedDmScanTransport("postgres://postgres:fake@db.oibsppyngtbfaitlxlvl.supabase.co/postgres?sslmode=disable",{enabled:true,dbFactory:factory}));
+ for(const url of [
+  "postgres://postgres:fake@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres",
+  isolatedUrl.replace(DM_ISOLATED_SCAN_DB_USER,"postgres.oibsppyngtbfaitlxlvl"),
+  isolatedUrl.replace("oibsppyngtbfaitlxlvl","ucbdceaieyenljcwlhnj"),
+  isolatedUrl.replace(DM_ISOLATED_SCAN_DB_HOST,"aws-0-ap-northeast-2.pooler.supabase.com"),
+  isolatedUrl.replace(DM_ISOLATED_SCAN_DB_HOST,"db.oibsppyngtbfaitlxlvl.supabase.co"),
+  isolatedUrl.replace(":5432",":6543"),isolatedUrl.replace(":5432",""),isolatedUrl+"?sslmode=disable",
+  isolatedUrl+"#elsewhere",isolatedUrl.replace(":fixture@",":@"),"http://"+DM_ISOLATED_SCAN_DB_HOST]){
+  await assert.rejects(openIsolatedDmScanTransport(url,{enabled:true,dbFactory:factory}));
+ }
  assert.equal(calls,0);
 });
-test("isolated transport reads effective role for every exact claim and finish",async()=>{
- const calls=[],dbFactory=opts=>{assert.equal(opts.ssl,"verify-full");return {
+test("isolated transport verifies restricted login and effective role for every exact claim and finish",async()=>{
+ const calls=[],dbFactory=opts=>{assert.equal(opts.ssl,"verify-full");assert.equal(opts.host,DM_ISOLATED_SCAN_DB_HOST);
+  assert.equal(opts.port,5432);assert.equal(opts.user,DM_ISOLATED_SCAN_DB_USER);assert.equal(opts.prepare,false);
+  return {
   begin:async fn=>fn({unsafe:async(q,params)=>{
-   calls.push([q,params]);if(q.startsWith("SELECT current_user"))return [{effective_role:"hoopcheck_dm_immutable_moderator"}];
+   calls.push([q,params]);if(q===DM_IMMUTABLE_LOGIN_CHECK_SQL)return [{...exactLogin}];
+   if(q.startsWith("SELECT current_user"))return [{effective_role:DM_IMMUTABLE_SCAN_ROLE}];
    if(q.includes("claim_dm_media_scan"))return [{claim:{state:"held"}}];
    if(q.includes("finish_dm_media_scan"))return [{finished:true}];
    return [];
   }}),end:async()=>{}
  }};
- const t=await openIsolatedDmScanTransport("postgres://postgres:fixture@db.oibsppyngtbfaitlxlvl.supabase.co/postgres",{enabled:true,dbFactory});
+ const t=await openIsolatedDmScanTransport(isolatedUrl,{enabled:true,dbFactory});
  assert.deepEqual(await t.claim(id(1)),{state:"held"});
  assert.equal(await t.finish({attachment_id:id(1),scan_id:id(2),decision:"held",evidence_sha256:"a".repeat(64)}),true);
+ assert.equal(calls.filter(c=>c[0]===DM_IMMUTABLE_LOGIN_CHECK_SQL).length,2);
  assert.equal(calls.filter(c=>c[0].startsWith("SELECT current_user")).length,2);
  assert.deepEqual(calls.at(-1)[1],[id(1),id(2),"a".repeat(64),"held","immutable-dm-v2"]);
 });
+test("missing role properties, unsafe grants or wrong identity stop before role elevation or RPC",async()=>{
+ for(const patch of [{login_role:"postgres"},{effective_role:"postgres"},{limited_login:false},{exact_membership:false},
+  {no_direct_rpc:false},{no_direct_rows:false},{exact_executor_rpcs:false},{exact_executor_rpcs:null}]){
+  const calls=[],t=await openIsolatedDmScanTransport(isolatedUrl,{enabled:true,dbFactory:()=>({
+   begin:fn=>fn({unsafe:async q=>{calls.push(q);return q===DM_IMMUTABLE_LOGIN_CHECK_SQL?[{...exactLogin,...patch}]:[]}}),end:async()=>{}})});
+  await assert.rejects(t.claim(id(1)));
+  assert.equal(calls.some(q=>q.startsWith("SET LOCAL ROLE")||q.includes("scan_v2($")),false);
+ }
+});
 test("wrong effective role blocks RPC before data access",async()=>{
  let invoked=false;
- const t=await openIsolatedDmScanTransport("postgres://postgres:fixture@db.oibsppyngtbfaitlxlvl.supabase.co/postgres",{enabled:true,dbFactory:()=>({
- begin:fn=>fn({unsafe:async q=>{if(q.startsWith("SELECT current_user"))return [{effective_role:"postgres"}];
- if(q.includes("claim_dm_media_scan"))invoked=true;return []}}),end:async()=>{}})});
+ const t=await openIsolatedDmScanTransport(isolatedUrl,{enabled:true,dbFactory:()=>({
+ begin:fn=>fn({unsafe:async q=>{if(q===DM_IMMUTABLE_LOGIN_CHECK_SQL)return [{...exactLogin}];
+ if(q.startsWith("SELECT current_user"))return [{effective_role:"postgres"}];
+ if(q.includes("scan_v2($"))invoked=true;return []}}),end:async()=>{}})});
  await assert.rejects(t.claim(id(1)));assert.equal(invoked,false);
 });
 
