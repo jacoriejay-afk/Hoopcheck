@@ -30,7 +30,7 @@ test("HoopCam publishes to followers only without community policy, and retains 
  assert.equal(seen.policy,false);
  assert.equal(seen.redirects,0);
  assert.equal(seen.cleared,1);
- assert.deepEqual(seen.destinations,[null]);
+ assert.deepEqual(seen.destinations,[]);
  assert.deepEqual(seen.posting,["story",null]);
  assert.deepEqual(seen.confirmations,[{owner:"owner",audience:"followers"}]);
  assert.match(composer,/if\(cameraPhoto&&storyPublished\?\.owner===userId\)return cameraPhotoSuspended\|\|!enabled\?null/);
@@ -40,7 +40,7 @@ test("HoopCam community Story is policy-gated and still has no direct auto-post 
  assert.equal(seen.audience,"community");
  assert.equal(seen.policy,true);
  assert.equal((await run({policy:true,canPublish:false})).requests,0);
- assert.match(composer,/communityPhotoStoriesEnabled\?<View accessibilityRole="radiogroup"/);
+ assert.match(composer,/photoStoriesEnabled&&communityPhotoStoriesEnabled\?<Button secondary accessibilityRole="radio"/);
 });
 test("HoopCam retains the draft on unconfirmed publication and hides any old-account success",async()=>{
  const uncertain=await run({policy:true,fail:new PublicationUnconfirmed("unknown")});
@@ -64,18 +64,14 @@ test("a confirmed draft cannot publish a second Story",async()=>{
  assert.deepEqual(seen.posting,[]);
 });
 
-test("photo review keeps story and share entry points separate from choosing and publishing",()=>{
+test("photo review offers one guarded decision; selection alone never publishes",()=>{
  const review=composer.slice(composer.indexOf('testID="hoopcam-photo-review"'),composer.indexOf('  </KeyboardAvoidingView>:null}</>;'));
- const sheet=review.indexOf("<Sheet open=");
- assert.ok(sheet>0);
- const entry=review.slice(0,sheet),destinations=review.slice(sheet);
- assert.match(entry,/setCameraDestinationSheet\("story"\)/);
- assert.match(entry,/setCameraDestinationSheet\("all"\)/);
- assert.doesNotMatch(entry,/publishCameraStory\(\)|sendCameraPhoto\(\)/);
- assert.match(destinations,/dismissible=\{!busy\}/);
- assert.match(destinations,/communityPhotoStoriesEnabled[\s\S]*setStoryAudience\(audience\)/);
- assert.match(destinations,/void publishCameraStory\(\)/);
- assert.doesNotMatch(destinations,/sendCameraPhoto\(|Send in HoopChat/);
- assert.match(destinations,/cameraDestinationSheet==="all"&&cameraPhoto&&cameraPhotoShare\?/);
- assert.match(destinations,/Share outside HoopCheck/);
+ assert.doesNotMatch(review,/<Sheet open=|setCameraDestinationSheet/);
+ assert.match(review,/cameraPhotoCaptionControl[\s\S]*accessibilityRole="radiogroup"/);
+ assert.match(review,/photoStoriesEnabled&&communityPhotoStoriesEnabled[\s\S]*setStoryAudience\("community"\);setCameraDestination\("story"\)/);
+ assert.equal([...review.matchAll(/void publishCameraStory\(\)/g)].length,1);
+ assert.match(review,/if\(cameraDestination==="story"\)void publishCameraStory\(\);else void publish\(\)/);
+ assert.doesNotMatch(review,/sendCameraPhoto\(|Send in HoopChat/);
+ assert.match(review,/cameraPhotoShare\?<Button/);
+ assert.match(review,/externalShare/);
 });

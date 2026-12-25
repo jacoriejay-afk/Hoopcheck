@@ -366,7 +366,8 @@
       "fix/home-courtside-presentable": false,
       "integrate/build31-interaction-corrections": false,
       "fix/build32-feed-media-withdrawal": false,
-      "release/build32-ios-final-config-20261223": false
+      "release/build32-ios-final-config-20261223": false,
+      "review/hoopcam-tightening-20261225": false
     }
   }
 }

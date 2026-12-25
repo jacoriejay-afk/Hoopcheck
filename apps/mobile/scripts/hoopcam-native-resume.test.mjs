@@ -36,6 +36,9 @@ function native(options={}){
   function mocked(key){
    if(key==="react"||key==="react/jsx-runtime")return require(key);
    if(key==="react-native")return rn;
+   if(key==="@react-native-async-storage/async-storage")return {getItem:async()=>null,setItem:async()=>{}};
+   if(key.endsWith("/hoopCamHintPolicy"))return local("src/native/hoopCamHintPolicy.ts");
+   if(key.endsWith("/hoopcam-tightening-copy"))return {hoopCamTighteningText:(_,id)=>id};
    if(key==="expo-camera")return {CameraView:Camera,useCameraPermissions:()=>[grant,getPermission,getPermission],useMicrophonePermissions:()=>[grant,getMicrophone,getMicrophone]};
    if(key==="expo-router")return {useFocusEffect:fn=>React.useEffect(fn,[fn])};
    if(key==="react-native-safe-area-context")return {SafeAreaProvider:"ModalSafeArea",SafeAreaView:"SafeArea"};
@@ -79,7 +82,7 @@ test("native entry stays in camera when idle backgrounded; rear lights bind only
   assert.equal(f.hasLocalSafeArea(),true,"modal measures its own safe area");
   act(()=>f.camera().props.onCameraReady());
   f.press("flashOff");assert.equal(f.camera().props.flash,"on");
-  f.press("torchOff");assert.equal(f.camera().props.enableTorch,true);assert.equal(f.camera().props.flash,"off");
+  f.press("more");f.press("torchOff");assert.equal(f.camera().props.enableTorch,true);assert.equal(f.camera().props.flash,"off");
   const stale=f.camera().props.onCameraReady;
   f.change("inactive");assert.equal(f.camera(),undefined);f.change("background");
   assert.equal(f.counts().closed,0);
