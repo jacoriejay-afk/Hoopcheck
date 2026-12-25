@@ -108,7 +108,7 @@ test("signed-in Home has one animated brand lockup and reserves a compact access
   const member = banner.slice(banner.indexOf("const greeting ="));
   assert.equal((dash.match(/<HomeBrandLockup /g) || []).length, 1);
   assert.match(banner,/entering=\{reduced \? undefined : homeBrandEnter\}/);
-  assert.match(member, /minHeight:44/);
+  assert.match(member, /minHeight=24\+Math.ceil\(84\*scale\)/);
   assert.match(member,/toLocaleDateString/);
   assert.doesNotMatch(member,/router\.push|tip-off-home-actions/);
 });

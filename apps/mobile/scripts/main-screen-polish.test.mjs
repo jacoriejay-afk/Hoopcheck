@@ -18,12 +18,13 @@ function loadWelcome({width,fontScale,language,OS="ios",state={active:true,reduc
   const exports={};
   const theme={
     ...tipOffPalette(false,"ios"),
+    dark:false,
     spacing:{xs:4,sm:8,md:12,lg:16},
     type:{body:{fontSize:15,lineHeight:22},caption:{fontSize:12,lineHeight:18}},
   };
   const mock={
     "react":React,
-    "react-native":{Platform:{OS},StyleSheet:{hairlineWidth:1},Image:"Image",Text:"Text",View:"View",useWindowDimensions:()=>({width,fontScale})},
+    "react-native":{Platform:{OS},StyleSheet:{hairlineWidth:1,absoluteFill:{position:"absolute",top:0,bottom:0,left:0,right:0}},Image:"Image",Text:"Text",View:"View",useWindowDimensions:()=>({width,fontScale})},
     "react-native-reanimated":{__esModule:true,default:{View:"AnimatedView"},FadeInDown:{duration:()=>({withInitialValues:()=>({})})},
       useSharedValue:initial=>React.useRef({value:initial,get(){return this.value;},set(next){this.value=next;}}).current,
       useAnimatedStyle:fn=>fn(),withTiming:(target,config)=>{animations.push({target,config});return target;},cancelAnimation:()=>cancels.push(true)},
@@ -36,6 +37,7 @@ function loadWelcome({width,fontScale,language,OS="ios",state={active:true,reduc
     "../src/native/languageCopy":{nativeDirection,nativeText},
     "../src/editorialType":{useEditorialType:()=>()=>({})},
     "./BrandHeading":{BrandHeading:"BrandHeading"},
+    "./TipOffPanel":{TipOffPanel:"TipOffPanel"},
     "../src/native/welcomeGlass":{},
     "../assets/hoopcheck-mark.png":1,
     "../assets/hoopcheck-mark-light.png":2,
@@ -54,7 +56,7 @@ test("Member greeting preserves the complete name and localized date, including 
     try{
       const banner=tree.root.findByProps({testID:"home-welcome-banner"});
       assert.equal(banner.props.style.direction,nativeDirection(language));
-      const [title,date]=banner.findAllByType("Text");
+      const title=banner.findByType("BrandHeading"),date=banner.findByType("Text");
       assert.equal(title.props.accessibilityRole,"header");
       assert.ok(title.props.children.includes(member.name));
       assert.ok(title.props.children.includes(nativeText(language,"welcomeBack")));
@@ -62,22 +64,46 @@ test("Member greeting preserves the complete name and localized date, including 
       assert.equal(title.props.numberOfLines,undefined);
       assert.equal(date.props.numberOfLines,undefined);
       assert.equal(date.props.accessible,false);
-      assert.equal(title.parent.props.style[0].flexDirection,"column");
-      assert.equal(banner.props.style.minHeight,44);
+      assert.equal(title.parent.props.style[0].marginEnd,0);
+      assert.equal(banner.props.style.minHeight,192);
+      assert.equal(banner.findAllByProps({testID:"member-court-stencil"}).length,0);
     }finally{await act(async()=>tree.unmount());}
   }
 });
-test("Ordinary-width member Home preserves an inline compact strip without exposing identity while pending",async()=>{
+test("Ordinary-width member Home keeps the same compact card before and after verified identity arrives",async()=>{
   const Banner=loadWelcome({width:390,fontScale:1,language:"en"});
   let tree;
   await act(async()=>{tree=create(React.createElement(Banner,{pending:true}));});
   try{
-    const [title,date]=tree.root.findAllByType("Text");
+    const shell=tree.root.findByProps({testID:"home-welcome-banner"});
+    const title=shell.findByType("BrandHeading"),date=shell.findByType("Text");
     assert.equal(title.props.children,nativeText("en","welcomeBack"));
-    assert.equal(title.parent.props.style[0].flexDirection,"row");
-    assert.equal(title.parent.props.style[0].flexWrap,"wrap");
+    assert.equal(shell.props.style.minHeight,108);
+    assert.equal(title.parent.props.style[0].marginEnd,88);
     assert.ok(title.props.accessibilityLabel.includes(date.props.children));
+    const art=shell.findByProps({testID:"member-court-stencil"});
+    assert.equal(art.props.pointerEvents,"none");
+    assert.equal(art.props.accessibilityElementsHidden,true);
+    assert.equal(art.findByType("Image").props.source,2);
+    await act(async()=>tree.update(React.createElement(Banner,{member:{name:"Verified fixture name"}})));
+    assert.equal(tree.root.findByProps({testID:"home-welcome-banner"}).props.style.minHeight,108);
+    assert.ok(tree.root.findByType("BrandHeading").props.children.includes("Verified fixture name"));
+    assert.equal(tree.root.findAllByType("Text").length,1);
   }finally{await act(async()=>tree.unmount());}
+});
+
+test("Courtside art yields to smaller, scaled and RTL content",async()=>{
+  for(const [width,fontScale,language,want] of [[393,1,"en",1],[375,1,"en",0],[430,1.35,"en",0],[430,1,"ar",0],[430,1,"he",0]]){
+    const Banner=loadWelcome({width,fontScale,language});
+    let tree;
+    await act(async()=>{tree=create(React.createElement(Banner,{member:{name:"Verified member"}}));});
+    try{
+      assert.equal(tree.root.findAllByProps({testID:"member-court-stencil"}).length,want);
+      assert.equal(tree.root.findAllByType("BrandHeading").length,1);
+      assert.equal(tree.root.findAllByType("Text").length,1);
+      assert.equal(tree.root.findByType("BrandHeading").props.numberOfLines,undefined);
+    }finally{await act(async()=>tree.unmount());}
+  }
 });
 
 test("First verified active Home greeting settles once, never on refresh, refocus, account changes or Reduce Motion",async()=>{
