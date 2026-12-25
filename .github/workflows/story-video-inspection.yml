@@ -85,11 +85,21 @@ jobs:
           export npm_config_yes=true
           cli() { npx --yes supabase@3.7.0 "$@"; }
           trap 'cli stop --no-backup >/dev/null 2>&1 || true; rm -rf "$root"' EXIT
-          cli --version
           umask 077
-          cli init > "$root/init.log" 2>&1
-          cli start > "$root/start.log" 2>&1
-          cli status -o json > "$root/local-status.json"
+          source "$repo/scripts/story-local-start-diagnostics.sh"
+          story_private_step DOCKER_CHECK "$root/docker.log" docker info --format '{{.ServerVersion}}'
+          story_private_step CLI_VERSION "$root/version.log" cli --version
+          story_private_step CLI_INIT "$root/init.log" cli init
+          story_private_step CLI_START "$root/start.log" cli start
+          # Status stdout is fixture credentials; keep stderr separate so the JSON stays valid.
+          printf '%s\n' 'Story local fixture: CLI_STATUS started'
+          if cli status -o json > "$root/local-status.json" 2> "$root/status.log"; then
+            printf '%s\n' 'Story local fixture: CLI_STATUS completed'
+          else
+            rc=$?
+            printf '::error::Story local fixture phase=CLI_STATUS class=%s exit=%d\n' "$(story_startup_error_class "$root/status.log")" "$rc"
+            exit "$rc"
+          fi
           # Fixed default loopback DB, never a connection string from a secret.
           psql -X 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 <<'SQL'
           CREATE POLICY fixture_permissive_on_test_bucket ON storage.objects AS PERMISSIVE FOR ALL TO anon,authenticated
