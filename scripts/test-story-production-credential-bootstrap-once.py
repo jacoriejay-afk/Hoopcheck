@@ -127,19 +127,19 @@ class ExecuteFailureTest(unittest.TestCase):
             calls.append(argv);return self.pg_ok(argv,env,payload,timeout)
         def uncertain(api,lib,dsn,state,expiry):
             state["attempted"]=True;raise m.Held("TRANSFER_READBACK_HELD")
-        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer",side_effect=uncertain),patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login") as disable:
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer",side_effect=uncertain),patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login") as disable:
             with self.assertRaisesRegex(m.Held,"TRANSFER_READBACK_HELD"):m.execute(self.Api(),"/dev/null",None,54321,self.future(),self.MARKER)
             disable.assert_not_called();admin.assert_called_once();source.assert_called_once()
     def test_unknown_mint_reconcile_no_delete_or_retry(self):
         api=self.Api()
-        with patch.object(api,"supabase",side_effect=m.Held("API_OUTCOME_UNKNOWN")) as mint,patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight"),patch.object(m,"reconcile_unknown_mint",return_value="UNKNOWN_MINT_HELD") as rec,patch.object(m,"cleanup_admin") as delete,patch.object(m,"cleanup_source",return_value=True) as src:
+        with patch.object(api,"supabase",side_effect=m.Held("API_OUTCOME_UNKNOWN")) as mint,patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"reconcile_unknown_mint",return_value="UNKNOWN_MINT_HELD") as rec,patch.object(m,"cleanup_admin") as delete,patch.object(m,"cleanup_source",return_value=True) as src:
             with self.assertRaisesRegex(m.Held,"API_OUTCOME_UNKNOWN"):m.execute(api,"/dev/null",None,54321,self.future(),self.MARKER)
             mint.assert_called_once();rec.assert_called_once();delete.assert_not_called();src.assert_called_once()
     def test_ambiguous_create_requires_marker_reconciliation(self):
         def pg(argv,env=None,payload=b"",timeout=25):
             if any("\\password" in a for a in argv):return -1,b""
             return self.pg_ok(argv,env,payload,timeout)
-        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer") as transfer,patch.object(m,"reconcile_untransferred_login",return_value="ATTRIBUTION_HELD") as rec,patch.object(m,"cleanup_admin",side_effect=RuntimeError("synthetic")) as admin,patch.object(m,"cleanup_source",return_value=True) as source:
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer") as transfer,patch.object(m,"reconcile_untransferred_login",return_value="ATTRIBUTION_HELD") as rec,patch.object(m,"cleanup_admin",side_effect=RuntimeError("synthetic")) as admin,patch.object(m,"cleanup_source",return_value=True) as source:
             with self.assertRaisesRegex(m.Held,"ROLE_CREATION_ACK_UNKNOWN_NO_REPLAY"):m.execute(self.Api(),"/dev/null",None,54321,self.future(),self.MARKER)
             transfer.assert_not_called();rec.assert_called_once();admin.assert_called_once();source.assert_called_once()
     def test_unattributable_role_not_disabled(self):
@@ -195,10 +195,92 @@ class ProductionBoundaryTest(unittest.TestCase):
             mint.assert_not_called();run.assert_not_called()
     def test_postcreate_drift_refuses_transfer(self):
         api=ExecuteFailureTest.Api(); fixture=ExecuteFailureTest()
-        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight"),patch.object(m,"verify_new_cli_identity",return_value=fixture.ID),patch.object(m,"cli_identity",return_value=[fixture.ID]),patch.object(m,"state_of_login",return_value=fixture.OWN),patch.object(m,"read_db",return_value=[{"ready":False}]),patch.object(m,"run",side_effect=fixture.pg_ok),patch.object(m,"secret_transfer") as transfer,patch.object(m,"reconcile_untransferred_login",return_value="ATTRIBUTION_HELD") as disable,patch.object(m,"cleanup_admin",return_value=True),patch.object(m,"cleanup_source",return_value=True):
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=fixture.ID),patch.object(m,"cli_identity",return_value=[fixture.ID]),patch.object(m,"state_of_login",return_value=fixture.OWN),patch.object(m,"read_db",return_value=[{"ready":False}]),patch.object(m,"run",side_effect=fixture.pg_ok),patch.object(m,"secret_transfer") as transfer,patch.object(m,"reconcile_untransferred_login",return_value="ATTRIBUTION_HELD") as disable,patch.object(m,"cleanup_admin",return_value=True),patch.object(m,"cleanup_source",return_value=True):
             with self.assertRaisesRegex(m.Held,"PRODUCTION_POST_CREATE_BOUNDARY_DRIFT"):
                 m.execute(api,"/dev/null",None,54321,fixture.future(),fixture.MARKER)
             transfer.assert_not_called();disable.assert_called_once()
+
+class ExpiredCliCleanupTest(unittest.TestCase):
+    def future(self,seconds=600):return dt.datetime.now(dt.timezone.utc)+dt.timedelta(seconds=seconds)
+    def test_pinned_catalog_identity_sql(self):
+        query=m.expired_cli_state_query()
+        for term in ("23518::oid","23519::oid","16388::oid","g.oid=10::oid","2026-12-05 08:12:31.877093+00","rolvaliduntil<pg_catalog.clock_timestamp()","rolconfig IS NULL","shobj_description","pg_db_role_setting","pg_stat_activity","pg_shdepend","m.grantor=r.oid","m.set_option AND NOT m.inherit_option AND NOT m.admin_option"):
+            self.assertIn(term,query)
+        self.assertIn("WHEN (SELECT count(*) FROM pg_catalog.pg_roles",query)
+        self.assertNotIn("rolpassword",query)
+    def test_read_only_preflight_checks_project_dark_and_role_before_write(self):
+        api=ExecuteFailureTest.Api()
+        good={"id":m.REF,"status":"ACTIVE_HEALTHY","organization_id":m.ORG}
+        from unittest.mock import MagicMock
+        api.supabase=MagicMock(return_value=(200,good))
+        with patch.object(m,"read_db",return_value=[{"ready":True}]) as read,patch.object(m,"expired_cli_state",return_value="exact_expired") as exact:
+            self.assertEqual(m.provider_preflight(api),"exact_expired")
+            api.supabase.assert_called_once_with()
+            read.assert_called_once_with(api,m.DARK_QUERY);exact.assert_called_once_with(api)
+    def test_read_only_preflight_refuses_unrelated_role(self):
+        api=ExecuteFailureTest.Api()
+        from unittest.mock import MagicMock
+        api.supabase=MagicMock(return_value=(200,{"id":m.REF,"status":"ACTIVE_HEALTHY","organization_id":m.ORG}))
+        with patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"expired_cli_state",return_value="drift"):
+            with self.assertRaisesRegex(m.Held,"CATALOG_DRIFT_NO_DELETE"):m.provider_preflight(api)
+        api.supabase.assert_called_once_with()
+    def test_state_shape_must_be_exact(self):
+        api=ExecuteFailureTest.Api()
+        for result in ([],[{"state":"exact_expired","extra":True}],[{"state":"wrong"}],[{"state":"absent"},{"state":"absent"}]):
+            with self.subTest(result=result),patch.object(m,"read_db",return_value=result):
+                with self.assertRaisesRegex(m.Held,"METADATA_INVALID"):m.expired_cli_state(api)
+    def test_absent_is_true_noop_no_delete(self):
+        api=ExecuteFailureTest.Api()
+        with patch.object(m,"expired_cli_state",return_value="absent") as state,patch.object(m,"cli_roles",return_value=[]) as allroles,patch.object(api,"supabase") as delete:
+            m.remove_pinned_expired_cli(api,"absent",self.future())
+            state.assert_called_once();allroles.assert_called_once();delete.assert_not_called()
+    def test_exact_delete_once_ack_and_full_absence_then_boundary(self):
+        api=ExecuteFailureTest.Api()
+        with patch.object(m,"expired_cli_state",side_effect=["exact_expired","absent"]) as state,patch.object(m,"cli_roles",return_value=[]) as allroles,patch.object(m,"read_db",return_value=[{"ready":True}]) as dark,patch.object(api,"supabase",return_value=(200,{"message":"ok"})) as delete:
+            m.remove_pinned_expired_cli(api,"exact_expired",self.future())
+            delete.assert_called_once_with("/cli/login-role","DELETE",allowed=(200,))
+            self.assertEqual(state.call_count,2);dark.assert_called_once_with(api,m.DARK_QUERY);allroles.assert_called_once()
+    def test_drift_or_changed_state_no_delete(self):
+        api=ExecuteFailureTest.Api()
+        for initial,current in (("drift","exact_expired"),("exact_expired","drift"),("exact_expired","absent"),("absent","exact_expired")):
+            with self.subTest(initial=initial,current=current),patch.object(m,"expired_cli_state",return_value=current),patch.object(api,"supabase") as delete:
+                with self.assertRaisesRegex(m.Held,"NO_DELETE"):m.remove_pinned_expired_cli(api,initial,self.future())
+                delete.assert_not_called()
+    def test_window_must_have_margin_before_delete(self):
+        api=ExecuteFailureTest.Api()
+        with patch.object(m,"expired_cli_state",return_value="exact_expired"),patch.object(api,"supabase") as delete:
+            with self.assertRaisesRegex(m.Held,"OWNER_WINDOW_EXPIRED"):m.remove_pinned_expired_cli(api,"exact_expired",self.future(120))
+            delete.assert_not_called()
+    def test_ambiguous_delete_absent_still_no_mint_no_retry(self):
+        api=ExecuteFailureTest.Api()
+        with patch.object(m,"expired_cli_state",side_effect=["exact_expired","absent"]) as state,patch.object(m,"cli_roles") as allroles,patch.object(m,"read_db") as dark,patch.object(api,"supabase",side_effect=m.Held("API_OUTCOME_UNKNOWN")) as delete:
+            with self.assertRaisesRegex(m.Held,"DELETE_ACK_UNKNOWN_NO_REPLAY"):m.remove_pinned_expired_cli(api,"exact_expired",self.future())
+            delete.assert_called_once();self.assertEqual(state.call_count,2);allroles.assert_not_called();dark.assert_not_called()
+    def test_200_wrong_body_held_even_absent(self):
+        api=ExecuteFailureTest.Api()
+        for response in (None,{"message":"wrong"},{"message":"ok","unknown":True}):
+            with self.subTest(response=response),patch.object(m,"expired_cli_state",side_effect=["exact_expired","absent"]),patch.object(api,"supabase",return_value=(200,response)) as delete,patch.object(m,"cli_roles") as allroles:
+                with self.assertRaisesRegex(m.Held,"DELETE_ACK_UNKNOWN_NO_REPLAY"):m.remove_pinned_expired_cli(api,"exact_expired",self.future())
+                delete.assert_called_once();allroles.assert_not_called()
+    def test_positive_delete_but_role_remains_or_new_role_no_mint(self):
+        api=ExecuteFailureTest.Api()
+        for remaining in ("exact_expired","drift"):
+            with self.subTest(remaining=remaining),patch.object(m,"expired_cli_state",side_effect=["exact_expired",remaining]),patch.object(api,"supabase",return_value=(200,{"message":"ok"})) as delete,patch.object(m,"read_db") as dark:
+                with self.assertRaisesRegex(m.Held,"ABSENCE_UNCONFIRMED_NO_MINT"):m.remove_pinned_expired_cli(api,"exact_expired",self.future())
+                delete.assert_called_once();dark.assert_not_called()
+    def test_after_delete_boundary_and_all_roles_rechecked(self):
+        api=ExecuteFailureTest.Api()
+        with patch.object(m,"expired_cli_state",side_effect=["exact_expired","absent"]),patch.object(api,"supabase",return_value=(200,{"message":"ok"})) as delete,patch.object(m,"read_db",return_value=[{"ready":False}]):
+            with self.assertRaisesRegex(m.Held,"BOUNDARY_DRIFT_NO_MINT"):m.remove_pinned_expired_cli(api,"exact_expired",self.future())
+            delete.assert_called_once()
+        with patch.object(m,"expired_cli_state",side_effect=["exact_expired","absent"]),patch.object(api,"supabase",return_value=(200,{"message":"ok"})) as delete,patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"cli_roles",return_value=["cli_login_other"]):
+            with self.assertRaisesRegex(m.Held,"CLI_ROLE_PRESENT_BEFORE_MINT_NO_REPLAY"):m.remove_pinned_expired_cli(api,"exact_expired",self.future())
+            delete.assert_called_once()
+    def test_execute_cleanup_failure_prevents_mint_and_transfer(self):
+        api=ExecuteFailureTest.Api()
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="exact_expired"),patch.object(m,"remove_pinned_expired_cli",side_effect=m.Held("EXPIRED_CLI_DELETE_ACK_UNKNOWN_NO_REPLAY")) as remove,patch.object(api,"supabase") as mint,patch.object(m,"cleanup_admin") as admin,patch.object(m,"reconcile_unknown_mint") as unknown,patch.object(m,"run") as pg,patch.object(m,"secret_transfer") as transfer,patch.object(m,"cleanup_source",return_value=True) as source:
+            with self.assertRaisesRegex(m.Held,"DELETE_ACK_UNKNOWN_NO_REPLAY"):m.execute(api,"/dev/null",None,54321,self.future(),ExecuteFailureTest.MARKER)
+            remove.assert_called_once();mint.assert_not_called();admin.assert_not_called();unknown.assert_not_called();pg.assert_not_called();transfer.assert_not_called();source.assert_called_once()
 
 if __name__=="__main__":unittest.main()
 

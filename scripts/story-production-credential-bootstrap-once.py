@@ -15,6 +15,13 @@ GH_SECRET="STORY_PROD_BOOTSTRAP_GITHUB_PAT"
 REF="ucbdceaieyenljcwlhnj"; ORG="smiswhszmhligvmqocwj"
 HOST="aws-0-ap-northeast-2.pooler.supabase.com"
 ROLE="hoopcheck_story_clear_scan_executor"; LOGIN="hoopcheck_story_clear_scan_login"; ADMIN="cli_login_postgres"
+# An owner-reviewed pre-existing provider-managed temporary CLI operator, already expired.
+# No alternate roles, identity, dates or cleanup scope can be accepted from run inputs.
+EXPIRED_CLI_OID=23518
+EXPIRED_CLI_MEMBERSHIP_OID=23519
+EXPIRED_CLI_POSTGRES_OID=16388
+EXPIRED_CLI_SUPABASE_ADMIN_OID=10
+EXPIRED_CLI_UNTIL="2026-12-05 08:12:31.877093+00"
 PSQL="/usr/lib/postgresql/17/bin/psql"
 CA_SHA="700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7"
 GBASE="https://api.github.com/repos/"+REPO
@@ -195,6 +202,34 @@ def marker_state_query(marker):
 def temp_cli_identity_query():
     return ("SELECT rolname,oid::text AS oid,EXTRACT(epoch FROM rolvaliduntil)::text AS until_epoch FROM pg_catalog.pg_roles WHERE rolname LIKE 'cli\\_login\\_%' ESCAPE '\\' ORDER BY rolname")
 
+
+def expired_cli_state_query():
+    # One atomic read-only catalog observation. Provider DELETE is project-scoped
+    # and plural; exact sole role, grant identity, expiry, flags, no sessions or
+    # dependencies must all agree. No password/hash/auth data is selected.
+    return """SELECT CASE
+ WHEN (SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname LIKE 'cli\\_login\\_%' ESCAPE '\\')=0 THEN 'absent'
+ WHEN (SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname LIKE 'cli\\_login\\_%' ESCAPE '\\')=1 AND EXISTS(
+   SELECT FROM pg_catalog.pg_roles r
+   WHERE r.rolname="""+lit(ADMIN)+"""
+     AND r.oid="""+str(EXPIRED_CLI_OID)+"""::oid
+     AND r.rolvaliduntil="""+lit(EXPIRED_CLI_UNTIL)+"""::timestamptz
+     AND r.rolvaliduntil<pg_catalog.clock_timestamp()
+     AND r.rolcanlogin AND NOT r.rolinherit AND NOT r.rolsuper
+     AND NOT r.rolcreaterole AND NOT r.rolcreatedb AND NOT r.rolreplication AND NOT r.rolbypassrls
+     AND r.rolconnlimit=-1 AND r.rolconfig IS NULL
+     AND pg_catalog.shobj_description(r.oid,'pg_authid') IS NULL
+     AND NOT EXISTS(SELECT FROM pg_catalog.pg_db_role_setting s WHERE s.setrole=r.oid)
+     AND NOT EXISTS(SELECT FROM pg_catalog.pg_stat_activity a WHERE a.usename=r.rolname)
+     AND NOT EXISTS(SELECT FROM pg_catalog.pg_shdepend d WHERE d.refclassid='pg_catalog.pg_authid'::regclass AND d.refobjid=r.oid)
+     AND (SELECT count(*) FROM pg_catalog.pg_auth_members m WHERE m.member=r.oid OR m.roleid=r.oid OR m.grantor=r.oid)=1
+     AND EXISTS(SELECT FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles a ON a.oid=m.roleid JOIN pg_catalog.pg_roles g ON g.oid=m.grantor
+       WHERE m.oid="""+str(EXPIRED_CLI_MEMBERSHIP_OID)+"""::oid AND m.member=r.oid
+         AND a.rolname='postgres' AND a.oid="""+str(EXPIRED_CLI_POSTGRES_OID)+"""::oid
+         AND g.rolname='supabase_admin' AND g.oid="""+str(EXPIRED_CLI_SUPABASE_ADMIN_OID)+"""::oid
+         AND m.set_option AND NOT m.inherit_option AND NOT m.admin_option)
+ ) THEN 'exact_expired' ELSE 'drift' END AS state"""
+
 class Held(Exception): pass
 def require(x,reason):
     if not x: raise Held(reason)
@@ -305,11 +340,51 @@ HELD_WITHOUT_LOGIN=DARK_QUERY.replace(" AND NOT EXISTS(SELECT FROM pg_catalog.pg
 DARK_QUERY="SELECT ("+DARK_QUERY+" AND "+production_boundary()+" AND "+executor_proof(False)+") AS ready"
 def installed_with_login(marker):
     return "("+HELD_WITHOUT_LOGIN+" AND "+production_boundary()+" AND "+login_full_proof(marker)+")"
+def expired_cli_state(api):
+    v=read_db(api,expired_cli_state_query())
+    require(isinstance(v,list) and len(v)==1 and isinstance(v[0],dict) and set(v[0])=={"state"} and v[0]["state"] in ("absent","exact_expired","drift"),"EXPIRED_CLI_METADATA_INVALID")
+    return v[0]["state"]
+
 def provider_preflight(api):
+    # Read-only. No DELETE before target/source protections, identities,
+    # absent destination, and full production hold proof pass.
     _,v=api.supabase()
     require(isinstance(v,dict) and (v.get("id")==REF or v.get("ref")==REF) and all(v.get(k) in (None,REF) for k in ("id","ref")) and v.get("status")=="ACTIVE_HEALTHY" and v.get("organization_id")==ORG,"PRODUCTION_PROJECT_MISMATCH")
     require(read_db(api,DARK_QUERY)==[{"ready":True}],"PRODUCTION_NOT_EXACT_HELD_BOUNDARY")
-    require(cli_roles(api)==[],"CLI_ROLE_ALREADY_EXISTS_NO_ROTATION")
+    state=expired_cli_state(api)
+    require(state in ("absent","exact_expired"),"EXPIRED_CLI_ROLE_CATALOG_DRIFT_NO_DELETE")
+    return state
+
+def remove_pinned_expired_cli(api,observed,expiry):
+    # Owner explicitly authorizes this reviewed correction and exclusive no-CLI
+    # access window when pinning the exact corrected run and approving its
+    # protected environment. No separate token, old account password or role
+    # is used. DELETE cannot carry a role filter by provider design.
+    require(observed in ("absent","exact_expired"),"EXPIRED_CLI_ROLE_CATALOG_DRIFT_NO_DELETE")
+    ensure_time(expiry,150)
+    require(expired_cli_state(api)==observed,"EXPIRED_CLI_STATE_CHANGED_NO_DELETE")
+    if observed=="exact_expired":
+        ensure_time(expiry,120)
+        try:
+            status,reply=api.supabase("/cli/login-role","DELETE",allowed=(200,))
+            require(status==200 and reply=={"message":"ok"},"EXPIRED_CLI_DELETE_ACK_INVALID")
+        except Exception:
+            # Ambiguous/rejected response: inspect metadata once if possible,
+            # but never retry DELETE or mint, even if role is now absent.
+            try:
+                state=expired_cli_state(api)
+                print("EXPIRED_CLI_DELETE_UNCONFIRMED_"+state.upper()+"_NO_MINT",flush=True)
+            except Exception: print("EXPIRED_CLI_DELETE_UNCONFIRMED_METADATA_UNAVAILABLE_NO_MINT",flush=True)
+            raise Held("EXPIRED_CLI_DELETE_ACK_UNKNOWN_NO_REPLAY") from None
+        require(expired_cli_state(api)=="absent","EXPIRED_CLI_DELETE_ABSENCE_UNCONFIRMED_NO_MINT")
+        # A positive provider reply alone cannot authorize minting. Recheck
+        # unchanged entire guarded production shape after the sole deletion.
+        require(read_db(api,DARK_QUERY)==[{"ready":True}],"EXPIRED_CLI_POST_CLEANUP_BOUNDARY_DRIFT_NO_MINT")
+        print("EXACT_EXPIRED_CLI_OPERATOR_REMOVED_AND_ABSENT",flush=True)
+    else:
+        print("EXPIRED_CLI_OPERATOR_ALREADY_ABSENT_NO_DELETE",flush=True)
+    # Independent all-CLI inventory immediately before the caller mints.
+    require(cli_roles(api)==[],"CLI_ROLE_PRESENT_BEFORE_MINT_NO_REPLAY")
 
 def sodium():
     try:
@@ -441,7 +516,8 @@ def execute(api,ca,lib,source_id,expiry,marker):
     try:
         env_check(api,TARGET_PATH,TARGET_ENV,TARGET_ID)
         target_absent(api)
-        provider_preflight(api)
+        expired_operator=provider_preflight(api)
+        remove_pinned_expired_cli(api,expired_operator,expiry)
         ensure_time(expiry,90)
         mint_attempted=True
         _,result=api.supabase("/cli/login-role","POST",{"read_only":False},(201,))

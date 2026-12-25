@@ -105,11 +105,76 @@ try {
  await db.exec('ALTER TABLE '+ns+'technical_budget_config DROP CONSTRAINT story_production_credential_only_hold');
  assert.equal(await ok(proof.boundary),false,'hard hold removed');
  await db.exec('ALTER TABLE '+ns+'technical_budget_config ADD CONSTRAINT story_production_credential_only_hold CHECK(NOT enabled)');
+
+ step='exact expired CLI operator catalog fixture';
+ // No network, provider call, real CLI session or credential. Actual
+ // PostgreSQL catalog rows in PGlite, with fixture-only OIDs and the
+ // bootstrap superuser grantor translation already used above.
+ const cliPy="import importlib.util,json,sys\ns=importlib.util.spec_from_file_location('m',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);f=json.load(sys.stdin);original=m.expired_cli_state_query();m.EXPIRED_CLI_OID=f.get('oid',m.EXPIRED_CLI_OID);m.EXPIRED_CLI_MEMBERSHIP_OID=f.get('membership_oid',m.EXPIRED_CLI_MEMBERSHIP_OID);m.EXPIRED_CLI_POSTGRES_OID=f.get('postgres_oid',m.EXPIRED_CLI_POSTGRES_OID);m.EXPIRED_CLI_SUPABASE_ADMIN_OID=f.get('grantor_oid',m.EXPIRED_CLI_SUPABASE_ADMIN_OID);fixture=m.expired_cli_state_query();print(json.dumps({'original':original,'fixtureGrantorUnchanged':fixture,'fixture':fixture.replace(\"g.rolname='supabase_admin'\",\"g.rolname='postgres'\")}))";
+ const cliState=async(sql)=>(await q(sql))[0].state;
+ const cliBefore=generate(cliPy,{});
+ assert.equal(await cliState(cliBefore.original),'absent','zero CLI roles returns no-op');
+ await db.exec("CREATE ROLE cli_login_postgres LOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION CONNECTION LIMIT -1 VALID UNTIL '2026-12-05 08:12:31.877093+00'; GRANT postgres TO cli_login_postgres WITH SET TRUE, INHERIT FALSE, ADMIN FALSE;");
+ const cliIds=(await q("SELECT r.oid,m.oid membership_oid,a.oid postgres_oid,g.oid grantor_oid FROM pg_roles r JOIN pg_auth_members m ON m.member=r.oid JOIN pg_roles a ON a.oid=m.roleid JOIN pg_roles g ON g.oid=m.grantor WHERE r.rolname='cli_login_postgres'"))[0];
+ const cli=generate(cliPy,cliIds);
+ assert.equal(await cliState(cli.original),'drift','production OID and provider grantor pins cannot match synthetic role');
+ assert.equal(await cliState(cli.fixtureGrantorUnchanged),'drift','wrong grantor name refused even with fixture OIDs');
+ assert.equal(await cliState(cli.fixture),'exact_expired','exact expired fixture identity accepted');
+ assert.equal(await cliState(generate(cliPy,{...cliIds,membership_oid:cliIds.membership_oid+1}).fixture),'drift','changed membership OID refused');
+ assert.equal(await cliState(generate(cliPy,{...cliIds,oid:cliIds.oid+1}).fixture),'drift','changed role OID refused');
+ await db.exec("ALTER ROLE cli_login_postgres VALID UNTIL '2026-12-06 08:12:31.877093+00'");
+ assert.equal(await cliState(cli.fixture),'drift','different expired timestamp refused');
+ await db.exec("ALTER ROLE cli_login_postgres VALID UNTIL '2099-12-05 08:12:31.877093+00'");
+ assert.equal(await cliState(cli.fixture),'drift','unexpired role refused');
+ await db.exec("ALTER ROLE cli_login_postgres VALID UNTIL '2026-12-05 08:12:31.877093+00'");
+ await db.exec("ALTER ROLE cli_login_postgres INHERIT");
+ assert.equal(await cliState(cli.fixture),'drift','changed role attribute refused');
+ await db.exec("ALTER ROLE cli_login_postgres NOINHERIT");
+ await db.exec("ALTER ROLE cli_login_postgres CONNECTION LIMIT 1");
+ assert.equal(await cliState(cli.fixture),'drift','changed connection limit refused');
+ await db.exec("ALTER ROLE cli_login_postgres CONNECTION LIMIT -1");
+ await db.exec("ALTER ROLE cli_login_postgres SET statement_timeout='1s'");
+ assert.equal(await cliState(cli.fixture),'drift','extra role setting refused');
+ await db.exec("ALTER ROLE cli_login_postgres RESET ALL");
+ await db.exec("COMMENT ON ROLE cli_login_postgres IS 'synthetic changed role comment'");
+ assert.equal(await cliState(cli.fixture),'drift','role comment drift refused');
+ await db.exec("COMMENT ON ROLE cli_login_postgres IS NULL");
+ await db.exec("CREATE ROLE cli_login_read_only NOLOGIN");
+ assert.equal(await cliState(cli.fixture),'drift','another CLI role refuses plural DELETE');
+ await db.exec("DROP ROLE cli_login_read_only");
+ await db.exec("GRANT "+oldRoles[0]+" TO cli_login_postgres WITH SET TRUE,INHERIT FALSE,ADMIN FALSE");
+ assert.equal(await cliState(cli.fixture),'drift','unexpected outgoing membership refused');
+ await db.exec("REVOKE "+oldRoles[0]+" FROM cli_login_postgres");
+ await db.exec("CREATE ROLE bootstrap_cli_incoming NOLOGIN; GRANT cli_login_postgres TO bootstrap_cli_incoming WITH SET TRUE,INHERIT FALSE,ADMIN FALSE;");
+ assert.equal(await cliState(cli.fixture),'drift','incoming membership refused');
+ await db.exec("REVOKE cli_login_postgres FROM bootstrap_cli_incoming;DROP ROLE bootstrap_cli_incoming");
+ await db.exec("CREATE TABLE public.bootstrap_cli_dependency(n int);GRANT SELECT ON public.bootstrap_cli_dependency TO cli_login_postgres;");
+ assert.equal(await cliState(cli.fixture),'drift','shared object ACL dependency refused');
+ await db.exec("REVOKE SELECT ON public.bootstrap_cli_dependency FROM cli_login_postgres; DROP TABLE public.bootstrap_cli_dependency");
+ assert.equal(await cliState(cli.fixture),'exact_expired','restored synthetic role metadata accepted');
+ // PGlite has one embedded session and does not model a second active login.
+ // Replace only the activity view within THIS detached check, to prove a
+ // synthetic active session causes the same actual SQL predicate to refuse.
+ await db.exec("CREATE TABLE public.bootstrap_fixture_cli_activity(usename name)");
+ const sessionFixture=cli.fixture.replace("pg_catalog.pg_stat_activity","public.bootstrap_fixture_cli_activity");
+ assert.equal(await cliState(sessionFixture),'exact_expired','no synthetic session accepted');
+ await db.exec("INSERT INTO public.bootstrap_fixture_cli_activity VALUES('cli_login_postgres')");
+ assert.equal(await cliState(sessionFixture),'drift','active synthetic CLI session refused');
+ await db.exec("DROP TABLE public.bootstrap_fixture_cli_activity");
+ // Local fixture DROP models the provider's acknowledged deletion effect;
+ // the actual production runner uses the official management API only.
+ await db.exec("DROP ROLE cli_login_postgres");
+ assert.equal(await cliState(cli.fixture),'absent','post-delete full absence verified');
+ if(!(await ok(proof.dark))) {
+  console.error('after cleanup boundary',await ok(proof.boundary),'roleproof',await ok(proof.roleproof));
+  for(const [i,c] of proof.individual.entries()) if(!(await ok(c))) console.error('after cleanup failed individual',i,c);
+ }
+ assert.equal(await ok(proof.dark),true,'all original Story guards unchanged after detached cleanup');
  step='synthetic restricted credential';
  await db.exec('CREATE ROLE '+login+' LOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION; GRANT '+login+' TO postgres WITH ADMIN TRUE, INHERIT FALSE, SET FALSE; GRANT '+role+' TO '+login+' WITH ADMIN FALSE, INHERIT FALSE, SET TRUE; COMMENT ON ROLE '+login+" IS 'hoopcheck-story-production-credential-bootstrap:12345:"+ 'a'.repeat(40)+"';");
  assert.equal(await ok(proof.dark),false,'existing login refuses replay');
  assert.equal(await ok(proof.post),true,'only exact new login plus exact held boundary accepted');
  await db.exec('GRANT '+oldRoles[0]+' TO '+login+' WITH SET TRUE,INHERIT FALSE,ADMIN FALSE;');
  assert.equal(await ok(proof.post),false,'extra SET membership refused');
- console.log('PASS detached PG17 fixture: broad real production fingerprint rejected, exact reviewed function/trigger/ACL/role and disabled constraints accepted under synthetic global baseline, flag/ACL/hold/replay/extra role drift rejected. No network or worker invocation.');
+ console.log('PASS detached PG17 fixture: broad real production fingerprint rejected, exact reviewed function/trigger/ACL/role and disabled constraints accepted under synthetic global baseline, flag/ACL/hold/replay/extra role drift rejected; exact expired CLI role catalog, identity/expiry/settings/session/membership/dependency drift, and post-delete absence verified. No network or worker invocation.');
 }catch(e){console.error('FAILED',step,e.message,e.code||'');process.exitCode=1;}finally{await db.close();}
